@@ -1,0 +1,40 @@
+[package]
+name = "pertylizer-studio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Pertylizer Studio — modular synthesizer workstation"
+
+[dependencies]
+cpal.workspace = true
+ringbuf.workspace = true
+hound.workspace = true
+tempfile.workspace = true
+rmcp.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+pert-ui.workspace = true
+pert-ui-extras.workspace = true
+fontdb.workspace = true
+perty-files = { path = "../files" }
+perty-render = { path = "../render" }
+perty-core = { path = "../core" }
+perty-project = { path = "../project" }
+perty-engine = { path = "../engine", default-features = false }
+perty-script = { path = "../script" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["event", "fs", "pipe"] }
+
+[dev-dependencies]
+pert-ui-noto.workspace = true
+
+[lints]
+workspace = true

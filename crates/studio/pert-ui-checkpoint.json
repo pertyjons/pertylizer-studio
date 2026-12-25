@@ -1,0 +1,33 @@
+{
+  "repository": "../../../pert-ui",
+  "repository_path_base": "directory containing this checkpoint file",
+  "head": "996e81b2987d7644840d7967ea8eca8e5a0e73eb",
+  "dirty": true,
+  "source_tree_sha256": "5a2d739b893b8117323dcbf0e104f8427a4b18db4ce64aecbb6da37123387956",
+  "fingerprint_method": "Sorted unique git ls-files --cached --others --exclude-standard paths that exist as files; hash each path UTF-8 + NUL + binary SHA256(content), concatenate and SHA256. Includes tracked non-source files.",
+  "status": [
+    " M CHANGELOG.md",
+    " M Cargo.lock",
+    " M Cargo.toml",
+    " M TODO.md",
+    " M api/pert-ui-runtime/default.txt",
+    " M api/pert-ui-runtime/serde.txt",
+    " M crates/pert-ui-cpu/tests/oracle.rs",
+    " M crates/pert-ui-runtime/src/drawing.rs",
+    " M crates/pert-ui-runtime/src/geometry.rs",
+    " M crates/pert-ui-runtime/src/geometry/raster.rs",
+    "D  crates/pert-ui-runtime/src/geometry/raster/union.rs",
+    " M crates/pert-ui-runtime/src/shapes/prepare.rs",
+    " M crates/pert-ui-runtime/src/shapes/stroke.rs",
+    " M crates/pert-ui-runtime/src/vector_scene.rs",
+    " M crates/pert-ui-wgpu/src/cpu_parity.rs",
+    " M crates/pert-ui/tests/foundation/transforms.rs",
+    " M crates/pert-ui/tests/foundation/vector_geometry.rs",
+    " M docs/rendering-platform.md",
+    " M docs/verification.md",
+    " M plans/rendering-capabilities.md",
+    " M plans/rendering/stroke-spec.md",
+    "?? plans/rendering/fallback-strokes.md"
+  ],
+  "note": "Local worktree used as a path dependency. HEAD alone does not reproduce its uncommitted changes. No pert-ui files changed by this experiment."
+}

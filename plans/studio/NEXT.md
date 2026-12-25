@@ -1,0 +1,316 @@
+# Studio work
+
+Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
+for implementation order and [NOW](../../plans/v2/NOW.md) for active work.
+
+## Tracker
+
+Exercise [Tracker Lab](README.md#tracker) in both workspaces. Verify physical input
+and the [shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
+Check voice folding, Backslash, Shift ranges, keyboard monitoring and seek.
+Run `cargo test -p pertylizer-studio --bin pertylizer-studio document::tests::loop_take::`
+for the mounted exact-source rehearsal. Keep live Record disabled pending
+input transfer, monitoring and session controls on the shared playback worker.
+
+## Note Grid
+
+Use the [bundled playback labs](README.md#note-grid-and-mod-grid). Keep
+Phrase Lab available for starting an empty pattern. Check editing and
+playback separately against the [Core prerequisites](../../plans/v2/NOW.md#phase-7-residual-obligations).
+A playback refusal does not establish support for the original graph.
+
+Launch `--note-grid-lab` and select **03 Ratchet pulse** in Patterns.
+Use **Play arrangement** to hear bar 5. Stop, open Note Grid and
+check that its nodes, cables and processor values match the bound graph.
+Disconnect and reconnect Humanize → Ratchet and change the count. Return to Patterns
+and reopen the binding. Verify that both edits belong to the same graph.
+Undo and redo each edit, then save and reopen the project and check the
+binding, connection and value again. For an unbound pattern, show the
+absence of a binding explicitly.
+
+## Layout backlog
+
+Try the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrangement-panels)
+in `--arrangement-lab`. Try both left panels, drag patterns onto bars and
+instruments onto track headers, then undo. Open the [Inspector](README.md#patterns-and-arrangement-inspector)
+and try editing a clip, track and chord. Check the [Studio-only scope](inspector-plan.md)
+before extending the available fields. Select several notes in each piano roll,
+[preview a transform](README.md#transform-selected-notes), cancel with Escape,
+then apply and undo the whole selection. Open [Note List](README.md#note-list-and-references)
+below Inspector, sort by pitch and edit a cell. Try docking the table at the
+bottom, choosing a ghost pattern and jumping to a clip from Occurrences.
+
+## UI tooling alongside audio work
+
+The [oscillator pilot](../../plans/ui-tooling/README.md) runs locally on
+the locked framework. The generated checks cover all 16 oscillator
+fields. The [component gallery](README.md#component-gallery) uses the
+reproducible V2 fixtures. The [visual check](README.md#visual-regression-check)
+covers four cards and the resize matrix. Run the [UI review](README.md#ui-review)
+for replay, geometry and visual evidence. The separate
+[parameter checks](README.md#parameter-coverage) exercise all 558 native
+fields on isolated outline rows and 557 on cards. The compact layout check covers transport
+overflow and keyboard actions in windows from 900 × 600 at 125% zoom. On 2026-12-16 Modules reopened after closing it with Mixer
+active and Keyboard reopened with a working Hold toggle after closing it
+with the main window minimized (GNOME Wayland, `649352f3`). Next check
+manually adjusted panel splits when the workspace design stabilizes. Keep
+[MCP service design](../../plans/mcp/README.md) separate from the local tests.
+
+## Step 1 — play a patch
+
+D1.1 renders a selected instrument to PCM without a device or arrangement.
+See [the CLI](README.md#preview-an-instrument) and [D1 checks](audition-plan.md).
+D1.2 connects the keyboard to a document-owned background renderer. Verify
+Hold, Panic, release and cancellation in [Connection Lab](README.md#preview-an-instrument).
+The footer reports signal and refusal.
+
+D1.3 applies eligible filter cutoff edits to the held voice and its release
+tail, including undo, redo and MCP edits. Other project changes stop preview.
+D1.4 adds Linux ALSA playback with the workspace cpal and ringbuf dependencies.
+Check the [device tests](audition-plan.md#d14--connect-a-device-after-the-headless-checks)
+and listen to a held saw patch with a cutoff sweep and envelope release before
+accepting the demonstration. Other backends still need a shutdown review.
+
+D1.5 previews Cutoff while dragging. Listen before releasing the dial,
+cancel with Escape, then check one-step undo after a completed drag.
+
+## Step 2 — edit with confidence
+
+Run `cargo test -p pertylizer-studio edit_with_confidence` for the device-free
+Connection Lab demonstration. It drives a multi-move Cutoff drag, keyboard
+undo and redo, cable removal and restoration, then File → Save and Open.
+It compares the entire native document and the first 4096 rendered A4 samples
+before and after reopening. The new session starts clean with empty history
+and rejects a write from the previous session. The separate
+`native_edits_reload_exactly_and_stale_or_invalid_writes_do_not_publish`
+test covers a competing save from another document.
+
+For the [listening check](README.md#commands-and-history), use the same
+audio device and sample rate across both runs. Physical playback remains
+a manual check.
+
+## Step 3 — write a phrase
+
+[Phrase Lab](README.md#write-a-phrase) opens with a playable saw. The Patterns
+tab edits one native bar through project operations. Run
+`cargo test -p pertylizer-studio piano_roll` for pointer edits, history, file
+reopen, loop replacement and rendered pitch and gate checks. Listen through
+a physical device before accepting the demonstration.
+
+## Step 4 — arrange a song
+
+[Arrangement Lab](README.md#arrange-a-song) uses two instrument tracks and a
+shared Piano Roll. Run `cargo test -p pertylizer-studio arrange_two` to place
+links and an independent copy, check undo and redo, edit the original, compare
+the first note of each rendered bar and reopen the saved song.
+
+D4.1 adds arrangement playback. The same test compares every stereo sample
+against the WAV payload. Run `cargo test -p pertylizer-studio arrangement_transport`
+to check empty input, position wrap, natural completion, Stop, Panic and
+undo during playback. Listen on Linux and compare the loop boundary with
+the end of the exported audio before accepting device playback.
+
+## Step 5 — mix and export
+
+[Mix and export](README.md#mix-and-export) covers track volume, pan, mute,
+solo and master gain. Run `cargo test -p pertylizer-studio --bin pertylizer-studio audition_ui::mixer`
+for gestures, history, track changes, master peaks and WAV output. Listen
+to both parts together and compare with the export before accepting D5.
+Individual track meters still need separate signal measurements.
+
+Keep the listening checks above open alongside view development.
+
+## Mixer backlog
+
+After the first working views, measure individual track signals for their
+meters and try the [Arrangement Mini Mixer](workspace-plan.md#patterns-and-arrangement-panels).
+
+## UI foundation
+
+[Stage A](ui-foundation.md) organizes the document session and editor area.
+B and C add project navigation, detached focus, panel recovery and compact
+layout checks. See [verification](workspace-spec.md#verification-and-release-limits).
+D starts with the [audible patch demonstration](audition-plan.md).
+
+## Workspace integration — 2026-12-21
+
+Studio uses the root workspace and pert-ui, extras and test-only Noto 0.3.204 at `3620eddb`. Run the checks
+below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
+and the pinned public API before introducing any generic widget.
+
+Sharing the lockfile with pert-ui updates dependencies used by V1, including
+Unicode segmentation 1.14, ICU 2.4 and yoke 0.8.4. The standalone sample map
+editor probe tracks the same unicode-segmentation, yoke and yoke-derive
+versions because `crate_boundary` compares its resolved packages with the
+workspace. Studio adds no V1 application dependency on pert-ui.
+
+Studio uses these pert-ui primitives: rounded card
+header/footer fills with `clip_children_shape`, `Painter::fill_line` for
+pixel-snapped dividers and graph grid lines, `Painter::focus_ring` and
+`Painter::field_frame` on custom controls, `Shadow::POPUP` on the cable
+drag hint, read-only parameter semantics on `ProgressiveKnob`, live
+`MetricRole::ControlHeight` row heights on control trees, and an 18-point
+caption row so `port-links` clears advisory `SmallHitArea` at default canvas
+zoom. See the [README](README.md) for running, MCP use and the interaction
+walkthrough, and the [parameter consistency plan](parameter-consistency-plan.md)
+for the field register and its playback evidence.
+
+## Current state
+
+Every module card and tree row is built from the V2 field register by
+`src/views/module`, through one edit path. The register's `default_value`
+column is filled and tested against the creation presets and the catalogue
+constructors. Control Lab is gone; its Script and canvas tests run on project
+documents.
+
+The tables under `synth_project_v2::authoring::presentation` describe all 73
+registered types and Script: name, category, groups, labels, captions and
+descriptions. Each registered field has exactly one text. Limits, units and
+defaults stay in the register. Cards take their headings, category colors and
+footer from there, and an advanced group opens when a field differs from its
+default. Texts describe what V2 does. Where the renderer accepts a single value,
+such as an envelope curve of zero, they make no claim about other values.
+
+`presentation::ports` names and describes the 202 sockets of the 53 types that
+have any. A test holds the table to the V1 catalogue, the voice metadata and the
+owned-patch renderer's port map; an input that modulates a field names it.
+Insert effects without sockets run in chain order, and Script binds its sources
+in its text, so neither has entries. Cards draw every declared socket with its
+short name, and keep a socket for a cable whose name the type does not declare.
+Each socket has a tree row with its cables beneath it. Selecting either traces
+the cables on the canvas, and a field with a connected modulation input links
+to that socket, as Cutoff and Amplifier Level do on the Stockholm bass.
+
+`src/views/module/editor` registers editors that show several fields as one
+picture: waveform buttons for Oscillator, LFO and Sub oscillator, an ADSR graph
+for Envelope, faders for Mixer and a segment graph for MSEG. An editor reads the
+same bound parameters as the dials, so either moves the other. Mixer strips
+use extras Fader with the remote binding shared by the tree. A graph gesture
+previews locally and sends every field it changed as one atomic document edit,
+which is refused if the document changed after the gesture began; the axis
+holds still during a drag so a handle stays under the pointer. Between updates
+and through a drag an editor holds the document's own types, such as
+`AuthoredSeconds`, `UnitValue`, `CurveShape` and `MsegSegmentSlot`; it converts
+at the dials' plain pert-ui numbers and reports a value outside a type rather
+than replacing it. Waveform buttons replace the card's list and faders replace
+the level table; every field keeps its tree row. The ADSR graph draws Attack,
+Decay and Release with V2's ADR-0105 power-curve law, offers hollow bend handles
+for their curves, and reflects `time_scale` in its total duration readout. MSEG
+draws the same segment power curves used by its native playback kernel.
+
+Card sections are pert-ui `Grid::equal` grids whose columns touch, with 4 points
+between rows. The column minimum follows control height with room for
+captions. Dials use the extras sizes of 32, 40 and 48 points by density. A whole number with at most 128
+values is a stepped `Knob`; registers, masks and seeds keep the stepper. A
+card's tooltip gives the field's description and travel; the Parameters row
+keeps the native range and playback evidence. Card width follows from the cells
+and the socket names; no module has needed a width of its own. The MCP endpoint
+receives requests through a `Runtime::mailbox`, so a request wakes the
+application even with every window hidden.
+
+A Mod Matrix card lists its routes (`views/module/routes.rs`): the slots that
+hold a route and the first free one, each with source and destination
+dropdowns over its graph (pert-ui grouped choices: a heading per module, plus
+Macros, in the card and the tree rows alike), an amount dial, an On switch, a remove button and a status that
+says whether the owned-patch path plays the route. The slot fields keep their
+tree rows. Cable drags and **Connections** create direct cables only. Use
+the card to assign a matrix route explicitly. Routes
+mark their source sockets and destination dials through a signal that the
+matrices' slot fields update, so the marks follow every edit. A route's eye
+button selects its matrix and outlines the cards it joins.
+
+The Script editor (`views/module/script_editor.rs`, `src/script.rs`) is a tool
+window that **Edit source** on a root Script's card opens. It compiles the
+draft as it is typed and lists one binding row per module reference, with
+a grouped dropdown over the graph's outputs and dial fields and a name-based
+proposal for an unbound one, offered only when the dropdown holds the same
+target. A draft whose parameter range is not finite or does not hold its
+default is refused, as the document refuses it. **Apply** writes `SetScriptSource` (reserving
+newly declared names) and the new `SetScriptBindings` as one edit, then reads
+the Script again; **Revert** only reads it again. **Add module** offers a
+control Script with a starter source.
+
+LFO Rate has Studio's own progressive dial (`components/progressive.rs`): a
+fixed logarithmic scale from 0.01 Hz to 1 kHz with a track that widens along the
+turn and turns to the warning colour from 20 Hz. A typed rate outside the scale
+keeps its value; the pointer rests at the nearer end with a dot beyond it. The
+`PROGRESSIVE` list in `field.rs` names each such field with its scale and warm
+value. The native format accepts every finite rate; a hard upper limit would be
+a format change and needs approval.
+
+## Open work
+
+- **Mod Matrix follow-ups.** Under ADR-0104 Stage 8, direct LFO → Filter
+  `cutoff_cv`/`res_cv` cables and all Stage 8 Mod Matrix sources (executable
+  control signals, all six macros, physical parameter layers, and hosted Control
+  Scripts) and destinations (filter, oscillator, amplifier, LFO, envelope,
+  sampler, and Script parameters on active nodes) are now reflected as playable
+  in Studio. A hosted Script in a slot still shows as a route that only its
+  Script removes. A new card is placed at the view's top left and can cover an
+  existing card; this applies to every added module.
+- **Script editor follow-ups.** A Script hosted in a Mod Matrix slot has no
+  editor. Bindings offer native outputs and dial fields only: not another
+  Script's parameters, constants or audio-signal targets, and a parameter is
+  bound at its normalized base value. The menus show the graph as the editor
+  opened it; **Revert** reads it again. Studio does not yet show what a
+  compiled Script computes. `SetScriptBindings` checks only that a target node
+  is in the Script's graph, not that its port or field exists; a stricter check
+  must use the converter's key scheme (`seg3_time`, `slot_1_amount`) and a port
+  table for every type.
+- **Envelope curves and time scale.** Completed in ADR-0104 Stage 4 (ADR-0105):
+  V2's voice envelope plays `attack_curve`, `decay_curve`, `release_curve`, and
+  `time_scale`, and Studio's ADSR graph draws and edits the power curves
+  directly with hollow bend handles and shows the scaled duration. The remaining
+  general task is marking fields whose values the owned-patch path still refuses
+  (such as `sampler/direction = PingPong`).
+- **Optional dial work.** Other open-ended times (envelope and MSEG times,
+  glide, delay) could join `PROGRESSIVE`.
+- **Real-time structural live reload.** Arrangement playback streams live
+  parameter, drag-preview, and mixer edits on the audio thread (`ed21933c`,
+  `8c29b7a6`), while topology, module, cable, and note edits still require
+  recompiling/restarting playback. Wiring state-preserving plan replacement
+  with crossfaded reload into Studio remains open.
+- **Audio settings and render budgets.** Settings → Audio is not yet
+  connected. Exposing user-configurable buffer/latency targets and Core V2
+  admission budgets (such as voice and `max_observation_taps` limits) remains
+  open alongside the existing adaptive render-ahead and CPU advisory.
+- **Note Inspector follow-ups and pattern preview.** Per-note `legato`,
+  `glide`, and `vibrato` are editable in Note Inspector and auditioned
+  natively in arrangement playback (`71302519`). Remaining read-only
+  expression fields (`accent`, `gate`, `ghost`, `probability`), `ornament`
+  editing, `Make unique` for existing placements, and articulated pattern
+  preview (`Bar::read` still requires plain notes) remain open. See
+  [inspector-plan.md](inspector-plan.md).
+- **Not connected.** Settings → Audio, Help → About and
+  the module kebab menu's settings. The [workspace plan](workspace-plan.md)
+  distinguishes layout previews from connected workflows.
+- **Per-field acceptance.** Steps 4 and 5 of the parameter consistency plan
+  close fields one at a time; no field is recorded as closed.
+
+## Deferred ideas
+
+- **2D audio visualization API** (unscheduled). Explore a small drawing API
+  after [Analyze](../../plans/v2/ROADMAP.md#view-priorities) works with real
+  audio. Look for shared time, frequency and dB scales, overlays and drawing
+  routines that module and instrument views could reuse.
+
+## User's chosen UI direction
+
+- Follow the [workspace specification](workspace-spec.md) for the Studio trial.
+  Patterns hosts the Piano Roll. The specialist tab list remains experimental.
+- The first row contains File, Edit, View, Settings and Help without branding.
+- Second row: inline Play, Stop and Record buttons, navigation history, inline BPM,
+  time signature, song position and audio status. Keep those extra readouts.
+- Third row: the view tabs.
+- Modules have a title bar with the name and room for status/actions, a kebab
+  menu at the far right of the title bar, and a separate bottom status row.
+- Module dragging starts on the title area, excluding its actions. Content and
+  menu interaction must not move the module.
+
+## Checks
+
+`cargo test --locked` runs Studio's tests. `cargo test --locked contact_sheet --
+--ignored` with `STUDIO_SHEET` set to a directory writes the legacy card sheets except the sampler;
+set `STUDIO_LIGHT` for the light theme. Regenerate the preview with
+`cargo run --locked -- --capture preview.png`. Follow the [Studio handoff rules](CLAUDE.md#pert-ui-wishlist)
+for pert-ui findings, including the UI tooling plan exception.

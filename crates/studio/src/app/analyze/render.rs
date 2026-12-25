@@ -1,0 +1,422 @@
+//! Reproducible, bounded captures independent of the physical device.
+mod panel;
+#[cfg(test)]
+mod tests;
+use super::*;
+use perty_core::{Hertz, MidiNote};
+use perty_project::{
+    authoring::revision::{ProjectRevision, ProjectSnapshot},
+    identity::InstrumentId,
+    notes::NoteVelocity,
+    sampling::UnitValue,
+};
+use perty_render::owned_patch::jobs::audition::CutoffControls;
+
+#[derive(Clone, Copy)]
+pub(super) struct Request {
+    instrument: InstrumentId,
+    key: MidiNote,
+    velocity: NoteVelocity,
+    hold: FrameCount,
+    tail: FrameCount,
+    rate: DeviceSampleRate,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Receipt {
+    pub(super) request: Request,
+    pub(super) revision: ProjectRevision,
+    mapped: MidiNote,
+    hz: Hertz,
+}
+
+impl Request {
+    pub(super) fn release(self) -> FrameCount {
+        let q = u64::from(perty_engine::time::QUANTUM_FRAMES);
+        FrameCount::new(self.hold.as_u64().div_ceil(q) * q)
+    }
+
+    fn parse(
+        instrument: InstrumentId,
+        key: &str,
+        velocity: &str,
+        hold: &str,
+        tail: &str,
+        rate: DeviceSampleRate,
+    ) -> Result<Self, Error> {
+        let velocity = velocity.parse::<u8>()?;
+        if !(1..=127).contains(&velocity) {
+            return Err("Velocity must be 1–127".into());
+        }
+        let duration = |s: &str, low: u32| -> Result<FrameCount, Error> {
+            let ms = s.parse::<u32>()?;
+            if !(low..=10000).contains(&ms) {
+                return Err(format!("Duration must be {low}–10000 ms").into());
+            }
+            Ok(FrameCount::new(
+                (u64::from(ms) * u64::from(rate.as_u32()) + 500) / 1000,
+            ))
+        };
+        Ok(Self {
+            instrument,
+            key: MidiNote::new(key.parse()?)?,
+            velocity: NoteVelocity::new(UnitValue::try_from(f32::from(velocity) / 127.)?),
+            hold: duration(hold, 1)?,
+            tail: duration(tail, 0)?,
+            rate,
+        })
+    }
+
+    fn render(self, snapshot: &ProjectSnapshot, cancel: &AtomicBool) -> Result<Arc<Clip>, Error> {
+        let instrument = snapshot
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .find(|i| i.id == self.instrument)
+            .ok_or("Instrument removed")?;
+        let mut plan = Audition::prepare(
+            snapshot,
+            self.instrument,
+            self.key,
+            self.rate,
+            CutoffControls::Disabled,
+        )?;
+        let (mapped, hz) = plan.expected_pitch();
+        let quantum = usize::try_from(perty_engine::time::QUANTUM_FRAMES)?;
+        let mut block = [[0.; 2]; 256];
+        plan.render(block[..quantum].as_flattened_mut())?;
+        let hold = self.hold.as_usize().ok_or("Hold too long")?;
+        let tail = self.tail.as_usize().ok_or("Tail too long")?;
+        let mut samples = Vec::with_capacity(hold + tail);
+        // Queue edges at the stream clock. Account for the initial output carry
+        // and schedule the release at the first quantum covering the hold.
+        plan.sequence_edge(self.key, Some(self.velocity))?;
+        while samples.len() < hold {
+            if cancel.load(Ordering::Acquire) {
+                return Err("Cancelled".into());
+            }
+            let count = (hold - samples.len()).min(block.len());
+            plan.render(block[..count].as_flattened_mut())?;
+            samples.extend_from_slice(&block[..count]);
+        }
+        plan.sequence_edge(self.key, None)?;
+        let mut left = tail.max(quantum * 2);
+        while left > 0 {
+            if cancel.load(Ordering::Acquire) {
+                return Err("Cancelled".into());
+            }
+            let count = left.min(block.len());
+            plan.render(block[..count].as_flattened_mut())?;
+            samples.extend_from_slice(&block[..count.min(hold + tail - samples.len())]);
+            left -= count;
+        }
+        plan.interrupt()?;
+        if samples.iter().flatten().all(|v| *v == 0.) {
+            return Err("Silent render · check patch and gain".into());
+        }
+        Ok(Arc::new(Clip {
+            sample: None,
+            loop_range: None,
+            sample_revision: None,
+            mono: false,
+            label: format!(
+                "Instrument {} · rev {} · MIDI {} → {} · {:.2} Hz",
+                self.instrument.as_u64(),
+                snapshot.revision().ordinal().as_u64(),
+                self.key.as_u8(),
+                mapped.as_u8(),
+                hz.as_f32()
+            ),
+            samples,
+            rate: self.rate,
+            source: Some(SourceId {
+                capture: None,
+                target: ObservationTarget::InstrumentChannel {
+                    channel: instrument.channel.id,
+                },
+                key: Some(self.key),
+            }),
+            receipt: Some(Receipt {
+                request: self,
+                revision: snapshot.revision(),
+                mapped,
+                hz,
+            }),
+            state: Phase::Render,
+            missed: FrameCount::ZERO,
+            truncated: false,
+        }))
+    }
+}
+
+impl Clip {
+    fn json(&self) -> Result<String, Error> {
+        let mut meter = LevelMeterAnalyzer::new(LevelMeterConfig::default_for(self.rate))?;
+        meter.push_interleaved_stereo(self.samples.as_flattened());
+        let levels = meter.reading();
+        let note=self.receipt.map(|r|serde_json::json!({
+            "instrument":r.request.instrument.as_u64(),"revision":r.revision.to_string(),
+            "signal_path":"instrument audition without track mix","key":r.request.key.as_u8(),"mapped_key":r.mapped.as_u8(),
+            "expected_hz":r.hz.as_f32(),"velocity":(r.request.velocity.as_unit().as_normalized().as_f32()*127.).round(),
+            "requested_hold_frames":r.request.hold.as_u64(),"release_frame":r.request.release().as_u64(),"tail_frames":r.request.tail.as_u64()
+        }));
+        Ok(serde_json::to_string_pretty(&serde_json::json!({
+            "source":self.label,"sample_rate":self.rate.as_u32(),"frames":self.samples.len(),
+            "note":note,"state":format!("{:?}",self.state),"lost_frames":self.missed.as_u64(),"truncated":self.truncated,
+            "peak_dbfs":levels.peak_db,"true_peak_dbtp":levels.true_peak_db,"clip_count":levels.clip_count
+        }))?)
+    }
+    fn save(&self, path: &std::path::Path) -> Result<(), Error> {
+        let ext = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .ok_or("Enter a new .wav or .json path")?;
+        use std::io::{BufWriter, Write};
+        let wav = ext.eq_ignore_ascii_case("wav");
+        if !wav && !ext.eq_ignore_ascii_case("json") {
+            return Err("Use .wav or .json".into());
+        }
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+        if wav {
+            let mut writer = BufWriter::new(tmp.as_file_mut());
+            perty_render::owned_patch::jobs::wav::write_preview(
+                &mut writer,
+                self.rate,
+                &self.samples,
+            )?;
+            writer.flush()?;
+        } else {
+            tmp.write_all(self.json()?.as_bytes())?;
+        }
+        tmp.as_file_mut().sync_all()?;
+        tmp.persist_noclobber(path)?;
+        Ok(())
+    }
+    pub(super) fn excerpt(self: &Arc<Self>, start: &str, end: &str) -> Result<Excerpt, Error> {
+        let frames = |ms: &str| -> Result<usize, Error> {
+            Ok(usize::try_from(
+                u64::from(ms.parse::<u32>()?) * u64::from(self.rate.as_u32()) / 1000,
+            )?)
+        };
+        let start = frames(start)?;
+        let end = if end.is_empty() {
+            self.samples.len()
+        } else {
+            frames(end)?
+        };
+        if start >= end || end > self.samples.len() {
+            return Err("Select a nonempty interval inside this capture".into());
+        }
+        Ok(Excerpt {
+            clip: self.clone(),
+            bounds: start..end,
+        })
+    }
+}
+
+pub(in crate::app) struct Excerpt {
+    pub(super) clip: Arc<Clip>,
+    pub(super) bounds: std::ops::Range<usize>,
+}
+impl Excerpt {
+    pub(in crate::app) fn playback(
+        &self,
+        rate: DeviceSampleRate,
+    ) -> impl Iterator<Item = [f32; 2]> + '_ {
+        let mut index = 0u64;
+        std::iter::from_fn(move || {
+            let frames = self.clip.samples.get(self.bounds.clone())?;
+            let src = self.clip.rate.as_u32();
+            let dst = rate.as_u32();
+            let phase = index.checked_mul(u64::from(src))?;
+            let center = usize::try_from(phase / u64::from(dst)).ok()?;
+            let frame = *frames.get(center)?;
+            index = index.checked_add(1)?;
+            if src == dst {
+                return Some(frame.map(|x| x.clamp(-1., 1.)));
+            }
+            // Hann-windowed sinc, band-limited to the lower Nyquist frequency.
+            // Normalize at the excerpt boundaries without reading outside them.
+            let fraction = u32::try_from(phase % u64::from(dst)).ok()? as f32 / rate.as_f32();
+            let cutoff = (rate.as_f32() / self.clip.rate.as_f32()).min(1.);
+            let mut sum = [0.; 2];
+            let mut weight = 0.;
+            for offset in -31i16..=32 {
+                let Some(pair) = center
+                    .checked_add_signed(isize::from(offset))
+                    .and_then(|i| frames.get(i))
+                else {
+                    continue;
+                };
+                let x = (f32::from(offset) - fraction) * std::f32::consts::PI;
+                let sinc = if x == 0. {
+                    cutoff
+                } else {
+                    (x * cutoff).sin() / x
+                };
+                let w = sinc * (1. + (x / 32.).cos());
+                weight += w;
+                sum[0] += pair[0] * w;
+                sum[1] += pair[1] * w;
+            }
+            Some(sum.map(|x| (x / weight).clamp(-1., 1.)))
+        })
+    }
+}
+
+enum Job {
+    Sample(
+        ProjectSnapshot,
+        crate::app::samples::AnalysisSource,
+        Arc<AtomicBool>,
+    ),
+    Note(ProjectSnapshot, Request, Arc<AtomicBool>),
+    Export(Arc<Clip>, std::path::PathBuf),
+}
+enum Done {
+    Note(Arc<AtomicBool>, Result<Arc<Clip>, String>),
+    Export(String),
+}
+#[derive(Clone, Default)]
+pub(super) struct Cancellation(std::rc::Rc<std::cell::RefCell<Option<Arc<AtomicBool>>>>);
+impl Cancellation {
+    fn replace(&self, token: Arc<AtomicBool>) {
+        self.cancel();
+        self.0.replace(Some(token));
+    }
+    pub(super) fn cancel(&self) {
+        if let Some(token) = self.0.take() {
+            token.store(true, Ordering::Release);
+        }
+    }
+}
+
+pub(super) struct Jobs {
+    tx: SyncSender<Job>,
+    pub(super) cancellation: Cancellation,
+    _delivery: Mailbox<Done>,
+}
+impl Drop for Jobs {
+    fn drop(&mut self) {
+        self.cancellation.cancel();
+    }
+}
+impl Jobs {
+    pub(super) fn new(
+        ui: &Runtime,
+        actions: SyncSender<Action>,
+        notice: Signal<String>,
+    ) -> Result<Self, RuntimeError> {
+        let delivery = ui.mailbox(Capacity::new(4)?, move |_, result| match result {
+            Done::Note(token, result) => {
+                if token.load(Ordering::Acquire) {
+                    return Ok(());
+                }
+                match result {
+                    Ok(clip) => {
+                        let label = clip.label.clone();
+                        notice.set(match actions.try_send(Action::Load(clip, token)) {
+                            Ok(()) => format!("Rendered · {label}"),
+                            Err(_) => "Cannot display result · analysis busy".into(),
+                        })
+                    }
+                    Err(e) => notice.set(e),
+                }
+            }
+            Done::Export(text) => notice.set(text),
+        })?;
+        let (tx, rx) = mpsc::sync_channel(2);
+        let responses = delivery.sender();
+        std::thread::Builder::new()
+            .name("studio-capture".into())
+            .spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    let mut result = match job {
+                        Job::Sample(snapshot, source, token) => {
+                            if token.load(Ordering::Acquire) {
+                                continue;
+                            }
+                            let result = source
+                                .capture(&snapshot, &token)
+                                .map(|data| {
+                                    Arc::new(Clip {
+                                        sample: Some(source),
+                                        loop_range: data.loop_range,
+                                        sample_revision: Some(snapshot.revision()),
+                                        mono: data.mono,
+                                        receipt: None,
+                                        label: format!(
+                                            "{} · rev {}",
+                                            data.label,
+                                            snapshot.revision().ordinal().as_u64()
+                                        ),
+                                        rate: data.rate,
+                                        samples: data.frames,
+                                        state: Phase::Render,
+                                        source: None,
+                                        missed: FrameCount::ZERO,
+                                        truncated: data.truncated,
+                                    })
+                                })
+                                .map_err(|e| e.to_string());
+                            Done::Note(token, result)
+                        }
+                        Job::Note(snapshot, request, token) => {
+                            if token.load(Ordering::Acquire) {
+                                continue;
+                            }
+                            let result =
+                                request.render(&snapshot, &token).map_err(|e| e.to_string());
+                            Done::Note(token, result)
+                        }
+                        Job::Export(clip, path) => Done::Export(match clip.save(&path) {
+                            Ok(()) => format!("Saved {} · {}", clip.label, path.display()),
+                            Err(e) => format!("Export failed · {e}"),
+                        }),
+                    };
+                    loop {
+                        match responses.send(result) {
+                            Ok(()) => break,
+                            Err(SendError::Closed(_)) => return,
+                            Err(SendError::Full(item)) => {
+                                result = item;
+                                std::thread::sleep(Duration::from_millis(10));
+                            }
+                        }
+                    }
+                }
+            })
+            .map_err(pert_ui::ApplicationError::new)?;
+        Ok(Self {
+            tx,
+            cancellation: Cancellation::default(),
+            _delivery: delivery,
+        })
+    }
+}
+
+impl Editor {
+    pub(in crate::app) fn sample(
+        &self,
+        snapshot: ProjectSnapshot,
+        source: crate::app::samples::AnalysisSource,
+    ) -> Result<bool, RuntimeError> {
+        let token = Arc::new(AtomicBool::new(false));
+        if self
+            .jobs
+            .tx
+            .try_send(Job::Sample(snapshot, source, token.clone()))
+            .is_err()
+        {
+            return Ok(false);
+        }
+        self.jobs.cancellation.replace(token);
+        self.message.set("Reading sample…".into())?;
+        Ok(true)
+    }
+}

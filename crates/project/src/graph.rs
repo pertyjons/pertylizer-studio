@@ -1,0 +1,513 @@
+//! Closed authored graph configurations. No prepared buffers or runtime programs.
+//!
+//! This initial vocabulary is not the complete retained 10A catalog. No native
+//! project reader or canonical renderer is enabled by these data definitions.
+
+#[path = "snapshot_storage/graph.rs"]
+mod snapshot_backing;
+
+use crate::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    document::{DocumentError, DocumentWalk},
+    identity::{EdgeId, GraphId, NodeId, PersistentId, SampleMapId},
+    identity_table::{EntityIdentity, EntityOwner},
+    sampling::UnitValue,
+    schema::required_option,
+    values::{
+        AuthoredCents, BipolarAmount, Frequency, GlideTime, LinearGain, Pan, PortKey, Transpose,
+        UnisonVoiceCount,
+    },
+};
+
+/// Structural graph location; ordered containers carry a separate node order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum DspGraphRole {
+    Patch,
+    Channel,
+    Master,
+    Return,
+}
+
+/// Candidate DTO fields are intentionally writable. Only ProjectDocument's
+/// complete validation turns this and its cross-section references into a snapshot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OscillatorDefinition {
+    pub waveform: Waveform,
+    pub frequency: Frequency,
+    pub detune: AuthoredCents,
+    pub octave: Transpose,
+    pub pulse_width: UnitValue,
+    pub level: LinearGain,
+    pub phase: UnitValue,
+    pub fm_mode: FmMode,
+    pub fm_amount: BipolarAmount,
+    pub unison_voices: UnisonVoiceCount,
+    pub unison_detune: AuthoredCents,
+    pub unison_spread: UnitValue,
+    pub unison_phase_random: UnitValue,
+    pub cross_mod_amount: UnitValue,
+    pub anti_alias: AntiAliasMode,
+    pub glide_time: GlideTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AmplifierDefinition {
+    pub level: LinearGain,
+    pub pan: Pan,
+    pub cv_bipolar: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SamplerDefinition {
+    pub map: SampleMapId,
+    pub pitch_tracking: bool,
+    pub level: LinearGain,
+    pub play_mode: SamplerPlayMode,
+    pub direction: PlayDirection,
+    pub velocity_sensitivity: UnitValue,
+    pub fine_tune: AuthoredCents,
+    pub start_offset: UnitValue,
+}
+
+/// Externally tagged so JSON scalar text reaches strict numeric decoders intact.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum NodeDefinition {
+    LevelMeter(crate::native::LevelMeterDefinition),
+    Oscilloscope(crate::native::OscilloscopeDefinition),
+    SignalMonitor(crate::native::SignalMonitorDefinition),
+    SpectrumAnalyzer(crate::native::SpectrumAnalyzerDefinition),
+
+    Script(crate::scripts::ScriptDefinition),
+    Oscillator(OscillatorDefinition),
+    Amplifier(AmplifierDefinition),
+    Sampler(SamplerDefinition),
+    ModMatrix(Box<crate::mod_matrix::ModMatrixDefinition>),
+    AudioInput(crate::native::AudioInputDefinition),
+    Chorus(crate::native::ChorusDefinition),
+    Compressor(crate::native::CompressorDefinition),
+    Delay(crate::native::DelayDefinition),
+    Waveshaper(crate::native::WaveshaperDefinition),
+    Phaser(crate::native::PhaserDefinition),
+    Univibe(crate::native::UnivibeDefinition),
+    Flanger(crate::native::FlangerDefinition),
+    EnsembleChorus(crate::native::EnsembleChorusDefinition),
+    TransientShaper(crate::native::TransientShaperDefinition),
+    CrossoverSplitter(crate::native::CrossoverSplitterDefinition),
+    FrequencyShifter(crate::native::FrequencyShifterDefinition),
+    ModalResonator(crate::native::ModalResonatorDefinition),
+    BbdDelay(crate::native::BbdDelayDefinition),
+    ReverseGateReverb(crate::native::ReverseGateReverbDefinition),
+    GranularFx(crate::native::GranularFxDefinition),
+    ShimmerReverb(crate::native::ShimmerReverbDefinition),
+    Vocoder(crate::native::VocoderDefinition),
+    SubOscillator(crate::native::SubOscillatorDefinition),
+    AdditiveOsc(crate::native::AdditiveOscDefinition),
+    AmFormant(crate::native::AmFormantDefinition),
+    MechanicalNoise(crate::native::MechanicalNoiseDefinition),
+    RingMod(crate::native::RingModDefinition),
+    LadderFilter(crate::native::LadderFilterDefinition),
+    FormantFilter(crate::native::FormantFilterDefinition),
+    BodyResonance(crate::native::BodyResonanceDefinition),
+    EnvelopeFollower(crate::native::EnvelopeFollowerDefinition),
+    DriftGenerator(crate::native::DriftGeneratorDefinition),
+    BeatDetector(crate::native::BeatDetectorDefinition),
+    ChaoticOsc(crate::native::ChaoticOscDefinition),
+    Convolver(crate::native::ConvolverDefinition),
+    Euclidean(crate::native::EuclideanDefinition),
+    Fof(crate::native::FofDefinition),
+    Fooglers(crate::native::FooglersDefinition),
+    FractalOsc(crate::native::FractalOscDefinition),
+    GranularOsc(crate::native::GranularOscDefinition),
+    KeyboardPanner(crate::native::KeyboardPannerDefinition),
+    KineticModulator(crate::native::KineticModulatorDefinition),
+    LaSynth(crate::native::LaSynthDefinition),
+    MathOscillator(crate::native::MathOscillatorDefinition),
+    PadSynth(crate::native::PadSynthDefinition),
+    PhaseVocoder(crate::native::PhaseVocoderDefinition),
+    PitchTracker(crate::native::PitchTrackerDefinition),
+    RandomGates(crate::native::RandomGatesDefinition),
+    SidOscillator(crate::native::SidOscillatorDefinition),
+    SpatialPanner(crate::native::SpatialPannerDefinition),
+    SpectralBlur(crate::native::SpectralBlurDefinition),
+    TuringMachine(crate::native::TuringMachineDefinition),
+    VectorMixer(crate::native::VectorMixerDefinition),
+    VocalTract(crate::native::VocalTractDefinition),
+    VoiceSynth(crate::native::VoiceSynthDefinition),
+    MidSide(crate::native::MidSideDefinition),
+    TiltEq(crate::native::TiltEqDefinition),
+    Distortion(crate::native::DistortionDefinition),
+    Envelope(crate::native::EnvelopeDefinition),
+    Eq(crate::native::EqDefinition),
+    Filter(crate::native::FilterDefinition),
+    Lfo(crate::native::LfoDefinition),
+    Limiter(crate::native::LimiterDefinition),
+    Mixer(crate::native::MixerDefinition),
+    Mseg(crate::native::MsegDefinition),
+    Noise(crate::native::NoiseDefinition),
+    Reverb(crate::native::ReverbDefinition),
+    StereoOutput(crate::native::StereoOutputDefinition),
+    WavetableOscillator(crate::native::WavetableOscillatorDefinition),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphNode {
+    pub id: NodeId,
+    pub description: String,
+    pub definition: NodeDefinition,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphEndpoint {
+    pub node: NodeId,
+    pub port: PortKey,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphEdge {
+    pub id: EdgeId,
+    pub from: GraphEndpoint,
+    pub to: GraphEndpoint,
+}
+
+/// Node/edge pools are unordered. Explicit endpoint references and channel chain
+/// order carry intent; reordering declarations never changes identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphDefinition {
+    pub id: GraphId,
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    #[serde(deserialize_with = "required_option")]
+    pub output: Option<GraphEndpoint>,
+}
+
+impl GraphDefinition {
+    /// The same retained Script binding rules apply wherever this graph is owned.
+    pub(crate) fn validate_script_bindings(&self) -> Result<(), DocumentError> {
+        for node in &self.nodes {
+            node.definition
+                .for_each_script(node.id, &mut |owner, script| {
+                    script
+                        .bindings()
+                        .validate_in_graph(self)
+                        .map_err(|cause| DocumentError::ScriptBinding { owner, cause })
+                })?;
+        }
+        Ok(())
+    }
+    pub fn canonicalize(&mut self) {
+        self.nodes.sort_by_key(|node| node.id);
+        self.edges.sort_by_key(|edge| edge.id);
+    }
+
+    pub(crate) fn walk<O: PersistentId>(&self, owner: O, walk: &mut DocumentWalk) {
+        walk.owned(self.id, owner);
+        self.walk_contents(walk);
+    }
+
+    /// A standalone DSP graph is a real census root, not an invented patch.
+    pub(crate) fn walk_root(&self, walk: &mut DocumentWalk) {
+        walk.root(self.id);
+        self.walk_contents(walk);
+    }
+
+    fn walk_contents(&self, walk: &mut DocumentWalk) {
+        for node in &self.nodes {
+            node.definition.walk(node.id, self.id, walk);
+            walk.register_dsp_node(node.id);
+        }
+        for edge in &self.edges {
+            walk.owned(edge.id, self.id);
+            self.endpoint(&edge.from, "edge.from", walk);
+            self.endpoint(&edge.to, "edge.to", walk);
+        }
+        if let Some(output) = &self.output {
+            self.endpoint(output, "graph.output", walk);
+        }
+    }
+
+    pub(crate) fn endpoint(
+        &self,
+        endpoint: &GraphEndpoint,
+        field: &'static str,
+        walk: &mut DocumentWalk,
+    ) {
+        walk.owned_reference(
+            endpoint.node,
+            EntityOwner::Entity(EntityIdentity::of(self.id)),
+            field,
+        );
+    }
+}
+
+impl NodeDefinition {
+    pub(crate) fn walk_in_mod_grid(&self, node: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
+        if let Self::ModMatrix(matrix) = self {
+            walk.owned(node, graph);
+            matrix.walk_in_mod_grid(node, graph, walk);
+        } else {
+            self.walk(node, graph, walk);
+        }
+        walk.register_mod_grid_module(node);
+    }
+
+    pub(crate) fn walk(&self, node: NodeId, graph: GraphId, walk: &mut DocumentWalk) {
+        walk.owned(node, graph);
+        match self {
+            NodeDefinition::Oscillator(_)
+            | NodeDefinition::Amplifier(_)
+            | NodeDefinition::AudioInput(_)
+            | NodeDefinition::Chorus(_)
+            | NodeDefinition::Compressor(_)
+            | NodeDefinition::Delay(_)
+            | NodeDefinition::Waveshaper(_)
+            | NodeDefinition::Phaser(_)
+            | NodeDefinition::Univibe(_)
+            | NodeDefinition::Flanger(_)
+            | NodeDefinition::EnsembleChorus(_)
+            | NodeDefinition::TransientShaper(_)
+            | NodeDefinition::CrossoverSplitter(_)
+            | NodeDefinition::FrequencyShifter(_)
+            | NodeDefinition::ModalResonator(_)
+            | NodeDefinition::BbdDelay(_)
+            | NodeDefinition::ReverseGateReverb(_)
+            | NodeDefinition::GranularFx(_)
+            | NodeDefinition::ShimmerReverb(_)
+            | NodeDefinition::Vocoder(_)
+            | NodeDefinition::SubOscillator(_)
+            | NodeDefinition::AdditiveOsc(_)
+            | NodeDefinition::AmFormant(_)
+            | NodeDefinition::MechanicalNoise(_)
+            | NodeDefinition::RingMod(_)
+            | NodeDefinition::LadderFilter(_)
+            | NodeDefinition::FormantFilter(_)
+            | NodeDefinition::BodyResonance(_)
+            | NodeDefinition::EnvelopeFollower(_)
+            | NodeDefinition::DriftGenerator(_)
+            | NodeDefinition::BeatDetector(_)
+            | NodeDefinition::ChaoticOsc(_)
+            | NodeDefinition::Convolver(_)
+            | NodeDefinition::Euclidean(_)
+            | NodeDefinition::Fof(_)
+            | NodeDefinition::Fooglers(_)
+            | NodeDefinition::FractalOsc(_)
+            | NodeDefinition::GranularOsc(_)
+            | NodeDefinition::KeyboardPanner(_)
+            | NodeDefinition::KineticModulator(_)
+            | NodeDefinition::LaSynth(_)
+            | NodeDefinition::MathOscillator(_)
+            | NodeDefinition::PadSynth(_)
+            | NodeDefinition::PhaseVocoder(_)
+            | NodeDefinition::PitchTracker(_)
+            | NodeDefinition::RandomGates(_)
+            | NodeDefinition::SidOscillator(_)
+            | NodeDefinition::SpatialPanner(_)
+            | NodeDefinition::SpectralBlur(_)
+            | NodeDefinition::TuringMachine(_)
+            | NodeDefinition::VectorMixer(_)
+            | NodeDefinition::VocalTract(_)
+            | NodeDefinition::VoiceSynth(_)
+            | NodeDefinition::MidSide(_)
+            | NodeDefinition::TiltEq(_)
+            | NodeDefinition::Distortion(_)
+            | NodeDefinition::Envelope(_)
+            | NodeDefinition::Eq(_)
+            | NodeDefinition::Filter(_)
+            | NodeDefinition::Lfo(_)
+            | NodeDefinition::Limiter(_)
+            | NodeDefinition::Mixer(_)
+            | NodeDefinition::Mseg(_)
+            | NodeDefinition::Noise(_)
+            | NodeDefinition::Reverb(_)
+            | NodeDefinition::StereoOutput(_)
+            | NodeDefinition::LevelMeter(_)
+            | NodeDefinition::Oscilloscope(_)
+            | NodeDefinition::SignalMonitor(_)
+            | NodeDefinition::SpectrumAnalyzer(_)
+            | NodeDefinition::WavetableOscillator(_) => {}
+            NodeDefinition::Script(script) => {
+                walk.owned(script.state(), node);
+                for target in script.bindings().referenced_nodes() {
+                    walk.reference(target, "script.binding.target");
+                }
+            }
+            NodeDefinition::ModMatrix(matrix) => matrix.walk(node, graph, walk),
+            NodeDefinition::Sampler(sampler) => walk.reference(sampler.map, "sampler.map"),
+        }
+    }
+
+    pub(crate) fn for_each_script<E>(
+        &self,
+        owner: NodeId,
+        visit: &mut impl FnMut(NodeId, &crate::scripts::ScriptDefinition) -> Result<(), E>,
+    ) -> Result<(), E> {
+        match self {
+            Self::Script(script) => visit(owner, script),
+            Self::ModMatrix(matrix) => matrix.for_each_script(visit),
+            Self::Oscillator(_)
+            | Self::Amplifier(_)
+            | Self::Sampler(_)
+            | Self::AudioInput(_)
+            | Self::Chorus(_)
+            | Self::Compressor(_)
+            | Self::Delay(_)
+            | Self::Waveshaper(_)
+            | Self::Phaser(_)
+            | Self::Univibe(_)
+            | Self::Flanger(_)
+            | Self::EnsembleChorus(_)
+            | Self::TransientShaper(_)
+            | Self::CrossoverSplitter(_)
+            | Self::FrequencyShifter(_)
+            | Self::ModalResonator(_)
+            | Self::BbdDelay(_)
+            | Self::ReverseGateReverb(_)
+            | Self::GranularFx(_)
+            | Self::ShimmerReverb(_)
+            | Self::Vocoder(_)
+            | Self::SubOscillator(_)
+            | Self::AdditiveOsc(_)
+            | Self::AmFormant(_)
+            | Self::MechanicalNoise(_)
+            | Self::RingMod(_)
+            | Self::LadderFilter(_)
+            | Self::FormantFilter(_)
+            | Self::BodyResonance(_)
+            | Self::EnvelopeFollower(_)
+            | Self::DriftGenerator(_)
+            | Self::BeatDetector(_)
+            | Self::ChaoticOsc(_)
+            | Self::Convolver(_)
+            | Self::Euclidean(_)
+            | Self::Fof(_)
+            | Self::Fooglers(_)
+            | Self::FractalOsc(_)
+            | Self::GranularOsc(_)
+            | Self::KeyboardPanner(_)
+            | Self::KineticModulator(_)
+            | Self::LaSynth(_)
+            | Self::MathOscillator(_)
+            | Self::PadSynth(_)
+            | Self::PhaseVocoder(_)
+            | Self::PitchTracker(_)
+            | Self::RandomGates(_)
+            | Self::SidOscillator(_)
+            | Self::SpatialPanner(_)
+            | Self::SpectralBlur(_)
+            | Self::TuringMachine(_)
+            | Self::VectorMixer(_)
+            | Self::VocalTract(_)
+            | Self::VoiceSynth(_)
+            | Self::MidSide(_)
+            | Self::TiltEq(_)
+            | Self::Distortion(_)
+            | Self::Envelope(_)
+            | Self::Eq(_)
+            | Self::Filter(_)
+            | Self::Lfo(_)
+            | Self::Limiter(_)
+            | Self::Mixer(_)
+            | Self::Mseg(_)
+            | Self::Noise(_)
+            | Self::Reverb(_)
+            | Self::StereoOutput(_)
+            | Self::LevelMeter(_)
+            | Self::Oscilloscope(_)
+            | Self::SignalMonitor(_)
+            | Self::SpectrumAnalyzer(_)
+            | Self::WavetableOscillator(_) => Ok(()),
+        }
+    }
+    pub(crate) fn for_each_script_mut<E>(
+        &mut self,
+        owner: NodeId,
+        visit: &mut impl FnMut(NodeId, &mut crate::scripts::ScriptDefinition) -> Result<(), E>,
+    ) -> Result<(), E> {
+        match self {
+            Self::Script(script) => visit(owner, script),
+            Self::ModMatrix(matrix) => matrix.for_each_script_mut(visit),
+            Self::Oscillator(_)
+            | Self::Amplifier(_)
+            | Self::Sampler(_)
+            | Self::AudioInput(_)
+            | Self::Chorus(_)
+            | Self::Compressor(_)
+            | Self::Delay(_)
+            | Self::Waveshaper(_)
+            | Self::Phaser(_)
+            | Self::Univibe(_)
+            | Self::Flanger(_)
+            | Self::EnsembleChorus(_)
+            | Self::TransientShaper(_)
+            | Self::CrossoverSplitter(_)
+            | Self::FrequencyShifter(_)
+            | Self::ModalResonator(_)
+            | Self::BbdDelay(_)
+            | Self::ReverseGateReverb(_)
+            | Self::GranularFx(_)
+            | Self::ShimmerReverb(_)
+            | Self::Vocoder(_)
+            | Self::SubOscillator(_)
+            | Self::AdditiveOsc(_)
+            | Self::AmFormant(_)
+            | Self::MechanicalNoise(_)
+            | Self::RingMod(_)
+            | Self::LadderFilter(_)
+            | Self::FormantFilter(_)
+            | Self::BodyResonance(_)
+            | Self::EnvelopeFollower(_)
+            | Self::DriftGenerator(_)
+            | Self::BeatDetector(_)
+            | Self::ChaoticOsc(_)
+            | Self::Convolver(_)
+            | Self::Euclidean(_)
+            | Self::Fof(_)
+            | Self::Fooglers(_)
+            | Self::FractalOsc(_)
+            | Self::GranularOsc(_)
+            | Self::KeyboardPanner(_)
+            | Self::KineticModulator(_)
+            | Self::LaSynth(_)
+            | Self::MathOscillator(_)
+            | Self::PadSynth(_)
+            | Self::PhaseVocoder(_)
+            | Self::PitchTracker(_)
+            | Self::RandomGates(_)
+            | Self::SidOscillator(_)
+            | Self::SpatialPanner(_)
+            | Self::SpectralBlur(_)
+            | Self::TuringMachine(_)
+            | Self::VectorMixer(_)
+            | Self::VocalTract(_)
+            | Self::VoiceSynth(_)
+            | Self::MidSide(_)
+            | Self::TiltEq(_)
+            | Self::Distortion(_)
+            | Self::Envelope(_)
+            | Self::Eq(_)
+            | Self::Filter(_)
+            | Self::Lfo(_)
+            | Self::Limiter(_)
+            | Self::Mixer(_)
+            | Self::Mseg(_)
+            | Self::Noise(_)
+            | Self::Reverb(_)
+            | Self::StereoOutput(_)
+            | Self::LevelMeter(_)
+            | Self::Oscilloscope(_)
+            | Self::SignalMonitor(_)
+            | Self::SpectrumAnalyzer(_)
+            | Self::WavetableOscillator(_) => Ok(()),
+        }
+    }
+}

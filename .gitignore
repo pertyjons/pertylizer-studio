@@ -1,0 +1,23 @@
+/target
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.profraw
+*.profdata
+__pycache__/
+.env
+
+# AI tool local config
+.claude/
+.gemini/settings.json
+.ai/
+
+# Snapshot-test mismatch artifacts (written next to fixtures on failure)
+*.actual.json
+
+# Merged-doctest compilation artifact
+/librust_out.rlib

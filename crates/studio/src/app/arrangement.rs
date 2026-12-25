@@ -1,0 +1,337 @@
+//! A bar-aligned view of bound instrument tracks and native pattern references.
+mod input;
+mod paint;
+mod update;
+mod view;
+pub(super) use view::view;
+mod drag;
+mod drop;
+mod edit;
+use super::{
+    Session, SongOwner,
+    objects::{Browser, Object},
+    phrase::{BAR, Bar, HIGH, LOW},
+    preview::Workspace,
+    roll,
+    workspace::Editor,
+};
+use crate::components::interval::IntervalGrid;
+pub(super) use drag::replace;
+pub(crate) use edit::lab;
+pub(super) use edit::regular_meter;
+use edit::{Mode, Slot};
+use pert_ui::{RegionLayout, component::*, prelude::*};
+use perty_project::{
+    authoring::{
+        operations::{DeleteEntity, ProjectOperation as Op},
+        revision::{ProjectRevision, ProjectSnapshot},
+    },
+    automation::SongTick,
+    identity::{PatternId, PlacementId, TrackId},
+    notes::TickSpan,
+    timeline::{LoopMode, PatternPlacement, Placement},
+};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+
+const COLUMNS: u32 = 4;
+const ROWS: u8 = 4;
+
+const TRACK_HEIGHT: f32 = 36.;
+pub(super) const TIMELINE_HEIGHT: f32 = TOP + 2. * TRACK_HEIGHT;
+pub(super) const TIMELINE_WIDTH: f32 = LEFT + 240.;
+pub(super) const LEFT: f32 = 145.;
+pub(super) const TOP: f32 = crate::components::interval::HEADER;
+
+fn bars(ticks: u64) -> f64 {
+    ticks as f64 / BAR.as_u64() as f64
+}
+
+struct RowData {
+    instrument: Option<perty_project::identity::InstrumentId>,
+    mix: perty_project::document::TrackPerformanceMix,
+    id: TrackId,
+    name: String,
+    color: Color,
+    cells: Vec<Clip>,
+}
+impl RowData {
+    fn mute(y: f32) -> Result<Rect, pert_ui::GeometryError> {
+        Rect::new(LEFT - 30., y + 2., 24., 19.)
+    }
+    fn volume(y: f32, h: f32) -> Result<Rect, pert_ui::GeometryError> {
+        Rect::new(8., y + h - 14., LEFT - 16., 12.)
+    }
+}
+struct Clip {
+    placement: PatternPlacement,
+    length: TickSpan,
+    bar: Option<std::rc::Rc<Bar>>,
+    shared: bool,
+    modified: bool,
+}
+impl Clip {
+    fn active(&self, at: TickSpan) -> bool {
+        at.as_u64()
+            .checked_sub(self.placement.start.as_u64())
+            .is_some_and(|delta| delta < self.length.as_u64())
+    }
+    fn left(&self) -> f64 {
+        bars(self.placement.start.as_u64())
+    }
+    fn right(&self) -> f64 {
+        self.left() + bars(self.length.as_u64())
+    }
+}
+#[derive(PartialEq)]
+struct Page {
+    revision: ProjectRevision,
+    start: i32,
+    offset: usize,
+    selected: Option<PlacementId>,
+}
+
+struct Timeline {
+    jump: std::cell::Cell<Option<PlacementId>>,
+    inspector: roll::inspector::Inspector,
+    follow_clip: pert_ui::Mailbox<(PlacementId, PlacementId, PatternId, ProjectRevision)>,
+    out_of_range: bool,
+    audition: std::rc::Rc<super::playback::Controller>,
+    follow: Signal<bool>,
+    patterns: Signal<bool>,
+    owner: SongOwner,
+    browser: Browser,
+    selected: ReadSignal<Option<PlacementId>>,
+    source: ReadSignal<Option<PatternId>>,
+    message: Signal<String>,
+    copy: ReadSignal<bool>,
+    position: ReadSignal<Option<SongTick>>,
+    playhead: Option<TickSpan>,
+    start: ReadSignal<i32>,
+    nav: super::workspace::Navigation,
+    clicks: pert_ui::ClickCounter,
+
+    marked: BTreeSet<PlacementId>,
+    tip: pert_ui::DragTooltip,
+    drag: Option<drag::Drag>,
+    drop_preview: drop::Preview,
+    columns: u32,
+    offset: ReadSignal<usize>,
+    grid: IntervalGrid,
+    page: Option<Page>,
+    rows: Vec<RowData>,
+    meter: bool,
+}
+
+impl Timeline {
+    fn choose(&self, slot: Slot, clip: Option<&Clip>) -> Result<bool, RuntimeError> {
+        if self.page.as_ref().map(|page| page.revision)
+            != Some(self.owner.borrow().core.snapshot().revision())
+        {
+            self.message.set("Timeline changed. Select again".into())?;
+            return Ok(false);
+        }
+        let (id, source) = match clip {
+            Some(c) => (c.placement.id, Some(c.placement.pattern)),
+            None => {
+                let Some(source) = self.source.get()? else {
+                    self.message.set("Create a bar in Patterns first".into())?;
+                    return Ok(false);
+                };
+                let mode = if self.copy.get()? {
+                    Mode::Copy
+                } else {
+                    Mode::Link
+                };
+                match edit::place(&mut self.owner.borrow_mut(), slot, source, mode) {
+                    Ok(id) => (id, None),
+                    Err(e) => {
+                        self.message.set(e.to_string())?;
+                        return Ok(false);
+                    }
+                }
+            }
+        };
+        if !self.select_placement(id, source, source.is_none() && self.copy.get()?)? {
+            return Ok(false);
+        }
+        if clip.is_none() {
+            self.inspector.clip(id)?;
+        }
+        Ok(true)
+    }
+
+    fn select_placement(
+        &self,
+        id: PlacementId,
+        source: Option<PatternId>,
+        copied: bool,
+    ) -> Result<bool, RuntimeError> {
+        if self.browser.select(Object::Placement(id))?.is_none() {
+            self.message.set("Placement unavailable".into())?;
+            return Ok(false);
+        }
+        if let Some(pattern) = source
+            && self.browser.select(Object::Pattern(pattern))?.is_none()
+        {
+            self.message.set("Pattern unavailable".into())?;
+            return Ok(false);
+        }
+        self.message.set(if copied {
+            "Independent copy placed. Click the new clip to edit its notes".into()
+        } else {
+            String::new()
+        })?;
+        Ok(true)
+    }
+}
+
+impl Component for Timeline {
+    fn take_children(&mut self) -> Vec<Element> {
+        vec![self.tip.panel()]
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "drag-tip").then_some(SurfaceKind::Tooltip)
+    }
+    fn child_visible(&self, _: &str) -> bool {
+        self.tip.is_visible()
+    }
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        why: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        if why == SurfaceDismissal::Escape {
+            self.cancel_input(cx);
+        } else {
+            self.tip.dismiss(cx);
+        }
+        Ok(())
+    }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(id) = self.browser.jump.get()? {
+            self.follow.set(false)?;
+            self.patterns.set(false)?;
+            self.inspector.clip(id)?;
+            self.browser.jump.set(None)?;
+        }
+        Ok(())
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.follow_inputs(cx)
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(560., 210.)?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let body = if size.width() >= TIMELINE_WIDTH && size.height() >= TOP + TRACK_HEIGHT {
+            Some(Rect::new(
+                LEFT,
+                TOP,
+                size.width() - LEFT,
+                size.height() - TOP,
+            )?)
+        } else {
+            None
+        };
+        let count = u32::try_from(self.rows.len()).map_err(pert_ui::ApplicationError::new)?;
+        self.grid.sheet(
+            body,
+            self.columns,
+            count,
+            body.map_or(TRACK_HEIGHT, |r| {
+                (r.height() / f32::from(ROWS)).max(TRACK_HEIGHT)
+            }),
+            COLUMNS,
+        )?;
+        if body.is_some()
+            && let Some(id) = self.jump.take()
+        {
+            for (row, track) in self.rows.iter().enumerate() {
+                if let Some(clip) = track.cells.iter().find(|c| c.placement.id == id) {
+                    self.grid.scroll_row(row)?;
+                    self.grid.reveal(clip.left())?;
+                    break;
+                }
+            }
+        }
+        self.tip.arrange(cx, 0, size)
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn input_reset(&mut self) {
+        self.tip.reset();
+        self.drag = None;
+        self.drop_preview = drop::Preview::Idle;
+        self.clicks.reset();
+        self.grid.reset_input();
+    }
+    fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.tip.finish(cx);
+        self.input_reset();
+        cx.release_pointer();
+        cx.invalidate(Invalidation::Paint);
+    }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.cancel_input(cx);
+        Ok(())
+    }
+    fn cursor(&self, at: Point) -> Option<CursorIcon> {
+        if let Some(g) = self.grid.get()
+            && let Some((_, row)) = g.cell(at)
+            && let Some(c) = self
+                .rows
+                .get(row as usize)?
+                .cells
+                .iter()
+                .rev()
+                .find(|c| g.x(c.left()) <= at.x() && at.x() < g.x(c.right()))
+        {
+            return Some(
+                if g.zone(at, c.left(), c.right()) == crate::components::interval::Zone::End {
+                    CursorIcon::ResizeHorizontal
+                } else {
+                    CursorIcon::Move
+                },
+            );
+        }
+        self.grid.panning().then_some(CursorIcon::Grabbing)
+    }
+    fn keyboard_event(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        keyboard: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        self.timeline_key(cx, event, keyboard)
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        self.pointer_gesture(cx, event)
+    }
+    fn drag_event(
+        &mut self,
+        cx: &mut EventContext,
+        event: &DragEvent<'_>,
+    ) -> Result<DropResponse, RuntimeError> {
+        self.browser_drag(cx, event)
+    }
+    fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
+        if let drop::Preview::Target(rect) = self.drop_preview {
+            p.stroke_shape(
+                rect,
+                pert_ui::Shape::RECTANGLE,
+                Length::new(p.metric(pert_ui::MetricRole::FocusWidth))?,
+                p.color(ColorRole::Primary),
+            )?;
+        }
+        Ok(())
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        self.paint_timeline(p)
+    }
+}

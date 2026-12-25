@@ -1,0 +1,93 @@
+//! Reports while a key or a pattern loop plays.
+use super::*;
+
+impl State {
+    pub(super) fn note(
+        &self,
+        press: &Arc<Press>,
+        instrument: InstrumentId,
+        event: Event,
+    ) -> Result<(), RuntimeError> {
+        let note = press.source.label();
+        let id = instrument.as_u64();
+        let text = match event {
+            Event::ArrangementPrepared(..)
+            | Event::ArrangementUpdated(..)
+            | Event::ArrangementLiveRejected(_)
+            | Event::ArrangementWarning(_)
+            | Event::Underrun(_)
+            | Event::Applied
+            | Event::Position(..)
+            | Event::PatternPosition(..) => return Ok(()),
+            Event::Bar(revision, warning) => {
+                let Source::Pattern(_, _, sequence) = &press.source else {
+                    return Ok(());
+                };
+                if sequence
+                    .pending(revision)
+                    .map_err(pert_ui::ApplicationError::new)?
+                {
+                    if let Some(message) = warning {
+                        self.warning.set(message)?;
+                    }
+                    return Ok(());
+                }
+                self.warning.set(warning.unwrap_or_default())?;
+                return self.live.set(format!(
+                    "Loop · {note} · revision {}",
+                    revision.ordinal().as_u64()
+                ));
+            }
+            Event::Prepared(rate, targets, warning) => {
+                self.apply_prepared_targets(press, rate, targets)?;
+                return self.warning.set(warning.unwrap_or_default());
+            }
+            Event::Rendering(voices, rate) if !press.released() => {
+                let route = rate.map_or_else(
+                    || route(press).to_owned(),
+                    |rate| format!("Audio · {} Hz", rate.as_u32()),
+                );
+                format!(
+                    "Rendering {note} · Instrument {id} · {} voices · {route}",
+                    voices.get()
+                )
+            }
+            Event::Silent if !press.released() => {
+                format!("No signal yet · {note} · Instrument {id}")
+            }
+            Event::Rendering(..) | Event::Silent => return Ok(()),
+            Event::Finished => {
+                self.current.take();
+                self.end_controls()?;
+                press.diagnostic(self.status.get()?)
+            }
+            Event::TailLimit => {
+                return self.finish(
+                    press,
+                    format!("Released {note} · Preview tail stopped after 30 seconds"),
+                );
+            }
+            Event::Released(signal) => {
+                self.settled.set(true);
+                if signal {
+                    format!("Released {note} · Instrument {id} · {}", route(press))
+                } else {
+                    format!("Released {note} · No signal before release")
+                }
+            }
+            Event::Failed(reason) => {
+                eprintln!("[studio] preview failed ({note} · Instrument {id}): {reason}");
+                self.current.take();
+                self.waiting.set(None);
+                self.end_controls()?;
+                if press.latch && !press.released() {
+                    self.hold.set(false)?;
+                }
+                press.diagnostic(format!(
+                    "Cannot preview {note} · Instrument {id} · {reason}"
+                ))
+            }
+        };
+        self.status.set(text)
+    }
+}

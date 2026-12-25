@@ -1,0 +1,142 @@
+//! Source-rate preview on the existing cold playback worker.
+use super::*;
+use perty_core::DeviceSampleRate;
+use perty_project::authoring::jobs::JobError;
+
+pub(in crate::app) struct Preview {
+    sample: SampleId,
+    settings: SampleZoneSettings,
+    pitch: MidiNote,
+}
+
+impl Editor {
+    pub(super) fn listen(&self, preview: Preview) -> Result<(), Error> {
+        if !self.playback.audio().get()? {
+            return Err("Enable audio output to audition samples".into());
+        }
+        if !self.playback.sample(preview)? {
+            return Err("Preview unavailable · check transport status".into());
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn words(pcm: &CanonicalAsset) -> Option<&[[u8; 4]]> {
+    let shape = pcm.pcm_shape()?;
+    let count = shape
+        .frames()
+        .as_u64()
+        .checked_mul(u64::from(shape.channels().as_u32()))?;
+    let length = usize::try_from(count).ok()?.checked_mul(4)?;
+    Some(
+        pcm.bytes()
+            .get(pcm.bytes().len().checked_sub(length)?..)?
+            .as_chunks::<4>()
+            .0,
+    )
+}
+
+impl Preview {
+    pub(in crate::app) fn new(
+        sample: SampleId,
+        settings: SampleZoneSettings,
+        pitch: MidiNote,
+    ) -> Self {
+        Self {
+            sample,
+            settings,
+            pitch,
+        }
+    }
+
+    pub(in crate::app) fn frames<'a>(
+        &self,
+        snap: &'a ProjectSnapshot,
+        rate: DeviceSampleRate,
+    ) -> Result<impl Iterator<Item = [f32; 2]> + 'a, JobError> {
+        Ok(self
+            .unclipped(snap, rate)?
+            .map(|pair| pair.map(|x| x.clamp(-1., 1.))))
+    }
+
+    pub(super) fn ratio(&self) -> f64 {
+        let semitones = f64::from(self.pitch.as_u8()) - f64::from(self.settings.root_key().as_u8())
+            + f64::from(self.settings.fine_tune().as_cents().as_f32()) / 100.;
+        2_f64.powf(semitones / 12.)
+    }
+    pub(super) fn unclipped<'a>(
+        &self,
+        snap: &'a ProjectSnapshot,
+        rate: DeviceSampleRate,
+    ) -> Result<impl Iterator<Item = [f32; 2]> + 'a, JobError> {
+        let sample = snap
+            .document()
+            .data()
+            .sampling
+            .samples()
+            .iter()
+            .find(|s| s.id() == self.sample)
+            .ok_or(JobError::State)?;
+        let pcm = asset(snap, sample).map_err(|_| JobError::State)?;
+        let shape = pcm.pcm_shape().ok_or(JobError::State)?;
+        let channels = usize::try_from(shape.channels().as_u32()).map_err(|_| JobError::State)?;
+        if channels > 2 {
+            return Err(JobError::Limit("Sample preview supports mono and stereo"));
+        }
+        let data = words(pcm).ok_or(JobError::State)?;
+        let settings = self.settings;
+        let region = settings.region();
+        region
+            .validate_source(shape.frames())
+            .map_err(|_| JobError::State)?;
+        let step = shape.rate().as_device_rate().as_f64() / rate.as_f64() * self.ratio();
+        if !step.is_finite() || step <= 0. {
+            return Err(JobError::Limit("Unsupported preview pitch"));
+        }
+        let frame = |f: SampleFrame| {
+            u32::try_from(f.as_u64())
+                .map(f64::from)
+                .map_err(|_| JobError::Limit("Preview frame range"))
+        };
+        let mut cursor = frame(region.start())?;
+        let end = frame(region.end())?;
+        let repeat = if let Some(l) = settings.loop_region() {
+            if l.crossfade().as_u64() != 0 {
+                return Err(JobError::Limit("Crossfaded loops require sampler playback"));
+            }
+            Some((frame(l.region().start())?, frame(l.region().end())?))
+        } else {
+            None
+        };
+        let gain = settings.gain().as_gain().as_f32();
+        Ok(std::iter::from_fn(move || {
+            if let Some((a, b)) = repeat
+                && cursor >= b
+            {
+                cursor = a + (cursor - a) % (b - a);
+            }
+            if cursor >= end {
+                return None;
+            }
+            // The cursor is nonnegative and below the validated PCM frame count.
+            let index = cursor.floor();
+            let next = match repeat {
+                Some((start, stop)) if index + 1. >= stop => start,
+                _ => (index + 1.).min(end - 1.),
+            };
+            let fraction = (cursor - index) as f32;
+            let read = |channel| {
+                let word = |frame: f64| {
+                    data.get((frame as usize) * channels + channel)
+                        .copied()
+                        .map(f32::from_le_bytes)
+                };
+                let a = word(index)?;
+                let b = word(next)?;
+                Some((a + fraction * (b - a)) * gain)
+            };
+            cursor += step;
+            Some([read(0)?, read(channels - 1)?])
+        }))
+    }
+}

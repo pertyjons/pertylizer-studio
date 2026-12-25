@@ -1,0 +1,302 @@
+//! Document-owned audition. Each accepted gesture has a unique shared allocation.
+//! Release and cancellation never need another slot in the command queue.
+mod changes;
+mod levels;
+mod press;
+mod preview;
+mod receive;
+mod start;
+mod state;
+mod stop;
+mod underrun;
+mod updates;
+use changes::{arrangement_refusal, sounds_the_same};
+pub(super) use levels::Peaks;
+use press::{Event, Press, Report, Request, Source};
+use preview::Draft;
+use state::State;
+use underrun::format_underrun;
+pub(super) use underrun::{ActiveUnderrun, RenderBudgetTenths, UnderrunReport};
+pub(super) use updates::ArrangementUpdates;
+mod device;
+mod live_edit;
+mod output;
+mod sequence;
+mod worker;
+use perty_project::{automation::SongTick, identity::PatternId, notes::ClipTick};
+
+#[cfg(test)]
+pub(super) static DEVICE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+use pert_ui::{Capacity, Mailbox, prelude::*};
+use perty_core::{Decibels, MidiNote};
+use perty_engine::quantities::Amplitude;
+use perty_engine::{quantities::VoiceCount, time::FrameCount};
+use perty_project::{
+    authoring::revision::{ProjectRevision, ProjectSnapshot},
+    identity::InstrumentId,
+};
+use perty_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue};
+use std::{
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, SyncSender},
+    },
+};
+
+pub(super) struct Controller {
+    pub(super) analyze: super::analyze::Editor,
+    stop_token: RefCell<Rc<()>>,
+    state: Rc<State>,
+    summary: ReadSignal<String>,
+    requests: SyncSender<Request>,
+    _reports: Mailbox<Report>,
+    resets: Mailbox<()>,
+}
+
+impl Controller {
+    pub(super) fn new(
+        ui: &Runtime,
+        snapshot: ProjectSnapshot,
+        console: &crate::console::Console,
+    ) -> Result<Rc<Self>, RuntimeError> {
+        let state = Rc::new(State {
+            current: RefCell::default(),
+            cancelled: RefCell::default(),
+            rejection: console.status(ui, crate::console::Source::Audio),
+            rejected: RefCell::default(),
+            physical: Cell::default(),
+            hold: ui.signal(false),
+            repeat: ui.signal(false),
+            position: ui.signal(None),
+            peaks: ui.signal(Peaks::default()),
+            loop_at: ui.signal(None),
+            audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
+            status: console.status(ui, crate::console::Source::Audio),
+            live: ui.signal(String::new()),
+            warning: console.status(ui, crate::console::Source::Audio),
+            underrun: ui.signal(String::new()),
+            underrun_missing: Cell::new(FrameCount::ZERO),
+            underrun_detailed: Cell::new(false),
+            last_underrun_log: Cell::new(None),
+            previous: ui.signal(String::new()),
+            waiting: Cell::new(None),
+            drafts: RefCell::default(),
+            rate: Cell::new(perty_core::DeviceSampleRate::DVD_QUALITY),
+            available: RefCell::default(),
+            snapshot: RefCell::new(snapshot),
+            running_snapshot: RefCell::default(),
+            pending_committed: RefCell::default(),
+            arrangement_synced_ordinal: Cell::new(0),
+            settled: Cell::new(false),
+        });
+        let diagnostics = ReadSignal::combine(
+            (&state.underrun, &state.previous),
+            |(underrun, previous)| {
+                [underrun.as_str(), previous.as_str()]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            },
+        )?;
+        let summary = ReadSignal::combine(
+            (
+                &state.status.binding(),
+                &state.live,
+                &state.warning.binding(),
+                &state.rejection.binding(),
+                &diagnostics,
+            ),
+            |(status, live, warning, rejection, diagnostics)| {
+                [
+                    status.as_str(),
+                    live.as_str(),
+                    warning.as_str(),
+                    rejection.as_str(),
+                    diagnostics.as_str(),
+                ]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ")
+            },
+        )?;
+        let receiver = state.clone();
+        // Per press: preparation, one cutoff wake, silence, signal, release and end.
+        // Wait for the UI's release receipt before retriggering. A previous tail
+        // may still have queued its last cutoff wake and terminal report.
+        let reports = ui.mailbox(Capacity::new(8)?, move |_, report| receiver.receive(report))?;
+        let reset = state.clone();
+        let resets = ui.mailbox(Capacity::new(1)?, move |_, ()| {
+            reset.finish_cancel(false)?;
+            reset.show_rejections()
+        })?;
+        let (analyze, input) = super::analyze::Editor::new(ui)?;
+        let sender = reports.sender();
+        let (requests, incoming) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("studio-audition".into())
+            .spawn(move || worker::run(incoming, sender, input))
+            .map_err(pert_ui::ApplicationError::new)?;
+        Ok(Rc::new(Self {
+            state,
+            summary,
+            requests,
+            analyze,
+            _reports: reports,
+            resets,
+            stop_token: RefCell::default(),
+        }))
+    }
+
+    #[cfg(test)]
+    pub(super) fn simulate_preview_rate(&self, rate: perty_core::DeviceSampleRate) {
+        self.state.rate.set(rate);
+    }
+
+    #[cfg(test)]
+    pub(super) fn awaiting_cutoff(&self) -> bool {
+        self.state.waiting.get().is_some()
+    }
+
+    pub(super) fn audio(&self) -> Signal<bool> {
+        self.state.audio.clone()
+    }
+    pub(super) fn hold(&self) -> Signal<bool> {
+        self.state.hold.clone()
+    }
+    pub(super) fn status(&self) -> ReadSignal<String> {
+        self.summary.clone()
+    }
+    pub(super) fn held(&self) -> Option<(InstrumentId, MidiNote)> {
+        self.state.physical.get().or_else(|| {
+            self.state
+                .current
+                .borrow()
+                .as_ref()
+                .filter(|p| matches!(p.source, Source::Key(..)) && !p.released() && !p.stopped())
+                .and_then(|p| p.source.patch())
+        })
+    }
+
+    pub(super) fn loop_position(&self) -> ReadSignal<Option<(PatternId, ClipTick)>> {
+        self.state.loop_at.read_only()
+    }
+    pub(super) fn seek_song(&self, at: SongTick) -> Result<bool, RuntimeError> {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Arrangement { seek, .. } = &press.source
+        {
+            *seek.lock().map_err(|_| {
+                pert_ui::ApplicationError::new(std::io::Error::other("Playback seek unavailable"))
+            })? = Some(at);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    pub(super) fn seek_loop(&self, id: PatternId, at: ClipTick) -> Result<bool, RuntimeError> {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Pattern(_, _, sequence) = &press.source
+            && sequence.id() == id
+        {
+            sequence.seek(at).map_err(pert_ui::ApplicationError::new)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    pub(super) fn peaks(&self) -> ReadSignal<Peaks> {
+        self.state.peaks.read_only()
+    }
+
+    pub(super) fn position(&self) -> ReadSignal<Option<SongTick>> {
+        self.state.position.read_only()
+    }
+    pub(super) fn repeat(&self) -> Signal<bool> {
+        self.state.repeat.clone()
+    }
+    pub(super) fn repeat_changed(&self, on: bool) {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Arrangement { repeat, .. } = &press.source
+        {
+            repeat.store(on, Ordering::Release);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn running_revision(&self) -> Option<ProjectRevision> {
+        self.state
+            .running_snapshot
+            .borrow()
+            .as_ref()
+            .map(ProjectSnapshot::revision)
+    }
+
+    pub(super) fn playing_arrangement(&self) -> bool {
+        self.state
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| matches!(p.source, Source::Arrangement { .. }))
+    }
+
+    fn wake_ui(&self) {
+        // Signal writes are forbidden in some teardown phases. The mailbox
+        // outlives the widget. Full coalesces resets, closed means no UI.
+        match self.resets.sender().send(()) {
+            Ok(()) | Err(pert_ui::SendError::Full(()) | pert_ui::SendError::Closed(())) => {}
+        }
+    }
+    pub(super) fn output_changed(&self) -> Result<(), RuntimeError> {
+        self.state.finish_cancel(false)?;
+        if let Some(press) = self.invalidate() {
+            // Hold may already be armed for the next key during this tail.
+            self.state
+                .cancelled
+                .replace(Some((press, "Preview stopped".into())));
+            self.state.finish_cancel(false)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn stop_token(&self) -> Rc<()> {
+        self.stop_token.borrow().clone()
+    }
+    pub(super) fn monitor(
+        &self,
+        pitch: MidiNote,
+        velocity: Option<perty_project::notes::NoteVelocity>,
+    ) {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Pattern(_, _, sequence) = &press.source
+        {
+            sequence.monitor(pitch, velocity);
+        }
+    }
+    pub(super) fn release_monitor(&self) {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && let Source::Pattern(_, _, sequence) = &press.source
+        {
+            sequence.release_keys();
+        }
+    }
+    pub(super) fn looping(&self) -> bool {
+        self.state
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| matches!(p.source, Source::Pattern(..)))
+    }
+}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        let _retired = self.invalidate();
+    }
+}
+
+#[cfg(test)]
+mod tests;

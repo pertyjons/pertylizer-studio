@@ -1,0 +1,17 @@
+//! State kept by one mounted document.
+use super::*;
+
+pub(super) type SongOwner = Rc<std::cell::RefCell<crate::song::Song>>;
+
+/// Retained by the mounted document. Runtime commands only borrow the active session.
+pub(super) struct Session {
+    pub(super) samples: Rc<samples::Editor>,
+    pub(super) pattern_tracker: Signal<bool>,
+    pub(super) mixer: Rc<mixer::Mixer>,
+    pub(super) audition: Rc<playback::Controller>,
+    pub(super) owner: SongOwner,
+    pub(super) projection: Rc<canvas::Palette>,
+    pub(super) instruments: context::Instruments,
+    pub(super) nav: workspace::Navigation,
+    pub(super) palette: pert_ui::CommandPaletteController,
+}

@@ -1,0 +1,28 @@
+[package]
+name = "project_serialization_probe"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+# Deliberately independent: Project is a normal dependency, so its development
+# oracles cannot supply an engine or frontend to this consumer.
+[workspace]
+
+[features]
+preserve-order = ["serde_json/preserve_order"]
+arbitrary-precision = ["serde_json/arbitrary_precision"]
+float-roundtrip = ["serde_json/float_roundtrip"]
+
+[dependencies]
+perty-core = { path = "../../../../core" }
+perty-project = { path = "../../.." }
+serde_json = { version = "=1.0.151", features = ["raw_value"] }
+
+[dev-dependencies]
+# Pin the derived-reader oracle to the qualified production version. When
+# raising it, compare all eight tagged-tuning feature unions with the old oracle.
+serde = { version = "=1.0.230", features = ["derive"] }
+
+[lints.rust]
+unsafe_code = "forbid"

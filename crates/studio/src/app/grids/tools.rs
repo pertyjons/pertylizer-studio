@@ -1,0 +1,160 @@
+//! The grid tabs' toolbars. Actions use stable project IDs, including the
+//! explicit Note Grid output.
+use super::*;
+use crate::app::workspace::Editor;
+use crate::components::toolbar::{self, Tools};
+use pert_ui::{Icon, Menu, MenuItem};
+use perty_project::note_grid::NoteGridOutput;
+
+impl Editors {
+    pub(super) fn tools(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        view: Workspace,
+        grid: Option<Grid<'_>>,
+        status: &Signal<String>,
+        gate: &Signal<bool>,
+    ) -> Result<Element, Error> {
+        let nav = self.nav.get().and_then(|nav| nav());
+        let nav = nav.ok_or("Navigation closed")?;
+        let create = if view == Workspace::Notes {
+            GridEdit::CreateNote
+        } else {
+            GridEdit::CreateMod
+        };
+        let new = toolbar::primary(
+            "new-grid",
+            self.icons.tools.grid_new.clone(),
+            "New grid",
+            format!("Create an empty {}", view.destination().1),
+            self.action(view, status, create, None),
+        );
+        let mut tools = Tools::default()
+            .essential(self.objects.navigator(&nav, view)?)
+            .group([new]);
+        if let Some(grid) = grid {
+            tools = tools.group(self.modules(ui, view, grid, status)?);
+            if let Grid::Notes(notes) = grid {
+                tools = tools.group(self.note_routing(ui, notes, grid, status, gate)?);
+            }
+        }
+        // A Mod Grid also reaches notes through the patterns that trigger it.
+        let mut links = vec![self.objects.related(&nav, view)];
+        if view == Workspace::Modulation {
+            links.push(nav.link(Editor::Preview(Workspace::Patterns)));
+        }
+        Ok(tools.links(links).build(ui, "grid-tools")?)
+    }
+
+    /// Adds and removes modules and cables.
+    fn modules(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        view: Workspace,
+        grid: Grid<'_>,
+        status: &Signal<String>,
+    ) -> Result<Vec<Element>, Error> {
+        let graph = grid.id();
+        let names = grid::Names::new(grid)?;
+        let key = format!("{}-add-module", view.destination().0);
+        let add = Menu::new(ui, "Add module", self.palette(view, grid, status, false)?)?;
+        let mut tools = vec![toolbar::explained(
+            &key,
+            add,
+            "Add a module. Right-click the canvas to add one at the pointer",
+        )];
+        let cables: Vec<_> = names
+            .routes(grid)?
+            .into_iter()
+            .map(|route| {
+                let edge = route.edge;
+                let edit = GridEdit::Disconnect { graph, edge };
+                let run = self.action(view, status, edit, None);
+                MenuItem::new(format!("edge-{}", edge.as_u64()), route.label, run)
+            })
+            .collect();
+        let modules: Vec<_> = names
+            .into_nodes()
+            .map(|(node, title)| {
+                let edit = GridEdit::Remove { graph, node };
+                let run = self.action(view, status, edit, None);
+                MenuItem::new(format!("remove-{}", node.as_u64()), title, run)
+            })
+            .collect();
+        if !modules.is_empty() {
+            let menu = Menu::icon(ui, Icon::Delete, "Remove a module", modules)?;
+            tools.push(menu.key("remove-module"));
+        }
+        if !cables.is_empty() {
+            let icon = self.icons.tools.cable_remove.clone();
+            let menu = Menu::icon(ui, icon, "Disconnect a cable", cables)?;
+            tools.push(menu.key("disconnect"));
+        }
+        Ok(tools)
+    }
+
+    /// Which patterns a Note Grid processes and which module they hear.
+    fn note_routing(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        notes: &perty_project::note_grid::NoteGrid,
+        grid: Grid<'_>,
+        status: &Signal<String>,
+        gate: &Signal<bool>,
+    ) -> Result<Vec<Element>, Error> {
+        let graph = notes.id;
+        let names = grid::Names::new(grid)?;
+        let name = |node| names.node(node).map(str::to_owned);
+        let weak = Rc::downgrade(self);
+        let message = status.clone();
+        let bindings = pert_ui::Dynamic::new(self.objects.revision(), move |cx, _| {
+            let Some(editors) = weak.upgrade() else {
+                return Label::new("").key("closed");
+            };
+            match editors.patterns(cx, graph, &message) {
+                Ok(Some(menu)) => menu,
+                Ok(None) => Label::new("No available patterns").key("none"),
+                Err(error) => Label::new(error.to_string()).key("error"),
+            }
+        });
+        let choose = |output| {
+            self.action(
+                Workspace::Notes,
+                status,
+                GridEdit::Output { graph, output },
+                None,
+            )
+        };
+        let mut outputs = vec![MenuItem::new(
+            "source",
+            "Source",
+            choose(NoteGridOutput::Source),
+        )];
+        for node in notes.nodes.iter().filter(|n| n.config.stream_output()) {
+            outputs.push(MenuItem::new(
+                format!("node-{}", node.id.as_u64()),
+                name(node.id)?,
+                choose(NoteGridOutput::Node(node.id)),
+            ));
+        }
+        let output = match notes.output {
+            NoteGridOutput::Source => "Source".to_owned(),
+            NoteGridOutput::Node(node) => name(node)?,
+        };
+        let output = Menu::new(ui, format!("Output · {output}"), outputs)?;
+        Ok(vec![
+            toolbar::explained(
+                "pattern-menu",
+                bindings,
+                "Choose the patterns whose notes pass through this grid",
+            ),
+            toolbar::explained("output", output, "Choose the module whose notes are heard"),
+            toolbar::toggle(
+                "gate",
+                gate,
+                self.icons.tools.gate.clone(),
+                "Draw gate cables instead of note cables",
+            ),
+        ])
+    }
+}

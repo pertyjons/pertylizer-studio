@@ -1,0 +1,176 @@
+//! Playback state shared with the UI signals.
+use super::*;
+
+pub(super) struct State {
+    pub(super) current: RefCell<Option<Arc<Press>>>,
+    pub(super) cancelled: RefCell<Option<(Arc<Press>, String)>>,
+    pub(super) rejected:
+        RefCell<BTreeMap<LiveParameterTarget, (pert_ui::parameter::EditToken, &'static str)>>,
+    pub(super) rejection: crate::console::Status,
+    pub(super) physical: Cell<Option<(InstrumentId, MidiNote)>>,
+    pub(super) hold: Signal<bool>,
+    pub(super) audio: Signal<bool>,
+    pub(super) repeat: Signal<bool>,
+    pub(super) position: Signal<Option<SongTick>>,
+    pub(super) peaks: Signal<Peaks>,
+    pub(super) loop_at: Signal<Option<(PatternId, ClipTick)>>,
+    pub(super) status: crate::console::Status,
+    pub(super) live: Signal<String>,
+    pub(super) warning: crate::console::Status,
+    pub(super) underrun: Signal<String>,
+    pub(super) underrun_missing: Cell<FrameCount>,
+    pub(super) underrun_detailed: Cell<bool>,
+    pub(super) last_underrun_log: Cell<Option<(std::time::Instant, FrameCount)>>,
+    pub(super) previous: Signal<String>,
+    pub(super) waiting: Cell<Option<(live_edit::PublicationId, live_edit::Phase)>>,
+    pub(super) drafts: RefCell<BTreeMap<LiveParameterTarget, Draft>>,
+    pub(super) rate: Cell<perty_core::DeviceSampleRate>,
+    pub(super) available: RefCell<Option<BTreeSet<LiveParameterTarget>>>,
+    pub(super) snapshot: RefCell<ProjectSnapshot>,
+    pub(super) running_snapshot: RefCell<Option<ProjectSnapshot>>,
+    pub(super) pending_committed: RefCell<VecDeque<(live_edit::PublicationId, ProjectSnapshot)>>,
+    pub(super) arrangement_synced_ordinal: Cell<u64>,
+    pub(super) settled: Cell<bool>,
+}
+
+impl State {
+    pub(super) fn show_rejections(&self) -> Result<(), RuntimeError> {
+        self.rejection.set(
+            self.rejected
+                .borrow()
+                .iter()
+                .map(|(target, (_, reason))| live_edit::format_rejection(target, reason))
+                .collect::<Vec<_>>()
+                .join(" · "),
+        )
+    }
+
+    pub(super) fn apply_prepared_targets(
+        &self,
+        press: &Arc<Press>,
+        rate: perty_core::DeviceSampleRate,
+        targets: BTreeSet<LiveParameterTarget>,
+    ) -> Result<(), RuntimeError> {
+        self.rate.set(rate);
+        // A gesture can begin while device negotiation or preparation is still running.
+        let running = self.running_snapshot.borrow();
+        let mut drafts = self.drafts.borrow_mut();
+        drafts.retain(|target, draft| {
+            if !targets.contains(target) {
+                return false;
+            }
+            if target.cutoff_node().is_some() {
+                let nyquist = rate.as_f32() / 2.0;
+                draft.restore_value = draft
+                    .restore_value
+                    .filter(|val| val.as_f32() < nyquist)
+                    .or_else(|| {
+                        running
+                            .as_ref()
+                            .and_then(|snap| live_edit::read_target_value(snap, target))
+                            .filter(|val| val.as_f32() < nyquist)
+                    });
+                if draft.edit.value.as_f32() >= nyquist {
+                    self.rejected
+                        .borrow_mut()
+                        .insert(target.clone(), (draft.token.clone(), "At or above Nyquist"));
+                    return false;
+                }
+            }
+            draft.restore_value.is_some()
+        });
+        drop(running);
+        self.rejected
+            .borrow_mut()
+            .retain(|target, _| targets.contains(target));
+        self.show_rejections()?;
+        for draft in drafts.values() {
+            let publication = press
+                .controls
+                .publish(draft.edit.clone())
+                .map_err(pert_ui::ApplicationError::new)?;
+            self.waiting
+                .set(Some((publication.id, publication.edit.phase)));
+        }
+        self.available.replace(Some(targets));
+        Ok(())
+    }
+
+    pub(super) fn surface_live_underrun(&self, press: &Press) -> Result<(), RuntimeError> {
+        let missing = press.missed();
+        if missing == FrameCount::ZERO
+            || self.underrun_detailed.get()
+            || missing == self.underrun_missing.get()
+        {
+            return Ok(());
+        }
+        self.record_live_underrun(
+            UnderrunReport {
+                missing,
+                active: None,
+            },
+            false,
+        )
+    }
+
+    pub(super) fn record_live_underrun(
+        &self,
+        underrun: UnderrunReport,
+        detailed: bool,
+    ) -> Result<(), RuntimeError> {
+        let message = format_underrun(underrun);
+        self.underrun.set(message.clone())?;
+        self.underrun_missing.set(underrun.missing);
+        if detailed {
+            self.underrun_detailed.set(true);
+        }
+        let should_log = match self.last_underrun_log.get() {
+            None => true,
+            Some((at, logged_missing)) => {
+                underrun.missing > logged_missing
+                    && at.elapsed() >= std::time::Duration::from_secs(2)
+            }
+        };
+        if should_log {
+            eprintln!("[studio] {message}");
+            self.last_underrun_log
+                .set(Some((std::time::Instant::now(), underrun.missing)));
+        }
+        Ok(())
+    }
+
+    pub(super) fn end_controls(&self) -> Result<(), RuntimeError> {
+        self.position.set(None)?;
+        self.peaks.set(Peaks::default())?;
+        self.loop_at.set(None)?;
+        self.rejected.borrow_mut().clear();
+        self.rejection.set(String::new())?;
+        self.drafts.borrow_mut().clear();
+        self.running_snapshot.take();
+        self.pending_committed.borrow_mut().clear();
+        self.previous.set(String::new())?;
+        self.warning.set(String::new())?;
+        self.underrun.set(String::new())?;
+        self.underrun_missing.set(FrameCount::ZERO);
+        self.underrun_detailed.set(false);
+        self.last_underrun_log.set(None);
+        self.live.set(if self.waiting.take().is_some() {
+            "Cutoff preview cancelled".into()
+        } else {
+            String::new()
+        })
+    }
+
+    // The mailbox is just a wake-up. Consume the cancelled gesture before
+    // accepting any newer UI action, even if delivery is delayed.
+    pub(super) fn finish_cancel(&self, preserve_toggle: bool) -> Result<(), RuntimeError> {
+        if let Some((press, message)) = self.cancelled.take() {
+            self.end_controls()?;
+            if !preserve_toggle && press.latch && !press.released() {
+                self.hold.set(false)?;
+            }
+            self.status.set(press.diagnostic(message))?;
+        }
+        Ok(())
+    }
+}

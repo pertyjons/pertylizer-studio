@@ -1,0 +1,429 @@
+//! One cold render owner per document. Device callbacks consume only queued stereo frames.
+mod pattern;
+use super::{Event, Press, Report, Request, Source, device::Device, live_edit, output::Generation};
+use pattern::pattern;
+use pert_ui::{SendError, UiSender};
+use perty_core::DeviceSampleRate;
+use perty_project::authoring::{jobs::JobError, revision::ProjectRevision};
+use perty_render::owned_patch::jobs::{
+    PatternLoopPlayback,
+    audition::{Audition, CutoffControls},
+};
+use std::{
+    sync::{
+        Arc,
+        mpsc::{Receiver, RecvTimeoutError},
+    },
+    time::{Duration, Instant},
+};
+
+mod transport;
+
+fn send(ui: &UiSender<Report>, mut report: Report) -> bool {
+    loop {
+        match ui.send(report) {
+            Ok(()) => return true,
+            Err(SendError::Closed(_)) => return false,
+            Err(SendError::Full(pending)) => {
+                if pending.press.stopped() {
+                    return false;
+                }
+                report = pending;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+}
+
+struct Tail {
+    owner: Arc<Press>,
+    has_preview: bool,
+    revision: ProjectRevision,
+    device: Option<Device>,
+    plan: Audition,
+}
+
+impl Tail {
+    fn can_reuse(&self, press: &Press) -> bool {
+        matches!(press.source, Source::Key(..))
+            && !self.has_preview
+            && !self.owner.stopped()
+            && self.owner.same_output(press)
+            && self.owner.source.patch().map(|p| p.0) == press.source.patch().map(|p| p.0)
+            && self.revision == press.revision
+    }
+}
+
+pub(super) fn run(
+    incoming: Receiver<Request>,
+    ui: UiSender<Report>,
+    input: crate::app::analyze::Input,
+) {
+    let mut generation = Some(Generation::FIRST);
+    let mut next = None;
+    let mut tail: Option<Tail> = None;
+    while let Some(request) = next.take().or_else(|| incoming.recv().ok()) {
+        let press = request.press;
+        if press.stopped() {
+            if let Some(Tail { plan, device, .. }) = tail.take() {
+                drop(device);
+                retire(plan);
+            }
+            continue;
+        }
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let previous = tail.take();
+            let (mut prepared, device, fresh) = match previous {
+                Some(old) if old.can_reuse(&press) => {
+                    let Tail {
+                        mut plan, device, ..
+                    } = old;
+                    plan.press_key(press.source.patch().ok_or(JobError::State)?.1)?;
+                    (plan, device, false)
+                }
+                incompatible => {
+                    if let Some(Tail { plan, device, .. }) = incompatible {
+                        drop(device);
+                        plan.interrupt()?;
+                    }
+                    let device = if let Some(gate) = &press.output {
+                        let id = generation.ok_or(JobError::Limit("output generations"))?;
+                        generation = id.next();
+                        Some(Device::open(gate.clone(), id)?)
+                    } else {
+                        None
+                    };
+                    let rate = device
+                        .as_ref()
+                        .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
+                    let frames: Option<Box<dyn Iterator<Item = [f32; 2]> + '_>> =
+                        match &press.source {
+                            Source::Sample(preview) => {
+                                Some(Box::new(preview.frames(&request.snapshot, rate)?))
+                            }
+                            Source::Capture(clip) => Some(Box::new(clip.playback(rate))),
+                            _ => None,
+                        };
+                    if let Some(mut frames) = frames {
+                        let mut sink = device.ok_or(JobError::State)?;
+
+                        let mut padding = rate.as_u32() / 4;
+                        while !press.stopped() && padding > 0 {
+                            let mut block = [0.; super::device::BLOCK * 2];
+                            for out in block.as_chunks_mut::<2>().0 {
+                                if let Some(frame) = frames.next() {
+                                    *out = frame;
+                                } else {
+                                    padding = padding.saturating_sub(1);
+                                }
+                            }
+                            sink.publish(&block)?;
+                        }
+                        sink.finish()?;
+                        if !press.stopped()
+                            && !send(
+                                &ui,
+                                Report {
+                                    press: press.clone(),
+                                    event: Event::Finished,
+                                },
+                            )
+                        {
+                            return Err(JobError::State);
+                        }
+                        return Ok(None);
+                    }
+                    let Some((instrument, note)) = press.source.patch() else {
+                        transport::play(&press, &request.snapshot, device, rate, &ui, &input)?;
+                        return Ok(None);
+                    };
+                    if let Source::Pattern(_, _, sequence) = &press.source {
+                        let plan = PatternLoopPlayback::prepare_pattern(
+                            &request.snapshot,
+                            sequence.id(),
+                            instrument,
+                            rate,
+                        )?;
+                        pattern(
+                            &press,
+                            sequence,
+                            &request.snapshot,
+                            plan,
+                            device,
+                            &ui,
+                            &input,
+                        )?;
+                        return Ok(None);
+                    }
+                    let mut plan = Audition::prepare(
+                        &request.snapshot,
+                        instrument,
+                        note,
+                        rate,
+                        CutoffControls::Available,
+                    )?;
+                    if press.stopped() {
+                        return Ok(None);
+                    }
+                    if matches!(press.source, Source::Key(..)) {
+                        plan.press()?;
+                    }
+                    (plan, device, true)
+                }
+            };
+            let clock = press
+                .source
+                .patch()
+                .and_then(|(id, _)| {
+                    request
+                        .snapshot
+                        .document()
+                        .data()
+                        .instruments
+                        .iter()
+                        .find(|i| i.id == id)
+                })
+                .and_then(|i| {
+                    let rate = device
+                        .as_ref()
+                        .map_or(DeviceSampleRate::DVD_QUALITY, |s| s.rate);
+                    input.key(
+                        &mut prepared,
+                        rate,
+                        i.channel.id,
+                        press.source.patch()?.1,
+                        fresh,
+                        format!(
+                            "Instrument {} · channel {} · {}",
+                            i.id.as_u64(),
+                            i.channel.id.as_u64(),
+                            press.source.label()
+                        ),
+                    )
+                });
+            render(&press, prepared, device, &incoming, &ui, clock)
+        }));
+        match result {
+            Ok(Ok(Some((command, tail_plan)))) => {
+                next = Some(command);
+                tail = Some(tail_plan);
+            }
+            Ok(Ok(None)) => {}
+            failure => {
+                let reason = match failure {
+                    Ok(Err(err)) => err.to_string(),
+                    _ => super::device::WORKER_FAILED.to_owned(),
+                };
+                if !send(
+                    &ui,
+                    Report {
+                        press,
+                        event: Event::Failed(reason),
+                    },
+                ) && ui.is_closed()
+                {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn retire(plan: Audition) {
+    if let Err(error) = plan.interrupt() {
+        // The gesture has been invalidated. Its UI may already be gone.
+        eprintln!("Preview retirement failed: {error}");
+    }
+}
+
+// Hardware consumption paces output. The device-free path uses a timed wait.
+fn render(
+    press: &Arc<Press>,
+    mut plan: Audition,
+    mut device: Option<Device>,
+    incoming: &Receiver<Request>,
+    ui: &UiSender<Report>,
+    mut clock: Option<crate::app::analyze::Clock>,
+) -> Result<Option<(Request, Tail)>, JobError> {
+    let report = |event| {
+        send(
+            ui,
+            Report {
+                press: press.clone(),
+                event,
+            },
+        )
+    };
+    let rate = device
+        .as_ref()
+        .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
+    if !report(Event::Prepared(
+        rate,
+        plan.live_targets().cloned().collect(),
+        plan.cutoff_warning().map(str::to_owned),
+    )) {
+        drop(device);
+        retire(plan);
+        return Ok(None);
+    }
+    let mut batch = Vec::new();
+    let mut revision = press.revision;
+    const FRAMES: usize = super::device::BLOCK;
+    const _: () = assert!(FRAMES > perty_engine::time::QUANTUM_FRAMES as usize);
+    let mut buffer = [0.; FRAMES * 2];
+    let mut reported_release = false;
+    let mut signal_seen = false;
+    let mut started = false;
+    let mut released = false;
+    let mut quiet = Duration::ZERO;
+    let mut tail_duration = Duration::ZERO;
+    let mut initial_silence = Duration::ZERO;
+    let mut temporary = std::collections::BTreeSet::new();
+    let period = Duration::from_secs_f64(
+        f64::from(u32::try_from(FRAMES).map_err(|_| JobError::State)?) / rate.as_f64(),
+    );
+    let mut reported_silence = false;
+    let mut deadline = Instant::now();
+
+    loop {
+        if press.stopped() || ui.is_closed() {
+            drop(device);
+            retire(plan);
+            return Ok(None);
+        }
+        if !released && press.released() {
+            plan.release()?;
+            released = true;
+        }
+        press
+            .controls
+            .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
+        plan.render(&mut buffer)?;
+        if press.stopped() {
+            drop(device);
+            retire(plan);
+            return Ok(None);
+        }
+        if let Some(sink) = &mut device {
+            sink.publish(&buffer)?;
+        }
+        if let Some(clock) = &mut clock {
+            let queued = if let Some(sink) = &device {
+                sink.queued()?
+            } else {
+                perty_engine::time::FrameCount::ZERO
+            };
+            clock.advance(super::device::BLOCK_FRAMES, queued, released);
+        }
+        let confirmed = live_edit::applied(|t| plan.applied_parameter(t), &batch)?;
+        if let Some(committed) = confirmed.latest_committed {
+            press.controls.record_committed(committed);
+        }
+        if let Some(latest) = confirmed.latest {
+            for (publication, _) in &batch {
+                if publication.edit.phase == live_edit::Phase::Preview {
+                    temporary.insert(publication.edit.target.clone());
+                } else {
+                    temporary.remove(&publication.edit.target);
+                }
+            }
+            revision = latest.edit.revision;
+            if press.controls.acknowledge(latest)? && !report(Event::Applied) {
+                drop(device);
+                retire(plan);
+                return Ok(None);
+            }
+        }
+        let signal = buffer.iter().any(|sample| *sample != 0.);
+        signal_seen |= signal;
+        if !started && signal_seen && device.as_ref().is_none_or(Device::playing) {
+            started = true;
+            if !report(Event::Rendering(
+                plan.voices(),
+                device.as_ref().map(|sink| sink.rate),
+            )) {
+                drop(device);
+                retire(plan);
+                return Ok(None);
+            }
+        }
+        if !started && !released {
+            initial_silence += period;
+            if !reported_silence && initial_silence >= Duration::from_secs(1) {
+                if !report(Event::Silent) {
+                    drop(device);
+                    retire(plan);
+                    return Ok(None);
+                }
+                reported_silence = true;
+            }
+        }
+        let settled = released && plan.released();
+        if settled && !reported_release {
+            if !report(Event::Released(signal_seen)) {
+                return Ok(None);
+            }
+            reported_release = true;
+        }
+        if settled {
+            tail_duration += period;
+            if tail_duration >= Duration::from_secs(30) {
+                // A disconnected UI no longer needs the terminal diagnostic.
+                if let Some(sink) = device {
+                    sink.finish()?;
+                }
+                if let Some(clock) = &clock {
+                    clock.limit();
+                }
+                let _delivered = report(Event::TailLimit);
+                return Ok(None);
+            }
+            quiet = if signal {
+                Duration::ZERO
+            } else {
+                quiet + period
+            };
+            if quiet >= Duration::from_secs(1) {
+                // A disconnected UI has no remaining gesture to clear.
+                if let Some(sink) = device {
+                    sink.finish()?;
+                }
+                if let Some(clock) = &clock {
+                    clock.finish();
+                }
+                let _delivered = report(Event::Finished);
+                return Ok(None);
+            }
+        }
+        deadline = (deadline + period).max(Instant::now());
+        let wait = if device.is_some() {
+            Duration::ZERO
+        } else {
+            deadline.saturating_duration_since(Instant::now())
+        };
+        if settled {
+            match incoming.recv_timeout(wait) {
+                Ok(command) => {
+                    return Ok(Some((
+                        command,
+                        Tail {
+                            owner: press.clone(),
+                            // Never let an uncommitted value leak into a new press.
+                            has_preview: !temporary.is_empty(),
+                            revision,
+                            device,
+                            plan,
+                        },
+                    )));
+                }
+                Err(RecvTimeoutError::Disconnected) => return Ok(None),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        } else if device.is_none() {
+            std::thread::sleep(wait);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

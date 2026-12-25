@@ -1,0 +1,37 @@
+[package]
+name = "perty-project"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Canonical authoring project model, operations, history, and archive format for Pertylizer Studio"
+
+[features]
+# Opt-in conformance only: the Core edge remains a development dependency.
+mixed-source-rehearsal = ["perty-engine/mixed-transfer-rehearsal"]
+
+[lints]
+workspace = true
+
+[dependencies]
+getrandom = { workspace = true }
+libm = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+zip = { workspace = true }
+flate2 = { workspace = true }
+crc32fast = { workspace = true }
+serde_path_to_error = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+perty-core = { path = "../core" }
+perty-script = { path = "../script" }
+
+[dev-dependencies]
+hound = { workspace = true }
+ringbuf = { workspace = true }
+allocation-counter = { workspace = true }
+# Conformance oracle only; canonical authoring has no normal Sound Core dependency.
+perty-engine = { path = "../engine", default-features = false }

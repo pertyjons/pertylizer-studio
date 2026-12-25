@@ -1,0 +1,313 @@
+use super::*;
+
+#[test]
+fn reset_restores_the_registered_default_whatever_the_card_opened_with() -> Result<(), Error> {
+    let mut configuration = configuration("compressor")?;
+    configuration["ratio"] = json!(17.5);
+    let (song, node) = document("compressor", &configuration)?;
+    let default = parameter_domains::field("compressor", "/ratio")
+        .and_then(|d| d.default_value)
+        .ok_or("default")?;
+    let mut mounted = mount(&song, &node)?;
+    let knob = mounted.part("content", "ratio", "knob")?;
+    mounted.ui.focus(&knob)?;
+    Driver::new(&mut mounted.ui)
+        .key(KeyCode::Backspace)
+        .map_err(|e| e.to_string())?;
+    assert_eq!(
+        read_back(&song, &node, "/ratio")?,
+        serde_json::from_str::<Value>(default)?
+    );
+    // The picker offers what differs from its default and names both values.
+    let offered = super::super::ModuleSpec::read(&node)?.resets();
+    let ratio = offered.iter().find(|f| f.path == "/ratio").ok_or("ratio")?;
+    assert_eq!(ratio.detail, "17.5:1 → 4:1");
+    Ok(())
+}
+
+#[test]
+fn integers_keep_their_travel_and_every_digit() -> Result<(), Error> {
+    let (song, node) = document("random_gates", &configuration("random_gates")?)?;
+    let mut mounted = mount(&song, &node)?;
+    for (side, token) in [
+        ("content", "16777216"),
+        ("tree", "16777217"),
+        ("content", "4294967295"),
+    ] {
+        mounted.enter(side, "seed", token)?;
+        assert_eq!(
+            read_back(&song, &node, "/seed")?.as_u64(),
+            Some(token.parse()?)
+        );
+    }
+    // Unison's preferred travel is 1–7, a short count on a stepped dial.
+    // Arrows stay inside it and typing may leave it.
+    let mut configuration = configuration("oscillator")?;
+    configuration["unison_voices"] = json!(7);
+    let (song, node) = document("oscillator", &configuration)?;
+    let mut mounted = mount(&song, &node)?;
+    let knob = mounted.part("content", "unison_voices", "knob")?;
+    mounted.ui.focus(&knob)?;
+    let mut driver = Driver::new(&mut mounted.ui);
+    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
+    assert_eq!(read_back(&song, &node, "/unison_voices")?, 7);
+    Driver::new(&mut mounted.ui)
+        .key(KeyCode::ArrowDown)
+        .map_err(|e| e.to_string())?;
+    assert_eq!(read_back(&song, &node, "/unison_voices")?, 6);
+    // A drag visits whole values only, and Backspace restores the default.
+    let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
+    let centre = bounds.center();
+    pointer(
+        &mut mounted.ui,
+        centre,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    let mut seen = BTreeSet::new();
+    for step in 1..=12 {
+        let at = centre.offset(0., 6.0 * step as f32)?;
+        pointer(&mut mounted.ui, at, PointerKind::Move)?;
+        let Some(SemanticValue::Text(shown)) = mounted.text("content", "unison_voices")? else {
+            return Err("unison readout".into());
+        };
+        seen.insert(shown.parse::<i64>()?);
+    }
+    let end = centre.offset(0., 72.0)?;
+    pointer(
+        &mut mounted.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert!(
+        seen.len() > 1 && seen.iter().all(|v| (1..=7).contains(v)),
+        "{seen:?}"
+    );
+    let dragged = read_back(&song, &node, "/unison_voices")?;
+    assert!(dragged.is_i64() && dragged.as_i64() < Some(6), "{dragged}");
+    mounted.ui.focus(&knob)?;
+    let mut driver = Driver::new(&mut mounted.ui);
+    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
+    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
+    let moved = read_back(&song, &node, "/unison_voices")?;
+    Driver::new(&mut mounted.ui)
+        .key(KeyCode::Backspace)
+        .map_err(|e| e.to_string())?;
+    let default = super::super::field::read(ParameterOwner::Native(&definition(
+        "oscillator",
+        &configuration,
+    )?))?
+    .into_iter()
+    .find(|field| field.path == "/unison_voices")
+    .ok_or("unison field")?
+    .reset;
+    assert_ne!(moved, default);
+    assert_eq!(read_back(&song, &node, "/unison_voices")?, default);
+    mounted.enter("content", "unison_voices", "12")?;
+    assert_eq!(read_back(&song, &node, "/unison_voices")?, 12);
+    // Reopened with a value beyond the declared travel, it is still a dial.
+    let mut configuration = configuration.clone();
+    configuration["unison_voices"] = json!(200);
+    let (song, node) = document("oscillator", &configuration)?;
+    let mounted = mount(&song, &node)?;
+    mounted.part("content", "unison_voices", "knob")?;
+    Ok(())
+}
+
+#[test]
+fn typed_numbers_are_kept_exactly_and_invalid_ones_refused() -> Result<(), Error> {
+    let (song, node) = document("envelope", &configuration("envelope")?)?;
+    let mut mounted = mount(&song, &node)?;
+    mounted.enter("tree", "attack", "1.2345678e30")?;
+    for side in ["content", "tree"] {
+        assert_eq!(
+            mounted.text(side, "attack")?,
+            Some(SemanticValue::Text("1.2345678e30".into()))
+        );
+    }
+    let kept = read_back(&song, &node, "/attack")?;
+    for invalid in ["-1", "1e100", "abc"] {
+        mounted.enter("content", "attack", invalid)?;
+        let value = mounted.part("content", "attack", "value")?;
+        let mut driver = Driver::new(&mut mounted.ui);
+        assert!(
+            driver.semantics(&value).map_err(|e| e.to_string())?.invalid,
+            "{invalid:?}"
+        );
+        driver.key(KeyCode::Escape).map_err(|e| e.to_string())?;
+        assert_eq!(read_back(&song, &node, "/attack")?, kept);
+    }
+    let (song, node) = document("mixer", &configuration("mixer")?)?;
+    let mut mounted = mount(&song, &node)?;
+    mounted.enter("tree", "input_levels-0", "-212.5")?;
+    mounted.enter("tree", "input_levels-7", "375")?;
+    assert_eq!(read_back(&song, &node, "/input_levels/0")?, -2.125);
+    assert_eq!(read_back(&song, &node, "/input_levels/7")?, 3.75);
+    Ok(())
+}
+
+#[test]
+fn readouts_are_short_and_typed_text_keeps_its_unit() -> Result<(), Error> {
+    for (variant, path, native, shown, typed, token) in [
+        ("envelope", "/time_scale", 1.0, "1 ×", "2.5", 2.5),
+        ("eq", "/mid_q", 2.5, "2.5 Q", "0.7", 0.7),
+        ("chaotic_osc", "/rate", 1.0, "1 Hz", "0.25", 0.25),
+        ("amplifier", "/level", 0.8, "80%", "50", 0.5),
+        ("filter", "/cutoff", 224.07744, "224.1 Hz", "1000", 1000.0),
+    ] {
+        let fields = fields(variant, &configuration(variant)?)?;
+        let field = fields.iter().find(|f| f.path == path).ok_or(path)?;
+        let readout = &field.readout;
+        assert_eq!(
+            readout.with_unit(&readout.compact(native)),
+            shown,
+            "{variant}{path}"
+        );
+        let encoded = readout.native_token(typed).ok_or("token")?;
+        assert_eq!(
+            serde_json::from_str::<f32>(&encoded)?,
+            token,
+            "{variant}{path}"
+        );
+    }
+    Ok(())
+}
+
+/// LFO Rate's progressive dial keeps one scale. A typed rate keeps its place
+/// on it, touching the dial keeps that rate, and the same drag from 1 Hz moves
+/// the rate by the same amount before and after it.
+#[test]
+fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
+    let mut configuration = configuration("lfo")?;
+    configuration["rate"] = json!(1.0);
+    let (song, node) = document("lfo", &configuration)?;
+    let mut mounted = mount(&song, &node)?;
+    let knob = mounted.part("content", "rate", "knob")?;
+    let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
+    let centre = bounds.center();
+    let rate = |song: &Rc<RefCell<Song>>| -> Result<f64, Error> {
+        read_back(song, &node, "/rate")?
+            .as_f64()
+            .ok_or_else(|| "rate".into())
+    };
+    // Twelve points upward from below the centre, then release. Starting away
+    // from the centre keeps a drag right after a click from being its second
+    // click, which would restore the default.
+    let drag = |mounted: &mut Mounted| -> Result<(), Error> {
+        let from = centre.offset(0., 8.0)?;
+        let up = centre.offset(0., -4.0)?;
+        pointer(
+            &mut mounted.ui,
+            from,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut mounted.ui, up, PointerKind::Move)?;
+        pointer(
+            &mut mounted.ui,
+            up,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        Ok(())
+    };
+    // The progressive dial is the only one on the card to report its position.
+    let position = |mounted: &mut Mounted| -> Result<f64, Error> {
+        mounted
+            .ui
+            .inspect()
+            .components
+            .into_iter()
+            .filter(|component| component.key == "knob")
+            .find_map(
+                |component| match component.details.properties.get("position") {
+                    Some(InspectValue::Number(position)) => Some(*position),
+                    _ => None,
+                },
+            )
+            .ok_or_else(|| "knob position".into())
+    };
+
+    assert_eq!(rate(&song)?, 1.0);
+    let start = position(&mut mounted)?;
+    drag(&mut mounted)?;
+    let before = rate(&song)? - 1.0;
+    assert!(before > 0.0);
+
+    mounted.enter("content", "rate", "128")?;
+    assert_eq!(rate(&song)?, 128.0);
+    // 128 Hz lies in the top decade of 0.01 Hz to 1 kHz.
+    let typed = position(&mut mounted)?;
+    assert!(typed > 0.8 && typed < 1.0, "{typed}");
+    // A press and release without movement keeps the typed rate.
+    pointer(
+        &mut mounted.ui,
+        centre,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut mounted.ui,
+        centre,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(rate(&song)?, 128.0);
+    // The first deliberate drag from 128 Hz moves on from its place.
+    drag(&mut mounted)?;
+    assert!(rate(&song)? > 128.0);
+
+    mounted.enter("content", "rate", "1")?;
+    assert_eq!(position(&mut mounted)?, start);
+    drag(&mut mounted)?;
+    let after = rate(&song)? - 1.0;
+    assert!((after - before).abs() < 1e-6, "{before} {after}");
+    // Backspace restores the exact default.
+    mounted.ui.focus(&knob)?;
+    Driver::new(&mut mounted.ui)
+        .key(KeyCode::Backspace)
+        .map_err(|e| e.to_string())?;
+    assert_eq!(rate(&song)?, 1.0);
+    Ok(())
+}
+
+#[test]
+fn cutoff_preview_depends_on_the_node_and_zero_still_commits_on_noise() -> Result<(), Error> {
+    for (variant, live) in [("filter", true), ("mechanical_noise", false)] {
+        let (song, node) = document(variant, &configuration(variant)?)?;
+        let sent = Rc::new(std::cell::Cell::new(false));
+        let flag = sent.clone();
+        song.borrow_mut().dial_preview = Some(Rc::new(move |_, _, _| flag.set(true)));
+        assert_eq!(
+            song.borrow().patch_preview(node.id, "/cutoff").is_some(),
+            live
+        );
+        assert_eq!(
+            song.borrow().accepts_module_field(node.id, "/cutoff", "0"),
+            !live
+        );
+        let mut mounted = mount(&song, &node)?;
+        let knob = mounted.part("content", "cutoff", "knob")?;
+        let start = mounted.ui.bounds(&knob)?.ok_or("knob")?.center();
+        let end = start.offset(0., -30.)?;
+        pointer(
+            &mut mounted.ui,
+            start,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut mounted.ui, end, PointerKind::Move)?;
+        assert_eq!(sent.get(), live, "{variant}");
+        let expected = song.borrow().core.snapshot().revision().expected();
+        song.borrow_mut()
+            .write_field_json(expected, node.id, "/cutoff", "735")?;
+        let committed = revision(&song);
+        pointer(
+            &mut mounted.ui,
+            end,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        assert_eq!(revision(&song), committed);
+        assert_eq!(number(&song, &node, "/cutoff")?, 735.);
+        if !live {
+            mounted.enter("tree", "cutoff", "0")?;
+            assert_eq!(read_back(&song, &node, "/cutoff")?.as_f64(), Some(0.0));
+            assert!(!sent.get());
+        }
+    }
+    Ok(())
+}

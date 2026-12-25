@@ -1,0 +1,184 @@
+//! The Arrangement tab's own toolbar.
+use super::*;
+use crate::components::{interval::Geometry, toolbar};
+use pert_ui::Icon;
+use std::{cell::Cell, rc::Rc};
+
+pub(super) fn header(
+    ui: &Runtime,
+    session: &Session,
+    shared: &Shared,
+    observed: Rc<Cell<Option<Geometry>>>,
+    source: &ReadSignal<Option<PatternId>>,
+    inspector: &roll::inspector::Inspector,
+) -> Result<Element, RuntimeError> {
+    let nav = &session.nav;
+    let icons = &nav.icons.tools;
+    let view = Workspace::Arrangement;
+    let [earlier, later] = scroll(session, shared);
+    toolbar::Tools::default()
+        .essential(nav.objects.navigator(nav, view)?)
+        .group([
+            add_track(session, shared)?,
+            remove_placement(session, shared, observed)?,
+        ])
+        .group(source::pattern(session, shared, source, inspector)?)
+        .group(source::clip(session, shared)?)
+        .secondary([earlier, later, more_tracks(session, shared)])
+        .group([
+            toolbar::toggle(
+                "follow-song",
+                &shared.follow,
+                icons.follow_playhead.clone(),
+                "Scroll along with the playhead",
+            ),
+            toolbar::toggle(
+                "follow-clips",
+                &shared.patterns,
+                nav.icons.follow_selection.clone(),
+                "Select each clip as it plays",
+            ),
+        ])
+        .links([
+            nav.objects.related(nav, view),
+            nav.link(Editor::Preview(Workspace::Mixer)),
+        ])
+        .build(ui, "arrangement-tools")
+}
+
+fn scroll(session: &Session, shared: &Shared) -> [Element; 2] {
+    let icons = &session.nav.icons.tools;
+    [
+        (false, "Earlier", "earlier", icons.scroll_back.clone()),
+        (true, "Later", "later", icons.scroll_forward.clone()),
+    ]
+    .map(|(forward, name, key, icon)| {
+        let at = shared.start.clone();
+        let tracking = shared.follow.clone();
+        let feedback = shared.message.clone();
+        let help = format!("Scroll one bar {}", name.to_lowercase());
+        toolbar::action(key, icon, name, help, true, move |_| {
+            tracking.set(false)?;
+            let delta = if forward { 1 } else { -1 };
+            at.set(at.get()?.saturating_add(delta))?;
+            feedback.set(String::new())
+        })
+    })
+}
+
+fn more_tracks(session: &Session, shared: &Shared) -> Element {
+    let owner = session.owner.clone();
+    let page = shared.offset.clone();
+    let help = "Show the next tracks, then start over from the first";
+    toolbar::action(
+        "more-tracks",
+        Icon::ChevronDown,
+        "More tracks",
+        help,
+        true,
+        move |_| {
+            let next = page.get()? + usize::from(ROWS);
+            page.set(
+                if next < edit::tracks(&owner.borrow().core.snapshot()).count() {
+                    next
+                } else {
+                    0
+                },
+            )
+        },
+    )
+}
+
+fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError> {
+    let owner = session.owner.clone();
+    let target = session.instruments.target()?;
+    let feedback = shared.message.clone();
+    let page = shared.offset.clone();
+    let icon = session.nav.icons.tools.track_add.clone();
+    let help = "Add a track that plays the selected keyboard instrument";
+    Ok(toolbar::primary(
+        "add-track",
+        icon,
+        "Add track",
+        help,
+        move |_| {
+            let Some(id) = target.get()? else {
+                return feedback.set("Choose a keyboard instrument".into());
+            };
+            let snapshot = owner.borrow().core.snapshot();
+            if let Err(e) =
+                edit::add_track(&snapshot, id).and_then(|op| owner.borrow_mut().apply(op))
+            {
+                return feedback.set(e.to_string());
+            }
+            let count = edit::tracks(&snapshot).count();
+            page.set(count / usize::from(ROWS) * usize::from(ROWS))?;
+            feedback.set(format!("Added track for instrument {}", id.as_u64()))
+        },
+    ))
+}
+
+fn remove_placement(
+    session: &Session,
+    shared: &Shared,
+    observed: Rc<Cell<Option<Geometry>>>,
+) -> Result<Element, RuntimeError> {
+    let selected = session.nav.objects.placement()?.map(Option::is_some)?;
+    let help = "Remove the selected clip. Its pattern stays in the project";
+    let owner = session.owner.clone();
+    let browser = session.nav.objects.clone();
+    let feedback = shared.message.clone();
+    Ok(toolbar::action(
+        "remove-placement",
+        Icon::Delete,
+        "Remove clip",
+        help,
+        selected,
+        move |_| {
+            let Some(Object::Placement(id)) = browser.current(Workspace::Arrangement)? else {
+                return feedback.set("Select a placement first".into());
+            };
+            let snapshot = owner.borrow().core.snapshot();
+            let visible = edit::regular_meter(&snapshot)
+                && observed.get().is_some_and(|g| shows(g, &snapshot, id));
+            if !visible {
+                return feedback.set("Choose a visible placement to remove".into());
+            }
+            let result = owner
+                .borrow_mut()
+                .apply(Op::Delete(DeleteEntity::Placement(id)));
+            feedback.set(match result {
+                Ok(()) => "Placement removed. Pattern retained".into(),
+                Err(e) => e.to_string(),
+            })
+        },
+    ))
+}
+
+/// Whether some part of a placement lies inside the timeline's columns and rows.
+fn shows(g: Geometry, snapshot: &ProjectSnapshot, id: PlacementId) -> bool {
+    let data = snapshot.document().data();
+    data.placements.iter().any(|entry| {
+        let Placement::Pattern(p) = entry else {
+            return false;
+        };
+        if p.id != id {
+            return false;
+        }
+        let length = p
+            .length_override
+            .map(TickSpan::as_u64)
+            .or_else(|| {
+                data.patterns
+                    .iter()
+                    .find(|item| item.id == p.pattern)
+                    .map(|p| p.length.as_u64())
+            })
+            .unwrap_or(0);
+        g.x(bars(p.start.as_u64())) < LEFT + g.body.width()
+            && g.x(bars(p.start.as_u64().saturating_add(length))) > LEFT
+            && edit::tracks(snapshot).enumerate().any(|(i, t)| {
+                t.id == p.track && u32::try_from(i).is_ok_and(|r| g.visible_rows().contains(&r))
+            })
+    })
+}

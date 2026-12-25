@@ -1,0 +1,128 @@
+//! Formats values with their units.
+use super::*;
+
+/// How a native number is read and typed.
+#[derive(Clone)]
+pub(in crate::views::module) struct Readout {
+    pub(super) scale: Scale,
+    pub unit: Rc<str>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Scale {
+    Native,
+    Percent,
+    Register(&'static ParameterDomain),
+}
+
+impl Readout {
+    pub(super) fn of(domain: &'static ParameterDomain) -> Self {
+        // Units that only exist to make travel ends whole numbers read better
+        // as the native quantity they subdivide.
+        let (scale, unit) = match domain.display_unit {
+            "hundredths of native value" => (Scale::Native, "×"),
+            "tenths of Q" => (Scale::Native, "Q"),
+            "mHz" => (Scale::Native, "Hz"),
+            "% of unity gain" => (Scale::Register(domain), "%"),
+            "integer" | "integer seed" => (Scale::Native, ""),
+            "degrees" => (Scale::Register(domain), "°"),
+            "semitones" => (Scale::Register(domain), "st"),
+            "cents" => (Scale::Register(domain), "ct"),
+            "octaves" => (Scale::Register(domain), "oct"),
+            "ratio" => (Scale::Register(domain), ":1"),
+            "1/64 beat" => (Scale::Register(domain), "/64"),
+            unit => (Scale::Register(domain), unit),
+        };
+        Self {
+            scale,
+            unit: unit.into(),
+        }
+    }
+
+    /// Module parameters store f32 values, while InlineDecimal formats f64.
+    pub fn inspector_format(&self) -> pert_ui::NumberFormat<f64> {
+        let display = self.clone();
+        let parse = self.clone();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "The bound parameter supplies finite f32 values"
+        )]
+        pert_ui::NumberFormat::new(
+            "-000000000.0000",
+            move |value| display.exact(value as f32),
+            move |text| {
+                parse
+                    .native_token(text.trim())
+                    .and_then(|token| token.parse().ok())
+                    .ok_or(pert_ui::NumberInputError::InvalidNumber)
+            },
+        )
+    }
+
+    /// One display step in native units. Shift gives a tenth of this.
+    pub fn inspector_step(&self) -> f64 {
+        match self.scale {
+            Scale::Percent => 0.01,
+            Scale::Register(domain) if domain.display_unit == "s" => 0.01,
+            Scale::Register(domain) => domain.to_native(1.0),
+            Scale::Native => 0.01,
+        }
+    }
+
+    /// Every authored digit.
+    pub fn exact(&self, native: f32) -> String {
+        match self.scale {
+            Scale::Native if native != 0.0 && !(1e-6..1e9).contains(&native.abs()) => {
+                format!("{native:e}")
+            }
+            Scale::Native => native.to_string(),
+            Scale::Percent => parameter_domains::display_percent(native),
+            Scale::Register(domain) => domain.display_text(native),
+        }
+    }
+
+    /// Four significant digits, for a readout that must fit its cell.
+    pub fn compact(&self, native: f32) -> String {
+        let exact = self.exact(native);
+        let Ok(value) = exact.parse::<f64>() else {
+            return exact;
+        };
+        let magnitude = value.abs();
+        if magnitude != 0.0 && !(1e-4..1e6).contains(&magnitude) {
+            return format!("{value:.2e}");
+        }
+        let decimals = match magnitude {
+            m if m >= 1000.0 => 0,
+            m if m >= 100.0 => 1,
+            m if m >= 10.0 => 2,
+            m if m >= 0.1 => 3,
+            _ => 5,
+        };
+        let rounded = format!("{value:.decimals$}");
+        if rounded.contains('.') {
+            rounded
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_owned()
+        } else {
+            rounded
+        }
+    }
+
+    pub fn with_unit(&self, text: &str) -> String {
+        match &*self.unit {
+            "" => text.to_owned(),
+            "°" | ":1" | "/64" | "%" => format!("{text}{}", self.unit),
+            unit => format!("{text} {unit}"),
+        }
+    }
+
+    /// The native JSON token for text typed in the readout's unit.
+    pub fn native_token(&self, text: &str) -> Option<String> {
+        match self.scale {
+            Scale::Native => Some(text.to_owned()),
+            Scale::Percent => parameter_domains::parse_percent(text).ok(),
+            Scale::Register(domain) => domain.display_token_to_native(text).ok(),
+        }
+    }
+}

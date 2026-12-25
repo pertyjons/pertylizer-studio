@@ -1,0 +1,244 @@
+//! Window onto a bounded sheet. Only the editor knows what a column or row means.
+//! Keep origins local to the sheet so long song positions never pass through f32.
+mod geometry;
+use geometry::View;
+pub(crate) use geometry::{Geometry, Zone};
+mod overview;
+pub(crate) use overview::{HEADER, MAP_HEIGHT, Span};
+use pert_ui::{AxisMapping, GeometryError, TextStyle, component::*};
+use std::cell::Cell;
+
+/// Each mounted editor retains its own view through layout and document updates.
+pub(crate) struct IntervalGrid {
+    geometry: std::rc::Rc<Cell<Option<Geometry>>>,
+    view: Cell<View>,
+    scrubbing: bool,
+    overview: Option<overview::Grab>,
+    pub corner_map: bool,
+    pan: Option<(Point, Geometry)>,
+}
+
+impl Default for IntervalGrid {
+    fn default() -> Self {
+        Self {
+            geometry: Default::default(),
+            view: Cell::new(View::FIT),
+            scrubbing: false,
+            overview: None,
+            corner_map: false,
+            pan: None,
+        }
+    }
+}
+
+impl IntervalGrid {
+    pub fn observer(&self) -> std::rc::Rc<Cell<Option<Geometry>>> {
+        self.geometry.clone()
+    }
+    pub fn get(&self) -> Option<Geometry> {
+        self.geometry.get()
+    }
+
+    #[cfg(test)]
+    pub fn arrange(
+        &self,
+        body: Option<Rect>,
+        columns: u32,
+        rows: u32,
+        min_height: f32,
+    ) -> Result<(), GeometryError> {
+        self.sheet(body, columns, rows, min_height, columns)
+    }
+    pub fn sheet(
+        &self,
+        body: Option<Rect>,
+        columns: u32,
+        rows: u32,
+        min_height: f32,
+        window: u32,
+    ) -> Result<(), GeometryError> {
+        let Some(body) = body.filter(|r| !r.is_empty() && rows > 0 && columns > 0) else {
+            self.geometry.set(None);
+            return Ok(());
+        };
+        let g = Geometry::layout(
+            body,
+            columns,
+            rows,
+            min_height,
+            window.min(columns),
+            self.view.get(),
+        )?;
+        self.view.set(g.view);
+        self.geometry.set(Some(g));
+        Ok(())
+    }
+
+    fn show(&self, view: View) -> Result<(), GeometryError> {
+        self.view.set(view);
+        if let Some(g) = self.get() {
+            self.sheet(Some(g.body), g.columns, g.rows, g.height, g.window)?;
+        }
+        Ok(())
+    }
+
+    pub fn jump(&self, delta: f64) -> Result<(), GeometryError> {
+        let view = self.view.get();
+        self.show(View {
+            first: view.first + delta,
+            ..view
+        })
+    }
+    pub fn scroll_row(&self, row: usize) -> Result<(), GeometryError> {
+        if let Some(g) = self.get() {
+            self.show(View {
+                down: row as f32 * g.height,
+                ..g.view
+            })?;
+        }
+        Ok(())
+    }
+    /// Advance by windows, without animating or changing zoom.
+    pub fn reveal(&self, column: f64) -> Result<(), GeometryError> {
+        if let Some(g) = self.get() {
+            let (left, width) = g.window();
+            if column < left || column >= left + width {
+                self.jump((column / width).floor() * width - left)?;
+            }
+        }
+        Ok(())
+    }
+    pub fn panning(&self) -> bool {
+        self.scrubbing || self.overview.is_some() || self.pan.is_some()
+    }
+
+    pub fn reset_input(&mut self) {
+        self.scrubbing = false;
+        self.overview = None;
+        self.pan = None;
+    }
+
+    pub fn key(&mut self, cx: &EventContext, key: KeyCode) -> Result<InputOutcome, RuntimeError> {
+        if self.scrubbing {
+            if key == KeyCode::Escape {
+                self.scrubbing = false;
+                cx.release_pointer();
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        if self.finish_overview(cx, key)? {
+            return Ok(InputOutcome::Handled);
+        }
+        match key {
+            KeyCode::Equal | KeyCode::Minus if cx.modifiers().primary() => {
+                let Some(g) = self.get() else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                self.show(g.zoom(
+                    Point::new(g.body.x() + g.body.width() / 2., g.body.y())?,
+                    if key == KeyCode::Equal { 2. } else { 0.5 },
+                )?)?;
+            }
+            KeyCode::Home => self.show(View::FIT)?,
+            KeyCode::Escape => {
+                let Some((_, start)) = self.pan else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                self.show(start.view)?;
+            }
+            _ => return Ok(InputOutcome::Ignored),
+        }
+        if self.pan.take().is_some() {
+            cx.release_pointer();
+        }
+        cx.invalidate(Invalidation::Paint);
+        Ok(InputOutcome::Handled)
+    }
+
+    /// Consume navigation before the editor interprets a press as an edit.
+    pub fn navigate(
+        &mut self,
+        cx: &EventContext,
+        event: PointerEvent,
+        follow: &pert_ui::Signal<bool>,
+        mut seek: impl FnMut(f64) -> Result<(), RuntimeError>,
+    ) -> Result<bool, RuntimeError> {
+        if let Some((anchor, start)) = self.pan {
+            match event.kind() {
+                PointerKind::Move => {
+                    let at = event.position();
+                    self.show(start.pan(at.x() - anchor.x(), at.y() - anchor.y())?)?;
+                    cx.invalidate(Invalidation::Paint);
+                }
+                PointerKind::Release(PointerButton::Middle) => {
+                    self.pan = None;
+                    cx.release_pointer();
+                }
+                _ => {}
+            }
+            return Ok(true);
+        }
+        if self.scrubbing {
+            if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                self.scrubbing = false;
+                cx.release_pointer();
+            } else if event.kind() == PointerKind::Move
+                && !event.is_refresh()
+                && let (Some(g), Some(at)) = (self.get(), cx.to_local(event.position()))
+            {
+                seek(g.column(at.x().clamp(g.body.x(), g.body.x() + g.body.width() - 0.01)))?;
+            }
+            return Ok(true);
+        }
+        if self.overview_input(cx, event, follow)? {
+            return Ok(true);
+        }
+        if event.is_outside() {
+            return Ok(false);
+        }
+        let (Some(g), Some(at)) = (self.get(), cx.to_local(event.position())) else {
+            return Ok(false);
+        };
+        if event.kind() == PointerKind::Press(PointerButton::Primary)
+            && at.x() >= g.body.x()
+            && (MAP_HEIGHT..HEADER).contains(&at.y())
+        {
+            seek(g.column(at.x()))?;
+            cx.capture_pointer()?;
+            self.scrubbing = true;
+            return Ok(true);
+        }
+        let view = match event.kind() {
+            PointerKind::Press(PointerButton::Middle) => {
+                cx.capture_pointer()?;
+                follow.set(false)?;
+                self.pan = Some((event.position(), g));
+                return Ok(true);
+            }
+            PointerKind::Pinch(factor) => g.zoom(at, f64::from(factor.get()))?,
+            PointerKind::Scroll(delta) if cx.modifiers().primary() => {
+                g.zoom(at, (-f64::from(delta.y()) / 200.).exp2())?
+            }
+            PointerKind::Scroll(delta) if delta.x().abs() > delta.y().abs() => {
+                g.pan(-delta.x(), 0.)?
+            }
+            PointerKind::Scroll(delta) if cx.modifiers().shift => g.pan(-delta.y(), 0.)?,
+            PointerKind::Scroll(delta) => g.pan(0., -delta.y())?,
+            _ => return Ok(false),
+        };
+        self.show(view)?;
+        if self.view.get() == g.view
+            && matches!(event.kind(), PointerKind::Scroll(_))
+            && !cx.modifiers().primary()
+        {
+            return Ok(false);
+        }
+        follow.set(false)?;
+        cx.request_focus();
+        cx.invalidate(Invalidation::Paint);
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,296 @@
+//! Live preview, voices and stealing.
+use super::*;
+
+#[test]
+fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
+    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    let (base_cand, assets) = decode_subtractive();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(32));
+
+    // 1. >8 voices (16 voices) with all stealing strategies (preserving ADR-0058 mapping).
+    for strategy in [
+        StealingStrategy::None,
+        StealingStrategy::Oldest,
+        StealingStrategy::Quietest,
+        StealingStrategy::LowestPriority,
+        StealingStrategy::SameNote,
+    ] {
+        let mut cand = base_cand.clone();
+        cand.instruments[0].performance.max_voices = VoiceLimit::try_from(16_u32).unwrap();
+        cand.instruments[0].performance.allocation_mode = AllocationMode::Polyphonic;
+        cand.instruments[0].performance.stealing_strategy = strategy;
+        let inst_id = cand.instruments[0].id;
+        let snap = registry.open(cand, assets.clone()).unwrap().snapshot();
+        let mut audition = Audition::prepare(
+            &snap,
+            inst_id,
+            MidiNote::new(60).unwrap(),
+            DeviceSampleRate::DVD_QUALITY,
+            CutoffControls::Available,
+        )
+        .unwrap_or_else(|e| panic!("16-voice {strategy:?} preview must prepare: {e}"));
+        assert_eq!(audition.voices().get(), 16);
+        let mut buf = [0.0_f32; 512];
+        audition.press().unwrap();
+        audition.render(&mut buf).unwrap();
+        assert!(buf.iter().any(|v| v.abs() > 1e-4));
+        audition.release().unwrap();
+        audition.render(&mut buf).unwrap();
+        assert!(audition.released());
+    }
+
+    // 2. Single-voice, Mono, Legato, and Unison preview modes.
+    for (mode, voices) in [
+        (AllocationMode::Polyphonic, 1_u32),
+        (AllocationMode::Mono, 1_u32),
+        (AllocationMode::Legato, 1_u32),
+        (AllocationMode::Unison, 4_u32),
+    ] {
+        let mut cand = base_cand.clone();
+        cand.instruments[0].performance.max_voices = VoiceLimit::try_from(voices).unwrap();
+        cand.instruments[0].performance.allocation_mode = mode;
+        cand.instruments[0].performance.stealing_strategy = StealingStrategy::Oldest;
+        let inst_id = cand.instruments[0].id;
+        let snap = registry.open(cand, assets.clone()).unwrap().snapshot();
+        let mut audition = Audition::prepare(
+            &snap,
+            inst_id,
+            MidiNote::new(64).unwrap(),
+            DeviceSampleRate::DVD_QUALITY,
+            CutoffControls::Disabled,
+        )
+        .unwrap_or_else(|e| panic!("{mode:?} ({voices}v) preview must prepare: {e}"));
+        assert_eq!(audition.voices().get(), voices);
+        let mut buf = [0.0_f32; 512];
+        audition.press().unwrap();
+        audition.render(&mut buf).unwrap();
+        assert!(buf.iter().any(|v| v.abs() > 1e-4));
+        audition.release().unwrap();
+        audition.render(&mut buf).unwrap();
+        assert!(audition.released());
+    }
+
+    // 3. Direct LiveInputStream stress: >8 simultaneously held notes (12 notes) + chunked release,
+    //    plus Mono and Legato overlapping key-stack recall.
+    use perty_engine::{
+        compile::{RenderConfig, compile},
+        host::{
+            EndpointId,
+            input::{InputCapacity, InputLimits, SimulatedNoteInput},
+            live::{AuditionId, LiveInputStream},
+        },
+        ingress::ReleaseCause,
+        ir::{
+            ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, NoteProducerDeclaration,
+            PlanDeclarations, PortId, SignalDomain, StealingPolicy, VoiceAllocation,
+        },
+        profile::HostProfile,
+        quantities::{
+            Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, NormalizedValue,
+            PreparedBytes, SampleRate, Seconds, VoiceCount,
+        },
+        recording::notes::Midi1Input,
+        render::AudioBlockMut,
+        time::{FrameCount, SampleTime},
+        tuning::PreparedTuning,
+    };
+
+    let build_live = |voices: u32, allocation: VoiceAllocation, stealing: StealingPolicy| {
+        let base_profile = HostProfile::harness(
+            SampleRate::DVD_QUALITY,
+            FrameCount::new(256),
+            ChannelLayout::Stereo,
+        )
+        .unwrap();
+        let profile = if stealing != StealingPolicy::None {
+            base_profile
+                .with_stealing_release_headroom(VoiceCount::measured(voices))
+                .unwrap()
+        } else {
+            base_profile
+        };
+        let ir = GraphIr::builder()
+            .node(
+                CoreNode::new(1),
+                IrNodeKind::Sine {
+                    frequency: Hertz::A4,
+                    amplitude: Amplitude::UNITY,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                CoreNode::new(2),
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::new(0.01).unwrap(),
+                    velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: Default::default(),
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                CoreNode::new(3),
+                IrNodeKind::Amplifier,
+                ExecutionScope::Voice,
+            )
+            .node(CoreNode::new(4), IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (CoreNode::new(1), PortId::FIRST),
+                (CoreNode::new(3), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (CoreNode::new(2), PortId::FIRST),
+                (CoreNode::new(3), PortId::new(1)),
+                SignalDomain::Control,
+            )
+            .connect(
+                (CoreNode::new(3), PortId::FIRST),
+                (CoreNode::new(4), PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .instrument_performance(
+                ExecutionScope::Voice,
+                PreparedTuning::equal_temperament().unwrap(),
+                Seconds::ZERO,
+                perty_engine::oversampling::InstrumentRate::Base,
+                allocation,
+            )
+            .declaring(PlanDeclarations {
+                note_producers: vec![NoteProducerDeclaration {
+                    compiled: false,
+                    simultaneous_notes: HeldNoteCount::measured(voices),
+                    simultaneous_holds: EventCount::measured(voices),
+                }],
+                held_notes: HeldNoteCount::measured(voices),
+                voices_per_instrument: VoiceCount::measured(voices),
+                stealing,
+                ..PlanDeclarations::default()
+            })
+            .build()
+            .unwrap();
+        let plan = compile(&ir, &RenderConfig::new(profile))
+            .into_plan()
+            .unwrap();
+        let slot = plan.resolve_note(CoreNode::new(2)).unwrap();
+        let src = SimulatedNoteInput::new(
+            EndpointId::new("Phase6 live test".into()).unwrap(),
+            InputLimits {
+                cells: InputCapacity::new(32).unwrap(),
+                bytes: PreparedBytes::measured(65536),
+            },
+        )
+        .unwrap()
+        .begin()
+        .unwrap();
+        let stream = LiveInputStream::prepare(
+            plan,
+            profile,
+            slot,
+            &[src],
+            EventCount::measured(32),
+            PreparedBytes::measured(64 << 20),
+        )
+        .unwrap();
+        (stream, src)
+    };
+
+    // 3a. 12 simultaneously held keys (> RELEASE_GROUP_CAPACITY=8) + Oldest stealing + chunked end_at release.
+    let (mut poly12, src) = build_live(
+        12,
+        VoiceAllocation::Polyphonic,
+        StealingPolicy::Oldest {
+            fade: FrameCount::new(64),
+        },
+    );
+    for i in 0..12_u8 {
+        poly12
+            .queue(
+                AuditionId::new(src, u64::from(i + 1)).unwrap(),
+                SampleTime::ZERO,
+                Midi1Input::from_bytes([0x90, 48 + i, 100]).unwrap(),
+            )
+            .unwrap();
+    }
+    let mut block = [0.0_f32; 256];
+    poly12
+        .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
+        .unwrap();
+    assert!(block.iter().any(|v| v.abs() > 1e-4));
+    // Trigger 13th note to verify stealing works cleanly on 12-voice live stream.
+    poly12
+        .queue(
+            AuditionId::new(src, 13).unwrap(),
+            SampleTime::new(128),
+            Midi1Input::from_bytes([0x90, 72, 100]).unwrap(),
+        )
+        .unwrap();
+    poly12
+        .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
+        .unwrap();
+    // Chunked release of all >8 held notes via end_at!
+    poly12
+        .end_at(SampleTime::new(256), ReleaseCause::Stop)
+        .unwrap();
+    poly12
+        .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
+        .unwrap();
+
+    // 3b. Mono & Legato live overlapping keys + last-key recall.
+    for alloc in [VoiceAllocation::Mono, VoiceAllocation::Legato] {
+        let (mut stream, src) = build_live(1, alloc, StealingPolicy::None);
+        // Press C4 (60), then E4 (64) while holding C4, then release E4 -> C4 recalls!
+        stream
+            .queue(
+                AuditionId::new(src, 1).unwrap(),
+                SampleTime::ZERO,
+                Midi1Input::from_bytes([0x90, 60, 100]).unwrap(),
+            )
+            .unwrap();
+        stream
+            .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
+            .unwrap();
+        assert!(block.iter().any(|v| v.abs() > 1e-4));
+
+        stream
+            .queue(
+                AuditionId::new(src, 2).unwrap(),
+                SampleTime::new(128),
+                Midi1Input::from_bytes([0x90, 64, 110]).unwrap(),
+            )
+            .unwrap();
+        stream
+            .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
+            .unwrap();
+        assert!(block.iter().any(|v| v.abs() > 1e-4));
+
+        // Release E4 (64) -> C4 (60) must keep sounding via recall!
+        stream
+            .queue(
+                AuditionId::new(src, 3).unwrap(),
+                SampleTime::new(256),
+                Midi1Input::from_bytes([0x80, 64, 0]).unwrap(),
+            )
+            .unwrap();
+        stream
+            .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
+            .unwrap();
+        assert!(
+            block.iter().any(|v| v.abs() > 1e-4),
+            "{alloc:?} must recall held key 60 after releasing key 64"
+        );
+        // Release C4 (60) -> phrase ends cleanly.
+        stream
+            .queue(
+                AuditionId::new(src, 4).unwrap(),
+                SampleTime::new(384),
+                Midi1Input::from_bytes([0x80, 60, 0]).unwrap(),
+            )
+            .unwrap();
+        stream
+            .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
+            .unwrap();
+    }
+}

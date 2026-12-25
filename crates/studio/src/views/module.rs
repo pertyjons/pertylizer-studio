@@ -1,0 +1,27 @@
+//! Module controls built from V2's field register.
+//!
+//! [`field`] describes what a node exposes, [`plan`] decides where each field
+//! goes on a card, [`binding`] is the one path from a control to the document
+//! and back, and [`build`] turns the three into a card and its tree rows.
+mod binding;
+mod build;
+mod cell;
+mod editor;
+mod field;
+mod inspector;
+pub(crate) use inspector::ModuleContext;
+mod number;
+mod plan;
+mod routes;
+mod sockets;
+mod spec;
+pub(in crate::views) use sockets::Socket;
+pub(crate) use spec::{ModuleSpec, ModuleType};
+pub(crate) mod script_editor;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use binding::Live;
+pub(crate) use build::project_parameters;
+pub(super) use build::{Links, ModulePanel, panel};
+pub(crate) use routes::{EditScript, Scope, ShowRoute};

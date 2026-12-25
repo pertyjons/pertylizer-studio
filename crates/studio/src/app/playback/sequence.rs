@@ -1,0 +1,269 @@
+//! Cold preview worker only. The device callback continues to consume stereo frames.
+use super::super::phrase::Bar;
+use perty_core::MidiNote;
+use perty_engine::time::FrameCount;
+use perty_project::notes::{ClipTick, NoteVelocity};
+use perty_project::{
+    authoring::{
+        jobs::JobError,
+        revision::{ProjectRevision, ProjectSnapshot},
+    },
+    identity::PatternId,
+};
+use perty_render::owned_patch::jobs::{
+    MonitorDispatchOutcome, PatternLoopPlayback, PatternUpdateOutcome, RenderDeadlineCheck,
+};
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, Mutex},
+};
+
+pub(super) struct Sequence {
+    id: PatternId,
+    monitor: Mutex<Monitor>,
+    seek: Mutex<Option<perty_project::notes::ClipTick>>,
+    next: Mutex<(Arc<Bar>, ProjectRevision)>,
+}
+impl Sequence {
+    pub fn new(bar: Bar, revision: ProjectRevision) -> Self {
+        Self {
+            id: bar.id,
+            monitor: Default::default(),
+            seek: Default::default(),
+            next: Mutex::new((Arc::new(bar), revision)),
+        }
+    }
+
+    pub fn seek(&self, at: perty_project::notes::ClipTick) -> Result<(), JobError> {
+        *self.seek.lock().map_err(|_| JobError::Poisoned)? = Some(at);
+        Ok(())
+    }
+    pub fn id(&self) -> PatternId {
+        self.id
+    }
+    pub fn pending(&self, revision: ProjectRevision) -> Result<bool, JobError> {
+        Ok(self.next.lock().map_err(|_| JobError::Poisoned)?.1 != revision)
+    }
+
+    // Accept note edits, lane hints and new note identities. Keep graph and transport changes out.
+    pub fn update(
+        &self,
+        before: &ProjectSnapshot,
+        after: &ProjectSnapshot,
+    ) -> Result<(), &'static str> {
+        if before.revision().instance() != after.revision().instance()
+            || !before
+                .assets()
+                .iter()
+                .map(|a| (a.id(), a.encoding()))
+                .eq(after.assets().iter().map(|a| (a.id(), a.encoding())))
+        {
+            return Err("Document or assets changed");
+        }
+        let bar = Bar::read(after, self.id)?;
+        let mut prior = before.document().candidate();
+        let data = after.document().data();
+        let Some(old) = prior.patterns.iter_mut().find(|p| p.id == self.id) else {
+            return Err("Playing pattern missing");
+        };
+        let Some(new) = data.patterns.iter().find(|p| p.id == self.id) else {
+            return Err("Playing pattern removed");
+        };
+        if old.length != new.length {
+            return Err("Playing pattern length changed");
+        }
+        prior.editor.clone_from(&data.editor);
+        old.notes.clone_from(&new.notes);
+        old.note_order.clone_from(&new.note_order);
+        prior.allocation.clone_from(&data.allocation);
+        if &prior != data {
+            return Err("Project changed outside the playing notes");
+        }
+        let Ok(mut next) = self.next.lock() else {
+            return Err("Loop update lock poisoned");
+        };
+        *next = (Arc::new(bar), after.revision());
+        Ok(())
+    }
+}
+
+const MONITOR_CAPACITY: usize = 128;
+
+#[derive(Default)]
+struct Monitor {
+    events: Vec<(MidiNote, Option<NoteVelocity>)>,
+    reset: bool,
+    overflow: bool,
+}
+
+impl Sequence {
+    pub fn monitor(&self, pitch: MidiNote, velocity: Option<NoteVelocity>) {
+        let mut input = self
+            .monitor
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if input.events.len() >= MONITOR_CAPACITY {
+            input.events.clear();
+            input.reset = true;
+            input.overflow = true;
+        } else if !input.overflow {
+            input.events.push((pitch, velocity));
+        }
+    }
+
+    pub fn release_keys(&self) {
+        let mut input = self
+            .monitor
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        input.events.clear();
+        input.reset = true;
+    }
+}
+
+// Finite labels bound memory even when the UI mailbox stays full. Coalesce
+// repeated warnings without letting a new snapshot erase an undelivered one.
+#[derive(Default)]
+pub(super) struct Warnings(BTreeSet<&'static str>);
+impl Warnings {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn schedule(
+        &mut self,
+        diagnostics: &[perty_render::owned_patch::jobs::PatternPlaybackDiagnostic],
+    ) {
+        use perty_render::owned_patch::jobs::PatternPlaybackDiagnostic::*;
+        for problem in diagnostics {
+            self.0.insert(match problem {
+                SilentVelocity { .. } => "Zero velocity is silent",
+                ZeroDuration { .. } | CollapsedToZeroFrames { .. } => "Note shorter than one frame",
+                ImplicitDurationUntilLoopEnd { .. } => "Automatic length ends at loop boundary",
+                OutsideLoopWindow { .. } => "Note outside loop",
+                KeyOutsideInstrumentRange { .. } | TransposedKeyOutOfRange { .. } => {
+                    "Note outside instrument range"
+                }
+                PitchReachesNyquist { .. } => "Pitch too high for playback rate",
+                OverhangClippedAtLoopEnd { .. } => "Playback ends at loop boundary",
+                RetriggerWithinQuantum { .. } => "Repeated key within one engine quantum",
+                NoteStreamRejected { .. } => "Note lies outside stream boundary",
+                ScriptDiagnostic(_) | ScriptRejections { .. } => "Note Grid script diagnostic",
+                PassPreparationFailed { .. } => "Loop pass preparation failed",
+                InvalidArticulation { .. } => "Invalid note articulation",
+            });
+        }
+    }
+    pub fn summary(&self) -> Option<String> {
+        (!self.0.is_empty()).then(|| self.0.iter().copied().collect::<Vec<_>>().join(" · "))
+    }
+}
+
+pub(super) struct Cursor {
+    installed: ProjectSnapshot,
+    pub sought: bool,
+    pub warnings: Warnings,
+}
+
+impl Cursor {
+    pub fn new(snapshot: &ProjectSnapshot) -> Self {
+        Self {
+            installed: snapshot.clone(),
+            sought: false,
+            warnings: Warnings::default(),
+        }
+    }
+
+    pub fn consumed(
+        plan: &mut PatternLoopPlayback,
+        queued: FrameCount,
+    ) -> Result<Option<ClipTick>, JobError> {
+        let consumed = plan
+            .clock()
+            .rendered_frames()
+            .as_u64()
+            .checked_sub(queued.as_u64())
+            .ok_or(JobError::State)?;
+        plan.clock_mut()
+            .record_consumed_frames(FrameCount::new(consumed))?;
+        Ok(plan.clock().audible_position()?.map(|p| p.tick()))
+    }
+
+    pub fn render(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        samples: &mut [f32],
+    ) -> Result<(), JobError> {
+        let (bar, revision) = source.next.lock().map_err(|_| JobError::Poisoned)?.clone();
+        if self.installed.revision() != revision {
+            // Controller::changed stops playback on structural edits. Live instrument
+            // edits travel independently through controls.submit on this same worker.
+            let update = plan.apply_sequencer_update(&self.installed, &bar.source)?;
+            if let PatternUpdateOutcome::RequiresRecompile { reason } = update.outcome {
+                return Err(JobError::Limit(reason));
+            }
+            self.installed = bar.source.clone();
+            self.warnings.schedule(&update.diagnostics);
+            if update
+                .deadlines
+                .iter()
+                .any(|d| matches!(d, RenderDeadlineCheck::MissedCurrentPass { .. }))
+            {
+                self.warnings
+                    .0
+                    .insert("Attack already rendered · scheduled for next pass");
+            }
+        }
+        self.sought = false;
+        if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take() {
+            plan.seek(tick)?;
+            self.sought = true;
+        }
+        let input = std::mem::take(&mut *source.monitor.lock().map_err(|_| JobError::Poisoned)?);
+        if input.reset {
+            plan.monitor_panic()?;
+        }
+        if input.overflow {
+            self.warnings
+                .0
+                .insert("Monitor input full · released all keys");
+        }
+        for (pitch, velocity) in input.events {
+            let result = match velocity {
+                Some(v) => plan.monitor_note_on(pitch, v),
+                None => plan.monitor_note_off(pitch),
+            };
+            if let MonitorDispatchOutcome::Refused(reason) = result {
+                use perty_render::owned_patch::jobs::MonitorRefusalReason::*;
+                self.warnings.0.insert(match reason {
+                    KeyOutsideInstrumentRange(_) | TransposedKeyOutOfRange(_) => {
+                        "Monitor key outside instrument range"
+                    }
+                    PitchReachesNyquist(_) => "Monitor pitch too high for playback rate",
+                    SilentVelocity => "Monitor velocity is silent",
+                    StreamCapacity => "Monitor event queue full",
+                    // An overflow reset or refused onset already reported why the key is silent.
+                    UnmatchedRelease => continue,
+                    EngineError(_) => "Monitor event refused by engine",
+                });
+            }
+        }
+        let progress = plan.render(samples)?;
+        for problem in progress.event_diagnostics {
+            use perty_render::owned_patch::jobs::LoopEventReason::*;
+            self.warnings.0.insert(match problem.reason {
+                EngineRefused(_) => "Loop event refused by engine",
+                UnsupportedMidi => "Unsupported MIDI event",
+                UnmatchedRelease => "Unmatched loop key release",
+                VoiceLimitNotSounded => "Voice limit reached",
+                Cancelled => "Loop event cancelled",
+                SameFrameQuotaReached => "Too many events at the same frame",
+                StreamCapacity => "Loop event queue full",
+            });
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

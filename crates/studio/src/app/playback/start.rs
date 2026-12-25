@@ -1,0 +1,211 @@
+//! Starts keys, pattern loops and arrangements.
+use super::*;
+
+impl Controller {
+    pub(in crate::app) fn analysis_rate(&self) -> perty_core::DeviceSampleRate {
+        self.state.rate.get()
+    }
+    pub(in crate::app) fn capture(
+        &self,
+        clip: crate::app::analyze::Excerpt,
+    ) -> Result<bool, RuntimeError> {
+        self.start(Source::Capture(clip))
+    }
+    pub(in crate::app) fn sample(
+        &self,
+        preview: crate::app::samples::Preview,
+    ) -> Result<bool, RuntimeError> {
+        self.start(Source::Sample(preview))
+    }
+    pub(in crate::app) fn press(
+        &self,
+        instrument: InstrumentId,
+        note: MidiNote,
+    ) -> Result<bool, RuntimeError> {
+        self.start(Source::Key(instrument, note))
+    }
+
+    pub(in crate::app) fn play_bar(
+        &self,
+        instrument: InstrumentId,
+        bar: super::super::phrase::Bar,
+    ) -> Result<bool, RuntimeError> {
+        let Some((_, first)) = bar.notes.first() else {
+            self.state
+                .status
+                .set("Add a note before starting the loop".into())?;
+            return Ok(false);
+        };
+        let note = first.pitch;
+        let revision = self.state.snapshot.borrow().revision();
+        self.start(Source::Pattern(
+            instrument,
+            note,
+            sequence::Sequence::new(bar, revision),
+        ))
+    }
+
+    pub(in crate::app) fn play(&self) -> Result<(), RuntimeError> {
+        self.state.finish_cancel(false)?;
+        let snapshot = self.state.snapshot.borrow();
+        if let Some(message) = arrangement_refusal(snapshot.document().data()) {
+            return self.state.status.announce(message.into());
+        }
+        if !super::super::arrangement::regular_meter(&snapshot) {
+            return self
+                .state
+                .status
+                .announce("Arrangement playback requires constant 4/4".into());
+        }
+        let initial_revision = snapshot.revision();
+        drop(snapshot);
+        self.start(Source::Arrangement {
+            repeat: AtomicBool::new(self.state.repeat.get()?),
+            seek: Default::default(),
+            updates: Arc::new(ArrangementUpdates::new(initial_revision)),
+        })
+        .map(|_| ())
+    }
+
+    pub(super) fn start(&self, source: Source) -> Result<bool, RuntimeError> {
+        let looping = !matches!(source, Source::Key(..));
+        self.state.finish_cancel(false)?;
+        if self.held().is_some() {
+            if looping {
+                self.state
+                    .status
+                    .set("Release the keyboard before looping or playing".into())?;
+            }
+            return Ok(false);
+        }
+        let state = &self.state;
+        match state.current.borrow().as_ref().map(|p| &p.source) {
+            Some(Source::Arrangement { .. }) => {
+                if !matches!(source, Source::Arrangement { .. }) {
+                    state
+                        .status
+                        .set("Stop the arrangement before starting another preview".into())?;
+                }
+                return Ok(false);
+            }
+            Some(Source::Pattern(..)) => {
+                state
+                    .status
+                    .set("Stop the current loop before starting another preview".into())?;
+                return Ok(false);
+            }
+            _ => {}
+        }
+        // A sample has no key release. A new request may replace it, but a
+        // full queue must leave the current audition and its output intact.
+        let replacing_sample = state
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| matches!(p.source, Source::Sample(_) | Source::Capture(_)));
+        if !replacing_sample && state.current.borrow().is_some() && !state.settled.get() {
+            state
+                .status
+                .set("Waiting for the previous release".into())?;
+            return Ok(false);
+        }
+        // Preserve the terminal report (including the backend reason) if a
+        // device failed after release and its report is still in the mailbox.
+        if state
+            .current
+            .borrow()
+            .as_ref()
+            .and_then(|old| old.output.as_ref())
+            .is_some_and(|gate| gate.failed())
+        {
+            state.status.set(
+                device::shutdown_warning()
+                    .unwrap_or("Audio output failed · Waiting for device shutdown")
+                    .to_owned(),
+            )?;
+            return Ok(false);
+        }
+        let snapshot = self.state.snapshot.borrow().clone();
+        let output = state.audio.get()?.then(|| {
+            state
+                .current
+                .borrow()
+                .as_ref()
+                .filter(|_| !replacing_sample)
+                .and_then(|old| old.output.clone())
+                .unwrap_or_default()
+        });
+        let label = source.label();
+        let preparing = match source.patch() {
+            Some((instrument, _)) => {
+                format!("Preparing {} · Instrument {}", label, instrument.as_u64())
+            }
+            None if matches!(source, Source::Sample(_) | Source::Capture(_)) => {
+                format!("Playing {label}")
+            }
+            None => "Preparing arrangement".into(),
+        };
+        let press = Arc::new(Press {
+            missing_at_press: output
+                .as_ref()
+                .map_or(FrameCount::ZERO, |gate| gate.missing()),
+            output,
+            source,
+            revision: snapshot.revision(),
+            controls: live_edit::Lane::default(),
+            latch: !looping && state.hold.get()?,
+            release: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+        });
+        let mut accepted = false;
+        let running_snapshot = snapshot.clone();
+        let message = match self.requests.try_send(Request {
+            press: press.clone(),
+            snapshot,
+        }) {
+            Ok(()) => {
+                accepted = true;
+                if replacing_sample {
+                    // The single worker retires the old stream before opening
+                    // the next request, which has its own output gate.
+                    let _cancelled = self.invalidate();
+                }
+                if !looping {
+                    state.physical.set(press.source.patch());
+                }
+                if matches!(press.source, Source::Arrangement { .. }) {
+                    state
+                        .arrangement_synced_ordinal
+                        .set(press.revision.ordinal().as_u64());
+                }
+                state.running_snapshot.replace(Some(running_snapshot));
+                state.pending_committed.borrow_mut().clear();
+                let previous = state.current.replace(Some(press));
+                state.previous.set(
+                    previous
+                        .filter(|old| old.missed() != FrameCount::ZERO)
+                        .map(|old| old.diagnostic("Previous note".into()))
+                        .unwrap_or_default(),
+                )?;
+                state.rejected.borrow_mut().clear();
+                state.rejection.set(String::new())?;
+                state.drafts.borrow_mut().clear();
+                state.available.take();
+                state.settled.set(false);
+                // The new snapshot already includes any edit to the old tail.
+                state.waiting.set(None);
+                state.live.set(String::new())?;
+                state.warning.set(String::new())?;
+                state.underrun.set(String::new())?;
+                state.underrun_missing.set(FrameCount::ZERO);
+                state.underrun_detailed.set(false);
+                state.last_underrun_log.set(None);
+                preparing
+            }
+            Err(mpsc::TrySendError::Full(_)) => "Preview busy. Try again.".to_owned(),
+            Err(mpsc::TrySendError::Disconnected(_)) => "Preview worker unavailable".to_owned(),
+        };
+        state.status.set(message)?;
+        Ok(accepted)
+    }
+}

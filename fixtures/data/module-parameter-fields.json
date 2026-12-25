@@ -1,0 +1,4684 @@
+{
+  "scope": "Type-qualified parameter field-address evidence for STATE-0026 only. This is neither an importer nor complete Phase 10A leaf mapping or V1 fidelity qualification.",
+  "source_schema": "schemas/project.schema.json",
+  "source_definition": "ModuleState",
+  "contexts": [
+    ".instruments[].patch.modules[]",
+    ".global.master_effects[]",
+    ".global.return_bus_effects[].effects[]"
+  ],
+  "qualification": "field_addresses_only",
+  "modules": {
+    "additive_osc": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "additive_osc",
+      "parameters": {
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "odd_even": {
+          "role": "value",
+          "targets": [
+            "/odd_even"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "randomize": {
+          "role": "value",
+          "targets": [
+            "/randomize"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "stretch": {
+          "role": "value",
+          "targets": [
+            "/stretch"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "am_formant": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "am_formant",
+      "parameters": {
+        "carrier_ratio": {
+          "role": "value",
+          "targets": [
+            "/carrier_ratio"
+          ],
+          "note": "Authored AmFormant parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored AmFormant parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored AmFormant parameter."
+        },
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored AmFormant parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "amplifier": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "amplifier",
+      "parameters": {
+        "cv_bipolar": {
+          "role": "value",
+          "targets": [
+            "/cv_bipolar"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "pan": {
+          "role": "value",
+          "targets": [
+            "/pan"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "audio_input": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "audio_input",
+      "parameters": {
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "audio_script": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "script",
+      "parameters": {},
+      "generated_fields": [],
+      "outside_static_keys": [
+        "/version",
+        "/domain",
+        "/source",
+        "/state",
+        "/parameter_state",
+        "/bindings"
+      ]
+    },
+    "bbd_delay": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "bbd_delay",
+      "parameters": {
+        "clock_noise": {
+          "role": "value",
+          "targets": [
+            "/clock_noise"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "time": {
+          "role": "value",
+          "targets": [
+            "/time"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "tone": {
+          "role": "value",
+          "targets": [
+            "/tone"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "wow_flutter": {
+          "role": "value",
+          "targets": [
+            "/wow_flutter"
+          ],
+          "note": "Authored BbdDelay parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "beat_detector": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "beat_detector",
+      "parameters": {
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored BeatDetector parameter."
+        },
+        "filter_freq": {
+          "role": "value",
+          "targets": [
+            "/filter_freq"
+          ],
+          "note": "Authored BeatDetector parameter."
+        },
+        "hold_time": {
+          "role": "value",
+          "targets": [
+            "/hold_time"
+          ],
+          "note": "Authored BeatDetector parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "body_resonance": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "body_resonance",
+      "parameters": {
+        "bright": {
+          "role": "value",
+          "targets": [
+            "/bright"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "freq": {
+          "role": "value",
+          "targets": [
+            "/freq"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "resonance": {
+          "role": "value",
+          "targets": [
+            "/resonance"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "size": {
+          "role": "value",
+          "targets": [
+            "/size"
+          ],
+          "note": "Authored BodyResonance parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "chaotic_osc": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "chaotic_osc",
+      "parameters": {
+        "system": {
+          "role": "value",
+          "targets": [
+            "/system"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        },
+        "chaos": {
+          "role": "value",
+          "targets": [
+            "/chaos"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "chorus": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "chorus",
+      "parameters": {
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "voices": {
+          "role": "value",
+          "targets": [
+            "/voices"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "compressor": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "compressor",
+      "parameters": {
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "makeup": {
+          "role": "value",
+          "targets": [
+            "/makeup"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "ratio": {
+          "role": "value",
+          "targets": [
+            "/ratio"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "release": {
+          "role": "value",
+          "targets": [
+            "/release"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "sc_filter": {
+          "role": "value",
+          "targets": [
+            "/sidechain_filter"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "sidechain": {
+          "role": "value",
+          "targets": [
+            "/sidechain_enabled"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "threshold": {
+          "role": "value",
+          "targets": [
+            "/threshold"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "convolver": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "convolver",
+      "parameters": {
+        "ir_type": {
+          "role": "value",
+          "targets": [
+            "/ir_type"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "pre_delay": {
+          "role": "value",
+          "targets": [
+            "/pre_delay"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "dynamic": {
+          "role": "value",
+          "targets": [
+            "/dynamic"
+          ],
+          "note": "Authored Convolver parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "crossover_splitter": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "crossover_splitter",
+      "parameters": {
+        "frequency": {
+          "role": "value",
+          "targets": [
+            "/frequency"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        },
+        "high_gain": {
+          "role": "value",
+          "targets": [
+            "/high_gain"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        },
+        "low_gain": {
+          "role": "value",
+          "targets": [
+            "/low_gain"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "delay": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "delay",
+      "parameters": {
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mode": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "sync_division": {
+          "role": "value",
+          "targets": [
+            "/sync_division"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "tempo_sync": {
+          "role": "value",
+          "targets": [
+            "/tempo_sync"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "time": {
+          "role": "alias",
+          "targets": [
+            "/time_left",
+            "/time_right"
+          ],
+          "note": "V1 write-only link-both macro (Delay::set_param); current get_params emits only time_left/right. Input containing time with channel keys requires an explicit precedence/refusal law; this address map does not qualify it."
+        },
+        "time_left": {
+          "role": "value",
+          "targets": [
+            "/time_left"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "time_right": {
+          "role": "value",
+          "targets": [
+            "/time_right"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "tone": {
+          "role": "value",
+          "targets": [
+            "/high_cut_position"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "distortion": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "distortion",
+      "parameters": {
+        "bit_depth": {
+          "role": "value",
+          "targets": [
+            "/bit_depth"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "drive": {
+          "role": "value",
+          "targets": [
+            "/drive"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "tone": {
+          "role": "value",
+          "targets": [
+            "/tone"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "type": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "drift_generator": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "drift_generator",
+      "parameters": {
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored DriftGenerator parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored DriftGenerator parameter."
+        },
+        "smoothness": {
+          "role": "value",
+          "targets": [
+            "/smoothness"
+          ],
+          "note": "Authored DriftGenerator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "ensemble_chorus": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "ensemble_chorus",
+      "parameters": {
+        "base_delay": {
+          "role": "value",
+          "targets": [
+            "/base_delay"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "noise": {
+          "role": "value",
+          "targets": [
+            "/noise"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "stereo_width": {
+          "role": "value",
+          "targets": [
+            "/stereo_width"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "tone": {
+          "role": "value",
+          "targets": [
+            "/tone"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "voices": {
+          "role": "value",
+          "targets": [
+            "/voices"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "envelope": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "envelope",
+      "parameters": {
+        "atk_curve": {
+          "role": "value",
+          "targets": [
+            "/attack_curve"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "dec_curve": {
+          "role": "value",
+          "targets": [
+            "/decay_curve"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "rel_curve": {
+          "role": "value",
+          "targets": [
+            "/release_curve"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "release": {
+          "role": "value",
+          "targets": [
+            "/release"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "sustain": {
+          "role": "value",
+          "targets": [
+            "/sustain"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "time_scale": {
+          "role": "value",
+          "targets": [
+            "/time_scale"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "vel_sens": {
+          "role": "value",
+          "targets": [
+            "/velocity_sensitivity"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "envelope_follower": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "envelope_follower",
+      "parameters": {
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Authored EnvelopeFollower parameter."
+        },
+        "release": {
+          "role": "value",
+          "targets": [
+            "/release"
+          ],
+          "note": "Authored EnvelopeFollower parameter."
+        },
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored EnvelopeFollower parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "eq": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "eq",
+      "parameters": {
+        "high_freq": {
+          "role": "value",
+          "targets": [
+            "/high_frequency"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "high_gain": {
+          "role": "value",
+          "targets": [
+            "/high_gain"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "low_freq": {
+          "role": "value",
+          "targets": [
+            "/low_frequency"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "low_gain": {
+          "role": "value",
+          "targets": [
+            "/low_gain"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mid_freq": {
+          "role": "value",
+          "targets": [
+            "/mid_frequency"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mid_gain": {
+          "role": "value",
+          "targets": [
+            "/mid_gain"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mid_q": {
+          "role": "value",
+          "targets": [
+            "/mid_q"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "euclidean": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "euclidean",
+      "parameters": {
+        "steps": {
+          "role": "value",
+          "targets": [
+            "/steps"
+          ],
+          "note": "Authored Euclidean parameter."
+        },
+        "pulses": {
+          "role": "value",
+          "targets": [
+            "/pulses"
+          ],
+          "note": "Authored Euclidean parameter."
+        },
+        "rotation": {
+          "role": "value",
+          "targets": [
+            "/rotation"
+          ],
+          "note": "Authored Euclidean parameter."
+        },
+        "swing": {
+          "role": "value",
+          "targets": [
+            "/swing"
+          ],
+          "note": "Authored Euclidean parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "filter": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "filter",
+      "parameters": {
+        "cutoff": {
+          "role": "value",
+          "targets": [
+            "/cutoff"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "cv_amt": {
+          "role": "value",
+          "targets": [
+            "/cutoff_mod"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "drive": {
+          "role": "value",
+          "targets": [
+            "/drive"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "env_amt": {
+          "role": "value",
+          "targets": [
+            "/envelope_amount"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "key_track": {
+          "role": "value",
+          "targets": [
+            "/key_tracking"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "model": {
+          "role": "value",
+          "targets": [
+            "/model"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "morph": {
+          "role": "value",
+          "targets": [
+            "/morph"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "resonance": {
+          "role": "value",
+          "targets": [
+            "/resonance"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "type": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "flanger": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "flanger",
+      "parameters": {
+        "delay": {
+          "role": "value",
+          "targets": [
+            "/delay"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored Flanger parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "fof": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "fof",
+      "parameters": {
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "formant_shift": {
+          "role": "value",
+          "targets": [
+            "/formant_shift"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "skirt": {
+          "role": "value",
+          "targets": [
+            "/skirt"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "bandwidth": {
+          "role": "value",
+          "targets": [
+            "/bandwidth"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "breathiness": {
+          "role": "value",
+          "targets": [
+            "/breathiness"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "vibrato_rate": {
+          "role": "value",
+          "targets": [
+            "/vibrato_rate"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "vibrato_depth": {
+          "role": "value",
+          "targets": [
+            "/vibrato_depth"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "unison_voices": {
+          "role": "value",
+          "targets": [
+            "/unison_voices"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "unison_detune": {
+          "role": "value",
+          "targets": [
+            "/unison_detune"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "unison_spread": {
+          "role": "value",
+          "targets": [
+            "/unison_spread"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored Fof parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "fooglers": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "fooglers",
+      "parameters": {
+        "tap1": {
+          "role": "value",
+          "targets": [
+            "/tap1"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "tap2": {
+          "role": "value",
+          "targets": [
+            "/tap2"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "damping": {
+          "role": "value",
+          "targets": [
+            "/damping"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored Fooglers parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "formant_filter": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "formant_filter",
+      "parameters": {
+        "cutoff": {
+          "role": "value",
+          "targets": [
+            "/cutoff"
+          ],
+          "note": "Authored FormantFilter parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored FormantFilter parameter."
+        },
+        "resonance": {
+          "role": "value",
+          "targets": [
+            "/resonance"
+          ],
+          "note": "Authored FormantFilter parameter."
+        },
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored FormantFilter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "fractal_osc": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "fractal_osc",
+      "parameters": {
+        "roughness": {
+          "role": "value",
+          "targets": [
+            "/roughness"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "spacing": {
+          "role": "value",
+          "targets": [
+            "/spacing"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "dispersion": {
+          "role": "value",
+          "targets": [
+            "/dispersion"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "spread": {
+          "role": "value",
+          "targets": [
+            "/spread"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored FractalOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "frequency_shifter": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "frequency_shifter",
+      "parameters": {
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored FrequencyShifter parameter."
+        },
+        "mode": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Authored FrequencyShifter parameter."
+        },
+        "shift": {
+          "role": "value",
+          "targets": [
+            "/shift"
+          ],
+          "note": "Authored FrequencyShifter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "granular_fx": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "granular_fx",
+      "parameters": {
+        "buffer": {
+          "role": "value",
+          "targets": [
+            "/buffer"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "density": {
+          "role": "value",
+          "targets": [
+            "/density"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "grain_size": {
+          "role": "value",
+          "targets": [
+            "/grain_size"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "pan_spread": {
+          "role": "value",
+          "targets": [
+            "/pan_spread"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "pitch_spread": {
+          "role": "value",
+          "targets": [
+            "/pitch_spread"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "pos_spread": {
+          "role": "value",
+          "targets": [
+            "/pos_spread"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "position": {
+          "role": "value",
+          "targets": [
+            "/position"
+          ],
+          "note": "Authored GranularFx parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "granular_osc": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "granular_osc",
+      "parameters": {
+        "grain_size": {
+          "role": "value",
+          "targets": [
+            "/grain_size"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "density": {
+          "role": "value",
+          "targets": [
+            "/density"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "position": {
+          "role": "value",
+          "targets": [
+            "/position"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "pos_spread": {
+          "role": "value",
+          "targets": [
+            "/pos_spread"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "pitch_spread": {
+          "role": "value",
+          "targets": [
+            "/pitch_spread"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "pan_spread": {
+          "role": "value",
+          "targets": [
+            "/pan_spread"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "window": {
+          "role": "value",
+          "targets": [
+            "/window"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "source": {
+          "role": "value",
+          "targets": [
+            "/source"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored GranularOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "keyboard_panner": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "keyboard_panner",
+      "parameters": {
+        "spread": {
+          "role": "value",
+          "targets": [
+            "/spread"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        },
+        "center": {
+          "role": "value",
+          "targets": [
+            "/center"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        },
+        "curve": {
+          "role": "value",
+          "targets": [
+            "/curve"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        },
+        "invert": {
+          "role": "value",
+          "targets": [
+            "/invert"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "kinetic_modulator": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "kinetic_modulator",
+      "parameters": {
+        "duration": {
+          "role": "value",
+          "targets": [
+            "/duration"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "curve": {
+          "role": "value",
+          "targets": [
+            "/curve"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "overshoot": {
+          "role": "value",
+          "targets": [
+            "/overshoot"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "loop_mode": {
+          "role": "value",
+          "targets": [
+            "/loop_mode"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "bipolar": {
+          "role": "value",
+          "targets": [
+            "/bipolar"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "retrigger": {
+          "role": "value",
+          "targets": [
+            "/retrigger"
+          ],
+          "note": "Authored KineticModulator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "la_synth": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "la_synth",
+      "parameters": {
+        "attack_type": {
+          "role": "value",
+          "targets": [
+            "/attack_type"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "attack_time": {
+          "role": "value",
+          "targets": [
+            "/attack_time"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "attack_level": {
+          "role": "value",
+          "targets": [
+            "/attack_level"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "x_fade_time": {
+          "role": "value",
+          "targets": [
+            "/x_fade_time"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored LaSynth parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "ladder_filter": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "ladder_filter",
+      "parameters": {
+        "cutoff": {
+          "role": "value",
+          "targets": [
+            "/cutoff"
+          ],
+          "note": "Authored LadderFilter parameter."
+        },
+        "drive": {
+          "role": "value",
+          "targets": [
+            "/drive"
+          ],
+          "note": "Authored LadderFilter parameter."
+        },
+        "resonance": {
+          "role": "value",
+          "targets": [
+            "/resonance"
+          ],
+          "note": "Authored LadderFilter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "level_meter": {
+      "disposition": "observation",
+      "decision": "0B-07; ADR-0027",
+      "v2_variant": "level_meter",
+      "generated_fields": [],
+      "outside_static_keys": [],
+      "parameters": {
+        "hold": {
+          "role": "value",
+          "targets": [
+            "/peak_hold"
+          ],
+          "note": "Authored peak-retention duration in seconds; runtime peak values and hold timers are not persisted."
+        }
+      }
+    },
+    "lfo": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "lfo",
+      "parameters": {
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "phase": {
+          "role": "value",
+          "targets": [
+            "/phase"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "retrigger": {
+          "role": "value",
+          "targets": [
+            "/retrigger"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "sync_division": {
+          "role": "value",
+          "targets": [
+            "/sync_division"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "tempo_sync": {
+          "role": "value",
+          "targets": [
+            "/tempo_sync"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "waveform": {
+          "role": "value",
+          "targets": [
+            "/waveform"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "limiter": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "limiter",
+      "parameters": {
+        "ceiling": {
+          "role": "value",
+          "targets": [
+            "/ceiling"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "look_ahead": {
+          "role": "value",
+          "targets": [
+            "/look_ahead"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "release": {
+          "role": "value",
+          "targets": [
+            "/release"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "math_oscillator": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "math_oscillator",
+      "parameters": {
+        "algorithm": {
+          "role": "value",
+          "targets": [
+            "/algorithm"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "frequency": {
+          "role": "value",
+          "targets": [
+            "/frequency"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "param_a": {
+          "role": "value",
+          "targets": [
+            "/param_a"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "param_b": {
+          "role": "value",
+          "targets": [
+            "/param_b"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "param_c": {
+          "role": "value",
+          "targets": [
+            "/param_c"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored MathOscillator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "mechanical_noise": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "mechanical_noise",
+      "parameters": {
+        "cutoff": {
+          "role": "value",
+          "targets": [
+            "/cutoff"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "duration": {
+          "role": "value",
+          "targets": [
+            "/duration"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "type": {
+          "role": "value",
+          "targets": [
+            "/noise_type"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "vel_sens": {
+          "role": "value",
+          "targets": [
+            "/vel_sens"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "mid_side": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "mid_side",
+      "parameters": {
+        "mid_gain": {
+          "role": "value",
+          "targets": [
+            "/mid_gain"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "rotation": {
+          "role": "value",
+          "targets": [
+            "/rotation"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "side_gain": {
+          "role": "value",
+          "targets": [
+            "/side_gain"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "width": {
+          "role": "value",
+          "targets": [
+            "/width"
+          ],
+          "note": "Authored Mid/Side parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "mixer": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "mixer",
+      "parameters": {
+        "input_1": {
+          "role": "value",
+          "targets": [
+            "/input_levels/0"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "input_2": {
+          "role": "value",
+          "targets": [
+            "/input_levels/1"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "input_3": {
+          "role": "value",
+          "targets": [
+            "/input_levels/2"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "input_4": {
+          "role": "value",
+          "targets": [
+            "/input_levels/3"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "input_5": {
+          "role": "value",
+          "targets": [
+            "/input_levels/4"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "input_6": {
+          "role": "value",
+          "targets": [
+            "/input_levels/5"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "input_7": {
+          "role": "value",
+          "targets": [
+            "/input_levels/6"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "input_8": {
+          "role": "value",
+          "targets": [
+            "/input_levels/7"
+          ],
+          "note": "Fixed input_N parameter role, not node identity or display order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "limit": {
+          "role": "value",
+          "targets": [
+            "/limiter_enabled"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "master": {
+          "role": "value",
+          "targets": [
+            "/master"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mute": {
+          "role": "value",
+          "targets": [
+            "/mute"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "mod_matrix": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "mod_matrix",
+      "parameters": {
+        "grid_size": {
+          "role": "value",
+          "targets": [
+            "/grid_size"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_10_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/9/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_10_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/9/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_10_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/9/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_10_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/9/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_11_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/10/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_11_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/10/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_11_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/10/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_11_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/10/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_12_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/11/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_12_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/11/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_12_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/11/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_12_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/11/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_13_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/12/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_13_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/12/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_13_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/12/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_13_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/12/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_14_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/13/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_14_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/13/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_14_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/13/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_14_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/13/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_15_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/14/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_15_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/14/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_15_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/14/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_15_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/14/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_16_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/15/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_16_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/15/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_16_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/15/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_16_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/15/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_1_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/0/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_1_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/0/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_1_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/0/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_1_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/0/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_2_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/1/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_2_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/1/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_2_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/1/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_2_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/1/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_3_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/2/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_3_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/2/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_3_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/2/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_3_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/2/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_4_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/3/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_4_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/3/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_4_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/3/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_4_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/3/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_5_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/4/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_5_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/4/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_5_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/4/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_5_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/4/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_6_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/5/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_6_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/5/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_6_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/5/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_6_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/5/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_7_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/6/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_7_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/6/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_7_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/6/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_7_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/6/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_8_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/7/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_8_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/7/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_8_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/7/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_8_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/7/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_9_amount": {
+          "role": "value",
+          "targets": [
+            "/slots/8/amount"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_9_dest": {
+          "role": "reference",
+          "targets": [
+            "/slots/8/destination"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        },
+        "slot_9_enabled": {
+          "role": "value",
+          "targets": [
+            "/slots/8/enabled"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "slot_9_source": {
+          "role": "reference",
+          "targets": [
+            "/slots/8/source"
+          ],
+          "note": "Canonical array is sorted by checked ModMatrixPosition (V1 slot number minus one), never module identity or presentation order. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification. Legacy address strings need deliberate graph-qualified node/port/parameter bindings; none is explicit absence, not a reused ordinal."
+        }
+      },
+      "generated_fields": [
+        "/slots/0/position",
+        "/slots/1/position",
+        "/slots/2/position",
+        "/slots/3/position",
+        "/slots/4/position",
+        "/slots/5/position",
+        "/slots/6/position",
+        "/slots/7/position",
+        "/slots/8/position",
+        "/slots/9/position",
+        "/slots/10/position",
+        "/slots/11/position",
+        "/slots/12/position",
+        "/slots/13/position",
+        "/slots/14/position",
+        "/slots/15/position"
+      ],
+      "outside_static_keys": [
+        "/slots/0/script",
+        "/slots/1/script",
+        "/slots/2/script",
+        "/slots/3/script",
+        "/slots/4/script",
+        "/slots/5/script",
+        "/slots/6/script",
+        "/slots/7/script",
+        "/slots/8/script",
+        "/slots/9/script",
+        "/slots/10/script",
+        "/slots/11/script",
+        "/slots/12/script",
+        "/slots/13/script",
+        "/slots/14/script",
+        "/slots/15/script"
+      ]
+    },
+    "modal_resonator": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "modal_resonator",
+      "parameters": {
+        "base_note": {
+          "role": "value",
+          "targets": [
+            "/base_note"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "modes": {
+          "role": "value",
+          "targets": [
+            "/modes"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "spread": {
+          "role": "value",
+          "targets": [
+            "/spread"
+          ],
+          "note": "Authored ModalResonator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "mseg": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "mseg",
+      "parameters": {
+        "loop": {
+          "role": "value",
+          "targets": [
+            "/loop_enabled"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "loop_end": {
+          "role": "value",
+          "targets": [
+            "/loop_end"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "loop_start": {
+          "role": "value",
+          "targets": [
+            "/loop_start"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg0_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/0/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg0_level": {
+          "role": "value",
+          "targets": [
+            "/segments/0/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg0_time": {
+          "role": "value",
+          "targets": [
+            "/segments/0/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg10_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/10/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg10_level": {
+          "role": "value",
+          "targets": [
+            "/segments/10/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg10_time": {
+          "role": "value",
+          "targets": [
+            "/segments/10/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg11_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/11/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg11_level": {
+          "role": "value",
+          "targets": [
+            "/segments/11/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg11_time": {
+          "role": "value",
+          "targets": [
+            "/segments/11/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg12_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/12/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg12_level": {
+          "role": "value",
+          "targets": [
+            "/segments/12/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg12_time": {
+          "role": "value",
+          "targets": [
+            "/segments/12/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg13_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/13/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg13_level": {
+          "role": "value",
+          "targets": [
+            "/segments/13/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg13_time": {
+          "role": "value",
+          "targets": [
+            "/segments/13/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg14_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/14/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg14_level": {
+          "role": "value",
+          "targets": [
+            "/segments/14/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg14_time": {
+          "role": "value",
+          "targets": [
+            "/segments/14/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg15_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/15/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg15_level": {
+          "role": "value",
+          "targets": [
+            "/segments/15/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg15_time": {
+          "role": "value",
+          "targets": [
+            "/segments/15/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg1_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/1/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg1_level": {
+          "role": "value",
+          "targets": [
+            "/segments/1/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg1_time": {
+          "role": "value",
+          "targets": [
+            "/segments/1/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg2_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/2/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg2_level": {
+          "role": "value",
+          "targets": [
+            "/segments/2/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg2_time": {
+          "role": "value",
+          "targets": [
+            "/segments/2/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg3_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/3/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg3_level": {
+          "role": "value",
+          "targets": [
+            "/segments/3/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg3_time": {
+          "role": "value",
+          "targets": [
+            "/segments/3/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg4_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/4/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg4_level": {
+          "role": "value",
+          "targets": [
+            "/segments/4/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg4_time": {
+          "role": "value",
+          "targets": [
+            "/segments/4/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg5_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/5/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg5_level": {
+          "role": "value",
+          "targets": [
+            "/segments/5/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg5_time": {
+          "role": "value",
+          "targets": [
+            "/segments/5/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg6_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/6/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg6_level": {
+          "role": "value",
+          "targets": [
+            "/segments/6/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg6_time": {
+          "role": "value",
+          "targets": [
+            "/segments/6/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg7_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/7/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg7_level": {
+          "role": "value",
+          "targets": [
+            "/segments/7/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg7_time": {
+          "role": "value",
+          "targets": [
+            "/segments/7/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg8_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/8/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg8_level": {
+          "role": "value",
+          "targets": [
+            "/segments/8/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg8_time": {
+          "role": "value",
+          "targets": [
+            "/segments/8/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg9_curve": {
+          "role": "value",
+          "targets": [
+            "/segments/9/curve"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg9_level": {
+          "role": "value",
+          "targets": [
+            "/segments/9/level"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "seg9_time": {
+          "role": "value",
+          "targets": [
+            "/segments/9/time"
+          ],
+          "note": "Canonical segment array is sorted by its checked fixed slot; the numeric selector names that domain role. Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "segments": {
+          "role": "value",
+          "targets": [
+            "/active_count"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "sustain_seg": {
+          "role": "value",
+          "targets": [
+            "/sustain_segment"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "time_scale": {
+          "role": "value",
+          "targets": [
+            "/time_scale"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [
+        "/segments/0/slot",
+        "/segments/1/slot",
+        "/segments/2/slot",
+        "/segments/3/slot",
+        "/segments/4/slot",
+        "/segments/5/slot",
+        "/segments/6/slot",
+        "/segments/7/slot",
+        "/segments/8/slot",
+        "/segments/9/slot",
+        "/segments/10/slot",
+        "/segments/11/slot",
+        "/segments/12/slot",
+        "/segments/13/slot",
+        "/segments/14/slot",
+        "/segments/15/slot"
+      ],
+      "outside_static_keys": []
+    },
+    "noise": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "noise",
+      "parameters": {
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "type": {
+          "role": "value",
+          "targets": [
+            "/noise_type"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "oscillator": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "oscillator",
+      "parameters": {
+        "anti_alias": {
+          "role": "value",
+          "targets": [
+            "/anti_alias"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "detune": {
+          "role": "value",
+          "targets": [
+            "/detune"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "fm_amt": {
+          "role": "value",
+          "targets": [
+            "/fm_amount"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "fm_mode": {
+          "role": "value",
+          "targets": [
+            "/fm_mode"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "frequency": {
+          "role": "value",
+          "targets": [
+            "/frequency"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "octave": {
+          "role": "value",
+          "targets": [
+            "/octave"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "phase": {
+          "role": "value",
+          "targets": [
+            "/phase"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "pulse_width": {
+          "role": "value",
+          "targets": [
+            "/pulse_width"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "uni_detune": {
+          "role": "value",
+          "targets": [
+            "/unison_detune"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "uni_phase": {
+          "role": "value",
+          "targets": [
+            "/unison_phase_random"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "uni_spread": {
+          "role": "value",
+          "targets": [
+            "/unison_spread"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "unison": {
+          "role": "value",
+          "targets": [
+            "/unison_voices"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "waveform": {
+          "role": "value",
+          "targets": [
+            "/waveform"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "x_mod": {
+          "role": "value",
+          "targets": [
+            "/cross_mod_amount"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "oscilloscope": {
+      "disposition": "observation",
+      "decision": "0B-07; ADR-0027",
+      "v2_variant": "oscilloscope",
+      "generated_fields": [],
+      "outside_static_keys": [],
+      "parameters": {
+        "time": {
+          "role": "value",
+          "targets": [
+            "/time_scale"
+          ],
+          "note": "Full waveform capture-window duration in seconds, never seconds per division. Zero is editing-only intent requiring a host diagnostic. Field-address evidence; no observation runtime or V1 converter is qualified."
+        },
+        "gain": {
+          "role": "value",
+          "targets": [
+            "/gain"
+          ],
+          "note": "Linear display magnitude gain only, applied after the trigger comparison; never an audible gain stage."
+        },
+        "trig": {
+          "role": "value",
+          "targets": [
+            "/trigger_level"
+          ],
+          "note": "Normalized knob maps to threshold 2 * value - 1 on the pre-display-gain left input sample; 0.5 is a zero-crossing trigger. Field-address evidence, not executed trigger qualification."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/initially_frozen"
+          ],
+          "note": "Authored observation setting only; no capture buffers, worker/subscriber state or engine import dependency. initially_frozen is initial display pause intent, not a frozen frame."
+        }
+      }
+    },
+    "pad_synth": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "pad_synth",
+      "parameters": {
+        "bandwidth": {
+          "role": "value",
+          "targets": [
+            "/bandwidth"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "detune": {
+          "role": "value",
+          "targets": [
+            "/detune"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "base_freq": {
+          "role": "value",
+          "targets": [
+            "/base_freq"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored PadSynth parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "phase_vocoder": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "phase_vocoder",
+      "parameters": {
+        "pitch_shift": {
+          "role": "value",
+          "targets": [
+            "/pitch_shift"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        },
+        "fft_size": {
+          "role": "value",
+          "targets": [
+            "/fft_size"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "phaser": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "phaser",
+      "parameters": {
+        "center_freq": {
+          "role": "value",
+          "targets": [
+            "/center_freq"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored Phaser parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "pitch_tracker": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "pitch_tracker",
+      "parameters": {
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored PitchTracker parameter."
+        },
+        "min_freq": {
+          "role": "value",
+          "targets": [
+            "/min_freq"
+          ],
+          "note": "Authored PitchTracker parameter."
+        },
+        "max_freq": {
+          "role": "value",
+          "targets": [
+            "/max_freq"
+          ],
+          "note": "Authored PitchTracker parameter."
+        },
+        "smoothing": {
+          "role": "value",
+          "targets": [
+            "/smoothing"
+          ],
+          "note": "Authored PitchTracker parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "random_gates": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "random_gates",
+      "parameters": {
+        "density": {
+          "role": "value",
+          "targets": [
+            "/density"
+          ],
+          "note": "Authored RandomGates parameter."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored RandomGates parameter."
+        },
+        "burst": {
+          "role": "value",
+          "targets": [
+            "/burst"
+          ],
+          "note": "Authored RandomGates parameter."
+        },
+        "gate_len": {
+          "role": "value",
+          "targets": [
+            "/gate_len"
+          ],
+          "note": "Authored RandomGates parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "reverb": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "reverb",
+      "parameters": {
+        "damping": {
+          "role": "value",
+          "targets": [
+            "/damping"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "diffusion": {
+          "role": "value",
+          "targets": [
+            "/diffusion"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "low_cut": {
+          "role": "value",
+          "targets": [
+            "/low_cut"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "pre_delay": {
+          "role": "value",
+          "targets": [
+            "/pre_delay"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "room_size": {
+          "role": "value",
+          "targets": [
+            "/room_size"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "width": {
+          "role": "value",
+          "targets": [
+            "/width"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "reverse_gate_reverb": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "reverse_gate_reverb",
+      "parameters": {
+        "gate_time": {
+          "role": "value",
+          "targets": [
+            "/gate_time"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "mode": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "threshold": {
+          "role": "value",
+          "targets": [
+            "/threshold"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "trigger": {
+          "role": "value",
+          "targets": [
+            "/trigger"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "window": {
+          "role": "value",
+          "targets": [
+            "/window"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "ring_mod": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "ring_mod",
+      "parameters": {
+        "carrier_freq": {
+          "role": "value",
+          "targets": [
+            "/carrier_freq"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "carrier_wave": {
+          "role": "value",
+          "targets": [
+            "/carrier_wave"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "freq_ratio": {
+          "role": "value",
+          "targets": [
+            "/freq_ratio"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "key_track": {
+          "role": "value",
+          "targets": [
+            "/key_track"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored RingMod parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "sampler": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "sampler",
+      "parameters": {
+        "direction": {
+          "role": "value",
+          "targets": [
+            "/direction"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "fine_tune": {
+          "role": "value",
+          "targets": [
+            "/fine_tune"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "pitch_tracking": {
+          "role": "value",
+          "targets": [
+            "/pitch_tracking"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "play_mode": {
+          "role": "value",
+          "targets": [
+            "/play_mode"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "sample_select": {
+          "role": "reference",
+          "targets": [
+            "/map"
+          ],
+          "note": "A legacy sample selection must resolve a canonical SampleMap with a zone referencing the checked SampleAsset; never reinterpret its numeric sample identifier as a map identifier. Conversion is unqualified."
+        },
+        "start_offset": {
+          "role": "value",
+          "targets": [
+            "/start_offset"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "velocity_sensitivity": {
+          "role": "value",
+          "targets": [
+            "/velocity_sensitivity"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "script": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "script",
+      "parameters": {},
+      "generated_fields": [],
+      "outside_static_keys": [
+        "/version",
+        "/domain",
+        "/source",
+        "/state",
+        "/parameter_state",
+        "/bindings"
+      ]
+    },
+    "shimmer_reverb": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "shimmer_reverb",
+      "parameters": {
+        "damping": {
+          "role": "value",
+          "targets": [
+            "/damping"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "pitch": {
+          "role": "value",
+          "targets": [
+            "/pitch"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "pre_delay": {
+          "role": "value",
+          "targets": [
+            "/pre_delay"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "room_size": {
+          "role": "value",
+          "targets": [
+            "/room_size"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "shimmer": {
+          "role": "value",
+          "targets": [
+            "/shimmer"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "sid_oscillator": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "sid_oscillator",
+      "parameters": {
+        "noise_seed": {
+          "role": "value",
+          "targets": [
+            "/noise_seed"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "triangle": {
+          "role": "value",
+          "targets": [
+            "/triangle"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "sawtooth": {
+          "role": "value",
+          "targets": [
+            "/sawtooth"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "pulse": {
+          "role": "value",
+          "targets": [
+            "/pulse"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "noise": {
+          "role": "value",
+          "targets": [
+            "/noise"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "freq_reg": {
+          "role": "value",
+          "targets": [
+            "/freq_reg"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "track_pitch": {
+          "role": "value",
+          "targets": [
+            "/track_pitch"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "pw_reg": {
+          "role": "value",
+          "targets": [
+            "/pw_reg"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "test": {
+          "role": "value",
+          "targets": [
+            "/test"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "ring_mod": {
+          "role": "value",
+          "targets": [
+            "/ring_mod"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "hard_sync": {
+          "role": "value",
+          "targets": [
+            "/hard_sync"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "model": {
+          "role": "value",
+          "targets": [
+            "/model"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "clock": {
+          "role": "value",
+          "targets": [
+            "/clock"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "quality": {
+          "role": "value",
+          "targets": [
+            "/quality"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "dc_block": {
+          "role": "value",
+          "targets": [
+            "/dc_block"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_len": {
+          "role": "value",
+          "targets": [
+            "/seq_len"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_rate": {
+          "role": "value",
+          "targets": [
+            "/seq_rate"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_loop": {
+          "role": "value",
+          "targets": [
+            "/seq_loop"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_0": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/0"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_1": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/1"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_2": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/2"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_3": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/3"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_4": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/4"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_5": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/5"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_6": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/6"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_7": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/7"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_8": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/8"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_9": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/9"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_10": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/10"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_11": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/11"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_12": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/12"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_13": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/13"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_14": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/14"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_15": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/15"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_freq_mask": {
+          "role": "value",
+          "targets": [
+            "/seq_freq_mask"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_0": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/0"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_1": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/1"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_2": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/2"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_3": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/3"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_4": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/4"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_5": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/5"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_6": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/6"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_7": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/7"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_8": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/8"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_9": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/9"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_10": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/10"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_11": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/11"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_12": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/12"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_13": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/13"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_14": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/14"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_15": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/15"
+          ],
+          "note": "Authored SidOscillator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "signal_monitor": {
+      "disposition": "observation",
+      "decision": "0B-07; ADR-0027",
+      "v2_variant": "signal_monitor",
+      "generated_fields": [],
+      "outside_static_keys": [],
+      "parameters": {
+        "time": {
+          "role": "value",
+          "targets": [
+            "/time_scale"
+          ],
+          "note": "Full waveform capture-window duration in seconds, never seconds per division. Zero is editing-only intent requiring a host diagnostic. Field-address evidence; no observation runtime or V1 converter is qualified."
+        },
+        "gain": {
+          "role": "value",
+          "targets": [
+            "/gain"
+          ],
+          "note": "Linear display magnitude gain only, applied after the trigger comparison; never an audible gain stage."
+        },
+        "trig": {
+          "role": "value",
+          "targets": [
+            "/trigger_level"
+          ],
+          "note": "Normalized knob maps to threshold 2 * value - 1 on the pre-display-gain left input sample; 0.5 is a zero-crossing trigger. Field-address evidence, not executed trigger qualification."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/initially_frozen"
+          ],
+          "note": "Authored observation setting only; no capture buffers, worker/subscriber state or engine import dependency. initially_frozen is initial display pause intent, not a frozen frame."
+        }
+      }
+    },
+    "spatial_panner": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "spatial_panner",
+      "parameters": {
+        "x": {
+          "role": "value",
+          "targets": [
+            "/x"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "y": {
+          "role": "value",
+          "targets": [
+            "/y"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "z": {
+          "role": "value",
+          "targets": [
+            "/z"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "diffusion": {
+          "role": "value",
+          "targets": [
+            "/diffusion"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "er_level": {
+          "role": "value",
+          "targets": [
+            "/er_level"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "direct_level": {
+          "role": "value",
+          "targets": [
+            "/direct_level"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "absorption": {
+          "role": "value",
+          "targets": [
+            "/absorption"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "air_absorption": {
+          "role": "value",
+          "targets": [
+            "/air_absorption"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "distance": {
+          "role": "value",
+          "targets": [
+            "/distance"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "spectral_blur": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "spectral_blur",
+      "parameters": {
+        "fft_size": {
+          "role": "value",
+          "targets": [
+            "/fft_size"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "blur_time": {
+          "role": "value",
+          "targets": [
+            "/blur_time"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "blur_freq": {
+          "role": "value",
+          "targets": [
+            "/blur_freq"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "spectrum_analyzer": {
+      "disposition": "observation",
+      "decision": "0B-07; ADR-0027",
+      "v2_variant": "spectrum_analyzer",
+      "generated_fields": [],
+      "outside_static_keys": [],
+      "parameters": {
+        "gain": {
+          "role": "value",
+          "targets": [
+            "/gain"
+          ],
+          "note": "Linear display magnitude scale only; FFT buffers, frames and worker state are not persisted."
+        }
+      }
+    },
+    "stereo_output": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "stereo_output",
+      "parameters": {
+        "dither": {
+          "role": "value",
+          "targets": [
+            "/dither"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "limit": {
+          "role": "value",
+          "targets": [
+            "/limiter_enabled"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "master": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "mute": {
+          "role": "value",
+          "targets": [
+            "/mute"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "pan": {
+          "role": "value",
+          "targets": [
+            "/pan"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "sub_oscillator": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "sub_oscillator",
+      "parameters": {
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored SubOscillator parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored SubOscillator parameter."
+        },
+        "octave": {
+          "role": "value",
+          "targets": [
+            "/octave"
+          ],
+          "note": "Authored SubOscillator parameter."
+        },
+        "waveform": {
+          "role": "value",
+          "targets": [
+            "/waveform"
+          ],
+          "note": "Authored SubOscillator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "tilt_eq": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "tilt_eq",
+      "parameters": {
+        "center_freq": {
+          "role": "value",
+          "targets": [
+            "/center_freq"
+          ],
+          "note": "Authored Tilt EQ parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Tilt EQ parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored Tilt EQ parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "transient_shaper": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "transient_shaper",
+      "parameters": {
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "sustain": {
+          "role": "value",
+          "targets": [
+            "/sustain"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "window": {
+          "role": "value",
+          "targets": [
+            "/window"
+          ],
+          "note": "Authored TransientShaper parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "turing_machine": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "turing_machine",
+      "parameters": {
+        "mutation": {
+          "role": "value",
+          "targets": [
+            "/mutation"
+          ],
+          "note": "Authored TuringMachine parameter."
+        },
+        "range": {
+          "role": "value",
+          "targets": [
+            "/range"
+          ],
+          "note": "Authored TuringMachine parameter."
+        },
+        "scale": {
+          "role": "value",
+          "targets": [
+            "/scale"
+          ],
+          "note": "Authored TuringMachine parameter."
+        },
+        "length": {
+          "role": "value",
+          "targets": [
+            "/length"
+          ],
+          "note": "Authored TuringMachine parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "univibe": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "univibe",
+      "parameters": {
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored Univibe parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Univibe parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Univibe parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored Univibe parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "vector_mixer": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "vector_mixer",
+      "parameters": {
+        "x": {
+          "role": "value",
+          "targets": [
+            "/x"
+          ],
+          "note": "Authored VectorMixer parameter."
+        },
+        "y": {
+          "role": "value",
+          "targets": [
+            "/y"
+          ],
+          "note": "Authored VectorMixer parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "vocal_tract": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "vocal_tract",
+      "parameters": {
+        "tongue": {
+          "role": "value",
+          "targets": [
+            "/tongue"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "constriction": {
+          "role": "value",
+          "targets": [
+            "/constriction"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "lips": {
+          "role": "value",
+          "targets": [
+            "/lips"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "length": {
+          "role": "value",
+          "targets": [
+            "/length"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "nasality": {
+          "role": "value",
+          "targets": [
+            "/nasality"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "breathiness": {
+          "role": "value",
+          "targets": [
+            "/breathiness"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored VocalTract parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "vocoder": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "vocoder",
+      "parameters": {
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Vocoder parameter."
+        },
+        "order": {
+          "role": "value",
+          "targets": [
+            "/order"
+          ],
+          "note": "Authored Vocoder parameter."
+        },
+        "window_size": {
+          "role": "value",
+          "targets": [
+            "/window_size"
+          ],
+          "note": "Authored Vocoder parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "voice_synth": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "voice_synth",
+      "parameters": {
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "formant_shift": {
+          "role": "value",
+          "targets": [
+            "/formant_shift"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "breathiness": {
+          "role": "value",
+          "targets": [
+            "/breathiness"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "open_quotient": {
+          "role": "value",
+          "targets": [
+            "/open_quotient"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "vibrato_rate": {
+          "role": "value",
+          "targets": [
+            "/vibrato_rate"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "vibrato_depth": {
+          "role": "value",
+          "targets": [
+            "/vibrato_depth"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "unison_voices": {
+          "role": "value",
+          "targets": [
+            "/unison_voices"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "unison_detune": {
+          "role": "value",
+          "targets": [
+            "/unison_detune"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "unison_spread": {
+          "role": "value",
+          "targets": [
+            "/unison_spread"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "waveshaper": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "waveshaper",
+      "parameters": {
+        "bias": {
+          "role": "value",
+          "targets": [
+            "/bias"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "curve": {
+          "role": "value",
+          "targets": [
+            "/curve"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "drive": {
+          "role": "value",
+          "targets": [
+            "/drive"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "symmetry": {
+          "role": "value",
+          "targets": [
+            "/symmetry"
+          ],
+          "note": "Authored Waveshaper parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    },
+    "wavetable_osc": {
+      "disposition": "retained",
+      "decision": "0B-07",
+      "v2_variant": "wavetable_oscillator",
+      "parameters": {
+        "detune": {
+          "role": "value",
+          "targets": [
+            "/detune"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "octave": {
+          "role": "value",
+          "targets": [
+            "/octave"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "position": {
+          "role": "value",
+          "targets": [
+            "/position"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        },
+        "table": {
+          "role": "value",
+          "targets": [
+            "/table"
+          ],
+          "note": "Field address only; choice decoding, units, defaults, domain and audible fidelity still require conversion qualification."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
+    }
+  },
+  "source_surface": "generated_schema_only",
+  "known_source_gaps": {
+    "script": {
+      "pattern": "parameters[declared_name]",
+      "value_target": "/parameter_state/values",
+      "identity_target": "/parameter_state/history",
+      "source": "crates/synth_modules/src/script_module.rs",
+      "save_source": "crates/pertylizer/src/gui/patch_bridge.rs",
+      "note": "Installed programs add per-instance knob descriptors and stored values absent from the default-module schema. These are STATE-0026 values, not Script source text. Conversion must bind declared names through reserved parameter history before storing values. The V2 Script model is an unapproved draft; no actual V1 conversion or complete saved-surface census is established."
+    },
+    "audio_script": {
+      "pattern": "parameters[declared_name]",
+      "value_target": "/parameter_state/values",
+      "identity_target": "/parameter_state/history",
+      "source": "crates/synth_modules/src/audio_script.rs",
+      "save_source": "crates/pertylizer/src/gui/patch_bridge.rs",
+      "note": "Installed programs add per-instance knob descriptors and stored values absent from the default-module schema. These are STATE-0026 values, not Script source text. Conversion must bind declared names through reserved parameter history before storing values. The V2 Script model is an unapproved draft; no actual V1 conversion or complete saved-surface census is established."
+    }
+  }
+}

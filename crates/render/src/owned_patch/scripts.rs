@@ -1,0 +1,404 @@
+//! Stage 8 (ADR-0104): derived MacroSource nodes and canonical hosted/standalone Script lowering.
+mod counts;
+mod sockets;
+use super::*;
+pub(super) use counts::counts;
+use perty_engine::{
+    controller::{ControllerKind, NoteSource},
+    ir::{IrNodeKind, ParameterId, PortId, SignalDomain},
+    quantities::{ChannelLayout, ParameterValue, SampleRate},
+    script::{
+        CanonicalScriptIdentity, PreparedScriptSource, ProjectSeed, ScriptBinding, ScriptChannel,
+        ScriptIdentity, ScriptParameterHistory, ScriptParameterName, ScriptProgram, ScriptSource,
+        ScriptStateId,
+    },
+};
+use perty_project::{
+    choices::MacroSource,
+    graph::{GraphDefinition, NodeDefinition},
+    identity::NodeId,
+    mod_matrix::ModulationSource,
+    script_bindings::{
+        ScriptAudioChannel, ScriptAudioLayout, ScriptBindingTarget, ScriptModuleInstance,
+        ScriptModuleSelector, ScriptParameterRepresentation,
+    },
+    scripts::{ScriptDefinition, ScriptDomain, ScriptParameterId},
+    values::ParameterKey,
+};
+use perty_script::{AudioInputChannel, compile::SourceInput, symbols};
+pub(super) use sockets::{
+    ALL_MACROS, is_prepass_signal_node, is_stereo_output_port, macro_index, macro_role_kind_scope,
+    map_script_macro, modulation_outlet, validate_script_input_port,
+};
+
+/// A new native Script reference. Graph activation and slot availability
+/// are checked when the graph compiles. Stored bindings use their own layer
+/// and representation.
+#[must_use]
+pub fn script_parameter_binding(
+    node: &perty_project::graph::GraphNode,
+    parameter: ParameterKey,
+) -> Option<ScriptBindingTarget> {
+    use perty_project::{
+        mod_matrix::ModulationParameterLayer, script_bindings::ScriptParameterAddress,
+    };
+    let _field = modulation::physical_field(&node.definition, parameter.as_str())?;
+    Some(ScriptBindingTarget::Parameter {
+        address: ScriptParameterAddress::Native {
+            node: node.id,
+            parameter,
+        },
+        layer: ModulationParameterLayer::Base,
+        representation: ScriptParameterRepresentation::Physical,
+    })
+}
+
+pub(super) fn prepare_source(
+    script_id: NodeId,
+    def: &ScriptDefinition,
+    rate: SampleRate,
+) -> Result<PreparedScriptSource> {
+    let prepared = match def.domain() {
+        ScriptDomain::Control => PreparedScriptSource::control(def.source().as_str(), rate),
+        ScriptDomain::AudioMono => {
+            PreparedScriptSource::audio(def.source().as_str(), rate, ChannelLayout::Mono)
+        }
+        ScriptDomain::AudioStereo => {
+            PreparedScriptSource::audio(def.source().as_str(), rate, ChannelLayout::Stereo)
+        }
+    };
+    prepared.map_err(|diagnostics| Fault::ScriptCompilation {
+        script: script_id,
+        diagnostics,
+    })
+}
+
+pub(super) struct ScriptGraph<'a> {
+    pub snapshot: &'a ProjectSnapshot,
+    pub graph: &'a GraphDefinition,
+    pub active: &'a NativeSet<NodeId>,
+    pub authored: &'a NativeBindings<NodeId, CoreNode>,
+    pub macros: &'a [Option<CoreNode>; 6],
+    pub script_input_sums: &'a [((NodeId, &'a str), CoreNode)],
+}
+pub(super) fn compile_script(
+    context: ScriptGraph<'_>,
+    script_id: NodeId,
+    core_id: CoreNode,
+    def: &ScriptDefinition,
+    prepared: PreparedScriptSource,
+) -> Result<(ScriptProgram, bool)> {
+    let ScriptGraph {
+        snapshot,
+        graph,
+        active,
+        authored,
+        macros,
+        script_input_sums,
+    } = context;
+    let data = snapshot.document().data();
+    let seed = data
+        .seed
+        .ok_or_else(|| unsupported(script_id, "missing project seed"))?;
+    let ns = namespace(snapshot);
+    let logical = checked(LogicalNodeIdentity::new(ns, script_id.as_u64()))?;
+    let canonical = CanonicalScriptIdentity::new(logical, ScriptStateId::new(def.state().as_u64()))
+        .map_err(|_| unsupported(script_id, "script canonical identity"))?;
+    let rows = def
+        .parameters()
+        .entries()
+        .iter()
+        .map(|entry| {
+            Ok((
+                ScriptParameterName::try_from(entry.name.as_str().to_owned())
+                    .map_err(|_| unsupported(script_id, "script parameter name"))?,
+                ParameterId::new(entry.id.as_u16()),
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let next = def
+        .parameters()
+        .next()
+        .map(|id| ParameterId::new(id.as_u16()));
+    let history = ScriptParameterHistory::new(next, rows)
+        .map_err(|_| unsupported(script_id, "script parameter history"))?;
+    let mut identity = ScriptIdentity::new_canonical_with_history(
+        core_id,
+        canonical,
+        ProjectSeed::new(seed.as_u64()),
+        history,
+    );
+
+    let core = |id: NodeId| {
+        authored
+            .get(&id)
+            .copied()
+            .ok_or_else(|| unsupported(script_id, "script binding target"))
+    };
+
+    let mut reads_only_prepass = def.domain() == ScriptDomain::Control;
+    let mut bindings = Vec::new();
+    for input in prepared.inputs() {
+        match input {
+            SourceInput::Context(
+                symbols::Context::Sr | symbols::Context::Cr | symbols::Context::FirstSample,
+            )
+            | SourceInput::LocalParam(_) => {}
+            SourceInput::Macro(m) => {
+                let macro_source = map_script_macro(*m);
+                let macro_core = macros[macro_index(macro_source)]
+                    .ok_or_else(|| unsupported(script_id, "script macro binding"))?;
+                bindings.push(ScriptBinding {
+                    input: input.clone(),
+                    source: ScriptSource::Signal {
+                        node: macro_core,
+                        port: PortId::FIRST,
+                    },
+                });
+            }
+            SourceInput::ControlIn(index) => {
+                let port_name = match index {
+                    0 => "in1",
+                    1 => "in2",
+                    2 => "in3",
+                    3 => "in4",
+                    _ => return Err(unsupported(script_id, "script control input")),
+                };
+                let source = if let Some(&(_, sum_id)) = script_input_sums
+                    .iter()
+                    .find(|&&((node, port), _)| node == script_id && port == port_name)
+                {
+                    reads_only_prepass = false;
+                    ScriptSource::Signal {
+                        node: sum_id,
+                        port: PortId::FIRST,
+                    }
+                } else {
+                    let mut matching = graph.edges.iter().filter(|e| {
+                        active.contains(&e.from.node)
+                            && e.to.node == script_id
+                            && e.to.port.as_str() == port_name
+                    });
+                    if let Some(edge) = matching.next() {
+                        if matching.next().is_some() {
+                            return Err(unsupported(script_id, "duplicate script input cable"));
+                        }
+                        let src_node = graph
+                            .nodes
+                            .iter()
+                            .find(|n| n.id == edge.from.node)
+                            .ok_or_else(|| unsupported(script_id, "script control input source"))?;
+                        let outlet = authored_outlet(&src_node.definition, edge.from.port.as_str())
+                            .ok_or_else(|| unsupported(script_id, "script control input port"))?;
+                        if !is_prepass_signal_node(graph, src_node.id) {
+                            reads_only_prepass = false;
+                        }
+                        ScriptSource::Signal {
+                            node: core(src_node.id)?,
+                            port: outlet,
+                        }
+                    } else {
+                        ScriptSource::Constant(ParameterValue::ZERO)
+                    }
+                };
+                bindings.push(ScriptBinding {
+                    input: input.clone(),
+                    source,
+                });
+            }
+            SourceInput::AudioIn(channel) => {
+                reads_only_prepass = false;
+                let find_sum = |port: &str| {
+                    script_input_sums
+                        .iter()
+                        .find(|&&((node, p), _)| node == script_id && p == port)
+                        .map(|&(_, sum_id)| sum_id)
+                };
+                let find_single_edge =
+                    |port: &str| -> Result<Option<&perty_project::graph::GraphEdge>> {
+                        let mut matching = graph.edges.iter().filter(|e| {
+                            active.contains(&e.from.node)
+                                && e.to.node == script_id
+                                && e.to.port.as_str() == port
+                        });
+                        let first = matching.next();
+                        if first.is_some() && matching.next().is_some() {
+                            return Err(unsupported(script_id, "duplicate script input cable"));
+                        }
+                        Ok(first)
+                    };
+                let (port_primary, preferred_channel) = match channel {
+                    AudioInputChannel::Left => ("in_l", ScriptChannel::Left),
+                    AudioInputChannel::Right => ("in_r", ScriptChannel::Right),
+                };
+                let source = if let Some(sum_id) = find_sum(port_primary).or_else(|| find_sum("in"))
+                {
+                    ScriptSource::AudioSignal {
+                        node: sum_id,
+                        port: PortId::FIRST,
+                        layout: ChannelLayout::Mono,
+                        channel: ScriptChannel::Left,
+                    }
+                } else {
+                    let edge = match find_single_edge(port_primary)? {
+                        Some(edge) => Some(edge),
+                        None => find_single_edge("in")?,
+                    };
+                    if let Some(edge) = edge {
+                        let src_node = graph
+                            .nodes
+                            .iter()
+                            .find(|n| n.id == edge.from.node)
+                            .ok_or_else(|| unsupported(script_id, "script audio input source"))?;
+                        let outlet = authored_outlet(&src_node.definition, edge.from.port.as_str())
+                            .ok_or_else(|| unsupported(script_id, "script audio input port"))?;
+                        let stereo =
+                            is_stereo_output_port(&src_node.definition, edge.from.port.as_str());
+                        let (layout, ch) = if stereo {
+                            (ChannelLayout::Stereo, preferred_channel)
+                        } else {
+                            (ChannelLayout::Mono, ScriptChannel::Left)
+                        };
+                        ScriptSource::AudioSignal {
+                            node: core(src_node.id)?,
+                            port: outlet,
+                            layout,
+                            channel: ch,
+                        }
+                    } else {
+                        ScriptSource::Constant(ParameterValue::ZERO)
+                    }
+                };
+                bindings.push(ScriptBinding {
+                    input: input.clone(),
+                    source,
+                });
+            }
+            SourceInput::Module {
+                module,
+                instance,
+                member,
+            } => {
+                let selector = ScriptModuleSelector::new(
+                    ParameterKey::try_from(module.clone())
+                        .map_err(|_| unsupported(script_id, "script binding selector"))?,
+                    ScriptModuleInstance::new(*instance),
+                    ParameterKey::try_from(member.clone())
+                        .map_err(|_| unsupported(script_id, "script binding selector"))?,
+                )
+                .map_err(|_| unsupported(script_id, "script binding selector"))?;
+                let target = def
+                    .bindings()
+                    .rows()
+                    .iter()
+                    .find(|row| row.selector == selector)
+                    .map(|row| &row.target)
+                    .ok_or_else(|| unsupported(script_id, "script binding"))?;
+                let source =
+                    match target {
+                        ScriptBindingTarget::Signal { node, port } => {
+                            let src_node =
+                                graph.nodes.iter().find(|n| n.id == *node).ok_or_else(|| {
+                                    unsupported(script_id, "script binding target")
+                                })?;
+                            let outlet = modulation_outlet(&src_node.definition, port.as_str())
+                                .ok_or_else(|| unsupported(script_id, "script binding port"))?;
+                            if !is_prepass_signal_node(graph, src_node.id) {
+                                reads_only_prepass = false;
+                            }
+                            ScriptSource::Signal {
+                                node: core(*node)?,
+                                port: outlet,
+                            }
+                        }
+                        ScriptBindingTarget::AudioSignal {
+                            node,
+                            port,
+                            layout,
+                            channel,
+                        } => {
+                            reads_only_prepass = false;
+                            let src_node =
+                                graph.nodes.iter().find(|n| n.id == *node).ok_or_else(|| {
+                                    unsupported(script_id, "script binding target")
+                                })?;
+                            let outlet = authored_outlet(&src_node.definition, port.as_str())
+                                .ok_or_else(|| unsupported(script_id, "script binding port"))?;
+                            let core_layout = match layout {
+                                ScriptAudioLayout::Mono => ChannelLayout::Mono,
+                                ScriptAudioLayout::Stereo => ChannelLayout::Stereo,
+                            };
+                            let core_channel = match channel {
+                                ScriptAudioChannel::Mono | ScriptAudioChannel::Left => {
+                                    ScriptChannel::Left
+                                }
+                                ScriptAudioChannel::Right => ScriptChannel::Right,
+                            };
+                            ScriptSource::AudioSignal {
+                                node: core(*node)?,
+                                port: outlet,
+                                layout: core_layout,
+                                channel: core_channel,
+                            }
+                        }
+                        ScriptBindingTarget::Parameter {
+                            address,
+                            layer,
+                            representation,
+                        } => {
+                            if *representation != ScriptParameterRepresentation::Physical {
+                                return Err(unsupported(
+                                    script_id,
+                                    "normalized descriptor script parameter",
+                                ));
+                            }
+                            let (parameter, _, _) = modulation::resolve_parameter_target(
+                                graph,
+                                address.node(),
+                                &address.selector(),
+                                script_id,
+                            )
+                            .map_err(|_| unsupported(script_id, "script binding parameter"))?;
+                            ScriptSource::Parameter {
+                                node: core(address.node())?,
+                                parameter,
+                                read: modulation::map_parameter_layer(*layer),
+                            }
+                        }
+                        ScriptBindingTarget::Constant(constant) => {
+                            ScriptSource::Constant(checked(ParameterValue::new(constant.as_f32()))?)
+                        }
+                    };
+                bindings.push(ScriptBinding {
+                    input: input.clone(),
+                    source,
+                });
+            }
+            _ => return Err(unsupported(script_id, "script source input")),
+        }
+    }
+
+    let program = prepared
+        .bind(&mut identity, &bindings)
+        .map_err(|diagnostics| Fault::ScriptCompilation {
+            script: script_id,
+            diagnostics,
+        })?;
+    let values = program
+        .parameters()
+        .iter()
+        .filter_map(|parameter| {
+            def.parameter_state()
+                .value(ScriptParameterId::new(parameter.id.as_raw()))
+                .map(|value| {
+                    ParameterValue::new(value.as_f32())
+                        .map(|value| (parameter.id, value))
+                        .map_err(|_| unsupported(script_id, "script initial value"))
+                })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let program = program
+        .with_initial_values(&values)
+        .map_err(|_| unsupported(script_id, "script initial value"))?;
+    Ok((program, reads_only_prepass))
+}

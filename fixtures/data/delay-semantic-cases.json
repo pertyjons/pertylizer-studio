@@ -1,0 +1,585 @@
+{
+  "format_version": 2,
+  "scope": "single_node_kernel_and_unfiltered_material_only",
+  "cases": [
+    {
+      "name": "positive_control",
+      "spacing": 100,
+      "repeats": 2,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            100,
+            200
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            100,
+            200
+          ],
+          "window_end": 961,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "zero_spacing",
+      "spacing": 0,
+      "repeats": 2,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0
+          ],
+          "window_end": 961,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "no_repeats",
+      "spacing": 100,
+      "repeats": 0,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0
+          ],
+          "window_end": 961,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "inclusive_reach",
+      "spacing": 480,
+      "repeats": 16,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            480,
+            960,
+            1440,
+            1920,
+            2400,
+            2880,
+            3360,
+            3840,
+            4320,
+            4800,
+            5280,
+            5760,
+            6240,
+            6720,
+            7200,
+            7680
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            480,
+            960,
+            1440,
+            1920,
+            2400,
+            2880,
+            3360,
+            3840,
+            4320,
+            4800,
+            5280,
+            5760,
+            6240,
+            6720,
+            7200,
+            7680
+          ],
+          "window_end": 7681,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "reach_edge",
+      "spacing": 7680,
+      "repeats": 2,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            7680,
+            15360
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            7680
+          ],
+          "window_end": 15361,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "interior_reach_481",
+      "spacing": 481,
+      "repeats": 16,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            481,
+            962,
+            1443,
+            1924,
+            2405,
+            2886,
+            3367,
+            3848,
+            4329,
+            4810,
+            5291,
+            5772,
+            6253,
+            6734,
+            7215,
+            7696
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            481,
+            962,
+            1443,
+            1924,
+            2405,
+            2886,
+            3367,
+            3848,
+            4329,
+            4810,
+            5291,
+            5772,
+            6253,
+            6734,
+            7215
+          ],
+          "window_end": 7697,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "interior_reach_1000",
+      "spacing": 1000,
+      "repeats": 8,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            1000,
+            2000,
+            3000,
+            4000,
+            5000,
+            6000,
+            7000,
+            8000
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            1000,
+            2000,
+            3000,
+            4000,
+            5000,
+            6000,
+            7000
+          ],
+          "window_end": 8001,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "zero_feedback_material",
+      "spacing": 100,
+      "repeats": 2,
+      "feedback": 0.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            100,
+            200
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0
+          ],
+          "window_end": 961,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "gain_cutoff_unit",
+      "spacing": 100,
+      "repeats": 8,
+      "feedback": 0.5,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600
+          ],
+          "window_end": 961,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "gain_cutoff_half",
+      "spacing": 100,
+      "repeats": 8,
+      "feedback": 0.5,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600
+          ],
+          "window_end": 961,
+          "velocity": 0.5,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "nonbinary_build_observation",
+      "spacing": 100,
+      "repeats": 12,
+      "feedback": 0.9,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900,
+            1000,
+            1100,
+            1200
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900,
+            1000,
+            1100,
+            1200
+          ],
+          "window_end": 1201,
+          "velocity": 1.0,
+          "velocity_check": "build_observation"
+        }
+      }
+    },
+    {
+      "name": "spacing_above_native",
+      "spacing": 7681,
+      "repeats": 1,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0
+          ],
+          "window_end": 7682,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "full_u32_spacing",
+      "spacing": 4294967295,
+      "repeats": 16,
+      "feedback": 1.0,
+      "native": "stored_only",
+      "source": "retention_only"
+    },
+    {
+      "name": "raw_repeats_17",
+      "spacing": 100,
+      "repeats": 17,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900,
+            1000,
+            1100,
+            1200,
+            1300,
+            1400,
+            1500,
+            1600
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900,
+            1000,
+            1100,
+            1200,
+            1300,
+            1400,
+            1500,
+            1600
+          ],
+          "window_end": 7681,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "raw_repeats_255",
+      "spacing": 100,
+      "repeats": 255,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900,
+            1000,
+            1100,
+            1200,
+            1300,
+            1400,
+            1500,
+            1600
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0,
+            100,
+            200,
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900,
+            1000,
+            1100,
+            1200,
+            1300,
+            1400,
+            1500,
+            1600
+          ],
+          "window_end": 7681,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "dormant_repeat_intent",
+      "spacing": 0,
+      "repeats": 255,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0
+          ],
+          "window_end": 961,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    },
+    {
+      "name": "full_u32_spacing_dry_kernel",
+      "spacing": 4294967295,
+      "repeats": 255,
+      "feedback": 1.0,
+      "native": {
+        "material": {
+          "onsets": [
+            0
+          ]
+        }
+      },
+      "source": {
+        "kernel": {
+          "onsets": [
+            0
+          ],
+          "window_end": 7682,
+          "velocity": 1.0,
+          "velocity_check": "exact_bits"
+        }
+      }
+    }
+  ]
+}

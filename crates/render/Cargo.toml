@@ -1,0 +1,31 @@
+[package]
+name = "perty-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Project compiler, live playback, observation, and offline rendering for Pertylizer Studio"
+
+[lib]
+test = false
+doctest = false
+
+[features]
+mixed-source-rehearsal = []
+
+[dependencies]
+getrandom.workspace = true
+hound.workspace = true
+libm.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+perty-core = { path = "../core" }
+perty-engine = { path = "../engine", default-features = false, features = ["simulated-ingress"] }
+perty-project = { path = "../project" }
+perty-script = { path = "../script" }
+
+[lints]
+workspace = true

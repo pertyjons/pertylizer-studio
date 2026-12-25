@@ -1,0 +1,200 @@
+use super::*;
+use crate::app::Session;
+use crate::components::{panels, toolbar};
+use pert_ui::{ScrollArea, TextField, component::EventContext};
+
+fn field(
+    ui: &Runtime,
+    rows: &mut Vec<Element>,
+    key: &str,
+    label: &str,
+    value: &str,
+) -> Signal<String> {
+    let signal = ui.signal(value.to_owned());
+    rows.push(Label::new(label.to_owned()).key(format!("{key}-title")));
+    rows.push(TextField::new(signal.clone()).key(key.to_owned()));
+    signal
+}
+
+impl Editor {
+    pub(in crate::app::analyze) fn render_panel(
+        &self,
+        ui: &Runtime,
+        session: &Session,
+    ) -> Result<Element, RuntimeError> {
+        let mut rows = Vec::new();
+        let selection = session.projection.active.clone();
+        let instruments = session.instruments.clone();
+        let names = instruments.names();
+        let title = instruments.clone();
+        rows.push(
+            Label::new(ReadSignal::combine(
+                (&selection, &names),
+                move |(selected, names)| {
+                    title
+                        .resolve(selected.as_deref())
+                        .and_then(|id| names.get(&id).cloned())
+                        .unwrap_or_else(|| "Select a patch instrument".into())
+                },
+            )?)
+            .key("render-instrument"),
+        );
+        let key = field(ui, &mut rows, "render-key", "MIDI key", "60");
+        let velocity = field(ui, &mut rows, "render-velocity", "Velocity · 1–127", "100");
+        let hold = field(ui, &mut rows, "render-hold", "Hold · ms", "1500");
+        let tail = field(ui, &mut rows, "render-tail", "Tail · ms", "1000");
+        let owner = session.owner.clone();
+        let tx = self.jobs.tx.clone();
+        let cancel = self.jobs.cancellation.clone();
+        let message = self.message.clone();
+        let controller = std::rc::Rc::downgrade(&session.audition);
+        rows.push(toolbar::explained(
+            "render-note",
+            Button::new("Render note", move |_| {
+                let Some(id) = instruments.resolve(selection.get()?.as_deref()) else {
+                    return message.set("Select a patch instrument".into());
+                };
+                let Some(player) = controller.upgrade() else {
+                    return Ok(());
+                };
+                let request = match Request::parse(
+                    id,
+                    &key.get()?,
+                    &velocity.get()?,
+                    &hold.get()?,
+                    &tail.get()?,
+                    player.analysis_rate(),
+                ) {
+                    Ok(r) => r,
+                    Err(e) => return message.set(e.to_string()),
+                };
+                let token = Arc::new(AtomicBool::new(false));
+                let snapshot = owner.borrow().core.snapshot();
+                if tx
+                    .try_send(Job::Note(snapshot, request, token.clone()))
+                    .is_err()
+                {
+                    return message.set("Capture queue busy".into());
+                }
+                cancel.replace(token);
+                message.set("Rendering…".into())
+            }),
+            "Render one note of this instrument and analyze it",
+        ));
+        let cancel = self.jobs.cancellation.clone();
+        let message = self.message.clone();
+        rows.push(toolbar::explained(
+            "cancel-render",
+            Button::new("Cancel render", move |_| {
+                cancel.cancel();
+                message.set("Render cancelled".into())
+            }),
+            "Stop the render in progress",
+        ));
+        let path = field(ui, &mut rows, "capture-path", "New WAV or JSON path", "");
+        let start = field(ui, &mut rows, "listen-start", "Listen from · ms", "0");
+        let end = field(
+            ui,
+            &mut rows,
+            "listen-end",
+            "Until · ms (blank for end)",
+            "",
+        );
+        {
+            let frame = self.frame.clone();
+            let start = start.clone();
+            let end = end.clone();
+            let actions = self.actions.clone();
+            let notice = self.message.clone();
+            let cancel = self.jobs.cancellation.clone();
+            rows.push(toolbar::explained(
+                "inspect-interval",
+                Button::new("Inspect B range", move |_| {
+                    let Some(clip) = frame.get()?.0.clip.clone() else {
+                        return notice.set("No B capture".into());
+                    };
+                    match clip.excerpt(&start.get()?, &end.get()?) {
+                        Ok(excerpt) => {
+                            cancel.cancel();
+                            notice.set(match actions.try_send(Action::Inspect(excerpt)) {
+                                Ok(()) => "Inspecting selected interval".into(),
+                                Err(_) => "Analyzer busy".into(),
+                            })
+                        }
+                        Err(e) => notice.set(e.to_string()),
+                    }
+                }),
+                "Analyze only the part of B between Listen from and Until",
+            ));
+        }
+        for name in ["A", "B"] {
+            let frame = self.frame.clone();
+            let selected = move || -> Result<_, RuntimeError> {
+                let f = frame.get()?;
+                Ok(if name == "A" {
+                    f.0.reference.clone()
+                } else {
+                    f.0.clip.clone()
+                })
+            };
+            let playback = std::rc::Rc::downgrade(&session.audition);
+            let message = self.message.clone();
+            let start = start.clone();
+            let end = end.clone();
+            let play = selected.clone();
+            rows.push(toolbar::explained(
+                &format!("listen-{name}"),
+                Button::new(format!("Play {name}"), move |_| {
+                    let Some(clip) = play()? else {
+                        return message.set(format!("No {name} capture"));
+                    };
+                    let Some(player) = playback.upgrade() else {
+                        return Ok(());
+                    };
+                    if !player.audio().get()? {
+                        return message.set("Enable audio output".into());
+                    }
+                    let label = clip.label.clone();
+                    let excerpt = match clip.excerpt(&start.get()?, &end.get()?) {
+                        Ok(range) => range,
+                        Err(err) => return message.set(err.to_string()),
+                    };
+                    message.set(if player.capture(excerpt)? {
+                        format!("Playing {name} · {label}")
+                    } else {
+                        format!("Preview unavailable · {}", player.status().get()?)
+                    })
+                }),
+                format!("Play capture {name} between Listen from and Until"),
+            ));
+            let tx = self.jobs.tx.clone();
+            let message = self.message.clone();
+            let path = path.clone();
+            rows.push(toolbar::explained(
+                &format!("export-{name}"),
+                Button::new(format!("Export {name}"), move |_: &mut EventContext| {
+                    let Some(clip) = selected()? else {
+                        return message.set(format!("No {name} capture"));
+                    };
+                    if tx.try_send(Job::Export(clip, path.get()?.into())).is_err() {
+                        return message.set("Export queue busy".into());
+                    }
+                    message.set(format!("Exporting {name}…"))
+                }),
+                format!("Save capture {name} to the path above"),
+            ));
+        }
+        let player = std::rc::Rc::downgrade(&session.audition);
+        rows.push(toolbar::explained(
+            "stop-capture",
+            Button::new("Stop", move |_| {
+                if let Some(p) = player.upgrade() {
+                    p.stop()?;
+                }
+                Ok(())
+            }),
+            "Stop playback",
+        ));
+        Ok(ScrollArea::new(panels::form(rows)).key("render-scroll"))
+    }
+}

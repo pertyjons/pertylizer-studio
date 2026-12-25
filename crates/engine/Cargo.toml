@@ -1,0 +1,32 @@
+[package]
+name = "perty-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Compiled real-time audio engine (Sound Core) for Pertylizer Studio"
+
+[[example]]
+name = "evd_0016_host_time"
+test = true
+
+[features]
+default = ["simulated-ingress"]
+simulated-ingress = []
+# Opt-in host transfer rehearsal feature.
+mixed-transfer-rehearsal = ["simulated-ingress"]
+
+[lints]
+workspace = true
+
+[dependencies]
+perty-core = { path = "../core" }
+perty-script = { path = "../script" }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+allocation-counter = { workspace = true }
+sha2 = { workspace = true }
+ringbuf = { workspace = true }

@@ -1,0 +1,200 @@
+//! Per-user appearance. Only the native app reads or writes the configuration.
+mod fonts;
+use crate::console::{Console, Source};
+use pert_ui::{Density, FontFamilyId, FontRole, ThemeMode, UiZoom, prelude::*};
+use serde::{Deserialize, Serialize};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+enum Family {
+    #[default]
+    System,
+    Installed(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    interface: Family,
+    monospace: Family,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+enum Spacing {
+    Compact,
+    Standard,
+    Comfortable,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "version", deny_unknown_fields)]
+enum Settings {
+    #[serde(rename = "1")]
+    V1 {
+        zoom: f64,
+        dark: bool,
+        density: Spacing,
+        fonts: Selection,
+    },
+}
+
+impl Settings {
+    fn capture(ui: &Runtime, fonts: Selection) -> Result<Self, RuntimeError> {
+        Ok(Self::V1 {
+            zoom: ui.ui_settings().zoom()?.get(),
+            dark: ui.theme().mode()? == ThemeMode::Dark,
+            density: match ui.theme().density()? {
+                Density::Compact => Spacing::Compact,
+                Density::Standard => Spacing::Standard,
+                Density::Comfortable => Spacing::Comfortable,
+            },
+            fonts,
+        })
+    }
+
+    fn write(&self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        let parent = path.parent().ok_or("Missing configuration directory")?;
+        std::fs::create_dir_all(parent)?;
+        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        serde_json::to_writer_pretty(&mut file, self)?;
+        file.as_file().sync_all()?;
+        file.persist(path)?;
+        Ok(())
+    }
+}
+
+fn config_path() -> Option<PathBuf> {
+    let dir = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    let base = if cfg!(windows) {
+        dir("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        dir("HOME").map(|p| p.join("Library/Application Support"))
+    } else {
+        dir("XDG_CONFIG_HOME").or_else(|| dir("HOME").map(|p| p.join(".config")))
+    };
+    base.map(|path| path.join("pertylizer-studio/appearance.json"))
+}
+
+pub(crate) struct Preferences {
+    catalog: RefCell<fonts::Catalog>,
+    selected: RefCell<Selection>,
+    system_body: FontFamilyId,
+    system_mono: FontFamilyId,
+    file: RefCell<Option<(PathBuf, Settings)>>,
+    console: Console,
+}
+
+impl Preferences {
+    pub(in crate::app) fn new(ui: &Runtime, console: Console) -> Result<Rc<Self>, RuntimeError> {
+        Ok(Rc::new(Self {
+            catalog: RefCell::default(),
+            selected: RefCell::default(),
+            system_body: ui.fonts().default_font(FontRole::Body)?,
+            system_mono: ui.fonts().default_font(FontRole::Monospace)?,
+            file: RefCell::default(),
+            console,
+        }))
+    }
+
+    fn warning(&self, message: &str) {
+        self.console.print(Source::Settings, message);
+        eprintln!("[studio] {message}");
+    }
+
+    pub(in crate::app) fn load(&self, ui: &Runtime) {
+        let Some(path) = config_path() else {
+            self.warning(
+                "No configuration directory. Appearance changes will last for this session.",
+            );
+            return;
+        };
+        if let Err(error) = self.restore(ui, &path) {
+            self.warning(&format!(
+                "Cannot load {}. Leaving it unchanged. Appearance changes will last for this session. {error}",
+                path.display()
+            ));
+        }
+    }
+
+    fn restore(&self, ui: &Runtime, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                let Settings::V1 {
+                    zoom,
+                    dark,
+                    density,
+                    fonts,
+                } = serde_json::from_slice(&bytes)?;
+                let zoom = UiZoom::new(zoom)?;
+                for family in [&fonts.interface, &fonts.monospace] {
+                    if matches!(family, Family::Installed(name) if name.trim().is_empty()) {
+                        return Err("Empty font family".into());
+                    }
+                }
+                let settings = ui.ui_settings();
+                let theme = ui.theme();
+                let old_zoom = settings.zoom()?;
+                let old_mode = theme.mode()?;
+                let old_density = theme.density()?;
+                let apply = || {
+                    settings.set_zoom(zoom)?;
+                    theme.set_mode(if dark {
+                        ThemeMode::Dark
+                    } else {
+                        ThemeMode::Light
+                    })?;
+                    theme.set_density(match density {
+                        Spacing::Compact => Density::Compact,
+                        Spacing::Standard => Density::Standard,
+                        Spacing::Comfortable => Density::Comfortable,
+                    })?;
+                    self.restore_fonts(&ui.fonts(), fonts)
+                };
+                if let Err(error) = apply() {
+                    for result in [
+                        settings.set_zoom(old_zoom),
+                        theme.set_mode(old_mode),
+                        theme.set_density(old_density),
+                    ] {
+                        if let Err(rollback) = result {
+                            self.warning(&format!("Could not restore appearance. {rollback}"));
+                        }
+                    }
+                    return Err(error.into());
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        self.file.replace(Some((
+            path.to_owned(),
+            Settings::capture(ui, self.selected.borrow().clone())?,
+        )));
+        Ok(())
+    }
+
+    pub(crate) fn save(&self, ui: &Runtime) -> Result<(), RuntimeError> {
+        if let Some((path, previous)) = self.file.borrow_mut().as_mut() {
+            let current = Settings::capture(ui, self.selected.borrow().clone())?;
+            if *previous != current {
+                match current.write(path) {
+                    Ok(()) => *previous = current,
+                    Err(error) => self.warning(&format!("Cannot save {}. {error}", path.display())),
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

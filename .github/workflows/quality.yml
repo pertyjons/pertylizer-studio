@@ -1,0 +1,101 @@
+name: Quality
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      json_matrix: ${{ steps.select.outputs.json_matrix }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Check JSON matrix selection
+        run: python3 -B -m unittest scripts.test_json_matrix
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) python3 -B scripts/json_matrix.py HEAD^1 ;;
+            push) python3 -B scripts/json_matrix.py "$BEFORE" ;;
+            *) echo "json_matrix=true" ;;
+          esac >> "$GITHUB_OUTPUT"
+
+  workspace:
+    name: Workspace
+    needs: scope
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Install ast-grep
+        run: npm install --global @ast-grep/cli@0.51.1
+      - name: Unit test placement
+        run: python3 -B scripts/check_test_placement.py
+      - name: Build
+        run: cargo build --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+      - name: Mixed transfer rehearsal checks
+        run: |
+          cargo clippy -p perty-engine --all-targets --no-default-features --features mixed-transfer-rehearsal -- -D warnings
+          cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal --test mixed_source_bridge --lib
+          cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --doc
+          cargo clippy -p perty-project --all-targets --features mixed-source-rehearsal -- -D warnings
+          cargo test -p perty-project --features mixed-source-rehearsal --test sampler_runtime_bridge --test recording_exact
+      - name: Feature matrix and docs
+        run: |
+          cargo doc --workspace --no-deps
+          cargo check --workspace --all-targets --no-default-features
+          cargo check --workspace --all-targets --all-features
+      - name: Standalone serialization consumer Clippy
+        env:
+          CARGO_TARGET_DIR: target/project-serialization-probe
+        run: cargo clippy --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
+      - name: JSON feature-union matrix
+        if: needs.scope.outputs.json_matrix != 'false'
+        run: scripts/gate.sh json
+
+  msrv:
+    name: Rust 1.100.1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
+      - name: Check workspace at MSRV
+        run: |
+          cargo check --workspace --all-targets
+          cargo check -p perty-project --all-targets --features mixed-source-rehearsal
+      - name: Check standalone serialization consumer at MSRV
+        env:
+          CARGO_TARGET_DIR: target/project-serialization-probe
+        run: cargo check --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets

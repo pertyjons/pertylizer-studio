@@ -1,0 +1,17 @@
+[package]
+name = "perty-script"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "YAMS script compiler and real-time bytecode VM for Pertylizer Studio"
+
+[lints]
+workspace = true
+
+[dependencies]
+libm = { workspace = true }
+thiserror = { workspace = true }
+perty-core = { path = "../core" }

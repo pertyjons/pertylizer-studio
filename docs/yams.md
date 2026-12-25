@@ -1,0 +1,1 @@
+../crates/script/assets/yams.md

@@ -1,0 +1,148 @@
+//! The arrangement workspace around the timeline.
+mod source;
+mod tools;
+use super::*;
+use crate::components::status;
+
+/// What the tools and the timeline both change.
+struct Shared {
+    message: Signal<String>,
+    copy: Signal<bool>,
+    start: Signal<i32>,
+    offset: Signal<usize>,
+    follow: Signal<bool>,
+    patterns: Signal<bool>,
+}
+
+pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
+    let shared = Shared {
+        message: ui.signal(String::new()),
+        copy: ui.signal(false),
+        start: ui.signal(0),
+        offset: ui.signal(0),
+        follow: ui.signal(false),
+        patterns: ui.signal(false),
+    };
+    let grid = IntervalGrid::default();
+    let source = session.nav.objects.pattern()?;
+    let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
+    let header = tools::header(ui, session, &shared, grid.observer(), &source, &inspector)?;
+    let timeline = timeline(ui, session, &shared, grid, &source, &inspector)?;
+    let message = shared.message;
+    let controller = &inspector.controller;
+    let roll_key = "piano-roll-panel";
+    let expanded = controller.expanded_binding(ui, roll_key)?;
+    let editor = roll::panels::Editor::Arrangement { expanded };
+    let panels = roll::panels::layout(
+        ui,
+        session,
+        &inspector,
+        &message,
+        Element::new("timeline", timeline),
+        &editor,
+    )?
+    .center_min_width(Length::new(TIMELINE_WIDTH)?)
+    .center_min_height(Length::new(TIMELINE_HEIGHT)?)
+    .edge(pert_ui::ToolEdge::Bottom, pert_ui::EdgeMode::Stripe)
+    .window(
+        pert_ui::ToolWindow::new(
+            roll_key,
+            "Piano Roll",
+            roll::editor(
+                ui,
+                session,
+                source,
+                message.clone(),
+                "embedded-roll",
+                inspector.clone(),
+            )?,
+        )
+        .edge(pert_ui::ToolEdge::Bottom)
+        .icon(session.nav.icons.piano_roll.clone())
+        .expanded(true)
+        .extent(Length::new(266.)?)
+        .movable(false),
+    );
+    let hint = status::fixed(
+        ui,
+        "Click an empty bar to place the source pattern · Drag clips to move · Drag edges to resize · Ctrl+wheel to zoom",
+    );
+    // The toolbar and the status line stay in place while the panels scroll.
+    Ok(RegionLayout::new()
+        .fixed()
+        .top(header)
+        .center(roll::panels::viewport(
+            panels.key("arrangement-panels"),
+            editor,
+            "arrangement-viewport",
+            inspector.details_open(ui)?,
+            inspector.transform.clone(),
+        ))
+        .bottom(status::line(
+            "placement-status",
+            &message.read_only(),
+            &hint,
+        )?)
+        .key("arrange"))
+}
+
+fn timeline(
+    ui: &Runtime,
+    session: &Session,
+    shared: &Shared,
+    grid: IntervalGrid,
+    source: &ReadSignal<Option<PatternId>>,
+    inspector: &roll::inspector::Inspector,
+) -> Result<Timeline, RuntimeError> {
+    let nav = &session.nav;
+    let navigator = nav.objects.clone();
+    let enabled = shared.patterns.clone();
+    let current = session.audition.position();
+    let follow_clip = ui.mailbox(
+        pert_ui::Capacity::new(1)?,
+        move |ui, (previous, id, pattern, revision)| {
+            // A queued follow request can predate the drag.
+            if !ui.drag_active()
+                && enabled.get()?
+                && current.get()?.is_some()
+                && navigator.revision().get()? == revision
+                && navigator.current(Workspace::Arrangement)? == Some(Object::Placement(previous))
+                && navigator.select(Object::Placement(id))?.is_some()
+            {
+                navigator.select(Object::Pattern(pattern))?;
+            }
+            Ok(())
+        },
+    )?;
+    Ok(Timeline {
+        inspector: inspector.clone(),
+        jump: std::cell::Cell::new(None),
+        follow_clip,
+        out_of_range: false,
+        owner: session.owner.clone(),
+        browser: nav.objects.clone(),
+        selected: nav.objects.placement()?,
+        source: source.clone(),
+        message: shared.message.clone(),
+        copy: shared.copy.read_only(),
+        audition: session.audition.clone(),
+        follow: shared.follow.clone(),
+        patterns: shared.patterns.clone(),
+        position: session.audition.position(),
+        playhead: None,
+        start: shared.start.read_only(),
+        offset: shared.offset.read_only(),
+        grid,
+        nav: nav.clone(),
+        clicks: pert_ui::ClickCounter::new(),
+
+        marked: BTreeSet::new(),
+        tip: pert_ui::DragTooltip::new(ui),
+        drag: None,
+        drop_preview: drop::Preview::Idle,
+        columns: 16,
+        page: None,
+        rows: Vec::new(),
+        meter: false,
+    })
+}

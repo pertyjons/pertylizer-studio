@@ -1,0 +1,276 @@
+//! Pointer and keyboard gestures on the timeline.
+use super::*;
+
+impl Timeline {
+    pub(super) fn pointer_gesture(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let local = cx.to_local(event.position());
+        if let Some(mut drag) = self.drag.take() {
+            if let Some(at) = local {
+                drag.pointer = at;
+            }
+            drag.target = local
+                .filter(|_| !event.is_outside())
+                .and_then(|at| drag.grid.cell(at));
+            if drag.target != Some(drag.anchor) {
+                self.clicks.reset();
+            }
+            if event.kind() == PointerKind::Release(PointerButton::Primary) {
+                self.tip.finish(cx);
+                cx.release_pointer();
+                match self.commit_drag(&drag) {
+                    Err(error) => self.message.set(error.to_string())?,
+                    Ok(None) => {
+                        self.message.set(String::new())?;
+                        self.inspector.clip(drag.held)?;
+                    }
+                    Ok(Some((id, pattern))) => {
+                        if self.select_placement(id, Some(pattern), false)? {
+                            self.marked = BTreeSet::from([id]);
+                            self.inspector.clip(id)?;
+                        }
+                    }
+                }
+            } else {
+                self.preview_drag(cx, drag)?;
+            }
+            cx.invalidate(Invalidation::Paint);
+            return Ok(InputOutcome::Handled);
+        }
+        if self.grid.navigate(cx, event, &self.follow, |column| {
+            // Round down to the containing tick. The grid spans at most u32::MAX columns.
+            let tick = SongTick::new((column * BAR.as_u64() as f64).floor() as u64);
+            if !self.audition.seek_song(tick)? {
+                self.message
+                    .set("Start arrangement playback to seek".into())?;
+            }
+            Ok(())
+        })? {
+            self.clicks.reset();
+            return Ok(InputOutcome::Handled);
+        }
+        if event.kind() == PointerKind::Press(PointerButton::Primary)
+            && !event.is_outside()
+            && let (Some(at), Some(g)) = (local, self.grid.get())
+            && at.x() < LEFT
+            && let Some((_, index)) = g.cell(Point::new(LEFT, at.y())?)
+            && let Some(row) = self.rows.get(index as usize)
+        {
+            let mut mix = row.mix.clone();
+            let y = g.y(index);
+            if RowData::mute(y)?.contains(at) {
+                mix.mute = !mix.mute;
+            } else if RowData::volume(y, g.height)?.contains(at) {
+                mix.volume = perty_project::sampling::UnitValue::try_from(
+                    ((at.x() - 12.) / (LEFT - 24.)).clamp(0., 1.),
+                )
+                .map_err(pert_ui::ApplicationError::new)?;
+            } else if at.x() < LEFT - 30. && at.y() < y + 22. {
+                self.clicks.reset();
+                self.patterns.set(false)?;
+                self.marked = row.cells.iter().map(|c| c.placement.id).collect();
+                if let Some(first) = row.cells.first() {
+                    if !self.choose(
+                        Slot {
+                            track: row.id,
+                            start: first.placement.start,
+                        },
+                        Some(first),
+                    )? {
+                        return Ok(InputOutcome::Handled);
+                    }
+                } else {
+                    self.browser.clear_placement()?;
+                }
+                self.inspector.track(row.id)?;
+                cx.invalidate(Invalidation::Paint);
+                return Ok(InputOutcome::Handled);
+            } else {
+                return Ok(InputOutcome::Ignored);
+            }
+            if self.page.as_ref().map(|p| p.revision)
+                == Some(self.owner.borrow().core.snapshot().revision())
+            {
+                self.inspector.track(row.id)?;
+                let op = Op::Track(perty_project::authoring::operations::TrackEdit::SetMix {
+                    track: row.id,
+                    mix,
+                });
+                let result = self.owner.borrow_mut().apply(op);
+                self.message
+                    .set(result.err().map_or_else(String::new, |e| e.to_string()))?;
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        if event.kind() == PointerKind::Press(PointerButton::Primary)
+            && !event.is_outside()
+            && let (Some(at), Some(g)) = (local, self.grid.get())
+            && let Some((column, index)) = g.cell(at)
+            && let Some(row) = self.rows.get(index as usize)
+        {
+            self.patterns.set(false)?;
+            let slot = Slot {
+                track: row.id,
+                start: SongTick::new(u64::from(column) * BAR.as_u64()),
+            };
+            let clip = row
+                .cells
+                .iter()
+                .rev()
+                .find(|c| g.x(c.left()) <= at.x() && at.x() < g.x(c.right()));
+            if let Some(c) = clip {
+                let id = c.placement.id;
+                let mods = cx.modifiers();
+                if mods.shift && !mods.primary() {
+                    if !self.marked.remove(&id) {
+                        if self.choose(slot, clip)? {
+                            self.marked.insert(id);
+                            self.inspector.clip(id)?;
+                        }
+                    } else if self.selected.get()? == Some(id) {
+                        if let Some(other) = self
+                            .rows
+                            .iter()
+                            .flat_map(|r| &r.cells)
+                            .find(|c| self.marked.contains(&c.placement.id))
+                        {
+                            if self.choose(slot, Some(other))? {
+                                self.inspector.clip(other.placement.id)?;
+                            } else {
+                                self.marked.insert(id);
+                            }
+                        } else {
+                            self.browser.clear_placement()?;
+                        }
+                    }
+                    self.clicks.reset();
+                    cx.invalidate(Invalidation::Paint);
+                    return Ok(InputOutcome::Handled);
+                }
+                if !self.choose(slot, clip)? {
+                    return Ok(InputOutcome::Handled);
+                }
+                if !self.marked.contains(&id) {
+                    self.marked = BTreeSet::from([id]);
+                }
+                let copy =
+                    mods.primary()
+                        .then_some(if mods.shift { Mode::Copy } else { Mode::Link });
+                if copy.is_none() && self.clicks.press_event(cx, event) == Some(2) {
+                    self.clicks.reset();
+                    self.nav.open(Editor::Preview(Workspace::Patterns))(cx)?;
+                } else if let Some(page) = &self.page {
+                    cx.capture_pointer()?;
+                    let resize = (copy.is_none()
+                        && g.zone(at, c.left(), c.right())
+                            == crate::components::interval::Zone::End)
+                        .then_some(id);
+                    self.preview_drag(
+                        cx,
+                        drag::Drag {
+                            preview: Vec::new(),
+                            pointer: at,
+                            held: id,
+                            anchor: (column, index),
+                            target: Some((column, index)),
+                            grid: g,
+                            revision: page.revision,
+                            resize,
+                            copy,
+                        },
+                    )?;
+                }
+            } else {
+                self.clicks.reset();
+                if self.choose(slot, None)? {
+                    self.marked.clear();
+                }
+            }
+            cx.invalidate(Invalidation::Paint);
+            return Ok(InputOutcome::Handled);
+        }
+        Ok(InputOutcome::Ignored)
+    }
+
+    pub(super) fn timeline_key(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        keyboard: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if event.transition == KeyTransition::Pressed {
+            let key = keyboard.control_key(event);
+            if self.drag.is_some() {
+                if key == KeyCode::Escape {
+                    self.cancel_input(cx);
+                }
+                return Ok(InputOutcome::Handled);
+            }
+            if key == KeyCode::Escape && self.inspector.transform.escape()? {
+                return Ok(InputOutcome::Handled);
+            }
+            if !self.grid.panning() && key == KeyCode::Escape && !self.marked.is_empty() {
+                self.marked.clear();
+                self.browser.clear_placement()?;
+                cx.invalidate(Invalidation::Paint);
+                return Ok(InputOutcome::Handled);
+            }
+            if !self.grid.panning()
+                && key == KeyCode::Enter
+                && let Some(id) = self.selected.get()?
+                && let Some(c) = self
+                    .rows
+                    .iter()
+                    .flat_map(|r| &r.cells)
+                    .find(|c| c.placement.id == id)
+            {
+                if !self.choose(
+                    Slot {
+                        track: c.placement.track,
+                        start: c.placement.start,
+                    },
+                    Some(c),
+                )? {
+                    return Ok(InputOutcome::Handled);
+                }
+                self.nav.open(Editor::Preview(Workspace::Patterns))(cx)?;
+                return Ok(InputOutcome::Handled);
+            }
+            if key == KeyCode::Delete && !self.marked.is_empty() && !self.grid.panning() {
+                let Some(g) = self.grid.get() else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                let visible = g
+                    .visible_rows()
+                    .filter_map(|i| self.rows.get(i as usize))
+                    .flat_map(|row| &row.cells)
+                    .filter(|c| {
+                        self.marked.contains(&c.placement.id)
+                            && g.x(c.left()) < LEFT + g.body.width()
+                            && g.x(c.right()) > LEFT
+                    })
+                    .map(|c| Op::Delete(DeleteEntity::Placement(c.placement.id)))
+                    .collect::<Vec<_>>();
+                if visible.len() != self.marked.len() {
+                    self.message
+                        .set("Bring all selected clips into view before deleting".into())?;
+                } else {
+                    let result = self.owner.borrow_mut().apply_all(
+                        perty_project::authoring::operations::AtomicEdit::new(visible),
+                    );
+                    if result.is_ok() {
+                        self.marked.clear();
+                    }
+                    self.message
+                        .set(result.err().map_or_else(String::new, |e| e.to_string()))?;
+                }
+                return Ok(InputOutcome::Handled);
+            }
+            return self.grid.key(cx, key);
+        }
+        Ok(InputOutcome::Ignored)
+    }
+}

@@ -1,0 +1,63 @@
+//! Handles reports from the playback worker.
+mod applied;
+mod arrangement;
+mod note;
+use super::*;
+
+impl State {
+    pub(super) fn receive(&self, report: Report) -> Result<(), RuntimeError> {
+        let Report { press, event } = report;
+        if !self
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|active| Arc::ptr_eq(active, &press))
+            || press.stopped()
+        {
+            return Ok(());
+        }
+        // Samples and captures report nothing but their end.
+        if matches!(press.source, Source::Sample(_) | Source::Capture(_)) {
+            let message = match event {
+                Event::Finished => format!("Finished {}", press.source.label()),
+                Event::Failed(reason) => {
+                    format!("Cannot preview {} · {reason}", press.source.label())
+                }
+                _ => return Ok(()),
+            };
+            return self.finish(&press, message);
+        }
+        match event {
+            Event::PatternPosition(id, at) => {
+                self.surface_live_underrun(&press)?;
+                self.loop_at.set(Some((id, at)))
+            }
+            Event::Position(at, peaks) => {
+                self.peaks.set(peaks)?;
+                self.surface_live_underrun(&press)?;
+                self.position.set(Some(at))
+            }
+            Event::Underrun(underrun) => self.record_live_underrun(underrun, true),
+            Event::Applied => self.applied(&press),
+            event => match press.source.patch() {
+                Some((instrument, _)) => self.note(&press, instrument, event),
+                None => self.arrangement(&press, event),
+            },
+        }
+    }
+
+    /// Ends the gesture and shows why.
+    fn finish(&self, press: &Press, message: String) -> Result<(), RuntimeError> {
+        self.current.take();
+        self.end_controls()?;
+        self.status.set(press.diagnostic(message))
+    }
+}
+
+fn route(press: &Press) -> &'static str {
+    if press.output.is_some() {
+        "Audio output"
+    } else {
+        "No audio output"
+    }
+}

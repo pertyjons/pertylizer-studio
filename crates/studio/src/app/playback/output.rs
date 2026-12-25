@@ -1,0 +1,115 @@
+//! Bounded stereo output callback. The device and queue owners stay on the worker.
+use perty_engine::time::FrameCount;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+/// Zero is reserved for silence. Only the cold render owner advances the sequence.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[must_use]
+pub(super) struct Generation(u64);
+
+impl Generation {
+    pub const FIRST: Self = Self(1);
+    pub fn next(self) -> Option<Self> {
+        self.0.checked_add(1).map(Self)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Frame {
+    pub generation: Generation,
+    pub stereo: [f32; 2],
+}
+
+#[derive(Default)]
+pub(super) struct Gate {
+    active: AtomicU64,
+    failed: AtomicBool,
+    // Only the cold worker accesses the diagnostic across queued retriggers.
+    reason: std::sync::OnceLock<String>,
+    cancelled: AtomicBool,
+    overflow: AtomicBool,
+    missing: AtomicU64,
+}
+
+impl Gate {
+    pub fn mute(&self) {
+        self.active.store(0, Ordering::Release);
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        self.mute();
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    pub fn reason(&self) -> Option<&str> {
+        self.reason.get().map(String::as_str)
+    }
+
+    pub fn record_failure(&self, reason: impl FnOnce() -> String) -> &str {
+        self.fault();
+        self.reason.get_or_init(reason)
+    }
+
+    pub fn fault(&self) {
+        self.failed.store(true, Ordering::Release);
+        self.mute();
+    }
+
+    pub fn overflow(&self) {
+        self.overflow.store(true, Ordering::Release);
+    }
+
+    pub fn overflowed(&self) -> bool {
+        self.overflow.load(Ordering::Acquire)
+    }
+
+    pub fn failed(&self) -> bool {
+        self.failed.load(Ordering::Acquire)
+    }
+
+    pub fn start(&self, generation: Generation) {
+        self.active.store(generation.0, Ordering::Release);
+    }
+
+    pub fn missing(&self) -> FrameCount {
+        FrameCount::new(self.missing.load(Ordering::Relaxed))
+    }
+
+    /// The caller supplies a nonblocking, allocation-free pop. Preserve
+    /// preload until start. Each stream has its own queue.
+    pub fn fill(&self, samples: &mut [f32], mut pop: impl FnMut() -> Option<Frame>) {
+        let active = self.active.load(Ordering::Acquire);
+        let streaming = active != 0 && !self.failed() && !self.cancelled();
+        let mut missing = 0;
+        samples.fill(0.);
+        if !streaming {
+            return;
+        }
+        let gain = perty_core::Gain::new(0.125).unwrap_or(perty_core::Gain::SILENT);
+        for stereo in samples.as_chunks_mut::<2>().0 {
+            let frame = pop();
+            let Some(frame) = frame else {
+                missing += 1;
+                continue;
+            };
+            let [left, right] = frame.stereo;
+            if frame.generation.0 == active && left.is_finite() && right.is_finite() {
+                // Leave headroom for preview and bound even an overloaded patch.
+                stereo[0] = (left * gain.as_f32()).clamp(-1., 1.);
+                stereo[1] = (right * gain.as_f32()).clamp(-1., 1.);
+            }
+        }
+        if self.failed() || self.cancelled() || self.active.load(Ordering::Acquire) != active {
+            samples.fill(0.);
+        } else if missing != 0 {
+            self.missing.fetch_add(missing, Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

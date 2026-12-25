@@ -1,0 +1,285 @@
+//! Frozen lexical state machine/storage from d1b47aeb; visibility/import adapter only.
+use super::*;
+/// Tokenize `src`, returning the tokens (always ending in [`TokenKind::Eof`])
+/// and any diagnostics collected along the way.
+#[must_use]
+pub(crate) fn lex(src: &str) -> (Vec<Token>, Vec<Diagnostic>) {
+    Lexer {
+        src,
+        bytes: src.as_bytes(),
+        pos: 0,
+        tokens: Vec::new(),
+        diags: Vec::new(),
+    }
+    .run()
+}
+
+struct Lexer<'a> {
+    src: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+    tokens: Vec<Token>,
+    diags: Vec<Diagnostic>,
+}
+
+impl Lexer<'_> {
+    fn run(mut self) -> (Vec<Token>, Vec<Diagnostic>) {
+        loop {
+            self.skip_inline();
+            let start = self.pos;
+            let Some(c) = self.byte_at(self.pos) else {
+                self.push(TokenKind::Eof, start, self.pos);
+                break;
+            };
+            match c {
+                b'\n' | b';' => self.lex_separator(start),
+                b'0'..=b'9' => self.lex_number(start),
+                b'"' => self.lex_string(start),
+                c if is_ident_start(c) => self.lex_ident(start),
+                c => self.lex_symbol(start, c),
+            }
+        }
+        (self.tokens, self.diags)
+    }
+
+    /// Skip spaces, tabs, carriage returns, and `#` comments (to end of line,
+    /// without consuming the terminating newline — that is a separator).
+    fn skip_inline(&mut self) {
+        loop {
+            match self.byte_at(self.pos) {
+                Some(b' ' | b'\t' | b'\r') => self.pos += 1,
+                Some(b'#') => {
+                    while !matches!(self.byte_at(self.pos), None | Some(b'\n')) {
+                        self.pos += 1;
+                    }
+                }
+                _ => break,
+            }
+        }
+    }
+
+    fn lex_separator(&mut self, start: usize) {
+        // Track the end of the last actual separator char so the token span
+        // covers the separator run only — not the trailing inline whitespace /
+        // comments that `skip_inline` skips past while looking for more.
+        let mut end = self.pos;
+        loop {
+            while matches!(self.byte_at(self.pos), Some(b'\n' | b';')) {
+                self.pos += 1;
+                end = self.pos;
+            }
+            self.skip_inline();
+            if !matches!(self.byte_at(self.pos), Some(b'\n' | b';')) {
+                break;
+            }
+        }
+        self.push(TokenKind::Sep, start, end);
+    }
+
+    fn lex_ident(&mut self, start: usize) {
+        while matches!(self.byte_at(self.pos), Some(c) if is_ident_continue(c)) {
+            self.pos += 1;
+        }
+        let text = &self.src[start..self.pos];
+        let kind = match text {
+            "src" => TokenKind::Src,
+            "let" => TokenKind::Let,
+            "out" => TokenKind::Out,
+            "arr" => TokenKind::Arr,
+            "state" => TokenKind::State,
+            "param" => TokenKind::Param,
+            _ => TokenKind::Ident(text.to_string()),
+        };
+        self.push(kind, start, self.pos);
+    }
+
+    /// Lex a double-quoted string literal (`"Drive"`) for an optional `param`
+    /// label / tooltip. No escapes and no multi-line strings (v1): a newline or
+    /// EOF before the closing quote is an "unterminated string" error, but a
+    /// best-effort [`TokenKind::Str`] with the text so far is still emitted so the
+    /// rest of the program keeps parsing (decision #9: collect, don't abort).
+    fn lex_string(&mut self, start: usize) {
+        self.pos += 1; // opening quote
+        let content_start = self.pos;
+        while let Some(c) = self.byte_at(self.pos) {
+            match c {
+                b'"' => {
+                    let text = self.src[content_start..self.pos].to_string();
+                    self.pos += 1; // closing quote
+                    self.push(TokenKind::Str(text), start, self.pos);
+                    return;
+                }
+                b'\n' => break,
+                _ => self.pos += 1,
+            }
+        }
+        // Unterminated (newline or EOF before the closing quote).
+        let text = self.src[content_start..self.pos].to_string();
+        self.diags.push(Diagnostic::error(
+            Span::new(start as u32, self.pos as u32),
+            "unterminated string literal",
+        ));
+        self.push(TokenKind::Str(text), start, self.pos);
+    }
+
+    fn lex_number(&mut self, start: usize) {
+        while matches!(self.byte_at(self.pos), Some(b'0'..=b'9')) {
+            self.pos += 1;
+        }
+        let mut is_int = true;
+        // Fractional part — only if '.' is immediately followed by a digit, so
+        // `1.out` lexes as `1` `.` `out` (an address), not `1.` `out`.
+        if self.byte_at(self.pos) == Some(b'.')
+            && matches!(self.byte_at(self.pos + 1), Some(b'0'..=b'9'))
+        {
+            is_int = false;
+            self.pos += 1;
+            while matches!(self.byte_at(self.pos), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        // Exponent — only when a digit (optionally signed) follows, so `2exp`
+        // lexes as `2` `exp`, not a broken exponent.
+        if matches!(self.byte_at(self.pos), Some(b'e' | b'E')) && self.exponent_follows() {
+            is_int = false;
+            self.pos += 1;
+            if matches!(self.byte_at(self.pos), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            while matches!(self.byte_at(self.pos), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        let num_end = self.pos;
+        let unit = self.lex_unit();
+        if unit.is_some() {
+            is_int = false;
+        }
+        let value = self.src[start..num_end].parse::<f64>().unwrap_or_else(|_| {
+            self.diags.push(Diagnostic::error(
+                Span::new(start as u32, num_end as u32),
+                "invalid number literal",
+            ));
+            0.0
+        });
+        self.push(
+            TokenKind::Number {
+                value,
+                unit,
+                is_int,
+            },
+            start,
+            self.pos,
+        );
+    }
+
+    /// Whether an exponent (`e`/`E` already at `pos`) is followed by a digit,
+    /// possibly with a leading sign.
+    fn exponent_follows(&self) -> bool {
+        match self.byte_at(self.pos + 1) {
+            Some(b'0'..=b'9') => true,
+            Some(b'+' | b'-') => matches!(self.byte_at(self.pos + 2), Some(b'0'..=b'9')),
+            _ => false,
+        }
+    }
+
+    /// Try to consume a `ms`/`s` duration suffix at `pos`. Only matches when
+    /// the suffix is not followed by an identifier char, so `2sin` stays
+    /// `2` `sin`.
+    fn lex_unit(&mut self) -> Option<DurationUnit> {
+        let followed_by_ident = |b: Option<u8>| matches!(b, Some(c) if is_ident_continue(c));
+        if self.byte_at(self.pos) == Some(b'm')
+            && self.byte_at(self.pos + 1) == Some(b's')
+            && !followed_by_ident(self.byte_at(self.pos + 2))
+        {
+            self.pos += 2;
+            return Some(DurationUnit::Millis);
+        }
+        if self.byte_at(self.pos) == Some(b's') && !followed_by_ident(self.byte_at(self.pos + 1)) {
+            self.pos += 1;
+            return Some(DurationUnit::Seconds);
+        }
+        None
+    }
+
+    fn lex_symbol(&mut self, start: usize, c: u8) {
+        let two = self.byte_at(self.pos + 1);
+        let two_char = match (c, two) {
+            (b'|', Some(b'|')) => Some(TokenKind::OrOr),
+            (b'&', Some(b'&')) => Some(TokenKind::AndAnd),
+            (b'=', Some(b'=')) => Some(TokenKind::EqEq),
+            (b'!', Some(b'=')) => Some(TokenKind::BangEq),
+            (b'<', Some(b'=')) => Some(TokenKind::Le),
+            (b'>', Some(b'=')) => Some(TokenKind::Ge),
+            _ => None,
+        };
+        if let Some(kind) = two_char {
+            self.pos += 2;
+            self.push(kind, start, self.pos);
+            return;
+        }
+        let single = match c {
+            b'?' => Some(TokenKind::Question),
+            b':' => Some(TokenKind::Colon),
+            b'<' => Some(TokenKind::Lt),
+            b'>' => Some(TokenKind::Gt),
+            b'+' => Some(TokenKind::Plus),
+            b'-' => Some(TokenKind::Minus),
+            b'*' => Some(TokenKind::Star),
+            b'/' => Some(TokenKind::Slash),
+            b'%' => Some(TokenKind::Percent),
+            b'!' => Some(TokenKind::Bang),
+            b'^' => Some(TokenKind::Caret),
+            b'=' => Some(TokenKind::Eq),
+            b'(' => Some(TokenKind::LParen),
+            b')' => Some(TokenKind::RParen),
+            b',' => Some(TokenKind::Comma),
+            b'.' => Some(TokenKind::Dot),
+            b'[' => Some(TokenKind::LBracket),
+            b']' => Some(TokenKind::RBracket),
+            _ => None,
+        };
+        if let Some(kind) = single {
+            self.pos += 1;
+            self.push(kind, start, self.pos);
+            return;
+        }
+        // Unknown character, or a lone `|` / `&`. Emit a diagnostic and skip
+        // exactly one character so lexing can resume.
+        let next = start + self.char_len_at(start);
+        self.pos = next;
+        let message = match c {
+            b'|' => "expected '||'",
+            b'&' => "expected '&&'",
+            _ => "unexpected character",
+        };
+        self.diags.push(Diagnostic::error(
+            Span::new(start as u32, next as u32),
+            message,
+        ));
+    }
+
+    fn byte_at(&self, i: usize) -> Option<u8> {
+        self.bytes.get(i).copied()
+    }
+
+    /// UTF-8 length in bytes of the character starting at `pos`.
+    fn char_len_at(&self, pos: usize) -> usize {
+        self.src[pos..].chars().next().map_or(1, char::len_utf8)
+    }
+
+    fn push(&mut self, kind: TokenKind, start: usize, end: usize) {
+        self.tokens.push(Token {
+            kind,
+            span: Span::new(start as u32, end as u32),
+        });
+    }
+}
+
+fn is_ident_start(c: u8) -> bool {
+    c == b'_' || c.is_ascii_alphabetic()
+}
+
+fn is_ident_continue(c: u8) -> bool {
+    c == b'_' || c.is_ascii_alphanumeric()
+}

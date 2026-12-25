@@ -1,0 +1,132 @@
+//! Device-free, single-key preview of one captured instrument. Cold host only.
+mod controls;
+mod input;
+mod prepare;
+mod render;
+use super::{
+    live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
+    observation::ObservationMap,
+    offline_export, preparation,
+};
+use crate::owned_patch::{GraphRoute, MixPolicy, VoiceOwnership, compile_route, sources};
+pub use controls::CutoffControls;
+use perty_core::{DeviceSampleRate, MidiNote, Semitones};
+use perty_engine::{
+    host::{
+        ConnectionGeneration, EndpointId,
+        input::{InputCapacity, InputLimits, SimulatedNoteInput},
+        live::{AuditionId, AuditionOutcome, LiveInputStream, UpdateVersion},
+    },
+    observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
+    plan::CompiledPlan,
+    profile::HostProfile,
+    quantities::{ChannelLayout, EventCount, PreparedBytes, TapCount, VoiceCount},
+    recording::notes::Midi1Input,
+    render::AudioBlockMut,
+};
+use perty_project::{
+    authoring::{
+        jobs::{JobError, JobStage},
+        revision::ProjectSnapshot,
+    },
+    identity::{InstrumentId, NodeId},
+    sampling::KeyRange,
+    values::Frequency,
+};
+#[cfg(test)]
+use prepare::live_cutoff;
+use prepare::{check_pitch, mapped_key};
+
+const HOST_BYTES: PreparedBytes = PreparedBytes::measured(128 << 20);
+
+/// Owns the sole live producer. The caller supplies interleaved stereo buffers.
+/// Discard the preview on any rendering or admission failure.
+#[must_use]
+pub struct Audition {
+    stream: LiveInputStream,
+    plan: CompiledPlan,
+    host: HostProfile,
+    observation: ObservationMap,
+    observers: Option<ObservationSubscriptions>,
+    source: ConnectionGeneration,
+    key: MidiNote,
+    range: KeyRange,
+    transpose: Semitones,
+    tuning: perty_engine::tuning::PreparedTuning,
+    rate: DeviceSampleRate,
+    voices: VoiceCount,
+    params: LiveParameterTable,
+    unavailable: Option<String>,
+    version: Option<UpdateVersion>,
+    last: Option<AuditionId>,
+    edges: Vec<Option<AuditionId>>,
+    onset: Option<AuditionId>,
+    release: Option<AuditionId>,
+    held: bool,
+}
+
+fn rendering(reason: impl std::fmt::Display) -> JobError {
+    JobError::Execution {
+        stage: JobStage::Rendering,
+        message: reason.to_string(),
+    }
+}
+
+impl Audition {
+    pub const fn voices(&self) -> VoiceCount {
+        self.voices
+    }
+
+    /// Compiled Sound Core plan backing this instrument audition.
+    #[must_use]
+    pub fn plan(&self) -> &CompiledPlan {
+        &self.plan
+    }
+
+    /// Resolved authored-to-tap map for this instrument audition.
+    pub fn observation(&self) -> &ObservationMap {
+        &self.observation
+    }
+
+    /// Arm lock-free cross-thread telemetry streaming over this audition's declared taps.
+    pub fn enable_telemetry(
+        &mut self,
+        slot_capacity: TapCount,
+    ) -> Result<TelemetryConsumer, JobError> {
+        let mut store =
+            ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
+        let (producer, consumer) =
+            TelemetryTransport::prepare(&self.host, &self.plan, slot_capacity)
+                .map_err(preparation)?;
+        store.attach_telemetry(producer);
+        self.observers = Some(store);
+        Ok(consumer)
+    }
+
+    /// Terminal cancellation by the sole render owner, after stopping its render loop.
+    pub fn interrupt(mut self) -> Result<(), JobError> {
+        self.cancel_pending()
+    }
+}
+
+// Audition is a cold owner. Failed sends, render errors and unwinding can
+// bypass explicit retirement while an earlier edge is still outstanding.
+impl Drop for Audition {
+    fn drop(&mut self) {
+        if (self.onset.is_some() || self.release.is_some())
+            && let Err(error) = self.cancel_pending()
+        {
+            eprintln!("Preview cancellation failed: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+impl Audition {
+    /// Mapped key and tuned fundamental of the prepared manual preview.
+    pub const fn expected_pitch(&self) -> (MidiNote, perty_core::Hertz) {
+        (self.key, self.tuning.frequency_of(self.key))
+    }
+}

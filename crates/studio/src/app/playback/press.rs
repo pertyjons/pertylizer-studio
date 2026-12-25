@@ -1,0 +1,126 @@
+//! One accepted gesture and its reports to the UI.
+use super::*;
+
+pub(super) enum Source {
+    Capture(crate::app::analyze::Excerpt),
+    Sample(crate::app::samples::Preview),
+    Key(InstrumentId, MidiNote),
+    Pattern(InstrumentId, MidiNote, sequence::Sequence),
+    Arrangement {
+        repeat: AtomicBool,
+        seek: std::sync::Mutex<Option<SongTick>>,
+        updates: Arc<ArrangementUpdates>,
+    },
+}
+
+impl Source {
+    pub(super) fn patch(&self) -> Option<(InstrumentId, MidiNote)> {
+        match self {
+            Self::Key(id, note) | Self::Pattern(id, note, _) => Some((*id, *note)),
+            Self::Capture(_) | Self::Sample(_) | Self::Arrangement { .. } => None,
+        }
+    }
+
+    pub(super) fn label(&self) -> String {
+        match self {
+            Self::Key(_, note) => super::super::keyboard::note_name(*note),
+            Self::Pattern(_, _, sequence) => format!("Pattern {}", sequence.id().as_u64()),
+            Self::Capture(_) => "capture".into(),
+            Self::Sample(_) => "sample".into(),
+            Self::Arrangement { .. } => "arrangement".into(),
+        }
+    }
+}
+
+pub(super) struct Press {
+    pub(super) output: Option<Arc<output::Gate>>,
+    pub(super) missing_at_press: FrameCount,
+    pub(super) source: Source,
+    pub(super) revision: ProjectRevision,
+    pub(super) controls: live_edit::Lane,
+    pub(super) latch: bool,
+    pub(super) release: AtomicBool,
+    pub(super) stop: AtomicBool,
+}
+
+impl Press {
+    pub(super) fn same_output(&self, next: &Self) -> bool {
+        match (&self.output, &next.output) {
+            (None, None) => true,
+            (Some(old), Some(new)) => Arc::ptr_eq(old, new),
+            _ => false,
+        }
+    }
+
+    pub(super) fn missed(&self) -> FrameCount {
+        self.output.as_ref().map_or(FrameCount::ZERO, |gate| {
+            FrameCount::new(
+                gate.missing()
+                    .as_u64()
+                    .saturating_sub(self.missing_at_press.as_u64()),
+            )
+        })
+    }
+
+    pub(super) fn diagnostic(&self, text: String) -> String {
+        if self.output.is_some()
+            && let Some(reason) = device::shutdown_warning()
+        {
+            return reason.to_owned();
+        }
+        let missed = self.missed().as_u64();
+        if missed == 0 {
+            text
+        } else {
+            format!("{text} · Audio underrun: {missed} missing frames")
+        }
+    }
+
+    pub(super) fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Acquire)
+    }
+    pub(super) fn released(&self) -> bool {
+        self.release.load(Ordering::Acquire)
+    }
+}
+
+pub(super) struct Request {
+    pub(super) press: Arc<Press>,
+    pub(super) snapshot: ProjectSnapshot,
+}
+
+pub(super) struct Report {
+    pub(super) press: Arc<Press>,
+    pub(super) event: Event,
+}
+
+pub(super) enum Event {
+    Position(SongTick, Peaks),
+    PatternPosition(PatternId, ClipTick),
+    Underrun(UnderrunReport),
+    ArrangementPrepared(
+        perty_core::DeviceSampleRate,
+        BTreeSet<LiveParameterTarget>,
+        Option<String>,
+    ),
+    ArrangementUpdated(
+        ProjectSnapshot,
+        BTreeSet<LiveParameterTarget>,
+        Option<String>,
+    ),
+    ArrangementLiveRejected(ProjectRevision),
+    ArrangementWarning(String),
+    Bar(ProjectRevision, Option<String>),
+    Applied,
+    Prepared(
+        perty_core::DeviceSampleRate,
+        BTreeSet<LiveParameterTarget>,
+        Option<String>,
+    ),
+    Rendering(VoiceCount, Option<perty_core::DeviceSampleRate>),
+    Silent,
+    Finished,
+    TailLimit,
+    Released(bool),
+    Failed(String),
+}
