@@ -888,6 +888,12 @@ gone when you close it. The graphics driver can still write its shader cache.
 If the client disconnects, the window stays open but playback stops. The
 [specification](../../docs/specs/spec-mcp-delivery.md#lab-ui-host) has the limits.
 
+[scripts/ui/studio_lab.py](../../scripts/ui/studio_lab.py) is a small client for
+trials. It runs the lab on an invisible desktop with audio output off, and has
+helpers for menus, text, drags, the status bar and pictures. From the repository
+root, `python3 -B scripts/ui/studio_lab.py note-grid-lab --view "Note Grid"` lists
+what the view shows. It needs `mutter` and `dbus-run-session`.
+
 The window tests need a desktop session:
 `cargo test -p pertylizer-studio --test ui_mcp -- --ignored`
 
