@@ -40,6 +40,11 @@ pub(super) fn check(base: &ProjectCandidate, edit: &GridEdit) -> Result<(), Edit
                 Err(EditError::Missing(EntityIdentity::of(graph)))
             }
         }
+        Scope {
+            graph,
+            scope,
+            ref tracks,
+        } => scope_tracks(base, graph, scope, tracks),
         Output {
             graph,
             output: NoteGridOutput::Node(node),
@@ -75,6 +80,40 @@ pub(super) fn check(base: &ProjectCandidate, edit: &GridEdit) -> Result<(), Edit
             }
         }
     }
+}
+
+/// A new assignment needs a track that plays an instrument. One that the grid
+/// already has may stay, so that a loaded project can always be edited.
+fn scope_tracks(
+    base: &ProjectCandidate,
+    graph: GraphId,
+    scope: ModGridScope,
+    tracks: &[TrackId],
+) -> Result<(), EditError> {
+    let grid = base
+        .mod_grids
+        .iter()
+        .map(|grid| grid.data())
+        .find(|grid| grid.id == graph)
+        .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
+    if scope == ModGridScope::Global && !tracks.is_empty() {
+        return Err(EditError::Invalid(
+            "A global Mod Grid cannot have assigned tracks",
+        ));
+    }
+    for id in tracks {
+        let track = base
+            .tracks
+            .iter()
+            .find(|track| track.id() == *id)
+            .ok_or(EditError::Missing(EntityIdentity::of(*id)))?;
+        if !matches!(track, Track::Instrument(_)) && !grid.assigned_tracks.contains(id) {
+            return Err(EditError::Invalid(
+                "A Mod Grid can only be assigned to an instrument track",
+            ));
+        }
+    }
+    Ok(())
 }
 
 mod hosted;

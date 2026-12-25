@@ -77,10 +77,16 @@ impl Object {
     }
 }
 
-// Follow a graph across its first or last binding, never between owners.
+// Follow a Note Grid across its first or last binding, never between owners. A Mod
+// Grid belongs to the project, so it stays selected whichever tracks it has.
 fn binding_transition(current: Object, rows: impl FnOnce() -> Vec<Item>) -> Option<Item> {
     let graph = current.grid()?;
-    let unbound = |target| matches!(target, Object::UnboundGrid(_) | Object::Modulation(_, None));
+    if matches!(current, Object::Modulation(..)) {
+        return rows()
+            .into_iter()
+            .find(|row| row.target.grid() == Some(graph));
+    }
+    let unbound = |target| matches!(target, Object::UnboundGrid(_));
     let mut candidates = rows()
         .into_iter()
         .filter(|row| row.target.grid() == Some(graph) && unbound(row.target) != unbound(current));

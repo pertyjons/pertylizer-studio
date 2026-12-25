@@ -306,3 +306,51 @@ fn removing_a_grouped_grid_node_preserves_group_and_drops_exposed_ports() {
 }
 
 mod references;
+
+#[test]
+fn scope_and_tracks_change_together_and_refuse_unknown_tracks() {
+    let mut core = super::super::tests::core();
+    let _result = apply_grid(&mut core, GridEdit::CreateMod);
+    let grid = |core: &ApplicationCore| {
+        let snapshot = core.snapshot();
+        let grid = snapshot.document().data().mod_grids.last().unwrap();
+        grid.candidate()
+    };
+    let graph = grid(&core).id;
+    let track = core
+        .snapshot()
+        .document()
+        .data()
+        .tracks
+        .iter()
+        .find(|track| matches!(track, Track::Instrument(_)))
+        .unwrap()
+        .id();
+    let edit = |scope, tracks| GridEdit::Scope {
+        graph,
+        scope,
+        tracks,
+    };
+    let _result = apply_grid(&mut core, edit(ModGridScope::Track, vec![track]));
+    assert_eq!(grid(&core).scope, ModGridScope::Track);
+    assert_eq!(grid(&core).assigned_tracks, [track]);
+
+    // Both are saved in the existing format.
+    let saved = serde_json::to_value(grid(&core)).unwrap();
+    assert_eq!(saved["scope"], "track");
+    assert_eq!(
+        saved["assigned_tracks"],
+        serde_json::json!([track.as_u64().to_string()])
+    );
+
+    let unknown = TrackId::try_from(999_999).unwrap();
+    for refused in [
+        edit(ModGridScope::Global, vec![track]),
+        edit(ModGridScope::Track, vec![unknown]),
+    ] {
+        let before = core.snapshot().revision();
+        let result = run(&mut core, vec![ProjectOperation::Grid(refused)]);
+        assert_ne!(result.effect(), OperationEffect::Complete);
+        assert_eq!(core.snapshot().revision(), before);
+    }
+}

@@ -5,7 +5,7 @@ use perty_core::DeviceSampleRate;
 use perty_render::owned_patch::jobs::{ArrangementPlayback, PatternLoopPlayback};
 use serde_json::{Value, json};
 
-type Checked<T = ()> = Result<T, crate::document::Error>;
+pub(super) type Checked<T = ()> = Result<T, crate::document::Error>;
 
 const TRACK: &str = "28";
 const CHANNEL: &str = "25";
@@ -15,7 +15,7 @@ const RATE: f32 = 48_000.;
 const SPAN_DB: f32 = 24.;
 
 /// One held note over a bar of two seconds, with `grids` added to the project.
-fn project(grids: &[Value]) -> Checked<Value> {
+pub(super) fn project(grids: &[Value]) -> Checked<Value> {
     let fixture = Song::fixture()?;
     let mut project = saw_project()?;
     for part in ["tracks", "placements", "patterns"] {
@@ -37,7 +37,7 @@ fn project(grids: &[Value]) -> Checked<Value> {
 
 /// Sources and processors in a row, each on the first input of the next, that
 /// end in one target.
-fn grid(
+pub(super) fn grid(
     id: u64,
     tracks: &[&str],
     chain: &[(Value, &str, &str)],
@@ -63,14 +63,14 @@ fn grid(
 fn absolute(owner: Value, parameter: &str) -> Value {
     json!({"absolute":{"owner":owner,"parameter":{"native":parameter}}})
 }
-fn relative(parameter: &str) -> Value {
+pub(super) fn relative(parameter: &str) -> Value {
     json!({"relative":{"this_track_performance_mix":parameter}})
 }
-fn constant(value: f32) -> (Value, &'static str, &'static str) {
+pub(super) fn constant(value: f32) -> (Value, &'static str, &'static str) {
     (json!({"macro":{"name":"Amount","value":value}}), "", "out")
 }
 
-fn render(project: Value) -> Checked<Vec<f32>> {
+pub(super) fn render(project: Value) -> Checked<Vec<f32>> {
     let song = Song::of(serde_json::from_value(project)?)?;
     let mut playback =
         ArrangementPlayback::prepare(&song.core.snapshot(), DeviceSampleRate::DVD_QUALITY)?;
@@ -312,7 +312,7 @@ fn audio_taps_follow_the_level_they_listen_to() -> Checked {
 }
 
 /// Adds a second track with its own copy of the instrument, or with the same one.
-fn two_tracks(project: &mut Value, shared: bool) -> Checked {
+pub(super) fn two_tracks(project: &mut Value, shared: bool) -> Checked {
     fn walk(value: &mut Value, visit: &mut impl FnMut(&str, &mut String)) {
         match value {
             Value::Object(map) => {

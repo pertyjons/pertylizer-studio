@@ -4,7 +4,11 @@ use super::*;
 use crate::app::workspace::Editor;
 use crate::components::toolbar::{self, Tools};
 use pert_ui::{Icon, Menu, MenuItem};
-use perty_project::note_grid::NoteGridOutput;
+use perty_project::{
+    document::Track,
+    mod_grid::{ModGridCandidate, ModGridScope},
+    note_grid::NoteGridOutput,
+};
 
 impl Editors {
     pub(super) fn tools(
@@ -34,9 +38,10 @@ impl Editors {
             .group([new]);
         if let Some(grid) = grid {
             tools = tools.group(self.modules(ui, view, grid, status)?);
-            if let Grid::Notes(notes) = grid {
-                tools = tools.group(self.note_routing(ui, notes, grid, status, gate)?);
-            }
+            tools = tools.group(match grid {
+                Grid::Notes(notes) => self.note_routing(ui, notes, grid, status, gate)?,
+                Grid::Mod(modulation) => vec![self.scope(ui, modulation, status)?],
+            });
         }
         // A Mod Grid also reaches notes through the patterns that trigger it.
         let mut links = vec![self.objects.related(&nav, view)];
@@ -91,6 +96,77 @@ impl Editors {
             tools.push(menu.key("disconnect"));
         }
         Ok(tools)
+    }
+
+    /// Whether a Mod Grid runs once for the project or once for each chosen track.
+    fn scope(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        grid: &ModGridCandidate,
+        status: &Signal<String>,
+    ) -> Result<Element, Error> {
+        let graph = grid.id;
+        let snapshot = self.owner.borrow().core.snapshot();
+        let global = grid.scope == ModGridScope::Global;
+        // A global grid ignores any tracks that a loaded project lists for it.
+        let assigned = if global {
+            &[][..]
+        } else {
+            &grid.assigned_tracks
+        };
+        let choose = |scope, tracks| {
+            let edit = GridEdit::Scope {
+                graph,
+                scope,
+                tracks,
+            };
+            self.action(Workspace::Modulation, status, edit, None)
+        };
+        let mut items = vec![
+            MenuItem::new("global", "Global", choose(ModGridScope::Global, vec![]))
+                .selected_signal(ui.signal(global)),
+            MenuItem::separator(),
+        ];
+        let mut names = Vec::new();
+        for track in &snapshot.document().data().tracks {
+            let count = assigned.iter().filter(|id| **id == track.id()).count();
+            let name = match track {
+                Track::Instrument(track) => &track.metadata.name,
+                Track::Automation(track) if count > 0 => &track.metadata.name,
+                Track::Automation(_) => continue,
+            };
+            let mut tracks = assigned.to_vec();
+            if count > 0 {
+                tracks.retain(|id| *id != track.id());
+                names.push(name.as_str());
+            } else {
+                tracks.push(track.id());
+            }
+            let label = if count > 1 {
+                format!("{name} × {count}")
+            } else {
+                name.clone()
+            };
+            items.push(
+                MenuItem::new(
+                    format!("track-{}", track.id().as_u64()),
+                    label,
+                    choose(ModGridScope::Track, tracks),
+                )
+                .checked_signal(ui.signal(count > 0)),
+            );
+        }
+        let label = match names.as_slice() {
+            _ if global => "Scope · Global".to_owned(),
+            [] => "Scope · No tracks".to_owned(),
+            [name] => format!("Scope · {name}"),
+            names => format!("Scope · {} tracks", names.len()),
+        };
+        Ok(toolbar::explained(
+            "scope",
+            Menu::new(ui, label, items)?,
+            "Run this grid once for the project, or once for each chosen track",
+        ))
     }
 
     /// Which patterns a Note Grid processes and which module they hear.

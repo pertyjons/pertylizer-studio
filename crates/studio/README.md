@@ -294,7 +294,10 @@ survive rebuilding the grid in this session. Apply them before saving or
 closing the document. The editor shows the first compiler
 error or warning for the saved note source, including its line and column.
 
-New Mod Grids use global scope. The initial audio tap reads the master after
+A new Mod Grid is global and runs once. Open **Scope** in its toolbar and check
+one or more tracks to run it once for each of them instead. A target such as
+`this_track_performance_mix` then follows each track. Choose **Global** to clear
+the tracks. The initial audio tap reads the master after
 effects and the initial modulation target is master volume. The Inspector
 accepts native tokens for structured references.
 

@@ -65,17 +65,18 @@ Done on 2026-12-25:
 - In a lab window an LFO was added, connected to the master volume by mouse and
   played in the arrangement. A target on a track that shares its instrument, a
   track target in a global grid and a key press were each refused with their reason.
+- **Scope** in the toolbar switches between Global and any number of instrument
+  tracks. Each choice is one undo step and the grid stays open.
 
 Next, in this order:
 
-1. Edit scope and assigned tracks, with undo. New grids are always global today.
-2. Choose targets and audio taps by name instead of by token, and mark those that
+1. Choose targets and audio taps by name instead of by token, and mark those that
    cannot play. Take the rule from the renderer.
-3. Show the scope and the resolved target in the view and the Inspector, with a
+2. Show the resolved target in the view and the Inspector, with a
    link to the track in Mixer.
-4. Offer Euclidean, Random Gates, Turing and Kinetic under **Add module**, which
+3. Offer Euclidean, Random Gates, Turing and Kinetic under **Add module**, which
    only lists LFO of the modules that play.
-5. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
+4. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
 
 Open questions, neither of which is part of the steps above:
 

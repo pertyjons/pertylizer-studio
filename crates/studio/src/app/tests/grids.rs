@@ -494,4 +494,5 @@ fn grid_workspaces_register_all_mod_presets_and_check_hosted_ports() -> TestResu
 mod interaction;
 mod modulated;
 mod playback;
+mod scope;
 mod written_out;

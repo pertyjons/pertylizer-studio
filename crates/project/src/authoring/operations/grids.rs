@@ -53,6 +53,13 @@ pub enum GridEdit {
         graph: GraphId,
         output: NoteGridOutput,
     },
+    /// Replaces where a Mod Grid runs: once for the project, or once for every
+    /// listed track. A global grid lists none.
+    Scope {
+        graph: GraphId,
+        scope: ModGridScope,
+        tracks: Vec<TrackId>,
+    },
 }
 
 fn modulation(
@@ -215,6 +222,17 @@ pub(super) fn apply(
             let grid = note(data, graph)?;
             grid.output = output;
             check_topology(grid).map_err(|_| EditError::Invalid("Invalid note output or cycle"))?;
+            graph
+        }
+        GridEdit::Scope {
+            graph,
+            scope,
+            tracks,
+        } => {
+            modulation(data, graph, |g| {
+                g.scope = scope;
+                g.assigned_tracks = tracks;
+            })?;
             graph
         }
     };

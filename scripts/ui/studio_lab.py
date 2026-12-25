@@ -182,7 +182,7 @@ class Lab:
     def click(self, **query):
         return self.send(self.find(**query), {"do": "click"})
 
-    def key(self, control, code, **held):
+    def key(self, control, code, /, **held):
         """Taps a key, for example `lab.key(field, "KeyA", control=True)`."""
         return self.send(control, {"do": "key", "code": code, "with": held})
 
