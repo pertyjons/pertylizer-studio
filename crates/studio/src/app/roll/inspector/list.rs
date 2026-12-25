@@ -196,7 +196,7 @@ impl List {
             } else if !rows.editable {
                 "Read only · unsupported piano roll".into()
             } else {
-                format!("{} notes · Double-click or F2, then scroll", p.notes.len())
+                String::new()
             }
         } else {
             "Choose a pattern".into()
@@ -322,13 +322,28 @@ impl Inspector {
                 Ok(())
             })
             .cell_editor(move |edit| editing.editor(edit));
+        let status = ReadSignal::combine(
+            (&list.message.read_only(), &controller.filter_counts()),
+            |(message, counts)| {
+                if !message.is_empty() {
+                    return message.clone();
+                }
+                let notes = if counts.total == 1 { "note" } else { "notes" };
+                let count = if counts.shown == counts.total {
+                    format!("{} {notes}", counts.total)
+                } else {
+                    format!("{} of {} {notes}", counts.shown, counts.total)
+                };
+                format!("{count} · Double-click or F2, then scroll")
+            },
+        )?;
         let filter = ui.signal(false);
         let filtered = CollectionFilter::new(ui, controller, table.key("note-table"))
             .offered(filter.read_only());
         let child = RegionLayout::new()
             .fixed()
             .center(filtered.key("note-filter"))
-            .bottom(Label::new(list.message.read_only()).key("note-list-status"))
+            .bottom(Label::new(status).key("note-list-status"))
             .key("note-list-body");
         let panel = Panel {
             child: Some(child),

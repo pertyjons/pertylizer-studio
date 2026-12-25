@@ -271,7 +271,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         (&bank.status.read_only(), &bank.headers.read_only()),
         |(error, headers)| {
             if error.is_empty() && headers.iter().any(|h| h.solo) {
-                "Solo changes project mutes. Restore before saving or exporting the full mix."
+                "Solo changes project mutes. Click the lit S again to restore them before saving or exporting the full mix."
                     .to_owned()
             } else {
                 error.clone()

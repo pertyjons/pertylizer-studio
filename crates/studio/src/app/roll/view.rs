@@ -6,6 +6,9 @@ use pert_ui::Icon;
 /// Characters of the loop instrument's name in the toolbar.
 const INSTRUMENT_CHARS: usize = 14;
 
+/// The ruler and overview, and at least eight points for each default pitch.
+const DOCKED_HEIGHT: f32 = TOP + 13. * 8.;
+
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
     let selected = nav.objects.pattern()?;
@@ -137,6 +140,8 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         &panels::Editor::Patterns,
     )?
     .center_min_width(Length::new(GRID_WIDTH + 1.)?)
+    // Keep the notes usable above a panel that is docked at the bottom.
+    .center_min_height(Length::new(DOCKED_HEIGHT)?)
     .key("patterns-panels");
     // The toolbar and the status line stay in place while the panels scroll.
     Ok(RegionLayout::new()

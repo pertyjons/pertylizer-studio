@@ -151,13 +151,7 @@ fn a_new_edit_replaces_the_undo_message() -> Checked {
 fn the_timeline_is_listed_with_its_clips() -> Checked {
     let song = crate::app::arrangement_lab().map_err(|e| e.to_string())?;
     let mut lab = Lab::open(song, false)?;
-    let views = lab.control("views")?;
-    let tab = views["items"]
-        .as_array()
-        .and_then(|items| items.iter().find(|item| item["name"] == "Arrangement"))
-        .ok_or("Arrangement")?;
-    let views = lab.target("views")?;
-    lab.input(&views, json!([{"do":"click","at":tab["at"]}]))?;
+    lab.pick("views", "Arrangement")?;
     let listed = lab.inspect(Inspect {
         name: Some("timeline".into()),
         ..Inspect::default()

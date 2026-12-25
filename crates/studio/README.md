@@ -511,9 +511,10 @@ semitone. **Snap** includes triplets and **Off** uses single ticks. Click
 the piano keys to audition the keyboard instrument. **All keys** opens
 the full MIDI range, which opens automatically for notes outside C4–C5.
 
-Select one note and enable **Note** to edit MIDI pitch, start and length
-in ticks and velocity on the MIDI scale. Drag a value or type the number.
-Changing another field preserves the original velocity precision.
+Select one note to edit MIDI pitch, start and length in ticks and velocity
+on the MIDI scale. **Note** shows or hides these fields. They start hidden
+in Arrangement, where the editor has less height. Drag a value or type
+the number. Changing another field preserves the original velocity precision.
 
 **Poly** is on by default for drawing chords. Notes of the same pitch cannot overlap.
 **Velocity** opens the lane below the grid. Select a chord member first
@@ -762,7 +763,7 @@ use the same instrument. Automation tracks have no audio strip.
   the preview. Release to commit the drag as one undo step.
 - **Mute** changes the same setting as the arrangement's M button.
   **Solo** unmutes that track and mutes the others in one project edit.
-  Switch solo tracks or press **Restore** to return to the original mutes.
+  Switch solo tracks, or click the lit **S** again to return to the original mutes.
   Editing mutes separately or changing the track list ends this restore mode.
   Saving or exporting while soloed includes the current mutes. The restore
   state belongs to this session.

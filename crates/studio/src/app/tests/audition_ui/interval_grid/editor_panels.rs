@@ -88,8 +88,6 @@ fn keep_selection_and_playback() -> TestResult {
         )?)?;
         reveal(&mut lab, "embedded-roll-bar")?;
         reveal(&mut lab, "embedded-roll-inspect")?;
-        // The row starts open. Closing and opening it keeps the note.
-        lab.click("embedded-roll-inspect")?;
         lab.click("embedded-roll-inspect")?;
         Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
         Driver::new(&mut lab.ui).settle()?;

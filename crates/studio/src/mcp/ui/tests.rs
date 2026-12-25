@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, channel, sync_channel};
 
 mod aborts;
 mod limits;
+mod panels;
 mod refusals;
 mod tracker;
 
@@ -106,6 +107,18 @@ impl Lab {
 
     fn tracker(&mut self) -> Checked<Value> {
         Ok(self.control("note-editor")?["state"]["tracker"].clone())
+    }
+
+    /// Clicks a tab, a stripe button or another row that a control draws itself.
+    fn pick(&mut self, key: &str, name: &str) -> Checked {
+        let control = self.control(key)?;
+        let item = control["items"]
+            .as_array()
+            .and_then(|items| items.iter().find(|item| item["name"] == name))
+            .ok_or_else(|| format!("{name} in {key}"))?;
+        let target = control["target"].as_str().ok_or("target")?;
+        self.input(target, json!([{"do":"click","at":item["at"]}]))?;
+        Ok(())
     }
 
     /// Clicks an empty cell, which also gives the editor keyboard focus.
