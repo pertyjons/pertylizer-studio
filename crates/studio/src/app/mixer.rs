@@ -221,7 +221,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let objects = nav.objects.clone();
     let view = Workspace::Mixer;
     let header = toolbar::Tools::default()
-        .essential(nav.objects.navigator(nav, view)?)
+        .subject(nav.objects.navigator(nav, view)?)?
         .group(returns::tools(ui, session)?)
         .links([
             nav.objects.related(nav, view),

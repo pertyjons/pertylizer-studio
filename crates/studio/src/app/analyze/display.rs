@@ -334,7 +334,7 @@ impl Editor {
                 .key(format!("{key}-panel"))
         };
         let center = self.detail.tabs(graph("comparison", None), icons);
-        let layout = crate::components::panels::editor(center, &self.panels)
+        let layout = crate::components::panels::editor(center, &self.panels, icons)
             .detachable(true)
             .window(
                 ToolWindow::new("render-settings", "Render", self.render_panel(ui, session)?)

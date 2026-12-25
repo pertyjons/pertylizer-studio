@@ -23,6 +23,7 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
     let node = project.script;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(420., 760., 1.)?)?;
+    let icons = crate::icons::Icons::register(&ui)?;
     let generation = ui.signal(0);
     let saved = Rc::new(RefCell::new(Vec::new()));
     let received = saved.clone();
@@ -36,7 +37,7 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
             }),
             revert: Rc::new(move |_| generation.update(|value| *value += 1)),
         };
-        editor(cx, &graph, node, &names, actions).unwrap()
+        editor(cx, &graph, node, &names, &icons, actions).unwrap()
     });
     let root = ui.mount_tree(session.key("session"))?;
     Driver::new(&mut ui).settle()?;

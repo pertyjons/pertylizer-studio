@@ -7,8 +7,8 @@ use super::{
     request::{At, Button, Detail, Input, Mods, Press, STEPS, Step, TEXT},
 };
 use pert_ui::{
-    ComponentInspection, KeyCode, Point, PointerButton, PointerEvent, PointerKind,
-    ProfileOperation, Runtime, RuntimeError, Selector, SemanticRole,
+    ComponentInspection, KeyCode, Point, PointerButton, PointerEvent, PointerKind, PressTarget,
+    Runtime, RuntimeError, Selector, WidgetId,
     host::{CommandKey, CommandKeyInput, HostIntegration, KeyAction},
 };
 use serde_json::{Value, json};
@@ -173,46 +173,106 @@ pub(super) fn settle(ui: &mut Runtime) -> Result<(), Refusal> {
         .map_err(|error| Refusal::new(Code::NotSettled, error.to_string()))
 }
 
-/// Refuses a target behind an open modal dialog.
-fn check_dialogs(ui: &Runtime, target: &ComponentInspection) -> Result<(), Refusal> {
-    let mut path = Vec::new();
-    let mut next = Some(target.id);
-    while let Some(component) = next.and_then(|id| find(ui, id)) {
-        next = component.parent;
-        path.push(component);
-    }
-    // A dialog's owner also holds the content it covers. Only its surface,
-    // which the toolkit keys `dialog` or `surface`, is in front.
-    let inside = |owner: u64| {
-        path.iter()
-            .any(|c| c.parent == Some(owner) && matches!(c.key.as_str(), "dialog" | "surface"))
-    };
-    let open: Vec<_> = [SemanticRole::Dialog, SemanticRole::AlertDialog]
+/// What a press at a point of the target's window would reach.
+fn press_target(
+    ui: &Runtime,
+    target: &ComponentInspection,
+    at: Point,
+) -> Result<PressTarget, Refusal> {
+    let window = ui
+        .native_windows()
         .into_iter()
-        .flat_map(|role| select(ui, Selector::Semantic { role, name: None }))
-        .filter(|c| c.visible)
-        .filter(|c| {
-            c.details
-                .semantics
-                .as_ref()
-                .is_some_and(|s| s.expanded == Some(true))
-        })
-        .collect();
-    let front = open.iter().find(|dialog| !inside(dialog.id));
-    match front {
-        // The target is in an outer dialog, or in none.
-        Some(dialog) => Err(Refusal::new(
-            Code::BlockedByDialog,
-            format!("The open dialog {:?} is in front of the target", dialog.key),
-        )),
-        None => Ok(()),
+        .find(|window| window.id() == target.window)
+        .ok_or_else(|| Refusal::new(Code::StaleTarget, "The target's window closed"))?;
+    event(ui.press_target(&window, at))
+}
+
+/// Refuses a target behind an open modal dialog. The keyboard has no point to
+/// ask about, but a dialog's backdrop fills the window up to its corner.
+fn check_dialogs(ui: &Runtime, target: &ComponentInspection) -> Result<(), Refusal> {
+    let corner = Point::new(0., 0.).map_err(|error| invalid(error.to_string()))?;
+    match press_target(ui, target, corner)? {
+        PressTarget::Blocked { surface, .. } if !related(ui, target, &surface)?.inside => {
+            Err(blocked(ui, &surface))
+        }
+        _ => Ok(()),
     }
+}
+
+/// Refuses a point where something else would take a press on the target.
+fn check_reach(ui: &Runtime, target: &ComponentInspection, at: Point) -> Result<(), Refusal> {
+    match press_target(ui, target, at)? {
+        PressTarget::Blocked { surface, .. } => Err(blocked(ui, &surface)),
+        PressTarget::Dismisses(surface) => {
+            let key = key(ui, &surface);
+            Err(Refusal::new(
+                Code::BlockedByDialog,
+                format!("{key:?} is open, and a press here only closes it. Press Escape first"),
+            ))
+        }
+        PressTarget::Component(receiver) => {
+            let relation = related(ui, target, &receiver)?;
+            if relation.inside || relation.around {
+                return Ok(());
+            }
+            let key = key(ui, &receiver);
+            Err(Refusal::new(
+                Code::TargetUnavailable,
+                format!("{key:?} covers the target at that point"),
+            ))
+        }
+        // A held gesture keeps the pointer, and an empty place takes no press.
+        _ => Ok(()),
+    }
+}
+
+/// How the target relates to another component.
+struct Relation {
+    /// The target is the component or lies in it.
+    inside: bool,
+    /// The component lies in the target.
+    around: bool,
+}
+
+fn related(
+    ui: &Runtime,
+    target: &ComponentInspection,
+    other: &WidgetId,
+) -> Result<Relation, Refusal> {
+    let other = event(ui.inspection_id(other))?;
+    let within = |from: u64, to: u64| {
+        std::iter::successors(Some(from), |id| find(ui, *id)?.parent).any(|id| id == to)
+    };
+    Ok(Relation {
+        inside: within(target.id, other),
+        around: within(other, target.id),
+    })
+}
+
+fn blocked(ui: &Runtime, surface: &WidgetId) -> Refusal {
+    // The surface's own key is the toolkit's. Its owner has the dialog's name.
+    let owner = ui
+        .inspection_id(surface)
+        .ok()
+        .and_then(|id| find(ui, id)?.parent)
+        .and_then(|id| find(ui, id))
+        .map(|owner| owner.key)
+        .unwrap_or_default();
+    Refusal::new(
+        Code::BlockedByDialog,
+        format!("The open dialog {owner:?} is in front of the target"),
+    )
+}
+
+/// The key of a component for a message, empty once it is unmounted.
+fn key(ui: &Runtime, component: &WidgetId) -> String {
+    ui.key(component).map(Into::into).unwrap_or_default()
 }
 
 struct Run<'a> {
     target: u64,
     owner: &'a mut Owner,
-    /// Who received each press, or null when that is not certain.
+    /// Who received each press, or null when nothing did or it closed.
     presses: Vec<Option<ComponentInspection>>,
     /// Keys pressed by this request, which may move the focus before the release.
     pressed: BTreeSet<KeyCode>,
@@ -334,15 +394,20 @@ impl Run<'_> {
     /// A point in the visible part of the target.
     fn point(&self, ui: &Runtime, at: Option<At>) -> Result<Point, Refusal> {
         let target = self.component(ui)?;
-        check_dialogs(ui, &target)?;
         let hidden = || Refusal::new(Code::TargetUnavailable, "That point is not visible");
         let [x, y, w, h] = visible(&target).ok_or_else(hidden)?;
         let Some(at) = at else {
-            return Point::new(x + w / 2., y + h / 2.).map_err(|_| hidden());
+            let centre = Point::new(x + w / 2., y + h / 2.).map_err(|_| hidden())?;
+            check_reach(ui, &target, centre)?;
+            return Ok(centre);
         };
         let point = self.anywhere(ui, at)?;
         let inside = (x..x + w).contains(&point.x()) && (y..y + h).contains(&point.y());
-        inside.then_some(point).ok_or_else(hidden)
+        if !inside {
+            return Err(hidden());
+        }
+        check_reach(ui, &target, point)?;
+        Ok(point)
     }
 
     /// A point given from the target's corner, anywhere in its window.
@@ -374,32 +439,15 @@ impl Run<'_> {
     fn press(&mut self, ui: &mut Runtime, at: Point, button: PointerButton) -> Result<(), Refusal> {
         self.owner.connected()?;
         event(report_modifiers(ui))?;
-        let enabled = ui.profile().enabled;
-        ui.set_profiling(true)?;
-        let sent = ui
-            .clear_profile()
-            .and_then(|()| ui.pointer_input(PointerEvent::new(at, PointerKind::Press(button))));
-        let profile = ui.profile();
-        ui.set_profiling(enabled)?;
-        event(sent)?;
-        let scopes = || {
-            profile
-                .stats
-                .iter()
-                .filter(|s| s.operation == ProfileOperation::PointerButton)
+        // Asked before the press, which can close or move what receives it.
+        let receiver = match press_target(ui, &self.component(ui)?, at)? {
+            PressTarget::Component(id) | PressTarget::Captured(id) => {
+                Some(event(ui.inspection_id(&id))?)
+            }
+            _ => None,
         };
-        let events: u64 = scopes()
-            .filter(|s| s.component.is_none())
-            .map(|s| s.calls)
-            .sum();
-        // The runtime opens one scope for the event and one for each component
-        // that was offered it. Anything else leaves the answer uncertain.
-        let certain = events == 1 && profile.dropped_scopes == 0;
-        let receiver = scopes()
-            .filter_map(|s| s.component)
-            .filter_map(|id| inspect::find(ui, id))
-            .max_by_key(|component| depth(ui, component));
-        self.presses.push(receiver.filter(|_| certain));
+        event(ui.pointer_input(PointerEvent::new(at, PointerKind::Press(button))))?;
+        self.presses.push(receiver.and_then(|id| find(ui, id)));
         settle(ui)
     }
 
@@ -500,8 +548,4 @@ pub(super) fn report_modifiers(ui: &mut Runtime) -> Result<(), RuntimeError> {
 
 fn event<T>(result: Result<T, RuntimeError>) -> Result<T, Refusal> {
     result.map_err(|error| Refusal::new(Code::InputFailed, error.to_string()))
-}
-
-fn depth(ui: &Runtime, component: &ComponentInspection) -> usize {
-    std::iter::successors(component.parent, |id| find(ui, *id)?.parent).count()
 }

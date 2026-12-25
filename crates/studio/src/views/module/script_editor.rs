@@ -45,6 +45,7 @@ pub(crate) fn editor(
     graph: &GraphDefinition,
     node: NodeId,
     names: &PatchNames,
+    icons: &Rc<crate::icons::Icons>,
     actions: Actions,
 ) -> Result<Element, Error> {
     let NodeDefinition::Script(definition) = &graph
@@ -62,7 +63,7 @@ pub(crate) fn editor(
         heading,
         field,
         draft,
-    } = completion::source(cx, definition, graph, &offers, names.module(node)?)?;
+    } = completion::source(cx, definition, graph, &offers, names.module(node)?, icons)?;
     let bindings = cx.signal(script::bound(definition));
     let checked = draft.map(move |text| script::check(domain, text))?;
     let state = ReadSignal::combine((&checked, &bindings), |(check, bound)| {

@@ -201,11 +201,6 @@ fn silent(views: &Views) -> Vec<String> {
     let components = views.ui.inspect().components;
     let components: std::collections::BTreeMap<_, _> =
         components.into_iter().map(|c| (c.id, c)).collect();
-    let helped = components
-        .values()
-        .filter(|c| c.key == "help")
-        .filter_map(|c| c.parent)
-        .collect();
     let mut silent = Vec::new();
     for control in components.values().filter(|c| c.visible) {
         let Some(semantics) = &control.details.semantics else {
@@ -220,27 +215,27 @@ fn silent(views: &Views) -> Vec<String> {
                 | Role::ComboBox
                 | Role::SegmentedChoice
         );
-        if interactive && !explained(&components, &helped, control) {
+        if interactive && !explained(&components, control) {
             silent.push(format!("{} {:?}", control.key, semantics.name));
         }
     }
     silent
 }
 
-/// Whether hovering or focusing the control explains it. A `Tooltip` is around
-/// it, or the control keeps help of its own in a child called `help`.
+/// Whether hovering or focusing the control explains it. `help_owner` leaves
+/// out a `Tooltip` around a whole row, which explains the controls in it too.
 fn explained(
     components: &std::collections::BTreeMap<u64, pert_ui::ComponentInspection>,
-    helped: &std::collections::BTreeSet<u64>,
     control: &pert_ui::ComponentInspection,
 ) -> bool {
-    let around = std::iter::successors(Some(control), |c| {
+    let mut around = std::iter::successors(Some(control), |c| {
         c.parent.and_then(|id| components.get(&id))
     });
-    around.enumerate().any(|(depth, c)| {
-        let role = c.details.semantics.as_ref().map(|s| s.role);
-        role == Some(pert_ui::SemanticRole::Tooltip) || (depth < 3 && helped.contains(&c.id))
-    })
+    control.help_owner.is_some()
+        || around.any(|c| {
+            let role = c.details.semantics.as_ref().map(|s| s.role);
+            role == Some(pert_ui::SemanticRole::Tooltip)
+        })
 }
 
 #[test]

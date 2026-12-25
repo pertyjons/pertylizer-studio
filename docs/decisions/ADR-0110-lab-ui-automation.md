@@ -49,10 +49,11 @@ prevent regressions, but it cannot show what the native window does.
 P10C-R001 covers external writes to project files. The lab profile has none:
 its edits live in memory and end with the process.
 
-pert-ui has no public hit test. The host refuses a target it knows to be
-hidden or behind a dialog, and reports which control received a press. It does
-not promise that nothing else covers a target. A misdirected press can only
-have effects the lab profile allows.
+The host asks pert-ui what a press would reach (`Runtime::press_target`, from
+`68b0c497`). It refuses a target that is hidden, behind a dialog or menu, or
+covered at the chosen point, and reports which control received a press. The
+answer describes the last completed layout. A misdirected press can only have
+effects the lab profile allows.
 
 Reject the host if a tool appears in another mode, if any file, clipboard or
 recovery data becomes reachable, if an aborted gesture edits the project, or if

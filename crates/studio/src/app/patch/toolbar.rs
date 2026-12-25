@@ -12,10 +12,10 @@ pub(super) fn patch_toolbar(
     actions: Option<Element>,
 ) -> Result<Element, RuntimeError> {
     let icons = &palette.icons;
-    let tools = toolbar::Tools::default().essential([
+    let tools = toolbar::Tools::default().subject([
         toggle_panels(icons.sidebar_left.clone(), palette.panels.clone()),
         toolbar::caption("instrument", instrument)?,
-    ]);
+    ])?;
     let Some(actions) = actions else {
         return tools.build(ui, "patch-tools");
     };

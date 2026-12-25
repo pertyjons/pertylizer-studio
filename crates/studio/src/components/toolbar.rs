@@ -8,8 +8,9 @@ use pert_ui::{
     prelude::*,
 };
 
-/// Wide enough for ordinary object names. Longer ones are shortened, and the
-/// tooltip has the full text. The fixed width keeps the next buttons still.
+/// Wide enough for ordinary object names, so the next buttons stay still between
+/// them. A longer name takes free space and is shortened to this width before
+/// another group leaves the toolbar. The tooltip has the full text.
 const CAPTION_WIDTH: f32 = 170.;
 
 /// A toolbar in the making. Groups are separated by dividers.
@@ -28,6 +29,14 @@ impl Tools {
     /// Controls that stay in the toolbar in the narrowest window.
     pub(crate) fn essential(self, controls: impl IntoIterator<Item = Element>) -> Self {
         self.push(controls, ToolGroup::essential)
+    }
+    /// Essential controls that end with the [`caption`] of the selected object.
+    pub(crate) fn subject(
+        self,
+        controls: impl IntoIterator<Item = Element>,
+    ) -> Result<Self, RuntimeError> {
+        let width = Length::new(CAPTION_WIDTH)?;
+        Ok(self.push(controls, |group| group.essential().shrink_to(width)))
     }
     /// Controls with another way to reach them. They leave a narrow toolbar first.
     pub(crate) fn secondary(self, controls: impl IntoIterator<Item = Element>) -> Self {
@@ -125,15 +134,14 @@ pub(crate) fn explained(
     Tooltip::new(Element::new(key.to_owned(), control), help).key(format!("{key}-help"))
 }
 
-/// The name of the selected object.
+/// The name of the selected object, for [`Tools::subject`].
 pub(crate) fn caption(key: &str, text: ReadSignal<String>) -> Result<Element, RuntimeError> {
     let label = Label::new(text.clone()).overflow(TextOverflow::Ellipsis);
-    let limits = SizeLimits::new(
-        Size::new(CAPTION_WIDTH, 0.)?,
-        Constraints::new(Some(CAPTION_WIDTH), None)?,
-    )?;
+    let limits = SizeLimits::new(Size::new(CAPTION_WIDTH, 0.)?, Constraints::default())?;
     let slot = pert_ui::Container::new(label.key(key.to_owned())).size_limits(limits);
-    Ok(Tooltip::new(slot.key("slot"), text).key(format!("{key}-help")))
+    Ok(Tooltip::new(slot.key("slot"), text)
+        .key(format!("{key}-help"))
+        .with_grow(1))
 }
 
 /// A value between buttons that lower and raise it.

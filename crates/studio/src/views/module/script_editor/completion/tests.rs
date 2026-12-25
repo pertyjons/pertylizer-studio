@@ -21,7 +21,12 @@ fn calls_preserve_existing_arguments_and_complete_inside_words() -> Result<(), E
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(420., 240., 1.)?)?;
     let doc = ui.signal(TextDocument::new("")?);
-    let editor = document_editor(doc.clone(), Dialect::Audio, Vec::new());
+    let editor = document_editor(
+        doc.clone(),
+        Dialect::Audio,
+        Vec::new(),
+        Icons::register(&ui)?,
+    );
     let id = ui.mount_tree(Element::new("editor", editor))?;
     ui.flush(Duration::ZERO)?;
     ui.focus(&id)?;
@@ -55,7 +60,12 @@ fn backspace_refreshes_members_only_while_open() -> Result<(), Box<dyn std::erro
         let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(420., 160., 1.)?)?;
         let doc = ui.signal(TextDocument::new("")?);
-        let editor = document_editor(doc.clone(), Dialect::Audio, Vec::new());
+        let editor = document_editor(
+            doc.clone(),
+            Dialect::Audio,
+            Vec::new(),
+            Icons::register(&ui)?,
+        );
         let id = ui.mount_tree(Element::new("editor", editor))?;
         Driver::new(&mut ui).settle()?;
         ui.focus(&id)?;
@@ -78,8 +88,13 @@ fn short_popup_reaches_the_last_functions() -> Result<(), Box<dyn std::error::Er
         let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(420., 100., 1.)?)?;
         let doc = ui.signal(TextDocument::new("")?);
-        let editor = document_editor(doc.clone(), Dialect::Audio, Vec::new())
-            .completion_visible_rows(NonZeroU8::new(2).unwrap());
+        let editor = document_editor(
+            doc.clone(),
+            Dialect::Audio,
+            Vec::new(),
+            Icons::register(&ui)?,
+        )
+        .completion_visible_rows(NonZeroU8::new(2).unwrap());
         let id = ui.mount_tree(Element::new("editor", editor))?;
         Driver::new(&mut ui).settle()?;
         ui.focus(&id)?;
@@ -96,6 +111,7 @@ fn short_popup_reaches_the_last_functions() -> Result<(), Box<dyn std::error::Er
 
 #[test]
 fn exact_value_does_not_intercept_enter() -> Result<(), Error> {
+    let icons = Icons::register(&crate::test_runtime())?;
     for text in ["out = in_l", "out = in"] {
         let doc = TextDocument::new(text)?;
         assert!(
@@ -104,7 +120,8 @@ fn exact_value_does_not_intercept_enter() -> Result<(), Error> {
                 doc.len(),
                 CompletionTrigger::Word,
                 Dialect::Audio,
-                &[]
+                &[],
+                &icons,
             )
             .is_empty()
         );
@@ -116,7 +133,8 @@ fn exact_value_does_not_intercept_enter() -> Result<(), Error> {
             doc.len(),
             CompletionTrigger::Explicit,
             Dialect::Audio,
-            &[]
+            &[],
+            &icons,
         )
         .len(),
         2

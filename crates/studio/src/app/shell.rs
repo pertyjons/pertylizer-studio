@@ -207,6 +207,7 @@ pub(super) fn build(
     let tools = ToolWindowLayout::new(viewport.key("editor-viewport"))
         .center_min_height(Length::new(140.)?)
         .controller(&global)
+        .option_icons(commands.icons.panel_options.clone())
         .on_change(move |_, change| {
             if change.key == "keyboard"
                 && (!change.expanded || change.kind == pert_ui::ToolWindowChangeKind::Mode)

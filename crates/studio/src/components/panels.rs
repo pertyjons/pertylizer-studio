@@ -6,9 +6,14 @@ use pert_ui::{
 
 pub(crate) const INSET: u16 = 6;
 
-pub(crate) fn editor(center: Element, controller: &ToolWindowController) -> ToolWindowLayout {
+pub(crate) fn editor(
+    center: Element,
+    controller: &ToolWindowController,
+    icons: &crate::icons::Icons,
+) -> ToolWindowLayout {
     ToolWindowLayout::new(center)
         .controller(controller)
+        .option_icons(icons.panel_options.clone())
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .edge(ToolEdge::Right, EdgeMode::Stripe)
 }

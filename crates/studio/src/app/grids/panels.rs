@@ -106,6 +106,7 @@ impl Editors {
                 ))
                 .key("empty-grid"),
                 &navigation.panels,
+                &self.icons,
             )
             .window(
                 panels::browser(
@@ -217,6 +218,7 @@ impl Editors {
                 )?,
             ),
             &navigation.panels,
+            &self.icons,
         )
         .window(
             panels::browser(

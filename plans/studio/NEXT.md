@@ -211,7 +211,7 @@ D starts with the [audible patch demonstration](audition-plan.md).
 
 ## Workspace integration — 2026-12-21
 
-Studio uses the root workspace and pert-ui, extras and test-only Noto 0.3.204 at `3620eddb`. Run the checks
+Studio uses the root workspace and pert-ui, extras and test-only Noto 0.3.212 at `68b0c497`. Run the checks
 below from this crate's directory. Check the [integration inventory](pert-ui-integration.md)
 and the pinned public API before introducing any generic widget.
 

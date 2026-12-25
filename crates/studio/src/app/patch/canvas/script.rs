@@ -187,6 +187,7 @@ impl Palette {
             graph,
             target.node,
             &names,
+            &self.icons,
             script_editor::Actions { apply, revert },
         )
     }

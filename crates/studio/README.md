@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `3620eddb`.
+pert-ui revision `68b0c497`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -125,7 +125,7 @@ rerun the check. The checker never updates references. Matching images
 can preserve known defects. The current window references include
 joined tabs, the patch toolbar and a bottom tool stripe above the
 status and zoom controls. Card and window references use Pertylizer Font
-1.428 and the current pert-ui control spacing.
+1.430 and the current pert-ui control spacing.
 
 Every editor tab except Start and Project parameters has its own toolbar.
 The selected object comes first, then edits and display switches, with links
@@ -885,7 +885,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui,
-pert-ui-extras and pert-ui-noto 0.3.204 at Git revision `3620eddb`.
+pert-ui-extras and pert-ui-noto 0.3.212 at Git revision `68b0c497`.
 A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
 Studio starts with system fonts unless the user has chosen others.
 Headless `--capture` uses system defaults and ignores user preferences.
@@ -929,7 +929,7 @@ starts Studio itself:
 | Tool | Use |
 |---|---|
 | `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
-| `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. |
+| `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
 | `ui_capture` | Saves a PNG and returns its path. |
 
 Keys are named by their position on a US keyboard. To act as another layout,
@@ -1121,9 +1121,9 @@ the repository root in a disposable worktree. Cargo updates the lockfile
 for the path override. Keep that local resolution out of commits.
 
 ```bash
-cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path="../pert-ui/crates/pert-ui"' \
-  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-extras.path="../pert-ui/crates/pert-ui-extras"' \
-  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-noto.path="../pert-ui/crates/pert-ui-noto"' run -p pertylizer-studio
+cargo --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui.path="../pert-ui/crates/ui"' \
+  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-extras.path="../pert-ui/crates/extras"' \
+  --config 'patch."https://github.com/pertyjons/pert-ui.git".pert-ui-noto.path="../pert-ui/crates/noto"' run -p pertylizer-studio
 ```
 
 `pert-ui-checkpoint.json` records the original prototype checkout for historical reference.

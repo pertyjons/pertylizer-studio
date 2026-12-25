@@ -1,12 +1,28 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras and test-only Noto Sans at Git commit `3620eddb`
-(0.3.204). The commit matters because two source trees can report the same
+Studio targets the facade, extras and test-only Noto Sans at Git commit `68b0c497`
+(0.3.212). The commit matters because two source trees can report the same
 version. See [Cargo.toml](../../crates/studio/Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
 The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
+
+## Upgrade from 3620eddb to 68b0c497 · 2026-12-25
+
+| pert-ui addition | Use in Studio |
+|---|---|
+| `ToolGroup::shrink_to` | [`Tools::subject`](../../crates/studio/src/components/toolbar.rs) holds the name of the selected object. It takes at least 170 pixels, so ordinary names keep the next buttons still, and a longer name takes free space. Check `a_long_name_takes_free_space_and_shortens_before_a_group_leaves`. |
+| `Runtime::press_target` | [`ui_input`](../../crates/studio/src/mcp/ui/input.rs) refuses a covered target and names the receiver of a press. It no longer reads surface keys or profiling scopes. Check `an_open_menu_covers_what_a_press_would_not_reach`. |
+| `ComponentInspection::help_owner` | The help tests no longer look for a child called `help`. They still accept a `Tooltip` around a whole row, which `help_owner` leaves out. |
+| `ToolWindowLayout::option_icons` | Every row in the panel menus has an icon: Move, the edges, Overlay, Dock, Float and Open in window. |
+| `Label::reserve_line` | The status below the Project parameters tree no longer changes the tree's height. Transform keeps its hint in the message row, because the hint is useful there. |
+| `DocumentCompletion::icon` | [Script suggestions](../../crates/studio/src/icons/script.rs) show whether a name is a keyword, function, input, parameter or another kind. Check `each_kind_of_script_name_has_its_own_glyph`. |
+| Typing on a focused number | Works without changes. Check `typing_replaces_a_focused_number_and_escape_keeps_it`. |
+| Help measured at the stretched width | Applies to the inspectors without changes. |
+
+`Property::leading_icon`, `Toast::leading_icon`, `Palette::from_base` and
+`Theme` have no use yet. Embedding in another renderer and external textures do not concern Studio.
 
 ## Upgrade from 1aa24762 to 3620eddb · 2026-12-24
 
@@ -17,9 +33,6 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 | `Runtime::set_command_icon` | [Commands](../../crates/studio/src/app/shell/commands.rs) for undo, redo, search and the views have icons in the palette, menus and buttons. |
 | `NavigationHistory::visit_with_icon` | History shows the icon of each visited view. |
 | `InlineToggle::icon`, `glyph` | Switches in the toolbars, and M and S in Mixer, stay lit while they are on. |
-
-`DocumentCompletion::icon`, `Property::leading_icon` and `Toast::leading_icon`
-have no use yet. The Script editor is being changed separately.
 
 Each editor builds its toolbar with [`Tools`](../../crates/studio/src/components/toolbar.rs) and its
 message line with [`status::line`](../../crates/studio/src/components/status.rs). A control without
@@ -387,7 +400,7 @@ frozen time column, cell ranges and 65,536 virtual rows in a 240 × 200
 viewport confirmed the 40 logical pixel minimum for a requested 32 pixel
 column. Revealing tick 120000 at 120 ticks per row put the 23 pixel row at
 y=177. Table exposes nearest-edge reveal without a centered alignment.
-The local pert-ui wishlist records the centering request.
+pert-ui has since added `RevealAlignment` for centered placement.
 
 Studio retains its focused pattern editor for both presentations. It paints
 visible tracker rows, duration trails, playhead and cursor, and handles key

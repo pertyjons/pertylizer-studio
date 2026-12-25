@@ -76,3 +76,37 @@ fn a_changing_value_moves_nothing_and_keeps_its_name_in_the_overflow() -> TestRe
     }
     Ok(())
 }
+
+#[test]
+fn a_long_name_takes_free_space_and_shortens_before_a_group_leaves() -> TestResult {
+    let long = "Pattern 30 · Pattern FX → Delay and reverb return";
+    let shown = |width: f32, name: &str| -> Result<_, Box<dyn std::error::Error>> {
+        let mut ui = crate::test_runtime();
+        ui.set_viewport(Viewport::new(width, 200., 1.)?)?;
+        let name = ui.signal(name.to_owned());
+        let edit = |key: &str| action(key, Icon::Add, key.to_owned(), "Edit", true, |_| Ok(()));
+        let tools = Tools::default()
+            .subject([edit("next"), caption("name", name.read_only())?])?
+            .group([edit("edit")])
+            .build(&ui, "tools")?;
+        let root = ui.mount_tree(tools)?;
+        Driver::new(&mut ui).settle()?;
+        let bar = Bar {
+            tempo: name,
+            ui,
+            root,
+        };
+        let slot = bar.x("slot")?;
+        let id = bar.ui.inspection_id(&bar.find("edit")?)?;
+        let components = bar.ui.inspect().components;
+        let edit = components.iter().find(|c| c.id == id).ok_or("edit")?;
+        Ok((slot.1 - slot.0, edit.visible))
+    };
+    let (short, _) = shown(1280., "Bass")?;
+    assert!((short - CAPTION_WIDTH).abs() < 1., "{short}");
+    let (whole, _) = shown(1280., long)?;
+    assert!(whole > CAPTION_WIDTH + 50., "{whole}");
+    let (cut, edit) = shown(330., long)?;
+    assert!(edit && cut < whole && cut >= CAPTION_WIDTH, "{cut} {edit}");
+    Ok(())
+}

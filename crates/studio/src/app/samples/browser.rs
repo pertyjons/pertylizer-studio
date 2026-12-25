@@ -252,7 +252,7 @@ impl Editor {
         )?;
         let panel = |key: &str, items| ScrollArea::new(panels::form(items)).key(key.to_owned());
         Ok(
-            panels::editor(self.tabs(state, plot), &self.browsers.panels)
+            panels::editor(self.tabs(state, plot), &self.browsers.panels, icons)
                 .detachable(true)
                 .window(
                     panels::browser(

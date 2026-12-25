@@ -30,10 +30,12 @@ pub(super) fn around(
             pending: None,
         },
     );
-    Ok(panels::editor(center, &inspector.controller)
-        .window(tracks_window(ui, session, &inspector, status)?)
-        .window(inspector.strip_window(ui, session, status)?.expanded(false))
-        .key("mixer-panels"))
+    Ok(
+        panels::editor(center, &inspector.controller, &session.nav.icons)
+            .window(tracks_window(ui, session, &inspector, status)?)
+            .window(inspector.strip_window(ui, session, status)?.expanded(false))
+            .key("mixer-panels"),
+    )
 }
 
 fn tracks_window(

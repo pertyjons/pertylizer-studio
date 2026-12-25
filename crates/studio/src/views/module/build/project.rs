@@ -95,7 +95,9 @@ pub(crate) fn project_parameters(
     }
     Ok(Column::new([
         pert_ui::Tree::new(&controller, MetricRole::ControlHeight)?.key("project-parameters-tree"),
-        Label::new(status.read_only()).key("field-status"),
+        Label::new(status.read_only())
+            .reserve_line(true)
+            .key("field-status"),
     ])
     .key("project-parameters"))
 }

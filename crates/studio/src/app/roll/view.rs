@@ -106,7 +106,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         help,
     );
     let bar = toolbar::Tools::default()
-        .essential(nav.objects.navigator(nav, Workspace::Patterns)?)
+        .subject(nav.objects.navigator(nav, Workspace::Patterns)?)?
         .group([new, play, stop])
         .secondary([instrument])
         .links([

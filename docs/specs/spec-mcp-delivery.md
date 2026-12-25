@@ -216,7 +216,9 @@ last inspected. A later inspection page needs the revision of the first.
 Keys, text and releases of keys held since an earlier request require focus on or inside the named
 target. Check every
 precondition before the first event. A dialog can be operated; controls behind
-it cannot.
+it cannot. Refuse a pointer step where the toolkit reports that a press would
+not reach the target: `blocked_by_dialog` when a dialog or another open surface,
+such as a menu, takes it, and `target_unavailable` when another control covers the point.
 
 One request carries at most 64 steps. Keys follow native routing: physical key,
 base and shifted characters, and text only when no command took the key. Input

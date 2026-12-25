@@ -17,7 +17,7 @@ pub(super) fn header(
     let view = Workspace::Arrangement;
     let [earlier, later] = scroll(session, shared);
     toolbar::Tools::default()
-        .essential(nav.objects.navigator(nav, view)?)
+        .subject(nav.objects.navigator(nav, view)?)?
         .group([
             add_track(session, shared)?,
             remove_placement(session, shared, observed)?,

@@ -34,7 +34,7 @@ impl Editors {
             self.action(view, status, create, None),
         );
         let mut tools = Tools::default()
-            .essential(self.objects.navigator(&nav, view)?)
+            .subject(self.objects.navigator(&nav, view)?)?
             .group([new]);
         if let Some(grid) = grid {
             tools = tools.group(self.modules(ui, view, grid, status)?);

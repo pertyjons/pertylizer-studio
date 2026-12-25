@@ -1,7 +1,8 @@
-//! Runtime-local glyphs from Pertylizer Font 1.428.
+//! Runtime-local glyphs from Pertylizer Font 1.430.
 //! Codepoints follow assets/icons/codepoints.json in the font repository.
+mod script;
 mod tools;
-use pert_ui::{FontData, Icon, IconGlyph, Runtime, RuntimeError};
+use pert_ui::{FontData, Icon, IconGlyph, Runtime, RuntimeError, ToolEdge, ToolWindowOptionIcons};
 use perty_project::authoring::presentation::Category;
 use std::rc::Rc;
 
@@ -10,6 +11,7 @@ const FONT_FAMILY: char = '\u{E190}';
 
 pub(crate) struct Icons {
     pub(crate) tools: tools::ToolIcons,
+    pub(crate) script: script::ScriptIcons,
     pub(crate) zoom_actual_size: IconGlyph,
     pub(crate) theme_light: IconGlyph,
     pub(crate) theme_dark: IconGlyph,
@@ -64,6 +66,8 @@ pub(crate) struct Icons {
     pub(crate) note_history: IconGlyph,
     pub(crate) terminal_box: IconGlyph,
     pub(crate) sidebar_left: IconGlyph,
+    /// The rows that move a panel, in its header menu and on its stripe.
+    pub(crate) panel_options: ToolWindowOptionIcons,
     pub(crate) reset_default: IconGlyph,
     pub(crate) follow_selection: IconGlyph,
     pub(crate) auto_open: IconGlyph,
@@ -109,6 +113,7 @@ impl Icons {
         let glyph = |code| fonts.icon_glyph(face.clone(), code);
         let icons = Rc::new(Self {
             tools: tools::ToolIcons::register(glyph)?,
+            script: script::ScriptIcons::register(glyph)?,
             modules: MODULES
                 .iter()
                 .map(|&(name, code)| Ok((name, glyph(code)?)))
@@ -166,6 +171,16 @@ impl Icons {
             note_history: glyph('\u{E195}')?,
             terminal_box: glyph('\u{E096}')?,
             sidebar_left: glyph('\u{E10B}')?,
+            panel_options: ToolWindowOptionIcons::new()
+                .with_move_submenu(glyph('\u{E1AC}')?)
+                .with_overlay(glyph('\u{E1AD}')?)
+                .with_edge(ToolEdge::Top, glyph('\u{E1AB}')?)
+                .with_edge(ToolEdge::Left, glyph('\u{E10B}')?)
+                .with_edge(ToolEdge::Right, glyph('\u{E10C}')?)
+                .with_edge(ToolEdge::Bottom, glyph('\u{E10D}')?)
+                .with_dock(glyph('\u{E1AA}')?)
+                .with_float(glyph('\u{E1A9}')?)
+                .with_window(Icon::OpenInNew),
             reset_default: glyph('\u{E16D}')?,
             follow_selection: glyph('\u{E196}')?,
             auto_open: glyph('\u{E197}')?,

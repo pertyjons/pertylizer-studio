@@ -110,3 +110,37 @@ fn a_press_names_its_receiver() -> Checked {
     assert!(!lab.ui.profile().enabled);
     Ok(())
 }
+
+#[test]
+fn an_open_menu_covers_what_a_press_would_not_reach() -> Checked {
+    let mut lab = Lab::new()?;
+    lab.pick("stripe-right", "Transform")?;
+    let editor = lab.target("note-editor")?;
+    let far = json!([{"do":"click","at":{"x":80,"y":60}}]);
+    lab.input(&editor, far.clone())?;
+    let found = lab.inspect(Inspect {
+        name: Some("Transform options".into()),
+        role: Some("button".into()),
+        ..Inspect::default()
+    })?;
+    let options = found["controls"][0]["target"]
+        .as_str()
+        .ok_or_else(|| found.to_string())?
+        .to_owned();
+    let opened = lab.input(&options, json!([{"do":"click"}]))?;
+    let menu = opened["focused"]["target"]
+        .as_str()
+        .ok_or_else(|| opened.to_string())?
+        .to_owned();
+    let before = lab.inspect(Inspect::default())?;
+    let revision = lab.revision()?;
+    let refusal = lab.send(&editor, &revision, far.clone())?.unwrap_err();
+    assert_eq!(refusal.code, Code::BlockedByDialog);
+    assert!(refusal.message.contains("Escape"), "{}", refusal.message);
+    // The refusal sent nothing, so the menu is still open.
+    assert_eq!(lab.inspect(Inspect::default())?, before);
+    lab.input(&menu, json!([{"do":"key","code":"Escape"}]))?;
+    let editor = lab.target("note-editor")?;
+    lab.input(&editor, far)?;
+    Ok(())
+}

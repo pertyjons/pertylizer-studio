@@ -1,5 +1,6 @@
 //! Bridge between the Script draft, graph binding choices and YAMS suggestions.
 use super::{Error, GraphDefinition, Offer, script};
+use crate::icons::Icons;
 use pert_ui::{DescribeContext, ReadSignal, Signal, TextArea, TextStyle, prelude::*};
 use pert_ui_extras::document::{CompletionTrigger, Document, DocumentCompletion, TextDocument};
 use perty_project::scripts::{ScriptDefinition, ScriptDomain};
@@ -10,6 +11,7 @@ use perty_script::{
 use std::{
     collections::BTreeMap,
     num::{NonZeroU8, NonZeroU32},
+    rc::Rc,
 };
 
 /// Count *all* nodes with a given script prefix in graph order, including
@@ -53,6 +55,7 @@ fn suggestions(
     trigger: CompletionTrigger,
     dialect: Dialect,
     addresses: &[ModuleMember],
+    icons: &Icons,
 ) -> Vec<DocumentCompletion> {
     if doc.len() > MAX_SOURCE_LEN {
         return Vec::new();
@@ -79,6 +82,7 @@ fn suggestions(
         .items
         .into_iter()
         .filter_map(|item| {
+            let icon = icons.script.kind(item.kind);
             let mut insert = item.text;
             let label = if let Some(arguments) = item.arguments {
                 format!("{insert}({arguments})")
@@ -100,7 +104,9 @@ fn suggestions(
             }
             // A YAMS byte boundary can split a grapheme (e.g. a combining
             // mark after an identifier). Omit that edit without touching the draft.
-            DocumentCompletion::new(doc, range.clone(), label, &insert, caret).ok()
+            DocumentCompletion::new(doc, range.clone(), label, &insert, caret)
+                .ok()
+                .map(|completion| completion.icon(icon))
         })
         .take(usize::from(NonZeroU8::MAX.get()))
         .collect()
@@ -118,6 +124,7 @@ pub(super) fn source(
     graph: &GraphDefinition,
     offers: &[Offer],
     name: &str,
+    icons: &Rc<Icons>,
 ) -> Result<Source, Error> {
     let original = definition.source().as_str();
     let Ok(document) = TextDocument::new(original) else {
@@ -144,7 +151,7 @@ pub(super) fn source(
     let title = format!("Source of {name} · Ctrl+Space for suggestions");
     let heading = cx.signal(title.clone());
     let caption = heading.clone();
-    let field = document_editor(document, dialect, addresses)
+    let field = document_editor(document, dialect, addresses, icons.clone())
         .on_selection_change(move |selection, doc, _| {
             let hint = if selection.range().is_empty() && doc.len() <= MAX_SOURCE_LEN {
                 argument_hint(&doc.to_string(), selection.focus_byte(), dialect)
@@ -165,13 +172,14 @@ fn document_editor(
     document: Signal<TextDocument>,
     dialect: Dialect,
     addresses: Vec<ModuleMember>,
+    icons: Rc<Icons>,
 ) -> Document {
     Document::edit(document)
         .style(TextStyle::Monospace)
         .line_numbers(true)
         .highlight_caret_line(true)
         .completion_provider(".", move |doc, at, trigger| {
-            suggestions(doc, at, trigger, dialect, &addresses)
+            suggestions(doc, at, trigger, dialect, &addresses, &icons)
         })
         .completion_limit(NonZeroU8::MAX)
         .completion_visible_rows(NonZeroU8::new(8).unwrap_or(NonZeroU8::MIN))

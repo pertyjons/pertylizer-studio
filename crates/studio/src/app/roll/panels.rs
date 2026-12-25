@@ -88,7 +88,7 @@ pub(in crate::app) fn layout(
             .align(pert_ui::Align::Stretch)
             .key("patterns")
     });
-    Ok(panels::editor(center, controller)
+    Ok(panels::editor(center, controller, &session.nav.icons)
         .detachable(false)
         .edge(ToolEdge::Bottom, EdgeMode::Stripe)
         .window(window)

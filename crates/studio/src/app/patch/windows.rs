@@ -9,7 +9,7 @@ pub(super) fn editor(
 ) -> Result<pert_ui::ToolWindowLayout, RuntimeError> {
     let icons = &projection.icons;
     Ok(
-        panels::editor(canvas(projection, views), &projection.panels)
+        panels::editor(canvas(projection, views), &projection.panels, icons)
             .detachable(true)
             .window(
                 panels::browser(

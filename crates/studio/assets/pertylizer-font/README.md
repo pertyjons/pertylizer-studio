@@ -1,9 +1,9 @@
 # Studio icon font
 
 Studio embeds the unmodified TTF from
-[Pertylizer Font 1.428](https://github.com/pertyjons/pertylizer-font/blob/5a804565ba42959ded5b2e70c2c2d7215de6b94a/assets/fonts/pertylizer-font.ttf).
-The Studio symbols occupy U+E190 through U+E1AB in the
-[codepoint registry](https://github.com/pertyjons/pertylizer-font/blob/5a804565ba42959ded5b2e70c2c2d7215de6b94a/assets/icons/codepoints.json).
+[Pertylizer Font 1.430](https://github.com/pertyjons/pertylizer-font/blob/8a3941351a301ffcc3655f25aaede3f0f4c47423/assets/fonts/pertylizer-font.ttf).
+The Studio symbols occupy U+E190 through U+E1AD in the
+[codepoint registry](https://github.com/pertyjons/pertylizer-font/blob/8a3941351a301ffcc3655f25aaede3f0f4c47423/assets/icons/codepoints.json).
 The [FONT_FAMILY alias](https://github.com/pertyjons/pertylizer-font/blob/5447edfe8cd3884832424e45ce644d88991fc0f3/scripts/icon-compatibility.txt)
 shares U+E190 with `match_case`.
 See [NOTICE](NOTICE.md)

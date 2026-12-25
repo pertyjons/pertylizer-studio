@@ -90,3 +90,37 @@ fn a_transform_message_replaces_the_hint_without_moving_the_buttons() -> Checked
     assert_eq!(lab.control("transform-preview")?["bounds"], before);
     Ok(())
 }
+
+#[test]
+fn typing_replaces_a_focused_number_and_escape_keeps_it() -> Checked {
+    let mut lab = arrangement()?;
+    lab.pick("views", "Patterns")?;
+    lab.pick("stripe-right", "Transform")?;
+    let number = |lab: &mut Lab| -> Checked<Value> {
+        let form = lab.target("transform-properties")?;
+        let found = lab.inspect(Inspect {
+            within: Some(form),
+            role: Some("number_input".into()),
+            ..Inspect::default()
+        })?;
+        Ok(found["controls"][0].clone())
+    };
+    let before = number(&mut lab)?["value"]["number"].clone();
+    for (key, expected) in [("Escape", before), ("Enter", json!(37))] {
+        let control = number(&mut lab)?;
+        let target = control["target"]
+            .as_str()
+            .ok_or_else(|| control.to_string())?;
+        lab.input(
+            target,
+            json!([
+                {"do":"click"},
+                {"do":"key","code":"Digit3"},
+                {"do":"key","code":"Digit7"},
+                {"do":"key","code":key},
+            ]),
+        )?;
+        assert_eq!(number(&mut lab)?["value"]["number"], expected, "{key}");
+    }
+    Ok(())
+}
