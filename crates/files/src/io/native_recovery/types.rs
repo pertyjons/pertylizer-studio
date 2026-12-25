@@ -120,7 +120,7 @@ impl RecoveryLineId {
         self.0.to_string()
     }
     pub(super) fn parse(value: &str) -> Result<Self, PublicationError> {
-        PublicationId::try_from(value).map(Self)
+        value.parse().map(Self)
     }
 }
 impl ArchiveLocation {
@@ -128,7 +128,7 @@ impl ArchiveLocation {
         self.0.to_string()
     }
     pub(super) fn parse(value: &str) -> Result<Self, PublicationError> {
-        PublicationId::try_from(value).map(Self)
+        value.parse().map(Self)
     }
 }
 

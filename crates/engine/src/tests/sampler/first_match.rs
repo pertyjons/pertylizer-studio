@@ -136,7 +136,7 @@ fn an_exclusive_seek_cuts_a_one_shot_even_after_its_note_was_released() {
     let mut scheduler = CompiledEventScheduler::prepare(&mut control, &stream).unwrap();
     let mut arbiter = PublicationArbiter::prepare(&profile()).unwrap();
     let before = drive(&mut scheduler, &mut renderer, &mut arbiter, 4 * Q as usize);
-    assert!(before.iter().any(|sample| *sample == -0.5));
+    assert!(before.contains(&-0.5));
     let activation = control
         .plan_activation(
             &stream,

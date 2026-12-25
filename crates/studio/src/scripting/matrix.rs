@@ -109,8 +109,8 @@ pub(crate) fn follow(
     let at = list
         .iter()
         .position(|r| r.matrix == matrix && r.slot == slot);
-    let mut route = at.map_or_else(
-        || RouteEnds {
+    let mut route = at.map_or(
+        RouteEnds {
             matrix,
             slot,
             source: None,

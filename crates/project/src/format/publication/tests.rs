@@ -21,7 +21,7 @@ fn malformed_tokens_and_non_strings_are_rejected() {
         "é".repeat(32),
         " ".repeat(64),
     ] {
-        assert!(PublicationId::try_from(value.as_str()).is_err());
+        assert!(value.parse::<PublicationId>().is_err());
     }
     for text in ["null", "0", "[]", "{}", "true"] {
         assert!(serde_json::from_str::<PublicationId>(text).is_err());

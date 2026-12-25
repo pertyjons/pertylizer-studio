@@ -38,10 +38,10 @@ case "$1" in
     cargo doc --workspace --no-deps
     cargo check --workspace --all-targets --no-default-features
     cargo check --workspace --all-targets --all-features
-    cargo +1.100.1 check --workspace --all-targets
-    cargo +1.100.1 check -p perty-project --all-targets --features mixed-source-rehearsal
+    cargo +1.101.0 check --workspace --all-targets
+    cargo +1.101.0 check -p perty-project --all-targets --features mixed-source-rehearsal
     cargo clippy --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
-    cargo +1.100.1 check --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets
+    cargo +1.101.0 check --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets
     ;;
   *) usage ;;
 esac

@@ -2,7 +2,7 @@
 name = "project_serialization_probe"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 publish = false
 
 # Deliberately independent: Project is a normal dependency, so its development
@@ -17,7 +17,7 @@ float-roundtrip = ["serde_json/float_roundtrip"]
 [dependencies]
 perty-core = { path = "../../../../core" }
 perty-project = { path = "../../.." }
-serde_json = { version = "=1.0.151", features = ["raw_value"] }
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
 
 [dev-dependencies]
 # Pin the derived-reader oracle to the qualified production version. When

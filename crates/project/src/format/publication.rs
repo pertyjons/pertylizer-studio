@@ -36,10 +36,10 @@ impl From<[u8; 32]> for PublicationId {
     }
 }
 
-impl TryFrom<&str> for PublicationId {
-    type Error = PublicationError;
+impl std::str::FromStr for PublicationId {
+    type Err = PublicationError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value.len() != 64 {
             return Err(PublicationError::InvalidToken);
         }
@@ -74,7 +74,7 @@ impl Serialize for PublicationId {
 impl<'de> Deserialize<'de> for PublicationId {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = String::deserialize(deserializer)?;
-        Self::try_from(value.as_str()).map_err(serde::de::Error::custom)
+        value.parse().map_err(serde::de::Error::custom)
     }
 }
 

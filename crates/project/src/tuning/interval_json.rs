@@ -10,8 +10,8 @@ use std::{fmt, num::NonZeroU32};
 /// The old internally tagged reader narrows integer tokens directly and floating
 /// tokens through f64. Keep the active JSON feature combination's semantics
 /// rather than switching this field to the native scalar leaf's decimal policy.
-/// In particular, a bare -0 token retains the prior feature-dependent result;
-/// serialized floating -0.0 always retains its negative sign.
+/// Since serde_json 1.0.152, both bare -0 and serialized floating -0.0 retain
+/// their negative sign in every feature combination.
 #[must_use]
 struct BufferedCents(ScaleCents);
 impl<'de> Deserialize<'de> for BufferedCents {
@@ -26,7 +26,9 @@ impl<'de> Deserialize<'de> for BufferedCents {
         let number: serde_json::Number = serde_json::from_str(text).map_err(de::Error::custom)?;
         let raw_cents = if let Some(value) = number.as_u64() {
             f32::deserialize(de::value::U64Deserializer::<D::Error>::new(value))?
-        } else if let Some(value) = number.as_i64() {
+        } else if text != "-0"
+            && let Some(value) = number.as_i64()
+        {
             f32::deserialize(de::value::I64Deserializer::<D::Error>::new(value))?
         } else {
             floating_cents::<D::Error>(text)?

@@ -14,7 +14,7 @@ default-members = ["crates/studio"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 authors = ["Per Jonsson"]
 license = "MIT"
 repository = "https://github.com/pertyjons/pertylizer-studio"
@@ -24,42 +24,42 @@ repository = "https://github.com/pertyjons/pertylizer-studio"
 getrandom = { version = "=0.4.4", features = ["std"] }
 # Canonical tuning validation must not call the host's transcendental library.
 libm = { version = "=0.2.16", default-features = false, features = ["force-soft-floats"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 sha2 = "0.11.3"
 
 # Serialization & archives
 serde = { version = "1.0.230", features = ["derive", "rc"] }
-# 1.0.152 changed bare -0 under arbitrary_precision in a persisted tagged reader.
-serde_json = { version = "=1.0.151", features = ["raw_value"] }
+# Qualified against the 8-way serde_json feature-union matrix in serialization_probe.
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
 serde_path_to_error = "0.1.20"
-zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 crc32fast = "1.5.6"
 
 # Audio I/O & PCM
 cpal = { version = "0.18.2", features = ["realtime"] }
-ringbuf = "0.6.0"
+ringbuf = "0.6.1"
 hound = "3.5.1"
 
 # Filesystem & OS
 tempfile = "3.27.0"
 same-file = "1.0.6"
-rustix = { version = "=1.1.6", default-features = false, features = ["std", "time"] }
+rustix = { version = "=1.1.7", default-features = false, features = ["std", "time"] }
 
 # UI & fonts
 pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "3620eddb313c7c6723fe3fffa3d6ea381fe03e33", features = ["cpu"] }
 pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "3620eddb313c7c6723fe3fffa3d6ea381fe03e33", features = ["document", "plot"] }
 pert-ui-noto = { git = "https://github.com/pertyjons/pert-ui.git", rev = "3620eddb313c7c6723fe3fffa3d6ea381fe03e33" }
-fontdb = { version = "0.23", default-features = false, features = ["fs", "fontconfig"] }
+fontdb = { version = "0.24", default-features = false, features = ["fs", "fontconfig"] }
 
 # MCP & async
-rmcp = { version = "~3.15.0", features = ["transport-io"] }
+rmcp = { version = "~3.17.0", features = ["transport-io"] }
 schemars = "1.2.3"
-tokio = { version = "1.54.1", features = ["rt", "sync"] }
+tokio = { version = "1.55.0", features = ["rt", "sync"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 
 # Logging & testing
-tracing = "0.1.44"
+tracing = "0.1.45"
 allocation-counter = "0.8.1"
 
 [workspace.lints.clippy]
@@ -84,6 +84,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+trim-paths = "object"
 
 [profile.dev]
 opt-level = 1

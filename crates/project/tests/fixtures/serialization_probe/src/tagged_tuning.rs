@@ -77,22 +77,27 @@ fn tagged_cents_leaf_retains_signed_zero_and_refuses_synthetic_number_objects() 
     };
     assert_eq!(value.as_cents().as_f32().to_bits(), (-0.0_f32).to_bits());
     // This executes under every declared feature union in the boundary gate.
+    // Since serde_json 1.0.152, bare -0 preserves its negative sign in every
+    // feature combination (including arbitrary_precision, where the old
+    // untyped-buffered PriorInterval refuses floating tokens as private maps).
     let bare = r#"{"kind":"cents","value":-0}"#;
-    let PriorInterval::Cents { value: prior } = serde_json::from_str(bare).unwrap();
     #[cfg(feature = "arbitrary-precision")]
     {
-        assert_eq!(prior.as_cents().as_f32().to_bits(), 0.0_f32.to_bits());
+        let PriorInterval::Cents { value: int_zero } =
+            serde_json::from_str(r#"{"kind":"cents","value":0}"#).unwrap();
+        assert_eq!(int_zero.as_cents().as_f32().to_bits(), 0.0_f32.to_bits());
+        assert!(serde_json::from_str::<PriorInterval>(bare).is_err());
         assert!(serde_json::from_str::<PriorInterval>(r#"{"kind":"cents","value":0.1}"#).is_err());
     }
     #[cfg(not(feature = "arbitrary-precision"))]
-    assert_eq!(prior.as_cents().as_f32().to_bits(), (-0.0_f32).to_bits());
+    {
+        let PriorInterval::Cents { value: prior } = serde_json::from_str(bare).unwrap();
+        assert_eq!(prior.as_cents().as_f32().to_bits(), (-0.0_f32).to_bits());
+    }
     let ScaleInterval::Cents { value: current } = serde_json::from_str(bare).unwrap() else {
         panic!("cents")
     };
-    assert_eq!(
-        current.as_cents().as_f32().to_bits(),
-        prior.as_cents().as_f32().to_bits()
-    );
+    assert_eq!(current.as_cents().as_f32().to_bits(), (-0.0_f32).to_bits());
     let (document, assets) = super::tests::fixture();
     let canonical = serde_json::to_string(&document).unwrap();
     let target = r#""kind":"cents","value":0.0"#;

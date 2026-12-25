@@ -1288,7 +1288,7 @@ mod live_ingress_endurance {
                 }
                 if q % 6 == 3 && !held.is_empty() {
                     for _ in 0..2 {
-                        if let Some(old_id) = (!held.is_empty()).then(|| held.remove(0)) {
+                        if let Some(old_id) = held.try_remove(0) {
                             let t = next_stamp(base_time, 1);
                             match control.offer_note_off(&mut ingress, t, old_id) {
                                 Ok(()) | Err(IngressRefused::OrphanRelease { .. }) => {}
