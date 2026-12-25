@@ -36,8 +36,17 @@ On 2026-12-25 **03 Ratchet pulse** in `--note-grid-lab` opened its bound graph,
 and the arrangement played bar 5. Disconnecting Humanize → Ratchet and changing
 the count could each be undone and redone, and the count was still there after
 returning to Patterns and reopening the binding. An unbound pattern reports that
-it has no note processing. Still draw the removed cable again by hand, then save
-and reopen the project and check the binding, connection and value.
+it has no note processing. The removed cable could be drawn again by hand. Still
+save and reopen the project in an ordinary window and check the binding,
+connection and value.
+
+All twelve module types are covered by
+[playback tests](note-grid.md#verification-and-first-playable-slice), and a
+refused module is named in the status bar with its reason.
+
+Two layout problems showed in the same trial. A long **Step LFO** sequence makes
+its card wider than the window, so its output socket is out of reach without
+panning. A new module can land entirely beneath the selected card.
 
 ## Layout backlog
 

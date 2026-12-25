@@ -12,8 +12,10 @@ repository at that commit.
 ## Selected Studio work
 
 [Tracker](studio/tracker-plan.md) T1–T5 are done, including live Record. Listening on
-hardware remains, see [Studio work](studio/NEXT.md#tracker). Continue with the view
-order below, from Note Grid.
+hardware remains, see [Studio work](studio/NEXT.md#tracker). Note Grid's first
+interaction works, and all twelve module types are checked in arrangement playback.
+Saving and reopening in an ordinary window and listening remain, see
+[Studio work](studio/NEXT.md#note-grid). Then continue with Mod Grid.
 
 ## View priorities
 
@@ -71,6 +73,6 @@ that depends on it.
 |---|---|
 | P03-R002 | Producer shares, event cap, release holds and live-ingress depth are provisional. [ADR-0054](../docs/decisions/ADR-0054-staged-producer-capacity-calibration.md) requires complete reselection before production live ingress. |
 | P03-R004 | Note-index and generation widths are checked and fail closed, but are not endurance-qualified against a real live workload. |
-| P07-R001 | Verify saved Note Grid and note-processor rack playback path by path: ordering, timing, identity and source bounds. Check editing and playback separately in the [Note Grid walkthrough](studio/NEXT.md#note-grid). |
+| P07-R001 | Verify saved Note Grid and note-processor rack playback path by path: ordering, timing, identity and source bounds. Every module type has one checked arrangement path; [the inventory](studio/note-grid.md#verification-and-first-playable-slice) lists what is still open. Check editing and playback separately in the [Note Grid walkthrough](studio/NEXT.md#note-grid). |
 | P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback and additional distortion modes are refused by name. Define each route's law and graph representation before lifting its refusal. |
 | ADR-0022 | [Hardware time mapping](../docs/decisions/ADR-0022-hardware-time-mapping.md) is deferred. Physical timing and native input need qualification on real hardware. |

@@ -134,7 +134,18 @@ the [Studio walkthrough](NEXT.md#note-grid). The [transport tests](../../crates/
 exercise the Patterns link, Play and Stop, and the original archives’ refusal
 messages. The [streaming tests](../../crates/studio/src/app/tests/grids/playback.rs) compare
 rendered samples for Ratchet and Chord → Arpeggiator across parameter and
-cable edits, undo, redo and native reload. Each comparison starts a new
+cable edits, undo, redo and native reload. The
+[written-out tests](../../crates/studio/src/app/tests/grids/written_out.rs) play
+all twelve types against the same notes entered without a graph and require
+identical samples. They also cover cable order, note before pattern graphs, seeds,
+the clip's end and refusals. Humanize is checked for its unvaried and seeded
+behavior, not against written-out values. Each comparison starts a new
 transport. Live replacement and physical audio output are separate checks.
+On 2026-12-25 each note processor was added to a bound graph in `--note-grid-lab`,
+chosen as **Output** and played, without audio output. A refusal starts with the
+module's card and grid, and a Script error gives the line, column and compiler
+message. [note_refusal.rs](../../crates/render/src/owned_patch/jobs/note_refusal.rs)
+owns these texts for arrangements, pattern loops and WAV export.
 Keep [P07-R001](../ROADMAP.md#open-engine-obligations)
-open for unverified playback paths.
+open for unverified playback paths, such as other settings of each module,
+repeated clips and tempo changes.

@@ -259,6 +259,8 @@ bundled arrangements with project seed 73. The original archives stay unchanged.
 Use **Play arrangement** in the top toolbar. Stop and restart to compare
 edits. Patterns shows the source notes. Its **Loop** button only previews
 plain notes and directs you to Arrangement for Note Grid processing.
+A clip bounds its processed notes: an echo that would start at or after the
+clip's end is not played.
 
 Choose **New grid** or browse the project's graphs with **Previous** and
 **Next**. Use **Add module**, drag a title to move its card and drag between
