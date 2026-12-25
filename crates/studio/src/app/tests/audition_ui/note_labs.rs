@@ -61,7 +61,7 @@ fn play_from_bound_patterns_and_return_to_the_same_graph() -> TestResult {
 #[test]
 fn original_demos_report_unsupported_playback() -> TestResult {
     for (name, reason) in [
-        ("Chrome & Graph Teaching Demo", "Mod Grid execution"),
+        ("Chrome & Graph Teaching Demo", "play the same instrument"),
         (
             "Expression & Note-Processor Demo",
             "explicit authored project seed",

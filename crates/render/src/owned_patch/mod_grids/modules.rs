@@ -6,7 +6,7 @@ pub(super) fn lower_module_kind(
     definition: &NodeDefinition,
     seed: Option<perty_project::mod_grid::ModModuleSeed>,
     node_id: NodeId,
-) -> Result<IrNodeKind> {
+) -> Lowered<IrNodeKind> {
     if !matches!(
         definition,
         NodeDefinition::Lfo(_)
@@ -16,7 +16,7 @@ pub(super) fn lower_module_kind(
             | NodeDefinition::TuringMachine(_)
             | NodeDefinition::KineticModulator(_)
     ) {
-        return Err(refuse(snapshot));
+        return Err(ModGridRefusal::ModuleKind.into());
     }
     let data = snapshot.document().data();
     let synth_node = GraphNode {
@@ -24,8 +24,8 @@ pub(super) fn lower_module_kind(
         description: String::new(),
         definition: definition.clone(),
     };
-    let mut kind =
-        native_kinds::kind(&synth_node, Some(&data.transport))?.ok_or_else(|| refuse(snapshot))?;
+    let mut kind = native_kinds::kind(&synth_node, Some(&data.transport))?
+        .ok_or(ModGridRefusal::ModuleKind)?;
     match &mut kind {
         IrNodeKind::Lfo { seed: ir_seed, .. } => {
             if let Some(seed) = seed {
@@ -43,7 +43,7 @@ pub(super) fn lower_module_kind(
         }
         IrNodeKind::TuringMachine { settings } => {
             if seed.is_some() {
-                return Err(refuse(snapshot));
+                return Err(ModGridRefusal::Seed.into());
             }
             settings.tempo = clock_tempo(&data.transport, node_id)?;
         }

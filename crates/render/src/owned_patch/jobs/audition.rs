@@ -4,6 +4,7 @@ mod input;
 mod prepare;
 mod render;
 use super::{
+    grid_refusal,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
     observation::ObservationMap,
     offline_export, preparation,

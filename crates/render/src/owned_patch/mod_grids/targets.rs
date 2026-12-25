@@ -19,17 +19,25 @@ pub(super) fn find_authored_node(snapshot: &ProjectSnapshot, id: NodeId) -> Opti
     data.master.effects.nodes.iter().find(|n| n.id == id)
 }
 
+/// Names the parameter that a destination does not offer to a Mod Grid.
+pub(super) fn unknown_parameter(selector: &ParameterSelector) -> LowerError {
+    ModGridRefusal::Parameter(match selector {
+        ParameterSelector::Native(key) => key.as_str().into(),
+        ParameterSelector::Script(id) => format!("script parameter {}", id.as_u16()).into(),
+    })
+    .into()
+}
+
 pub(super) fn node_mod_spec(
-    snapshot: &ProjectSnapshot,
     node: &GraphNode,
     selector: &ParameterSelector,
-) -> Result<(perty_engine::ir::ParameterId, ModulationUnit, f32)> {
+) -> Lowered<(perty_engine::ir::ParameterId, ModulationUnit, f32)> {
     if let NodeDefinition::Script(script) = &node.definition {
         let ParameterSelector::Script(id) = selector else {
-            return Err(refuse(snapshot));
+            return Err(unknown_parameter(selector));
         };
         if !script.parameters().entries().iter().any(|e| e.id == *id) {
-            return Err(refuse(snapshot));
+            return Err(unknown_parameter(selector));
         }
         return Ok((
             perty_engine::ir::ParameterId::new(id.as_u16()),
@@ -38,7 +46,7 @@ pub(super) fn node_mod_spec(
         ));
     }
     let ParameterSelector::Native(key) = selector else {
-        return Err(refuse(snapshot));
+        return Err(unknown_parameter(selector));
     };
     Ok(match (&node.definition, key.as_str()) {
         (NodeDefinition::Filter(_), "cutoff") => {
@@ -131,7 +139,7 @@ pub(super) fn node_mod_spec(
         (NodeDefinition::GranularFx(_), "freeze") => {
             (parameters::GRANULAR_FX_FREEZE, ModulationUnit::Boolean, 1.0)
         }
-        _ => return Err(refuse(snapshot)),
+        _ => return Err(unknown_parameter(selector)),
     })
 }
 
@@ -140,7 +148,7 @@ pub(super) fn resolve_audio_tap(
     source: &ModGridAudioTap,
     authored: &NativeBindings<NodeId, CoreNode>,
     derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
-) -> Result<CoreNode> {
+) -> Lowered<CoreNode> {
     let data = snapshot.document().data();
     let ns = namespace(snapshot);
     let tap = match source {
@@ -152,12 +160,12 @@ pub(super) fn resolve_audio_tap(
                     Track::Instrument(it) if it.id == *track => it.instrument,
                     _ => None,
                 })
-                .ok_or_else(|| refuse(snapshot))?;
+                .ok_or(ModGridRefusal::TapSource)?;
             let inst = data
                 .instruments
                 .iter()
                 .find(|i| i.id == inst_id)
-                .ok_or_else(|| refuse(snapshot))?;
+                .ok_or(ModGridRefusal::TapSource)?;
             AudioTap {
                 owner: AudioTapOwner::Channel(inst.channel.id),
                 position: *position,
@@ -171,14 +179,14 @@ pub(super) fn resolve_audio_tap(
                 .instruments
                 .iter()
                 .find(|i| i.channel.id == channel_id)
-                .ok_or_else(|| refuse(snapshot))?;
-            let at_role = |role| -> Result<CoreNode> {
+                .ok_or(ModGridRefusal::TapSource)?;
+            let at_role = |role| -> Lowered<CoreNode> {
                 derived
                     .get(&checked(DerivedNodeIdentity::new(role))?)
                     .copied()
-                    .ok_or_else(|| refuse(snapshot))
+                    .ok_or(ModGridRefusal::TapSource.into())
             };
-            let pre_effects = || -> Result<CoreNode> {
+            let pre_effects = || -> Lowered<CoreNode> {
                 at_role(DerivedNodeRole::InstanceTrim {
                     owner: checked(LogicalInstrumentIdentity::new(ns, inst.id.as_u64()))?,
                 })
@@ -187,7 +195,10 @@ pub(super) fn resolve_audio_tap(
                 TapPosition::PreEffects => pre_effects(),
                 TapPosition::PostEffects | TapPosition::PreFader => {
                     if let Some(last) = inst.channel.insert_order.last() {
-                        authored.get(last).copied().ok_or_else(|| refuse(snapshot))
+                        authored
+                            .get(last)
+                            .copied()
+                            .ok_or(ModGridRefusal::TapSource.into())
                     } else {
                         pre_effects()
                     }
@@ -199,17 +210,20 @@ pub(super) fn resolve_audio_tap(
         }
         AudioTapOwner::Bus(bus_id) if bus_id == data.master.id => {
             let owner = checked(LogicalBusIdentity::new(ns, bus_id.as_u64()))?;
-            let at_role = |role| -> Result<CoreNode> {
+            let at_role = |role| -> Lowered<CoreNode> {
                 derived
                     .get(&checked(DerivedNodeIdentity::new(role))?)
                     .copied()
-                    .ok_or_else(|| refuse(snapshot))
+                    .ok_or(ModGridRefusal::TapSource.into())
             };
             match tap.position {
                 TapPosition::PreEffects => at_role(DerivedNodeRole::MasterInputSum { owner }),
                 TapPosition::PostEffects | TapPosition::PreFader => {
                     if let Some(last) = data.master.effect_order.last() {
-                        authored.get(last).copied().ok_or_else(|| refuse(snapshot))
+                        authored
+                            .get(last)
+                            .copied()
+                            .ok_or(ModGridRefusal::TapSource.into())
                     } else {
                         at_role(DerivedNodeRole::MasterInputSum { owner })
                     }
@@ -222,19 +236,22 @@ pub(super) fn resolve_audio_tap(
                 .returns
                 .iter()
                 .find(|b| b.id == bus_id)
-                .ok_or_else(|| refuse(snapshot))?;
+                .ok_or(ModGridRefusal::TapSource)?;
             let owner = checked(LogicalBusIdentity::new(ns, bus_id.as_u64()))?;
-            let at_role = |role| -> Result<CoreNode> {
+            let at_role = |role| -> Lowered<CoreNode> {
                 derived
                     .get(&checked(DerivedNodeIdentity::new(role))?)
                     .copied()
-                    .ok_or_else(|| refuse(snapshot))
+                    .ok_or(ModGridRefusal::TapSource.into())
             };
             match tap.position {
                 TapPosition::PreEffects => at_role(DerivedNodeRole::ReturnInputSum { owner }),
                 TapPosition::PostEffects | TapPosition::PreFader => {
                     if let Some(last) = bus.effect_order.last() {
-                        authored.get(last).copied().ok_or_else(|| refuse(snapshot))
+                        authored
+                            .get(last)
+                            .copied()
+                            .ok_or(ModGridRefusal::TapSource.into())
                     } else {
                         at_role(DerivedNodeRole::ReturnInputSum { owner })
                     }
@@ -262,12 +279,12 @@ pub(super) fn resolve_mod_target(
     authored: &NativeBindings<NodeId, CoreNode>,
     derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
     out: &mut ResolvedTargetList,
-) -> Result<()> {
+) -> Lowered<()> {
     out.clear();
     let data = snapshot.document().data();
     let ns = namespace(snapshot);
     let resolve_track =
-        |track_id: TrackId, key: &str, out: &mut ResolvedTargetList| -> Result<()> {
+        |track_id: TrackId, key: &str, out: &mut ResolvedTargetList| -> Lowered<()> {
             let _track = data
                 .tracks
                 .iter()
@@ -275,21 +292,21 @@ pub(super) fn resolve_mod_target(
                     Track::Instrument(it) if it.id == track_id => Some(it),
                     _ => None,
                 })
-                .ok_or_else(|| refuse(snapshot))?;
+                .ok_or(ModGridRefusal::NotInstrumentTrack)?;
             if track_shares_instrument(snapshot, track_id) {
-                return Err(refuse(snapshot));
+                return Err(ModGridRefusal::SharedInstrument { track: track_id }.into());
             }
             let (param, unit, scale) = match key {
                 "volume" => (parameters::BALANCE_LEVEL, ModulationUnit::Decibels, 24.0),
                 "pan" => (parameters::BALANCE_PAN, ModulationUnit::Bipolar, 1.0),
                 "mute" => (parameters::BALANCE_MUTE, ModulationUnit::Boolean, 1.0),
-                _ => return Err(refuse(snapshot)),
+                _ => return Err(ModGridRefusal::Parameter(key.into()).into()),
             };
             let role = DerivedNodeRole::TrackPerformanceMix {
                 owner: checked(LogicalTrackIdentity::new(ns, track_id.as_u64()))?,
             };
             let id = checked(DerivedNodeIdentity::new(role))?;
-            let core = *derived.get(&id).ok_or_else(|| refuse(snapshot))?;
+            let core = *derived.get(&id).ok_or(ModGridRefusal::Destination)?;
             source_storage::push(
                 out,
                 (
@@ -304,7 +321,7 @@ pub(super) fn resolve_mod_target(
             Ok(())
         };
     let resolve_channel =
-        |ch_id: ChannelId, key: &str, out: &mut ResolvedTargetList| -> Result<()> {
+        |ch_id: ChannelId, key: &str, out: &mut ResolvedTargetList| -> Lowered<()> {
             let is_mute = key == "mute";
             let (param, send_param, unit, scale) = match key {
                 "volume" => (
@@ -325,14 +342,14 @@ pub(super) fn resolve_mod_target(
                     ModulationUnit::Boolean,
                     1.0,
                 ),
-                _ => return Err(refuse(snapshot)),
+                _ => return Err(ModGridRefusal::Parameter(key.into()).into()),
             };
             let role = DerivedNodeRole::ChannelMix {
                 owner: checked(LogicalChannelIdentity::new(ns, ch_id.as_u64()))?,
             };
             let core = *derived
                 .get(&checked(DerivedNodeIdentity::new(role))?)
-                .ok_or_else(|| refuse(snapshot))?;
+                .ok_or(ModGridRefusal::Destination)?;
             source_storage::push(
                 out,
                 (
@@ -386,21 +403,21 @@ pub(super) fn resolve_mod_target(
             }
             Ok(())
         };
-    let resolve_bus = |bus_id: BusId, key: &str, out: &mut ResolvedTargetList| -> Result<()> {
+    let resolve_bus = |bus_id: BusId, key: &str, out: &mut ResolvedTargetList| -> Lowered<()> {
         let owner = checked(LogicalBusIdentity::new(ns, bus_id.as_u64()))?;
         if bus_id == data.master.id {
             if key != "volume" {
-                return Err(refuse(snapshot));
+                return Err(ModGridRefusal::Parameter(key.into()).into());
             }
             let base = data.master.volume.as_gain().as_f32();
             if !(0.0..=2.0).contains(&base) {
-                return Err(refuse(snapshot));
+                return Err(ModGridRefusal::MasterVolume.into());
             }
             let core = *derived
                 .get(&checked(DerivedNodeIdentity::new(
                     DerivedNodeRole::MasterFader { owner },
                 ))?)
-                .ok_or_else(|| refuse(snapshot))?;
+                .ok_or(ModGridRefusal::Destination)?;
             // Linear-additive law on MasterGain matching static master_gain() folding.
             source_storage::push(
                 out,
@@ -419,13 +436,13 @@ pub(super) fn resolve_mod_target(
             "volume" => (parameters::CHANNEL_FADER, ModulationUnit::Decibels, 24.0),
             "pan" => (parameters::CHANNEL_PAN, ModulationUnit::Bipolar, 1.0),
             "mute" => (parameters::CHANNEL_MUTE, ModulationUnit::Boolean, 1.0),
-            _ => return Err(refuse(snapshot)),
+            _ => return Err(ModGridRefusal::Parameter(key.into()).into()),
         };
         let core = *derived
             .get(&checked(DerivedNodeIdentity::new(
                 DerivedNodeRole::ReturnMix { owner },
             ))?)
-            .ok_or_else(|| refuse(snapshot))?;
+            .ok_or(ModGridRefusal::Destination)?;
         source_storage::push(
             out,
             (
@@ -443,28 +460,28 @@ pub(super) fn resolve_mod_target(
         ModGridTarget::Absolute(abs) => match &abs.owner {
             TargetOwner::Track(id) => {
                 let ParameterSelector::Native(key) = &abs.parameter else {
-                    return Err(refuse(snapshot));
+                    return Err(unknown_parameter(&abs.parameter));
                 };
                 resolve_track(*id, key.as_str(), out)
             }
             TargetOwner::Channel(id) => {
                 let ParameterSelector::Native(key) = &abs.parameter else {
-                    return Err(refuse(snapshot));
+                    return Err(unknown_parameter(&abs.parameter));
                 };
                 resolve_channel(*id, key.as_str(), out)
             }
             TargetOwner::Bus(id) => {
                 let ParameterSelector::Native(key) = &abs.parameter else {
-                    return Err(refuse(snapshot));
+                    return Err(unknown_parameter(&abs.parameter));
                 };
                 resolve_bus(*id, key.as_str(), out)
             }
             TargetOwner::Instance(id) => {
                 let ParameterSelector::Native(key) = &abs.parameter else {
-                    return Err(refuse(snapshot));
+                    return Err(unknown_parameter(&abs.parameter));
                 };
                 if !matches!(key.as_str(), "trim" | "volume") {
-                    return Err(refuse(snapshot));
+                    return Err(unknown_parameter(&abs.parameter));
                 }
                 let core = *derived
                     .get(&checked(DerivedNodeIdentity::new(
@@ -472,7 +489,7 @@ pub(super) fn resolve_mod_target(
                             owner: checked(LogicalInstrumentIdentity::new(ns, id.as_u64()))?,
                         },
                     ))?)
-                    .ok_or_else(|| refuse(snapshot))?;
+                    .ok_or(ModGridRefusal::Destination)?;
                 source_storage::push(
                     out,
                     (
@@ -488,10 +505,10 @@ pub(super) fn resolve_mod_target(
             }
             TargetOwner::Patch(id) => {
                 let ParameterSelector::Native(key) = &abs.parameter else {
-                    return Err(refuse(snapshot));
+                    return Err(unknown_parameter(&abs.parameter));
                 };
                 if !matches!(key.as_str(), "trim" | "volume") {
-                    return Err(refuse(snapshot));
+                    return Err(unknown_parameter(&abs.parameter));
                 }
                 let core = *derived
                     .get(&checked(DerivedNodeIdentity::new(
@@ -499,7 +516,7 @@ pub(super) fn resolve_mod_target(
                             owner: checked(LogicalPatchIdentity::new(ns, id.as_u64()))?,
                         },
                     ))?)
-                    .ok_or_else(|| refuse(snapshot))?;
+                    .ok_or(ModGridRefusal::Destination)?;
                 source_storage::push(
                     out,
                     (
@@ -514,9 +531,9 @@ pub(super) fn resolve_mod_target(
                 Ok(())
             }
             TargetOwner::Node(id) => {
-                let node = find_authored_node(snapshot, *id).ok_or_else(|| refuse(snapshot))?;
-                let core = *authored.get(id).ok_or_else(|| refuse(snapshot))?;
-                let (param, unit, scale) = node_mod_spec(snapshot, node, &abs.parameter)?;
+                let node = find_authored_node(snapshot, *id).ok_or(ModGridRefusal::Destination)?;
+                let core = *authored.get(id).ok_or(ModGridRefusal::Destination)?;
+                let (param, unit, scale) = node_mod_spec(node, &abs.parameter)?;
                 source_storage::push(
                     out,
                     (core, param, unit, scale, ModGridTargetIdentity::Node(*id)),
@@ -527,7 +544,7 @@ pub(super) fn resolve_mod_target(
         },
         ModGridTarget::Relative(rel) => match rel {
             RelativeTarget::ThisTrackPerformanceMix(param) => {
-                let track_id = assigned_track.ok_or_else(|| refuse(snapshot))?;
+                let track_id = assigned_track.ok_or(ModGridRefusal::NoAssignedTrack)?;
                 let key = match param {
                     MixParameter::Volume => "volume",
                     MixParameter::Pan => "pan",
@@ -535,7 +552,7 @@ pub(super) fn resolve_mod_target(
                 };
                 resolve_track(track_id, key, out)
             }
-            _ => Err(refuse(snapshot)),
+            _ => Err(ModGridRefusal::TrackPitch.into()),
         },
     }
 }

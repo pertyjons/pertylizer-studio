@@ -107,6 +107,13 @@ pub enum Fault {
         namespace: ProjectNamespace,
         field: &'static str,
     },
+    #[error("Mod Grid {graph:?} node {node:?} {refusal}")]
+    ModGrid {
+        graph: perty_project::identity::GraphId,
+        /// Absent when the reason concerns the whole grid.
+        node: Option<NodeId>,
+        refusal: mod_grids::ModGridRefusal,
+    },
     #[error("source requests need {required:?}, capacity {limit:?}")]
     Passes {
         required: SourcePassCount,

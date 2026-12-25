@@ -78,11 +78,12 @@ impl Editors {
                 for config in presets {
                     let info = presentation::mod_grid::module(&config).ok_or("Missing preset")?;
                     let title = match &config {
-                        Mod::Module { .. } => grid::short_name(
+                        Mod::Module { .. } => {
                             perty_project::authoring::parameter_fields::grid::GridSource::Mod(
                                 &config,
-                            ),
-                        )?,
+                            )
+                            .short_name()?
+                        }
                         Mod::Target { .. } => "Target · Master volume",
                         Mod::AudioTap { .. } => "Audio Tap · Master post-effects",
                         _ => info.name,

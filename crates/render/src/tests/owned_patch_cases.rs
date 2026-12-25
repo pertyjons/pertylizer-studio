@@ -1788,10 +1788,11 @@ fn unqualified_mod_grid_execution_refuses_without_discarding_source_data() {
             limits(),
             MixPolicy::FloatHeadroom
         ),
-        Err(owned_patch::Fault::Project {
-            field: "Mod Grid execution",
+        Err(owned_patch::Fault::ModGrid {
+            node: Some(id),
+            refusal: owned_patch::ModGridRefusal::TrackPitch,
             ..
-        })
+        }) if id == target_id
     ));
     assert_eq!(
         serde_json::to_string(snapshot.document()).unwrap(),
@@ -2007,8 +2008,8 @@ mod static_master_grid {
                         limits(),
                         MixPolicy::FloatHeadroom
                     ),
-                    Err(owned_patch::Fault::Project {
-                        field: "Mod Grid execution",
+                    Err(owned_patch::Fault::ModGrid {
+                        refusal: owned_patch::ModGridRefusal::TinyValue,
                         ..
                     })
                 ));
@@ -2149,16 +2150,17 @@ mod static_master_grid {
             // 13 (voice-only Oscillator module) still refuse explicitly.
             let should_refuse = matches!(case, 3 | 7 | 9 | 10 | 13);
             if should_refuse {
-                assert!(
-                    matches!(
-                        result,
-                        Err(owned_patch::Fault::Project {
-                            field: "Mod Grid execution",
-                            ..
-                        })
-                    ),
-                    "case {case} must refuse"
-                );
+                use owned_patch::ModGridRefusal as Refusal;
+                let Err(owned_patch::Fault::ModGrid { refusal, .. }) = result else {
+                    panic!("case {case} must refuse");
+                };
+                let expected = match case {
+                    3 => Refusal::Parameter("pan".into()),
+                    7 | 9 => Refusal::MasterVolume,
+                    10 => Refusal::TrackPitch,
+                    _ => Refusal::ModuleKind,
+                };
+                assert_eq!(refusal, expected, "case {case}");
             } else {
                 assert!(
                     result.is_ok(),

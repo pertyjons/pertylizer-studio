@@ -13,7 +13,7 @@ pub use replace::{ReplaceAttempt, ReplaceCompiledAttempt, ReplacementStatus};
 
 use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue};
 use super::observation::ObservationMap;
-use super::{note_refusal, offline_export, preparation, selected_sources};
+use super::{grid_refusal, offline_export, preparation, selected_sources};
 use crate::owned_patch::{MixPolicy, compile, sources};
 use perty_core::DeviceSampleRate;
 use perty_engine::{

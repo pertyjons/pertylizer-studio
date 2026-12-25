@@ -1,9 +1,12 @@
-//! Names the Note Grid module that a preparation failure belongs to.
+//! Names the grid module that a preparation failure belongs to.
 //! Failures without a module keep the technical description of their cause.
 use super::*;
 use perty_project::{
-    authoring::presentation::{node_title, note_grid},
-    identity::PatternId,
+    authoring::{
+        parameter_fields::grid::GridSource,
+        presentation::{node_title, note_grid},
+    },
+    identity::{GraphId, NodeId, PatternId},
     note_arpeggiator::ArpeggiatorError,
     note_controls::NoteControlError,
     note_grid::{EnvelopeTrigger, NoteGrid, NoteGridAnalysisError, NoteGridConfig, NoteGridNode},
@@ -16,8 +19,16 @@ use perty_project::{
 };
 use perty_script::span::LineCol;
 
-/// Explains why the arrangement in `snapshot` could not be compiled.
-pub(super) fn arrangement(snapshot: &ProjectSnapshot, fault: &Fault) -> JobError {
+/// Explains why notes or modulation in `snapshot` could not be compiled.
+pub(super) fn compilation(snapshot: &ProjectSnapshot, fault: &Fault) -> JobError {
+    if let Fault::ModGrid {
+        graph,
+        node,
+        refusal,
+    } = fault
+    {
+        return modulation(snapshot, *graph, *node, refusal).unwrap_or_else(|| preparation(fault));
+    }
     let Fault::Source {
         placement,
         source: PlacementSourceError::Intervals(error),
@@ -35,6 +46,39 @@ pub(super) fn arrangement(snapshot: &ProjectSnapshot, fault: &Fault) -> JobError
             _ => None,
         });
     named(snapshot, pattern, error).unwrap_or_else(|| preparation(fault))
+}
+
+fn modulation(
+    snapshot: &ProjectSnapshot,
+    graph: GraphId,
+    node: Option<NodeId>,
+    refusal: &ModGridRefusal,
+) -> Option<JobError> {
+    let data = snapshot.document().data();
+    let grid = data
+        .mod_grids
+        .iter()
+        .map(|grid| grid.data())
+        .find(|grid| grid.id == graph)?;
+    let module = match node {
+        Some(id) => {
+            let node = grid.nodes.iter().find(|node| node.id == id)?;
+            let name = GridSource::Mod(&node.config).short_name().ok()?;
+            format!("{} in {}", node_title(name, id), grid.name)
+        }
+        None => grid.name.clone(),
+    };
+    let reason = match refusal {
+        ModGridRefusal::SharedInstrument { track } => {
+            let name = data.tracks.iter().find_map(|entry| match entry {
+                Track::Instrument(entry) if entry.id == *track => Some(&entry.metadata.name),
+                _ => None,
+            })?;
+            format!("cannot change {name} alone, because other tracks play the same instrument")
+        }
+        _ => refusal.to_string(),
+    };
+    Some(JobError::GridModule { module, reason })
 }
 
 /// Explains why one pattern could not be prepared for its loop.
@@ -135,8 +179,7 @@ fn named(
     }
 }
 
-type Refuse<'a> = dyn Fn(perty_project::identity::NodeId, &dyn Fn(&NoteGridNode) -> String) -> Option<JobError>
-    + 'a;
+type Refuse<'a> = dyn Fn(NodeId, &dyn Fn(&NoteGridNode) -> String) -> Option<JobError> + 'a;
 
 fn control(error: &NoteControlError, refuse: &Refuse<'_>) -> Option<JobError> {
     match error {
@@ -178,16 +221,13 @@ fn script(node: &NoteGridNode, cause: &NoteScriptError) -> String {
 
 fn refusal(graph: &NoteGrid, node: &NoteGridNode, reason: String) -> Option<JobError> {
     let title = node_title(note_grid::module(&node.config)?.short_name, node.id);
-    Some(JobError::NoteModule {
+    Some(JobError::GridModule {
         module: format!("{title} in {}", graph.name),
         reason,
     })
 }
 
-fn find(
-    snapshot: &ProjectSnapshot,
-    id: perty_project::identity::NodeId,
-) -> Option<(&NoteGrid, &NoteGridNode)> {
+fn find(snapshot: &ProjectSnapshot, id: NodeId) -> Option<(&NoteGrid, &NoteGridNode)> {
     let mut graphs = snapshot.document().data().note_graphs.iter();
     graphs.find_map(|graph| Some((graph, graph.nodes.iter().find(|node| node.id == id)?)))
 }

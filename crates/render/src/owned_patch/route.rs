@@ -280,24 +280,30 @@ pub(super) fn master_gain_for_route(
     {
         return Ok((amplitude(base)?, None));
     }
-    let refuse = || Fault::Project {
-        namespace: data.allocation.namespace(),
-        field: "Mod Grid execution",
+    // This route folds one closed static shape and leaves out every other one.
+    let general = || Fault::ModGrid {
+        graph: data.mod_grids[0].data().id,
+        node: None,
+        refusal: ModGridRefusal::ArrangementOnly,
     };
     // V1 bounds its stored fader before composing the grid offset. Qualify
     // only bases already inside that domain; retain other native gain intent.
     if !(0.0..=2.0).contains(&base) {
-        return Err(refuse());
+        return Err(Fault::ModGrid {
+            graph: data.mod_grids[0].data().id,
+            node: None,
+            refusal: ModGridRefusal::MasterVolume,
+        });
     }
     let [grid] = data.mod_grids.as_slice() else {
-        return Err(refuse());
+        return Err(general());
     };
     let grid = grid.data();
     if grid.scope != ModGridScope::Global
         || !grid.assigned_tracks.is_empty()
         || grid.nodes.len() != 2
     {
-        return Err(refuse());
+        return Err(general());
     }
     let macro_node = grid.nodes.iter().find_map(|node| match &node.config {
         ModGridConfig::Macro { value, .. } => Some((node.id, *value)),
@@ -316,18 +322,23 @@ pub(super) fn master_gain_for_route(
         _ => None,
     });
     let (Some((source, value)), Some((target, amount))) = (macro_node, target_node) else {
-        return Err(refuse());
+        return Err(general());
     };
     let [edge] = grid.edges.as_slice() else {
-        return Err(refuse());
+        return Err(general());
     };
     if edge.from.node != source
         || edge.from.port.as_str() != "out"
         || edge.to.node != target
         || edge.to.port.as_str() != "in"
     {
-        return Err(refuse());
+        return Err(general());
     }
+    let refuse = || Fault::ModGrid {
+        graph: grid.id,
+        node: Some(target),
+        refusal: ModGridRefusal::TinyValue,
+    };
     let value = value.as_normalized().as_f32();
     let amount = amount.as_f32();
     if base.is_subnormal() || value.is_subnormal() || amount.is_subnormal() {

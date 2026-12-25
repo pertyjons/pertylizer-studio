@@ -33,7 +33,7 @@ impl PreparedArrangementProgram {
             request.limits,
             MixPolicy::FloatHeadroom,
         )
-        .map_err(|fault| note_refusal::arrangement(snapshot, &fault))?;
+        .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
         if program.dispositions().len() > request.qualifications.get() {
             return Err(JobError::Limit("native result qualifications"));
         }

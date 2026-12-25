@@ -31,7 +31,7 @@ impl Song {
         let mut project = document.into_candidate();
         project.metadata.name = name.to_owned();
         project.seed = Some(ProjectSeed::new(73));
-        // The arrangement compiler cannot yet play projects containing Mod Grids.
+        // The demo's Mod Grids move single tracks that share one instrument, which cannot play.
         if !project.mod_grids.is_empty() {
             project.editor.layouts.retain(|layout| {
                 !project

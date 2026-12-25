@@ -1,6 +1,7 @@
 //! Lower general project Mod Grids (Global and Track scope) into the unified project IR.
 mod modules;
 mod quote;
+mod refusal;
 mod targets;
 use super::*;
 use modules::{lower_module_kind, module_inlet, module_outlet};
@@ -18,16 +19,19 @@ use perty_project::{
     graph::{GraphNode, NodeDefinition},
     identity::{BusId, ChannelId, NodeId, TrackId},
     mod_grid::{
-        ModCombine, ModGridAudioTap, ModGridConfig, ModGridDefinition, ModGridScope, ModGridTarget,
-        ModTransportSource,
+        ModCombine, ModGridAudioTap, ModGridCandidate, ModGridConfig, ModGridDefinition,
+        ModGridNode, ModGridScope, ModGridTarget, ModMidiChannelSelection, ModTransportSource,
     },
     parameter_reference::ParameterSelector,
     timeline::{MixParameter, RelativeTarget},
+    values::PortKey,
 };
 pub(super) use quote::{ModGridQuote, quote};
+pub use refusal::ModGridRefusal;
+use refusal::{LowerError, Lowered};
 use targets::{
     ResolvedTargetEntry, ResolvedTargetList, find_authored_node, node_mod_spec, resolve_audio_tap,
-    resolve_mod_target,
+    resolve_mod_target, unknown_parameter,
 };
 
 /// Returns `true` when `snapshot` has Mod Grids that require general runtime lowering
@@ -122,11 +126,50 @@ pub(super) fn is_static_master_shape(snapshot: &ProjectSnapshot) -> bool {
         && edge.to.port.as_str() == "in"
 }
 
-fn refuse(snapshot: &ProjectSnapshot) -> Fault {
-    Fault::Project {
-        namespace: snapshot.document().data().allocation.namespace(),
-        field: "Mod Grid execution",
+/// The node at one end of a cable. A Mod Grid definition admits no other cables.
+fn endpoint(grid: &ModGridCandidate, id: NodeId) -> Result<&ModGridNode> {
+    grid.nodes
+        .iter()
+        .find(|node| node.id == id)
+        .ok_or(Fault::ProjectGraph("Mod Grid cable endpoint"))
+}
+
+fn outlet(node: &ModGridNode, port: &PortKey) -> Lowered<(PortId, SignalDomain)> {
+    module_outlet(&node.config, port.as_str())
+        .ok_or_else(|| ModGridRefusal::Output(port.clone()).into())
+}
+
+fn inlet(node: &ModGridNode, port: &PortKey) -> Lowered<(PortId, SignalDomain)> {
+    module_inlet(&node.config, port.as_str())
+        .ok_or_else(|| ModGridRefusal::Input(port.clone()).into())
+}
+
+/// Whether a source can be evaluated before the quantum's timed controls are placed.
+fn runs_ahead(config: &ModGridConfig) -> bool {
+    match config {
+        ModGridConfig::Module { definition, .. } => {
+            matches!(definition.as_ref(), NodeDefinition::Lfo(_))
+        }
+        ModGridConfig::AudioTap { .. } => false,
+        _ => true,
     }
+}
+
+fn target_inlet(port: &PortKey) -> Lowered<()> {
+    if port.as_str() == "in" {
+        return Ok(());
+    }
+    Err(ModGridRefusal::Input(port.clone()).into())
+}
+
+fn require_omni(channel: &ModMidiChannelSelection) -> Lowered<()> {
+    if matches!(
+        channel.effective(),
+        perty_project::document::MidiChannelSelection::Omni {}
+    ) {
+        return Ok(());
+    }
+    Err(ModGridRefusal::MidiChannel.into())
 }
 
 enum GridInvocations<'a> {
@@ -155,17 +198,17 @@ fn invocations(grid: &ModGridDefinition) -> GridInvocations<'_> {
 fn resolve_transport_bar_beats(
     snapshot: &ProjectSnapshot,
     source: ModTransportSource,
-) -> Result<perty_engine::ir::BarBeats> {
+) -> Lowered<perty_engine::ir::BarBeats> {
     if !matches!(source, ModTransportSource::BarPhase) {
         return Ok(perty_engine::ir::BarBeats::FOUR_FOUR);
     }
     let transport = &snapshot.document().data().transport;
     if !transport.meter_changes.is_empty() {
-        return Err(refuse(snapshot));
+        return Err(ModGridRefusal::MeterChange.into());
     }
     let num = f64::from(transport.default_meter.numerator.as_u16());
     let den = f64::from(transport.default_meter.denominator.as_u16());
-    checked(perty_engine::ir::BarBeats::new(num * 4.0 / den))
+    Ok(checked(perty_engine::ir::BarBeats::new(num * 4.0 / den))?)
 }
 
 pub(super) fn emit(
@@ -185,9 +228,9 @@ pub(super) fn emit(
         source_storage::SourceStorageEntries::new(mg_quote.max_grid_nodes),
         "mod grid local nodes",
     )?;
-    let mut from_audio_tap: Vec<NodeId> = source_storage::reserve(
+    let mut delayed: Vec<NodeId> = source_storage::reserve(
         source_storage::SourceStorageEntries::new(mg_quote.max_grid_nodes),
-        "mod grid audio tap reachability",
+        "mod grid delayed sources",
     )?;
     let mut targets: ResolvedTargetList = source_storage::reserve(
         source_storage::SourceStorageEntries::new(mg_quote.max_resolved_targets),
@@ -197,7 +240,7 @@ pub(super) fn emit(
         let candidate = grid.data();
         for assigned_track in invocations(grid) {
             local_nodes.clear();
-            from_audio_tap.clear();
+            delayed.clear();
             for node in &candidate.nodes {
                 let (kind, tap_source) = match &node.config {
                     ModGridConfig::Macro { value, .. } => (
@@ -216,7 +259,8 @@ pub(super) fn emit(
                             }
                         };
                         let tempo = clock_tempo(&data.transport, node.id)?;
-                        let bar_beats = resolve_transport_bar_beats(snapshot, *source)?;
+                        let bar_beats = resolve_transport_bar_beats(snapshot, *source)
+                            .map_err(|error| error.at(candidate.id, node.id))?;
                         (
                             IrNodeKind::TransportClock {
                                 source: src,
@@ -227,12 +271,7 @@ pub(super) fn emit(
                         )
                     }
                     ModGridConfig::MidiCc { cc, channel, .. } => {
-                        if !matches!(
-                            channel.effective(),
-                            perty_project::document::MidiChannelSelection::Omni {}
-                        ) {
-                            return Err(refuse(snapshot));
-                        }
+                        require_omni(channel).map_err(|error| error.at(candidate.id, node.id))?;
                         (
                             IrNodeKind::Controller {
                                 kind: ControllerKind::MidiCc(*cc),
@@ -241,7 +280,8 @@ pub(super) fn emit(
                         )
                     }
                     ModGridConfig::AudioTap { source } => {
-                        let tapped = resolve_audio_tap(snapshot, source, authored, derived)?;
+                        let tapped = resolve_audio_tap(snapshot, source, authored, derived)
+                            .map_err(|error| error.at(candidate.id, node.id))?;
                         let settings = perty_engine::voice::EnvelopeFollowerSettings {
                             attack: checked(perty_engine::quantities::Milliseconds::new(10.0))?,
                             release: checked(perty_engine::quantities::Milliseconds::new(50.0))?,
@@ -250,7 +290,8 @@ pub(super) fn emit(
                         (IrNodeKind::EnvelopeFollower { settings }, Some(tapped))
                     }
                     ModGridConfig::Module { definition, seed } => (
-                        lower_module_kind(snapshot, definition, *seed, node.id)?,
+                        lower_module_kind(snapshot, definition, *seed, node.id)
+                            .map_err(|error| error.at(candidate.id, node.id))?,
                         None,
                     ),
                     ModGridConfig::Target { .. } => continue,
@@ -282,33 +323,27 @@ pub(super) fn emit(
                 }
                 source_storage::push(
                     &mut local_nodes,
-                    (node.id, core_id, tap_source.is_some()),
+                    (node.id, core_id, runs_ahead(&node.config)),
                     "mod grid local nodes",
                 )?;
             }
 
-            // Track which nodes are downstream of an AudioTap so their modulation edges use
-            // PreviousQuantum (avoiding same-quantum audio -> control -> audio cycles).
-            for &(id, _, is_tap) in &local_nodes {
-                if is_tap {
-                    source_storage::push(
-                        &mut from_audio_tap,
-                        id,
-                        "mod grid audio tap reachability",
-                    )?;
+            // A source that runs in the main walk, and everything after it, is read one
+            // quantum later. Patches follow the same rule for their own modulators.
+            for &(id, _, runs_ahead) in &local_nodes {
+                if !runs_ahead {
+                    source_storage::push(&mut delayed, id, "mod grid delayed sources")?;
                 }
             }
             let mut changed = true;
             while changed {
                 changed = false;
                 for edge in &candidate.edges {
-                    if from_audio_tap.contains(&edge.from.node)
-                        && !from_audio_tap.contains(&edge.to.node)
-                    {
+                    if delayed.contains(&edge.from.node) && !delayed.contains(&edge.to.node) {
                         source_storage::push(
-                            &mut from_audio_tap,
+                            &mut delayed,
                             edge.to.node,
-                            "mod grid audio tap reachability",
+                            "mod grid delayed sources",
                         )?;
                         changed = true;
                     }
@@ -316,31 +351,22 @@ pub(super) fn emit(
             }
 
             for edge in &candidate.edges {
-                let src = candidate
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == edge.from.node)
-                    .ok_or_else(|| refuse(snapshot))?;
-                let dst = candidate
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == edge.to.node)
-                    .ok_or_else(|| refuse(snapshot))?;
-                let (src_port, src_domain) = module_outlet(&src.config, edge.from.port.as_str())
-                    .ok_or_else(|| refuse(snapshot))?;
+                let src = endpoint(candidate, edge.from.node)?;
+                let dst = endpoint(candidate, edge.to.node)?;
+                let (src_port, src_domain) =
+                    outlet(src, &edge.from.port).map_err(|error| error.at(candidate.id, src.id))?;
                 let src_core = local_nodes
                     .iter()
                     .find_map(|&(id, core, _)| (id == src.id).then_some(core))
-                    .ok_or_else(|| refuse(snapshot))?;
+                    .ok_or(Fault::ProjectGraph("Mod Grid cable source"))?;
                 match &dst.config {
                     ModGridConfig::Target {
                         target,
                         amount,
                         combine: ModCombine::Add,
                     } => {
-                        if edge.to.port.as_str() != "in" {
-                            return Err(refuse(snapshot));
-                        }
+                        target_inlet(&edge.to.port)
+                            .map_err(|error| error.at(candidate.id, dst.id))?;
                         resolve_mod_target(
                             snapshot,
                             target,
@@ -348,8 +374,9 @@ pub(super) fn emit(
                             authored,
                             derived,
                             &mut targets,
-                        )?;
-                        let timing = if from_audio_tap.contains(&src.id) {
+                        )
+                        .map_err(|error| error.at(candidate.id, dst.id))?;
+                        let timing = if delayed.contains(&src.id) {
                             ModulationTiming::PreviousQuantum
                         } else {
                             ModulationTiming::CurrentQuantum
@@ -377,16 +404,16 @@ pub(super) fn emit(
                         }
                     }
                     _ => {
-                        let (dst_port, dst_domain) =
-                            module_inlet(&dst.config, edge.to.port.as_str())
-                                .ok_or_else(|| refuse(snapshot))?;
+                        let (dst_port, dst_domain) = inlet(dst, &edge.to.port)
+                            .map_err(|error| error.at(candidate.id, dst.id))?;
                         if src_domain != dst_domain {
-                            return Err(refuse(snapshot));
+                            let refusal = ModGridRefusal::AudioInput(edge.to.port.clone());
+                            return Err(LowerError::from(refusal).at(candidate.id, dst.id));
                         }
                         let dst_core = local_nodes
                             .iter()
                             .find_map(|&(id, core, _)| (id == dst.id).then_some(core))
-                            .ok_or_else(|| refuse(snapshot))?;
+                            .ok_or(Fault::ProjectGraph("Mod Grid cable target"))?;
                         builder =
                             builder.connect((src_core, src_port), (dst_core, dst_port), dst_domain);
                     }

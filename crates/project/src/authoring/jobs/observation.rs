@@ -221,10 +221,10 @@ pub enum JobError {
     WorkerPanic,
     #[error("job preparation: {0}")]
     Preparation(String),
-    /// A Note Grid module refuses the captured notes. The text is for a person,
+    /// A grid or one of its modules cannot play. The text is for a person,
     /// so it names the module's card instead of its internal identity.
     #[error("{module}: {reason}")]
-    NoteModule { module: String, reason: String },
+    GridModule { module: String, reason: String },
     #[error("job {stage:?}: {message}")]
     Execution { stage: JobStage, message: String },
 }

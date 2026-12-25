@@ -112,7 +112,7 @@ impl Audition {
             MixPolicy::FloatHeadroom,
             VoiceOwnership::Exclusive,
         )
-        .map_err(preparation)?;
+        .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
         let tuning = match graph.plan.prepared_tunings() {
             [tuning] => tuning,
             [] => {

@@ -1,7 +1,10 @@
 //! Grid fields share the native edit path and keep their own typed validation.
-use super::{FieldChange, FieldError, NodeId, ProjectCandidate, Value, encoded_node};
+use super::{
+    FieldChange, FieldError, NodeId, ParameterOwner, ProjectCandidate, Value, encoded_node,
+};
 use crate::{
     authoring::presentation::{self, ModulePresentation},
+    graph::NodeDefinition,
     mod_grid::ModGridConfig,
     note_grid::NoteGridConfig,
 };
@@ -34,6 +37,18 @@ impl<'a> GridSource<'a> {
             Self::Mod(c) => presentation::mod_grid::module(c),
         }
         .ok_or(FieldError::Unknown)
+    }
+
+    /// The name on the module's card. A hosted module keeps its own name.
+    pub fn short_name(self) -> Result<&'static str, FieldError> {
+        if let Self::Mod(ModGridConfig::Module { definition, .. }) = self {
+            let variant = match definition.as_ref() {
+                NodeDefinition::Script(_) => "script".to_owned(),
+                native => ParameterOwner::Native(native).variant()?,
+            };
+            return Ok(presentation::module(&variant).map_or("Module", |info| info.short_name));
+        }
+        Ok(self.info()?.short_name)
     }
 
     pub fn owns(self, path: &str) -> bool {

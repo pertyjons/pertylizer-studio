@@ -54,13 +54,13 @@ pub use schedule::{OverlayNote, OverlayTakeId};
 use super::{
     arrangement_playback::{ReplaceAttempt, ReplacementStatus},
     audition::CutoffControls,
+    grid_refusal,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
     loop_record::{
         ActiveLoopRecorder, CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState,
         CapturedInputOutcome, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason,
         RecordingSourceId, SealedLoopTake,
     },
-    note_refusal,
     observation::ObservationMap,
     offline_export, preparation,
 };

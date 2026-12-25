@@ -61,7 +61,7 @@ impl<'a> Grid<'a> {
 }
 
 mod names;
-pub(crate) use names::{Names, short_name, title};
+pub(crate) use names::{Names, title};
 
 pub(crate) fn layouts(data: &ProjectCandidate, id: GraphId) -> &[NodeLayout] {
     data.editor

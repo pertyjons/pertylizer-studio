@@ -48,6 +48,43 @@ Two layout problems showed in the same trial. A long **Step LFO** sequence makes
 its card wider than the window, so its output socket is out of reach without
 panning. A new module can land entirely beneath the selected card.
 
+## Mod Grid
+
+The first interaction connects a source to a target, shows which track or project
+the assignment concerns and lets it be heard in the arrangement.
+
+Done on 2026-12-25:
+
+- [Playback tests](../../crates/studio/src/app/tests/grids/modulated.rs) compare every
+  playable source, the mix targets, both scopes and the audio tap positions with
+  a known result. Patch, effect and return targets are not covered there.
+- A grid that cannot play names its module and the reason.
+- Euclidean, Random Gates, Turing and Kinetic play. The renderer used to refuse
+  them when connected to a target. They are read one quantum of 64 frames late, as
+  they are inside a patch.
+- In a lab window an LFO was added, connected to the master volume by mouse and
+  played in the arrangement. A target on a track that shares its instrument, a
+  track target in a global grid and a key press were each refused with their reason.
+
+Next, in this order:
+
+1. Edit scope and assigned tracks, with undo. New grids are always global today.
+2. Choose targets and audio taps by name instead of by token, and mark those that
+   cannot play. Take the rule from the renderer.
+3. Show the scope and the resolved target in the view and the Inspector, with a
+   link to the track in Mixer.
+4. Offer Euclidean, Random Gates, Turing and Kinetic under **Add module**, which
+   only lists LFO of the modules that play.
+5. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
+
+Open questions, neither of which is part of the steps above:
+
+- Tracks that share an instrument also share one mix stage, so a grid cannot move
+  one of them. Chrome & Graph Teaching Demo is refused for this reason. Investigate
+  why the engine is built this way before changing it.
+- Pattern loops and playing a single instrument are refused while a project has a
+  Mod Grid, except for a lone macro on the master volume.
+
 ## Layout backlog
 
 On 2026-12-25 the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrangement-panels)

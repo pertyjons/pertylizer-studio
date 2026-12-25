@@ -15,7 +15,8 @@ repository at that commit.
 hardware remains, see [Studio work](studio/NEXT.md#tracker). Note Grid's first
 interaction works, and all twelve module types are checked in arrangement playback.
 Saving and reopening in an ordinary window and listening remain, see
-[Studio work](studio/NEXT.md#note-grid). Then continue with Mod Grid.
+[Studio work](studio/NEXT.md#note-grid). [Mod Grid](studio/NEXT.md#mod-grid) is
+in progress.
 
 ## View priorities
 

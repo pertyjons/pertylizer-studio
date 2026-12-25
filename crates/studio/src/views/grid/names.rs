@@ -1,21 +1,9 @@
 //! One address vocabulary for routing links, the palette and the canvas.
 use super::*;
-use perty_project::{
-    authoring::presentation::node_title, identity::EdgeId, mod_grid::ModGridConfig,
-};
+use perty_project::{authoring::presentation::node_title, identity::EdgeId};
 
-pub(crate) fn short_name(source: GridSource<'_>) -> Result<&'static str, Error> {
-    match source {
-        GridSource::Mod(ModGridConfig::Module { definition, .. }) => {
-            Ok(module::ModuleType::of(definition)?
-                .info
-                .map_or("Module", |m| m.short_name))
-        }
-        _ => Ok(source.info()?.short_name),
-    }
-}
 pub(crate) fn title(id: NodeId, source: GridSource<'_>) -> Result<String, Error> {
-    Ok(node_title(short_name(source)?, id))
+    Ok(node_title(source.short_name()?, id))
 }
 
 pub(crate) struct Route {

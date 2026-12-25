@@ -249,8 +249,8 @@ Try the two detached playback labs from the workspace root. Both reuse the
 bundled arrangements with project seed 73. The original archives stay unchanged.
 
 - `cargo run --locked -- --note-grid-lab` opens Chrome & Graph Teaching Demo
-  without its Mod Grids, which the arrangement compiler cannot yet play.
-  In Patterns choose **03 Ratchet pulse** (bar 5), follow the Note Grid
+  without its Mod Grids. They move single tracks that share one instrument,
+  which cannot play. In Patterns choose **03 Ratchet pulse** (bar 5), follow the Note Grid
   link and change Ratchet count from 4 to 2.
 - `cargo run --locked -- --note-fx-lab` opens Expression & Note-Processor Demo
   with the explicit seed needed for playback. Try **11. Chord + Arpeggiator**
@@ -296,8 +296,18 @@ error or warning for the saved note source, including its line and column.
 
 New Mod Grids use global scope. The initial audio tap reads the master after
 effects and the initial modulation target is master volume. The Inspector
-accepts native tokens for structured references. Playback depends on the
-renderer and the selected project.
+accepts native tokens for structured references.
+
+Mod Grids play in **Play arrangement** and in WAV export. While a project has
+one, pattern loops and single instruments cannot be played. The only exception
+is a lone macro that sets the master volume. A grid that cannot play names the
+module and the reason in the status bar. Common reasons are:
+
+- The target is the volume, pan or mute of a track that shares its instrument.
+- The target or audio tap belongs to a track without notes in the arrangement.
+- The target is track pitch, or a parameter that cannot be modulated.
+- **Transport** follows the bar in a song that changes meter.
+- **MIDI CC** listens to a single channel.
 
 Patterns opens a Note FX binding when available. Mixer checks for track
 modulation in the same way. Follow the links back to the pattern or track.
