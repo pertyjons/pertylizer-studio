@@ -305,7 +305,9 @@ of one of its modules. **This track** follows each track in **Scope**. An
 cannot play is listed last under its reason, and the card then says
 **Does not play**. Rest the pointer there to read why. A long name is shortened on the
 button, and its help has the whole name. Parameters that a Mod Grid
-can never move are left out. A new tap reads the master after its effects and a
+can never move are left out. The Mixer button under the name opens the strip that
+the target is heard on, and the names beside it say which tracks that is. A
+return has no strip. A new tap reads the master after its effects and a
 new target is the master volume.
 
 Mod Grids play in **Play arrangement** and in WAV export. While a project has

@@ -1,7 +1,7 @@
 //! Point a Mod Grid at something by name, on its card.
 use super::modulated::{constant, grid, project, relative, two_tracks};
 use super::*;
-use crate::song::Song;
+use crate::{app::objects::Object, song::Song};
 use perty_project::{
     authoring::operations::{ProjectOperation, TrackEdit},
     document::Track,
@@ -163,4 +163,80 @@ fn a_target_and_a_tap_are_chosen_by_name() -> TestResult {
         reopened.core.snapshot().document()
     );
     Ok(())
+}
+
+#[test]
+fn a_target_names_its_tracks_and_shows_them_in_the_mixer() -> TestResult {
+    let motion = grid(
+        300,
+        &["28", "600"],
+        &[constant(1.)],
+        relative("volume"),
+        -1.,
+    );
+    let mut source = project(&[motion]).map_err(app_error)?;
+    two_tracks(&mut source, false).map_err(app_error)?;
+    let song = Song::of(serde_json::from_value(source)?).map_err(app_error)?;
+    // Too narrow for every strip, so the Mixer has to scroll.
+    let mut lab = GridLab::mount(song, Viewport::new(500., 900., 1.)?)?;
+    lab.open(Workspace::Modulation)?;
+
+    assert_eq!(lab.tracks()?.as_deref(), Some("Imported track, Second"));
+    lab.show(Some(1))?;
+    lab.shows(600, "track-600")?;
+
+    lab.open(Workspace::Modulation)?;
+    let _rows = lab.pick(TARGET, &["tracks=Tracks", "id-28=Imported track"], "Pan")?;
+    assert_eq!(lab.tracks()?.as_deref(), Some("Imported track"));
+    lab.show(None)?;
+    lab.shows(28, "track-28")?;
+
+    // The master is the last strip and no project object of its own.
+    lab.open(Workspace::Modulation)?;
+    let _rows = lab.pick(TARGET, &["master=Master"], "Volume")?;
+    lab.show(None)?;
+    lab.shows(28, "master")
+}
+
+impl GridLab {
+    /// The line that names the tracks of a target on this track.
+    fn tracks(&mut self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let field = self.field(TARGET)?;
+        let Some(line) = self.ui.find_descendant(&field, "tracks")? else {
+            return Ok(None);
+        };
+        let text = (self.ui.find_descendant(&line, "track-names")?).ok_or("text")?;
+        Ok(Driver::new(&mut self.ui).semantics(&text)?.name)
+    }
+
+    /// Clicks the Mixer button, and then a row when it lists several tracks.
+    fn show(&mut self, row: Option<usize>) -> TestResult {
+        let field = self.field(TARGET)?;
+        let button = (self.ui.find_descendant(&field, "mixer")?).ok_or("mixer button")?;
+        let mut driver = Driver::new(&mut self.ui);
+        if let Some(row) = row {
+            let trigger = driver.exposed_part(&button, "trigger")?;
+            driver.click(&trigger)?;
+            driver.settle()?;
+            let items = driver.exposed_part(&button, "items")?;
+            driver.click_item(&items, row)?;
+        } else {
+            driver.click(&button)?;
+        }
+        driver.settle()?;
+        Ok(())
+    }
+
+    /// The Mixer has the track selected and the strip inside the window.
+    fn shows(&self, track: u64, strip: &str) -> TestResult {
+        let selected = self.session.nav.objects.current(Workspace::Mixer)?;
+        assert_eq!(selected, Some(Object::Track(TrackId::try_from(track)?)));
+        let mix = (self.ui.find_descendant(&self.root, "mix")?).ok_or("mix")?;
+        let area = (self.ui.bounds(&mix)?).ok_or("mix bounds")?;
+        let strip = (self.ui.find_descendant(&mix, strip)?).ok_or("strip")?;
+        let strip = (self.ui.bounds(&strip)?).ok_or("strip bounds")?;
+        assert!(strip.x() >= area.x() - 1.);
+        assert!(strip.x() + strip.width() <= area.x() + area.width() + 1.);
+        Ok(())
+    }
 }

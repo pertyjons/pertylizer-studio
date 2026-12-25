@@ -46,6 +46,7 @@ pub(super) fn build(
         locate: ui.signal(None),
         trace: ui.signal(None),
         panels: panels.clone(),
+        mixer: None,
     };
     // The Script the Script editor shows, by instrument and node.
     let editing = ui.signal(None::<canvas::Editing>);

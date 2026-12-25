@@ -80,7 +80,7 @@ use bindings::NativeSet;
 pub use bindings::{BindingEntries, NativeBindings};
 mod effects;
 mod mod_grids;
-pub use mod_grids::{ModGridReach, ModGridRefusal};
+pub use mod_grids::{MixChannel, ModGridReach, ModGridRefusal, mod_grid_channels};
 mod modulation;
 pub(super) mod project_graph;
 mod sources;

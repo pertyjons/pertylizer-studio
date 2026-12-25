@@ -3,14 +3,22 @@ pub(crate) mod choices;
 use super::*;
 use choices::Row as Entry;
 use pert_ui::{
-    ColorRole, Constraints, Container, ReadSignal, Size, SizeLimits, StateOwner, TextStyle, Tooltip,
+    ColorRole, Constraints, Container, ReadSignal, Size, SizeLimits, StateOwner, TextOverflow,
+    TextStyle, Tooltip,
 };
-use perty_project::mod_grid::{ModGridAudioTap, ModGridTarget};
+use perty_project::{
+    authoring::revision::ProjectSnapshot,
+    document::Track,
+    mod_grid::{ModGridAudioTap, ModGridDefinition, ModGridTarget},
+};
+use perty_render::owned_patch::{MixChannel, mod_grid_channels};
 
 /// Widest button, so that a long name cannot stretch the card over its neighbours.
 const WIDEST: f32 = 240.;
 /// The characters that fit in it and in the Inspector.
 const FITS: usize = 30;
+/// Widest list of track names beside the Mixer button.
+const NAMES: f32 = 180.;
 
 /// The picker of one field. It follows the field and every edit that can rename or
 /// silence what the field points at.
@@ -79,6 +87,22 @@ fn picker(
     let limits = SizeLimits::new(Size::ZERO, Constraints::new(Some(WIDEST), None)?)?;
     let choice = Container::new(menu.key("names")).size_limits(limits);
     let mut rows = vec![toolbar::explained("choice", choice, help)];
+    if widget == Widget::Target {
+        let aim: ModGridTarget = serde_json::from_str(token)?;
+        let strips = strips(target, &aim)?;
+        if !strips.is_empty() {
+            let mut line: Vec<_> = mixer(ui, target, &strips)?.into_iter().collect();
+            line.push(names(&strips)?);
+            rows.push(Row::new(line).gap(2).align(Align::Center).key("tracks"));
+        } else if matches!(aim, ModGridTarget::Relative(_)) && refusal.is_none() {
+            rows.push(
+                Label::new("No tracks chosen in Scope")
+                    .style(TextStyle::Caption)
+                    .color_role(ColorRole::Warning)
+                    .key("tracks"),
+            );
+        }
+    }
     if let Some(reason) = refusal {
         let text = Label::new("Does not play")
             .style(TextStyle::Caption)
@@ -88,6 +112,88 @@ fn picker(
         rows.push(Tooltip::new(text, reason).key("refusal"));
     }
     Ok(Column::new(rows).gap(2).key("picker"))
+}
+
+/// The Mixer strips that the target changes, by name.
+fn strips(target: &Target, aim: &ModGridTarget) -> Result<Vec<(MixChannel, String)>, Error> {
+    let snapshot = target.owner.borrow().core.snapshot();
+    let channels = mod_grid_channels(&snapshot, grid(&snapshot, target)?, aim);
+    let tracks = &snapshot.document().data().tracks;
+    Ok(channels
+        .into_iter()
+        .map(|channel| {
+            let name = match channel {
+                MixChannel::Master => "Master".to_owned(),
+                MixChannel::Track(id) => (tracks.iter().find(|track| track.id() == id))
+                    .map_or_else(
+                        || format!("Track {}", id.as_u64()),
+                        |track| match track {
+                            Track::Instrument(track) => track.metadata.name.clone(),
+                            Track::Automation(track) => track.metadata.name.clone(),
+                        },
+                    ),
+            };
+            (channel, name)
+        })
+        .collect())
+}
+
+/// Opens the Mixer at the strip, or offers the strips when there are several.
+fn mixer(
+    ui: &impl StateOwner,
+    target: &Target,
+    strips: &[(MixChannel, String)],
+) -> Result<Option<Element>, Error> {
+    let Some(link) = &target.mixer else {
+        return Ok(None);
+    };
+    Ok(match strips {
+        [] => None,
+        [(channel, name)] => {
+            let (show, channel) = (link.show.clone(), *channel);
+            let help = format!("Show {name} in the Mixer");
+            let run = move |cx: &mut pert_ui::EventContext| show(cx, channel);
+            Some(toolbar::action(
+                "mixer",
+                link.icon.clone(),
+                help.clone(),
+                help,
+                true,
+                run,
+            ))
+        }
+        strips => {
+            let items = strips.iter().map(|(channel, name)| {
+                let (show, channel) = (link.show.clone(), *channel);
+                let key = match channel {
+                    MixChannel::Track(id) => format!("track-{}", id.as_u64()),
+                    MixChannel::Master => "master".to_owned(),
+                };
+                MenuItem::new(key, name, move |cx| show(cx, channel))
+            });
+            let menu = Menu::icon(
+                ui,
+                link.icon.clone(),
+                "Show a track in the Mixer",
+                items.collect(),
+            )?;
+            Some(menu.key("mixer"))
+        }
+    })
+}
+
+/// The strips' names, cut so that they fit beside the button.
+fn names(strips: &[(MixChannel, String)]) -> Result<Element, Error> {
+    let names: Vec<_> = strips.iter().map(|(_, name)| name.as_str()).collect();
+    let text = names.join(", ");
+    let label = Label::new(text.clone())
+        .style(TextStyle::Caption)
+        .color_role(ColorRole::Muted)
+        .overflow(TextOverflow::Ellipsis)
+        .key("track-names");
+    let limits = SizeLimits::new(Size::ZERO, Constraints::new(Some(NAMES), None)?)?;
+    let slot = Container::new(label).size_limits(limits).key("names");
+    Ok(Tooltip::new(slot, format!("Heard in the Mixer as {text}")).key("names-help"))
 }
 
 /// The name on the button. The parameter at the end says most, so a long name loses
@@ -186,10 +292,17 @@ fn entries(widget: Widget, target: &Target) -> Result<Vec<Entry>, Error> {
     if widget == Widget::Tap {
         return choices::taps(&snapshot);
     }
+    choices::targets(&snapshot, grid(&snapshot, target)?)
+}
+
+/// The grid that holds the module.
+fn grid<'a>(
+    snapshot: &'a ProjectSnapshot,
+    target: &Target,
+) -> Result<&'a ModGridDefinition, Error> {
     let grids = &snapshot.document().data().mod_grids;
-    let grid = grids
+    Ok(grids
         .iter()
         .find(|grid| grid.data().nodes.iter().any(|node| node.id == target.node))
-        .ok_or("Module removed")?;
-    choices::targets(&snapshot, grid)
+        .ok_or("Module removed")?)
 }

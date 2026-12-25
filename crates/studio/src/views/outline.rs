@@ -11,7 +11,23 @@ pub(crate) struct ModuleNavigation {
     pub locate: Signal<Option<NodeId>>,
     pub trace: Signal<Option<(NodeId, Vec<EdgeId>)>>,
     pub panels: pert_ui::ToolWindowController,
+    /// Opens the Mixer. Only a Mod Grid's targets offer it.
+    pub mixer: Option<MixerLink>,
 }
+
+/// How a module shows the Mixer strips that it changes.
+#[derive(Clone)]
+pub(crate) struct MixerLink {
+    pub icon: pert_ui::IconGlyph,
+    pub show: ShowChannel,
+}
+
+type ShowChannel = std::rc::Rc<
+    dyn Fn(
+        &mut pert_ui::EventContext,
+        perty_render::owned_patch::MixChannel,
+    ) -> Result<(), RuntimeError>,
+>;
 
 impl ModuleNavigation {
     pub(crate) fn browser(

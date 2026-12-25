@@ -166,6 +166,7 @@ impl ModuleSpec<'_> {
                 node: reset.node,
                 path: reset.path,
                 status: status.clone(),
+                mixer: None,
             };
             items.push(pert_ui::MenuItem::new(
                 format!("{}{}", target.node.as_u64(), target.path),

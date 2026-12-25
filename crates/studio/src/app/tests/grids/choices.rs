@@ -5,8 +5,13 @@ use crate::{
     views::module::grid_choices::{Choice, Row, taps, targets},
 };
 use perty_core::DeviceSampleRate;
-use perty_project::archive::{self, ArchiveLimits, DecodedArchive};
-use perty_render::owned_patch::{ModGridRefusal, jobs::inspect_arrangement};
+use perty_project::{
+    archive::{self, ArchiveLimits, DecodedArchive},
+    document::Track,
+};
+use perty_render::owned_patch::{
+    MixChannel, ModGridRefusal, jobs::inspect_arrangement, mod_grid_channels,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -205,5 +210,70 @@ fn a_scripted_song_agrees_with_its_choices() -> Checked {
         .collect();
     assert_eq!(knobs, [true, false]);
     assert!(song.agrees("Script", &[])?.contains(SILENT));
+    Ok(())
+}
+
+/// Every target leads to the strips that carry its sound.
+#[test]
+fn a_target_knows_its_mixer_strips() -> Checked {
+    let songs = [
+        song!("Expression & Note-Processor Demo"),
+        song!("Neuro F#m 174-extended"),
+        song!("Chrome & Graph Teaching Demo"),
+    ];
+    let mut shared = false;
+    let mut returns = false;
+    for song in songs {
+        let pitch = json!({"relative":"this_track_pitch"});
+        let snapshot = (song
+            .song(&[grid(900_000, &[], &[constant(1.)], pitch, 1.)])?
+            .core)
+            .snapshot();
+        let data = snapshot.document().data();
+        let own = &data.mod_grids[0];
+        for row in &targets(&snapshot, own)? {
+            let Row::Group(kind) = row else { continue };
+            let strips = |choice: &Choice| -> Checked<Vec<MixChannel>> {
+                Ok(mod_grid_channels(
+                    &snapshot,
+                    own,
+                    &serde_json::from_str(&choice.token)?,
+                ))
+            };
+            for row in &kind.rows {
+                let (id, rows) = match row {
+                    Row::Group(group) => (group.key.strip_prefix("id-"), group.rows.as_slice()),
+                    Row::Choice(_) => (None, std::slice::from_ref(row)),
+                };
+                let mut found = Vec::new();
+                flat(rows, "", &mut found);
+                let expected: Vec<_> = match kind.key.as_str() {
+                    "this-track" | "returns" => Vec::new(),
+                    "master" => vec![MixChannel::Master],
+                    kind => (data.tracks.iter())
+                        .filter_map(|track| match track {
+                            Track::Instrument(track) => Some(track),
+                            Track::Automation(_) => None,
+                        })
+                        .filter(|track| {
+                            let own = if kind == "tracks" {
+                                Some(track.id.as_u64())
+                            } else {
+                                track.instrument.map(|id| id.as_u64())
+                            };
+                            own.map(|own| own.to_string()).as_deref() == id
+                        })
+                        .map(|track| MixChannel::Track(track.id))
+                        .collect(),
+                };
+                shared |= expected.len() > 1;
+                returns |= kind.key == "returns";
+                for (path, choice) in found {
+                    assert_eq!(strips(choice)?, expected, "{}{path}", kind.label);
+                }
+            }
+        }
+    }
+    assert!(shared && returns);
     Ok(())
 }

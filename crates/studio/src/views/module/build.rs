@@ -30,6 +30,7 @@ pub(in crate::views) struct Links {
     pub cables: Vec<(String, PortLinks)>,
     /// The fields Mod Matrix routes target, as they change.
     pub routed: Option<pert_ui::ReadSignal<Vec<String>>>,
+    pub mixer: Option<crate::views::outline::MixerLink>,
 }
 
 impl Links {
@@ -141,7 +142,9 @@ pub(in crate::views) fn panel(
         let mut parts = Vec::new();
 
         for field in fields {
-            parts.push(Part::bind(ui, owner, group.node, &status, field, live)?);
+            let mut part = Part::bind(ui, owner, group.node, &status, field, live)?;
+            part.target.mixer.clone_from(&links.mixer);
+            parts.push(part);
         }
         if let Some(shape) = parts.iter().find(|part| part.key == "waveform")
             && let Control::Choice { choice, .. } = &shape.control

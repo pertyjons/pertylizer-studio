@@ -54,6 +54,7 @@ impl Part {
             node,
             path: field.path.clone(),
             status: status.clone(),
+            mixer: None,
         };
         let dialled = matches!(
             field.kind,

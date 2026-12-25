@@ -51,7 +51,10 @@ impl Scene {
         navigation: &ModuleNavigation,
         category: impl Fn(NodeId) -> Option<Category>,
     ) -> module::Links {
-        let mut links = module::Links::default();
+        let mut links = module::Links {
+            mixer: navigation.mixer.clone(),
+            ..module::Links::default()
+        };
         for socket in sockets {
             let Some(field) = socket.text.and_then(|t| t.parameter) else {
                 continue;

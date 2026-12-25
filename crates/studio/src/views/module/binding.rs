@@ -34,6 +34,7 @@ pub(super) struct Target {
     pub node: NodeId,
     pub path: String,
     pub status: Signal<String>,
+    pub mixer: Option<crate::views::outline::MixerLink>,
 }
 
 impl Target {

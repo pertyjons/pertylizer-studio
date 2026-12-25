@@ -186,6 +186,7 @@ fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
         node: node.id,
         path: "/cutoff".into(),
         status: status.clone(),
+        mixer: None,
     };
     let initial: f32 = serde_json::from_value(read_back(&song, &node, "/cutoff")?)?;
     // A deliberately wider control reaches the document's own refusal.

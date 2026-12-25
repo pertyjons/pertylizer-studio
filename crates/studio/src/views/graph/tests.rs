@@ -34,6 +34,7 @@ fn added_cards_keep_distinct_sockets_and_reverse_drag_uses_editor_connection()
         locate: ui.signal(None),
         trace: ui.signal(None),
         panels: ToolWindowController::new(),
+        mixer: None,
     };
     let empty = GraphCanvas::new(Links, Scene::default(), &navigation, Origin::default(), &[])?;
     empty.remember_session();

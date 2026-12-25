@@ -28,7 +28,7 @@ use perty_project::{
     values::PortKey,
 };
 pub(super) use quote::{ModGridQuote, quote};
-pub use reach::ModGridReach;
+pub use reach::{MixChannel, ModGridReach, mod_grid_channels};
 pub use refusal::ModGridRefusal;
 use refusal::{LowerError, Lowered};
 use targets::{

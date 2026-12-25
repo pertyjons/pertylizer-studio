@@ -93,6 +93,10 @@ impl Editors {
             locate: ui.signal(None),
             trace: ui.signal(None),
             panels: state.panels.clone(),
+            mixer: (view == Workspace::Modulation)
+                .then(|| self.nav.get().and_then(|nav| nav()))
+                .flatten()
+                .map(|nav| nav.mixer_link()),
         };
         let Some(grid) = grid else {
             return Ok(panels::editor(

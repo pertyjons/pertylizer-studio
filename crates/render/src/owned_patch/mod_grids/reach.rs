@@ -1,7 +1,7 @@
 //! Answers what a Mod Grid can change or listen to without compiling the project.
 use super::{quote::target_slot_count, *};
 use crate::owned_patch::{lower::active_nodes, modulation};
-use perty_project::{document::InstrumentInstance, identity::InstrumentId};
+use perty_project::{document::InstrumentInstance, graph::GraphNode, identity::InstrumentId};
 use std::collections::BTreeSet;
 
 /// The parts of one project that sound in its arrangement. Asking about a target
@@ -120,6 +120,65 @@ impl<'a> ModGridReach<'a> {
     fn plays(&self, is: impl Fn(&InstrumentInstance) -> bool) -> bool {
         let instruments = &self.snapshot.document().data().instruments;
         (instruments.iter()).any(|entry| is(entry) && self.instruments.contains(&entry.id))
+    }
+}
+
+/// A strip in the Mixer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MixChannel {
+    Track(TrackId),
+    Master,
+}
+
+/// The strips whose sound `target` changes when `grid` runs, each named once: every
+/// assigned track for a relative target, and every track of an instrument for
+/// anything inside it. A return has no strip.
+#[must_use]
+pub fn mod_grid_channels(
+    snapshot: &ProjectSnapshot,
+    grid: &ModGridDefinition,
+    target: &ModGridTarget,
+) -> Vec<MixChannel> {
+    let data = snapshot.document().data();
+    let of = |is: &dyn Fn(&InstrumentInstance) -> bool| -> Vec<_> {
+        let instrument = data.instruments.iter().find(|entry| is(entry));
+        data.tracks
+            .iter()
+            .filter_map(|track| match track {
+                Track::Instrument(track)
+                    if instrument.is_some_and(|entry| track.instrument == Some(entry.id)) =>
+                {
+                    Some(MixChannel::Track(track.id))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let owner = match target {
+        ModGridTarget::Relative(_) => {
+            let mut seen = BTreeSet::new();
+            return invocations(grid)
+                .flatten()
+                .filter(|track| seen.insert(*track))
+                .map(MixChannel::Track)
+                .collect();
+        }
+        ModGridTarget::Absolute(target) => &target.owner,
+    };
+    let holds = |nodes: &[GraphNode], id: NodeId| nodes.iter().any(|node| node.id == id);
+    match owner {
+        TargetOwner::Track(id) => vec![MixChannel::Track(*id)],
+        TargetOwner::Channel(id) => of(&|entry| entry.channel.id == *id),
+        TargetOwner::Instance(id) => of(&|entry| entry.id == *id),
+        TargetOwner::Patch(id) => of(&|entry| entry.patch.id == *id),
+        TargetOwner::Bus(id) if *id == data.master.id => vec![MixChannel::Master],
+        TargetOwner::Bus(_) => Vec::new(),
+        TargetOwner::Node(id) if holds(&data.master.effects.nodes, *id) => {
+            vec![MixChannel::Master]
+        }
+        TargetOwner::Node(id) => of(&|entry| {
+            holds(&entry.patch.graph.nodes, *id) || holds(&entry.channel.inserts.nodes, *id)
+        }),
     }
 }
 

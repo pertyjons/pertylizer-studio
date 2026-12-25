@@ -6,6 +6,7 @@ use crate::app::{
 };
 use crate::components::toolbar;
 use pert_ui::prelude::*;
+use perty_render::owned_patch::MixChannel;
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -281,11 +282,44 @@ impl Navigation {
         )
     }
 
+    /// How a Mod Grid's target shows its strips.
+    pub(in crate::app) fn mixer_link(&self) -> crate::views::outline::MixerLink {
+        let nav = self.clone();
+        crate::views::outline::MixerLink {
+            icon: self.icons.mixer.clone(),
+            show: Rc::new(move |cx, channel| {
+                let nav = nav.clone();
+                cx.defer(move |ui| {
+                    let editor = match channel {
+                        MixChannel::Track(id) => Editor::Object(Object::Track(id)),
+                        MixChannel::Master => Editor::Preview(Workspace::Mixer),
+                    };
+                    let visit = nav
+                        .objects
+                        .current(Workspace::Modulation)?
+                        .map_or(Visit::Open, Visit::Follow);
+                    nav.show_channel(ui, editor, visit, Some(channel))
+                })?;
+                Ok(())
+            }),
+        }
+    }
+
     pub(in crate::app) fn show(
         &self,
         ui: &mut Runtime,
         editor: Editor,
         visit: Visit,
+    ) -> Result<(), RuntimeError> {
+        self.show_channel(ui, editor, visit, None)
+    }
+
+    fn show_channel(
+        &self,
+        ui: &mut Runtime,
+        editor: Editor,
+        visit: Visit,
+        channel: Option<MixChannel>,
     ) -> Result<(), RuntimeError> {
         let editor = self.location(editor)?;
         let (key, title) = editor.destination();
@@ -312,6 +346,20 @@ impl Navigation {
                 Visit::Open => None,
                 Visit::Next | Visit::Follow(_) | Visit::Replay => Some("next-object"),
             };
+            // The strip can be scrolled out of view.
+            let strip = match (channel, editor) {
+                (Some(MixChannel::Master), _) => Some("master".to_owned()),
+                (_, Editor::Object(Object::Track(id))) => Some(format!("track-{}", id.as_u64())),
+                _ => None,
+            };
+            let strip = match strip {
+                Some(key) => ui.find_descendant(&target, &key)?,
+                None => None,
+            };
+            let raised = match strip {
+                Some(strip) => ui.reveal(&strip)?.activation().cloned(),
+                None => None,
+            };
             let outcome = if matches!(editor, Editor::Object(_))
                 && let Some(key) = focus_key
                 && let Some(button) = ui.find_descendant(&target, key)?
@@ -320,7 +368,7 @@ impl Navigation {
             } else {
                 ui.reveal(&target)?
             };
-            if let Some(receipt) = outcome.activation() {
+            if let Some(receipt) = outcome.activation().or(raised.as_ref()) {
                 self.requests
                     .update(|requests| requests.push((Some(title), receipt.clone())))?;
             }
