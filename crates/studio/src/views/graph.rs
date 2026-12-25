@@ -129,7 +129,7 @@ impl Scene {
 pub(crate) struct GraphCanvas<A: Adapter> {
     memory: CanvasMemory<A::Connection>,
     adapter: A,
-    _live: super::module::Live,
+    live: super::module::Live,
     nodes: Vec<Node>,
     children: Vec<Element>,
     modules: super::outline::Modules,
@@ -182,7 +182,7 @@ impl<A: Adapter> GraphCanvas<A> {
         Ok(Self {
             memory: CanvasMemory::new(origin, layouts),
             adapter,
-            _live: scene.live,
+            live: scene.live,
             nodes,
             children,
             selected: None,
@@ -249,6 +249,13 @@ impl<A: Adapter> GraphCanvas<A> {
 }
 
 impl<A: Adapter> Component for GraphCanvas<A> {
+    /// A canvas shown again at the same revision takes new cards, so it must also
+    /// keep the bindings that let those cards follow the document.
+    fn reconcile(&mut self, next: Self) -> Option<pert_ui::Invalidation> {
+        self.live = next.live;
+        None
+    }
+
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
     }

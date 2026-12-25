@@ -50,13 +50,17 @@ pub(in crate::views::module) fn row(
     target: &Target,
     expanded: bool,
 ) -> Element {
+    let widget = Widget::exact(domain, target.path.trim_start_matches('/'));
+    if let Some(widget @ (Widget::Target | Widget::Tap)) = widget {
+        return reference::element(widget, token, target)
+            .unwrap_or_else(|e| Label::new(e.to_string()).key("error"));
+    }
     let target = target.clone();
     Dynamic::new(token.read_only(), move |ui, token| {
         if domain == Exact::Rate && !expanded {
             return rate(ui, token, target.clone(), false)
                 .unwrap_or_else(|e| Label::new(e.to_string()).key("error"));
         }
-        let widget = Widget::exact(domain);
         if let Some(widget) = widget
             && (expanded || widget == Widget::Name)
         {

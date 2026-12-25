@@ -295,11 +295,18 @@ closing the document. The editor shows the first compiler
 error or warning for the saved note source, including its line and column.
 
 A new Mod Grid is global and runs once. Open **Scope** in its toolbar and check
-one or more tracks to run it once for each of them instead. A target such as
-`this_track_performance_mix` then follows each track. Choose **Global** to clear
-the tracks. The initial audio tap reads the master after
-effects and the initial modulation target is master volume. The Inspector
-accepts native tokens for structured references.
+one or more tracks to run it once for each of them instead. Choose **Global** to
+clear the tracks.
+
+Click the name on a **Target** to choose what it changes: **This track**, the
+master, a track, an instrument or a return, and then the volume or a parameter
+of one of its modules. **This track** follows each track in **Scope**. An
+**Audio Tap** offers the points it can listen at in the same way. A choice that
+cannot play is listed last under its reason, and the card then says
+**Does not play**. Rest the pointer there to read why. A long name is shortened on the
+button, and its help has the whole name. Parameters that a Mod Grid
+can never move are left out. A new tap reads the master after its effects and a
+new target is the master volume.
 
 Mod Grids play in **Play arrangement** and in WAV export. While a project has
 one, pattern loops and single instruments cannot be played. The only exception

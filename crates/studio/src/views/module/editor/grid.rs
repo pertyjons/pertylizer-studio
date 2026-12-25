@@ -15,6 +15,8 @@ pub(in crate::views::module) enum Widget {
     Rate,
     Source,
     Name,
+    Target,
+    Tap,
 }
 impl Widget {
     fn key(self) -> &'static str {
@@ -26,11 +28,15 @@ impl Widget {
             Self::Rate => "rate",
             Self::Source => "source",
             Self::Name => "name",
+            Self::Target => "target",
+            Self::Tap => "source",
         }
     }
 
-    fn exact(kind: Exact) -> Option<Self> {
+    fn exact(kind: Exact, key: &str) -> Option<Self> {
         match kind {
+            Exact::Reference if key == Self::Target.key() => Some(Self::Target),
+            Exact::Reference if key == Self::Tap.key() => Some(Self::Tap),
             Exact::Name => Some(Self::Name),
             Exact::Source => Some(Self::Source),
             Exact::Steps => Some(Self::Steps),
@@ -50,7 +56,7 @@ pub(in crate::views::module) fn registered(
     fields
         .iter()
         .filter_map(|field| match field.kind {
-            FieldKind::Reference(kind) => Widget::exact(kind),
+            FieldKind::Reference(kind) => Widget::exact(kind, field.key()),
             FieldKind::Step { .. } if field.key() == Scale.key() => Some(Scale),
             _ => None,
         })
@@ -65,12 +71,15 @@ pub(in crate::views::module) fn registered(
                 Rate => |k| k == Rate.key(),
                 Source => |k| k == Source.key(),
                 Name => |k| k == Name.key(),
+                Target => |k| k == Target.key(),
+                Tap => |k| k == Tap.key(),
             },
         })
         .collect()
 }
 
 mod entry;
+pub(crate) mod reference;
 mod script;
 mod sequence;
 mod steps;
@@ -129,6 +138,10 @@ pub(super) fn build(
     let Control::Reference(token, _) = control else {
         return Ok(None);
     };
+    if matches!(widget, Widget::Target | Widget::Tap) {
+        let picker = reference::element(widget, token, &target)?;
+        return Ok(Some(Row::new([picker]).key(key)));
+    }
     let plot = if widget == Widget::Steps {
         Some(Commit::new(ui, &target, live)?)
     } else {
@@ -158,7 +171,7 @@ fn structured(
     let draft = Draft::new(&target, token);
 
     match widget {
-        Widget::Scale => Err("Expected scale mask".into()),
+        Widget::Scale | Widget::Target | Widget::Tap => Err("Unexpected structured field".into()),
         Widget::Source => {
             script::editor(ui, value.as_str().ok_or("Expected note script")?, &target)
         }

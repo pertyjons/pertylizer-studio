@@ -51,6 +51,9 @@ pub(crate) type DialPreview = Rc<
 
 pub(crate) struct Song {
     pub(crate) dial_preview: Option<DialPreview>,
+    /// Follows every edit while a window shows the document.
+    pub(crate) revision:
+        Option<pert_ui::ReadSignal<perty_project::authoring::revision::ProjectRevision>>,
     pub(crate) history_warning: Option<crate::console::Status>,
     // A view rollback must never become an available redo. The id remains
     // unique across prefix trimming and branch replacement.
@@ -95,6 +98,7 @@ impl Song {
     pub(crate) fn of(project: ProjectCandidate) -> Result<Self, Error> {
         Ok(Self {
             bindings: Default::default(),
+            revision: None,
             history_warning: None,
             dial_preview: None,
             rejected: None,

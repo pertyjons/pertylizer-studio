@@ -272,6 +272,7 @@ fn hosted_script_updates_its_declared_field_without_losing_siblings() -> Result<
     root.candidate.allocation = root.allocation.candidate_snapshot(&root.authority)?;
     let mut song = Song {
         bindings: Default::default(),
+        revision: None,
         history_warning: None,
         dial_preview: None,
         rejected: None,

@@ -29,9 +29,11 @@ impl Browser {
             (view, ui.signal(first))
         })
         .collect();
+        let revision = ui.signal(snapshot.revision());
+        owner.borrow_mut().revision = Some(revision.read_only());
         Self {
             owner: owner.clone(),
-            revision: ui.signal(snapshot.revision()),
+            revision,
             jump: ui.signal(None),
             selections,
         }

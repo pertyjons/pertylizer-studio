@@ -60,28 +60,10 @@ impl Choices {
                         help: Some("Control output computed by this Script."),
                     });
                 }
-                let owner = ParameterOwner::Script {
-                    definition: script,
-                    hosted: false,
-                };
-                // A Script that does not compile declares nothing to modulate.
-                for descriptor in owner.descriptors().unwrap_or_default() {
-                    let (Some(path), Some(label)) = (
-                        descriptor["path"].as_str(),
-                        descriptor["label"]
-                            .as_str()
-                            .filter(|l| !l.trim().is_empty())
-                            .or_else(|| descriptor["name"].as_str()),
-                    ) else {
-                        continue;
-                    };
-                    let Some(id) = path.strip_prefix("/parameters/") else {
-                        continue;
-                    };
-                    let parameter = ParameterSelector::Script(id.to_owned().try_into()?);
+                for (id, label) in script_parameters(script)? {
                     let target = ModulationParameter {
                         node: node.id,
-                        parameter,
+                        parameter: ParameterSelector::Script(id),
                     };
                     let value = serde_json::to_value(&target)?;
                     choices.playable_parameter_sources.push(target);
@@ -91,7 +73,7 @@ impl Choices {
                     choices.group(&value, name);
                     choices.destinations.push(ChoiceOption {
                         value,
-                        label: label.to_owned(),
+                        label,
                         help: None,
                     });
                 }

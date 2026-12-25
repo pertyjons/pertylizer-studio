@@ -1,6 +1,7 @@
 //! Lower general project Mod Grids (Global and Track scope) into the unified project IR.
 mod modules;
 mod quote;
+mod reach;
 mod refusal;
 mod targets;
 use super::*;
@@ -27,6 +28,7 @@ use perty_project::{
     values::PortKey,
 };
 pub(super) use quote::{ModGridQuote, quote};
+pub use reach::ModGridReach;
 pub use refusal::ModGridRefusal;
 use refusal::{LowerError, Lowered};
 use targets::{

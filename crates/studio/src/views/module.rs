@@ -24,4 +24,6 @@ mod tests;
 pub(crate) use binding::Live;
 pub(crate) use build::project_parameters;
 pub(super) use build::{Links, ModulePanel, panel};
+#[cfg(test)]
+pub(crate) use editor::grid::reference::choices as grid_choices;
 pub(crate) use routes::{EditScript, Scope, ShowRoute};

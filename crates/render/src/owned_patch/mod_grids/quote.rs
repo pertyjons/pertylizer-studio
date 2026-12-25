@@ -24,7 +24,7 @@ impl Default for ModGridQuote {
     }
 }
 
-fn target_slot_count(
+pub(super) fn target_slot_count(
     snapshot: &ProjectSnapshot,
     target: &ModGridTarget,
     assigned_track: Option<TrackId>,

@@ -57,7 +57,7 @@ Done on 2026-12-25:
 
 - [Playback tests](../../crates/studio/src/app/tests/grids/modulated.rs) compare every
   playable source, the mix targets, both scopes and the audio tap positions with
-  a known result. Patch, effect and return targets are not covered there.
+  a known result. How far patch, effect and return targets move is not measured.
 - A grid that cannot play names its module and the reason.
 - Euclidean, Random Gates, Turing and Kinetic play. The renderer used to refuse
   them when connected to a target. They are read one quantum of 64 frames late, as
@@ -67,16 +67,19 @@ Done on 2026-12-25:
   track target in a global grid and a key press were each refused with their reason.
 - **Scope** in the toolbar switches between Global and any number of instrument
   tracks. Each choice is one undo step and the grid stays open.
+- Targets and audio taps are chosen by name on the card and in the Inspector. The
+  renderer says which of them play, and
+  [tests](../../crates/studio/src/app/tests/grids/choices.rs) compare every answer
+  with a compiled song, including patch modules, effects, returns, Scripts, shared
+  instruments and a track without clips.
 
 Next, in this order:
 
-1. Choose targets and audio taps by name instead of by token, and mark those that
-   cannot play. Take the rule from the renderer.
-2. Show the resolved target in the view and the Inspector, with a
-   link to the track in Mixer.
-3. Offer Euclidean, Random Gates, Turing and Kinetic under **Add module**, which
+1. Link a target to its track in Mixer, and show which tracks a relative target
+   resolves to.
+2. Offer Euclidean, Random Gates, Turing and Kinetic under **Add module**, which
    only lists LFO of the modules that play.
-4. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
+3. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
 
 Open questions, neither of which is part of the steps above:
 

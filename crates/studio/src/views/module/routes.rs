@@ -7,6 +7,7 @@
 mod choices;
 mod list;
 mod slots;
+use super::spec::script_parameters;
 use super::{
     binding::Control,
     build::Part,
@@ -24,7 +25,7 @@ use pert_ui::{
 use perty_project::choices::MacroSource;
 use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
 use perty_project::{
-    authoring::{parameter_domains::ChoiceOption, parameter_fields::ParameterOwner},
+    authoring::parameter_domains::ChoiceOption,
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     mod_matrix::{ModMatrixDefinition, ModMatrixPosition, ModulationParameter, ModulationSource},

@@ -16,6 +16,7 @@ pub use result::{
 };
 pub mod conversion;
 pub mod wav;
+use perty_core::DeviceSampleRate;
 use perty_engine::{
     host::session::transfer::{SessionAudio, SessionControl, SessionTransferLimits},
     render::AudioBlockMut,
@@ -30,10 +31,12 @@ use perty_project::{
         revision::{ExpectedRevision, ProjectRevision},
     },
     automation::SongTick,
+    identity::PlacementId,
     occurrence::{PlacementPass, TransportPass},
     timeline::Placement,
 };
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 
 pub type NativeJobs = JobRegistry<(), NativeJobOptions, NativeJobResult>;
 type Context = WorkerContext<(), NativeJobOptions, NativeJobResult>;
@@ -41,6 +44,44 @@ type Context = WorkerContext<(), NativeJobOptions, NativeJobResult>;
 fn preparation(error: impl std::fmt::Display) -> JobError {
     JobError::Preparation(error.to_string())
 }
+/// Where one pass of a clip ends in the song, or none when the clip has no such pass.
+fn pass_end(
+    snapshot: &ProjectSnapshot,
+    placement: PlacementId,
+    pass: PlacementPass,
+) -> std::result::Result<Option<i128>, JobError> {
+    match snapshot.document().placement_clock_binding(placement, pass) {
+        Ok(binding) if binding.local_end().get() > 0 => Ok(Some(
+            binding
+                .song_tick(binding.local_end())
+                .map_err(preparation)?
+                .as_i128(),
+        )),
+        Err(perty_project::note_placement_clock::PlacementNoteClockError::Unoccupied {
+            ..
+        }) => Ok(None),
+        _ => Err(JobError::Preparation(
+            "offline placement clock is invalid".into(),
+        )),
+    }
+}
+
+/// What a Mod Grid can change or listen to while this arrangement plays.
+pub fn mod_grid_reach(
+    snapshot: &ProjectSnapshot,
+) -> std::result::Result<ModGridReach<'_>, JobError> {
+    let (_, _, limits) = offline_export::settings(DeviceSampleRate::DVD_QUALITY)?;
+    let mut placed = BTreeSet::new();
+    for placement in &snapshot.document().data().placements {
+        if let Placement::Pattern(placement) = placement
+            && pass_end(snapshot, placement.id, PlacementPass::new(0))?.is_some()
+        {
+            placed.insert(placement.track);
+        }
+    }
+    Ok(ModGridReach::new(snapshot, &placed, &limits))
+}
+
 fn selected_sources(
     snapshot: &ProjectSnapshot,
     options: &NativeJobRequest,
@@ -63,22 +104,8 @@ fn selected_sources(
         let mut ordinal = 0_u64;
         loop {
             let pass = PlacementPass::new(ordinal);
-            let extent = match snapshot
-                .document()
-                .placement_clock_binding(placement.id, pass)
-            {
-                Ok(binding) if binding.local_end().get() > 0 => binding
-                    .song_tick(binding.local_end())
-                    .map_err(preparation)?
-                    .as_i128(),
-                Err(perty_project::note_placement_clock::PlacementNoteClockError::Unoccupied {
-                    ..
-                }) => break,
-                _ => {
-                    return Err(JobError::Preparation(
-                        "offline placement clock is invalid".into(),
-                    ));
-                }
+            let Some(extent) = pass_end(snapshot, placement.id, pass)? else {
+                break;
             };
             if requests.len() == options.limits.passes.get() {
                 return Err(JobError::Limit("offline placement passes"));

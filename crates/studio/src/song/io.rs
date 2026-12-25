@@ -21,6 +21,7 @@ impl Song {
             case: None,
             core,
             bindings: Default::default(),
+            revision: None,
             history_warning: None,
             dial_preview: None,
             rejected: None,
@@ -47,6 +48,7 @@ impl Song {
         let core = crate::document::open_core(document.into_candidate(), assets)?;
         Ok(Self {
             bindings: Default::default(),
+            revision: None,
             history_warning: None,
             dial_preview: None,
             rejected: None,
