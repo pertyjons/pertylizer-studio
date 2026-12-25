@@ -64,3 +64,29 @@ fn a_note_list_below_leaves_room_for_the_notes() -> Checked {
     assert!(list[3] >= 120., "{list:?}");
     Ok(())
 }
+
+#[test]
+fn a_transform_message_replaces_the_hint_without_moving_the_buttons() -> Checked {
+    let mut lab = arrangement()?;
+    lab.pick("views", "Patterns")?;
+    lab.pick("stripe-right", "Transform")?;
+    // The lowest pitch of the first step holds the pattern's first note.
+    let roll = lab.control("note-editor")?;
+    let [_, _, _, height]: [f32; 4] = serde_json::from_value(roll["bounds"].clone())?;
+    let target = roll["target"].as_str().ok_or("target")?;
+    lab.input(
+        target,
+        json!([{"do":"click","at":{"x":76.,"y":54. + (height - 54.) * 12.5 / 13.}}]),
+    )?;
+    let hint = lab.control("transform-status")?;
+    assert_eq!(hint["name"], "Swing delays alternate grid lines.");
+    let before = lab.control("transform-preview")?["bounds"].clone();
+    // The fields start on a grid the notes already follow.
+    let preview = lab.target("transform-preview")?;
+    lab.input(&preview, json!([{"do":"click"}]))?;
+    let status = lab.control("transform-status")?;
+    assert_eq!(status["name"], "No notes would change");
+    assert_eq!(status["bounds"], hint["bounds"]);
+    assert_eq!(lab.control("transform-preview")?["bounds"], before);
+    Ok(())
+}

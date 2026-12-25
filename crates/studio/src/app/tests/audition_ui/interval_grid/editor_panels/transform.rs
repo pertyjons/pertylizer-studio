@@ -79,7 +79,7 @@ fn preview_cancel_apply_and_undo_across_workspaces() -> TestResult {
         assert_eq!(lab.revision(), before.revision());
         Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
         Driver::new(&mut lab.ui).settle()?;
-        assert_eq!(status(&mut lab, layout)?, "");
+        assert_eq!(status(&mut lab, layout)?, "Octaves and semitones add up.");
         click(&mut lab, layout, "transform-preview")?;
         let stripe = panel_bounds(&lab, layout, "stripe-right")?;
         for _ in 0..2 {
@@ -87,7 +87,7 @@ fn preview_cancel_apply_and_undo_across_workspaces() -> TestResult {
             driver.click_at(Point::new(stripe.x() + 12., stripe.y() + 48.)?)?;
             driver.settle()?;
         }
-        assert_eq!(status(&mut lab, layout)?, "");
+        assert_eq!(status(&mut lab, layout)?, "Octaves and semitones add up.");
         click(&mut lab, layout, "transform-preview")?;
         let parent = lab.ui.find_descendant(&lab.root, layout)?.ok_or("layout")?;
         let amount = lab
@@ -97,7 +97,7 @@ fn preview_cancel_apply_and_undo_across_workspaces() -> TestResult {
         lab.ui.focus(&amount)?;
         Driver::new(&mut lab.ui).key(KeyCode::ArrowUp)?;
         Driver::new(&mut lab.ui).settle()?;
-        assert_eq!(status(&mut lab, layout)?, "");
+        assert_eq!(status(&mut lab, layout)?, "Octaves and semitones add up.");
         click(&mut lab, layout, "transform-preview")?;
         click(&mut lab, layout, "transform-apply")?;
         let mut expected = before.document().candidate();
@@ -109,7 +109,7 @@ fn preview_cancel_apply_and_undo_across_workspaces() -> TestResult {
         lab.ui.focus(&roll)?;
         lab.history(KeyChord::primary('z'))?;
         assert_eq!(lab.snapshot().document(), before.document());
-        assert_eq!(status(&mut lab, layout)?, "");
+        assert_eq!(status(&mut lab, layout)?, "Octaves and semitones add up.");
     }
     Ok(())
 }

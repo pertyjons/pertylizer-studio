@@ -167,7 +167,6 @@ impl Transform {
                 "How to change the selected notes",
             ),
             form.key("transform-fields"),
-            Label::new(self.status.read_only()).key("transform-status"),
         ])
         .align(pert_ui::Align::Stretch)
         .gap(8)
@@ -244,7 +243,19 @@ impl Transform {
             Tool::Stretch => "Scale from the first onset.",
             Tool::Velocity => "Ramp by onset. Levels stop at 0 and 127.",
         };
-        body.push(Label::new(hint).key("transform-hint"));
+        // The message replaces the hint, so nothing moves when it comes or goes.
+        let status = self.status.read_only().map(move |message| {
+            if message.is_empty() {
+                hint.to_owned()
+            } else {
+                message.clone()
+            }
+        })?;
+        body.push(
+            Label::new(status)
+                .overflow(pert_ui::TextOverflow::Ellipsis)
+                .key("transform-status"),
+        );
         let state = self.clone();
         let source = owner.clone();
         let mode = poly.clone();
