@@ -3,11 +3,21 @@
 Follow the [view priorities](../ROADMAP.md#view-priorities)
 for implementation order. This file tracks active work.
 
+The trials dated 2026-12-25 below used `--mcp-ui` in lab windows of 1280 × 820.
+They read the screen and the audio status. They do not replace listening,
+physical input or save and reopen, which a lab window refuses.
+
 ## Tracker
 
-Exercise [Tracker Lab](../../crates/studio/README.md#tracker) in both workspaces. Verify physical input
-and the [shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
-Check voice folding, Backslash, Shift ranges, keyboard monitoring and seek.
+Next is the first part of [T5](tracker-plan.md#t5-live-record-and-overdub): map
+live key input to consumed audio frames on the
+[shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
+
+On 2026-12-25 step chords, Shift ranges, pitch steps and undo worked in Patterns
+and Arrangement. Voice folding, Backslash, hexadecimal entry, Delete and
+cancelling a chord with Escape or lost focus were tried in Patterns, seek and
+Follow in Arrangement. In [Tracker Lab](../../crates/studio/README.md#tracker), still check
+physical input, narrow windows and the sound of keys played over a loop.
 Run `cargo test -p pertylizer-studio --bin pertylizer-studio document::tests::loop_take::`
 for the mounted exact-source rehearsal. Keep live Record disabled pending
 input transfer, monitoring and session controls on the shared playback worker.
@@ -19,26 +29,29 @@ Phrase Lab available for starting an empty pattern. Check editing and
 playback separately against the [Core prerequisites](../ROADMAP.md#open-engine-obligations).
 A playback refusal does not establish support for the original graph.
 
-Launch `--note-grid-lab` and select **03 Ratchet pulse** in Patterns.
-Use **Play arrangement** to hear bar 5. Stop, open Note Grid and
-check that its nodes, cables and processor values match the bound graph.
-Disconnect and reconnect Humanize → Ratchet and change the count. Return to Patterns
-and reopen the binding. Verify that both edits belong to the same graph.
-Undo and redo each edit, then save and reopen the project and check the
-binding, connection and value again. For an unbound pattern, show the
-absence of a binding explicitly.
+On 2026-12-25 **03 Ratchet pulse** in `--note-grid-lab` opened its bound graph,
+and the arrangement played bar 5. Disconnecting Humanize → Ratchet and changing
+the count could each be undone and redone, and the count was still there after
+returning to Patterns and reopening the binding. An unbound pattern reports that
+it has no note processing. Still draw the removed cable again by hand, then save
+and reopen the project and check the binding, connection and value.
 
 ## Layout backlog
 
-Try the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrangement-panels)
-in `--arrangement-lab`. Try both left panels, drag patterns onto bars and
-instruments onto track headers, then undo. Open the [Inspector](../../crates/studio/README.md#patterns-and-arrangement-inspector)
-and try editing a clip, track and chord. Check the [Studio-only scope](inspector-plan.md)
-before extending the available fields. Select several notes in each piano roll,
-[preview a transform](../../crates/studio/README.md#transform-selected-notes), cancel with Escape,
-then apply and undo the whole selection. Open [Note List](../../crates/studio/README.md#note-list-and-references)
-below Inspector, sort by pitch and edit a cell. Try docking the table at the
-bottom, choosing a ghost pattern and jumping to a clip from Occurrences.
+On 2026-12-25 the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrangement-panels)
+worked in `--arrangement-lab`: dragging patterns onto bars and an instrument onto
+a track header, with undo, clip length in the [Inspector](../../crates/studio/README.md#patterns-and-arrangement-inspector),
+pinning, ghost notes and the jump from Occurrences. In Patterns, so did
+[transforms](../../crates/studio/README.md#transform-selected-notes) and sorting, editing, filtering and
+docking the [Note List](../../crates/studio/README.md#note-list-and-references).
+
+Still edit a track and a chord in the Inspector, and try Transform and Note List
+in Arrangement. Cancel a mouse drag with Escape. Check the
+[Studio-only scope](inspector-plan.md) before extending the available fields.
+
+The bottom stripe is empty in Patterns until a panel is docked there. Consider
+showing the editor's hint line in it, in Patterns and Arrangement, to give the
+notes one more row of height.
 
 ## UI tooling alongside audio work
 
@@ -72,7 +85,9 @@ and listen to a held saw patch with a cutoff sweep and envelope release before
 accepting the demonstration. Other backends still need a shutdown review.
 
 D1.5 previews Cutoff while dragging. Listen before releasing the dial,
-cancel with Escape, then check one-step undo after a completed drag.
+cancel with Escape, then check one-step undo after a completed drag. On
+2026-12-25 the completed drag changed the held voice as one undo step, and
+removing the cable stopped it. Listening and Escape remain.
 
 ## Step 2 — edit with confidence
 
@@ -116,7 +131,8 @@ the end of the exported audio before accepting device playback.
 solo and master gain. Run `cargo test -p pertylizer-studio --bin pertylizer-studio audition_ui::mixer`
 for gestures, history, track changes, master peaks and WAV output. Listen
 to both parts together and compare with the export before accepting D5.
-Individual track meters still need separate signal measurements.
+On 2026-12-25 volume, pan, mute, solo and master gain changed the master peaks as
+expected. Individual track meters still need separate signal measurements.
 
 Keep the listening checks above open alongside view development.
 
