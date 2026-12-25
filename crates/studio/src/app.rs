@@ -1,6 +1,8 @@
 //! The Studio application. Each editor and service has its own module here.
 mod analyze;
 mod arrangement;
+#[cfg(target_os = "linux")]
+mod automation;
 mod context;
 mod files;
 mod grids;
@@ -20,10 +22,16 @@ mod shell;
 pub(crate) mod tests;
 
 pub(crate) use arrangement::lab as arrangement_lab;
+#[cfg(target_os = "linux")]
+pub(crate) use automation::Automation;
+#[cfg(target_os = "linux")]
+pub(crate) use mount::mount_automated;
 pub(crate) use mount::{capture, mount_native};
 #[cfg(test)]
 pub(crate) use mount::{mount, mount_document, mount_tracker_lab, mount_workspace};
 pub(crate) use phrase::lab as tracker_lab;
+#[cfg(test)]
+pub(crate) use samples::import_wav_for_test;
 
 use mount::{Retained, mount_with_commands};
 use patch::canvas;

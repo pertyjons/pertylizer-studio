@@ -1,0 +1,281 @@
+//! `ui_capture`: images in a private directory that ends with the session.
+use super::{Code, Lease, Refusal, owner::Owner, request::Capture};
+use crate::document::Error;
+use pert_ui::{CaptureRequest, CaptureTarget, InspectionQuery, Pending, Runtime};
+use std::{
+    fs::{File, OpenOptions, TryLockError},
+    io::Write,
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, PoisonError,
+        mpsc::{SendError, sync_channel},
+    },
+    time::{Duration, Instant},
+};
+
+const PREFIX: &str = "pertylizer-studio-ui-";
+/// The most images one process may write.
+const IMAGES: u32 = 16;
+/// The largest image file.
+const FILE: usize = 8 * 1024 * 1024;
+/// The largest image in pixels, enough for a 4K window at its native scale.
+const PIXELS: u64 = 16_000_000;
+/// Names the file that marks a directory as this module's own.
+const MARK: &str = "session.lock";
+/// How long a capture may take, from the request to its reply.
+pub(super) const TIME: Duration = Duration::from_secs(5);
+
+type Drawing = Pending<Result<pert_ui::Capture, pert_ui::CaptureError>>;
+
+/// A requested image and the document it was requested for.
+pub(super) struct Shot {
+    pub drawing: Drawing,
+    pub revision: String,
+}
+
+pub(super) fn request(
+    owner: &Owner,
+    ui: &Runtime,
+    request: &Capture,
+    end: Instant,
+) -> Result<Shot, Refusal> {
+    owner.connected()?;
+    // The client already has its refusal, so do not draw for nobody.
+    if Instant::now() >= end {
+        return Err(Refusal::new(Code::CaptureFailed, "The window was busy"));
+    }
+    let (window, target) = match &request.target {
+        Some(handle) => {
+            let (component, _) = owner.issued.resolve(ui, handle)?;
+            (component.window, CaptureTarget::Component(component.id))
+        }
+        None => {
+            let window = ui.primary_window();
+            (window.id(), CaptureTarget::window(&window))
+        }
+    };
+    // The host renders the whole window even for a small target.
+    let frame = ui
+        .query(&InspectionQuery::new().windows())
+        .windows
+        .into_iter()
+        .flatten()
+        .find(|w| w.id == window)
+        .map(|w| w.viewport.frame_extent())
+        .ok_or_else(|| Refusal::new(Code::StaleTarget, "The window closed"))?;
+    check_pixels(frame.width(), frame.height())?;
+    Ok(Shot {
+        drawing: ui.request_capture(CaptureRequest::new(target).include_overlay(true)),
+        revision: owner.app.revision()?,
+    })
+}
+
+fn check_pixels(width: u32, height: u32) -> Result<(), Refusal> {
+    if u64::from(width) * u64::from(height) > PIXELS {
+        return Err(Refusal::new(
+            Code::CaptureLimit,
+            format!("{width}×{height} exceeds {PIXELS} pixels. Make the window smaller"),
+        ));
+    }
+    Ok(())
+}
+
+/// A PNG within the limits.
+pub(super) struct Encoded(Vec<u8>);
+
+impl Encoded {
+    pub(super) fn new(image: &pert_ui::host::FrameImage) -> Result<Self, Refusal> {
+        check_pixels(image.width(), image.height())?;
+        let png = image.encode_png();
+        if png.len() > FILE {
+            return Err(Refusal::new(
+                Code::CaptureLimit,
+                format!("The image needs {} bytes. The limit is {FILE}", png.len()),
+            ));
+        }
+        Ok(Self(png))
+    }
+}
+
+/// The session's image directory. Clones share one count.
+#[derive(Clone)]
+pub(crate) struct Images(Arc<Directory>);
+
+struct Directory {
+    path: PathBuf,
+    /// Held while the process lives, which tells a later start to keep it.
+    _lock: File,
+    written: Mutex<u32>,
+}
+
+impl Images {
+    pub(crate) fn create() -> Result<Self, Error> {
+        Self::create_in(&std::env::temp_dir())
+    }
+
+    fn create_in(parent: &Path) -> Result<Self, Error> {
+        // A reply is JSON and can only name a path that is text.
+        parent
+            .to_str()
+            .ok_or("The temporary directory's path is not valid UTF-8")?;
+        let directory = tempfile::Builder::new()
+            .prefix(PREFIX)
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(parent)?;
+        // Locked before it gets its name, so another start never sees it free.
+        let starting = directory.path().join("starting");
+        let lock = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&starting)?;
+        lock.try_lock()?;
+        std::fs::rename(starting, directory.path().join(MARK))?;
+        let path = directory.keep();
+        let owner = std::fs::symlink_metadata(&path)?.uid();
+        if let Err(error) = sweep(parent, owner) {
+            eprintln!("Studio UI MCP: could not remove old images. {error}");
+        }
+        Ok(Self(Arc::new(Directory {
+            path,
+            _lock: lock,
+            written: Mutex::new(0),
+        })))
+    }
+
+    /// Refuses before drawing when no image may be written.
+    pub(super) fn check(&self) -> Result<(), Refusal> {
+        self.count(|written| *written).map(drop)
+    }
+
+    fn count<T>(&self, next: impl FnOnce(&mut u32) -> T) -> Result<T, Refusal> {
+        let mut written = self
+            .0
+            .written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if *written >= IMAGES {
+            return Err(Refusal::new(
+                Code::CaptureLimit,
+                format!("The session has written its {IMAGES} images"),
+            ));
+        }
+        Ok(next(&mut written))
+    }
+
+    pub(super) fn write(&self, image: &Encoded) -> Result<PathBuf, Refusal> {
+        // A failed write uses its number too, and never another image's name.
+        let number = self.count(|written| {
+            *written += 1;
+            *written
+        })?;
+        let path = self.0.path.join(format!("{number:02}.png"));
+        let write = || {
+            OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&path)?
+                .write_all(&image.0)
+        };
+        write().map_err(|error| Refusal::new(Code::CaptureFailed, error.to_string()))?;
+        Ok(path)
+    }
+
+    /// Encodes and writes on a thread of its own, so that a slow file system
+    /// cannot hold the session past `end`.
+    pub(super) fn save(
+        &self,
+        image: pert_ui::host::FrameImage,
+        end: Instant,
+        lease: Lease,
+    ) -> Result<PathBuf, Refusal> {
+        let late = || Refusal::new(Code::CaptureFailed, "The image was not ready in time");
+        // Without room in the channel a send succeeds only if it is received.
+        let (done, saved) = sync_channel(0);
+        let images = self.clone();
+        std::thread::Builder::new()
+            .name("studio-ui-image".into())
+            .spawn(move || {
+                let written = Encoded::new(&image).and_then(|png| {
+                    if Instant::now() >= end || !lease.held() {
+                        return Err(late());
+                    }
+                    images.write(&png)
+                });
+                if let Err(SendError(Ok(path))) = done.send(written) {
+                    images.discard(&path);
+                }
+            })
+            .map_err(|error| Refusal::new(Code::CaptureFailed, error.to_string()))?;
+        saved
+            .recv_timeout(end.saturating_duration_since(Instant::now()))
+            .map_err(|_| late())?
+    }
+
+    /// Removes an image that no reply names. Its number stays used.
+    pub(super) fn discard(&self, image: &Path) {
+        if let Err(error) = std::fs::remove_file(image) {
+            eprintln!("Studio UI MCP: could not remove an image. {error}");
+        }
+    }
+
+    pub(crate) fn remove(&self) -> Result<(), Error> {
+        clear(&self.0.path)
+    }
+}
+
+/// Removes directories whose process ended without doing so.
+fn sweep(parent: &Path, owner: u32) -> Result<(), Error> {
+    for entry in std::fs::read_dir(parent)? {
+        let entry = entry?;
+        if !entry
+            .file_name()
+            .as_encoded_bytes()
+            .starts_with(PREFIX.as_bytes())
+        {
+            continue;
+        }
+        // The entry itself, because a link may lead anywhere.
+        let Ok(found) = std::fs::symlink_metadata(entry.path()) else {
+            continue; // Another start removed it.
+        };
+        if !found.is_dir() || found.uid() != owner {
+            continue;
+        }
+        // Another program's directory has no such file.
+        let mark = OpenOptions::new()
+            .read(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed())
+            .open(entry.path().join(MARK));
+        let Ok(mark) = mark else {
+            continue;
+        };
+        match mark.try_lock() {
+            Ok(()) => clear(&entry.path())?,
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(error)) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
+/// Removes only the files this module writes, then the empty directory.
+fn clear(directory: &Path) -> Result<(), Error> {
+    for number in 1..=IMAGES {
+        match std::fs::remove_file(directory.join(format!("{number:02}.png"))) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error.into());
+            }
+            _ => {}
+        }
+    }
+    // Last, so that a removal cut short is finished by a later start.
+    std::fs::remove_file(directory.join(MARK))?;
+    std::fs::remove_dir(directory)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

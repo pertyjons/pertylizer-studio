@@ -24,6 +24,7 @@ impl Document {
         selected: Selection,
         destination: &Path,
     ) -> Result<String, Error> {
+        crate::isolation::files()?;
         let selection = match selected {
             Selection::Instrument(id) => {
                 PackageSelection::Preset(PresetExportSelection::Instrument(id))

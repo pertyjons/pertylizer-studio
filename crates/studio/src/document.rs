@@ -62,6 +62,7 @@ pub(crate) struct Document {
 }
 impl Document {
     pub fn stage_open(&self, path: &Path) -> Result<Self, Error> {
+        crate::isolation::files()?;
         let path = SavePath::try_from(std::path::absolute(path)?)?;
         let (id, cleanup) = self
             .workspace

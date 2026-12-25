@@ -140,7 +140,7 @@ impl Audition {
         let source = SimulatedNoteInput::new(
             EndpointId::new("Studio patch preview".into()).map_err(preparation)?,
             InputLimits {
-                cells: InputCapacity::new(4).map_err(preparation)?,
+                cells: InputCapacity::new(KEYS.get()).map_err(preparation)?,
                 bytes: PreparedBytes::measured(65536),
             },
         )
@@ -200,15 +200,9 @@ impl Audition {
         };
         let plan = graph.plan.clone();
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
-        let mut stream = LiveInputStream::prepare(
-            graph.plan,
-            host,
-            graph.target,
-            &[source],
-            EventCount::measured(4),
-            HOST_BYTES,
-        )
-        .map_err(preparation)?;
+        let mut stream =
+            LiveInputStream::prepare(graph.plan, host, graph.target, &[source], KEYS, HOST_BYTES)
+                .map_err(preparation)?;
         if !params.is_empty() {
             // This atomic admission also checks the strict session share and total host bytes.
             if let Err(error) = stream.prepare_parameters(params.slots(), control_budget) {
@@ -240,6 +234,10 @@ impl Audition {
             onset: None,
             release: None,
             held: false,
+            chord: Vec::new(),
+            waiting: VecDeque::new(),
+            extras: Vec::new(),
+            chorded: false,
         })
     }
 }

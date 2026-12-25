@@ -533,3 +533,80 @@ fn tracker_range_velocity_is_one_history_step_in_both_editors() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn a_key_outside_the_range_does_not_silence_the_rest_of_the_chord() -> TestResult {
+    let mut song = arrangement::lab().map_err(app_error)?;
+    let mut data = song.core.snapshot().document().candidate();
+    for instrument in &mut data.instruments {
+        instrument.performance.key_range = serde_json::from_str(r#"{"low":61,"high":127}"#)?;
+    }
+    song = Song::of(data).map_err(app_error)?;
+    let mut lab = Lab::mount(song)?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    lab.edit_as("note-editor", "Tracker")?;
+    let node = lab
+        .ui
+        .find_descendant(&lab.root, "note-editor")?
+        .ok_or("tracker")?;
+    lab.ui.focus(&node)?;
+    lab.ui.key_input(KeyCode::KeyZ, KeyAction::Press)?;
+    assert!(lab.session.audition.held().is_none());
+    lab.ui.key_input(KeyCode::KeyC, KeyAction::Press)?;
+    assert_eq!(
+        lab.session.audition.held().map(|(_, note)| note.as_u8()),
+        Some(64)
+    );
+    lab.ui.key_input(KeyCode::KeyZ, KeyAction::Release)?;
+    lab.ui.key_input(KeyCode::KeyC, KeyAction::Release)?;
+    assert!(lab.session.audition.held().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_new_key_sounds_after_panic_stopped_a_held_one() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    lab.edit_as("note-editor", "Tracker")?;
+    let node = lab
+        .ui
+        .find_descendant(&lab.root, "note-editor")?
+        .ok_or("tracker")?;
+    lab.ui.focus(&node)?;
+    lab.ui.key_input(KeyCode::KeyZ, KeyAction::Press)?;
+    lab.session.audition.stop()?;
+    assert!(lab.session.audition.held().is_none());
+    lab.ui.key_input(KeyCode::KeyC, KeyAction::Press)?;
+    assert_eq!(
+        lab.session.audition.held().map(|(_, note)| note.as_u8()),
+        Some(64)
+    );
+    lab.ui.key_input(KeyCode::KeyZ, KeyAction::Release)?;
+    lab.ui.key_input(KeyCode::KeyC, KeyAction::Release)?;
+    assert!(lab.session.audition.held().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_chord_outside_a_loop_is_held_until_its_last_key() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    lab.edit_as("note-editor", "Tracker")?;
+    let node = lab
+        .ui
+        .find_descendant(&lab.root, "note-editor")?
+        .ok_or("tracker")?;
+    lab.ui.focus(&node)?;
+    for code in [KeyCode::KeyZ, KeyCode::KeyC, KeyCode::KeyB] {
+        lab.ui.key_input(code, KeyAction::Press)?;
+    }
+    lab.wait("Rendering")?;
+    // The first key leaves before the others.
+    for code in [KeyCode::KeyZ, KeyCode::KeyC] {
+        lab.ui.key_input(code, KeyAction::Release)?;
+        assert!(lab.session.audition.held().is_some(), "{code:?}");
+    }
+    lab.ui.key_input(KeyCode::KeyB, KeyAction::Release)?;
+    assert!(lab.session.audition.held().is_none());
+    Ok(())
+}

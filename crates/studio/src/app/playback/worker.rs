@@ -1,5 +1,6 @@
 //! One cold render owner per document. Device callbacks consume only queued stereo frames.
 mod pattern;
+use super::super::keyboard::note_name;
 use super::{Event, Press, Report, Request, Source, device::Device, live_edit, output::Generation};
 use pattern::pattern;
 use pert_ui::{SendError, UiSender};
@@ -291,9 +292,34 @@ fn render(
             retire(plan);
             return Ok(None);
         }
-        if !released && press.released() {
-            plan.release()?;
-            released = true;
+        // Read first, so that no key pressed before the release is missed.
+        let releasing = press.released();
+        let keys = press.keys.take()?;
+        if !released {
+            let mut refused = keys
+                .overflow
+                .then(|| "Too many keys · released all of them".to_owned());
+            if keys.reset {
+                plan.release_keys()?;
+            }
+            for (key, velocity) in keys.events {
+                if velocity.is_none() {
+                    plan.drop_key(key)?;
+                } else if let Err(reason) = plan.add_key(key) {
+                    refused = Some(format!("{} is silent · {reason}", note_name(key)));
+                }
+            }
+            if let Some(reason) = refused
+                && !report(Event::KeyRefused(reason))
+            {
+                drop(device);
+                retire(plan);
+                return Ok(None);
+            }
+            if releasing {
+                plan.release_keys()?;
+                released = true;
+            }
         }
         press
             .controls

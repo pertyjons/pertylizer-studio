@@ -583,9 +583,11 @@ that editor. Edits to a linked source affect all its placements.
 
 1. Click a pitch cell. Play Z S X D C V G B H N J M for the chromatic octave
    starting at **Base**. The comma starts the next octave. With **Step
-   Record** off these keys only audition. During Loop you can monitor
-   chords on the playing instrument. Outside Loop preview plays one pitch at a time.
-2. Enable **Poly** and **Step Record**. Hold Z, C and B together, then
+   Record** off these keys only audition. Hold several keys to hear a chord,
+   with or without Loop. If an instrument runs out of voices, its voice
+   stealing setting decides which keys sound. Playing the arrangement turns this preview off.
+2. Enable **Poly** and **Step Record**. These, **Follow** and **Map** are icon
+   buttons in the toolbar. Hover over one to see its name. Hold Z, C and B together, then
    release all three. The chord commits in one undo step. **Length** and
    **Advance** are independent. Choose **Stay** to enter more notes at
    the same tick. Escape, losing focus or Panic cancels an unfinished chord.
@@ -607,8 +609,9 @@ that editor. Edits to a linked source affect all its placements.
    Backspace corrects a digit and Escape cancels. For example, enter 6C
    for velocity 108 or 00AD for a length of 173 ticks. Offsets start at the
    row anchor and must fit within that row.
-5. Use minus and equals to decrease or increase pitch, velocity, length
-   or offset. Delete removes a pitch, resets velocity to 127, restores the
+5. Use minus, and plus or equals, to decrease or increase pitch, velocity,
+   length or offset. They follow the character on the key, wherever your
+   keyboard layout has it. Delete removes a pitch, resets velocity to 127, restores the
    chosen step length or aligns a start to the row. Enter opens **Note**
    for exact values. Use Inspector and Note List for additional fields.
    The bracket keys move an existing note's voice hint, including during Loop.
@@ -823,6 +826,39 @@ are saved with the project and can be undone. Small pointer movements during
 a title click leave the card in place. Modules can overlap and keep their
 relative positions when reopened. Pan and zoom remain local to Studio.
 
+### Let an MCP client operate a lab window on Linux
+
+`--mcp-ui` opens a Studio window that an MCP client can inspect, operate and
+photograph. Use it to try the interface or to check a change in the real
+window. It needs exactly one lab flag and refuses every other flag. The client
+starts Studio itself:
+
+```json
+{"mcpServers": {"studio-ui": {
+  "command": "/absolute/path/to/pertylizer-studio",
+  "args": ["--mcp-ui", "--tracker-lab"]
+}}}
+```
+
+| Tool | Use |
+|---|---|
+| `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
+| `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. |
+| `ui_capture` | Saves a PNG and returns its path. |
+
+Keys are named by their position on a US keyboard. To act as another layout,
+also give the character the key types. On a Swedish keyboard, the key right of
+0 is `{"do":"key","code":"Minus","base":"+","logical":"+"}`.
+
+A lab session cannot open, save, export or import files, and it has its own
+clipboard. This also applies to you in that window. Everything you change is
+gone when you close it. The graphics driver can still write its shader cache.
+If the client disconnects, the window stays open but playback stops. The
+[specification](../../docs/specs/spec-mcp-delivery.md#lab-ui-host) has the limits.
+
+The window tests need a desktop session:
+`cargo test -p pertylizer-studio --test ui_mcp -- --ignored`
+
 ### Read a V2 archive over MCP on Linux
 
 Build with `cargo build --locked -p pertylizer-studio`. Configure a trusted
@@ -833,7 +869,7 @@ pipes. For example, from the repository root use this server entry.
 {
   "command": "target/debug/pertylizer-studio",
   "args": [
-    "--mcp-v2", "--project", "corpus/v2-reference/native-projects/subtractive-voice.ptz.zip",
+    "--mcp-read", "--project", "corpus/v2-reference/native-projects/subtractive-voice.ptz.zip",
     "--allow-project", "--allow-analysis"
   ]
 }

@@ -31,7 +31,7 @@ perty-engine = { path = "../engine", default-features = false }
 perty-script = { path = "../script" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { workspace = true, features = ["event", "fs", "pipe"] }
+rustix = { workspace = true, features = ["event", "fs", "pipe", "stdio"] }
 
 [dev-dependencies]
 pert-ui-noto.workspace = true

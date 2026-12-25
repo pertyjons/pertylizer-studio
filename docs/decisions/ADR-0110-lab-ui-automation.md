@@ -1,0 +1,68 @@
+# ADR-0110: Lab UI automation over local MCP
+
+| Field | Value |
+|---|---|
+| ID | ADR-0110 |
+| Status | Accepted |
+| Phase | 10E |
+| Created | 2026-12-25 |
+| Last reviewed | 2026-12-25 |
+| Related | ADR-0109, ADR-0108, ADR-0027 |
+| Supersedes | — (amends ADR-0109 for the `--mcp-ui` host only) |
+| Superseded by | — |
+
+## Durable boundary
+
+UI automation exposes three public tool names and a new payload class, and it
+lets a client act through controls whose consequences cannot be listed one
+by one. ADR-0109 requires a decision before either.
+
+## Decision
+
+Add one opt-in Linux host, `--mcp-ui`, which serves `ui_inspect`, `ui_input`
+and `ui_capture` for a visible Studio window. It starts only with one bundled
+lab project. The maintainer approved the tools, the lab restriction and the
+file restriction on 2026-12-25.
+
+1. Replace the per-effect grants of MCP-INV-002 with one fixed *lab profile*
+   for this host. An effect outside the profile is refused where it would
+   happen, whatever control led to it. The restriction covers the whole
+   process, including the person at the window.
+2. Admit captures as a bounded payload class. Images stay in a private
+   directory of the session and never travel in a reply.
+3. Allow a truncated inspection reply that says so. The snapshot host keeps
+   its refusal of oversized reads.
+4. Keep every other rule of ADR-0109: one client, inherited stdio, one
+   process per session, and no change to `--mcp` or `--mcp-read`.
+
+The [specification](../specs/spec-mcp-delivery.md#lab-ui-host) holds the limits.
+
+## Options
+
+Classifying each control by its effect was rejected. A menu item, a shortcut
+and the command palette reach the same effect, and a new control would be
+unclassified by default. Driving a headless Studio in tests stays the way to
+prevent regressions, but it cannot show what the native window does.
+
+## Consequences and risks
+
+P10C-R001 covers external writes to project files. The lab profile has none:
+its edits live in memory and end with the process.
+
+pert-ui has no public hit test. The host refuses a target it knows to be
+hidden or behind a dialog, and reports which control received a press. It does
+not promise that nothing else covers a target. A misdirected press can only
+have effects the lab profile allows.
+
+Reject the host if a tool appears in another mode, if any file, clipboard or
+recovery data becomes reachable, if an aborted gesture edits the project, or if
+a disconnected client's request takes effect. Decide again before admitting a
+user's project, another platform, or an effect outside the profile.
+
+## Evidence
+
+A native window probe on 2026-12-25 (GNOME Wayland, pert-ui `3620eddb`)
+delivered input, settled it and inspected the result inside one mailbox
+request, reported a failed flush, cancelled a held key without a release,
+identified a press recipient, replaced the clipboard and captured the window
+both shown and hidden.

@@ -7,6 +7,7 @@ pub(super) use settings::Settings;
 use std::collections::BTreeMap;
 use voices::Voices;
 mod input;
+mod inspect;
 mod navigation;
 mod paint;
 

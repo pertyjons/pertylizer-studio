@@ -56,6 +56,7 @@ fn retriggers_check_output_identity_and_count_only_new_underruns()
             .as_ref()
             .map_or(FrameCount::ZERO, |gate| gate.missing()),
         output,
+        keys: Default::default(),
         source: Source::Key(instrument, note),
         revision: song.core.snapshot().revision(),
         controls: live_edit::Lane::default(),
@@ -109,6 +110,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
     let press = Arc::new(Press {
         missing_at_press: gate.missing(),
         output: Some(gate.clone()),
+        keys: Default::default(),
         source: Source::Arrangement {
             repeat: AtomicBool::new(false),
             seek: Default::default(),
@@ -184,6 +186,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
     let next = Press {
         missing_at_press: gate.missing(),
         output: Some(gate),
+        keys: Default::default(),
         source: Source::Arrangement {
             repeat: AtomicBool::new(false),
             seek: Default::default(),
@@ -213,6 +216,7 @@ fn repeated_cutoff_values_require_a_fresh_receipt() -> Result<(), Box<dyn std::e
     let press = Arc::new(Press {
         missing_at_press: FrameCount::ZERO,
         output: None,
+        keys: Default::default(),
         source: Source::Key(InstrumentId::try_from(23)?, MidiNote::new(69)?),
         revision,
         controls: live_edit::Lane::default(),

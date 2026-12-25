@@ -37,6 +37,18 @@ pub(crate) fn mount_native(
     Ok(preferences)
 }
 
+/// Mounts a lab for automation. The lab profile has no preferences to load.
+#[cfg(target_os = "linux")]
+pub(crate) fn mount_automated(
+    ui: &mut Runtime,
+    song: crate::song::Song,
+    tracker: bool,
+) -> Result<Automation, RuntimeError> {
+    let commands = commands::Commands::new(ui)?;
+    mount_startup(ui, song, None, None, tracker, commands.clone())?;
+    Ok(Automation::new(commands))
+}
+
 fn mount_startup(
     ui: &mut Runtime,
     song: crate::song::Song,

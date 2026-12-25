@@ -73,6 +73,7 @@ pub(super) fn waveform(song: &mut Song, name: &str) -> Result<ProjectSnapshot, E
 fn press(snapshot: &ProjectSnapshot, repeat: bool, output: Option<Arc<Gate>>) -> Arc<Press> {
     Arc::new(Press {
         missing_at_press: FrameCount::ZERO,
+        keys: Default::default(),
         output,
         source: Source::Arrangement {
             repeat: AtomicBool::new(repeat),

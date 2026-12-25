@@ -35,6 +35,10 @@ fn export_is_bound_to_the_note_and_refuses_overwrite() -> Result<(), Error> {
     assert_eq!(meta["note"]["revision"], snapshot.revision().to_string());
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("note.wav");
+    {
+        let _lab = crate::isolation::tests::Forced::enter();
+        assert!(clip.save(&path).is_err() && !path.exists());
+    }
     clip.save(&path)?;
     assert!(clip.save(&path).is_err());
     let bytes = std::fs::read(path)?;

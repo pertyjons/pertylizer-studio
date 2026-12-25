@@ -111,6 +111,9 @@ impl Preferences {
     }
 
     pub(in crate::app) fn load(&self, ui: &Runtime) {
+        if crate::isolation::active() {
+            return;
+        }
         let Some(path) = config_path() else {
             self.warning(
                 "No configuration directory. Appearance changes will last for this session.",

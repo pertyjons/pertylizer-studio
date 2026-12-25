@@ -12,6 +12,9 @@ pub(crate) struct Workspace {
 
 impl Workspace {
     pub fn new() -> Result<Self, Error> {
+        if crate::isolation::active() {
+            return Self::isolated();
+        }
         let cache = std::env::var_os("XDG_CACHE_HOME")
             .map(std::path::PathBuf::from)
             .filter(|p| p.is_absolute())
@@ -22,6 +25,16 @@ impl Workspace {
         return Self::for_cache(root);
         #[cfg(test)]
         // Unit tests sharing the process must never discover the user's files.
+        Ok(Self::from_files(NativeProjectFiles::guarded(
+            Self::limits()?,
+            root,
+        )?))
+    }
+
+    /// A workspace without recovery, whose reserved root names no user directory.
+    /// Nothing can be created below `/proc`.
+    fn isolated() -> Result<Self, Error> {
+        let root = NativeRecoveryRoot::new("/proc/pertylizer-studio-lab".into())?;
         Ok(Self::from_files(NativeProjectFiles::guarded(
             Self::limits()?,
             root,
@@ -128,6 +141,7 @@ impl Workspace {
     }
 
     pub fn open(&self, path: &Path) -> Result<Document, Error> {
+        crate::isolation::files()?;
         let id = self
             .files
             .borrow_mut()

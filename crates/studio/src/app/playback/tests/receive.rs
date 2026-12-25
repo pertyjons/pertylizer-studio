@@ -83,6 +83,7 @@ impl Rig {
         let controller = Controller::new(&ui, snapshot.clone(), &console)?;
         let press = Arc::new(Press {
             missing_at_press: FrameCount::ZERO,
+            keys: Default::default(),
             output,
             source,
             revision: snapshot.revision(),

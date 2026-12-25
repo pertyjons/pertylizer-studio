@@ -38,6 +38,7 @@ impl State {
                     revision.ordinal().as_u64()
                 ));
             }
+            Event::KeyRefused(reason) => return self.warning.set(reason),
             Event::Prepared(rate, targets, warning) => {
                 self.apply_prepared_targets(press, rate, targets)?;
                 return self.warning.set(warning.unwrap_or_default());

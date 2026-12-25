@@ -1,7 +1,14 @@
 //! Numeric editing uses the same note checks and replacement operation as dragging.
 use super::*;
 use crate::components::toolbar;
-use pert_ui::{Dynamic, InlineInteger};
+use pert_ui::{Dynamic, InlineInteger, InlineReadout};
+
+/// Keys and titles of the fields, in order.
+const FIELDS: [(&str, &str); 4] = [PITCH, START, LENGTH, VELOCITY];
+const PITCH: (&str, &str) = ("pitch", "MIDI");
+const START: (&str, &str) = ("start", "Start (ticks)");
+const LENGTH: (&str, &str) = ("length", "Length (ticks)");
+const VELOCITY: (&str, &str) = ("velocity", "Velocity");
 
 #[derive(Clone, Copy)]
 pub(super) enum Field {
@@ -102,15 +109,14 @@ pub(super) fn panel(
                 .find(|(key, _)| *key == note)
                 .map(|(_, tone)| (id, note, *tone))
         }) else {
-            return Label::new("Select a single note to edit its values").key("prompt");
+            return empty(&name);
         };
         let mut fields = Vec::new();
         let length = phrase::BAR.as_u64() * 4096;
-        for (field, key, title, help, value, low, high) in [
+        for (field, (key, title), help, value, low, high) in [
             (
                 Field::Pitch,
-                "pitch",
-                "MIDI",
+                PITCH,
                 "MIDI pitch of the selected note",
                 u64::from(tone.pitch.as_u8()),
                 0,
@@ -118,8 +124,7 @@ pub(super) fn panel(
             ),
             (
                 Field::Start,
-                "start",
-                "Start (ticks)",
+                START,
                 "Start of the note from the start of the pattern. A quarter note is 960 ticks",
                 tone.start.as_u64(),
                 0,
@@ -127,8 +132,7 @@ pub(super) fn panel(
             ),
             (
                 Field::Length,
-                "length",
-                "Length (ticks)",
+                LENGTH,
                 "Length of the note. A quarter note is 960 ticks",
                 tone.length.as_u64(),
                 1,
@@ -136,8 +140,7 @@ pub(super) fn panel(
             ),
             (
                 Field::Velocity,
-                "velocity",
-                "Velocity",
+                VELOCITY,
                 "Velocity of the note, 0–127",
                 (tone.velocity.as_unit().as_normalized().as_f32() * 127.).round() as u64,
                 0,
@@ -193,6 +196,18 @@ pub(super) fn panel(
         Row::new(fields).key("fields")
     })
     .key(format!("{prefix}-properties")))
+}
+
+/// The same row without values, so that the editor below keeps its place.
+fn empty(name: &str) -> Element {
+    let field = |(key, title): (&str, &str)| {
+        toolbar::explained(
+            &format!("{name}-empty-{key}"),
+            InlineReadout::new("–").label(title).width_hint("0000"),
+            "Select a single note to edit its values",
+        )
+    };
+    Row::new(FIELDS.map(field)).key("empty")
 }
 
 pub(super) fn changes(

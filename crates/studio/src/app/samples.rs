@@ -13,6 +13,8 @@ use super::{SongOwner, playback};
 use crate::components::{status, toolbar};
 use crate::document::{Error, app_error};
 pub(super) use audio::Preview;
+#[cfg(test)]
+pub(crate) use library::wav as import_wav_for_test;
 use pert_ui::{
     Icon, RegionLayout, ScrollArea, TextField, ToolEdge, ToolWindow, component::EventContext,
     prelude::*,

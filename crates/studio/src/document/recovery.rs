@@ -18,6 +18,7 @@ impl Workspace {
     }
 
     pub fn find_recovery(&self) -> Result<String, Error> {
+        crate::isolation::files()?;
         if self.offer.borrow().is_none() {
             let discovery = self.files.borrow_mut().discover_recovery()?;
             match discovery {
@@ -46,6 +47,7 @@ impl Workspace {
         incumbent: &NativeDocumentId,
         mode: RecoveryOpenMode,
     ) -> Result<(Document, Option<String>), Error> {
+        crate::isolation::files()?;
         let id = self.selected()?;
         let (document, cleanup) = self
             .files
@@ -82,6 +84,7 @@ impl Workspace {
     }
 
     pub fn retry_cleanup(&self) -> Result<String, Error> {
+        crate::isolation::files()?;
         let mut files = self.files.borrow_mut();
         let id = files.pending_cleanup().next();
         let Some(id) = id else {
@@ -98,6 +101,7 @@ impl Workspace {
 }
 impl Document {
     pub fn recovery_checkpoint(&self) -> Result<String, Error> {
+        crate::isolation::files()?;
         let receipt = match self.save(self.snapshot.revision().expected(), SaveIntent::Autosave) {
             Ok(receipt) => receipt,
             Err(error) => {
@@ -118,6 +122,7 @@ impl Document {
     }
 
     pub fn retry_recovery_allocation(&self) -> Result<String, Error> {
+        crate::isolation::files()?;
         self.workspace
             .files
             .borrow_mut()

@@ -45,7 +45,7 @@ pub(super) fn tools(
     bar: toolbar::Tools,
 ) -> Result<(toolbar::Tools, Options), RuntimeError> {
     let follow = ui.signal(false);
-    let inspect = ui.signal(false);
+    let inspect = ui.signal(true);
     let snap = &inspector.snap;
     let poly = &inspector.poly;
     let ghosts = &inspector.ghosts.enabled;

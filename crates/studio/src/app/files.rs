@@ -44,7 +44,13 @@ impl Files {
         recovery_status: crate::console::Status,
         mcp_document: Option<Rc<crate::mcp::OpenDocument>>,
     ) -> Result<Self, RuntimeError> {
-        let directory = std::env::current_dir().map_err(pert_ui::ApplicationError::new)?;
+        let isolated = crate::isolation::active();
+        // An isolated session never learns where it was started.
+        let directory = if isolated {
+            PathBuf::from("/")
+        } else {
+            std::env::current_dir().map_err(pert_ui::ApplicationError::new)?
+        };
         let root = directory
             .ancestors()
             .last()
@@ -60,25 +66,31 @@ impl Files {
         })?;
         let sender = listings.sender();
         let (requests, incoming) = std::sync::mpsc::channel::<pert_ui::DirectoryRequest>();
-        std::thread::Builder::new()
-            .name("studio-file-browser".into())
-            .spawn(move || {
-                for request in incoming {
-                    let listing = pert_ui::list_directory(request.directory());
-                    let mut response = request.respond(listing);
-                    loop {
-                        match sender.send(response) {
-                            Ok(()) => break,
-                            Err(pert_ui::SendError::Closed(_)) => return,
-                            Err(pert_ui::SendError::Full(pending)) => {
-                                response = pending;
-                                std::thread::sleep(std::time::Duration::from_millis(10));
-                            }
+        // Without the thread its receiver is dropped and every request fails.
+        let browse = move || {
+            for request in incoming {
+                let listing = pert_ui::list_directory(request.directory());
+                let mut response = request.respond(listing);
+                loop {
+                    match sender.send(response) {
+                        Ok(()) => break,
+                        Err(pert_ui::SendError::Closed(_)) => return,
+                        Err(pert_ui::SendError::Full(pending)) => {
+                            response = pending;
+                            std::thread::sleep(std::time::Duration::from_millis(10));
                         }
                     }
                 }
-            })
-            .map_err(pert_ui::ApplicationError::new)?;
+            }
+        };
+        if isolated {
+            drop(browse);
+        } else {
+            std::thread::Builder::new()
+                .name("studio-file-browser".into())
+                .spawn(browse)
+                .map_err(pert_ui::ApplicationError::new)?;
+        }
         let feedback = status.clone();
         let dialog = FileDialogController::new(ui, [root], move |request| {
             if requests.send(request).is_err()

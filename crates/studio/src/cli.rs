@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
+        // Before every other mode, so that no order of flags reaches one.
+        args if args.iter().any(|arg| arg == "--mcp-ui") => automate(args)?,
         #[cfg(target_os = "linux")]
-        [flag, rest @ ..] if flag == "--mcp-v2" => {
+        [flag, rest @ ..] if flag == "--mcp-read" => {
             mcp::local::run(rest).map_err(|error| error as Box<dyn std::error::Error>)?;
         }
         [flag, project, instrument, key, output] if flag == "--audition" => {
@@ -92,6 +94,45 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[cfg(target_os = "linux")]
+fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui::host::HostIntegration;
+    let [first, second] = args else {
+        return Err(AUTOMATE.into());
+    };
+    let lab = if first == "--mcp-ui" { second } else { first };
+    // Two `--mcp-ui` name no lab, and neither do two labs reach this mode.
+    let create = lab_source(lab).ok_or(AUTOMATE)?;
+    let tracker = lab == "--tracker-lab";
+    let boxed = |error: document::Error| error as Box<dyn std::error::Error>;
+    // Nothing may open a project, a workspace or a window before this.
+    crate::isolation::enter().map_err(boxed)?;
+    let pipes = mcp::ui::Pipes::claim().map_err(boxed)?;
+    let images = mcp::ui::Images::create().map_err(boxed)?;
+    let (mut pipes, shared) = (Some(pipes), images.clone());
+    let outcome = App::new("Pertylizer Studio · Lab", move |ui| {
+        ui.set_clipboard(crate::isolation::LabClipboard::default())?;
+        let song = create().map_err(pert_ui::ApplicationError::from)?;
+        let app = app::mount_automated(ui, song, tracker)?;
+        let pipes = pipes.take().ok_or(pert_ui::RuntimeError::Closed)?;
+        Ok(mcp::ui::Host::start(ui, app, pipes, shared.clone())?)
+    })
+    .size(Size::from([1280, 820]))?
+    .run();
+    // Report the failure that ended the window before one in cleaning up.
+    let removed = images.remove().map_err(boxed);
+    outcome?;
+    removed
+}
+
+#[cfg(not(target_os = "linux"))]
+fn automate(_: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error>> {
+    Err("--mcp-ui requires Linux".into())
+}
+
+#[cfg(target_os = "linux")]
+const AUTOMATE: &str = "Usage: pertylizer-studio --mcp-ui --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --note-fx-lab";
 
 fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, document::Error>> {
     match arg.to_str() {

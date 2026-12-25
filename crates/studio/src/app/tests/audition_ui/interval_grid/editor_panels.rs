@@ -67,6 +67,8 @@ fn keep_selection_and_playback() -> TestResult {
         let pattern = lab.session.nav.objects.pattern()?.get()?.ok_or("pattern")?;
         let before = Bar::read(&lab.snapshot(), pattern)?;
         let (expected, tone) = before.notes[0];
+        // The arrangement is too short to outlast the steps below on a busy machine.
+        lab.click("loop-song")?;
         lab.click("play")?;
         lab.wait("Playing arrangement")?;
         let visible = reveal(&mut lab, "embedded-roll-viewport")?;
@@ -86,6 +88,8 @@ fn keep_selection_and_playback() -> TestResult {
         )?)?;
         reveal(&mut lab, "embedded-roll-bar")?;
         reveal(&mut lab, "embedded-roll-inspect")?;
+        // The row starts open. Closing and opening it keeps the note.
+        lab.click("embedded-roll-inspect")?;
         lab.click("embedded-roll-inspect")?;
         Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
         Driver::new(&mut lab.ui).settle()?;

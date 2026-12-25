@@ -21,6 +21,7 @@ fn waiting_reports_keep_their_priority_and_survive_a_full_mailbox()
     let snapshot = song.core.snapshot();
     let press = Arc::new(Press {
         missing_at_press: FrameCount::ZERO,
+        keys: Default::default(),
         output: None,
         source: Source::Arrangement {
             repeat: AtomicBool::new(false),

@@ -3,6 +3,9 @@
 Planning baseline 2026-12-16 at `e27e8741`. Scope and dependencies are mapped.
 The [Linux read-only service](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 is opt-in. The existing Studio and V1 endpoints are unchanged.
+The [lab UI host](../../crates/studio/README.md#let-an-mcp-client-operate-a-lab-window-on-linux)
+inspects and operates a visible lab window under
+[ADR-0110](../../docs/decisions/ADR-0110-lab-ui-automation.md). It has no access to user projects.
 The [Studio pilot](../ui-tooling/README.md) runs locally with the existing driver.
 
 ## Start with the musical task

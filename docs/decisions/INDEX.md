@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0110`.
+Next free identifier: `ADR-0111`.
 
 ## Status vocabulary
 
@@ -160,6 +160,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0107 | Instrument velocity sensitivity for filter cutoff | Accepted | 10D/11/12 | [ADR](ADR-0107-instrument-velocity-filter.md) | Native velocity-to-cutoff law |
 | ADR-0108 | MCP startup negotiation and output schemas | Accepted | 10E | [ADR](ADR-0108-mcp-startup.md) | Use discovery for 2026-07-28, negotiate legacy handshakes and describe serialized output. |
 | ADR-0109 | Local MCP delivery and client lifetime | Accepted | 10E | [ADR](ADR-0109-local-mcp-delivery.md) | One opt-in local client per process under the MCP specification |
+| ADR-0110 | Lab UI automation over local MCP | Accepted | 10E | [ADR](ADR-0110-lab-ui-automation.md) | Amends ADR-0109 for the lab-only `--mcp-ui` host: fixed lab profile, bounded captures, declared truncation |
 
 ### Reversible decisions
 

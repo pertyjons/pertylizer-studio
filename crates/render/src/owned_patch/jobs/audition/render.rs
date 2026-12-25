@@ -1,5 +1,6 @@
 //! Renders blocks and writes a note to WAV.
 use super::*;
+use perty_engine::ingress::IngressRefused;
 
 impl Audition {
     /// Write a two-second diagnostic clip to an unpublished, empty sink.
@@ -57,6 +58,7 @@ impl Audition {
 
     /// Render at most 256 frames and settle both edges, including a fast tap.
     pub fn render(&mut self, samples: &mut [f32]) -> Result<(), JobError> {
+        self.offer_waiting()?;
         let frames = samples.len() / 2;
         let output =
             AudioBlockMut::new(samples, frames, ChannelLayout::Stereo).map_err(rendering)?;
@@ -67,16 +69,27 @@ impl Audition {
         }
         .map_err(rendering);
         let mut failure = None;
-        for pending in [&mut self.onset, &mut self.release]
+        // Only keys played by hand compete for voices. A sequencer must learn of a lost note.
+        let manual = [&mut self.onset, &mut self.release]
             .into_iter()
-            .chain(self.edges.iter_mut())
-        {
+            .chain(self.extras.iter_mut())
+            .map(|pending| (pending, self.chorded));
+        let sequenced = self.edges.iter_mut().map(|pending| (pending, false));
+        for (pending, competing) in manual.chain(sequenced) {
             if let Some(id) = *pending
                 && let Some(result) = self.stream.take_outcome(id)
             {
                 *pending = None;
                 let reason = match result {
                     AuditionOutcome::Executed { .. } => continue,
+                    // Too few voices for the chord. The other keys still play.
+                    AuditionOutcome::NotSounded
+                    | AuditionOutcome::UnmatchedRelease
+                    | AuditionOutcome::Refused(IngressRefused::Dropped { .. })
+                        if competing =>
+                    {
+                        continue;
+                    }
                     AuditionOutcome::Refused(error) => error.to_string(),
                     AuditionOutcome::Unsupported => "unsupported input".to_owned(),
                     AuditionOutcome::UnmatchedRelease => "no matching held key".to_owned(),
@@ -93,6 +106,7 @@ impl Audition {
             }
         }
         self.edges.retain(Option::is_some);
+        self.extras.retain(Option::is_some);
         rendered?;
         if let Some(error) = failure {
             return Err(error);

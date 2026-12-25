@@ -1,5 +1,6 @@
 //! A bar-aligned view of bound instrument tracks and native pattern references.
 mod input;
+mod inspect;
 mod paint;
 mod update;
 mod view;
@@ -297,6 +298,35 @@ impl Component for Timeline {
             );
         }
         self.grid.panning().then_some(CursorIcon::Grabbing)
+    }
+    fn text_key_event(
+        &mut self,
+        cx: &mut EventContext,
+        input: pert_ui::CommandKeyInput,
+        transition: KeyTransition,
+        keyboard: &KeyboardState,
+    ) -> Result<pert_ui::TextKeyOutcome, RuntimeError> {
+        use crate::components::plus_minus::PlusMinus;
+        use pert_ui::TextKeyOutcome;
+        let modifiers = keyboard.modifiers();
+        if modifiers.alt || !modifiers.primary() {
+            return Ok(TextKeyOutcome::NotAnEditor);
+        }
+        match PlusMinus::read(input, transition, modifiers.primary()) {
+            PlusMinus::Step(code) => {
+                let outcome = self.timeline_key(cx, KeyEvent { code, transition }, keyboard)?;
+                Ok(if outcome == InputOutcome::Handled {
+                    TextKeyOutcome::Handled
+                } else {
+                    TextKeyOutcome::NotAnEditor
+                })
+            }
+            PlusMinus::Misplaced => Ok(TextKeyOutcome::Handled),
+            PlusMinus::Other => Ok(TextKeyOutcome::NotAnEditor),
+        }
+    }
+    fn inspect(&self) -> ComponentDetails {
+        self.inspect_timeline()
     }
     fn keyboard_event(
         &mut self,

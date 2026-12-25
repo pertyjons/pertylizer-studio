@@ -1,6 +1,17 @@
 //! Pointer gestures on Tracker cells.
 use super::*;
 
+/// How far a wheel event moves. A zero delta stays in place.
+fn steps(delta: f32, distance: isize) -> isize {
+    if delta == 0. {
+        0
+    } else if delta < 0. {
+        -distance
+    } else {
+        distance
+    }
+}
+
 impl Roll {
     pub(in crate::app::roll) fn tracker_pointer(
         &mut self,
@@ -18,22 +29,24 @@ impl Roll {
             return Ok(InputOutcome::Handled);
         }
         match event.kind() {
+            // A positive delta points towards later rows and voices.
             PointerKind::Scroll(delta) => {
                 self.options.follow.set(false)?;
                 if cx.modifiers().shift || delta.x().abs() > delta.y().abs() {
-                    let dx = if cx.modifiers().shift {
+                    // Some systems have already turned Shift+wheel sideways.
+                    let dx = if cx.modifiers().shift && delta.y() != 0. {
                         delta.y()
                     } else {
                         delta.x()
                     };
                     t.left = t
                         .leftmost()
-                        .saturating_add_signed(if dx < 0. { 1 } else { -1 })
+                        .saturating_add_signed(steps(dx, 1))
                         .min(t.max_left());
                 } else {
                     t.first = t
                         .top(bar)
-                        .saturating_add_signed(if delta.y() < 0. { 3 } else { -3 })
+                        .saturating_add_signed(steps(delta.y(), 3))
                         .min(t.count(bar).saturating_sub(t.rows.get()));
                 }
             }

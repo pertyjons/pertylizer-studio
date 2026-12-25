@@ -1,4 +1,4 @@
-//! Device-free, single-key preview of one captured instrument. Cold host only.
+//! Device-free preview of one captured instrument, for a key or a chord. Cold host only.
 mod controls;
 mod input;
 mod prepare;
@@ -15,7 +15,7 @@ use perty_engine::{
     host::{
         ConnectionGeneration, EndpointId,
         input::{InputCapacity, InputLimits, SimulatedNoteInput},
-        live::{AuditionId, AuditionOutcome, LiveInputStream, UpdateVersion},
+        live::{AuditionId, AuditionOutcome, LiveInputError, LiveInputStream, UpdateVersion},
     },
     observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
     plan::CompiledPlan,
@@ -36,8 +36,11 @@ use perty_project::{
 #[cfg(test)]
 use prepare::live_cutoff;
 use prepare::{check_pitch, mapped_key};
+use std::collections::VecDeque;
 
 const HOST_BYTES: PreparedBytes = PreparedBytes::measured(128 << 20);
+/// Keys that can be held at once, and events that can wait for one block.
+const KEYS: EventCount = EventCount::measured(32);
 
 /// Owns the sole live producer. The caller supplies interleaved stereo buffers.
 /// Discard the preview on any rendering or admission failure.
@@ -63,6 +66,14 @@ pub struct Audition {
     onset: Option<AuditionId>,
     release: Option<AuditionId>,
     held: bool,
+    /// Mapped keys held besides the first one.
+    chord: Vec<MidiNote>,
+    /// Chord edges that no block has taken yet, in order.
+    waiting: VecDeque<[u8; 3]>,
+    /// Chord edges in the stream.
+    extras: Vec<Option<AuditionId>>,
+    /// Whether this press became a chord, whose keys can compete for voices.
+    chorded: bool,
 }
 
 fn rendering(reason: impl std::fmt::Display) -> JobError {
@@ -113,7 +124,7 @@ impl Audition {
 // bypass explicit retirement while an earlier edge is still outstanding.
 impl Drop for Audition {
     fn drop(&mut self) {
-        if (self.onset.is_some() || self.release.is_some())
+        if (self.onset.is_some() || self.release.is_some() || !self.extras.is_empty())
             && let Err(error) = self.cancel_pending()
         {
             eprintln!("Preview cancellation failed: {error}");

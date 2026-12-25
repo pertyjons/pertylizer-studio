@@ -49,7 +49,7 @@ including P10C-R001 and P10C-R003 remain in force.
 ## Linux read-only host
 
 On 2026-12-16 the operator separately approved the Linux read-only
-`--mcp-v2 --project FILE` protocol with explicit grants for `v2_project`
+`--mcp-read --project FILE` protocol with explicit grants for `v2_project`
 and `v2_analyze_pattern`, and the Linux Studio dependency on workspace
 rustix 1.1.6 for descriptor access and polling. MCP-06 uses the existing
 rmcp version. See the [launch example](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux).

@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 10E |
 | Created | 2026-12-16 |
-| Last reviewed | 2026-12-16 |
-| Based on | ADR-0109, ADR-0101, ADR-0038 |
+| Last reviewed | 2026-12-25 |
+| Based on | ADR-0109, ADR-0110, ADR-0101, ADR-0038 |
 | Invariant prefix | MCP |
 | Supersedes | — |
 | Superseded by | — |
@@ -20,7 +20,7 @@ does not change today's endpoints or authorize any new tool, protocol,
 shipping dependency, remote access or external write. It describes what
 each implementation must demonstrate. The separate [MCP-06 approval
 and limits](../../plans/mcp/delivery.md#linux-read-only-host) cover only the
-Linux read-only snapshot host.
+Linux read-only snapshot host. [Lab UI host](#lab-ui-host) covers `--mcp-ui`.
 
 ## Invariants
 
@@ -165,6 +165,79 @@ old live state. It must read the operator-selected document
 under fresh authority and use its current identity and revision before
 planning any new action.
 
+## Lab UI host
+
+[ADR-0110](../decisions/ADR-0110-lab-ui-automation.md) admits `--mcp-ui` on
+Linux. The invariants above apply except where this section says otherwise.
+
+### Startup
+
+Accept exactly `--mcp-ui` and one lab flag, in either order. Refuse every other
+flag, a missing lab and another platform. Enter the lab profile before
+creating a project, a workspace or a window.
+
+### Lab profile
+
+| Effect | Rule |
+|---|---|
+| Edit the lab, undo, redo, navigate, change appearance for the session | Allowed. Held in memory until the process ends. |
+| Audition and playback on the audio device | Allowed. Stopped on disconnect. |
+| Open, save, recover, autosave, export, render to a file, import a sample, list a directory, offer installed fonts, read or write preferences | Refused at the file access, not only at the control. |
+| System clipboard | Replaced by a clipboard in memory. |
+| Quit Studio, start or contact another program, anything unlisted | No tool provides it. |
+
+The profile has one exception for files: `ui_capture` writes to its own directory.
+Two things are outside the profile: the toolkit reads installed fonts to draw
+text, and the graphics driver may keep a shader cache. No client request
+chooses what either of them reads or writes.
+
+### Session
+
+One slot of the 32 permitted reservations. The next frame is read after
+the previous reply reached the OS, so an in-band cancellation has no pending
+work to cancel. Hangup is watched while a request runs. The owner checks the
+connection again on the UI thread before any effect. After a hangup, a timeout
+or a protocol error the session is revoked: a queued request has no effect,
+held input is aborted and playback stops. The document, its history and the
+window stay open, and the client reads the end of the stream. A request unanswered after 15 seconds ends the session.
+
+Input frames are limited to 64 KiB and complete replies to 16 KiB, as in the
+snapshot host. A reply the host shortens says `truncated`. Tool errors carry
+one of the codes `invalid_request`, `stale_target`, `target_unavailable`,
+`blocked_by_dialog`, `stale_revision`, `input_failed`, `not_settled`,
+`capture_failed`, `capture_limit` and `unavailable`.
+
+### Targets and input
+
+`ui_inspect` issues opaque handles. A handle names one mounted component in one
+window of one session. A remounted control needs a new handle. Input states the
+document revision it expects, and a pointer target must still have the bounds
+last inspected. A later inspection page needs the revision of the first.
+Keys, text and releases of keys held since an earlier request require focus on or inside the named
+target. Check every
+precondition before the first event. A dialog can be operated; controls behind
+it cannot.
+
+One request carries at most 64 steps. Keys follow native routing: physical key,
+base and shifted characters, and text only when no command took the key. Input
+methods are unsupported. A reply describes the state after a completed flush, or
+reports `not_settled`. It names the component that received a press, or null.
+
+Input held at the end of a request stays held for at most 60 seconds. A failed
+or refused input request, disconnect or expiry aborts it as a cancellation. Never
+synthesize a release for an abort: a release can commit an edit. An abort also
+ends input the person at the window holds.
+
+### Captures
+
+Request a capture on the UI thread and encode it elsewhere. Write PNG files with
+mode 0600 in a new directory with mode 0700 under the system temporary
+directory. Limits are 16 images per process, 8 MiB per file, 16 megapixels per
+image and 5 seconds from request to reply. The reply holds the path, size and document
+revision before and after. If these differ, the image can show either.
+Remove the directory when the process exits normally. Remove directories left by
+dead processes of the same user at the next start.
+
 ## Conformance tests
 
 EVD-0030 (`pertylizer@3363410e:plans/v2/evidence/phase-10e/EVD-0030-local-delivery.md`) is prototype
@@ -176,6 +249,7 @@ The snapshot host has no shared GUI owner, edits or recovery effects.
 | MCP-INV-001 | Refuse a second attachment during normal operation and while the first writer is stalled. In both cases let the GUI edit. Reject handles from the original session in a new process. Verify refusal on identity exhaustion. |
 | MCP-INV-002 | Exercise [direct and batch controls](../../plans/mcp/oscillator.md), guessed UI calls in a music-only host, revocation after admission and stale member rejection without history changes. |
 | MCP-INV-003 | Pipeline 33 requests and verify ordered resumption. With all slots occupied, test queued cancellation and peer hangup separately. Test a partial frame, a denial after resumption, stale pagination, stalled and trickling output, fixed expiry, parser bounds and no owner stall. |
+| Lab UI host | Verify absence of the tools in other modes and every refused flag combination. Plant sentinel files in the home, cache, configuration and working directories and try every file route. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
 | MCP-INV-004 | Test simultaneous cancellation and commit, disconnect before and after commit, a lost reply and operator reconciliation with older and newer recovery copies. |
 
 ## Unresolved questions

@@ -160,6 +160,9 @@ impl Roll {
     }
 }
 
+use crate::components::plus_minus::PlusMinus;
+use pert_ui::{SemanticRole, Semantics};
+
 impl Component for Roll {
     fn take_children(&mut self) -> Vec<Element> {
         vec![self.tip.panel()]
@@ -299,6 +302,31 @@ impl Component for Roll {
         }
     }
 
+    fn text_key_event(
+        &mut self,
+        cx: &mut EventContext,
+        input: pert_ui::CommandKeyInput,
+        transition: KeyTransition,
+        keyboard: &KeyboardState,
+    ) -> Result<pert_ui::TextKeyOutcome, RuntimeError> {
+        use pert_ui::TextKeyOutcome;
+        let modifiers = keyboard.modifiers();
+        if modifiers.alt || !(self.tracker.enabled || modifiers.primary()) {
+            return Ok(TextKeyOutcome::NotAnEditor);
+        }
+        match PlusMinus::read(input, transition, modifiers.primary()) {
+            PlusMinus::Step(code) => {
+                let outcome = self.grid_key(cx, KeyEvent { code, transition }, keyboard)?;
+                Ok(if outcome == InputOutcome::Handled {
+                    TextKeyOutcome::Handled
+                } else {
+                    TextKeyOutcome::NotAnEditor
+                })
+            }
+            PlusMinus::Misplaced => Ok(TextKeyOutcome::Handled),
+            PlusMinus::Other => Ok(TextKeyOutcome::NotAnEditor),
+        }
+    }
     fn keyboard_event(
         &mut self,
         cx: &mut EventContext,
@@ -314,6 +342,25 @@ impl Component for Roll {
     ) -> Result<InputOutcome, RuntimeError> {
         self.pointer_gesture(cx, event)
     }
+    fn inspect(&self) -> ComponentDetails {
+        let name = if self.tracker.enabled {
+            "Tracker"
+        } else {
+            "Piano Roll"
+        };
+        let mut details = ComponentDetails {
+            semantics: Some(Semantics::new(SemanticRole::Table).name(name)),
+            ..Default::default()
+        };
+        if self.tracker.enabled
+            && let Ok(bar) = &self.bar
+        {
+            let state = self.inspect_tracker(bar);
+            details.properties.insert("tracker".into(), state);
+        }
+        details
+    }
+
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         self.paint_roll(p)
     }

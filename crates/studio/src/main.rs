@@ -8,6 +8,7 @@ mod components;
 mod console;
 mod document;
 mod icons;
+mod isolation;
 mod mcp;
 mod scripting;
 mod song;

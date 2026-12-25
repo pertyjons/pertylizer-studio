@@ -17,7 +17,7 @@ impl Client {
     fn new(flags: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_pertylizer-studio"))
             .args([
-                "--mcp-v2",
+                "--mcp-read",
                 "--project",
                 concat!(
                     env!("CARGO_MANIFEST_DIR"),

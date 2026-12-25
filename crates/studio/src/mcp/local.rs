@@ -9,6 +9,7 @@ use perty_project::{
 };
 use std::{ffi::OsString, path::Path};
 
+use super::pipes;
 use perty_project::authoring::symbolic::ChordQuality;
 use rmcp::{
     ServerHandler,
@@ -19,8 +20,6 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
-
-mod pipes;
 
 pub(crate) fn run(args: &[OsString]) -> Result<(), Error> {
     let [project, path, options @ ..] = args else {
@@ -39,11 +38,10 @@ pub(crate) fn run(args: &[OsString]) -> Result<(), Error> {
     };
     let pipes = pipes::Connection::claim()?;
     let reader = Reader::new(Library::open(Path::new(path))?, grants);
-    pipes.serve(reader)
+    pipes.serve(reader, pipes::Session::snapshot())
 }
 
-const USAGE: &str =
-    "Usage: pertylizer-studio --mcp-v2 --project FILE.ptz.zip [--allow-project [--allow-analysis]]";
+const USAGE: &str = "Usage: pertylizer-studio --mcp-read --project FILE.ptz.zip [--allow-project [--allow-analysis]]";
 
 struct Library {
     snapshot: ProjectSnapshot,

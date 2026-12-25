@@ -46,6 +46,10 @@ impl Browser {
         let selections = self.selections.clone();
         Box::new(move |snapshot| {
             let mut failure = revision.set(snapshot.revision()).err();
+            // The last message describes an earlier edit.
+            if let Err(error) = status.set(String::new()) {
+                failure.get_or_insert(error);
+            }
             let mut missing = Vec::new();
             for (view, signal) in &selections {
                 let mut refresh = || -> Result<(), RuntimeError> {

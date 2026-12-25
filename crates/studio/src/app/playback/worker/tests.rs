@@ -18,6 +18,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
     let key = |note, revision| {
         Arc::new(Press {
             missing_at_press: perty_engine::time::FrameCount::ZERO,
+            keys: Default::default(),
             output: None,
             source: Source::Key(instrument, note),
             revision,
@@ -124,6 +125,7 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
     let gate = Arc::new(Gate::default());
     let press = Arc::new(Press {
         missing_at_press: gate.missing(),
+        keys: Default::default(),
         output: Some(gate.clone()),
         source: Source::Key(
             perty_project::identity::InstrumentId::try_from(23)?,
@@ -164,5 +166,59 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
     )?;
     Driver::new(&mut ui).settle()?;
     assert_eq!(signal.get(), Some(true));
+    Ok(())
+}
+
+#[test]
+fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::error::Error>> {
+    use perty_project::{notes::NoteVelocity, sampling::UnitValue};
+    let mut ui = crate::test_runtime();
+    let refused = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let received = refused.clone();
+    let reports = ui.mailbox(Capacity::new(8)?, move |_, report: Report| {
+        if let Event::KeyRefused(reason) = report.event {
+            received.borrow_mut().push(reason);
+        }
+        Ok(())
+    })?;
+    let mut song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
+    let cable = song.case.take().ok_or("cable")?.cable;
+    song.connect(cable).map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let instrument = perty_project::identity::InstrumentId::try_from(23)?;
+    let note = |key| perty_core::MidiNote::new(key);
+    let press = Arc::new(Press {
+        missing_at_press: perty_engine::time::FrameCount::ZERO,
+        output: None,
+        source: Source::Key(instrument, note(60)?),
+        keys: Default::default(),
+        revision: snapshot.revision(),
+        controls: live_edit::Lane::default(),
+        latch: false,
+        release: AtomicBool::new(true),
+        stop: AtomicBool::new(false),
+    });
+    let velocity = Some(NoteVelocity::new(UnitValue::MAX));
+    // One more key than a chord can hold, and one that has already left.
+    for key in 61..=76 {
+        press.keys.push(note(key)?, velocity);
+    }
+    press.keys.push(note(61)?, None);
+    let mut plan = Audition::prepare(
+        &snapshot,
+        instrument,
+        note(60)?,
+        DeviceSampleRate::DVD_QUALITY,
+        CutoffControls::Available,
+    )?;
+    plan.press()?;
+    let (sender, incoming) = mpsc::channel();
+    drop(sender);
+    // The loop only ends when every key has been released.
+    render(&press, plan, None, &incoming, &reports.sender(), None)?;
+    Driver::new(&mut ui).settle()?;
+    let refused = refused.borrow();
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].starts_with("E5 is silent"), "{refused:?}");
     Ok(())
 }

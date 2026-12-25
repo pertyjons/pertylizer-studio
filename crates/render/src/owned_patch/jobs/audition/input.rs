@@ -1,23 +1,108 @@
 //! Keys, sequence edges and releases.
 use super::*;
+use perty_project::document::PerformanceSettings;
+
+/// Keys held beside the first one.
+const CHORD_KEYS: usize = 15;
+/// Chord edges in one block. Later ones wait for the next block. The stream has
+/// 32 slots for held notes and queued events, and one edge can take several.
+const CHORD_EDGES: usize = 8;
+/// Waiting edges after which new keys are refused. Releases always fit.
+const CHORD_BACKLOG: usize = 64;
 
 impl Audition {
     fn queue(&mut self, bytes: [u8; 3]) -> Result<AuditionId, JobError> {
+        self.offer(bytes)?
+            .ok_or(JobError::Limit("preview event queue"))
+    }
+
+    /// Queues one event, or returns `None` when the stream has no room yet.
+    fn offer(&mut self, bytes: [u8; 3]) -> Result<Option<AuditionId>, JobError> {
         let serial = self
             .last
             .map_or(0, AuditionId::serial)
             .checked_add(1)
             .ok_or(JobError::Limit("preview event identity"))?;
         let id = AuditionId::new(self.source, serial).map_err(rendering)?;
-        self.stream
-            .queue(
-                id,
-                self.stream.clock(),
-                Midi1Input::from_bytes(bytes).map_err(rendering)?,
-            )
-            .map_err(rendering)?;
-        self.last = Some(id);
-        Ok(id)
+        match self.stream.queue(
+            id,
+            self.stream.clock(),
+            Midi1Input::from_bytes(bytes).map_err(rendering)?,
+        ) {
+            Ok(()) => {
+                self.last = Some(id);
+                Ok(Some(id))
+            }
+            Err(LiveInputError::Capacity) => Ok(None),
+            Err(error) => Err(rendering(error)),
+        }
+    }
+
+    /// Moves waiting chord edges into the stream, as many as fit.
+    pub(super) fn offer_waiting(&mut self) -> Result<(), JobError> {
+        // Leave room for the first key, whose edges cannot wait.
+        while self.extras.len() < CHORD_EDGES
+            && let Some(&bytes) = self.waiting.front()
+        {
+            let Some(id) = self.offer(bytes)? else {
+                break;
+            };
+            self.waiting.pop_front();
+            self.extras.push(Some(id));
+        }
+        Ok(())
+    }
+
+    /// Whether the instrument has this key, without preparing a preview.
+    pub fn accepts(performance: &PerformanceSettings, key: MidiNote) -> Result<(), JobError> {
+        let transpose = performance.transpose.as_semitones();
+        mapped_key(key, performance.key_range, transpose).map(|_| ())
+    }
+
+    /// Holds another key beside the first one. An error refuses only this key.
+    /// Holding a key that is held already has no effect.
+    pub fn add_key(&mut self, key: MidiNote) -> Result<(), JobError> {
+        let mapped = mapped_key(key, self.range, self.transpose)?;
+        check_pitch(&self.tuning, mapped, self.rate)?;
+        if (self.held && mapped == self.key) || self.chord.contains(&mapped) {
+            return Ok(());
+        }
+        // More held keys than the stream has cells for would block its releases.
+        if self.chord.len() >= CHORD_KEYS {
+            return Err(JobError::Limit("keys held at once"));
+        }
+        if self.waiting.len() >= CHORD_BACKLOG {
+            return Err(JobError::Limit("keys waiting to sound"));
+        }
+        self.chorded = true;
+        self.chord.push(mapped);
+        self.waiting.push_back([0x90, mapped.as_u8(), 127]);
+        Ok(())
+    }
+
+    /// Releases one key of a chord. Releasing a key that is not held, such as
+    /// one that was refused, has no effect.
+    pub fn drop_key(&mut self, key: MidiNote) -> Result<(), JobError> {
+        let Ok(mapped) = mapped_key(key, self.range, self.transpose) else {
+            return Ok(());
+        };
+        if self.held && mapped == self.key {
+            return self.release();
+        }
+        let before = self.chord.len();
+        self.chord.retain(|held| *held != mapped);
+        if self.chord.len() != before {
+            self.waiting.push_back([0x80, mapped.as_u8(), 0]);
+        }
+        Ok(())
+    }
+
+    /// Releases every key that is still held.
+    pub fn release_keys(&mut self) -> Result<(), JobError> {
+        for key in std::mem::take(&mut self.chord) {
+            self.waiting.push_back([0x80, key.as_u8(), 0]);
+        }
+        if self.held { self.release() } else { Ok(()) }
     }
 
     /// Reuse a released instrument without cutting tails or retargeting a held key.
@@ -64,6 +149,7 @@ impl Audition {
         }
         self.onset = Some(self.queue([0x90, self.key.as_u8(), 127])?);
         self.held = true;
+        self.chorded = false;
         Ok(())
     }
 
@@ -78,11 +164,14 @@ impl Audition {
 
     pub(super) fn cancel_pending(&mut self) -> Result<(), JobError> {
         self.stream.interrupt();
+        self.waiting.clear();
+        self.chord.clear();
         // render drains resolved edges synchronously. Only cancellations should remain.
         let mut complete = true;
         for id in [self.onset.take(), self.release.take()]
             .into_iter()
             .chain(self.edges.drain(..))
+            .chain(self.extras.drain(..))
             .flatten()
         {
             complete &= matches!(
@@ -103,6 +192,9 @@ impl Audition {
             && self.onset.is_none()
             && self.release.is_none()
             && self.edges.is_empty()
+            && self.chord.is_empty()
+            && self.waiting.is_empty()
+            && self.extras.is_empty()
             && self.stream.holds() == EventCount::NONE
     }
 }

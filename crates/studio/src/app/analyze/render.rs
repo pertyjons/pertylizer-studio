@@ -168,6 +168,7 @@ impl Clip {
         }))?)
     }
     fn save(&self, path: &std::path::Path) -> Result<(), Error> {
+        crate::isolation::files()?;
         let ext = path
             .extension()
             .and_then(|ext| ext.to_str())

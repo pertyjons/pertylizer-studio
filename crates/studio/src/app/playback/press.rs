@@ -36,6 +36,8 @@ pub(super) struct Press {
     pub(super) output: Option<Arc<output::Gate>>,
     pub(super) missing_at_press: FrameCount,
     pub(super) source: Source,
+    /// Keys that join or leave a held first key.
+    pub(super) keys: sequence::Keys,
     pub(super) revision: ProjectRevision,
     pub(super) controls: live_edit::Lane,
     pub(super) latch: bool,
@@ -110,6 +112,8 @@ pub(super) enum Event {
     ),
     ArrangementLiveRejected(ProjectRevision),
     ArrangementWarning(String),
+    /// Why a key of a chord is silent while the others play.
+    KeyRefused(String),
     Bar(ProjectRevision, Option<String>),
     Applied,
     Prepared(

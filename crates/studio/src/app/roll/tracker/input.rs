@@ -13,6 +13,13 @@ pub(in crate::app::roll) struct Chord {
     revision: ProjectRevision,
     token: Rc<()>,
 }
+impl Chord {
+    /// The names of every pitch the chord has collected, for inspection.
+    pub(super) fn pitches(&self) -> impl Iterator<Item = pert_ui::InspectValue> + '_ {
+        let names = self.tones.iter().map(|tone| note_name(tone.pitch));
+        names.map(pert_ui::InspectValue::Text)
+    }
+}
 fn semitone(key: KeyCode) -> Option<u8> {
     use KeyCode::*;
     [
@@ -56,9 +63,17 @@ impl Roll {
                 }
                 if self.audition.looping() {
                     self.audition.monitor(pitch, Some(tone.velocity));
-                } else if self.key.is_none() && !self.audition.playing_arrangement() {
+                } else if self.key.is_some_and(|first| {
+                    // Panic or a failure can end the preview while its key is down.
+                    self.audition.held().is_some_and(|(_, note)| note == first)
+                }) {
+                    self.audition.join(pitch);
+                } else if !self.audition.playing_arrangement() {
                     if let Some(instrument) = self.target.get()? {
-                        if self.audition.press(instrument, pitch)? {
+                        // The next key of the chord starts the preview instead.
+                        if let Some(reason) = self.audition.refusal(instrument, pitch) {
+                            self.message.set(reason)?;
+                        } else if self.audition.press(instrument, pitch)? {
                             self.key = Some(pitch);
                         }
                     } else {
@@ -75,14 +90,20 @@ impl Roll {
         if pending.held.contains(&pitch) {
             self.audition.monitor(pitch, None);
         }
-        if self.key == Some(pitch) {
-            self.key = None;
-            if self.audition.held().is_some_and(|(_, note)| note == pitch) {
-                self.audition.pointer_up()?;
-            }
-        }
-        if !pending.held.remove(&pitch) || !pending.held.is_empty() {
+        if !pending.held.remove(&pitch) {
             return Ok(());
+        }
+        if !pending.held.is_empty() {
+            if self.key.is_some() {
+                self.audition.leave(pitch);
+            }
+            return Ok(());
+        }
+        // The last key ends the audition that the first one started.
+        if let Some(first) = self.key.take()
+            && self.audition.held().is_some_and(|(_, note)| note == first)
+        {
+            self.audition.pointer_up()?;
         }
         let Some(chord) = self.tracker.pending.take() else {
             return Ok(());

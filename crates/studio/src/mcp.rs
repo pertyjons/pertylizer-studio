@@ -29,6 +29,10 @@ const QUEUE_CAPACITY: usize = 32;
 
 #[cfg(target_os = "linux")]
 pub(crate) mod local;
+#[cfg(target_os = "linux")]
+mod pipes;
+#[cfg(target_os = "linux")]
+pub(crate) mod ui;
 
 #[cfg(test)]
 mod tests;

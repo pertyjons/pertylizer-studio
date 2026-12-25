@@ -20,7 +20,7 @@ use std::{
 
 pub(super) struct Sequence {
     id: PatternId,
-    monitor: Mutex<Monitor>,
+    monitor: Keys,
     seek: Mutex<Option<perty_project::notes::ClipTick>>,
     next: Mutex<(Arc<Bar>, ProjectRevision)>,
 }
@@ -90,16 +90,21 @@ impl Sequence {
 const MONITOR_CAPACITY: usize = 128;
 
 #[derive(Default)]
-struct Monitor {
-    events: Vec<(MidiNote, Option<NoteVelocity>)>,
-    reset: bool,
-    overflow: bool,
+pub(super) struct Monitor {
+    pub events: Vec<(MidiNote, Option<NoteVelocity>)>,
+    pub reset: bool,
+    pub overflow: bool,
 }
 
-impl Sequence {
-    pub fn monitor(&self, pitch: MidiNote, velocity: Option<NoteVelocity>) {
+/// Keys played beside a loop or a first key, on their way to the worker.
+#[derive(Default)]
+pub(super) struct Keys(Mutex<Monitor>);
+
+impl Keys {
+    /// Presses a key, or releases it when there is no velocity.
+    pub fn push(&self, pitch: MidiNote, velocity: Option<NoteVelocity>) {
         let mut input = self
-            .monitor
+            .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if input.events.len() >= MONITOR_CAPACITY {
@@ -111,13 +116,29 @@ impl Sequence {
         }
     }
 
-    pub fn release_keys(&self) {
+    pub fn release(&self) {
         let mut input = self
-            .monitor
+            .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         input.events.clear();
         input.reset = true;
+    }
+
+    pub fn take(&self) -> Result<Monitor, JobError> {
+        Ok(std::mem::take(
+            &mut *self.0.lock().map_err(|_| JobError::Poisoned)?,
+        ))
+    }
+}
+
+impl Sequence {
+    pub fn monitor(&self, pitch: MidiNote, velocity: Option<NoteVelocity>) {
+        self.monitor.push(pitch, velocity);
+    }
+
+    pub fn release_keys(&self) {
+        self.monitor.release();
     }
 }
 
@@ -219,7 +240,7 @@ impl Cursor {
             plan.seek(tick)?;
             self.sought = true;
         }
-        let input = std::mem::take(&mut *source.monitor.lock().map_err(|_| JobError::Poisoned)?);
+        let input = source.monitor.take()?;
         if input.reset {
             plan.monitor_panic()?;
         }

@@ -77,7 +77,11 @@ impl Files {
         let (dialog, selected, path) =
             (self.dialog.clone(), self.action.clone(), self.path.clone());
         let (owner, replacing) = (self.owner.clone(), self.replacing.clone());
+        let status = self.status.clone();
         MenuItem::new(key, label, move |_| {
+            if let Err(refused) = crate::isolation::files() {
+                return status.set(refused.into());
+            }
             let save = action.saves();
             let mode = if save {
                 FileDialogMode::SaveFile

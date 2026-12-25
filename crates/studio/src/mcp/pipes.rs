@@ -1,6 +1,6 @@
 //! One request at a time. Only this pump owns framing and output custody.
 //! The SDK runs separately and cannot prefetch a pipeline or block on stdout.
-use super::{Error, Reader};
+use crate::document::Error;
 use rmcp::{
     RoleServer, ServerHandler, ServiceExt,
     model::{
@@ -30,6 +30,36 @@ const INPUT: usize = 64 * 1024;
 const OUTPUT: usize = 16 * 1024;
 const STALL: Duration = Duration::from_secs(5);
 
+/// How long a session may take to answer, and what ends with it.
+pub(super) struct Session {
+    /// The longest a request may run before the connection closes.
+    reply: Duration,
+    /// How often a hangup is looked for while a request runs.
+    watch: Duration,
+    /// Withdraws queued work. Runs once, before the worker is joined.
+    revoke: Box<dyn FnOnce() + Send>,
+}
+
+impl Session {
+    /// An immutable snapshot has no queued effect to withdraw.
+    pub(super) fn snapshot() -> Self {
+        Self {
+            reply: STALL,
+            watch: STALL,
+            revoke: Box::new(|| {}),
+        }
+    }
+
+    /// A session whose requests change a live window.
+    pub(super) fn live(reply: Duration, revoke: impl FnOnce() + Send + 'static) -> Self {
+        Self {
+            reply,
+            watch: Duration::from_millis(50),
+            revoke: Box::new(revoke),
+        }
+    }
+}
+
 pub(super) struct Connection {
     input: BufReader<File>,
     output: File,
@@ -43,6 +73,14 @@ pub(super) fn peer_present() -> bool {
         PollFd::new(&output, PollFlags::empty()),
     ];
     matches!(poll(&mut fds, Some(&Timespec::default())), Ok(0))
+}
+
+/// Closes the inherited pipes of a process that lives on, so that the client
+/// reads the end of the stream. Later use of either finds the null device.
+pub(super) fn hang_up() -> io::Result<()> {
+    let null = File::options().read(true).write(true).open("/dev/null")?;
+    rustix::stdio::dup2_stdin(&null)?;
+    Ok(rustix::stdio::dup2_stdout(&null)?)
 }
 
 fn prepare(fd: &impl AsFd) -> Result<(), Error> {
@@ -154,7 +192,32 @@ impl Connection {
         Ok(())
     }
 
-    pub(super) fn serve(mut self, reader: Reader) -> Result<(), Error> {
+    /// Waits for the reply to the request in flight, looking for a hangup.
+    fn answer(
+        &self,
+        results: &std::sync::mpsc::Receiver<Output>,
+        session: &Session,
+    ) -> Result<Output, Error> {
+        use std::sync::mpsc::RecvTimeoutError::Timeout;
+        let start = Instant::now();
+        loop {
+            let left = session.reply.saturating_sub(start.elapsed());
+            match results.recv_timeout(left.min(session.watch)) {
+                Ok(output) => return Ok(output),
+                Err(Timeout) if start.elapsed() < session.reply => {
+                    if !self.connected()? {
+                        return Err("MCP peer disconnected".into());
+                    }
+                }
+                Err(_) => return Err("Local MCP reply unavailable".into()),
+            }
+        }
+    }
+
+    pub(super) fn serve<S>(mut self, reader: S, session: Session) -> Result<(), Error>
+    where
+        S: ServerHandler,
+    {
         let supported = reader.supported_protocol_versions();
         let (submit, requests) = channel(1);
         let (replies, results) = sync_channel(1);
@@ -223,13 +286,12 @@ impl Connection {
                 submit
                     .blocking_send(message)
                     .map_err(|_| "Local MCP service stopped")?;
-                let output = results
-                    .recv_timeout(STALL)
-                    .map_err(|_| "Local MCP reply unavailable")?;
+                let output = self.answer(&results, &session)?;
                 totals.deliver(&mut self, output, id)?;
             }
             Ok(())
         })();
+        (session.revoke)();
         drop(submit);
         drop(results);
         let shutdown = worker
@@ -244,7 +306,7 @@ impl Connection {
         };
         if outcome.is_err() || totals.pending || abandoned {
             let summary = format!(
-                "Local MCP closed. Delivered {}, refused {}, denied {}, stale or invalid selection {}, undelivered {}, abandoned staging {}",
+                "Local MCP closed. Delivered {}, refused {}, denied {}, stale or invalid {}, undelivered {}, abandoned staging {}",
                 totals.delivered,
                 totals.refused,
                 totals.denied,
@@ -261,8 +323,8 @@ impl Connection {
     }
 }
 
-// Only one request can be pending. This read-only session never queues
-// mutations or retains work after disconnect.
+// Only one request can be pending. A session whose requests have effects
+// withdraws that one through `Session::revoke` after a disconnect.
 #[derive(Default)]
 struct Totals {
     pending: bool,
@@ -288,12 +350,22 @@ impl Totals {
                 if let rmcp::model::ServerResult::CallToolResult(tool) = &r.result
                     && tool.is_error == Some(true)
                 {
-                    let code = tool
+                    // The lab UI host sends its body only as text.
+                    let text = tool.content.first().and_then(|c| c.as_text());
+                    let body = tool
                         .structured_content
-                        .as_ref()
-                        .and_then(|v| v.get("code"))
-                        .and_then(serde_json::Value::as_str);
-                    if matches!(code, Some("invalid_cursor" | "invalid_selection")) {
+                        .clone()
+                        .or_else(|| serde_json::from_str(&text?.text).ok());
+                    let code = body.as_ref().and_then(|v| v.get("code")?.as_str());
+                    if matches!(
+                        code,
+                        Some(
+                            "invalid_cursor"
+                                | "invalid_selection"
+                                | "stale_target"
+                                | "stale_revision"
+                        )
+                    ) {
                         self.invalid = self.invalid.saturating_add(1);
                     } else {
                         self.refused = self.refused.saturating_add(1);

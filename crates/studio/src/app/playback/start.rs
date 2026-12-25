@@ -1,5 +1,7 @@
 //! Starts keys, pattern loops and arrangements.
+use super::super::keyboard::note_name;
 use super::*;
+use perty_project::{notes::NoteVelocity, sampling::UnitValue};
 
 impl Controller {
     pub(in crate::app) fn analysis_rate(&self) -> perty_core::DeviceSampleRate {
@@ -23,6 +25,36 @@ impl Controller {
         note: MidiNote,
     ) -> Result<bool, RuntimeError> {
         self.start(Source::Key(instrument, note))
+    }
+    /// Why an instrument has no sound for a key, or `None` when it can play it.
+    pub(in crate::app) fn refusal(
+        &self,
+        instrument: InstrumentId,
+        note: MidiNote,
+    ) -> Option<String> {
+        let snapshot = self.state.snapshot.borrow();
+        let mut instruments = snapshot.document().data().instruments.iter();
+        let performance = &instruments.find(|i| i.id == instrument)?.performance;
+        perty_render::owned_patch::jobs::audition::Audition::accepts(performance, note)
+            .err()
+            .map(|reason| format!("{} is silent · {reason}", note_name(note)))
+    }
+    /// Holds another key beside the one that is held already.
+    pub(in crate::app) fn join(&self, note: MidiNote) {
+        self.chord(note, Some(NoteVelocity::new(UnitValue::MAX)));
+    }
+    /// Releases one key while others are held. Hold keeps all of them.
+    pub(in crate::app) fn leave(&self, note: MidiNote) {
+        self.chord(note, None);
+    }
+    fn chord(&self, note: MidiNote, velocity: Option<NoteVelocity>) {
+        if let Some(press) = self.state.current.borrow().as_ref()
+            && matches!(press.source, Source::Key(..))
+            && !press.released()
+            && (velocity.is_some() || !press.latch)
+        {
+            press.keys.push(note, velocity);
+        }
     }
 
     pub(in crate::app) fn play_bar(
@@ -151,6 +183,7 @@ impl Controller {
                 .map_or(FrameCount::ZERO, |gate| gate.missing()),
             output,
             source,
+            keys: sequence::Keys::default(),
             revision: snapshot.revision(),
             controls: live_edit::Lane::default(),
             latch: !looping && state.hold.get()?,

@@ -399,7 +399,6 @@ fn note_properties_drag_in_both_editors() -> TestResult {
             r.x() + roll::LEFT + (r.width() - roll::LEFT) * 0.5 / 16.,
             r.y() + roll::TOP + (r.height() - roll::TOP) * 12.5 / 13.,
         )?)?;
-        lab.click(&format!("{key}-inspect"))?;
         let id = lab
             .ui
             .find_descendant(&lab.root, &format!("{key}-note-pitch"))?
