@@ -29,6 +29,8 @@ pub(in crate::app) struct Part {
     pub held: bool,
     /// Continues from the end of the loop instead of starting here.
     pub continued: bool,
+    /// Kept in a take, and not only shown.
+    pub recorded: bool,
 }
 
 impl Take {
@@ -106,6 +108,7 @@ impl Take {
                     latest: Some(note.pass) == latest,
                     held: note.held.is_none(),
                     continued,
+                    recorded: false,
                 });
             };
             let first = total.min(length - start);

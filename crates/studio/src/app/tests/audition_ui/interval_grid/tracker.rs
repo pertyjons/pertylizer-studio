@@ -284,7 +284,10 @@ fn tracker_colliding_starts_and_overhangs_remain_individually_editable() -> Test
     let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
     open(&mut lab, Workspace::Patterns, "note-editor")?;
     let before = lab.snapshot();
-    assert!(Bar::read(&before, id).is_err());
+    assert_eq!(
+        Bar::read(&before, id)?.notes.len(),
+        before.document().data().patterns[0].notes.len()
+    );
     lab.edit_as("note-editor", "Tracker")?;
     let node = lab
         .ui

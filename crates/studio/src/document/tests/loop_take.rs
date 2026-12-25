@@ -76,7 +76,7 @@ fn tracker_ten_pass_take_crosses_threads_commits_once_and_undoes() -> Result<(),
                 .state(),
             CaptureState::ArmedOrActive
         );
-        assert!(doc.close_intent()?.finish().is_err());
+        assert!(doc.close_intent().is_err());
         let worker = std::thread::spawn(move || -> Result<CaptureState, Error> {
             let mut pcm = [0.; 512];
             for pass in 0..10 {

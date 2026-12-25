@@ -11,10 +11,9 @@ repository at that commit.
 
 ## Selected Studio work
 
-[Tracker](studio/tracker-plan.md) has highest priority through T5. Keep live
-Record disabled pending concurrent input, source fences and session controls on
-the shared playback worker. [Studio work](studio/NEXT.md#tracker) links the
-remaining checks.
+[Tracker](studio/tracker-plan.md) T1–T5 are done, including live Record. Listening on
+hardware remains, see [Studio work](studio/NEXT.md#tracker). Continue with the view
+order below, from Note Grid.
 
 ## View priorities
 
@@ -24,7 +23,7 @@ in existing editors.
 
 | Priority | View | First working interaction |
 |---|---|---|
-| 1 | [Tracker](studio/tracker-plan.md) | Enter and edit notes, then switch to Piano Roll and see the same pattern changes. |
+| 1, done | [Tracker](studio/tracker-plan.md) | Enter and edit notes, then switch to Piano Roll and see the same pattern changes. |
 | 2 | Note Grid | Open a pattern's Note FX graph, connect nodes, edit a processor parameter and return to the pattern. |
 | 3 | Mod Grid | Connect a modulation source to a target and inspect the assignment in its project or track scope. |
 | 4 | Samples | Browse project samples, view the waveform, audition a sample and edit its loop. |
@@ -34,9 +33,9 @@ in existing editors.
 | 8 | Settings | Inspect and change audio device, MIDI and application settings. |
 | 9 | Activity Log | Inspect and filter actual events, warnings and errors. |
 
-Tracker priority includes the shared editor and step entry (T1–T3), followed
-by shared loop playback and live recording (T4–T5). Resume the view order
-before the later Tracker extensions (T6–T9).
+Tracker covered the shared editor and step entry (T1–T3), then shared loop
+playback and live recording (T4–T5). Follow the view order before the later
+Tracker extensions (T6–T9).
 
 For each view, exercise the interaction from its Studio entry point with real
 project data or live application state. Add missing Application operations

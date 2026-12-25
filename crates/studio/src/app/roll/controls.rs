@@ -443,7 +443,6 @@ impl Roll {
         reference: Option<PlacementId>,
     ) -> Result<(), RuntimeError> {
         let local = cx.read_paint(&self.audition.loop_position())?;
-        let take = cx.read_paint(&self.audition.take())?;
         let song = cx.read_paint(&self.audition.position())?;
         self.playhead = local
             .filter(|(id, ..)| Some(*id) == selected)
@@ -479,13 +478,15 @@ impl Roll {
         let written = cx.read_paint(&self.options.tracker.step_entry())?
             && cx.read(&self.options.tracker.enabled.read_only())?;
         self.take = match &self.bar {
-            Ok(bar) if Some(bar.id) == selected && !written => take.parts(
+            Ok(bar) if Some(bar.id) == selected => self.audition.played_parts(
+                cx,
                 bar.id,
                 TickSpan::new(bar.length.as_u64()),
                 local.map(|(_, pass, tick)| (pass, tick)),
-            ),
+            )?,
             _ => Vec::new(),
         };
+        self.take.retain(|part| part.recorded || !written);
         if cx.read_paint(&self.options.follow.read_only())?
             && cx.motion() != pert_ui::MotionPreference::Reduced
             && let Some(at) = self.playhead

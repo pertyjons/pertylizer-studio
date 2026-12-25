@@ -6,10 +6,13 @@ mod workspace;
 pub(crate) use close::CloseDocument;
 use history::reclaim;
 pub(crate) use limits::application_limits;
+pub(crate) use limits::recording_limits;
 use limits::snapshot_budget;
 pub(crate) use workspace::Workspace;
 pub(crate) mod packages;
 mod recovery;
+mod takes;
+pub(crate) use takes::TakeCommit;
 pub(crate) mod render;
 use pert_ui::{ApplicationError, RuntimeError};
 use perty_project::{
@@ -78,6 +81,7 @@ impl Document {
         Ok(successor)
     }
     pub fn close_intent(&self) -> Result<CloseDocument, Error> {
+        self.check_take()?;
         let observation = self.observed()?;
         Ok(CloseDocument {
             workspace: self.workspace.clone(),
@@ -163,25 +167,35 @@ impl Document {
         }
         Ok(None)
     }
-    fn update(&mut self, result: OperationResult) -> Result<(), Error> {
+    /// Adopts the current revision. Returns whether the views could follow it.
+    fn refresh(&mut self) -> Result<bool, Error> {
         let before = self.snapshot.revision();
         self.snapshot = self.workspace.files.borrow().snapshot(&self.id)?;
-        let mut refresh_failed = false;
+        let mut followed = true;
         if before != self.snapshot.revision()
             && let Some(refresh) = &self.projection
             && let Err(error) = refresh(&self.snapshot)
         {
-            refresh_failed = true;
+            followed = false;
             // The edit is already committed. Keep its outcome independent of UI feedback.
             self.report_status(format!("Could not refresh project selections. {error}"));
         }
+        Ok(followed)
+    }
+    fn update(&mut self, result: OperationResult) -> Result<(), Error> {
+        let followed = self.refresh()?;
         #[cfg(test)]
         let result = self.last_operation.insert(result);
         if !result.diagnostics().is_empty() {
             return Err(format!("Project edit: {:?}", result.diagnostics()).into());
         }
-        if !refresh_failed && result.effect() == OperationEffect::Complete && self.status.is_some()
-        {
+        if followed && result.effect() == OperationEffect::Complete {
+            self.report_saved_state();
+        }
+        Ok(())
+    }
+    fn report_saved_state(&self) {
+        if self.status.is_some() {
             let message = match self.observed() {
                 Ok(observed) if observed.dirty == DirtyState::Clean => {
                     "At saved revision".to_owned()
@@ -191,7 +205,6 @@ impl Document {
             };
             self.report_status(message);
         }
-        Ok(())
     }
 }
 pub(crate) fn open_core(

@@ -32,6 +32,7 @@ impl State {
                 self.surface_live_underrun(&press)?;
                 self.loop_at.set(Some((id, pass, at)))
             }
+            Event::Recording(live) => self.recording.set(Some(Rc::new(live))),
             Event::Position(at, peaks) => {
                 self.peaks.set(peaks)?;
                 self.surface_live_underrun(&press)?;

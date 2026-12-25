@@ -17,6 +17,7 @@ impl State {
             | Event::ArrangementWarning(_)
             | Event::Underrun(_)
             | Event::Applied
+            | Event::Recording(_)
             | Event::Position(..)
             | Event::PatternPosition(..) => return Ok(()),
             Event::Bar(revision, warning) => {

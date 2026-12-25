@@ -105,6 +105,11 @@ pub(in crate::app) fn layout(
                 .window(ui, session, &inspector.poly, editor)?,
         )
         .window(
+            session
+                .recorder
+                .window(controller, matches!(editor, Editor::Patterns))?,
+        )
+        .window(
             panels::browser(
                 "pattern-browser",
                 "Patterns",

@@ -14,6 +14,7 @@ mod patch;
 mod phrase;
 mod playback;
 mod preview;
+mod record;
 mod roll;
 mod samples;
 mod session;

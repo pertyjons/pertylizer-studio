@@ -1,19 +1,24 @@
 //! Document-owned audition. Each accepted gesture has a unique shared allocation.
 //! Release and cancellation never need another slot in the command queue.
+mod capture;
 mod changes;
 mod levels;
+mod metronome;
 mod press;
 mod preview;
 mod receive;
+mod record;
 mod start;
 mod state;
 mod stop;
 mod underrun;
 mod updates;
+pub(super) use capture::{Arm, Live, PASSES, handoff, parts};
 use changes::{arrangement_refusal, sounds_the_same};
 pub(super) use levels::Peaks;
 use press::{Event, Press, Report, Request, Source};
 use preview::Draft;
+pub(super) use record::Kept;
 use state::State;
 pub(super) use take::{Part, Take};
 use underrun::format_underrun;
@@ -83,6 +88,10 @@ impl Controller {
             heard: ui.signal(String::new()),
             recent: ui.signal(Vec::new()),
             take: ui.signal(Take::default()),
+            recording: ui.signal(None),
+            kept: ui.signal(None),
+            layer: RefCell::default(),
+            metronome: Arc::default(),
             warning: console.status(ui, crate::console::Source::Audio),
             underrun: ui.signal(String::new()),
             underrun_missing: Cell::new(FrameCount::ZERO),
@@ -220,6 +229,12 @@ impl Controller {
             && let Source::Pattern(_, _, sequence) = &press.source
             && sequence.id() == id
         {
+            if self.recording().get()?.is_some() {
+                self.state
+                    .warning
+                    .set("Stop recording before moving in the loop".into())?;
+                return Ok(true);
+            }
             sequence.seek(at).map_err(pert_ui::ApplicationError::new)?;
             return Ok(true);
         }

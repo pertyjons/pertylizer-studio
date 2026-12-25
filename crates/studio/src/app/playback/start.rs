@@ -93,18 +93,17 @@ impl Controller {
         instrument: InstrumentId,
         bar: super::super::phrase::Bar,
     ) -> Result<bool, RuntimeError> {
-        let Some((_, first)) = bar.notes.first() else {
-            self.state
-                .status
-                .set("Add a note before starting the loop".into())?;
-            return Ok(false);
-        };
-        let note = first.pitch;
+        // An empty pattern loops too, so there is something to play and record over.
+        let note = bar
+            .notes
+            .first()
+            .map_or(MidiNote::C4, |(_, first)| first.pitch);
         let revision = self.state.snapshot.borrow().revision();
+        let layer = self.layer_of(bar.id);
         self.start(Source::Pattern(
             instrument,
             note,
-            sequence::Sequence::new(bar, revision),
+            sequence::Sequence::new(bar, revision, layer, self.state.metronome.clone()),
         ))
     }
 

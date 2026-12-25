@@ -33,8 +33,10 @@ fn played_keys_take_the_voices_that_are_silent() -> Result<(), crate::document::
     use perty_render::owned_patch::jobs::LoopPassIndex;
     let snapshot = crate::app::tracker_lab()?.core.snapshot();
     let bar = Bar::grid(&snapshot, snapshot.document().data().patterns[0].id)?;
-    let mut t = Tracker::default();
-    t.lanes = Voices::build(&bar, STEP);
+    let t = Tracker {
+        lanes: Voices::build(&bar, STEP),
+        ..Default::default()
+    };
     let part = |start: u64, length: u64| Part {
         tone: Tone {
             start: ClipTick::new(start),
@@ -46,6 +48,7 @@ fn played_keys_take_the_voices_that_are_silent() -> Result<(), crate::document::
         latest: true,
         held: false,
         continued: false,
+        recorded: false,
     };
     // Row 4 starts a chord in the first three voices, and the first two last into row 5.
     let voices = |take: &[Part]| {

@@ -20,6 +20,12 @@ pub(super) struct State {
     pub(super) heard: Signal<String>,
     pub(super) recent: Signal<Vec<super::super::keyboard::Recent>>,
     pub(super) take: Signal<Take>,
+    /// The take that is being recorded.
+    pub(super) recording: Signal<Option<Rc<Live>>>,
+    /// The parts of a finished take to draw in its pattern.
+    pub(super) kept: Signal<Kept>,
+    pub(super) layer: RefCell<Option<(PatternId, sequence::Layer)>>,
+    pub(super) metronome: Arc<AtomicBool>,
     pub(super) warning: crate::console::Status,
     pub(super) underrun: Signal<String>,
     pub(super) underrun_missing: Cell<FrameCount>,
@@ -156,6 +162,7 @@ impl State {
         self.warning.set(String::new())?;
         self.heard.set(String::new())?;
         self.take.set(Take::default())?;
+        self.recording.set(None)?;
         self.underrun.set(String::new())?;
         self.underrun_missing.set(FrameCount::ZERO);
         self.underrun_detailed.set(false);

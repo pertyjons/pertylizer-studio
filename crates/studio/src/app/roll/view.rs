@@ -68,7 +68,6 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
                 return feedback.set("Choose a pattern and instrument".into());
             };
             match Bar::read(&owner.borrow().core.snapshot(), id) {
-                Ok(bar) if bar.notes.is_empty() => feedback.set("Add a note first".into()),
                 Ok(bar) => {
                     if audition.play_bar(instrument, bar)? {
                         feedback.set(String::new())

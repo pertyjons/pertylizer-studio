@@ -9,13 +9,12 @@ physical input or save and reopen, which a lab window refuses.
 
 ## Tracker
 
-Keys played over a loop are now placed on the audio frames the device has taken,
-on the [shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
-Both editors draw them as a temporary overlay. Next in
-[T5](tracker-plan.md#t5-live-record-and-overdub): offer the same stamped input to
-Core's take capture, with arming, count-in and metronome. This needs the capture
-capacity chosen first (ADR-0054). Live Record stays disabled until its
-prerequisites pass.
+Record works over a pattern loop: count-in, metronome, separate passes, Overdub or
+Replace, snap, listening before Apply, and one undo step. See
+[Record over a loop](../../crates/studio/README.md#record-over-a-loop) for use and
+[T5](tracker-plan.md#t5-live-record-and-overdub) for what is still open: listening
+on hardware, physical timing (ADR-0022) and the capacity of the live event path
+(ADR-0054). MIDI input is not connected, so there is no pedal to record.
 
 On 2026-12-25 step chords, Shift ranges, pitch steps and undo worked in Patterns
 and Arrangement. Voice folding, Backslash, hexadecimal entry, Delete and
@@ -23,8 +22,8 @@ cancelling a chord with Escape or lost focus were tried in Patterns, seek and
 Follow in Arrangement. In [Tracker Lab](../../crates/studio/README.md#tracker), still check
 physical input, narrow windows and the sound of keys played over a loop.
 Run `cargo test -p pertylizer-studio --bin pertylizer-studio document::tests::loop_take::`
-for the mounted exact-source rehearsal. Keep live Record disabled pending
-input transfer, monitoring and session controls on the shared playback worker.
+for the mounted exact-source rehearsal, and with `app::record::` or
+`app::playback::capture::` for recording in Studio.
 
 ## Note Grid
 

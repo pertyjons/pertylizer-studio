@@ -4,10 +4,19 @@ use crate::app::playback::Part;
 use crate::components::inspection::number;
 use pert_ui::InspectValue as Value;
 
+/// Recorded keys look different from keys that are only shown.
+pub(super) fn role(part: &Part) -> ColorRole {
+    if part.recorded {
+        ColorRole::Error
+    } else {
+        ColorRole::Success
+    }
+}
+
 impl Roll {
     pub(super) fn paint_take(&self, p: &mut Painter, g: Geometry) -> Result<(), DrawError> {
-        let color = p.color(ColorRole::Success);
         for part in self.take.iter().filter(|part| self.shows(part.tone.pitch)) {
+            let color = p.color(role(part));
             let (fill, border) = if part.latest {
                 (0.45, 1.)
             } else {
@@ -38,6 +47,7 @@ impl Roll {
                 ("latest", Value::Bool(part.latest)),
                 ("held", Value::Bool(part.held)),
                 ("continued", Value::Bool(part.continued)),
+                ("recorded", Value::Bool(part.recorded)),
             ];
             if let Some(voice) = cells.voice(index) {
                 fields.push(("voice", number(voice + 1)));

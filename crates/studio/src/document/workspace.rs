@@ -8,6 +8,8 @@ pub(crate) struct Workspace {
     pub(super) render_output: Rc<RefCell<Option<std::sync::Arc<SavePath>>>>,
     pub(super) feedback: Rc<RefCell<Option<crate::console::Status>>>,
     pub(super) renders: Rc<RefCell<Option<perty_render::owned_patch::jobs::NativeJobs>>>,
+    /// A recorded take is neither applied nor discarded.
+    pub(super) open_take: Rc<std::cell::Cell<bool>>,
 }
 
 impl Workspace {
@@ -57,6 +59,7 @@ impl Workspace {
             render_output: Rc::default(),
             feedback: Rc::default(),
             renders: Rc::default(),
+            open_take: Rc::default(),
         }
     }
 

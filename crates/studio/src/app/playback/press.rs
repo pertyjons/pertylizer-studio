@@ -101,6 +101,7 @@ pub(super) enum Event {
     PatternPosition(PatternId, LoopPassIndex, ClipTick),
     /// A key played over the loop, at the position that was playing.
     Heard(sequence::Heard),
+    Recording(capture::Live),
     Underrun(UnderrunReport),
     ArrangementPrepared(
         perty_core::DeviceSampleRate,

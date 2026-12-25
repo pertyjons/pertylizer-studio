@@ -389,8 +389,8 @@ opening a separate window. Hover over header icons for their actions.
 While a pattern loops, the keys of its instrument can be played from the
 on-screen keyboard, the keys beside Piano Roll and the computer keyboard in
 Tracker. Both editors draw them in green over the pattern, the previous pass
-fainter. They are not recorded: the pattern is unchanged and they disappear
-when the loop stops. Step entry in Tracker hides them.
+fainter. Unless Record is on, they are only shown: the pattern is unchanged and they
+disappear when the loop stops. Step entry in Tracker hides them.
 Note history shows the latest keys played on the keyboard, in Piano Roll and
 in Tracker. A key played over a pattern loop also shows its bar.beat.tick, and
 the footer adds the pass and how long it was held. Use the trash icon to clear the plot.
@@ -532,10 +532,12 @@ pattern. Use **+ bar** and **− bar** to change the source length. A shorter
 length must still contain every note.
 
 Loop uses the keyboard instrument at startup and project tempo from song tick zero.
-The grid accepts patterns up to 4096 bars with explicit positive note lengths
-inside the pattern, without pattern-level graphs, automation or node slots.
+The grid accepts patterns up to 4096 bars with explicit positive note lengths,
+without pattern-level graphs, automation or node slots.
 Editing and independent copies preserve per-note performance values.
-Loop preview requires plain notes. Velocity zero is silent.
+Loop preview requires plain notes. Velocity zero is silent. Notes may overlap at one
+pitch. A note that lasts past the end of the pattern is cut there. An empty
+pattern loops in silence.
 The worker preserves gate timing across repeated keys and reports short
 retrigger gaps. Changing pattern length requires restarting playback. Stop the loop before starting another preview. Replacing
 the project or applying unrelated edits stops the loop.
@@ -630,8 +632,28 @@ that editor. Edits to a linked source affect all its placements.
    uncover cells beneath it. Manual scrolling turns off Follow.
 7. Use **Loop** for supported patterns and **Follow** to scroll with
    playback. Cursor navigation turns Follow off. Step entry uses the edit
-   cursor even while looping. Live timestamped recording awaits the
-   [recording milestone](../../plans/studio/tracker-plan.md#t5-live-record-and-overdub).
+   cursor even while looping. To keep what you play in time, see the next section.
+
+### Record over a loop
+
+1. Choose a pattern and an instrument in Patterns. Click **Record** in the transport.
+   The loop starts if needed, and the Record panel opens. The pattern may be empty.
+2. Play when **Count-in** ends, at the next start of the loop after at least three
+   beats. The count-in always clicks. **Metronome** clicks on every beat of any
+   pattern loop. Turn off Count-in to record at once.
+3. Recorded keys are red in Piano Roll and Tracker. You can switch between them while
+   recording. Step entry writes nothing meanwhile.
+4. Click Record again to end the take. The loop plays on. Stop and Panic also end it and
+   keep the take.
+5. Choose passes. The panel says how many notes Apply adds, removes and trims, and
+   what is missing when a note was held between passes. **Listen to chosen passes**
+   plays them with the loop.
+6. **Apply** adds them as one undo step. **Discard** removes the take. A take is only in
+   memory, so Studio asks for one of the two before it quits or opens another project.
+
+Choose **Mode** and **Snap** before recording. Overdub adds notes. Replace also removes
+the notes that start in the loop. Snap moves starts and keeps lengths.
+Times follow the audio the device has taken, not when the sound leaves the speaker.
 
 ## Note List and references
 

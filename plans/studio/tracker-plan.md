@@ -1,6 +1,7 @@
 # Tracker and the shared pattern editor
 
-**Status:** T1–T5 in progress. Physical input checks and live recording remain open.
+**Status:** T1–T5 are done, 2026-12-25. T6–T9 have not started. Physical input checks and
+listening on hardware remain open.
 Try [Tracker Lab](../../crates/studio/README.md#tracker). See the [Studio queue](../ROADMAP.md#selected-studio-work).
 Baseline 4a9ef2f2, 2026-12-21. Follow the [view priorities](../ROADMAP.md#view-priorities)
 and [workspace ownership rules](workspace-spec.md).
@@ -111,6 +112,8 @@ step entry. Defer any new transport interface until the clock and monitoring con
 
 ### T1. Extract the existing behavior first
 
+**Done.**
+
 Start with [roll.rs](../../crates/studio/src/app/roll.rs), [selection](../../crates/studio/src/app/roll/selection.rs),
 [Inspector](../../crates/studio/src/app/roll/inspector/notes.rs) and [phrase.rs](../../crates/studio/src/app/phrase.rs).
 Move musical decisions out of widgets incrementally. Replace the editor's
@@ -132,6 +135,8 @@ native reload. Include off-grid starts, exact velocity, untouched expression,
 ornaments, graph references, note order, linked placements and stale writes.
 
 ### T2. Draw and navigate the same notes
+
+**Done.**
 
 Offer Tracker beside Piano Roll in Patterns and Arrangement detail. Prototype
 pert-ui Table on the upgraded Studio revision with virtual rows, a frozen time column,
@@ -166,6 +171,8 @@ a reason. A voice column confers no audio routing or new same-pitch overlap supp
 
 ### T3. Play and step record
 
+**Done.**
+
 Play auditions only. Step Record inserts at the cursor with configurable octave,
 velocity, positive length and advance. Zero advance keeps the cursor in place. Group
 held chord keys into one
@@ -176,6 +183,8 @@ Release monitored keys on focus loss or Panic. Verify chord insertion, selection
 handoff, edits in both directions and one undo from the other view.
 
 ### T4. Establish the shared clock and loop
+
+**Done.**
 
 Check the [sequence worker](../../crates/studio/src/app/playback/sequence.rs) with SetNoteLane,
 live parameters and note edits in one running session. Keep unsupported rich
@@ -201,6 +210,8 @@ the supported timing window is established. Physical alignment depends on
 ADR-0022. Verify software timing separately from device and MIDI measurements.
 
 ### T5. Live Record and overdub
+
+**Done** in software. Physical timing is not verified.
 
 Follow the [recording contract](../../docs/specs/spec-recording-takes-and-commit.md)
 and [existing note commit path](../../crates/project/src/authoring/recording/notes.rs).
@@ -248,6 +259,27 @@ repeated pitch, pedal, release at wrap, held note across wrap, exhausted capacit
 conflicting edit and switching views mid-take. Compare monitored attacks and
 next-pass audio to detect omissions and duplicates. Listen on hardware before
 claiming physical timing. T5 completes the recording milestone.
+
+#### Implementation notes, 2026-12-25
+
+- [record.rs](../../crates/studio/src/app/record.rs) holds the choices, the document
+  keeps the take and commits it through Core's recording registry, and the loop
+  worker captures each key before it sounds it.
+- Mode and snap are fixed when recording starts, since a retry may not change them.
+  A changed project is shown in the preview, and Apply then retries on the revision
+  that was previewed.
+- A take holds up to 32 passes and 2048 notes. A key reserves a note in every
+  remaining pass. When the take is full, recording ends with all accepted notes.
+  Keys may reach the worker up to one second late. A later one ends the recording,
+  and that take cannot be applied.
+- Without count-in, keys pressed within the queued audio after Record, normally well
+  under a tenth of a second, sound but are not recorded.
+- `recording_load` measured the worker on the development machine: eight-note chords,
+  capture, preview and metronome used 3 % of each 256-frame block at 48 kHz in the
+  median and 7 % at most. This describes one machine and one patch. It does not
+  select the ADR-0054 shares or qualify hardware timing.
+- Listening to a Replace take before Apply is not offered, because the notes it
+  removes would have to be silent.
 
 ### T6–T9. Extend the shared tools
 

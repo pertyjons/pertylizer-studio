@@ -16,7 +16,12 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
     let id = data.patterns[0].id;
-    let source = Sequence::new(Bar::read(&snapshot, id)?, snapshot.revision());
+    let source = Sequence::new(
+        Bar::read(&snapshot, id)?,
+        snapshot.revision(),
+        None,
+        Default::default(),
+    );
     let mut plan = PatternLoopPlayback::prepare_pattern(
         &snapshot,
         id,
@@ -89,7 +94,7 @@ fn piano_roll_late_edit_changes_the_next_pass_without_rewriting_rendered_audio()
         DeviceSampleRate::DVD_QUALITY,
         DeviceSampleRate::STUDIO_QUALITY,
     ] {
-        let lane = Sequence::new(bar.clone(), snapshot.revision());
+        let lane = Sequence::new(bar.clone(), snapshot.revision(), None, Default::default());
         let mut cursor = Cursor::new(&snapshot);
         let mut voice = PatternLoopPlayback::prepare_pattern(
             &snapshot,
@@ -149,7 +154,7 @@ fn piano_roll_adjacent_steps_retrigger_across_wrap() -> Result<(), Error> {
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
     let bar = Bar::read(&snapshot, data.patterns[0].id)?;
-    let source = Sequence::new(bar, snapshot.revision());
+    let source = Sequence::new(bar, snapshot.revision(), None, Default::default());
     let mut cursor = Cursor::new(&snapshot);
     let rate = DeviceSampleRate::CD_QUALITY;
     let mut voice = PatternLoopPlayback::prepare_pattern(
@@ -191,6 +196,8 @@ fn piano_roll_chord_releases_and_wraps_at_pattern_length() -> Result<(), Error> 
     let source = Sequence::new(
         Bar::read(&snapshot, data.patterns[0].id)?,
         snapshot.revision(),
+        None,
+        Default::default(),
     );
     let mut cursor = Cursor::new(&snapshot);
     let rate = DeviceSampleRate::DVD_QUALITY;
@@ -239,6 +246,8 @@ fn piano_roll_seek_retires_same_pitch_before_retrigger() -> Result<(), Error> {
     let source = Sequence::new(
         Bar::read(&snapshot, data.patterns[0].id)?,
         snapshot.revision(),
+        None,
+        Default::default(),
     );
     let rate = DeviceSampleRate::DVD_QUALITY;
     let mut voice = PatternLoopPlayback::prepare_pattern(
@@ -292,7 +301,12 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
     let id = data.patterns[0].id;
-    let source = Sequence::new(Bar::read(&snapshot, id)?, snapshot.revision());
+    let source = Sequence::new(
+        Bar::read(&snapshot, id)?,
+        snapshot.revision(),
+        None,
+        Default::default(),
+    );
     let mut plan = PatternLoopPlayback::prepare_pattern(
         &snapshot,
         id,

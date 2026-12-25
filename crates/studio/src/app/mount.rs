@@ -118,11 +118,19 @@ pub(super) fn mount_with_commands(
         &nav,
         crate::app::analyze::monitor::cards(&audition, &nav),
     )?;
+    let recorder = record::Recorder::new(
+        ui,
+        &owner,
+        &audition,
+        nav.objects.pattern()?,
+        patch.instruments.target()?,
+    )?;
     let session = Rc::new(Session {
         samples: samples::Editor::new(ui, owner.clone(), nav.clone(), audition.clone()),
         pattern_tracker: ui.signal(false),
         mixer: mixer::Mixer::new(ui, &owner).map_err(crate::document::app_error)?,
         audition,
+        recorder,
         owner: owner.clone(),
         projection: patch.projection,
         instruments: patch.instruments,
@@ -240,11 +248,13 @@ pub(super) fn mount_with_commands(
     let mixer = Rc::downgrade(&session.mixer);
     let audition = Rc::downgrade(&session.audition);
     let projection = Rc::downgrade(&session.projection);
+    let recorder = Rc::downgrade(&session.recorder);
     owner.borrow_mut().core.projection = Some(Box::new(move |snapshot| {
         let cancelled = audition
             .upgrade()
             .map(|controller| controller.changed(snapshot))
             .transpose();
+        let previewed = recorder.upgrade().map_or(Ok(()), |r| r.follow(snapshot));
         let refreshed = selections(snapshot);
         let mixed = mixer.upgrade().map_or(Ok(()), |m| m.follow(snapshot));
         let followed = projection
@@ -252,6 +262,7 @@ pub(super) fn mount_with_commands(
             .map_or(Ok(()), |palette| palette.follow(snapshot));
         revision.set(snapshot.revision().ordinal())?;
         cancelled?;
+        previewed?;
         followed?;
         mixed?;
         refreshed

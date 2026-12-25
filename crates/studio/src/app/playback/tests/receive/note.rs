@@ -116,7 +116,7 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
     let (instrument, pattern) = (data.instruments[0].id, data.patterns[0].id);
     let bar = crate::app::phrase::Bar::read(&before, pattern)?;
     let latest = rename(&mut song)?.revision();
-    let sequence = sequence::Sequence::new(bar, latest);
+    let sequence = sequence::Sequence::new(bar, latest, None, Default::default());
     let source = Source::Pattern(instrument, MidiNote::A4, sequence);
     let rig = Rig::new(&before, source, false)?;
     let state = rig.state();
@@ -176,7 +176,7 @@ fn the_looping_instrument_can_be_played_along_with() -> TestResult {
     let data = snapshot.document().data();
     let (instrument, pattern) = (data.instruments[0].id, data.patterns[0].id);
     let bar = crate::app::phrase::Bar::read(&snapshot, pattern)?;
-    let sequence = sequence::Sequence::new(bar, snapshot.revision());
+    let sequence = sequence::Sequence::new(bar, snapshot.revision(), None, Default::default());
     let rig = Rig::new(
         &snapshot,
         Source::Pattern(instrument, MidiNote::A4, sequence),

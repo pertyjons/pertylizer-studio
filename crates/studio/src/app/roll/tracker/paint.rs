@@ -214,7 +214,7 @@ impl Roll {
                     && values[0] == "···"
                     && let Some((part, first)) = played.at(&self.take, v, at)
                 {
-                    let color = p.color(ColorRole::Success);
+                    let color = p.color(crate::app::roll::take::role(&part));
                     let (fill, role) = if part.latest {
                         (0.18, OnSurface)
                     } else {

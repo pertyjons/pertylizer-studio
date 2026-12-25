@@ -72,14 +72,7 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
                             Ok(())
                         })
                         .key("loop-song"),
-                    toolbar::action(
-                        "record",
-                        Icon::Record,
-                        "Record",
-                        "Recording is not available yet",
-                        false,
-                        |_| Ok(()),
-                    ),
+                    session.recorder.button(),
                     toolbar::action(
                         "audition-panic",
                         nav.icons.panic.clone(),

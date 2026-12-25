@@ -9,6 +9,7 @@ pub(super) struct Session {
     pub(super) pattern_tracker: Signal<bool>,
     pub(super) mixer: Rc<mixer::Mixer>,
     pub(super) audition: Rc<playback::Controller>,
+    pub(super) recorder: Rc<record::Recorder>,
     pub(super) owner: SongOwner,
     pub(super) projection: Rc<canvas::Palette>,
     pub(super) instruments: context::Instruments,

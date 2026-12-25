@@ -96,16 +96,14 @@ impl Bar {
             return Err("Explicit note lengths required");
         }
         let bar = Self::grid(snapshot, id)?;
-        let mut ends = [ClipTick::new(0); 128];
-        for (_, n) in &bar.notes {
-            if n.length.as_u64() == 0 || n.end().as_u64() > bar.length.as_u64() {
-                return Err("Note outside pattern");
-            }
-            let end = &mut ends[usize::from(n.pitch.as_u8())];
-            if *end > n.start {
-                return Err("Overlapping notes at the same pitch require separate lanes");
-            }
-            *end = n.end();
+        // Recorded notes may overlap at one pitch, or last past the end, where the
+        // loop cuts them. Each note keeps its own voice in the engine.
+        if bar
+            .notes
+            .iter()
+            .any(|(_, n)| n.length.as_u64() == 0 || n.start.as_u64() >= bar.length.as_u64())
+        {
+            return Err("Note outside pattern");
         }
         Ok(bar)
     }

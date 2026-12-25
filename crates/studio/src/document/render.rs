@@ -55,6 +55,12 @@ impl Workspace {
         self.feedback.replace(Some(feedback));
     }
     pub fn can_quit(&self) -> Result<bool, Error> {
+        if self.open_take.get() {
+            if let Some(signal) = &*self.feedback.borrow() {
+                signal.set("Apply or discard the recorded take before quitting".into())?;
+            }
+            return Ok(false);
+        }
         let mut retained = self.renders.borrow_mut();
         let Some(jobs) = retained.as_mut() else {
             return Ok(true);

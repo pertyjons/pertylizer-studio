@@ -1,5 +1,6 @@
 //! Cold preview worker only. The device callback continues to consume stereo frames.
 use super::super::phrase::Bar;
+use super::capture::{Active, Arm};
 use perty_core::MidiNote;
 use perty_engine::time::FrameCount;
 use perty_project::notes::{ClipTick, NoteVelocity};
@@ -11,31 +12,89 @@ use perty_project::{
     identity::PatternId,
 };
 use perty_render::owned_patch::jobs::{
-    MonitorDispatchOutcome, PatternLoopPlayback, PatternUpdateOutcome, RenderDeadlineCheck,
+    MonitorDispatchOutcome, OverlayNote, OverlayTakeId, PatternLoopPlayback, PatternUpdateOutcome,
+    RenderDeadlineCheck,
 };
 mod input;
 pub(super) use input::{Heard, Played};
 use std::{
     collections::BTreeSet,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
+
+/// Notes of a take that sound with the loop before they are applied.
+pub(super) type Layer = Arc<Vec<OverlayNote>>;
+
+#[derive(Clone)]
+struct Next {
+    bar: Arc<Bar>,
+    revision: ProjectRevision,
+    layer: Option<Layer>,
+}
 
 pub(super) struct Sequence {
     id: PatternId,
     monitor: Keys,
     pub played: Played,
     seek: Mutex<Option<perty_project::notes::ClipTick>>,
-    next: Mutex<(Arc<Bar>, ProjectRevision)>,
+    next: Mutex<Next>,
+    /// The next revision contains the notes of the layer.
+    settling: AtomicBool,
+    arm: Mutex<Option<Arm>>,
+    disarm: AtomicBool,
+    pub click: Arc<AtomicBool>,
 }
 impl Sequence {
-    pub fn new(bar: Bar, revision: ProjectRevision) -> Self {
+    pub fn new(
+        bar: Bar,
+        revision: ProjectRevision,
+        layer: Option<Layer>,
+        click: Arc<AtomicBool>,
+    ) -> Self {
         Self {
             id: bar.id,
             monitor: Default::default(),
             played: Played::default(),
             seek: Default::default(),
-            next: Mutex::new((Arc::new(bar), revision)),
+            next: Mutex::new(Next {
+                bar: Arc::new(bar),
+                revision,
+                layer,
+            }),
+            settling: AtomicBool::new(false),
+            arm: Mutex::default(),
+            disarm: AtomicBool::new(false),
+            click,
         }
+    }
+
+    /// Asks the worker to record. The request waits until the loop sounds.
+    pub fn arm(&self, arm: Arm) -> Result<(), JobError> {
+        self.disarm.store(false, Ordering::Release);
+        *self.arm.lock().map_err(|_| JobError::Poisoned)? = Some(arm);
+        Ok(())
+    }
+    /// Ends the recording. The loop plays on.
+    pub fn disarm(&self) {
+        self.disarm.store(true, Ordering::Release);
+    }
+    pub fn take_arm(&self) -> Result<Option<Arm>, JobError> {
+        Ok(self.arm.lock().map_err(|_| JobError::Poisoned)?.take())
+    }
+    pub fn take_disarm(&self) -> bool {
+        self.disarm.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn layer(&self, layer: Option<Layer>) -> Result<(), JobError> {
+        self.next.lock().map_err(|_| JobError::Poisoned)?.layer = layer;
+        Ok(())
+    }
+    /// Whether the next note update replaces the layer, so no note sounds twice.
+    pub fn settle(&self, on: bool) {
+        self.settling.store(on, Ordering::Release);
     }
 
     pub fn seek(&self, at: perty_project::notes::ClipTick) -> Result<(), JobError> {
@@ -46,7 +105,7 @@ impl Sequence {
         self.id
     }
     pub fn pending(&self, revision: ProjectRevision) -> Result<bool, JobError> {
-        Ok(self.next.lock().map_err(|_| JobError::Poisoned)?.1 != revision)
+        Ok(self.next.lock().map_err(|_| JobError::Poisoned)?.revision != revision)
     }
 
     // Accept note edits, lane hints and new note identities. Keep graph and transport changes out.
@@ -86,7 +145,11 @@ impl Sequence {
         let Ok(mut next) = self.next.lock() else {
             return Err("Loop update lock poisoned");
         };
-        *next = (Arc::new(bar), after.revision());
+        next.bar = Arc::new(bar);
+        next.revision = after.revision();
+        if self.settling.swap(false, Ordering::AcqRel) {
+            next.layer = None;
+        }
         Ok(())
     }
 }
@@ -204,6 +267,10 @@ pub(super) struct Cursor {
     pub sought: bool,
     pub warnings: Warnings,
     keys: input::Placement,
+    /// Keys that are down, whether or not they have a place in the loop.
+    down: BTreeSet<MidiNote>,
+    layer: Option<Layer>,
+    pub recording: Option<Active>,
 }
 
 impl Cursor {
@@ -213,7 +280,84 @@ impl Cursor {
             sought: false,
             warnings: Warnings::default(),
             keys: input::Placement::default(),
+            down: BTreeSet::new(),
+            layer: None,
+            recording: None,
         }
+    }
+
+    pub fn arm(&mut self, arm: Arm, plan: &mut PatternLoopPlayback, pattern: PatternId) {
+        self.recording = Active::start(arm, plan, &self.installed, pattern, self.down.clone());
+    }
+
+    /// Ends the recording and hands the take over. The loop plays on.
+    pub fn finish(&mut self, plan: &mut PatternLoopPlayback, reason: &str) -> Result<(), JobError> {
+        self.recording
+            .take()
+            .map_or(Ok(()), |active| active.finish(plan, reason))
+    }
+
+    /// Plays one key, and records it while a take is open.
+    fn key(&mut self, plan: &mut PatternLoopPlayback, event: &Input) -> Result<(), JobError> {
+        // Place the key first. A silent key was still played.
+        self.keys.place(plan.clock(), event);
+        if event.velocity.is_some() {
+            self.down.insert(event.key);
+        } else {
+            self.down.remove(&event.key);
+        }
+        let result = if let Some(active) = &mut self.recording {
+            let (sounded, end) = active.key(plan, event.key, event.velocity, event.at)?;
+            if let Some(reason) = end {
+                self.finish(plan, reason)?;
+            }
+            sounded
+        } else {
+            Some(match event.velocity {
+                Some(v) => plan.monitor_note_on(event.key, v),
+                None => plan.monitor_note_off(event.key),
+            })
+        };
+        if let Some(MonitorDispatchOutcome::Refused(reason)) = result {
+            use perty_render::owned_patch::jobs::MonitorRefusalReason::*;
+            self.warnings.0.insert(match reason {
+                KeyOutsideInstrumentRange(_) | TransposedKeyOutOfRange(_) => {
+                    "Monitor key outside instrument range"
+                }
+                PitchReachesNyquist(_) => "Monitor pitch too high for playback rate",
+                SilentVelocity => "Monitor velocity is silent",
+                StreamCapacity => "Monitor event queue full",
+                // An overflow reset or refused onset already reported why the key is silent.
+                UnmatchedRelease => return Ok(()),
+                EngineError(_) => "Monitor event refused by engine",
+            });
+        }
+        Ok(())
+    }
+
+    /// Replaces the notes of a take that sound with the loop.
+    fn set_layer(
+        &mut self,
+        plan: &mut PatternLoopPlayback,
+        next: Option<Layer>,
+    ) -> Result<(), JobError> {
+        let same = match (&self.layer, &next) {
+            (Some(old), Some(new)) => Arc::ptr_eq(old, new),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            let id = OverlayTakeId::try_new(1)?;
+            match &next {
+                Some(notes) => {
+                    let report = plan.set_take_overlay(id, notes.to_vec())?;
+                    self.warnings.schedule(&report.diagnostics);
+                }
+                None => plan.clear_take_overlay(id)?,
+            }
+            self.layer = next;
+        }
+        Ok(())
     }
 
     /// The next key played over the loop, until its delivery is confirmed.
@@ -245,11 +389,23 @@ impl Cursor {
         plan: &mut PatternLoopPlayback,
         samples: &mut [f32],
     ) -> Result<(), JobError> {
-        let (bar, revision) = source.next.lock().map_err(|_| JobError::Poisoned)?.clone();
+        let Next {
+            bar,
+            revision,
+            layer,
+        } = source.next.lock().map_err(|_| JobError::Poisoned)?.clone();
         if self.installed.revision() != revision {
             // Controller::changed stops playback on structural edits. Live instrument
             // edits travel independently through controls.submit on this same worker.
-            let update = plan.apply_sequencer_update(&self.installed, &bar.source)?;
+            let update = if self.layer.is_some() && layer.is_none() {
+                // The applied notes replace the layer in one step.
+                let id = OverlayTakeId::try_new(1)?;
+                let update = plan.commit_overlay_revision(&self.installed, &bar.source, id)?;
+                self.layer = None;
+                update
+            } else {
+                plan.apply_sequencer_update(&self.installed, &bar.source)?
+            };
             if let PatternUpdateOutcome::RequiresRecompile { reason } = update.outcome {
                 return Err(JobError::Limit(reason));
             }
@@ -265,8 +421,12 @@ impl Cursor {
                     .insert("Attack already rendered · scheduled for next pass");
             }
         }
+        self.set_layer(plan, layer)?;
         self.sought = false;
-        if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take() {
+        // A take needs an unbroken loop, so a move while recording is dropped.
+        if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take()
+            && self.recording.is_none()
+        {
             self.keys.end(plan.clock())?;
             plan.seek(tick)?;
             self.sought = true;
@@ -274,34 +434,26 @@ impl Cursor {
         let input = source.monitor.take()?;
         if input.reset {
             self.keys.end(plan.clock())?;
+            for key in std::mem::take(&mut self.down) {
+                let release = Input {
+                    key,
+                    velocity: None,
+                    at: None,
+                };
+                self.key(plan, &release)?;
+            }
             plan.monitor_panic()?;
         }
         if input.overflow {
+            if let Some(active) = &mut self.recording {
+                active.lost_input();
+            }
             self.warnings
                 .0
                 .insert("Monitor input full · released all keys");
         }
         for event in input.events {
-            // Place the key first. A silent key was still played.
-            self.keys.place(plan.clock(), &event);
-            let result = match event.velocity {
-                Some(v) => plan.monitor_note_on(event.key, v),
-                None => plan.monitor_note_off(event.key),
-            };
-            if let MonitorDispatchOutcome::Refused(reason) = result {
-                use perty_render::owned_patch::jobs::MonitorRefusalReason::*;
-                self.warnings.0.insert(match reason {
-                    KeyOutsideInstrumentRange(_) | TransposedKeyOutOfRange(_) => {
-                        "Monitor key outside instrument range"
-                    }
-                    PitchReachesNyquist(_) => "Monitor pitch too high for playback rate",
-                    SilentVelocity => "Monitor velocity is silent",
-                    StreamCapacity => "Monitor event queue full",
-                    // An overflow reset or refused onset already reported why the key is silent.
-                    UnmatchedRelease => continue,
-                    EngineError(_) => "Monitor event refused by engine",
-                });
-            }
+            self.key(plan, &event)?;
         }
         let progress = plan.render(samples)?;
         for problem in progress.event_diagnostics {

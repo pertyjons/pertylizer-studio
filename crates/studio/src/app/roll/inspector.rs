@@ -67,7 +67,13 @@ impl Inspector {
         ui: &Runtime,
     ) -> Result<ReadSignal<bool>, RuntimeError> {
         let mut open = self.transform.open.clone();
-        for key in ["inspector", "note-list", "ghost-notes", "occurrences"] {
+        for key in [
+            "inspector",
+            "record-panel",
+            "note-list",
+            "ghost-notes",
+            "occurrences",
+        ] {
             open = ReadSignal::combine(
                 (&open, &self.controller.expanded_binding(ui, key)?),
                 |(a, b)| *a || *b,
