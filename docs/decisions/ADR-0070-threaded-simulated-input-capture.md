@@ -123,7 +123,7 @@ frees; a failed owning operation drops retained state; or audio join implies
 producer quiescence. Optional implementation detail does not block acceptance.
 
 The executable checks in
-[`tests/ordered/input/threads.rs`](../../../crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/input/threads.rs)
+[`tests/ordered/input/threads.rs`](../../crates/engine/src/recording/notes/loop_capture/tests/ordered/input/threads.rs)
 are:
 
 - `producers_merger_and_audio_match_serial_with_full_queues_and_stalled_receipt_worker`:
@@ -150,7 +150,7 @@ are:
   and `foreign_completion_and_reunion_return_owners_without_spending_local_credit`:
   layered credits, exact split budgets, owning refusals and namespace isolation.
 
-Run them with `cargo test -p synth_engine_v2 recording::notes::loop_capture::tests::ordered::input`.
+Run them with `cargo test -p perty-engine recording::notes::loop_capture::tests::ordered::input`.
 The counting allocator and static hot-call closure check include the new callback wrapper.
 
 Physical timing remains under ADR-0022 and its existing evidence. This finite

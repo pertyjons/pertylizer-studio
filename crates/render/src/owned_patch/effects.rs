@@ -18,8 +18,6 @@ use perty_engine::{
 };
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_effects_original.rs"]
 mod original;
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_effect_storage_tests.rs"]
 mod storage_tests;

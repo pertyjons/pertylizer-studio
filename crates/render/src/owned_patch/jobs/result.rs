@@ -70,9 +70,7 @@ impl JobMaterial for NativeAudioResult {
 pub enum NativeJobResult {
     Audio(NativeAudioResult),
     WaveConversion(conversion::ConvertedWave),
-    #[cfg(not(test))]
     PatternAnalysis(pattern_jobs::PatternAudioJobResult),
-    #[cfg(not(test))]
     PatternSvg(pattern_jobs::PatternSvgJobResult),
 }
 
@@ -81,9 +79,7 @@ impl JobMaterial for NativeJobResult {
         let payload = match self {
             Self::Audio(result) => result.retained_bytes()?,
             Self::WaveConversion(result) => result.retained_bytes()?,
-            #[cfg(not(test))]
             Self::PatternAnalysis(result) => result.retained_bytes()?,
-            #[cfg(not(test))]
             Self::PatternSvg(result) => result.retained_bytes()?,
         };
         size_of::<Self>()

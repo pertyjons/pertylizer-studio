@@ -7,7 +7,7 @@ controls on the card, edit the same values in the tree and trace a connection
 back to its source. This specification defines the first in-memory Studio
 experiment for LFO and Filter. The acceptance cases below describe work to
 implement. The [editing plan](module-editing-plan.md) covers the wider panel
-experiment. The [native integration checkpoint](../../plans/v2/NOW.md) still
+experiment. The native integration checkpoint (`pertylizer@3363410e:plans/v2/NOW.md`) still
 governs application and file integration.
 
 ## Ownership and identity
@@ -15,7 +15,7 @@ governs application and file integration.
 | Subject | Metadata and owner | Use in Studio |
 |---|---|---|
 | Module type | The project type supplies stable identity. Its presentation supplies full name, short name, help, category, search tags, parameter order, port order per direction and optional preferred width and control grouping. | The palette can find “Low-frequency oscillator” by “modulation”. A card can display “LFO 1” using the short name and a display ordinal. |
-| Parameter | The register owns limits, units and defaults. The tables in [presentation](../../crates/synth_project_v2/src/authoring/presentation.rs) own text and grouping for every type. The authored field owns its stable key, value type and valid domain. Its presentation supplies full and short labels, help, display unit, formatting and reversible editing conversion, widget preference, preferred travel, response curve and any discrete steps. | A card can show “Div” while its tree row shows “Sync division”. A normalized depth can be displayed and entered as a percentage. |
+| Parameter | The register owns limits, units and defaults. The tables in [presentation](../../crates/project/src/authoring/presentation.rs) own text and grouping for every type. The authored field owns its stable key, value type and valid domain. Its presentation supplies full and short labels, help, display unit, formatting and reversible editing conversion, widget preference, preferred travel, response curve and any discrete steps. | A card can show “Div” while its tree row shows “Sync division”. A normalized depth can be displayed and entered as a percentage. |
 | Choices and conditions | Each choice has a stable value, label and optional help. A field may declare when it affects the authored behavior by referring to sibling field keys. | A waveform selector can show previews. Sync can indicate which of Rate and Div applies while preserving both authored values. Help must distinguish authored intent from demonstrated execution. |
 | Creation and reset | Introduce project-side pilot constructors which supply complete typed definitions to the existing node factory. An offered reset identifies its typed value and uses the creation preset when reset means “as created”. | Creation works before an instance exists. Opening or resetting one field preserves other edits. |
 | Authored port | A project-side description identifies the port by module type, direction and project port key. It supplies full and short names, help, display order and any explicit relation to a parameter. | Draw declared sockets including unused ones. A relation such as imported Filter cutoff_cv to cutoff lets the card and tree find the same cables. |
@@ -24,10 +24,10 @@ governs application and file integration.
 | Cable | The project graph owns the edge ID and both node-ID/port-key endpoints. A modulation-matrix route and a Script read retain their own identities. | Derive link counts and traces from the relevant records. Reordering cards, renaming labels or sharing the same port key across instances preserves the target. |
 | Canvas | Saved coordinates belong to project editor metadata. Studio owns drag previews, selection, stacking and highlighting during the session. | Opening a patch reads its layout. In-memory UI gestures imply no file write. |
 
-See the [project graph](../../crates/synth_project_v2/src/graph.rs),
-[editor metadata](../../crates/synth_project_v2/src/editor.rs),
-[authored LFO and Filter fields](../../crates/synth_project_v2/src/native.rs)
-and [engine discovery types](../../crates/synth_engine_v2/src/node.rs).
+See the [project graph](../../crates/project/src/graph.rs),
+[editor metadata](../../crates/project/src/editor.rs),
+[authored LFO and Filter fields](../../crates/project/src/native.rs)
+and [engine discovery types](../../crates/engine/src/node.rs).
 
 ## Lookup, binding and port support
 
@@ -49,7 +49,7 @@ visible and editable without being clipped on display or on an unrelated edit.
 
 The pilot creation presets are design choices for new nodes. For LFO use Sine,
 1 Hz, full depth, zero phase, Sync off, division one beat and Retrigger off.
-For Filter use the [creation preset](../../crates/synth_project_v2/src/authoring/presentation/filter.rs) as the initial
+For Filter use the [creation preset](../../crates/project/src/authoring/presentation/filter.rs) as the initial
 preset: the typed default mode and model, cutoff 2400 Hz, resonance 0.24,
 key tracking zero, unity drive, envelope amount zero, cutoff modulation zero
 and morph zero. Test the constructors against these values. Both creation and
@@ -98,10 +98,10 @@ For each endpoint or proposed connection distinguish these questions:
   cables, and ordinary Filter has no such executable input. A modulation-matrix
   route to cutoff is a separate operation.
 
-References: [graph edits and preview](../../crates/synth_project_v2/src/authoring/operations/edits.rs),
-[owned-patch compiler](../../crates/synth_native_render/src/owned_patch.rs),
-[port rejection cases](../../crates/synth_project_v2/tests/support/owned_patch_native_dsp.rs)
-and [execution inventory](../../plans/v2/inventories/module-readiness.md).
+References: [graph edits and preview](../../crates/project/src/authoring/operations/edits.rs),
+[owned-patch compiler](../../crates/render/src/owned_patch.rs),
+port rejection cases
+and execution inventory (`pertylizer@3363410e:plans/v2/inventories/module-readiness.md`).
 
 ## Pilot acceptance
 

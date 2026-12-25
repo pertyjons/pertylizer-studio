@@ -37,7 +37,7 @@ specification remains at its stable path and links to its replacement.
 
 ## Required specification shape
 
-Copy [../templates/spec.md](../templates/spec.md). Each specification includes:
+Copy ../templates/spec.md (`pertylizer@3363410e:plans/v2/templates/spec.md`). Each specification includes:
 
 - status and last-reviewed date;
 - scope and explicit non-goals;
@@ -61,7 +61,7 @@ when its display title changes.
 | --- | --- | --- | --- |
 | [Host profile and render limits](spec-host-profile-and-render-limits.md) | `HOST` | Current | The immutable preparation input a render plan is admitted against: field set, defaults, ownership, admission failure, and the `ResourceReport` |
 | [Sound Core render contract](spec-sound-core-render-contract.md) | `SOUND` | Current | The experimental compiler, plan, runtime state, arena, and render invariants through Phase 2 |
-| [Project lowering and fidelity](spec-project-lowering-and-fidelity.md) | `LOWER` | Current | What the V1-to-V2 lowerer must produce, how an outcome's fidelity is derived, and what may be claimed about a lowered render |
+| Project lowering and fidelity (`pertylizer@3363410e:plans/v2/specs/spec-project-lowering-and-fidelity.md`) | `LOWER` | Current | What the V1-to-V2 lowerer must produce, how an outcome's fidelity is derived, and what may be claimed about a lowered render |
 | [Host I/O lifecycle](spec-host-io-lifecycle.md) | `IO` | Current | Device configuration, connection generations, callback retirement, interruption and recovery |
 | [Recording takes and commit](spec-recording-takes-and-commit.md) | `TAKE` | Current | Performed-data custody, pairing, timing projection, pass storage, bounded finalization and atomic commit requirements |
 | [Project stable identity](spec-project-stable-identity.md) | `PID` | Current | Project-local identities, allocation history, copy/import and full logical seed identity |

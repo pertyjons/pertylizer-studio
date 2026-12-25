@@ -162,7 +162,7 @@ audio; the raw owner and source FIFOs retain their independent lifetimes.
 
 ### Explicit running reset
 
-The [combined-host draft](DRAFT-mixed-producer-combined-host-law.md) proposed
+The combined-host draft (`pertylizer@3363410e:plans/v2/decisions/DRAFT-mixed-producer-combined-host-law.md`) proposed
 stopped-only reset in row 3.2 and left running reset open in D10. This accepted
 extension permits that case through a separate entry; installing under running
 transport is no longer a failure for that entry. The draft remains a historical

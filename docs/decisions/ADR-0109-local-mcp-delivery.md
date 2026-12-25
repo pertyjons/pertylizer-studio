@@ -33,7 +33,7 @@ change to existing endpoints, V1 exports or retained OSC consumers.
 
 ## Evidence
 
-The [Phase 0B ledger](../inventories/capabilities.md) classifies CAP-0017
+The Phase 0B ledger (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`) classifies CAP-0017
 as a named removal. No workspace caller of broadcast was identified.
 External Rust use is unknown. Preserve independently retained musical,
 observation and authorization capabilities under ADR-0101. Do not expose
@@ -70,7 +70,7 @@ disconnect and explicit operator reconciliation after uncertain delivery.
 Studio retains the live document. A fresh client inherits no live state.
 An operator-selected recovery copy can contain an uncertain edit or omit
 it. Require explicit reconciliation without automatic retry. Restrict headless service work to reads until an
-independent custody and reconciliation path is qualified. [EVD-0030](../evidence/phase-10e/EVD-0030-local-delivery.md)
+independent custody and reconciliation path is qualified. EVD-0030 (`pertylizer@3363410e:plans/v2/evidence/phase-10e/EVD-0030-local-delivery.md`)
 tests admission, bounded reply custody and disconnect in isolation.
 It does not qualify rmcp, operator recovery or a real host.
 
@@ -84,7 +84,7 @@ Reject a host that admits a second client, silently drops authoritative
 outcomes, lets stalled output block local edits, or lets denied, stale
 or disconnected work commit. Revisit before a shared or remote client,
 a new payload class or another public delivery mechanism. Require the
-[Phase 10E gates](../master-plan.md#phase-10e-v2-mcp-design-and-service-integration)
+Phase 10E gates (`pertylizer@3363410e:plans/v2/master-plan.md#phase-10e-v2-mcp-design-and-service-integration`)
 including P10C-R001 before supported external writes and P10C-R003
 before recovery. No production service or phase exit follows from this
 prototype.

@@ -82,13 +82,13 @@ occurrence; loses an owning return; mutates before complete validation; or frees
 the outgoing owner on the callback. Optional detail does not block acceptance.
 
 The structural transfer controls in
-[structural_tests.rs](../../../crates/synth_engine_v2/src/stream/mixed/transfer/continuation/tests/structural_tests.rs)
+[structural_tests.rs](../../crates/engine/src/stream/mixed/transfer/continuation/tests/structural_tests.rs)
 assert the actual renderer table and epoch remain identical across relocation,
 compare held/future-note audio and counters with a reference, and release using
 the original handles. Bridge controls add two-source sustain and loops.
-The [structural delivery](../reviews/phase-9-structural-mixed-continuation.md)
+The structural delivery (`pertylizer@3363410e:plans/v2/reviews/phase-9-structural-mixed-continuation.md`)
 records dropped-packet recovery, inverse-map refusal and callback allocator
-controls. The [mixed application delivery](../reviews/phase-9-six-point-software-completion.md#delivered-software-mixed-application)
+controls. The mixed application delivery (`pertylizer@3363410e:plans/v2/reviews/phase-9-six-point-software-completion.md#delivered-software-mixed-application`)
 and actual application tests exercise resets, source tombstones, transport
 intent and cold retirement. The accepted ADR-0082 consumer covers the terminally
 fenced outgoing compiled fade and cold joint retirement. These are software ownership controls, not hardware or
@@ -96,7 +96,7 @@ production qualification.
 
 The mixed reset control
 `running_mixed_reset_matches_ordinary_twins_across_fade_and_onset_edges` in
-[running_tests.rs](../../../crates/synth_engine_v2/src/stream/mixed/reset/transfer_tests/running_tests.rs)
+[running_tests.rs](../../crates/engine/src/stream/mixed/reset/transfer_tests/running_tests.rs)
 compares both ordinary owners through the fade and checks retirement. Its
 boundary-refusal twin requires unchanged old sound and transport. These tests
 passed in the final mixed engine library run at the structural delivery.

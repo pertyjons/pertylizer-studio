@@ -1,9 +1,9 @@
 # Core V2 Durable Decisions
 
 This directory contains rationale for durable architecture and product choices.
-The compact status index and next identifier are in [`../ADR.md`](../ADR.md).
+The compact status index and next identifier are in [`../ADR.md`](INDEX.md).
 The decision threshold and review rule are in
-[`../PROCESS.md`](../PROCESS.md#durable-decision-or-evidence).
+`../PROCESS.md` (`pertylizer@3363410e:plans/v2/PROCESS.md#durable-decision-or-evidence`).
 
 Create an ADR only when a choice crosses a persisted, protocol, public,
 real-time/ownership, cross-phase, migration, delivered-behavior, or explicit

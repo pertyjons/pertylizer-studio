@@ -1,8 +1,8 @@
 # Tracker and the shared pattern editor
 
 **Status:** T1–T5 in progress. Physical input checks and live recording remain open.
-Try [Tracker Lab](README.md#tracker). See the [Studio queue](../../plans/v2/NOW.md#selected-studio-work).
-Baseline 4a9ef2f2, 2026-12-21. Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
+Try [Tracker Lab](../../crates/studio/README.md#tracker). See the [Studio queue](../ROADMAP.md#selected-studio-work).
+Baseline 4a9ef2f2, 2026-12-21. Follow the [view priorities](../ROADMAP.md#view-priorities)
 and [workspace ownership rules](workspace-spec.md).
 
 ## One pattern, one editor
@@ -12,8 +12,8 @@ changes its velocity in Note List and hears the result on the next loop. Switchi
 views during the performance keeps the same target, held notes and transport.
 A view switch that needs to convert or reconcile editable notes fails the design.
 
-The mounted document's [Pattern](../synth_project_v2/src/patterns.rs) and
-[Note](../synth_project_v2/src/notes.rs) are the only authored music. Both views
+The mounted document's [Pattern](../../crates/project/src/patterns.rs) and
+[Note](../../crates/project/src/notes.rs) are the only authored music. Both views
 read the same revision through the same shared editor. No editable row matrix,
 parallel note collection, per-view player, sync events or new file format.
 A derived index may map visible cells to NoteIds for one revision. Discard it
@@ -38,7 +38,7 @@ Both editor instances now have a Tracker toggle. The shared editor uses the
 native snapshot for complete notes and the same derived intervals for both
 views. It keeps project-owned note order for ties. The Tracker index is
 rebuilt from the editor projection and stores no editable values. The
-[interaction tests](src/app/tests/audition_ui/interval_grid/tracker.rs)
+[interaction tests](../../crates/studio/src/app/tests/audition_ui/interval_grid/tracker.rs)
 cover step chords, cross-view undo, native reload, voice movement, selection,
 cancellation and changes during loop playback. The
 [Table probe](pert-ui-integration.md#tracker-viewport) explains local drawing.
@@ -58,16 +58,16 @@ continues to refuse advanced note fields and reports unsupported edits.
 Core `preview_overdub` layers selected complete passes through the same
 `preview_loop_commit` projection used for commit. Replace cannot use an additive
 layer. The exact capture rehearsal and recording owner tests exercise serial
-capture, conflict, retry, replay and undo. The [mounted file service](../synth_native_files/src/native_project/recording.rs)
+capture, conflict, retry, replay and undo. The [mounted file service](../../crates/files/src/native_project/recording.rs)
 now retains a single recording owner through edits, saves, conflicts and
 retries. Closing or staging replacement requires explicit take disposal.
 Saving writes only the committed project.
 
-The [test-only exact loop producer](../synth_native_render/tests/support/exact_loop.rs) exercises
+The [test-only exact loop producer](../../crates/render/tests/support/exact_loop.rs) exercises
 one neutral software source with zero lateness on a cold thread. It uses a
 separate compiled loop with an empty event schedule to observe boundaries.
 The producer fences input and retires before the application
-[projects the retained log](../synth_native_render/src/owned_patch/jobs/loop_take.rs). The [Studio tests](src/document/tests/loop_take.rs) cover ten passes
+[projects the retained log](../../crates/render/src/owned_patch/jobs/loop_take.rs). The [Studio tests](../../crates/studio/src/document/tests/loop_take.rs) cover ten passes
 at 44.1 and 48 kHz, chords, repeated pitch, wrap release, continuation, pedal
 refusal, exhausted storage and missing fences. They also exercise overdub
 preview and handoff to the committed revision.
@@ -78,11 +78,11 @@ and source fences on its own consumed-frame clock, monitoring outcomes,
 count-in, transport controls, shared take display and explicit pass decisions.
 Verify physical input and timing before enabling live recording.
 
-The [loop tests](../synth_native_render/tests/pattern_loop/overdub.rs) cover an
+The [loop tests](../../crates/render/tests/pattern_loop/overdub.rs) cover an
 audible release 200 frames before the next attack. At queue depths of 128 and
 200 frames the attack still fits. At 256 frames the worker reports a miss
 and plays the retained note on the following pass. This uses synthetic audio
-consumption at 48 kHz. Run the [exact capture tests](../synth_project_v2/tests/recording_exact.rs)
+consumption at 48 kHz. Run the [exact capture tests](../../crates/project/tests/recording_exact.rs)
 with the `mixed-source-rehearsal` feature, which enables the serial fixture.
 
 ## Implementation order and exit checks
@@ -97,8 +97,8 @@ step entry. Defer any new transport interface until the clock and monitoring con
 
 ### T1. Extract the existing behavior first
 
-Start with [roll.rs](src/app/roll.rs), [selection](src/app/roll/selection.rs),
-[Inspector](src/app/roll/inspector/notes.rs) and [phrase.rs](src/app/phrase.rs).
+Start with [roll.rs](../../crates/studio/src/app/roll.rs), [selection](../../crates/studio/src/app/roll/selection.rs),
+[Inspector](../../crates/studio/src/app/roll/inspector/notes.rs) and [phrase.rs](../../crates/studio/src/app/phrase.rs).
 Move musical decisions out of widgets incrementally. Replace the editor's
 split Tone and details reconstruction with shared reads of full notes and
 field-specific edits by ID. Keep render projections downstream. Route Patterns,
@@ -110,8 +110,8 @@ separately. Verify that changing one eligible field keeps the rest intact.
 Share the roll's explicit Poly setting so an empty pattern accepts a first
 chord when enabled. Existing overlaps alone cannot determine input policy.
 
-Run the existing [interval grid](src/app/tests/audition_ui/interval_grid.rs)
-and [panel tests](src/app/tests/audition_ui/interval_grid/editor_panels.rs)
+Run the existing [interval grid](../../crates/studio/src/app/tests/audition_ui/interval_grid.rs)
+and [panel tests](../../crates/studio/src/app/tests/audition_ui/interval_grid/editor_panels.rs)
 before and after extraction. For equivalent actions on identical starting
 documents compare complete document results, history steps, undo, redo and
 native reload. Include off-grid starts, exact velocity, untouched expression,
@@ -140,8 +140,8 @@ A note seven ticks after the anchor must keep all seven through a velocity edit.
 Provide a chooser for colliding starts and explicit overflow when space runs out.
 Every note remains reachable by ID, including a partial final row.
 
-Use existing [NoteLaneIntent](../synth_project_v2/src/editor.rs) for explicit
-voice choices via [SetNoteLane](../synth_project_v2/src/authoring/operations/editing.rs).
+Use existing [NoteLaneIntent](../../crates/project/src/editor.rs) for explicit
+voice choices via [SetNoteLane](../../crates/project/src/authoring/operations/editing.rs).
 Reserve assigned intervals first. Place unassigned notes in start order with
 authored tie order and stable identity, using the first available voice.
 Resolve conflicting hints visually without rewriting them. Empty added columns
@@ -163,9 +163,9 @@ handoff, edits in both directions and one undo from the other view.
 
 ### T4. Establish the shared clock and loop
 
-Check the [sequence worker](src/app/playback/sequence.rs) with SetNoteLane,
+Check the [sequence worker](../../crates/studio/src/app/playback/sequence.rs) with SetNoteLane,
 live parameters and note edits in one running session. Keep unsupported rich
-notes explicit in [Bar::read](src/app/phrase.rs).
+notes explicit in [Bar::read](../../crates/studio/src/app/phrase.rs).
 
 Use project tempo and the same supported rendering semantics in both views.
 Define one owner for input timestamp mapping to audible engine time, queue
@@ -188,12 +188,12 @@ ADR-0022. Verify software timing separately from device and MIDI measurements.
 
 ### T5. Live Record and overdub
 
-Follow the [recording contract](../../plans/v2/specs/spec-recording-takes-and-commit.md)
-and [existing note commit path](../synth_project_v2/src/authoring/recording/notes.rs).
+Follow the [recording contract](../../docs/specs/spec-recording-takes-and-commit.md)
+and [existing note commit path](../../crates/project/src/authoring/recording/notes.rs).
 Block live loop recording until concurrent input transfer, source fences,
 loop session controls and monitoring are qualified. Reuse the existing
-[project_loop_notes](../synth_engine_v2/src/recording/notes/projection/loops.rs)
-for pass-relative segments and continuation identity. Use the [loop commit path](../synth_project_v2/src/authoring/recording/loop_notes.rs)
+[project_loop_notes](../../crates/engine/src/recording/notes/projection/loops.rs)
+for pass-relative segments and continuation identity. Use the [loop commit path](../../crates/project/src/authoring/recording/loop_notes.rs)
 for pass selection, explicit carry-out trimming and atomic pattern commit. Never rewrite the armed source
 or quantization to simulate a retry. Verify TAKE-INV-005 revision, identity, retry and
 undo guarantees on the actual commit path before shipping. Keep the following
@@ -253,11 +253,11 @@ claiming physical timing. T5 completes the recording milestone.
   note cannot be edited twice. Keep MIDI input channels, voice columns and
   instrument routing independent. Start with one armed target.
 
-Route any new Core decisions through [PROCESS](../../plans/v2/PROCESS.md).
+Route any new Core decisions through PROCESS (`pertylizer@3363410e:plans/v2/PROCESS.md`).
 Obtain specific approval before any change to protected contracts or formats.
 
-Use [V1 Tracker](../pertylizer/src/gui/sequencer/tracker.rs) and
-[V1 recording](../synth_engine/src/recording.rs) as interaction references.
-Check CAP-1086 through CAP-1096 in the [inventory](../../plans/v2/inventories/capabilities.md).
+Use V1 Tracker (`pertylizer@3363410e:crates/pertylizer/src/gui/sequencer/tracker.rs`) and
+V1 recording (`pertylizer@3363410e:crates/synth_engine/src/recording.rs`) as interaction references.
+Check CAP-1086 through CAP-1096 in the inventory (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`).
 Build a reproducible Tracker Lab around the opening workflow and retain the
 existing Piano Roll regression cases throughout.

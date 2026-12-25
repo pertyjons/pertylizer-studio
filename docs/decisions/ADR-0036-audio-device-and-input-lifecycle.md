@@ -16,7 +16,7 @@
 This choice binds host resource ownership, the real-time boundary, recording
 failure semantics and the user's experience of device loss. The user selected
 this decision first, followed by ADR-0024, as preparation for Phase 9. Both are
-entry decisions in the [master plan](../master-plan.md#phase-9-live-integration-and-immutable-plan-swapping).
+entry decisions in the master plan (`pertylizer@3363410e:plans/v2/master-plan.md#phase-9-live-integration-and-immutable-plan-swapping`).
 
 The user accepted this lifecycle together with ADR-0024 on 2026-09-11.
 Production-adapter enablement still has the gates below.
@@ -49,11 +49,11 @@ Three distinct records are needed:
 
 Premises inspected at `f34f57f6`:
 
-- [LIMIT-0001 and LIMIT-0057](../inventories/resource-limits.md) own the oversized
+- LIMIT-0001 and LIMIT-0057 (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) own the oversized
   callback failure and the hardcoded advertised-range finding. HOST-INV-003
   requires queried device capabilities, and the current host specification
   already defines an oversized callback as a terminal fault.
-- [CAP-0008](../inventories/capabilities.md) identifies the existing input-device,
+- CAP-0008 (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`) identifies the existing input-device,
   monitoring and recording surface. `crates/pertylizer/src/audio/input.rs`
   currently owns separate engine and GUI rings and accumulates recording data
   on the GUI side. This proposal's worker ownership is a V2 design choice,
@@ -67,7 +67,7 @@ Premises inspected at `f34f57f6`:
   pause may be unsupported. Its
   [clock contract](https://docs.rs/cpal/0.18.2/cpal/struct.StreamInstant.html)
   does not guarantee a common origin between streams. Read on 2026-09-11.
-- [EVD-0016](../evidence/phase-03/EVD-0016-host-time-mapping.md) and
+- EVD-0016 (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0016-host-time-mapping.md`) and
   [ADR-0022](ADR-0022-hardware-time-mapping.md) own timing qualification. No new
   physical-device measurement or supported-platform claim is made here.
 

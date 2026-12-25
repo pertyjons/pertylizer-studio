@@ -3,7 +3,7 @@
 Pilot verified locally on 2026-12-16 against the Studio checkout based on
 `eda39f9e` with the changes described below. The first target is oscillator
 42 in Connection Lab. [MCP planning](../mcp/README.md) owns service
-decisions. [Core V2](../v2/README.md) owns project and engine contracts.
+decisions. [Core V2](../../docs/architecture/README.md) owns project and engine contracts.
 
 ## Repository ownership
 
@@ -16,13 +16,13 @@ Studio owns application changes, dependency adoption and verification here.
 
 ## Existing building blocks
 
-- [Studio tests and capture](../../crates/pertylizer-studio/src/app.rs) already mount
+- [Studio tests and capture](../../crates/studio/src/app.rs) already mount
   real views, select parts, inspect state and drive input. The current capture
   path renders the primary window at 1280 × 820 with the CPU renderer.
-- [Module tests](../../crates/pertylizer-studio/src/views/module/tests.rs) and
-  [parameter round trips](../../crates/pertylizer-studio/src/mcp/tests/parameter_round_trip.rs)
+- [Module tests](../../crates/studio/src/views/module/tests.rs) and
+  [parameter round trips](../../crates/studio/src/mcp/tests/parameter_round_trip.rs)
   supply fixtures for comparing multiple views with native values.
-- The [integration inventory](../../crates/pertylizer-studio/pert-ui-integration.md)
+- The [integration inventory](../studio/pert-ui-integration.md)
   owns the exact library pin, local exceptions and pending adoption checks.
   Use the public facade first. A newer sibling checkout is not the build input.
 
@@ -82,9 +82,9 @@ Studio workflow that verifies it.
 ## Pilot results
 
 UI-001 through UI-004 and UI-010 are implemented for the local oscillator
-fixture. Run the [Studio tests](../../crates/pertylizer-studio/src/app/tests/ui_pilot.rs)
+fixture. Run the [Studio tests](../../crates/studio/src/app/tests/ui_pilot.rs)
 with the following command. Set `STUDIO_UI_EVIDENCE` to an existing directory
-to retain the [diagnostic bundle](../../crates/pertylizer-studio/src/app/tests/ui_pilot/evidence.rs)
+to retain the [diagnostic bundle](../../crates/studio/src/app/tests/ui_pilot/evidence.rs)
 in a fresh temporary subdirectory. The test prints its path. Otherwise the
 successful check cleans up after itself.
 
@@ -132,8 +132,8 @@ No sibling checkout is needed to run Studio's own tests.
 
 ## Parameter coverage on 2026-12-16
 
-UI-011 uses the [V2 register](../../crates/synth_project_v2/src/authoring/parameter_domains.rs)
-and live descriptors in a [Studio consumer test](../../crates/pertylizer-studio/src/views/module/tests/coverage.rs).
+UI-011 uses the [V2 register](../../crates/project/src/authoring/parameter_domains.rs)
+and live descriptors in a [Studio consumer test](../../crates/studio/src/views/module/tests/coverage.rs).
 Run both the inventory and the UI checks. For an optional per-field JSON file,
 set `STUDIO_UI_EVIDENCE` to an existing directory before the first command.
 
@@ -152,14 +152,14 @@ The register contains 558 fields on 73 variants. The following counts overlap.
 | Probe exclusions | Ten descriptors have no refusal sweep result. Keep null distinct from the 548 empty refusal lists. No audio behavior is inferred. |
 | Dynamic | Three separate root Script declarations cover positive, signed and fixed travel by reserved ID. Hosted declarations are outside this fixture. |
 
-UI-012 and UI-013 use the [mounted oscillator](../../crates/pertylizer-studio/src/app/tests/ui_pilot/parameters.rs).
+UI-012 and UI-013 use the [mounted oscillator](../../crates/studio/src/app/tests/ui_pilot/parameters.rs).
 The tests resolve node 42 in the fixture document, look up each field by path
 and acquire separate card and tree targets. A 1280 × 1700 viewport lets
 virtualized rows mount together. Keep the 1280 × 820 obstruction test.
 The generator edits all 13 numeric fields at one travel endpoint each and
 checks the native result and both displays. It walks all 11 options on three
 choice fields, including the custom waveform editor. Advanced groups reject
-hidden controls until opened. The [module tests](../../crates/pertylizer-studio/src/views/module/tests.rs)
+hidden controls until opened. The [module tests](../../crates/studio/src/views/module/tests.rs)
 also check the LFO cycle source against tempo sync while preserving both
 rate and division.
 
@@ -172,7 +172,7 @@ Core or a report conflates missing geometry with a hidden target.
 
 ## Isolated parameter checks
 
-The [Studio field tests](../../crates/pertylizer-studio/src/views/module/tests/sweep.rs)
+The [Studio field tests](../../crates/studio/src/views/module/tests/sweep.rs)
 exercise the module panel and outline row controls with a synthetic V2
 document. Each of the 73 native variants mounts once. The test compares
 the set of (variant, field path) pairs against the register. On 2026-12-16
@@ -192,7 +192,7 @@ does not establish hit testing in the full workspace.
 
 Depth and Offset are edited by reserved field address in the root Script
 fixture. The fixed declaration must reject the change on each surface with
-feedback and an unchanged revision. The [report](../../crates/pertylizer-studio/README.md#parameter-coverage)
+feedback and an unchanged revision. The [report](../../crates/studio/README.md#parameter-coverage)
 uses the interaction results for pass counts. Missing checks, duplicate
 addresses and skipped fields after a failure prevent a clean run. The same
 command exercises advanced groups, tables, envelope and MSEG handles,
@@ -203,7 +203,7 @@ every value, combination or hosted Script declaration.
 ## Project fixtures and gallery
 
 UI-015 and UI-014 were exercised on 2026-12-16. The
-[Studio fixture builder](../../crates/pertylizer-studio/src/views/module/tests/gallery.rs)
+[Studio fixture builder](../../crates/studio/src/views/module/tests/gallery.rs)
 reuses V2 test data. Each rebuild has a distinct open instance. Tests compare
 the documents, addressed nodes and parameter descriptors. The 73 native
 variants include the one-zone sampler and a routed modulation matrix.
@@ -211,7 +211,7 @@ A separate YAMS fixture contributes two dynamic fields. The 560 rows in the
 gallery differ from the inventory's 558 plus three because the inventory
 also tests a fixed Script declaration.
 
-The [offline gallery](../../crates/pertylizer-studio/README.md#component-gallery)
+The [offline gallery](../../crates/studio/README.md#component-gallery)
 exports 74 isolated cards in two themes and twelve Connection Lab window
 captures. The same project is mounted afresh at 1280 × 820, 900 × 600 and
 640 × 480 with zoom 1 and 1.25 in each theme. The gallery uses the CPU
@@ -221,7 +221,7 @@ actual connections or that every available parameter is currently visible.
 The regular Studio suite compares fresh CPU captures for four representative
 cards and a small workspace. The full gallery is an explicit export. These
 checks establish repeatability on the tested host. UI-016 adds a local
-[visual check](../../crates/pertylizer-studio/README.md#visual-regression-check)
+[visual check](../../crates/studio/README.md#visual-regression-check)
 with 20 reviewed reference images covering those four cards and the full
 window matrix. On 2026-12-16 a fresh export matched all 20. The scroll
 control checks editor content clipping at 640 × 480 and its absence at
@@ -235,7 +235,7 @@ the Studio compact layout and the updated pert-ui tabs and tool panels.
 
 ## Local Studio review
 
-The [review command](../../crates/pertylizer-studio/README.md#ui-review)
+The [review command](../../crates/studio/README.md#ui-review)
 combines the Studio pilot, inventory, gallery, comparisons and failure
 evidence in an offline page. UI-017 uses fixed, primary-window sequences.
 It replays hover, wheel motion on and off the canvas, cancellation and a

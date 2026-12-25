@@ -1,5 +1,5 @@
 use super::*;
-use crate::{host, sample_map_fixture};
+use crate::tests::host;
 use perty_project::{
     assets::{CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate},
     authoring::{
@@ -8,6 +8,7 @@ use perty_project::{
     },
     identity::{SampleId, SampleMapId, SampleZoneId},
     sampling::{SampleAsset, SampleMap as AuthoredMap, SampleZone as AuthoredZone, SamplingData},
+    test_fixtures::sample_map_fixture,
 };
 pub(super) fn fixture(channels: u32) -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition) {
     let (mut data, mut assets) = sample_map_fixture::fixture();
@@ -59,7 +60,7 @@ pub(super) fn fixture(channels: u32) -> (ProjectSnapshot, SamplerDefinition, Sam
         })
         .unwrap();
     let snapshot = owner.snapshot();
-    let first = crate::node(&snapshot).clone();
+    let first = crate::tests::node(&snapshot).clone();
     let mut second = first.clone();
     second.map = second_map;
     (snapshot, first, second)
@@ -137,7 +138,7 @@ fn two_new_asset_map() -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition
     )
     .unwrap();
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
-    let snapshot = crate::owned_patch_cases::capture(data, assets);
+    let snapshot = crate::tests::owned_patch_cases::capture(data, assets);
     (snapshot, first, warm)
 }
 

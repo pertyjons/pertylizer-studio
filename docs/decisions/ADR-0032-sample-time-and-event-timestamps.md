@@ -11,7 +11,7 @@
 | Supersedes    | —                                                            |
 | Superseded by | Clause 16 by [ADR-0043](ADR-0043-event-deferral-and-late-clamp.md), 2026-08-20: the quantum index and offset are still derived and never stored, but the scheduler derives them from an event's **render position** rather than from its `time`, because a preserved stamp no longer identifies the quantum that renders the event. **Every other clause stands, clause 18 included** — no selection there rewrites a timestamp |
 
-**Class.** `Contract`. It fails [reversibility test](../ADR.md#the-reversibility-test) 1 — it defines types, an epoch,
+**Class.** `Contract`. It fails [reversibility test](INDEX.md#the-reversibility-test) 1 — it defines types, an epoch,
 an ownership boundary, and an error behavior, not a value — and it fails test 3, because changing the width or the epoch
 of a timestamp later is a change to every event producer and consumer, not a rebuild. The one *value* it names, the
 width of the quantum-local offset, is deliberately chosen so that it does not have to be revisited when ADR-0037's
@@ -90,7 +90,7 @@ they are written in and the rules that make them implementable. It does not choo
 
 Phase 3 introduces a sample-accurate scheduler. Before any of it can be written, three things must be fixed: what an
 absolute time *is*, where it starts counting, and what a live event carries. The master plan
-([Phase 3 work](../master-plan.md#phase-3-sample-accurate-scheduler-and-block-partition-invariance)) names
+(Phase 3 work (`pertylizer@3363410e:plans/v2/master-plan.md#phase-3-sample-accurate-scheduler-and-block-partition-invariance`)) names
 `SampleTime` and a quantum-local offset as newtypes to introduce, and Part VII topic 32 states the decision as *width,
 origin, and overflow behavior*.
 
@@ -205,7 +205,7 @@ an intended timing change from a scheduling defect.
   `voice_allocator.rs:445,530,554`, `sequencer_engine.rs:582-604`, `io/midi.rs:247`, `recording.rs:241,259`,
   `samples.rs:17,140`, `geometry.rs:158`, `sequencer/time.rs:10,28`, `audio/types.rs:23,213-226`.
 - `LIMIT-0057` (1024-frame maximum requested buffer) and `LIMIT-0001` (oversized-block behavior) in the
-  [resource inventory](../inventories/resource-limits.md).
+  resource inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`).
 - **Range analysis.** Exhaustion is the point at which the representation can no longer name the next frame exactly.
 
   | Representation      | Exact to            | Exhausted at 48 kHz | Exhausted at 192 kHz |
@@ -257,7 +257,7 @@ Accepted. `Q` denotes the render quantum in frames, fixed by [ADR-0037](ADR-0037
 5. **The V2 offset type is named `QuantumOffset`, not `SampleOffset`.** `synth_core::SampleOffset` is an existing
    `f32` fractional offset for interpolated delays; reusing the name in the same workspace would put two unrelated
    meanings one import away from each other. The master plan's Phase 3 work list is updated in the same change as this
-   record, per the [documentation authority rule](../README.md#sources-of-truth).
+   record, per the documentation authority rule (`pertylizer@3363410e:plans/v2/README.md#sources-of-truth`).
 6. **No time type is a float, and no float is converted to one implicitly.** There is no `From<Seconds>` and no
    `From<f32>` for `SampleTime`, `FrameCount`, `PlanPosition`, or `QuantumOffset`. `Seconds(f32)` may describe a
    duration a user typed; it may never carry a position.

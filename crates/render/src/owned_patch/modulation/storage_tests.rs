@@ -1,5 +1,7 @@
 use super::*;
-use crate::owned_patch_cases::{capture, limits, modulation_storage_fixture, profile, requests};
+use crate::tests::owned_patch_cases::{
+    capture, limits, modulation_storage_fixture, profile, requests,
+};
 use perty_project::{
     mod_matrix::{ModMatrixDefinition, ModMatrixSlot, ModulationParameterLayer},
     parameter_reference::ParameterSelector,

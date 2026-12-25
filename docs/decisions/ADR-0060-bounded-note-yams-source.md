@@ -41,7 +41,7 @@ both compiled timeline output and external simulated ingress.
 oracle, local automation, release-class accounting, terminal silence and
 allocation-free maximum-source rendering. `identity/hot.rs` and `tempo/hot.rs`
 place the newly reachable bounded operations inside the purity region.
-[EVD-0020](../evidence/phase-07/EVD-0020-authored-note-capacity.md) owns numeric
+EVD-0020 (`pertylizer@3363410e:plans/v2/evidence/phase-07/EVD-0020-authored-note-capacity.md`) owns numeric
 selection; its committed measurement is required before ordinary enablement.
 No timing or production-live capacity conclusion is assumed by this decision.
 

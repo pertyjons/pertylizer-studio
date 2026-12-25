@@ -1,6 +1,6 @@
 use super::*;
 use crate::owned_patch::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
-use crate::owned_patch_cases::{
+use crate::tests::owned_patch_cases::{
     capture, effect_storage_fixture, fixture, limits, modulation_storage_fixture, profile, render,
     requests,
 };
@@ -107,7 +107,7 @@ fn managed_native_compiler_prices_and_renders_one_unchanged_source_at_three_rate
                 .iter()
                 .all(|pcm| pcm.rate() == host.capabilities().sample_rate())
         );
-        let audio = crate::owned_patch_cases::render_at(program, 512, host);
+        let audio = crate::tests::owned_patch_cases::render_at(program, 512, host);
         assert!(audio.iter().all(|sample| sample.is_finite()));
         assert!(audio.iter().any(|sample| *sample != 0.0));
         assert_eq!(

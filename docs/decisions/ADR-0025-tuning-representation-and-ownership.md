@@ -22,7 +22,7 @@ by key at all, whether changing a tuning is a value change or a plan swap, and w
 master plan's rule that every pitch-producing node uses one resolved tuning context is a rule
 about nodes or about producers.
 
-**Why now.** [`P04-R001`](../master-plan.md) blocks Phase 4's exit on this record's absence.
+**Why now.** `P04-R001` (`pertylizer@3363410e:plans/v2/master-plan.md`) blocks Phase 4's exit on this record's absence.
 ADR-0047 is accepted and its coupled-decision clause states that a note *pitch* field "cannot
 be selected before [ADR-0025] without committing the public event contract to a pitch
 representation that ADR-0025 exists to choose", so Phase 4's note payload carries neither pitch

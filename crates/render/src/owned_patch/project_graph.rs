@@ -33,7 +33,6 @@ fn add(a: RuntimeBytes, b: RuntimeBytes) -> Result<RuntimeBytes> {
 }
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_project_graph_tests.rs"]
 mod tests;
 
 /// The actual whole-project compiler enters Core once, then resolves a bounded

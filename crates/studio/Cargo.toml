@@ -35,6 +35,8 @@ rustix = { workspace = true, features = ["event", "fs", "pipe"] }
 
 [dev-dependencies]
 pert-ui-noto.workspace = true
+perty-project = { path = "../project", features = ["test-fixtures"] }
+perty-render = { path = "../render", features = ["test-fixtures"] }
 
 [lints]
 workspace = true

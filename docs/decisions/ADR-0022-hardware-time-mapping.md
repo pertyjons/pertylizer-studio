@@ -130,20 +130,20 @@ because neither yet exists.
   record inherits.
 - [ADR-0001](ADR-0001-internal-render-quantum.md) clauses 7 and 16.
 
-**The evidence remains incomplete.** [EVD-0016](../evidence/phase-03/EVD-0016-host-time-mapping.md) now contains an
+**The evidence remains incomplete.** EVD-0016 (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0016-host-time-mapping.md`) now contains an
 active simulated-host harness. An initial Linux observation through PipeWire's ALSA route was rejected as a physical
 control. The final non-selected-bracket diagnostic Linux observation reports conservative components of 582 input
 frames and 602 output frames after adding the pinned ALSA source audit's one-period `Stream::now()` freshness bound.
 F4 requires their input-to-output sum to remain strictly below `Q = 64`; 1,184 frames is therefore `Not supported` for
 the measured direct candidate. It is not a universal Linux result: load
 was uncontrolled, the earlier raw trace was not retained, and that worktree had no final source revision.
-A new [retained Linux observation](../evidence/phase-03/EVD-0016-host-time-mapping.md#retained-linux-observation-2026-09-12)
+A new retained Linux observation (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0016-host-time-mapping.md#retained-linux-observation-2026-09-12`)
 is tied to a clean source revision and remains `Not supported` under F4. A second
-[retained Linux fixed-buffer diagnostic](../evidence/phase-03/EVD-0016-host-time-mapping.md#retained-linux-fixed-buffer-diagnostic-2026-09-26)
+retained Linux fixed-buffer diagnostic (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0016-host-time-mapping.md#retained-linux-fixed-buffer-diagnostic-2026-09-26`)
 on a different ALC256 device configuration fires F7 for the input callback clock
 moving backwards; the retained audit separately counts output backward steps and xruns.
 It provides no F4 estimate or replacement mapping. The
-[retained 2026-10-17 fixed-256 diagnostic](../evidence/phase-03/EVD-0016-host-time-mapping.md#retained-linux-fixed-256-diagnostic-2026-10-17)
+retained 2026-10-17 fixed-256 diagnostic (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0016-host-time-mapping.md#retained-linux-fixed-256-diagnostic-2026-10-17`)
 on sof-hda-dsp at a fixed 256-frame buffer records over 10,000 callbacks and 2,579
 bridges per direction without backwards callback clocks, backend errors or lost
 records. It still fails F4: the independently bridged uncertainty sums to 642
@@ -230,7 +230,7 @@ interface audit is complete; do not repeat it as a hardware feasibility spike.
 
 ### Owned-report software controls — 2026-10-18
 
-[`clock_observability.py`](../../../scripts/clock_observability.py) implements
+`clock_observability.py` (`pertylizer@3363410e:scripts/clock_observability.py`) implements
 the observation-only preflight. Its closed version-1 JSON artifact has exactly
 `version` and `reports`; each report requires every `ClockReport` field. Null
 records missing metadata, separately from validity flags. Unknown, missing,

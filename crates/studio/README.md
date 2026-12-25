@@ -2,13 +2,13 @@
 
 Studio is the workspace application for developing V2 musical workflows.
 Run it separately from the shipping Pertylizer executable.
-The [Studio workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)
+The [Studio workflow order](../../plans/ROADMAP.md#view-priorities)
 defines the milestones and the product decision after the first exported song.
-See [NEXT.md](NEXT.md) for the keyboard and editing workflows and current implementation notes.
+See [NEXT.md](../../plans/studio/NEXT.md) for the keyboard and editing workflows and current implementation notes.
 
 ## UI foundation
 
-The [UI foundation](ui-foundation.md) describes the shell, editor
+The [UI foundation](../../plans/studio/ui-foundation.md) describes the shell, editor
 registry, project replacement and audition selection.
 
 ## UI review
@@ -225,8 +225,8 @@ A module has four tabs.
 
 ## Workspace trial
 
-The [workspace plan](workspace-plan.md) maps the V1 inventory to Studio
-workflows. The [workspace specification](workspace-spec.md) describes the
+The [workspace plan](../../plans/studio/workspace-plan.md) maps the V1 inventory to Studio
+workflows. The [workspace specification](../../plans/studio/workspace-spec.md) describes the
 acceptance cases and outstanding host checks.
 
 Use **View → Workspace previews** or the tab strip. In Arrangement, drag the
@@ -273,7 +273,7 @@ In Note Grid, connect **Notes** to **Notes**. Choose **Output** to select
 the last processor. **Source** passes the original notes through unchanged.
 Use **Patterns** to bind an unassigned pattern or unbind the current grid.
 A value output can drive a control input. Enable **Gate cables** for a new
-gate connection. The [module inventory](note-grid.md) describes the editors
+gate connection. The [module inventory](../../plans/studio/note-grid.md) describes the editors
 and playback limits.
 
 In **Scale Quantize**, choose a scale or toggle individual semitones above
@@ -455,7 +455,7 @@ This first preview requires a tuned polyphonic patch with voice stealing
 disabled and at least two voices. It uses up to eight preview voices and
 leaves the project unchanged. A disconnected Connection Lab oscillator needs
 a cable from oscillator output to filter input. Try MIDI 69 (A4) with Connection Lab’s reference
-tuning. See the [D1 plan](audition-plan.md) for the automated cutoff test.
+tuning. See the [D1 plan](../../plans/studio/audition-plan.md) for the automated cutoff test.
 
 ## Navigate Patterns and Arrangement
 
@@ -620,7 +620,7 @@ that editor. Edits to a linked source affect all its placements.
 7. Use **Loop** for supported patterns and **Follow** to scroll with
    playback. Cursor navigation turns Follow off. Step entry uses the edit
    cursor even while looping. Live timestamped recording awaits the
-   [recording milestone](tracker-plan.md#t5-live-record-and-overdub).
+   [recording milestone](../../plans/studio/tracker-plan.md#t5-live-record-and-overdub).
 
 ## Note List and references
 
@@ -784,7 +784,7 @@ cable, redo to remove it and undo once more. Play A4 again, then press Panic.
 Save to a new `.ptz.zip` file and reopen it through **File → Open**. Check
 the cable, Cutoff value and tone of A4 against the restored patch.
 
-The [integration inventory](pert-ui-integration.md)
+The [integration inventory](../../plans/studio/pert-ui-integration.md)
 lists the available controls, limits and remaining local actions.
 
 ## Run

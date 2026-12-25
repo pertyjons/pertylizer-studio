@@ -42,6 +42,7 @@ explicitly rather than reinterpreting it silently.
 | Architecture overview | [docs/architecture/README.md](docs/architecture/README.md) |
 | Normative specifications | [docs/specs/README.md](docs/specs/README.md) |
 | Architecture decisions | [docs/decisions/INDEX.md](docs/decisions/INDEX.md) |
+| Roadmap and view priorities | [plans/ROADMAP.md](plans/ROADMAP.md) |
 | Active Studio plans | [plans/studio/NEXT.md](plans/studio/NEXT.md) |
 | Gates and verification | [docs/workflow/gates.md](docs/workflow/gates.md) |
 | Review protocol | [docs/workflow/review.md](docs/workflow/review.md) |

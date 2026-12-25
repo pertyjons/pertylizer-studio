@@ -30,15 +30,15 @@ must specify its own approved protocol before exposing this service.
 
 ## Evidence
 
-The [recording design](../phase-10b-recording-design.md) states the concrete
-source, mapping, publication, accounting and failure falsifiers. The [retained checkpoint review](../reviews/phase-10b-checkpoint-review.md)
+The recording design (`pertylizer@3363410e:plans/v2/phase-10b-recording-design.md`) states the concrete
+source, mapping, publication, accounting and failure falsifiers. The retained checkpoint review (`pertylizer@3363410e:plans/v2/reviews/phase-10b-checkpoint-review.md`)
 identified two recording defects and confirmed their repairs before commit
 `1c885473`: final armed-state recheck and first-attempt mapping/tempo validation.
 That report does not separately enumerate an acknowledgement/close/capacity
-conclusion. The [consumer review](../reviews/phase-10b-recording-contract-review.txt)
+conclusion. The consumer review (`pertylizer@3363410e:plans/v2/reviews/phase-10b-recording-contract-review.txt`)
 inspected acknowledgement, close and capacity as well as publication. Its
-[focused reread](../reviews/phase-10b-recording-contract-rereview.txt) and
-[final bounded reread](../reviews/phase-10b-recording-contract-final-review.txt)
+focused reread (`pertylizer@3363410e:plans/v2/reviews/phase-10b-recording-contract-rereview.txt`) and
+final bounded reread (`pertylizer@3363410e:plans/v2/reviews/phase-10b-recording-contract-final-review.txt`)
 confirmed the first-attempt, Arm-loss and evidence-scope repairs. Design
 acceptance is not implementation qualification.
 

@@ -407,10 +407,10 @@ that the complete observing block and later blocks are silent. The
 required feature-specific gate commands are:
 
 ```bash
-cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
-cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
-cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
-cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
+cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --lib
+cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --doc
+cargo clippy -p perty-engine --all-targets --no-default-features --features mixed-transfer-rehearsal
 ```
 
 Implementation must add all four commands to `.github/workflows/quality.yml`

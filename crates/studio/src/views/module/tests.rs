@@ -11,10 +11,6 @@ mod sync;
 mod tooltips;
 mod values;
 
-#[path = "../../../../project/tests/support/note_rack_fixture.rs"]
-mod canonical_fixture;
-#[path = "../../../../project/tests/support/sample_map_fixture.rs"]
-mod sample_map_fixture;
 use super::{
     binding::{Live, Target, bind},
     build::{Links, ModulePanel, panel},
@@ -35,12 +31,10 @@ use perty_project::{
     },
     document::ProjectCandidate,
     graph::{GraphNode, NodeDefinition},
+    test_fixtures::{native_configurations, sample_map_fixture},
 };
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
-
-#[path = "../../../../project/tests/support/native_configurations.rs"]
-mod native_configurations;
 
 /// Every native node type with a valid configuration.
 fn cases() -> Vec<(&'static str, Value)> {

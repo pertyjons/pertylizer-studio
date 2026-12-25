@@ -117,7 +117,7 @@ below. "Needs pinning" asks whether the caller reads state that can change while
 |---|---|---|---|
 | GUI export | `start_export` with `ExportProgress`; duration, tail, format and rate bounded in the dialog | progress as frames and total in atomics; a cooperative cancel flag; `ExportDialogResult`; no receipt. **It already pins**: `begin_export` takes an owned `ProjectFile` and the worker builds a fresh engine from it, so a mid-render edit cannot alter the render | it has progress and cancellation because a user watches it. It needs a **result with diagnostics** — today a failed export reports a string. Its snapshot has no revision identity, which is the part Phase 10A supplies |
 | GUI analyze | a spawned thread with one `pending` slot; duration 50–10 000 ms and tail 0–10 000 ms | no progress, no cancellation; a **partial** stale guard — the result is discarded when the target instrument changed, but an edit to the *same* instrument still lands, because the comparison is on `InstrumentId` alone | it needs **stale-result labelling** rather than a silent discard, and it needs the comparison to be on a revision rather than a target. Cancellation cannot replace the guard, because a cancel races with completion. Its bounds keep it short enough not to need progress |
-| CLI `render` | `WavRenderRequest` and `render_window_to_wav`, blocking; duration, tail, sample rate and projected buffer size bounded | `RenderReceipt` v1 | it needs the **result**, and has the best one. Progress would be a convenience; cancellation is the terminal's. Pinning caveat: digesting and loading reopen the path separately; concurrent replacement can change which bytes are loaded. The [owning inventory](../inventories/capabilities.md) records that limitation; job adapters must hash and decode the same captured bytes |
+| CLI `render` | `WavRenderRequest` and `render_window_to_wav`, blocking; duration, tail, sample rate and projected buffer size bounded | `RenderReceipt` v1 | it needs the **result**, and has the best one. Progress would be a convenience; cancellation is the terminal's. Pinning caveat: digesting and loading reopen the path separately; concurrent replacement can change which bytes are loaded. The owning inventory (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`) records that limitation; job adapters must hash and decode the same captured bytes |
 | MCP `render_to_wav` | the **same** `WavRenderRequest`, synchronous; window and duration limits | a tool payload that **does** carry setup and render warnings, so reconstruction problems reach the client | it needs **progress, cancellation and pinning**. Its result already reports what was lost; what it lacks is a durable receipt, which is the CLI's |
 | MCP spectrum and section analysis | the arrangement renderer directly, synchronous; some clamp and warn, others reject | a tool payload | as above, and **pinning** most of all: they read live engine and song state, so a concurrent edit changes what is measured |
 | MCP `preview_note` and `analyze_note` | offline note rendering, synchronous; their own duration and tail bounds | two further tool payload shapes | short enough that progress is moot; they need **pinning** and a **diagnostic-carrying result** |
@@ -155,11 +155,11 @@ Five findings, four of which the record's drivers anticipated:
    the piece Phase 10A supplies and the reason this record waits for it.
 
 **External-client evidence is bounded and retained.** The current caller audit
-is in the [10B jobs design](../phase-10b-jobs-design.md). The control-first
+is in the 10B jobs design (`pertylizer@3363410e:plans/v2/phase-10b-jobs-design.md`). The control-first
 experiment is owned by
-[EVD-0028](../evidence/phase-10b/EVD-0028-external-mcp-client.md). Its retained
+EVD-0028 (`pertylizer@3363410e:plans/v2/evidence/phase-10b/EVD-0028-external-mcp-client.md`). Its retained
 result supports only its named client/version/transport/configuration. The
-[independent focused contract rereview](../reviews/phase-10b-job-contract-rereview.txt)
+independent focused contract rereview (`pertylizer@3363410e:plans/v2/reviews/phase-10b-job-contract-rereview.txt`)
 found no remaining blocking contract defect. A local stdio child ending is not
 a remote application-worker cancellation, and no universal timeout is inferred.
 
@@ -337,7 +337,7 @@ consumer contract, or introducing unsafe code. None is authorized here.
 The maintainer confirmed retained EVD-0028 evidence and its exact limitations;
 the independent focused reader found no remaining unfillable contract hole or
 false claim. Acceptance is recorded in the
-[retained rereview](../reviews/phase-10b-job-contract-rereview.txt).
+retained rereview (`pertylizer@3363410e:plans/v2/reviews/phase-10b-job-contract-rereview.txt`).
 Implementation qualification remains an executable obligation; contract
 acceptance does not claim caller migration or phase exit.
 

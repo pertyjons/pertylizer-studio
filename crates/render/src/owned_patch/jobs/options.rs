@@ -169,9 +169,7 @@ impl NativeAudioOptions {
 pub enum NativeJobOptions {
     Audio(Box<NativeAudioOptions>),
     WaveConversion(conversion::WaveConversionRequest),
-    #[cfg(not(test))]
     PatternAnalysis(pattern_jobs::PatternAudioJobRequest),
-    #[cfg(not(test))]
     PatternSvg(pattern_jobs::PatternSvgJobRequest),
 }
 
@@ -187,9 +185,7 @@ impl JobMaterial for NativeJobOptions {
                     .map_or(0, |path| path.as_os_str().len()),
             ),
             Self::WaveConversion(_) => (0, 0),
-            #[cfg(not(test))]
             Self::PatternAnalysis(req) => (req.retained_bytes()?.get(), 0),
-            #[cfg(not(test))]
             Self::PatternSvg(req) => (req.retained_bytes()?.get(), 0),
         };
         size_of::<Self>()

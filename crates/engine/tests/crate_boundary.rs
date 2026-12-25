@@ -298,30 +298,59 @@ fn engine_depends_only_on_core_script_and_thiserror() {
 }
 
 #[test]
-fn engine_path_attributes_stay_in_its_package() {
-    let root = repo_root().join(ENGINE_DIR);
-    let canonical_root = std::fs::canonicalize(&root).expect("engine crate exists");
+fn path_attributes_stay_in_their_package() {
     let mut checked = 0;
-    for source in rust_sources(&root) {
-        for line in read(&source).lines() {
-            let Some(attribute) = line.trim().strip_prefix("#[path") else {
-                continue;
-            };
-            checked += 1;
-            let (_, quoted) = attribute.split_once('"').expect("opening quote");
-            let (relative, _) = quoted.split_once('"').expect("closing quote");
-            let target = source.parent().expect("parent").join(relative);
-            let canonical_target = std::fs::canonicalize(&target)
-                .unwrap_or_else(|e| panic!("{}: {e}", target.display()));
-            assert!(
-                canonical_target.starts_with(&canonical_root),
-                "{} includes source outside {ENGINE_CRATE}: {}",
-                source.display(),
-                canonical_target.display()
-            );
+    for package in [
+        CORE_DIR,
+        SCRIPT_DIR,
+        ENGINE_DIR,
+        PROJECT_DIR,
+        RENDER_DIR,
+        FILES_DIR,
+        STUDIO_DIR,
+    ] {
+        let root = repo_root().join(package);
+        let canonical_root = std::fs::canonicalize(&root).expect("workspace crate exists");
+        for source in rust_sources(&root) {
+            for line in read(&source).lines() {
+                let Some(attribute) = line.trim().strip_prefix("#[path") else {
+                    continue;
+                };
+                checked += 1;
+                let (_, quoted) = attribute.split_once('"').expect("opening quote");
+                let (relative, _) = quoted.split_once('"').expect("closing quote");
+                let target = source.parent().expect("parent").join(relative);
+                let canonical_target = std::fs::canonicalize(&target)
+                    .unwrap_or_else(|e| panic!("{}: {e}", target.display()));
+                assert!(
+                    canonical_target.starts_with(&canonical_root),
+                    "{} includes source outside {package}: {}",
+                    source.display(),
+                    canonical_target.display()
+                );
+            }
         }
     }
     assert!(checked > 0, "expected at least one #[path] attribute");
+}
+
+/// Shared test documents must not reach a normal build of any crate.
+#[test]
+fn test_fixture_features_are_enabled_only_for_development() {
+    let mut enabled = 0;
+    for package in [ENGINE_DIR, PROJECT_DIR, RENDER_DIR, FILES_DIR, STUDIO_DIR] {
+        let manifest = read(&repo_root().join(package).join("Cargo.toml"));
+        let mut section = "";
+        for line in manifest.lines().map(str::trim) {
+            if line.starts_with('[') {
+                section = line;
+            } else if line.contains("\"test-fixtures\"") {
+                assert_eq!(section, "[dev-dependencies]", "{package}: {line}");
+                enabled += 1;
+            }
+        }
+    }
+    assert!(enabled > 0, "expected at least one development consumer");
 }
 
 #[test]

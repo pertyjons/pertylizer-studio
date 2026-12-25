@@ -2,8 +2,8 @@
 
 **Status:** A1–A5 have implementations within the approved audio scope. Planning baseline `973d45a4`, 2026-12-23. Studio initially showed an
 illustrative Analyze view. A1–A5 below describe delivery within the
-[Studio view priorities](v2/ROADMAP.md#view-priorities). The
-[workspace specification](../crates/pertylizer-studio/workspace-spec.md)
+[Studio view priorities](ROADMAP.md#view-priorities). The
+[workspace specification](studio/workspace-spec.md)
 governs session behavior.
 
 ## First session
@@ -66,21 +66,21 @@ and a pinned spectral reference in this first working version.
 
 ### Signal and rendering path
 
-1. Arm [audition telemetry](../crates/synth_native_render/src/owned_patch/jobs/audition.rs)
+1. Arm [audition telemetry](../crates/render/src/owned_patch/jobs/audition.rs)
    before rendering. Transfer the consumer, matching plan and observation map
    to the analysis worker. Distinguish a reused playback plan from a new note.
-2. Resolve a stable target through the [observation map](../crates/synth_native_render/src/owned_patch/jobs/observation.rs).
+2. Resolve a stable target through the [observation map](../crates/render/src/owned_patch/jobs/observation.rs).
    Use one raw reader per physical tap. Drain it once through
-   [poll_target_samples](../crates/synth_native_render/src/owned_patch/jobs/observation_hub/meters.rs)
+   [poll_target_samples](../crates/render/src/owned_patch/jobs/observation_hub/meters.rs)
    and share the block across analyzers. Read cached meter values. Prevent a
    competing meter drain or a peak-only subscription from changing the signal.
 3. Track render position and queued device frames as in
-   [arrangement playback](../crates/pertylizer-studio/src/app/playback/worker/transport.rs).
+   [arrangement playback](../crates/studio/src/app/playback/worker/transport.rs).
    Drain promptly even when the display is slow. Align history to estimated
    playout. Mark dropped frames and reset windowed analysis at discontinuities
    and generation changes. Distinguish lost audio data from skipped repaints.
-4. Use [native analyzers](../crates/synth_native_render/src/analysis.rs) and a
-   shared pert-ui painter for [VizScene](../crates/synth_native_render/src/viz.rs).
+4. Use [native analyzers](../crates/render/src/analysis.rs) and a
+   shared pert-ui painter for [VizScene](../crates/render/src/viz.rs).
    Cache static geometry separately from traces. Publish the latest display
    state separately from playback control messages. Keep analysis, allocation,
    blocking and UI work off the audio callback.
@@ -113,7 +113,7 @@ and a pinned spectral reference in this first working version.
 Connect pattern and arrangement playback. Reconcile plan replacements,
 removed sources and shared channel aliases. Show the real tap and voice
 instance. Tracks can share one post-fader channel. The current
-[FloatHeadroom route](../crates/synth_native_render/src/owned_patch/route.rs)
+[FloatHeadroom route](../crates/render/src/owned_patch/route.rs)
 measures master after the fader without a limiter. Test both Mixer and
 Analyze subscription orders, detached source loss and channel rebinding.
 Explore latency-aligned voice versus channel comparison.
@@ -126,7 +126,7 @@ velocity delivery since manual audition uses 127. Render to bounded PCM,
 allow cancellation and reject late results by request identity. Support
 Play A/B, range audition, WAV export and JSON metrics from the named capture.
 Test reversed completion order, changed selection, unsupported patches and
-silent renders against the [V1 workflow](../crates/pertylizer/src/gui/analyze.rs).
+silent renders against the V1 workflow (`pertylizer@3363410e:crates/pertylizer/src/gui/analyze.rs`).
 
 Add interactive series and annotations with pert-ui-extras Plot and PlotLink
 where useful. Studio currently enables only the document feature. Review the
@@ -134,10 +134,10 @@ plot feature separately. Share domain values across detached runtimes.
 
 ## A4 — Detailed analysis and Samples
 
-Complete the remaining tabs. Check [V1 metrics](../crates/pertylizer/src/audio/analysis/mod.rs)
+Complete the remaining tabs. Check V1 metrics (`pertylizer@3363410e:crates/pertylizer/src/audio/analysis/mod.rs`)
 against fixtures before adapting missing algorithms. Reuse waveform mipmaps
 and measure heatmap drawing cost. Support raw sample PCM and explicit map
-zone audition. [Sample preview](../crates/pertylizer-studio/src/app/playback/worker.rs)
+zone audition. [Sample preview](../crates/studio/src/app/playback/worker.rs)
 bypasses engine telemetry and needs its own feed. Test Echoing, loop bounds,
 source rates and links back to the selected zone.
 

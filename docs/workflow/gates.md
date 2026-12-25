@@ -15,7 +15,7 @@ or `--lib <module>::`).
 ## Commands
 
 - `scripts/gate.sh studio`: test placement (`ast-grep`), `cargo fmt --all --check`, Studio Clippy (`-D warnings`), and Studio tests.
-- `scripts/gate.sh full`: test placement, `scripts.test_json_matrix`, formatting, full workspace build/Clippy/tests, mixed-transfer rehearsal checks, `cargo doc --workspace --no-deps`, `--no-default-features`, `--all-features`, MSRV (`1.101.0`), and `serialization_probe` Clippy + MSRV.
+- `scripts/gate.sh full`: test placement, `scripts.test_json_matrix`, formatting, full workspace build/Clippy/tests, mixed-transfer and mixed-source rehearsal checks, `cargo doc --workspace --no-deps`, `--no-default-features`, `--all-features`, MSRV (`1.101.0`), and `serialization_probe` Clippy + MSRV.
 - `scripts/gate.sh json`: runs the 8-way `serde_json` feature-union matrix against the independent `serialization_probe` consumer.
 
 ## UI visual & pilot checks

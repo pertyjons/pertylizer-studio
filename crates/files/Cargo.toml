@@ -27,6 +27,7 @@ same-file.workspace = true
 getrandom.workspace = true
 hound.workspace = true
 perty-core = { path = "../core" }
+perty-project = { path = "../project", features = ["test-fixtures"] }
 zip.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

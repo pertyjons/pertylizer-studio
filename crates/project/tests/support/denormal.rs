@@ -42,6 +42,12 @@ impl DenormalGuard {
     }
 }
 
+impl Default for DenormalGuard {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Drop for DenormalGuard {
     #[inline]
     fn drop(&mut self) {

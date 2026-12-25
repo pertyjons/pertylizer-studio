@@ -43,13 +43,10 @@ use thiserror::Error;
 mod storage;
 pub use storage::{SamplerBankEntries, SamplerBankStorageQuote, SamplerProgramStorageQuote};
 #[cfg(test)]
-#[path = "../../project/tests/support/sampler_bank_original.rs"]
 pub(crate) mod original;
 #[cfg(test)]
-#[path = "../../project/tests/support/sampler_bank_rate_tests.rs"]
 mod rate_tests;
 #[cfg(test)]
-#[path = "../../project/tests/support/sampler_bank_storage_tests.rs"]
 mod storage_tests;
 
 #[derive(Debug, Error)]

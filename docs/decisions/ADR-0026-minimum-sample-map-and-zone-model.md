@@ -233,7 +233,7 @@ shape, gated by host opt-in and a playable allocator-backed voice island with
 scope tuning. Every zone is validated. Empty maps, keyless/global consumers,
 unsupported directions, and prepared-image rate mismatches receive explicit refusals.
 This is an experimental runtime contract; its implementation and required
-witnesses are tracked in the [integration work](../phase-10a-sampler-runtime-integration.md)
+witnesses are tracked in the integration work (`pertylizer@3363410e:plans/v2/phase-10a-sampler-runtime-integration.md`)
 and do not establish Phase 10A acceptance or enable a shipping lowerer.
 
 Selection uses inclusive key/velocity ranges and first authored match. A bounded
@@ -341,7 +341,7 @@ Phase 10D derived PCM consumer's falsifier below.
 Multiple-wrap rounding follows clause 7's bounded amendment rather than an
 unbounded V1 subtraction oracle. A reachable rate-proportional wrap loop blocks
 acceptance. The amendment and its counterexample are recorded in
-[the Phase 10A loop work bound](../phase-10a-sampler-loop-bound.md).
+the Phase 10A loop work bound (`pertylizer@3363410e:plans/v2/phase-10a-sampler-loop-bound.md`).
 
 ## Consequences and risks
 
@@ -390,7 +390,7 @@ from V1's player given a stored sample at another rate. V1's WAV loader already
 resamples when its source and requested target rates differ; it is the player
 that ignores the stored rate. The new consumer makes no V1 audio-parity or
 bandlimited-quality claim and does not select a future production resampler.
-The [integration checkpoint](../phase-10d-work.md#host-profile-sampler-bank-integration-checkpoint)
+The integration checkpoint (`pertylizer@3363410e:plans/v2/phase-10d-work.md#host-profile-sampler-bank-integration-checkpoint`)
 records scoped controls and remaining product/qualification work. A cache alias,
 crop bleed, raw playback with only a changed rate label, or an unpriced derived
 image blocks acceptance of this consumer.

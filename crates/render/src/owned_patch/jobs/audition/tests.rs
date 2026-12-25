@@ -14,7 +14,7 @@ fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cuto
     let mut candidate = document.into_candidate();
     candidate.instruments[0].performance.stealing_strategy =
         perty_project::document::StealingStrategy::None;
-    let snapshot = crate::owned_patch_cases::capture(candidate, assets);
+    let snapshot = crate::tests::owned_patch_cases::capture(candidate, assets);
     let instrument = snapshot.document().data().instruments[0].id;
     let key = MidiNote::new(69).unwrap();
     let rate = DeviceSampleRate::DVD_QUALITY;

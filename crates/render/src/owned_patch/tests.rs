@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn audition_quotes_omit_exactly_the_track_stage() {
-    use crate::owned_patch_cases::{capture, fixture, limits, profile};
+    use crate::tests::owned_patch_cases::{capture, fixture, limits, profile};
     let (data, assets) = fixture();
     let snapshot = capture(data, assets);
     let instance = &snapshot.document().data().instruments[0];
@@ -45,7 +45,7 @@ fn audition_quotes_omit_exactly_the_track_stage() {
 
 #[test]
 fn direct_cable_checks_agree_with_native_compilation() {
-    use crate::owned_patch_cases::{capture, fixture, limits, profile, requests};
+    use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, requests};
     use perty_project::{
         authoring::{AllocationAuthority, presentation::oscillator_preset},
         graph::{GraphEdge, GraphEndpoint, GraphNode},
@@ -120,9 +120,9 @@ fn direct_cable_checks_agree_with_native_compilation() {
 
 #[test]
 fn instrument_destinations_agree_with_native_insert_lowering() {
-    use crate::module_cases;
     use perty_project::authoring::{operations::InstrumentGraph, presentation};
-    let (data, _) = crate::owned_patch_cases::fixture();
+    use perty_project::test_fixtures::module_cases;
+    let (data, _) = crate::tests::owned_patch_cases::fixture();
     let mut node = data.instruments[0].patch.graph.nodes[0].clone();
     let mut checked = std::collections::BTreeSet::new();
     for (kind, saved) in module_cases::serialized_cases() {
@@ -210,12 +210,13 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
             parameters::SAMPLER_VELOCITY_SENSITIVITY,
         ),
     ]);
-    let (data, _) = crate::owned_patch_cases::fixture();
+    let (data, _) = crate::tests::owned_patch_cases::fixture();
     let mut graph = data.instruments[0].patch.graph.clone();
-    let cases = crate::module_cases::serialized_cases();
+    let cases = perty_project::test_fixtures::module_cases::serialized_cases();
     for (kind, saved) in &cases {
         let variant = saved.as_object().unwrap().keys().next().unwrap().as_str();
-        graph.nodes[0].definition = crate::module_cases::defaulted(kind, saved);
+        graph.nodes[0].definition =
+            perty_project::test_fixtures::module_cases::defaulted(kind, saved);
         let node = &graph.nodes[0];
         for field in parameter_domains::fields(variant) {
             let key = field.path.trim_start_matches('/');

@@ -100,20 +100,15 @@ pub use core_storage::NativeCoreStorageQuote;
 mod program_storage;
 pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
 #[cfg(test)]
-#[path = "../../project/tests/support/owned_patch_core_original.rs"]
 mod core_original;
 #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-#[path = "../../project/tests/support/owned_patch_pcm.rs"]
 pub(crate) mod pcm;
 
 #[cfg(test)]
-#[path = "../../project/tests/support/owned_patch_graph_aux_original.rs"]
 mod graph_aux_original;
 #[cfg(test)]
-#[path = "../../project/tests/support/owned_patch_ir_original.rs"]
 mod ir_original;
 #[cfg(test)]
-#[path = "../../project/tests/support/owned_patch_sampler_original.rs"]
 mod sampler_original;
 
 type Result<T> = std::result::Result<T, Fault>;
@@ -236,7 +231,6 @@ pub fn compile_mixed(
     )
 }
 
-#[cfg(any(not(test), feature = "mixed-source-rehearsal"))]
 pub mod jobs;
 
 #[cfg(test)]

@@ -33,7 +33,6 @@ pub fn admit_wav<P>(
 
 /// Render and measure peak/RMS/PCM digest from project tick zero through the
 /// requested exclusive end without writing any output file.
-#[cfg(not(test))]
 pub fn admit_arrangement_analysis<P>(
     jobs: &mut NativeJobs,
     service: &ApplicationService<P>,

@@ -1,11 +1,11 @@
 # Studio work
 
-Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
-for implementation order and [NOW](../../plans/v2/NOW.md) for active work.
+Follow the [view priorities](../ROADMAP.md#view-priorities)
+for implementation order. This file tracks active work.
 
 ## Tracker
 
-Exercise [Tracker Lab](README.md#tracker) in both workspaces. Verify physical input
+Exercise [Tracker Lab](../../crates/studio/README.md#tracker) in both workspaces. Verify physical input
 and the [shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
 Check voice folding, Backslash, Shift ranges, keyboard monitoring and seek.
 Run `cargo test -p pertylizer-studio --bin pertylizer-studio document::tests::loop_take::`
@@ -14,9 +14,9 @@ input transfer, monitoring and session controls on the shared playback worker.
 
 ## Note Grid
 
-Use the [bundled playback labs](README.md#note-grid-and-mod-grid). Keep
+Use the [bundled playback labs](../../crates/studio/README.md#note-grid-and-mod-grid). Keep
 Phrase Lab available for starting an empty pattern. Check editing and
-playback separately against the [Core prerequisites](../../plans/v2/NOW.md#phase-7-residual-obligations).
+playback separately against the [Core prerequisites](../ROADMAP.md#open-engine-obligations).
 A playback refusal does not establish support for the original graph.
 
 Launch `--note-grid-lab` and select **03 Ratchet pulse** in Patterns.
@@ -32,11 +32,11 @@ absence of a binding explicitly.
 
 Try the [Patterns and Arrangement panels](workspace-plan.md#patterns-and-arrangement-panels)
 in `--arrangement-lab`. Try both left panels, drag patterns onto bars and
-instruments onto track headers, then undo. Open the [Inspector](README.md#patterns-and-arrangement-inspector)
+instruments onto track headers, then undo. Open the [Inspector](../../crates/studio/README.md#patterns-and-arrangement-inspector)
 and try editing a clip, track and chord. Check the [Studio-only scope](inspector-plan.md)
 before extending the available fields. Select several notes in each piano roll,
-[preview a transform](README.md#transform-selected-notes), cancel with Escape,
-then apply and undo the whole selection. Open [Note List](README.md#note-list-and-references)
+[preview a transform](../../crates/studio/README.md#transform-selected-notes), cancel with Escape,
+then apply and undo the whole selection. Open [Note List](../../crates/studio/README.md#note-list-and-references)
 below Inspector, sort by pitch and edit a cell. Try docking the table at the
 bottom, choosing a ghost pattern and jumping to a clip from Occurrences.
 
@@ -44,11 +44,11 @@ bottom, choosing a ghost pattern and jumping to a clip from Occurrences.
 
 The [oscillator pilot](../../plans/ui-tooling/README.md) runs locally on
 the locked framework. The generated checks cover all 16 oscillator
-fields. The [component gallery](README.md#component-gallery) uses the
-reproducible V2 fixtures. The [visual check](README.md#visual-regression-check)
-covers four cards and the resize matrix. Run the [UI review](README.md#ui-review)
+fields. The [component gallery](../../crates/studio/README.md#component-gallery) uses the
+reproducible V2 fixtures. The [visual check](../../crates/studio/README.md#visual-regression-check)
+covers four cards and the resize matrix. Run the [UI review](../../crates/studio/README.md#ui-review)
 for replay, geometry and visual evidence. The separate
-[parameter checks](README.md#parameter-coverage) exercise all 558 native
+[parameter checks](../../crates/studio/README.md#parameter-coverage) exercise all 558 native
 fields on isolated outline rows and 557 on cards. The compact layout check covers transport
 overflow and keyboard actions in windows from 900 × 600 at 125% zoom. On 2026-12-16 Modules reopened after closing it with Mixer
 active and Keyboard reopened with a working Hold toggle after closing it
@@ -59,9 +59,9 @@ manually adjusted panel splits when the workspace design stabilizes. Keep
 ## Step 1 — play a patch
 
 D1.1 renders a selected instrument to PCM without a device or arrangement.
-See [the CLI](README.md#preview-an-instrument) and [D1 checks](audition-plan.md).
+See [the CLI](../../crates/studio/README.md#preview-an-instrument) and [D1 checks](audition-plan.md).
 D1.2 connects the keyboard to a document-owned background renderer. Verify
-Hold, Panic, release and cancellation in [Connection Lab](README.md#preview-an-instrument).
+Hold, Panic, release and cancellation in [Connection Lab](../../crates/studio/README.md#preview-an-instrument).
 The footer reports signal and refusal.
 
 D1.3 applies eligible filter cutoff edits to the held voice and its release
@@ -85,13 +85,13 @@ and rejects a write from the previous session. The separate
 `native_edits_reload_exactly_and_stale_or_invalid_writes_do_not_publish`
 test covers a competing save from another document.
 
-For the [listening check](README.md#commands-and-history), use the same
+For the [listening check](../../crates/studio/README.md#commands-and-history), use the same
 audio device and sample rate across both runs. Physical playback remains
 a manual check.
 
 ## Step 3 — write a phrase
 
-[Phrase Lab](README.md#write-a-phrase) opens with a playable saw. The Patterns
+[Phrase Lab](../../crates/studio/README.md#write-a-phrase) opens with a playable saw. The Patterns
 tab edits one native bar through project operations. Run
 `cargo test -p pertylizer-studio piano_roll` for pointer edits, history, file
 reopen, loop replacement and rendered pitch and gate checks. Listen through
@@ -99,7 +99,7 @@ a physical device before accepting the demonstration.
 
 ## Step 4 — arrange a song
 
-[Arrangement Lab](README.md#arrange-a-song) uses two instrument tracks and a
+[Arrangement Lab](../../crates/studio/README.md#arrange-a-song) uses two instrument tracks and a
 shared Piano Roll. Run `cargo test -p pertylizer-studio arrange_two` to place
 links and an independent copy, check undo and redo, edit the original, compare
 the first note of each rendered bar and reopen the saved song.
@@ -112,7 +112,7 @@ the end of the exported audio before accepting device playback.
 
 ## Step 5 — mix and export
 
-[Mix and export](README.md#mix-and-export) covers track volume, pan, mute,
+[Mix and export](../../crates/studio/README.md#mix-and-export) covers track volume, pan, mute,
 solo and master gain. Run `cargo test -p pertylizer-studio --bin pertylizer-studio audition_ui::mixer`
 for gestures, history, track changes, master peaks and WAV output. Listen
 to both parts together and compare with the export before accepting D5.
@@ -151,7 +151,7 @@ pixel-snapped dividers and graph grid lines, `Painter::focus_ring` and
 drag hint, read-only parameter semantics on `ProgressiveKnob`, live
 `MetricRole::ControlHeight` row heights on control trees, and an 18-point
 caption row so `port-links` clears advisory `SmallHitArea` at default canvas
-zoom. See the [README](README.md) for running, MCP use and the interaction
+zoom. See the [README](../../crates/studio/README.md) for running, MCP use and the interaction
 walkthrough, and the [parameter consistency plan](parameter-consistency-plan.md)
 for the field register and its playback evidence.
 
@@ -290,7 +290,7 @@ a format change and needs approval.
 ## Deferred ideas
 
 - **2D audio visualization API** (unscheduled). Explore a small drawing API
-  after [Analyze](../../plans/v2/ROADMAP.md#view-priorities) works with real
+  after [Analyze](../ROADMAP.md#view-priorities) works with real
   audio. Look for shared time, frequency and dB scales, overlays and drawing
   routines that module and instrument views could reuse.
 
@@ -312,5 +312,5 @@ a format change and needs approval.
 `cargo test --locked` runs Studio's tests. `cargo test --locked contact_sheet --
 --ignored` with `STUDIO_SHEET` set to a directory writes the legacy card sheets except the sampler;
 set `STUDIO_LIGHT` for the light theme. Regenerate the preview with
-`cargo run --locked -- --capture preview.png`. Follow the [Studio handoff rules](CLAUDE.md#pert-ui-wishlist)
+`cargo run --locked -- --capture preview.png`. Follow the [Studio handoff rules](../../crates/studio/CLAUDE.md#pert-ui-wishlist)
 for pert-ui findings, including the UI tooling plan exception.

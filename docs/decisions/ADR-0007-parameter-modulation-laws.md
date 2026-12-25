@@ -32,7 +32,7 @@ value *moves* between two resolved values in time; this record decides what the 
 value *is*. They are decided together because a ramp's endpoints are resolved values and a
 law's smoothing step is a ramp. `SOUND-INV-016` fixes *when* a write takes effect and is not
 reopened. `SOUND-INV-021`'s velocity destination is a write under this law, and
-[ADR-0057](ADR-0057-refuse-parity-verdict-over-a-placed-note.md)'s residual — how V1's two
+ADR-0057 (`pertylizer@3363410e:plans/v2/decisions/ADR-0057-refuse-parity-verdict-over-a-placed-note.md`)'s residual — how V1's two
 velocity sensitivities compose — is **Phase 6's** and is not decided here; this record supplies
 the law that composition will be stated in.
 

@@ -69,11 +69,11 @@ adapter, clock mapping and physical latency are not accepted here.
 
 ## Evidence and falsifiers
 
-The [delivery record](../reviews/phase-9-mod-grid-midi-cc.md) tracks the actual
+The delivery record (`pertylizer@3363410e:plans/v2/reviews/phase-9-mod-grid-midi-cc.md`) tracks the actual
 application/engine controls, independent findings and completed integrated
-verification. Implementation uses [source routing](../../../crates/pertylizer/src/lowering/midi_cc.rs),
-[bridge custody](../../../crates/synth_engine_v2/src/stream/mixed/transfer/bridge.rs)
-and [controller service](../../../crates/synth_engine_v2/src/stream/mixed/controller.rs).
+verification. Implementation uses source routing (`pertylizer@3363410e:crates/pertylizer/src/lowering/midi_cc.rs`),
+[bridge custody](../../crates/engine/src/stream/mixed/transfer/bridge.rs)
+and [controller service](../../crates/engine/src/stream/mixed/controller.rs).
 The delivery record distinguishes the failing pre-repair bridge/application
 controls, ordinary cross-source repair and pre-consumption refusal repair.
 The latter passed a fresh focused Codex reread of its frozen source. All 27 final integrated commands now pass without warnings; the initial

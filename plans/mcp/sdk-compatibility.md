@@ -36,13 +36,13 @@ For example, a successful `create_pattern` item contains a numeric `id`
 and an explicit null `error`. The wire test checks that removing either key
 fails validation and that null is allowed. Fields intentionally skipped by
 the serializer retain their own coverage in
-[output schema tests](../../crates/synth_mcp/src/server/tests/output_schema.rs).
+output schema tests (`pertylizer@3363410e:crates/synth_mcp/src/server/tests/output_schema.rs`).
 
 ## SDK audit
 
 Paths below are relative to the published crates. A temporary Rust probe
 inspected generated tool descriptors and serialized a structured result using
-each version. These results confirm the [existing audit concerns](../TODO.md#67-structured-tool-output-outputschema--structuredcontent).
+each version. These results confirm the existing audit concerns (`pertylizer@3363410e:plans/TODO.md#67-structured-tool-output-outputschema--structuredcontent`).
 
 | Check | 3.1.4 | 3.15.0 | Consequence |
 |---|---|---|---|

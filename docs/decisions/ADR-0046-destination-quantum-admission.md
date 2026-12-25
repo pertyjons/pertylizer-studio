@@ -7,8 +7,8 @@
 | Phase | 3 |
 | Created | 2026-08-24 |
 | Last reviewed | 2026-09-01 |
-| Related | [ADR-0043](ADR-0043-event-deferral-and-late-clamp.md); [ADR-0044](ADR-0044-deferral-causal-order.md); [ADR-0045](ADR-0045-cross-control-causal-order.md); [ADR-0054](ADR-0054-staged-producer-capacity-calibration.md); [ADR-0055](ADR-0055-refuse-unimplemented-loop-playback.md); ADR-0021 parts 1 and 2; ADR-0032 clauses 17, 21, 23 and 27; [EVD-0015](../evidence/phase-03/EVD-0015-quantum-occupancy.md); `HOST-INV-010`; `HOST-INV-011`; `HOST-INV-018`; `HOST-INV-019`; `HOST-INV-021`; `SOUND-INV-016` |
-| Supersedes | **[ADR-0043](ADR-0043-event-deferral-and-late-clamp.md)'s capacity-deferral rule; [ADR-0044](ADR-0044-deferral-causal-order.md) and [ADR-0045](ADR-0045-cross-control-causal-order.md) in full, dissolved rather than answered.** ADR-0043's preserving late clamp, immutable stamp, control-response rule and prohibition on applying an event to produced samples remain in force |
+| Related | [ADR-0043](ADR-0043-event-deferral-and-late-clamp.md); ADR-0044 (`pertylizer@3363410e:plans/v2/decisions/ADR-0044-deferral-causal-order.md`); ADR-0045 (`pertylizer@3363410e:plans/v2/decisions/ADR-0045-cross-control-causal-order.md`); [ADR-0054](ADR-0054-staged-producer-capacity-calibration.md); [ADR-0055](ADR-0055-refuse-unimplemented-loop-playback.md); ADR-0021 parts 1 and 2; ADR-0032 clauses 17, 21, 23 and 27; EVD-0015 (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0015-quantum-occupancy.md`); `HOST-INV-010`; `HOST-INV-011`; `HOST-INV-018`; `HOST-INV-019`; `HOST-INV-021`; `SOUND-INV-016` |
+| Supersedes | **[ADR-0043](ADR-0043-event-deferral-and-late-clamp.md)'s capacity-deferral rule; ADR-0044 (`pertylizer@3363410e:plans/v2/decisions/ADR-0044-deferral-causal-order.md`) and ADR-0045 (`pertylizer@3363410e:plans/v2/decisions/ADR-0045-cross-control-causal-order.md`) in full, dissolved rather than answered.** ADR-0043's preserving late clamp, immutable stamp, control-response rule and prohibition on applying an event to produced samples remain in force |
 | Superseded by | [ADR-0054](ADR-0054-staged-producer-capacity-calibration.md) supersedes only the Phase 3 numeric-selection deadline; [ADR-0055](ADR-0055-refuse-unimplemented-loop-playback.md) supersedes clause 4's runtime-adoption sentence while loop playback is unsupported; every safety relation and ownership rule here remains accepted; [ADR-0072](ADR-0072-finite-live-audition-and-count-in.md) amends clause 6 for its finite exclusive consumer only; [ADR-0078](ADR-0078-host-owned-mixed-transfer-rehearsal.md) amends clause 6 solely for its default-off mixed transfer rehearsal |
 
 This record meets `PROCESS.md`'s durable-decision test because it moves a real-time ownership boundary, binds several
@@ -64,7 +64,7 @@ the boundary belongs in an ADR rather than in a Phase 3 implementation detail.
 - The same source filters stale epochs, foreign plan slots and out-of-horizon ingress before the per-quantum tally
   (`render/hot.rs:85-117`) and preserves the stamp while late-clamping the render position (`render/hot.rs:123-132`).
   Validity filtering, lateness and capacity are three different decisions and remain in that order.
-- [EVD-0015](../evidence/phase-03/EVD-0015-quantum-occupancy.md) finds 36 events in the busiest measured quantum, but
+- EVD-0015 (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0015-quantum-occupancy.md`) finds 36 events in the busiest measured quantum, but
   disproves unreachability by number: at 8 kHz and 200 BPM one permitted active placement can produce 3,328 onset
   edges from tick instants inside one quantum. That is a current-quantum onset contribution, not a total-occupancy
   upper bound: simultaneous placements and releases produced earlier can add to it. Occupancy is a sum; independently

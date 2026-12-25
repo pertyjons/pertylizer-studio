@@ -1,7 +1,7 @@
 # YAMS Implementation Audit, Independent Review, and Improvement Roadmap
 
 - **Status:** Completed (Items 1–8 + V2 Expansion on branch `yams-improvements`, baseline commit `5d31403e`, 2026-12-13/14)
-- **Scope:** Core V2 YAMS (`crates/synth_script_v2`, `crates/synth_engine_v2/src/script/`, `crates/synth_project_v2/src/note_script.rs`) and targeted correctness parity in V1 (`crates/synth_script`, `crates/synth_core/src/script/`) under [ADR-0104](v2/decisions/ADR-0104-v2-catalogue-and-crate-independence.md).
+- **Scope:** Core V2 YAMS (`crates/synth_script_v2`, `crates/synth_engine_v2/src/script/`, `crates/synth_project_v2/src/note_script.rs`) and targeted correctness parity in V1 (`crates/synth_script`, `crates/synth_core/src/script/`) under [ADR-0104](../docs/decisions/ADR-0104-v2-catalogue-and-crate-independence.md).
 - **Review provenance:** Initial technical audit authored by Gemini, independently reviewed read-only against the codebase and Core V2 contracts by OpenAI Codex, followed by a Codex design consultation settling the open engineering choices below.
 
 ---
@@ -12,12 +12,12 @@ YAMS (*Yet Another Modulation Script*) is a bounded, straight-line, allocation-f
 
 ### Key architectural boundaries
 
-1. **V1 and V2 crate independence ([ADR-0104](v2/decisions/ADR-0104-v2-catalogue-and-crate-independence.md)):**
+1. **V1 and V2 crate independence ([ADR-0104](../docs/decisions/ADR-0104-v2-catalogue-and-crate-independence.md)):**
    `synth_script_v2` replaces `synth_script` + `synth_core::script` for V2 with zero V1 dependencies. Correctness fixes are mirrored independently in each generation without introducing any shared crate or cross-generation dependency; performance work is V2-only.
 2. **Three distinct Note execution contexts:**
    - **V1 Note transform** (`crates/synth_sequencer/src/note_graph.rs`): Host math, per-event registers, unsupported inputs read `0.0`.
    - **V2 authored-runtime Note** (`crates/synth_engine_v2/src/script.rs`, `crates/synth_engine_v2/src/authored/hot.rs`): Host math, prepared bindings, occurrence identity, quantum capture.
-   - **V2 native project Note** (`crates/synth_project_v2/src/note_script.rs`): `PortableNoteProgram` with pinned `libm 0.2.16` (`force-soft-floats`), off-thread evaluation, explicit support for implicit `Context::Cr` (`750.0` Hz) and `Context::Beat` (`tick / 960.0`) per [`plans/v2/phase-10a-work.md`](v2/phase-10a-work.md).
+   - **V2 native project Note** (`crates/synth_project_v2/src/note_script.rs`): `PortableNoteProgram` with pinned `libm 0.2.16` (`force-soft-floats`), off-thread evaluation, explicit support for implicit `Context::Cr` (`750.0` Hz) and `Context::Beat` (`tick / 960.0`) per `plans/v2/phase-10a-work.md` (`pertylizer@3363410e:plans/v2/phase-10a-work.md`).
 3. **Historical V1 scalar audio baseline (`cargo bench -p synth_script --bench yams_audio`):**
    Measured on this machine (48 kHz, 256-sample blocks, single voice extrapolated ×16):
 

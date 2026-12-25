@@ -1,19 +1,6 @@
 //! Captured canonical one/two-zone maps rendered by the common Core player.
-#[path = "support/note_rack_fixture.rs"]
-mod canonical_fixture;
-#[path = "support/denormal.rs"]
-mod denormal;
-#[path = "support/history_owner_conformance.rs"]
-mod history_owner_conformance;
-#[path = "support/sample_map_fixture.rs"]
-mod sample_map_fixture;
-// The directory path keeps the renderer's own submodule lookup.
-#[path = "../../render/src"]
-mod native_render {
-    pub mod owned_patch;
-    pub mod sampler_core_bridge;
-}
-use native_render::{owned_patch, sampler_core_bridge};
+pub(crate) mod history_owner_conformance;
+use crate::{owned_patch, sampler_core_bridge};
 use perty_core::MidiNote;
 use perty_engine::{
     compile::{RenderConfig, compile},
@@ -37,8 +24,9 @@ use perty_project::{
         KeyRange, SampleFrame, SampleMap, SampleRegion, SampleZone, SampleZoneSettings,
         SamplingData,
     },
+    test_fixtures::sample_map_fixture,
 };
-fn node(snapshot: &ProjectSnapshot) -> &SamplerDefinition {
+pub(crate) fn node(snapshot: &ProjectSnapshot) -> &SamplerDefinition {
     let NodeDefinition::Sampler(node) =
         &snapshot.document().data().master.effects.nodes[0].definition
     else {
@@ -46,7 +34,7 @@ fn node(snapshot: &ProjectSnapshot) -> &SamplerDefinition {
     };
     node
 }
-fn host() -> HostProfile {
+pub(crate) fn host() -> HostProfile {
     HostProfile::harness(
         SampleRate::new(44_100.0).unwrap(),
         FrameCount::new(256),
@@ -142,7 +130,6 @@ fn render_timed(
     samples.split_off(QUANTUM_FRAMES as usize)
 }
 
-#[path = "support/sampler_playback_profiles.rs"]
 mod sampler_playback_profiles;
 #[test]
 fn the_same_captured_map_grows_one_to_two_zones_and_renders_both_without_new_player_types() {
@@ -371,26 +358,14 @@ fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_ad
     }
 }
 
-// Exercise the same public preview and export surface as the native renderer.
-#[cfg(feature = "mixed-source-rehearsal")]
-pub use owned_patch::jobs::{admit_wav, arrangement_end, audition, inspect_arrangement, loop_take};
-#[path = "support/module_cases.rs"]
-mod module_cases;
-#[path = "support/owned_patch_cases.rs"]
-mod owned_patch_cases;
+pub(crate) mod owned_patch_cases;
 
-#[path = "support/native_package_runtime_protocol.rs"]
 mod runtime_protocol;
-#[path = "support/standalone_runtime_probe.rs"]
 mod standalone_runtime_probe;
 
-#[path = "support/native_template_runtime_controls.rs"]
 mod native_template_runtime_controls;
-#[path = "support/native_template_runtime_host.rs"]
 mod native_template_runtime_host;
-#[path = "support/standalone_template_runtime_probe.rs"]
 mod standalone_template_runtime_probe;
-#[path = "support/native_template_runtime_protocol.rs"]
 mod template_runtime_protocol;
 
 #[test]
@@ -486,7 +461,5 @@ fn all_shared_builtin_tunings_survive_native_codec_and_reach_actual_core_playbac
     }
 }
 
-#[path = "support/native_sampler_map_runtime_probe.rs"]
 mod native_sampler_probe;
-#[path = "support/native_sampler_map_runtime_protocol.rs"]
 mod native_sampler_protocol;

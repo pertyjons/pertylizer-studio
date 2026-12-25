@@ -1,8 +1,5 @@
 //! Exercise the real Studio mount and project clock without a hardware device.
-#[path = "../../../../render/tests/support/exact_loop.rs"]
-mod exact;
 use super::*;
-use exact::exact_loop_source;
 use perty_core::DeviceSampleRate;
 use perty_engine::{
     quantities::SampleRate,
@@ -14,6 +11,7 @@ use perty_project::{
     authoring::recording::*, automation::SongTick, notes::ClipTick, transport::TempoBpm,
 };
 use perty_render::owned_patch::jobs::{OverlayTakeId, PatternLoopPlayback};
+use perty_render::test_fixtures::exact_loop::exact_loop_source;
 
 fn budget() -> RecordingLimits {
     RecordingLimits {

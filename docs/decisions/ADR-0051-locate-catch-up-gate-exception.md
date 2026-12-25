@@ -40,17 +40,17 @@ Verified in the current code rather than inferred from the records:
 
 - a gate is **boolean and edge-triggered**. `Run::gate` computes `raised = value > 0.0` and returns early when
   `raised == self.held`, so re-asserting a held gate is not an edge and does not retrigger
-  ([`node/kernels.rs`](../../../crates/synth_engine_v2/src/node/kernels.rs));
+  ([`node/kernels.rs`](../../crates/engine/src/node/kernels.rs));
 - `NoteEdge::value` is `ONE` for an on edge and `ZERO` for an off edge
-  ([`render.rs`](../../../crates/synth_engine_v2/src/render.rs));
+  ([`render.rs`](../../crates/engine/src/render.rs));
 - the renderer lowers a gate on **every** note-off that resolves against the registry, by its registered slot and with
   no depth accounting; it is a falling edge only where the gate is presently held
-  ([`render/hot.rs`](../../../crates/synth_engine_v2/src/render/hot.rs));
+  ([`render/hot.rs`](../../crates/engine/src/render/hot.rs));
 - clause 5's mass release emits `TimedControl { offset: ZERO, value: ZERO }` into the boundary quantum, and the
   renderer places adoption gates **before** the quantum's event-derived controls, so the catch-up batch is the later
-  of the two writes ([`render/hot.rs`](../../../crates/synth_engine_v2/src/render/hot.rs));
+  of the two writes ([`render/hot.rs`](../../crates/engine/src/render/hot.rs));
 - `ParameterTarget` and `NoteTarget` both carry `(NodeSlot, ControlIndex)`, so a physical target is a comparable key
-  ([`plan.rs`](../../../crates/synth_engine_v2/src/plan.rs)).
+  ([`plan.rs`](../../crates/engine/src/plan.rs)).
 
 The uncertainty that could change this decision is named in clause 3 below: a second producer emitting onto one gate
 has no ownership law, and this record does not supply one.

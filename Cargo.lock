@@ -2217,12 +2217,10 @@ dependencies = [
  "crc32fast",
  "flate2",
  "getrandom 0.4.4",
- "hound",
  "libm",
  "perty-core",
  "perty-engine",
  "perty-script",
- "ringbuf",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -2235,6 +2233,7 @@ dependencies = [
 name = "perty-render"
 version = "0.0.0"
 dependencies = [
+ "allocation-counter",
  "getrandom 0.4.4",
  "hound",
  "libm",
@@ -2242,6 +2241,8 @@ dependencies = [
  "perty-engine",
  "perty-project",
  "perty-script",
+ "serde",
+ "serde_json",
  "sha2",
  "thiserror 2.0.24",
 ]

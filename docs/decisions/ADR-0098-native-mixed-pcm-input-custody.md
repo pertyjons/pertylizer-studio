@@ -22,7 +22,7 @@ unsafe implementation, persisted format, wire change or canonical project revisi
 ## Decision
 
 **Implementation extension — 2026-10-20.** The
-[signed-24 delivery](../reviews/phase-9-native-signed24-input.md) adds I24 to the
+signed-24 delivery (`pertylizer@3363410e:plans/v2/reviews/phase-9-native-signed24-input.md`) adds I24 to the
 initial I16/F32 default-format set below. It uses the same custody, complete-block
 transport, capacity stop and shutdown law; no ownership or physical timing
 boundary changes. The current format/conversion contract is in the
@@ -91,7 +91,7 @@ Canonical sample assets and project transactions remain Phase 10 work.
 
 The host lifecycle specification carries the native attachment law. The experimental controller
 API selects process-local ALSA handles and constructs an input configuration from the device
-default. The [GUI delivery](../reviews/phase-9-autonomous-completion.md#native-input-gui-frame)
+default. The GUI delivery (`pertylizer@3363410e:plans/v2/reviews/phase-9-autonomous-completion.md#native-input-gui-frame`)
 adds process-local endpoint selection and diagnostics over this custodian. Local diagnostic forks and raw measurement
 helpers are outside this repository and are not application dependencies.
 

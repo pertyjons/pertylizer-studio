@@ -5,16 +5,14 @@
 //! The archive module supplies bounded project packaging. Product file handlers
 //! and runtime integration remain separate consumers of these authored snapshots.
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-fixtures"))]
 extern crate self as perty_project;
+#[cfg(any(test, feature = "test-fixtures"))]
+pub mod test_fixtures;
 #[cfg(test)]
-#[path = "../tests/support/note_rack_fixture.rs"]
-mod canonical_test_fixture;
-#[cfg(test)]
-use canonical_test_fixture as canonical_fixture;
-#[cfg(test)]
-#[path = "../tests/support/sample_map_fixture.rs"]
-mod sample_test_fixture;
+use test_fixtures::{
+    canonical_fixture as canonical_test_fixture, sample_map_fixture as sample_test_fixture,
+};
 
 pub mod archive;
 pub mod assets;

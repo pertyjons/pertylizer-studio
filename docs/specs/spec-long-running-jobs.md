@@ -13,8 +13,8 @@
 
 This is the Current contract accepted by
 [ADR-0028](../decisions/ADR-0028-long-running-job-contract.md), supported by
-[retained EVD-0028](../evidence/phase-10b/EVD-0028-external-mcp-client.md) and the
-[independent focused rereview](../reviews/phase-10b-job-contract-rereview.txt).
+retained EVD-0028 (`pertylizer@3363410e:plans/v2/evidence/phase-10b/EVD-0028-external-mcp-client.md`) and the
+independent focused rereview (`pertylizer@3363410e:plans/v2/reviews/phase-10b-job-contract-rereview.txt`).
 Acceptance defines implementation obligations, not implementation qualification
 or Phase 10B exit.
 
@@ -28,7 +28,7 @@ The same mechanism serves canonical and explicitly identified legacy inputs.
 
 No new external facade, protocol or serialized receipt is defined. Remote
 authorization and facade exports remain ADR-0029/ADR-0030 topics in the
-[ADR register](../ADR.md). No durable job recovery, cross-file atomicity,
+[ADR register](../decisions/INDEX.md). No durable job recovery, cross-file atomicity,
 hard interruption of blocking OS I/O, canonical document mutation on completion,
 or normal Sound Core/frontend dependency in Project Core is introduced.
 
@@ -326,7 +326,7 @@ These are required falsifiers, not claims that a job implementation exists.
 | JOB-INV-018–019 | Normal close returns NotReady, keeps custody queryable and never blocks on a running worker; exact exceptional-loss inventory acknowledgements refuse stale generations; callback allocation/deallocation/lock witnesses remain clean |
 
 Named-client transport observations belong to
-[EVD-0028](../evidence/phase-10b/EVD-0028-external-mcp-client.md). They cannot prove
+EVD-0028 (`pertylizer@3363410e:plans/v2/evidence/phase-10b/EVD-0028-external-mcp-client.md`). They cannot prove
 the worker retention/cancellation contract by themselves. Existing bounded export
 safety tests are a sink control, not qualification of a job-service implementation.
 

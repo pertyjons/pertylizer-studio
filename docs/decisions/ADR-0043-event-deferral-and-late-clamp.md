@@ -13,7 +13,7 @@
 
 This record meets `PROCESS.md`'s durable-decision test on two counts: it defines a real-time ownership boundary, and it
 binds several later phases. It fixes no value. It declares no decision *class* — that vocabulary belongs to the former
-workflow and [`ADR.md`](../ADR.md#decision-classes) keeps it for historical records only.
+workflow and [`ADR.md`](INDEX.md#decision-classes) keeps it for historical records only.
 
 > **Partially superseded on 2026-08-25.** ADR-0046 removes this record's `+Q` capacity-deferral rule. The preserving
 > late clamp and the rest of the accepted timing contract remain authoritative.
@@ -28,7 +28,7 @@ workflow and [`ADR.md`](../ADR.md#decision-classes) keeps it for historical reco
 > **Decided on 2026-08-20: Option D, with a preserving clamp, and the control-rate boundary derived from the render
 > position.** The maintainer selected it against the options survey below, which is retained unchanged as the record of
 > why the winner won. The original recommendation was *conditional* on a causal-order policy for capacity deferral,
-> represented at the time by [ADR-0044](ADR-0044-deferral-causal-order.md). ADR-0046 later removed that mechanism and
+> represented at the time by ADR-0044 (`pertylizer@3363410e:plans/v2/decisions/ADR-0044-deferral-causal-order.md`). ADR-0046 later removed that mechanism and
 > dissolved the condition. ADR-0022 remained an entry prerequisite at that point; its later boundary correction moved
 > the physical evidence to Phase 9 exit.
 
@@ -435,7 +435,7 @@ Stated as one rule rather than as a departure from one — which is Option D's w
    what prevents the actual harm.
 
 **The original condition is now dissolved.** It was first named, rather than solved, in
-[ADR-0044](ADR-0044-deferral-causal-order.md). ADR-0046 superseded that record and removed the capacity movement that
+ADR-0044 (`pertylizer@3363410e:plans/v2/decisions/ADR-0044-deferral-causal-order.md`). ADR-0046 superseded that record and removed the capacity movement that
 created its causal-order hazard. Phase 3 has no remaining entry prerequisite beyond completed Phase 2.
 
 Historically, the condition was not a formality. `+Q` can reverse cause and effect: a note-on
@@ -551,13 +551,13 @@ revisit conditions were retired by ADR-0046; only costs of the preserving late c
 Performed as one transaction on the original acceptance. ADR-0046 later replaced the capacity half; each affected item
 below records that closure explicitly.
 
-1. **This record becomes `Accepted`** and the [decision index](../ADR.md) row moves with it. Its `Supersedes` metadata
+1. **This record becomes `Accepted`** and the [decision index](INDEX.md) row moves with it. Its `Supersedes` metadata
    and the `Superseded by` metadata of ADR-0001 and ADR-0032 record the relationship the selection creates:
    **ADR-0001 clauses 12, 14 and 16**, and **ADR-0032 clause 16**. Clause 12's second sentence is not among them.
 2. **This record is the ADR-0032 successor**, and the reading is stated so it can be attacked rather than assumed.
    The pre-acceptance draft required "a successor to ADR-0032 accepted in the same transaction — a successor, not an
    amendment". A separate record would have had to restate this record's own rule to say anything at all, which is the
-   duplication [`PROCESS.md`](../PROCESS.md#authorities) forbids by giving one fact one authority. So ADR-0043 is that
+   duplication `PROCESS.md` (`pertylizer@3363410e:plans/v2/PROCESS.md#authorities`) forbids by giving one fact one authority. So ADR-0043 is that
    successor for **clause 16 only**, ADR-0032's prose is not edited, and its metadata records the supersession.
    **Clause 18 is untouched**: it becomes false only under a stamp-rewriting pairing, and neither half of the selection
    rewrites a stamp.
@@ -587,7 +587,7 @@ below records that closure explicitly.
    ADR-0044 and dissolved that prerequisite. ADR-0022's later boundary correction moved physical evidence to Phase 9.
 7. **The master plan and `ROADMAP.md` were originally qualified for deferral.** ADR-0046 replaces those qualifications
    with pre-render destination admission and no capacity movement; no current gate bullet requires ADR-0044.
-8. **[`NOW.md`](../NOW.md) records the active implementation slice.** Phase 3 is no longer blocked on ADR-0022's
+8. **`NOW.md` (`pertylizer@3363410e:plans/v2/NOW.md`) records the active implementation slice.** Phase 3 is no longer blocked on ADR-0022's
    physical evidence.
 
 ## Review
@@ -613,8 +613,8 @@ evidence incapable of supporting the claim. Editorial detail does not block.
    presenting a late event; a named test must assert that premise, or the selector must window by render position.
    Phase 3 owns that test before its offline path relies on the same boundary; this is implementation work, not an
    additional entry prerequisite. Its arbiter presents sealed admitted batches for the imminent call and must preserve
-   the same guarantee. The obligation is tracked in [`NOW.md`](../NOW.md#later-owned-work) and Phase 3's
-   [exit gate](../master-plan.md#phase-3-sample-accurate-scheduler-and-block-partition-invariance).
+   the same guarantee. The obligation is tracked in `NOW.md` (`pertylizer@3363410e:plans/v2/NOW.md#later-owned-work`) and Phase 3's
+   exit gate (`pertylizer@3363410e:plans/v2/master-plan.md#phase-3-sample-accurate-scheduler-and-block-partition-invariance`).
 5. **The recording argument stays conditional on `ADR-0024`**, which has not decided what a recorded event is. The
    selection preserves the stamp, so the question does not arise for it — but it is recorded rather than dropped,
    because a future rewriting proposal would inherit it.

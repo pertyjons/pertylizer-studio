@@ -1,6 +1,5 @@
 //! Native source pipeline and assembly backing; graph/Core/host owners are separate.
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_source_quote_original.rs"]
 mod pipeline_parent;
 
 use super::*;
@@ -390,5 +389,4 @@ pub(super) mod faults {
     }
 }
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_source_storage_tests.rs"]
 pub(super) mod tests;

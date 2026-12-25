@@ -2,10 +2,8 @@
 //! Exact software PCM source integration; full native-host qualification remains open.
 use super::super::program_storage::NativeCompilerGrant;
 pub(crate) use super::*;
-#[path = "owned_patch_runtime_family.rs"]
 mod family;
 use family::{NativeCollected, NativeConfirmedActivation, NativeFamilyOwners, NativeRunningGrant};
-#[path = "owned_patch_runtime_capture.rs"]
 mod capture;
 pub(crate) use capture::*;
 pub(crate) use perty_project::authoring::{
@@ -1137,5 +1135,4 @@ pub(crate) enum NativeRenderError {
 }
 
 #[cfg(test)]
-#[path = "owned_patch_runtime_tests.rs"]
 pub(crate) mod tests;

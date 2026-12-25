@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch_cases::capture;
+use crate::tests::owned_patch_cases::capture;
 use perty_project::{
     authoring::AllocationAuthority,
     sampling::{

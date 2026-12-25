@@ -33,7 +33,7 @@ impl Drop for ReleaseRenderProbe {
         changed.notify_all();
     }
 }
-use crate::owned_patch_cases::{fixture, limits, profile};
+use crate::tests::owned_patch_cases::{fixture, limits, profile};
 use perty_core::DeviceSampleRate;
 use perty_engine::host::session::{SessionCommandCapacity, SessionLimits};
 use perty_project::{

@@ -14,9 +14,9 @@ Resonator**, follow the two mixers into the same filter.
 | 580 | Mixer 562, fed by audio sources | Filter 557, in | Audio |
 | 581 | Mixer 563, fed by envelope 559 and LFO 560 | Filter 557, cutoff_cv | Control |
 
-The [port catalog](../crates/synth_project_v2/src/authoring/presentation/ports.rs)
-declares both outputs as audio. [Studio](../crates/pertylizer-studio/src/views/patch/stockholm.rs)
-uses the declared source for the cable. [Native graph compilation](../crates/synth_native_render/src/owned_patch/lower.rs)
+The [port catalog](../crates/project/src/authoring/presentation/ports.rs)
+declares both outputs as audio. [Studio](../crates/studio/src/views/patch/stockholm.rs)
+uses the declared source for the cable. [Native graph compilation](../crates/render/src/owned_patch/lower.rs)
 resolves a mixer with at least one active input and exclusively control
 sources as a control mixer, including chains. Mixed audio and control inputs
 are refused. This rule depends on graph connectivity, not cable insertion
@@ -27,8 +27,8 @@ order or current sample values.
 A temporary Studio test opened all 18 native example archives using
 `Song::open_native`. For each of 844 saved instrument voice edges in 139
 graphs it cloned the original graph, removed just that edge by ID and
-offered its original endpoints to [check_cable](../crates/pertylizer-studio/src/song/connections.rs).
-On refusal it checked [matrix::plan](../crates/pertylizer-studio/src/scripting/matrix.rs)
+offered its original endpoints to [check_cable](../crates/studio/src/song/connections.rs).
+On refusal it checked [matrix::plan](../crates/studio/src/scripting/matrix.rs)
 on the same clone, as the canvas does. Counts describe preflight only.
 They do not measure render success, project errors or distinct bugs.
 
@@ -42,16 +42,16 @@ They do not measure render success, project errors or distinct bugs.
 Both example mixer outputs fall in the 495. A parameter route can have
 different depth or timing from a direct cable. The Connections picker
 enumerates only two audio module pairs. The drag path also recognizes a
-small set of control cables. Project [preview and commit](../crates/synth_project_v2/src/authoring/operations/edits.rs)
+small set of control cables. Project [preview and commit](../crates/project/src/authoring/operations/edits.rs)
 share a structural endpoint membership check. It cannot certify rendering.
 
 ## Catalog cross-check
 
 A temporary reverse check reused the pattern reader in
-[module_port_presentation](../crates/synth_project_v2/tests/module_port_presentation.rs).
+[module_port_presentation](../crates/project/tests/module_port_presentation.rs).
 Of 53 static tables, 10 effect tables were excluded from the voice comparison.
 The remaining 96 inputs and 68 outputs were inspected against the direct
-input match and [socket helpers](../crates/synth_native_render/src/owned_patch/sockets.rs).
+input match and [socket helpers](../crates/render/src/owned_patch/sockets.rs).
 This checks names and visible mappings. It cannot prove executable behavior
 for every combination, especially scripts, inactive graphs and generic out ports.
 
@@ -68,11 +68,11 @@ for every combination, especially scripts, inactive graphs and generic out ports
   and the transport type when choosing a plot. For scripts, derive sockets
   from the declaration and distinguish unknown sockets from audio.
 - Signal Monitor fits the voice graph. Scope, spectrum and level observers
-  belong to ordered effect chains. The [creation path](../crates/pertylizer-studio/src/app/patch/canvas/edit.rs)
+  belong to ordered effect chains. The [creation path](../crates/studio/src/app/patch/canvas/edit.rs)
   chooses inserts only for the Effect category, while these modules are
   categorized as Analysis. Verify placement and ordering before offering them.
-- [Mod Grid authoring](../crates/synth_project_v2/src/authoring/operations/grids/cables.rs)
-  uses broad type compatibility. [Rendering](../crates/synth_native_render/src/owned_patch/mod_grids/modules.rs)
+- [Mod Grid authoring](../crates/project/src/authoring/operations/grids/cables.rs)
+  uses broad type compatibility. [Rendering](../crates/render/src/owned_patch/mod_grids/modules.rs)
   has a smaller set of modules and exact signal requirements. In particular
   Envelope Follower expects audio while the implemented grid outlets return
   control. Check this separately from instrument routing.
@@ -99,11 +99,11 @@ and matrix routes explicit.
 
 ## Other candidates for shared rules
 
-- C4a consolidated live fields in [native bindings](../crates/synth_native_render/src/owned_patch/jobs/live_parameters/nodes.rs),
-  used by [Studio edit detection](../crates/pertylizer-studio/src/app/playback/live_edit/nodes.rs)
-  and [value readback](../crates/pertylizer-studio/src/app/playback/live_edit/values.rs).
+- C4a consolidated live fields in [native bindings](../crates/render/src/owned_patch/jobs/live_parameters/nodes.rs),
+  used by [Studio edit detection](../crates/studio/src/app/playback/live_edit/nodes.rs)
+  and [value readback](../crates/studio/src/app/playback/live_edit/values.rs).
   Plan-specific availability and safety checks remain at binding time.
-- [Sample preview](../crates/pertylizer-studio/src/app/samples/audio.rs) and
+- [Sample preview](../crates/studio/src/app/samples/audio.rs) and
   Analyze Zone share a preview path with equal-tempered pitch ratios and no
   crossfaded loops. Sampler playback uses prepared tuning and loop data.
   Compare supported cases with the same zone and key. Keep raw PCM analysis
@@ -119,7 +119,7 @@ The following existing tests cover parts of the investigation. The two
 temporary inventory tests described above were removed after use.
 
 ```bash
-cargo test -p synth_project_v2 --test module_port_presentation
+cargo test -p perty-project --test module_port_presentation
 cargo test -p synth_v1_import --test v1_owned_patch_bridge v1_cases::native_dsp::
 cargo test -p pertylizer-studio --bin pertylizer-studio connection_preflight_preserves_revision_and_edges_on_failure
 cargo test -p pertylizer-studio --bin pertylizer-studio app::playback::live_edit::tests::
@@ -128,11 +128,11 @@ cargo test -p pertylizer-studio --bin pertylizer-studio app::playback::live_edit
 ## Independent follow-up · 2026-12-23
 
 The [root instructions](../CLAUDE.md#shared-contract-ownership) link the
-existing owners. The [static field source](../crates/synth_project_v2/src/authoring/parameter_domains/v2-parameter-domains.csv)
+existing owners. The [static field source](../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv)
 has 558 distinct variant/path pairs across 73 variants at this baseline.
 The generator's `--check` is part of the V2 documentation check. Studio
 and MCP already share native discovery and edits through `ParameterOwner`.
-The [field tests](../crates/synth_project_v2/tests/module_parameter_fields.rs)
+The [field tests](../crates/project/tests/module_parameter_fields.rs)
 cover native codec values, defaults and classification. A field classified
 as played need not be a valid live edit, automation target or Script input.
 
@@ -144,28 +144,28 @@ record the verified changes.
 1. C4b reproduced and fixed the mismatch between normalized Studio proposals
    and physical native Script inputs. See the active Script test below.
 2. Try LFO out to Sub oscillator level_cv. Studio's matrix fallback considers
-   a catalog field link sufficient. The [native target list](../crates/synth_native_render/src/owned_patch/modulation/targets.rs)
+   a catalog field link sufficient. The [native target list](../crates/render/src/owned_patch/modulation/targets.rs)
    omits Sub oscillator level, while the direct control inlet is supported.
    Test the proposed enabled route even at zero depth, compare the direct
    cable and verify that refusing an unsupported edit leaves no matrix behind.
-3. Compare [Script output validation](../crates/synth_project_v2/src/authoring/operations/factories/scripts.rs)
+3. Compare [Script output validation](../crates/project/src/authoring/operations/factories/scripts.rs)
    for out1 through out4 and out_l/out_r with native outlet resolution.
    Exercise references between two active Scripts. Distinguish an accepted
    document reference from a supported runtime binding.
-4. Check [matrix choices](../crates/pertylizer-studio/src/views/module/routes/choices.rs)
+4. Check [matrix choices](../crates/studio/src/views/module/routes/choices.rs)
    against virtual Kinetic Modulator vel/acc outlets, hosted Script targets
    and side branches. Compare saved-route status with native compilation.
 
 Keep separate the Sound Core unit domain, a native field's narrower limits
 and context checks such as the active sample rate. For example, Sound Core
-[allows signed frequency and gain](../crates/synth_engine_v2/src/node.rs),
+[allows signed frequency and gain](../crates/engine/src/node.rs),
 while the native live adapter can impose stricter limits. A shared definition
 should make those restrictions explicit. Changing a normalized automation
 mapping can change the sound of existing projects.
 
 ### Additional boundaries to test
 
-- [Field preflight](../crates/pertylizer-studio/src/song/fields.rs) can check
+- [Field preflight](../crates/studio/src/song/fields.rs) can check
   a local node without proving that a referenced sample map exists. Test
   an absent map separately from malformed input and a valid reference.
 - Compare Delay feedback automation at 0.95 and 1.0 with live admission
@@ -183,14 +183,14 @@ drag and the Connections picker. Matrix layout remains open.
 
 ### C1 and C2 follow-up
 
-[Voice signal resolution](../crates/synth_project_v2/src/voice_signals.rs)
+[Voice signal resolution](../crates/project/src/voice_signals.rs)
 now supplies the native lowerer and Studio. The canvas and Inspector share
-the resolved mixer ports. [Cable preflight](../crates/pertylizer-studio/src/song/connections.rs)
-uses [native socket mappings](../crates/synth_native_render/src/owned_patch/cables.rs)
+the resolved mixer ports. [Cable preflight](../crates/studio/src/song/connections.rs)
+uses [native socket mappings](../crates/render/src/owned_patch/cables.rs)
 for both drag and keyboard selection. The document still permits structural
 edits to incomplete graphs. Full compilation remains the final authority.
 
-The [reconnection test](../crates/pertylizer-studio/src/song/connections/tests.rs)
+The [reconnection test](../crates/studio/src/song/connections/tests.rs)
 replays the baseline examples without a matrix fallback. Studio retains
 its one-audio-cable policy per input, including a separate audio side on
 dual-domain oscillator inputs. Saved audio sums remain readable. Script
@@ -199,7 +199,7 @@ agreement between declarations and runtime bindings.
 
 ### C3 instrument placement
 
-The [module catalogue](../crates/synth_project_v2/src/authoring/presentation.rs)
+The [module catalogue](../crates/project/src/authoring/presentation.rs)
 declares an instrument destination independently of the display category.
 Both Studio creation paths use it. Signal monitor takes a voice cable.
 Level meter, oscilloscope and spectrum analyzer append to the channel chain.
@@ -207,15 +207,15 @@ Grid entries have no instrument destination. This policy applies to new
 instrument edits only. It leaves saved placements and explicit graph edits
 alone. Native lowering still checks executable support and parameter values.
 
-The [native test](../crates/synth_native_render/src/owned_patch/tests.rs)
+The [native test](../crates/render/src/owned_patch/tests.rs)
 compares catalogue destinations with insert lowering. The
-[Studio test](../crates/pertylizer-studio/src/app/tests/canvas.rs) checks
+[Studio test](../crates/studio/src/app/tests/canvas.rs) checks
 creation, order, history and identical non-silent audio with the four
 observers on the signal path. Live cable plots remain part of A5.
 
 ### C4a live patch fields
 
-The [native live field table](../crates/synth_native_render/src/owned_patch/jobs/live_parameters/nodes.rs)
+The [native live field table](../crates/render/src/owned_patch/jobs/live_parameters/nodes.rs)
 owns static field paths, Core parameter IDs, physical reads and the exact
 fields copied during revision comparison. Studio uses the same candidates
 for dial and switch previews. A silent gesture still checks its base before
@@ -224,21 +224,21 @@ plan still decides actual availability, slot capacity, units and Nyquist
 checks. A live candidate alone grants no automation or modulation capability.
 
 The typed Filter cutoff target owns the frequency check. The
-[gesture tests](../crates/pertylizer-studio/src/views/module/tests/values.rs)
+[gesture tests](../crates/studio/src/views/module/tests/values.rs)
 cover zero Hz rejection for Filter, zero Hz acceptance without preview for
 Mechanical Noise and stale drag rejection for both.
 
 ### C4b native Script parameter references
 
-The [native field resolver](../crates/synth_native_render/src/owned_patch/modulation/targets.rs)
+The [native field resolver](../crates/render/src/owned_patch/modulation/targets.rs)
 distinguishes physical base fields from pitch modulation aliases. The
-[Script binding constructor](../crates/synth_native_render/src/owned_patch/scripts.rs)
+[Script binding constructor](../crates/render/src/owned_patch/scripts.rs)
 uses that resolver for new references. Studio takes menu choices, name matches
-and completions from [one list](../crates/pertylizer-studio/src/views/module/script_editor/references.rs).
+and completions from [one list](../crates/studio/src/views/module/script_editor/references.rs).
 Compilation still checks activation and slot availability. Signal outlets and
 stored references keep their existing behavior.
 
-The [active Script test](../crates/pertylizer-studio/src/views/module/script_editor/tests.rs)
+The [active Script test](../crates/studio/src/views/module/script_editor/tests.rs)
 uses the actual proposal for `flt-1.cutoff`. Its audio matches a constant
 of 1200 Hz bit for bit and differs from zero. The same address with
 `NormalizedDescriptor` still fails explicitly during preparation.

@@ -1,7 +1,5 @@
 //! Actual authored patch -> captured source -> exact admission -> rendered audio.
-#[path = "owned_patch_application.rs"]
 pub(crate) mod application;
-#[path = "owned_patch_binding_cases.rs"]
 mod binding_storage;
 use super::*;
 use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
@@ -2017,7 +2015,7 @@ mod static_master_grid {
             };
             refused();
             {
-                let _guard = crate::denormal::DenormalGuard::new();
+                let _guard = perty_project::test_fixtures::denormal::DenormalGuard::new();
                 refused();
             }
             assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);

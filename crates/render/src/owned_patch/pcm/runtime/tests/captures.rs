@@ -1,7 +1,6 @@
 //! Actual source/custody/map/transaction witnesses under the managed owner.
 use super::running::{activate, render_owner};
 use super::*;
-#[path = "native_recorded_audio_fixture.rs"]
 mod material;
 use perty_engine::time::FrameCount;
 use perty_project::{assets::SourceSampleRate, automation::SongTick};

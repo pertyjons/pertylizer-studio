@@ -199,12 +199,12 @@ Bounded operation record retention must precede any future retry deduplication p
 
 | Invariant | Named test obligation and first consumer |
 |---|---|
-| APP-INV-001 | reload_and_concurrent_open_reject_stale_revision; required before 10A/10B; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
-| APP-INV-002 | stale_invalid_last_item_and_exhaustion_publish_nothing; required before 10B; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
-| APP-INV-003 | effect_severity_and_noop_result_consistency; required before 10B; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
-| APP-INV-004 | adapter_operation_and_connection_validation_equivalence; required before 10B/10E; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
-| APP-INV-005 | same_instance_compile_failure_and_editable_open_without_old_audio; required before 10B/9; executed conformance and concrete test-name mapping in [REV-P10B](../reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping) |
-| APP-INV-006 | save_order_failure_and_later_edits_stay_dirty; required before 10C/10D; experimental SaveHost controls and actual atomic-writer qualification tracked in [the save work record](../phase-10c-save-coordinator-work.md); product GUI/MCP and native codec are not qualified here |
+| APP-INV-001 | reload_and_concurrent_open_reject_stale_revision; required before 10A/10B; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
+| APP-INV-002 | stale_invalid_last_item_and_exhaustion_publish_nothing; required before 10B; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
+| APP-INV-003 | effect_severity_and_noop_result_consistency; required before 10B; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
+| APP-INV-004 | adapter_operation_and_connection_validation_equivalence; required before 10B/10E; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
+| APP-INV-005 | same_instance_compile_failure_and_editable_open_without_old_audio; required before 10B/9; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
+| APP-INV-006 | save_order_failure_and_later_edits_stay_dirty; required before 10C/10D; experimental SaveHost controls and actual atomic-writer qualification tracked in the save work record (`pertylizer@3363410e:plans/v2/phase-10c-save-coordinator-work.md`); product GUI/MCP and native codec are not qualified here |
 | APP-INV-007 | bulk_exact_item_effect_and_revision_reporting; required before first non-atomic 10B consumer; specified conformance, not an executed V2 claim |
 
 ## Unresolved questions
@@ -386,5 +386,5 @@ access is available while the guard exists. Dropping a guard preserves the file
 session, never restarting already retired audio. Product retirement integration
 and native decode/packaging remain separate prerequisites. No native
 format, protocol or product frontend is introduced by this experimental API.
-The [save work record](../phase-10c-save-coordinator-work.md) owns implementation
+The save work record (`pertylizer@3363410e:plans/v2/phase-10c-save-coordinator-work.md`) owns implementation
 verification and its bounded consumer claims.

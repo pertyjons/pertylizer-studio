@@ -1,11 +1,11 @@
 # Note Grid module inventory
 
 Studio edits the twelve V2 Note Grid module kinds through the
-[shared graph adapter](src/views/grid.rs). The navigation strip follows project
+[shared graph adapter](../../crates/studio/src/views/grid.rs). The navigation strip follows project
 bindings and the canvas saves edits through Application Core.
-The [reference picker](src/app/roll/inspector/references.rs) includes eligible
-patterns bound to a graph. [Reference notes](src/app/roll.rs) use
-the [authored pattern](src/app/phrase.rs) before Note Grid processing.
+The [reference picker](../../crates/studio/src/app/roll/inspector/references.rs) includes eligible
+patterns bound to a graph. [Reference notes](../../crates/studio/src/app/roll.rs) use
+the [authored pattern](../../crates/studio/src/app/phrase.rs) before Note Grid processing.
 
 Selection follows a graph between a single binding and a graph without an
 owner, including a global Mod Grid. Removing an owner never redirects its
@@ -13,12 +13,12 @@ selection to a different pattern, note or track.
 
 ## Modules
 
-The [V1 palette](../pertylizer/src/gui/note_grid_view.rs) supplies the order
+The V1 palette (`pertylizer@3363410e:crates/pertylizer/src/gui/note_grid_view.rs`) supplies the order
 and initial values below. The first four share their
-[Note FX controls](../pertylizer/src/gui/sequencer/note_fx.rs) with the linear
-rack. See also the [V1 processors](../synth_sequencer/src/note_processor.rs)
-and [V1 graph](../synth_sequencer/src/note_graph.rs). Field names below follow
-[V2 configuration](../synth_project_v2/src/note_grid.rs). N means a note stream,
+Note FX controls (`pertylizer@3363410e:crates/pertylizer/src/gui/sequencer/note_fx.rs`) with the linear
+rack. See also the V1 processors (`pertylizer@3363410e:crates/synth_sequencer/src/note_processor.rs`)
+and V1 graph (`pertylizer@3363410e:crates/synth_sequencer/src/note_graph.rs`). Field names below follow
+[V2 configuration](../../crates/project/src/note_grid.rs). N means a note stream,
 V a scalar output. Times use ticks unless stated otherwise. Normalized controls
 use 0–1. Display bounds and effective limits must never rewrite a saved request.
 
@@ -39,11 +39,11 @@ use 0–1. Display bounds and effective limits must never rewrite a saved reques
 
 ## Catalogue and ownership
 
-The [Note Grid catalogue](../synth_project_v2/src/authoring/presentation/note_grid.rs)
+The [Note Grid catalogue](../../crates/project/src/authoring/presentation/note_grid.rs)
 uses the same ModulePresentation, groups, labels, captions and help as DSP cards.
 Its 44 entries describe top-level editable fields. Ordered vectors, tagged rates
 and the chord selection each count as one field. Delay version is structural.
-The [typed presets](../synth_project_v2/src/authoring/presentation/note_grid/presets.rs)
+The [typed presets](../../crates/project/src/authoring/presentation/note_grid/presets.rs)
 initialize new nodes. Never overlay them on an existing configuration.
 Resolve a loaded configuration with `presentation::note_grid::module`.
 Use `stream_input`, `stream_output`, `value_output` and `control_inputs` on
@@ -58,18 +58,18 @@ the actual configuration. Presentation order has no project identity.
 
 ## Shared parameter contract
 
-[ModuleSpec](src/views/module/spec.rs) supplies the card, Inspector and project
+[ModuleSpec](../../crates/studio/src/views/module/spec.rs) supplies the card, Inspector and project
 tree with one ordered set of parameter groups and ports. DSP, Note Grid and
-[Mod Grid](../synth_project_v2/src/authoring/presentation/mod_grid.rs) supply
+[Mod Grid](../../crates/project/src/authoring/presentation/mod_grid.rs) supply
 their own metadata and types. Each field carries its path, control, label,
 help, value, reset value and display units. A binding addresses the stable
 node ID and field path. A hosted Script keeps its own ID.
 
-[GridSource](../synth_project_v2/src/authoring/parameter_fields/grid.rs)
+[GridSource](../../crates/project/src/authoring/parameter_fields/grid.rs)
 checks grid-owned paths and decodes edits through the concrete configuration.
 A Mod Grid module retains its DSP fields and adds `/grid_seed` for the
 wrapper's optional seed. Required project references keep their current
-identity on reset. The [grid field register](../synth_project_v2/src/authoring/parameter_domains/grid.rs)
+identity on reset. The [grid field register](../../crates/project/src/authoring/parameter_domains/grid.rs)
 defines the controls for structured values. Enter seeds as decimal digits
 or use Auto for a hosted module. Chord selections accept All or a prefix
 count. MIDI channel selections accept Omni or a zero-based request.
@@ -87,20 +87,20 @@ grid fields without a canvas. Live dial preview covers instrument patches, chann
   still be the active head. A generator head ignores seeded input. Draw the
   terminal explicitly and keep off-path nodes editable. Input and output
   markers do not add two more module kinds.
-- [Topology analysis](../synth_project_v2/src/note_grid/analysis.rs) checks
+- [Topology analysis](../../crates/project/src/note_grid/analysis.rs) checks
   owners, direction, one writer per input, at most one stream successor,
   terminal validity and cycles. A scalar source can feed multiple destinations.
   Retain `NoteSignal::Value` and `Gate` distinctly on control edges. Gate is
   not a DSP comparator here. A note edge has no named source port. Resolve
   socket indices to `NoteInput::Notes` or `Control(PortKey)` in the adapter.
-- The [grid adapter](src/views/grid.rs) translates note and modulation
-  endpoints into [GraphCanvas](src/views/graph.rs) sockets. Both editors
-  share [card construction](src/views/graph/cards.rs), [ModuleFrame](src/views/module_frame.rs)
-  and [tool windows](src/components/panels.rs) with Patch Editor.
+- The [grid adapter](../../crates/studio/src/views/grid.rs) translates note and modulation
+  endpoints into [GraphCanvas](../../crates/studio/src/views/graph.rs) sockets. Both editors
+  share [card construction](../../crates/studio/src/views/graph/cards.rs), [ModuleFrame](../../crates/studio/src/views/module_frame.rs)
+  and [tool windows](../../crates/studio/src/components/panels.rs) with Patch Editor.
   Note streams and values have their own visual signal types.
-- [Grid edits](../synth_project_v2/src/authoring/operations/grids.rs) allocate
+- [Grid edits](../../crates/project/src/authoring/operations/grids.rs) allocate
   project identities in the operation batch. Grid positions use the same
-  layout writer as DSP nodes. [Pattern properties](../synth_project_v2/src/authoring/operations/editing.rs)
+  layout writer as DSP nodes. [Pattern properties](../../crates/project/src/authoring/operations/editing.rs)
   bind an existing grid. A connected module or an active output must be
   disconnected or reassigned before removal.
 - V1 offers create, duplicate, rename, color, delete, usage counts, and
@@ -110,31 +110,31 @@ grid fields without a canvas. Live dial preview covers instrument patches, chann
 
 ## Verification and first playable slice
 
-[Native transformation](../synth_project_v2/src/note_transforms.rs) and
-[scalar evaluation](../synth_project_v2/src/note_controls.rs) have different
+[Native transformation](../../crates/project/src/note_transforms.rs) and
+[scalar evaluation](../../crates/project/src/note_controls.rs) have different
 capability checks. Loading or analyzing a graph alone proves neither playback
 nor fidelity to V1. Relevant regression tests include the following.
 
-- [Workspace tests](src/app/tests/grids.rs) exercise card and cable drags,
+- [Workspace tests](../../crates/studio/src/app/tests/grids.rs) exercise card and cable drags,
   topology errors, pattern bindings, history and saving both types of grid.
-- [Studio grid tests](src/views/module/tests/grids.rs) mount all twelve Note
+- [Studio grid tests](../../crates/studio/src/views/module/tests/grids.rs) mount all twelve Note
   Grid types, the five grid-specific Mod Grid types and a hosted DSP module.
   They check field addresses, reset, invalid edits, history and native reload.
-- [V1 import](../synth_v1_import/tests/project_note_graphs.rs) checks all twelve
+- V1 import (`pertylizer@3363410e:crates/synth_v1_import/tests/project_note_graphs.rs`) checks all twelve
   kinds, terminal selection, control roles, descriptions and positions.
-- [Rack tests](../synth_project_v2/tests/note_rack.rs) verify that Chord then
+- [Rack tests](../../crates/project/tests/note_rack.rs) verify that Chord then
   Quantize gives pitch 60, and reversing them gives 61 in the test fixture.
   The first order survives saving, reloading and reordering node storage.
-- [Document tests](../synth_project_v2/tests/document/main.rs) cover layout ownership,
+- [Document tests](../../crates/project/tests/document/main.rs) cover layout ownership,
   explicit output, topology refusals, sequences, seeded gates, controls, Script,
   generator behavior, timing and nested note and pattern scopes.
 
-Use the [two bundled playback labs](README.md#note-grid-and-mod-grid) for
-the [Studio walkthrough](NEXT.md#note-grid). The [transport tests](src/app/tests/audition_ui/note_labs.rs)
+Use the [two bundled playback labs](../../crates/studio/README.md#note-grid-and-mod-grid) for
+the [Studio walkthrough](NEXT.md#note-grid). The [transport tests](../../crates/studio/src/app/tests/audition_ui/note_labs.rs)
 exercise the Patterns link, Play and Stop, and the original archives’ refusal
-messages. The [streaming tests](src/app/tests/grids/playback.rs) compare
+messages. The [streaming tests](../../crates/studio/src/app/tests/grids/playback.rs) compare
 rendered samples for Ratchet and Chord → Arpeggiator across parameter and
 cable edits, undo, redo and native reload. Each comparison starts a new
 transport. Live replacement and physical audio output are separate checks.
-Keep [P07-R001](../../plans/v2/NOW.md#phase-7-residual-obligations)
+Keep [P07-R001](../ROADMAP.md#open-engine-obligations)
 open for unverified playback paths.

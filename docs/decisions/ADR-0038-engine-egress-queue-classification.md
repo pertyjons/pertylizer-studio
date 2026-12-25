@@ -18,7 +18,7 @@
 bounded queues — those fed by external, unbounded-in-time input such as MIDI or user gestures". Every other limit is
 enforced at admission, retention, or presentation.
 
-The pass-4 and pass-5 use-site audits of the [resource inventory](../inventories/resource-limits.md) found three bounded
+The pass-4 and pass-5 use-site audits of the resource inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) found three bounded
 queues that overflow at runtime and are fed by **the engine**, not by anything external:
 
 - `LIMIT-0013` — the prioritized event rings, 256/256/512/2048 `TimestampedEvent` slots
@@ -137,7 +137,7 @@ Source reads at `29c22ef4`, each re-resolved for this record rather than carried
   through `EngineHub::dropped_events_for` (`:472`).
 
 The audit method that produced these reads, its coverage, and its known weaknesses are recorded in
-[EVD-0005](../evidence/phase-00a/EVD-0005-resource-ledger-use-site-audit.md).
+EVD-0005 (`pertylizer@3363410e:plans/v2/evidence/phase-00a/EVD-0005-resource-ledger-use-site-audit.md`).
 
 **Uncertainty that remains.** No egress ring's size has been measured, and this record does not set one. Whether V1's
 GUI ring actually overflows in practice is unknown: the `EngineEvent` side has no counter today, which is precisely the

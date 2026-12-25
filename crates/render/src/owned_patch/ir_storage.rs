@@ -231,5 +231,4 @@ pub(super) fn returned_backing(graph: &GraphProduct) -> Result<RuntimeBytes> {
     Ok(total)
 }
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_ir_storage_tests.rs"]
 mod tests;

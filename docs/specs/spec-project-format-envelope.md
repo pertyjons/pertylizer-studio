@@ -29,7 +29,7 @@ input with their own original meanings.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
 contract. Acceptance of a specification is not implementation qualification.
-The [approved native V3 publication change](../phase-10d-recovery-publication-proposal.md)
+The approved native V3 publication change (`pertylizer@3363410e:plans/v2/phase-10d-recovery-publication-proposal.md`)
 owns the explicit publication-metadata determinism exception and native V2
 rejection. Recovery cache qualification remains separate from this envelope.
 
@@ -170,7 +170,7 @@ duplicate members, missing assets and undeclared members before insertion.
    their own limits. Platform address-space/allocation failure is also refusal.
 6. **FORMAT-INV-006** — Decode/convert/validate/open are separate phases over
    immutable input. V1 project import is one-way best-effort conversion into
-   native V3, under [ADR-0102](../decisions/ADR-0102-best-effort-v1-project-import.md).
+   native V3, under ADR-0102 (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`).
    Recognize ProjectFile 1.0 and 1.1 as read by the pinned current V1 loader;
    refuse unknown versions/discriminators, malformed/duplicate input and trusted
    resource-limit violations. Native V3 decoding remains strict.
@@ -257,20 +257,20 @@ All archive/codec/hash/file operations run off audio. Limits apply before and du
 arithmetic. No absolute path is extracted from a project. Platform-safe atomic replacement/durability is
 tested per supported OS before cutover. Per Jonsson, the repository maintainer, owns the
 Windows and macOS qualification before the first supported Studio file workflow on each OS.
-[Platform qualification](../phase-10d-exit-audit.md#december-12-implementation-checkpoint)
+Platform qualification (`pertylizer@3363410e:plans/v2/phase-10d-exit-audit.md#december-12-implementation-checkpoint`)
 records the Linux x86_64 evidence and current Windows and macOS behavior.
 
 ## Conformance tests
 
 | Invariant | Executable controls |
 |---|---|
-| FORMAT-INV-001 | Asset-free and embedded project ZIP round trips, illegal paths and undeclared members in [archive tests](../../../crates/synth_project_v2/src/archive/tests.rs). |
-| FORMAT-INV-002 | Discriminator, version and closed-field handling in [envelope tests](../../../crates/synth_project_v2/tests/format.rs) and [standalone dispatch](../../../crates/synth_project_v2/tests/standalone_format.rs). |
-| FORMAT-INV-003 | Missing, excess and mismatched asset entries in [manifest tests](../../../crates/synth_project_v2/tests/format.rs). |
-| FORMAT-INV-004 | Truncated PCM, invalid shape, digest mismatch and nonfinite samples in [bounded reader tests](../../../crates/synth_project_v2/tests/format_read.rs). |
-| FORMAT-INV-005 | Compressed tails, archive input limits, CRC errors and ZIP64 metadata in [archive tests](../../../crates/synth_project_v2/src/archive/tests.rs). |
-| FORMAT-INV-006 | [Editing-only replacement](../../../crates/synth_project_v2/tests/support/owned_patch_runtime_replacement_tests.rs), [complete corpus and native reread](../../../crates/pertylizer/tests/support/best_effort_corpus.rs), and [corrupt or aliased sample dependencies](../../../crates/synth_v1_import/tests/support/project_complete_conversion.rs). |
-| FORMAT-INV-007 | [Guarded saves, process exits and path ownership](../../../crates/synth_native_files/src/native_project/tests.rs) and [recovery capture, head ordering and cleanup](../../../crates/synth_native_files/src/io/native_recovery/tests.rs). |
+| FORMAT-INV-001 | Asset-free and embedded project ZIP round trips, illegal paths and undeclared members in [archive tests](../../crates/project/src/archive/tests.rs). |
+| FORMAT-INV-002 | Discriminator, version and closed-field handling in [envelope tests](../../crates/project/tests/format.rs) and [standalone dispatch](../../crates/project/tests/standalone_format.rs). |
+| FORMAT-INV-003 | Missing, excess and mismatched asset entries in [manifest tests](../../crates/project/tests/format.rs). |
+| FORMAT-INV-004 | Truncated PCM, invalid shape, digest mismatch and nonfinite samples in [bounded reader tests](../../crates/project/tests/format_read.rs). |
+| FORMAT-INV-005 | Compressed tails, archive input limits, CRC errors and ZIP64 metadata in [archive tests](../../crates/project/src/archive/tests.rs). |
+| FORMAT-INV-006 | [Editing-only replacement](../../crates/render/src/owned_patch/pcm/runtime/tests/replacement.rs), complete corpus and native reread (`pertylizer@3363410e:crates/pertylizer/tests/support/best_effort_corpus.rs`), and corrupt or aliased sample dependencies (`pertylizer@3363410e:crates/synth_v1_import/tests/support/project_complete_conversion.rs`). |
+| FORMAT-INV-007 | [Guarded saves, process exits and path ownership](../../crates/files/src/native_project/tests.rs) and [recovery capture, head ordering and cleanup](../../crates/files/src/io/native_recovery/tests.rs). |
 
 ## Unresolved questions
 
@@ -280,10 +280,10 @@ the recorded approvals still require a separate decision.
 
 ## Conversion diagnostic export
 
-The [version 1 report export contract](../phase-10d-report-export.md) defines the
+The version 1 report export contract (`pertylizer@3363410e:plans/v2/phase-10d-report-export.md`) defines the
 10D candidate inspection/export shape. It has no native persistence or report
 reader authority; ADR-0102 still governs complete conversion and publication.
 
-The additional [version 2 report contract](../phase-10d-report-export-v2.md)
+The additional version 2 report contract (`pertylizer@3363410e:plans/v2/phase-10d-report-export-v2.md`)
 provides explicit intermediate native values and typed key-order changes through
 an independently selected builder. Report version 1 remains unchanged.

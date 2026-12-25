@@ -201,8 +201,6 @@ impl NativeSession {
 }
 
 #[cfg(test)]
-#[path = "owned_patch_pcm_tests.rs"]
 mod tests;
 
-#[path = "owned_patch_runtime.rs"]
 pub(crate) mod runtime;

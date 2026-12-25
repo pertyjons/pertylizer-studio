@@ -4,8 +4,6 @@
 //! master bus, voice outputs, and authored observer nodes) to compiled [`TapSlot`] handles
 //! in a [`CompiledPlan`] without embedding any runtime buffers or session state in the
 //! project document.
-
-#[cfg(not(test))]
 use super::super::NativeProgram;
 use super::super::{
     DerivedNodeIdentity, DerivedNodeRole, GraphProduct, LogicalBusIdentity, LogicalChannelIdentity,
@@ -94,7 +92,6 @@ impl ObservationMap {
     }
 
     /// Build the complete observation map for a compiled arrangement [`NativeProgram`].
-    #[cfg(not(test))]
     pub(super) fn for_program(snapshot: &ProjectSnapshot, program: &NativeProgram) -> Self {
         Self::build(
             snapshot,

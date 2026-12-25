@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch_cases::{capture, fixture, limits, profile, render, requests};
+use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, render, requests};
 use perty_engine::{
     quantities::{MidiNote, Velocity},
     schedule::exact::notes::ProjectedNoteIntent,
@@ -620,7 +620,9 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
 #[test]
 fn actual_native_sampler_graph_audio_matches_frozen_bank_under_both_ownership_modes() {
     use crate::owned_patch::{self, MixPolicy};
-    use crate::owned_patch_cases::{capture, fixture as native_fixture, limits, profile, requests};
+    use crate::tests::owned_patch_cases::{
+        capture, fixture as native_fixture, limits, profile, requests,
+    };
     let (data, assets) = native_fixture();
     let snapshot = capture(data, assets);
     let selected = requests(&snapshot);

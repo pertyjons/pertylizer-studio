@@ -34,12 +34,15 @@ case "$1" in
     cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --doc
     cargo clippy -p perty-engine --all-targets --no-default-features --features mixed-transfer-rehearsal -- -D warnings
     cargo clippy -p perty-project --all-targets --features mixed-source-rehearsal -- -D warnings
-    cargo test -p perty-project --features mixed-source-rehearsal --test sampler_runtime_bridge --test recording_exact
+    cargo clippy -p perty-render --all-targets --features mixed-source-rehearsal -- -D warnings
+    cargo test -p perty-project --features mixed-source-rehearsal --test recording_exact
+    cargo test -p perty-render --features mixed-source-rehearsal --lib
     cargo doc --workspace --no-deps
     cargo check --workspace --all-targets --no-default-features
     cargo check --workspace --all-targets --all-features
     cargo +1.101.0 check --workspace --all-targets
     cargo +1.101.0 check -p perty-project --all-targets --features mixed-source-rehearsal
+    cargo +1.101.0 check -p perty-render --all-targets --features mixed-source-rehearsal
     cargo clippy --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
     cargo +1.101.0 check --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets
     ;;

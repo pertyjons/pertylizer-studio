@@ -38,8 +38,6 @@ pub(super) fn map_parameter_layer(layer: ModulationParameterLayer) -> ParameterR
 }
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_modulation_original.rs"]
 pub(super) mod original;
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_route_storage_tests.rs"]
 mod storage_tests;

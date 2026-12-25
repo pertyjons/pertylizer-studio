@@ -1,11 +1,15 @@
 //! Compile immutable native project captures for offline and live execution, plus
 //! off-thread audio analysis and renderer-agnostic 2D audio visualization (`ADR-0027`).
-// White-box compiler controls run with their canonical model and importer fixtures.
+#[cfg(feature = "test-fixtures")]
+extern crate self as perty_render;
+
 pub mod analysis;
-#[cfg(not(test))]
 pub mod owned_patch;
-#[cfg(not(test))]
 pub mod sampler_core_bridge;
-#[cfg(not(test))]
 pub mod service;
+#[cfg(feature = "test-fixtures")]
+pub mod test_fixtures;
 pub mod viz;
+
+#[cfg(test)]
+mod tests;

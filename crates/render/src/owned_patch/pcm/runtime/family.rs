@@ -653,7 +653,7 @@ fn render_packet(
 #[cfg(test)]
 mod binding_tests {
     use super::*;
-    use crate::owned_patch_cases::{capture, fixture, limits, profile, requests};
+    use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, requests};
 
     #[test]
     fn prepared_binding_rejects_a_different_paid_program_and_an_actual_foreign_epoch() {

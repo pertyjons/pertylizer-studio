@@ -757,7 +757,7 @@ fn patch_and_song_replacement_use_real_running_session_retirement_and_successor_
 
 #[test]
 fn actual_exact_runtime_pins_orphan_pcm_until_cold_retirement_after_history_trim() {
-    use crate::history_owner_conformance::{collect, large_pcm, remove_sample_references};
+    use crate::tests::history_owner_conformance::{collect, large_pcm, remove_sample_references};
     use perty_project::authoring::operations::AssetCollectionStatus;
     let (mut data, mut assets) = fixture();
     let id = large_pcm(&mut data, &mut assets);

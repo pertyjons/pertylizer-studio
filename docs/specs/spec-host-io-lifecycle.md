@@ -282,8 +282,8 @@ release mode. The prepared identity in a status record is not a concurrent
 callback acknowledgement; that consumer retains its later gate.
 
 ```bash
-cargo test -p synth_engine_v2 --test host_lifecycle
-cargo test -p synth_engine_v2 --release --test host_lifecycle
+cargo test -p perty-engine --test host_lifecycle
+cargo test -p perty-engine --release --test host_lifecycle
 ```
 
 P09-S005 attaches one `SimulatedNoteRecorder` to the active Ready output's
@@ -335,7 +335,7 @@ source finalization. Renderer and capture storage reclamation remain off-thread.
 The release-mode checks also run locally with:
 
 ```bash
-cargo test -p synth_engine_v2 --release --lib host::capture::tests
+cargo test -p perty-engine --release --lib host::capture::tests
 ```
 
 This remains an exclusive-borrow simulator, with explicit synthetic source fences.
@@ -1171,7 +1171,7 @@ The executable checks are `continuous_delivery_controls_precede_supported_deadli
 `continuous_no_final_callback_loss_retains_old_take_and_reconnects_explicitly`, and
 `packet_correlation_identifies_only_its_retaining_input_owner` in
 [`threads/continuous.rs`][continuous-input-tests].
-Run them with `cargo test -p synth_engine_v2 continuous --lib`.
+Run them with `cargo test -p perty-engine continuous --lib`.
 
 [continuous-input-tests]: ../../../crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/input/threads/continuous.rs
 
@@ -1219,9 +1219,9 @@ frontiers through a bounded peer fence, forwards admitted sound commands, and
 retains exact source and command custody through joined teardown. The
 `mixed_source_bridge` integration target exercises this bridge with a separate
 raw recorder owner and host-owned queues. This is an experimental host shape;
-[EVD-0026](../evidence/phase-09/EVD-0026-combined-host-capacity-selection.md)
+EVD-0026 (`pertylizer@3363410e:plans/v2/evidence/phase-09/EVD-0026-combined-host-capacity-selection.md`)
 selects capacities for the frozen serial stereo rehearsal;
-[EVD-0027](../evidence/phase-09/EVD-0027-mono-mixed-host-capacity-selection.md)
+EVD-0027 (`pertylizer@3363410e:plans/v2/evidence/phase-09/EVD-0027-mono-mixed-host-capacity-selection.md`)
 selects its explicit-fold Mono counterpart. Both are bounded to the declared
 64-frame serial host. Production admission, other block sizes and
 continuous/concurrent capacity qualification remain open. Experimental application
@@ -1393,7 +1393,7 @@ representative identity endurance and full production producer budgets remain op
 
 ## Application song playback
 
-[ADR-0077](../decisions/ADR-0077-experimental-v2-song-playback-in-the-application.md) owns
+ADR-0077 (`pertylizer@3363410e:plans/v2/decisions/ADR-0077-experimental-v2-song-playback-in-the-application.md`) owns
 the application's first, isolated compiled V2 playback path. This section covers
 that route; the separately selected software mixed route is defined below.
 Implementation follows these rules:
@@ -1492,9 +1492,9 @@ and backend payload completion are distinct from native-device quiescence.
 CoreAudio's native teardown assumptions and physical qualification stay open.
 
 Controls are in
-[threaded observation tests](../../../crates/pertylizer/src/lowering/tests/threaded_observation.rs),
-[backend retirement tests](../../../crates/pertylizer/src/audio/backends/retirement.rs)
-and the [switch tests](../../../crates/pertylizer/src/lowering/tests/app.rs).
+threaded observation tests (`pertylizer@3363410e:crates/pertylizer/src/lowering/tests/threaded_observation.rs`),
+backend retirement tests (`pertylizer@3363410e:crates/pertylizer/src/audio/backends/retirement.rs`)
+and the switch tests (`pertylizer@3363410e:crates/pertylizer/src/lowering/tests/app.rs`).
 
 
 ## Native mixed continuation
@@ -1549,8 +1549,8 @@ is public on the plain transfer, bridge and reset wrapper; the latter requires
 empty secondary custody. Unresolved or foreign custody refuses intact.
 
 Deterministic controls are in the
-[transfer continuation tests](../../../crates/synth_engine_v2/src/stream/mixed/transfer/continuation/tests.rs)
-and [two-source wrapper tests](../../../crates/synth_engine_v2/src/stream/mixed/transfer/bridge/tests/continuation.rs).
+[transfer continuation tests](../../crates/engine/src/stream/mixed/transfer/continuation/tests.rs)
+and [two-source wrapper tests](../../crates/engine/src/stream/mixed/transfer/bridge/tests/continuation.rs).
 This library result alone does not qualify production capacity, hardware timing
 or native quiescence. Application use follows the separately selected software
 mixed route below.
@@ -1772,7 +1772,7 @@ CC1 feeds its MIDI CC cell; the separate Mod Matrix ModWheel macro is not wired
 by this router. CC64 feeds only its controller cells; sustain uses the separate
 normalized note-input lane. V1's host-block versus V2's quantum-rate modulation remains
 marked unrepresented. This is not a universal MIDI adapter or sample-level V1
-parity claim. The [delivery record](../reviews/phase-9-mod-grid-midi-cc.md)
+parity claim. The delivery record (`pertylizer@3363410e:plans/v2/reviews/phase-9-mod-grid-midi-cc.md`)
 identifies the controls, independent reviews and completed verification.
 
 ## Real mixed load producers
@@ -1863,7 +1863,7 @@ production capacity, physical devices or external PCM capture.
 [ADR-0096](../decisions/ADR-0096-experimental-mixed-pcm-custody.md) defines
 `enable_mixed_with_pcm` as a software host attachment to the default-off mixed
 route. It prepares one finite input/monitor/worker pair before installation.
-The [native input GUI](../reviews/phase-9-autonomous-completion.md#native-input-gui-frame)
+The native input GUI (`pertylizer@3363410e:plans/v2/reviews/phase-9-autonomous-completion.md#native-input-gui-frame`)
 selects actual process-local device handles, preserves selection on refusal, starts a
 finite one-second take and stops input independently of playback. Start refusal
 distinguishes retained-session capacity, native shutdown, active playback and
@@ -1882,7 +1882,7 @@ nominal-rate and 4096-frame callback admission still applies. Integer conversion
 the original whole-block transport loop, with no scratch allocation. ALSA S24 uses the low
 24 bits of a 32-bit container; the transport sign-extends bit 23 and normalizes by `2^23`.
 One type selector opens the stream with the queried format's actual CPAL sample type.
-The [signed-24 controls](../reviews/phase-9-native-signed24-input.md) exercise that production
+The signed-24 controls (`pertylizer@3363410e:plans/v2/reviews/phase-9-native-signed24-input.md`) exercise that production
 selector and callback. Raw backend stamps are
 attached only to the first frame of each block and remain uncalibrated.
 

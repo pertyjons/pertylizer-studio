@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch_cases::{capture, fixture, limits, profile, requests};
+use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, requests};
 use perty_project::{
     authoring::AllocationAuthority, document::ProjectCandidate, timeline::Placement,
 };
@@ -391,7 +391,7 @@ fn whole_project_raw_ir_keeps_both_instruments_and_one_master_after_the_sum() {
 
 #[test]
 fn muted_source_changes_a_second_channels_detector_between_pre_and_post_fader() {
-    use crate::owned_patch_cases::{effect_storage_fixture, render};
+    use crate::tests::owned_patch_cases::{effect_storage_fixture, render};
     use perty_project::document::{AudioTap, AudioTapOwner, TapPosition};
 
     let fixture = effect_storage_fixture();
@@ -457,7 +457,7 @@ fn grouped_instruments_keep_separate_stealing_policies() {
         MixPolicy::FloatHeadroom,
     )
     .unwrap();
-    let audio = crate::owned_patch_cases::render(&program, 2048);
+    let audio = crate::tests::owned_patch_cases::render(&program, 2048);
     let selected = requests(&snapshot);
     let isolated = selected
         .iter()
@@ -470,7 +470,7 @@ fn grouped_instruments_keep_separate_stealing_policies() {
                 MixPolicy::FloatHeadroom,
             )
             .unwrap();
-            crate::owned_patch_cases::render(&single, 2048)
+            crate::tests::owned_patch_cases::render(&single, 2048)
         })
         .collect::<Vec<_>>();
     assert_eq!(isolated.len(), 2);
@@ -722,8 +722,8 @@ fn whole_project_distinct_pcm_is_relocated_and_each_zone_keeps_its_resource() {
 #[test]
 fn whole_project_relocates_modulation_and_effect_chains_under_both_mix_policies() {
     for single in [
-        crate::owned_patch_cases::modulation_storage_fixture(),
-        crate::owned_patch_cases::effect_storage_fixture(),
+        crate::tests::owned_patch_cases::modulation_storage_fixture(),
+        crate::tests::owned_patch_cases::effect_storage_fixture(),
     ] {
         let mut data = single.document().candidate();
         second_instrument(&mut data);

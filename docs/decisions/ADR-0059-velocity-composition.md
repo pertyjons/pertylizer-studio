@@ -16,7 +16,7 @@
 **Delivered behaviour, and a product choice the user made.** How loud a note of a given
 velocity sounds is what a listener hears from every saved project; V1 has one answer and V2,
 until this record, another. `P04-R001` carried the difference as a residual from Phase 4:
-[ADR-0057](ADR-0057-refuse-parity-verdict-over-a-placed-note.md) refused every parity verdict
+ADR-0057 (`pertylizer@3363410e:plans/v2/decisions/ADR-0057-refuse-parity-verdict-over-a-placed-note.md`) refused every parity verdict
 over a placed note until Phase 6 stated the composition, and `LOWER-INV-003` is the rule that
 holds until it does. It is also **persisted**: V1 saves two sensitivities the composition
 reads, and each saved value must keep one meaning.

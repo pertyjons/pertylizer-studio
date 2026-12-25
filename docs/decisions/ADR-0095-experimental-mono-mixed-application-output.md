@@ -66,7 +66,7 @@ an independently rendered asymmetric stereo application without replacements at 
 and irregular callback sizes including 4096. A guard must observe unequal left
 and right samples whose mean differs from either channel; copying one channel
 must not pass. The unchanged kernel's
-[literal integration vectors](../../../crates/synth_engine_v2/tests/stereo_to_mono.rs)
+[literal integration vectors](../../crates/engine/tests/stereo_to_mono.rs)
 retain the full-range/extreme-value arithmetic proof. Both software sources, a complete
 raw take and fresh pre-fold stereo tap reads must remain functional. Compatible
 edits must retain their sound epoch; a changed-voice reset must replace it and
@@ -85,7 +85,7 @@ gate and an independent final uncommitted review precede acceptance and commit.
 The current contract is in `spec-host-io-lifecycle.md`'s experimental mixed
 application section. Earlier rehearsal records and stereo observations remain
 historical evidence with their original scopes. The
-[application controls](../../../crates/pertylizer/src/lowering/tests/mixed_mono.rs)
+application controls (`pertylizer@3363410e:crates/pertylizer/src/lowering/tests/mixed_mono.rs`)
 pass at all four candidate rates. The complete 24-command repository gate and
 41 documentation-checker controls passed; affected checks reran after repairs.
 Independent fresh read-only Claude reviews covered the implementation and

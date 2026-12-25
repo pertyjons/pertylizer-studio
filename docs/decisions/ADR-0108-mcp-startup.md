@@ -12,16 +12,16 @@
 | Superseded by | — |
 
 The maintainer approved the change to existing MCP startup during MCP-00.
-The [SDK comparison](../../mcp/sdk-compatibility.md) reproduced the conflict
+The [SDK comparison](../../plans/mcp/sdk-compatibility.md) reproduced the conflict
 between the 3.1.4 handshake and the 3.15.0 implementation. Keeping the pin
 would preserve a handshake for a protocol revision that uses per-request
 metadata. Both tested clients already use discovery over stdio.
 
-Use the [Studio startup contract](../../../crates/pertylizer-studio/README.md)
+Use the [Studio startup contract](../../crates/studio/README.md)
 for existing Studio and V1 endpoints. When `initialize` requests 2026-07-28,
 return 2025-11-25 and omit catalog cache hints. With `server/discover` and
 2026-07-28 request metadata, retain the modern catalog hints. The
-[V1 wire tests](../../../crates/pertylizer/tests/mcp_wire_contract.rs)
+V1 wire tests (`pertylizer@3363410e:crates/pertylizer/tests/mcp_wire_contract.rs`)
 must reject either a wrong negotiated version or lost modern cache hints.
 A client requiring the newer version must use the modern startup path.
 

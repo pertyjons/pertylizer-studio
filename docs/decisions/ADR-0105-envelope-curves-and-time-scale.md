@@ -16,7 +16,7 @@
 This record exercises [ADR-0042](ADR-0042-envelope-segment-shape.md)'s revisit
 condition ("Phase 5's node API adds a curve control for its own reasons") and
 amends ADR-0042 clause 1 for Stage 4 of
-[native-catalogue-completion.md](../native-catalogue-completion.md):
+native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`):
 
 1. **Delivered envelope behavior.** ADR-0042 clause 1 made straight linear
    segments the sole intended envelope segment shape. Native V2 envelope
@@ -79,7 +79,7 @@ Accepted 2026-12-08 by the maintainer, amending ADR-0042 clause 1:
    from V1's `apply_curve_shaping` (`crates/synth_modules/src/math.rs`, factor
    3 on a one-pole coefficient, opposite sign-comment convention) and matches
    V1's MSEG helper `interpolate_with_curve` in the same file. Under
-   [ADR-0102](ADR-0102-best-effort-v1-project-import.md), `synth_v1_import`
+   ADR-0102 (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`), `synth_v1_import`
    copies V1's numeric curve parameters verbatim into native `/attack_curve`,
    `/decay_curve`, and `/release_curve` (preserving authored values and
    document digests) and reports any non-zero curve in the conversion report

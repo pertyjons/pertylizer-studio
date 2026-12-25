@@ -1,9 +1,9 @@
 # D1 — Play a patch
 
-D1.1 implements device-free audition in [the native renderer](../synth_native_render/src/owned_patch/jobs/audition.rs).
-The [Studio command](README.md#preview-an-instrument) supplies an explicit instrument ID.
+D1.1 implements device-free audition in [the native renderer](../../crates/render/src/owned_patch/jobs/audition.rs).
+The [Studio command](../../crates/studio/README.md#preview-an-instrument) supplies an explicit instrument ID.
 D1.2 adds keyboard control and D1.3 applies live filter cutoff edits. D1.4 adds Linux ALSA output. The
-[workspace checks](workspace-spec.md) and [workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order)
+[workspace checks](workspace-spec.md) and [workflow order](../ROADMAP.md#view-priorities)
 define the user-visible goal. Keep transport, pattern playback, physical MIDI
 and recording out of the first demonstration.
 
@@ -21,7 +21,7 @@ supported patch family. They do not measure backend latency or hardware.
 
 1. Start from the committed project snapshot, document identity and revision,
    selected or pinned InstrumentId and a fixed stereo host profile. Add an
-   instrument audition binding in [native lowering](../synth_native_render/src/owned_patch.rs).
+   instrument audition binding in [native lowering](../../crates/render/src/owned_patch.rs).
    Share graph lowering, validation, tuning, patch trim, velocity, instrument
    and channel processing and master output. Omit the arrangement TrackMix
    explicitly. An unplaced instrument must work. Never synthesize a placement,
@@ -31,8 +31,8 @@ supported patch family. They do not measure backend latency or hardware.
    auxiliary, IR and Core storage estimates against the resulting graph.
    Keep the existing compiled-source path and its storage checks unchanged.
 2. Build one live producer with no compiled source, polyphonic articulation
-   and no stealing. [LiveInputStream](../synth_engine_v2/src/host/live.rs)
-   admits a range of 1–8. [GraphIr::voice_instances](../synth_engine_v2/src/ir.rs)
+   and no stealing. [LiveInputStream](../../crates/engine/src/host/live.rs)
+   admits a range of 1–8. [GraphIr::voice_instances](../../crates/engine/src/ir.rs)
    derives physical width from producer identities. Use an explicitly labelled
    preview with at most eight voices, one held key and room for tails. Refuse
    fewer than two voices for this prototype. Keep authored limits unchanged.
@@ -54,7 +54,7 @@ supported patch family. They do not measure backend latency or hardware.
 ## D1.2 — Own the press until it settles
 
 Run `cargo test --locked -p pertylizer-studio -- audition_ui` for the
-device-free keyboard checks. The [worker](src/app/playback/worker.rs)
+device-free keyboard checks. The [worker](../../crates/studio/src/app/playback/worker.rs)
 discards rendered PCM when Audio is off. It retires a released plan after one second of
 continuous digital silence or reports a tail cut at 30 seconds. A new
 gesture on the same instrument and revision can reuse a ringing plan.
@@ -93,7 +93,7 @@ D1.2 has no ordered transport end or device callbacks.
 
 ## D1.3 — Change cutoff without restarting a voice
 
-The [cutoff lane](src/app/playback/live_edit.rs) runs between the UI and the
+The [cutoff lane](../../crates/studio/src/app/playback/live_edit.rs) runs between the UI and the
 render worker. It keeps one pending value per authored filter and
 one notification for the latest confirmed revision per gesture. The worker
 checks all submitted versions after each 240-frame render. A stopped press
@@ -104,7 +104,7 @@ reports the limitation while notes remain playable.
 Run `cargo test --locked -p pertylizer-studio -- audition` for the dial,
 MCP operation, undo, redo, release, revision gap and stale receipt tests.
 
-Classify consecutive committed snapshots at [Document::update](src/document.rs),
+Classify consecutive committed snapshots at [Document::update](../../crates/studio/src/document.rs),
 including undo and MCP. Only an otherwise identical snapshot with a registered
 cutoff change takes the live path. Resolve authored node and FILTER_CUTOFF
 to a plan-local slot before any rendering or input. Prepare only eligible
@@ -124,7 +124,7 @@ ReleaseCause::Stop or Panic. After rendering stops and callbacks have
 joined, interrupt unresolved operations and account for cancellations.
 
 The user approved the workspace cpal and ringbuf dependencies for Studio.
-The [device owner](src/app/playback/device.rs) supports Linux ALSA, including
+The [device owner](../../crates/studio/src/app/playback/device.rs) supports Linux ALSA, including
 PipeWire through ALSA. CPAL 0.18.2 joins its worker in the ALSA stream
 destructor. Callback tokens must also be gone before the next open. Recheck
 the join on backend or dependency changes. A shared reservation serializes

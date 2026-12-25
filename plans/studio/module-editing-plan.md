@@ -3,21 +3,21 @@
 The first prototype should answer whether one Studio panel can combine ordinary
 parameter controls, graph connections, Script bindings and observations while
 preserving each item's project identity. Keep the prototype in the experimental
-workspace. The [Phase 10D checkpoint](../../plans/v2/NOW.md) governs native
+workspace. The Phase 10D checkpoint (`pertylizer@3363410e:plans/v2/NOW.md`) governs native
 file integration. The [module presentation specification](module-presentation.md)
 defines the LFO and Filter pilot and its acceptance cases.
 
 ## Start with Filter and a control-rate DSP Script
 
-1. Trace each [authored Filter field](../../crates/synth_project_v2/src/native.rs)
+1. Trace each [authored Filter field](../../crates/project/src/native.rs)
    from its domain type to the available edit operation. Record its unit,
-   validation, display mapping and any matching [engine control](../../crates/synth_engine_v2/src/node.rs).
+   validation, display mapping and any matching [engine control](../../crates/engine/src/node.rs).
    Record gaps explicitly. For example, cutoff and resonance have engine
    declarations, while the authored filter also has mode, model and drive.
 2. Repeat for a Script with two declared knobs and a binding that reads Filter
    cutoff. Obtain the current declarations from the V2 Script path. Resolve a
-   knob through its owning Script and retained [parameter selector](../../crates/synth_project_v2/src/parameter_reference.rs).
-   Trace the source binding through its [typed target](../../crates/synth_project_v2/src/script_bindings.rs).
+   knob through its owning Script and retained [parameter selector](../../crates/project/src/parameter_reference.rs).
+   Trace the source binding through its [typed target](../../crates/project/src/script_bindings.rs).
    Track source diagnostics separately from knob edits.
 3. Exercise the smallest panel that covers both cases. Translate supported
    domains into pert-ui's continuous, stepped, boolean and choice specs as

@@ -1,6 +1,5 @@
 //! Resource-only host: native maps/assets, not a source-project playback wrapper.
 use super::{native_sampler_protocol::*, owned_patch_cases, sampler_core_bridge};
-#[path = "native_sampler_pcm_reference.rs"]
 mod pcm_reference;
 use perty_core::{Cents, Gain};
 use perty_engine::{

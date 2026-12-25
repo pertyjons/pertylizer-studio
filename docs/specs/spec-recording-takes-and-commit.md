@@ -701,8 +701,8 @@ publication, overflow, sealing and late attribution. The purity checker includes
 additional commands pass locally for the release checks; they are not new CI steps:
 
 ```bash
-cargo test -p synth_engine_v2 --release --test note_capture
-cargo test -p synth_engine_v2 --release --lib recording::notes::tests
+cargo test -p perty-engine --release --test note_capture
+cargo test -p perty-engine --release --lib recording::notes::tests
 ```
 
 This bounded slice does not discharge TAKE-INV-001/002 as a whole: concurrent

@@ -1,11 +1,8 @@
 pub(crate) use super::*;
-#[path = "owned_patch_runtime_capture_tests.rs"]
 mod captures;
-#[path = "owned_patch_runtime_replacement_tests.rs"]
 pub(crate) mod replacement;
-#[path = "owned_patch_runtime_running_tests.rs"]
 mod running;
-use crate::owned_patch_cases::{fixture, limits, profile, requests};
+use crate::tests::owned_patch_cases::{fixture, limits, profile, requests};
 pub(crate) use perty_engine::{
     host::session::{SessionCommandCapacity, SessionLimits},
     quantities::ChannelLayout,

@@ -1,19 +1,19 @@
 # Stage 3 — Patterns and Arrangement Inspector
 
-Studio-only implementation, 2026-12-20. The [user guide](README.md#patterns-and-arrangement-inspector)
+Studio-only implementation, 2026-12-20. The [user guide](../../crates/studio/README.md#patterns-and-arrangement-inspector)
 describes the available controls. This branch uses existing project operations.
 All engine, V2, file format and dependency work stays outside this worktree.
 
 ## Studio scope
 
-- Both editors use the [shared panel](src/app/roll/inspector.rs) with the
+- Both editors use the [shared panel](../../crates/studio/src/app/roll/inspector.rs) with the
   Patch Inspector mode menu, title and pages. Track, clip and pattern
-  controls live in [objects](src/app/roll/inspector/objects.rs). The
-  [note fields](src/app/roll/inspector/notes.rs) read authored values
+  controls live in [objects](../../crates/studio/src/app/roll/inspector/objects.rs). The
+  [note fields](../../crates/studio/src/app/roll/inspector/notes.rs) read authored values
   directly and validate the final selection before publishing one batch.
-- [Bar::grid](src/app/phrase.rs) retains advanced note data by ID.
+- [Bar::grid](../../crates/studio/src/app/phrase.rs) retains advanced note data by ID.
   Replacements and independent copies merge the edited fields back into
-  that data. [Pattern preview](src/app/playback/sequence.rs) keeps its
+  that data. [Pattern preview](../../crates/studio/src/app/playback/sequence.rs) keeps its
   plain-note restriction. The Inspector shows actual read-only values
   for per-note performance data and unrepresentable grid notes.
 - Missing durations, zero durations, hidden notes, overlapping equal
@@ -22,7 +22,7 @@ All engine, V2, file format and dependency work stays outside this worktree.
   copies with assigned editor lanes or per-note graphs remain unavailable.
   The latter would share graph state with the source. Linked placements
   retain that relationship explicitly.
-- [SetPlacement](../synth_project_v2/src/authoring/operations/editing.rs)
+- [SetPlacement](../../crates/project/src/authoring/operations/editing.rs)
   retains the source pattern. Make unique therefore remains unavailable.
   Deleting and recreating a placement would break its identity.
 - No simulated values enter an edit, preview, export or save. The panel
@@ -33,13 +33,13 @@ All engine, V2, file format and dependency work stays outside this worktree.
 ## Engine integration status and remaining work
 
 Per-note `legato`, `glide`, and `vibrato` are now implemented end-to-end in
-`synth_engine_v2`, [NativeIntent::prepare](../synth_native_render/src/owned_patch/sources.rs),
+`synth_engine_v2`, [NativeIntent::prepare](../../crates/render/src/owned_patch/sources.rs),
 and Studio Note Inspector (`71302519`), and auditioned natively in arrangement
 playback. Remaining open items:
 
 - Unlock editing for `accent`, `gate`, `ghost`, `probability`, and `ornament`
   in Note Inspector (currently displayed read-only while preserved across edits).
-- Decide whether [pattern preview](src/app/playback/sequence.rs) (`Bar::read`)
+- Decide whether [pattern preview](../../crates/studio/src/app/playback/sequence.rs) (`Bar::read`)
   should support articulated notes or stay plain-only while arrangement playback
   remains the native audition path.
 - Add an operation-boundary `Make unique` action for existing placements
@@ -47,14 +47,14 @@ playback. Remaining open items:
 
 ### Existing V2 behavior to retain
 
-- [Note shaping](../synth_project_v2/src/note_shaping.rs) combines accent
+- [Note shaping](../../crates/project/src/note_shaping.rs) combines accent
   and a ghost factor of 0.4 before saturating velocity. For example, velocity
   0.5 with unity accent and ghost enabled yields 0.2. Gate applies only to
   positive explicit durations without legato, with a minimum of one tick.
-- [Interval resolution](../synth_project_v2/src/note_intervals.rs) suppresses
+- [Interval resolution](../../crates/project/src/note_intervals.rs) suppresses
   zero duration and resolves absent duration to the release boundary for
   selected onsets. Check both cases with the same onset and selection.
-- [Seeded note transforms](../synth_project_v2/src/note_transforms.rs)
+- [Seeded note transforms](../../crates/project/src/note_transforms.rs)
   evaluate note probability before note-scope processing. Verify zero rejects
   and one retains the articulation. Keep authored and generated notes distinct.
 
@@ -77,8 +77,8 @@ playback. Remaining open items:
 
 ## Layout and field inventory
 
-Reuse the [Patch Inspector](src/app/inspector.rs) right tool window, title,
-follow, auto-open and pin behavior and [instrument controls](src/app/inspector/instrument.rs).
+Reuse the [Patch Inspector](../../crates/studio/src/app/inspector.rs) right tool window, title,
+follow, auto-open and pin behavior and [instrument controls](../../crates/studio/src/app/inspector/instrument.rs).
 Use tabs, grouped property rows, editable text, typed choices, toggles and
 draggable numbers with direct entry. Keep the selected object and parent
 visible. Show derived values read-only and make references navigable.
@@ -99,7 +99,7 @@ property affects only that property across selected notes.
 
 ## Verification
 
-[Mounted editor tests](src/app/tests/audition_ui/interval_grid/editor_panels/inspector.rs)
+[Mounted editor tests](../../crates/studio/src/app/tests/audition_ui/interval_grid/editor_panels/inspector.rs)
 cover selection modes, typed track and clip edits, advanced note preservation,
 multi-edit undo and independent copying. Additional acceptance checks for
 future integration follow.

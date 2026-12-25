@@ -17,11 +17,11 @@ exists because the frame count is the one part of the quantum question that depe
 semantics hostage to that measurement would block Phase 1 for no gain.
 
 **Outcome.** The Phase 0A measurement was taken and is recorded as
-[EVD-0002](../evidence/phase-00a/EVD-0002-render-quantum-cost-proxy.md). It selected **rule 1**, so `Q` = 64 was
+EVD-0002 (`pertylizer@3363410e:plans/v2/evidence/phase-00a/EVD-0002-render-quantum-cost-proxy.md`). It selected **rule 1**, so `Q` = 64 was
 accepted **provisionally** and the Phase 2 re-measurement was binding.
 
 **That re-measurement is now done, and `Q` = 64 is final.**
-[EVD-0012](../evidence/phase-02/EVD-0012-render-quantum-real-path.md) measured the real V2 renderer at 32, 64, 128 and
+EVD-0012 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0012-render-quantum-real-path.md`) measured the real V2 renderer at 32, 64, 128 and
 256 frames — five separate builds differing in this constant alone, checked to render bit-identical audio before any
 timing was read. On the Phase 2 voice path the rule table selects **rule 5, confirm 64**: `r(64, 256)` is +6.1% against
 a 15% threshold and `r(32, 64)` is +5.5% against a 2% one, under both measured variants and all four estimators tried.
@@ -39,7 +39,7 @@ production through a carry buffer. Every clause there is stated in terms of `Q`.
 
 The master plan proposes 32 or 64 frames. The choice trades control resolution against per-quantum overhead, and the
 overhead side has never been measured in this project — all 74 entries in the
-[resource inventory](../inventories/resource-limits.md) are read from source.
+resource inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) are read from source.
 
 **Outside this decision.** Everything in ADR-0001: the carry buffer, the ban on partial quanta, control evaluated once
 per quantum, and the rejection of a configurable quantum.
@@ -84,7 +84,7 @@ does not have, and the Phase 0A exit gate is not satisfiable.
 
 ## Evidence
 
-[EVD-0002](../evidence/phase-00a/EVD-0002-render-quantum-cost-proxy.md), the V1
+EVD-0002 (`pertylizer@3363410e:plans/v2/evidence/phase-00a/EVD-0002-render-quantum-cost-proxy.md`), the V1
 proxy measurement defined below. 8 640 recorded renders of the four corpus cases
 across four builds, interleaved so machine drift could not be read as a
 block-size effect.

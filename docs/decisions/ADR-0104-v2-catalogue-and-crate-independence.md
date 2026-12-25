@@ -20,7 +20,7 @@ and its package entry in the root lockfile. V1 import still uses `synth_v1_impor
 ## Durable boundary
 
 This decision crosses three durable boundaries and binds Stage 0 through Stage 11 of
-[native-catalogue-completion.md](../native-catalogue-completion.md), Phase 10D's V1
+native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`), Phase 10D's V1
 project import, and later V2 consumers:
 
 1. **Cross-phase crate ownership and dependency surface.** Both V2 crates
@@ -34,7 +34,7 @@ project import, and later V2 consumers:
    rest of the module catalogue — adapter, port, or rewrite. Choosing a full V2 rewrite
    binds every stage of native catalogue completion.
 3. **Migration and script ownership boundaries.** Isolating best-effort V1 project
-   import ([ADR-0102](ADR-0102-best-effort-v1-project-import.md)) and replacing
+   import (ADR-0102 (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`)) and replacing
    `synth_script` + `synth_core::script` govern where V1 code may live without
    altering persisted native V2 files or YAMS script source text.
 
@@ -155,7 +155,7 @@ continue deepening V2's coupling to `synth_core` or violate the existing
 
 ## Evidence
 
-- [native-catalogue-completion.md](../native-catalogue-completion.md) — 2026-12-06
+- native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`) — 2026-12-06
   register audit (13 unexecuted types, 14 partial types, 10 accepted-but-inert fields,
   118 fixture-blind fields) and 2026-12-07 `synth_core` scope measurements.
 - `Cargo.toml`, `crates/synth_engine_v2/Cargo.toml`,
@@ -165,7 +165,7 @@ continue deepening V2's coupling to `synth_core` or violate the existing
 - `crates/synth_engine_v2/tests/crate_boundary.rs` — current dependency allowlist and
   Cargo tree assertions.
 - [ADR-0040](ADR-0040-v2-owns-its-dsp.md) and
-  [ADR-0102](ADR-0102-best-effort-v1-project-import.md) — prior DSP-ownership and
+  ADR-0102 (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`) — prior DSP-ownership and
   best-effort import decisions.
 - **Uncertainty that could change this:** Writing `synth_script_v2` cleanly requires
   preserving YAMS source-text compatibility and ADR-0008 / ADR-0060 deterministic
@@ -196,7 +196,7 @@ continue deepening V2's coupling to `synth_core` or violate the existing
 ## Decision
 
 Accepted by the maintainer on 2026-12-07 alongside
-[native-catalogue-completion.md](../native-catalogue-completion.md):
+native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`):
 
 1. **Full V2 catalogue rewrite.** Every module, effect, modulation path, and
    instrument setting in the native V2 catalogue is implemented in V2. V1 code may be
@@ -311,7 +311,7 @@ Accepted by the maintainer on 2026-12-07 alongside
   `synth_core_v2` unit tests enforce checked construction and exact value
   preservation; native round-trip and boundary deserialization tests prove unchanged
   accepted JSON and byte-for-byte saved output (including signed zeros); and Stage 0's
-  falsifiers in [native-catalogue-completion.md](../native-catalogue-completion.md#stage-0-is-wrong-if)
+  falsifiers in native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md#stage-0-is-wrong-if`)
   block silent clamp changes or undocumented render differences.
 - **Revisit condition:** Revisit only if V1 retires completely (at which point
   `synth_v1_import` and V1 dev-oracles become optional or removable), or if ADR-0020
@@ -330,12 +330,12 @@ On acceptance:
   add ADR-0104 to `Based on` and update the `SampleRate` conversion note so it
   accurately describes the current transitional `V2 -> synth_core::SampleRate` bridge
   (no longer justified by `synth_dsp`) and its retirement in Stage 0.
-- [ADR.md](../ADR.md): register ADR-0104 as `Accepted`, advance the next free ID to
+- [ADR.md](INDEX.md): register ADR-0104 as `Accepted`, advance the next free ID to
   `ADR-0105`, and record on ADR-0040's row that ADR-0104 withdraws its clause 1
   dependency allowance and answers its open catalogue follow-up.
-- [NOW.md](../NOW.md): record ADR-0104 acceptance and active Stage 0 / Stage 1 next
+- NOW.md (`pertylizer@3363410e:plans/v2/NOW.md`): record ADR-0104 acceptance and active Stage 0 / Stage 1 next
   work while keeping the Phase 10D native-format app integration stop intact.
-- [native-catalogue-completion.md](../native-catalogue-completion.md): mark the plan
+- native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`): mark the plan
   accepted under ADR-0104 and record the settled choices.
 
 Historical ADR prose (ADR-0040) and accepted phase reviews remain unchanged.

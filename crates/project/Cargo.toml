@@ -11,6 +11,8 @@ description = "Canonical authoring project model, operations, history, and archi
 [features]
 # Opt-in conformance only: the Core edge remains a development dependency.
 mixed-source-rehearsal = ["perty-engine/mixed-transfer-rehearsal"]
+# Shared test documents for sibling crates. Enable only from [dev-dependencies].
+test-fixtures = []
 
 [lints]
 workspace = true
@@ -30,8 +32,6 @@ perty-core = { path = "../core" }
 perty-script = { path = "../script" }
 
 [dev-dependencies]
-hound = { workspace = true }
-ringbuf = { workspace = true }
 allocation-counter = { workspace = true }
 # Conformance oracle only; canonical authoring has no normal Sound Core dependency.
 perty-engine = { path = "../engine", default-features = false }

@@ -89,7 +89,7 @@ grows one match arm at a time inside the file that is supposed to be small enoug
 
 ## Evidence
 
-[**EVD-0009**](../evidence/phase-02/EVD-0009-dispatch-cost.md) — the minimal voice path at `Q` = 64: twelve arms, four
+**EVD-0009** (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0009-dispatch-cost.md`) — the minimal voice path at `Q` = 64: twelve arms, four
 of them control pairs, rotated in groups so a control always precedes its arm, pinned to one P-core thread. Times are
 the median over nine runs of each run's minimum over twenty-five rounds; **ratios are paired within a round**, because
 a ratio of two independently selected minima was not stable in sign. Its headline figures, paired:
@@ -116,7 +116,7 @@ The master plan also asks for compile time and module ergonomics to be measured 
 both belong with the declarative node API in Phase 5, and this record makes no claim about either.
 
 What exists is structural, and it is read at
-[EVD-0008's use-site table](../evidence/phase-02/EVD-0008-internal-channel-layout-cost.md#v1-use-site-reads) rather
+EVD-0008's use-site table (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0008-internal-channel-layout-cost.md#v1-use-site-reads`) rather
 than cited from source here.
 
 Phase 1's dispatch is a match over a closed `PlanOp` enum inside the quantum loop (row 7).
@@ -135,7 +135,7 @@ dispatch. Both halves of clause 5 exist because of it.
 Acceptance rule B was run as written and **failed**: the prepared function table costs +7.31% and +7.47% more per
 quantum, in two independent nine-run sets, than a hand-written direct-call variant of the same plan, against a
 threshold of 3%
-([EVD-0009](../evidence/phase-02/EVD-0009-dispatch-cost.md)). Rule C therefore applies, and rule C requires a redraft
+(EVD-0009 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0009-dispatch-cost.md`)). Rule C therefore applies, and rule C requires a redraft
 and a measurement of the hybrid it proposes. Both were done. The outcome of the redraft is that Option C stays, for
 reasons the measurement itself supplies — and saying "accepted" without saying "after its own rule failed" would be the
 thing this register exists to prevent.
@@ -277,7 +277,7 @@ whoever re-runs it, is `table` against `enum` over the same schedule and the sam
 
 | Task | Phase | Status |
 |------|-------|--------|
-| Prototype both dispatch shapes and run acceptance rule B | 2 (P02-T005) | **Complete** — [EVD-0009](../evidence/phase-02/EVD-0009-dispatch-cost.md) |
+| Prototype both dispatch shapes and run acceptance rule B | 2 (P02-T005) | **Complete** — EVD-0009 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0009-dispatch-cost.md`) |
 | Accept, or redraft under acceptance rule C | 2 (P02-T005) | **Complete** — redrafted, Option C kept |
 | Reduce the per-node arena binding, which every dispatch shape pays | 2 or 3 | Not started — 30 ns per quantum, 3.7% of the plan's quantum, and the largest identified item with an obvious remedy. It has already come down from 47 ns by moving the binding decision to admission |
 | Attack the per-node boundary itself, which is worth more than every dispatch figure in this record | 5 or later | Not started — a fused function costs about a third less per quantum than the same path node by node, a figure that also includes control work the fused arm skips |

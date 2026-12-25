@@ -110,7 +110,7 @@ A/B harness has no defensible reference partition to compare against.
 
 ## Evidence
 
-- `LIMIT-0001`, `LIMIT-0057` in the [resource inventory](../inventories/resource-limits.md) — the block ceiling, its two
+- `LIMIT-0001`, `LIMIT-0057` in the resource inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) — the block ceiling, its two
   silent behaviors, and the 1024-frame request cap.
 - Source reads at `5cd24de8`: `crates/synth_engine/src/voice.rs:1088` (control rate from block size),
   `voice.rs:1132-1139` (one-block gate pulse; per-block buffer resize),
@@ -261,7 +261,7 @@ Accepted. Let `Q` denote the quantum in frames, fixed by [ADR-0037](ADR-0037-ren
 | Decide whether input-free plans may render ahead without the input carry (Option A′)          | 3     | Not started |
 
 The three master-plan edits landed in the same change that accepted this record, as required by the
-[documentation authority rule](../README.md#sources-of-truth).
+documentation authority rule (`pertylizer@3363410e:plans/v2/README.md#sources-of-truth`).
 
 ## Revisit conditions
 

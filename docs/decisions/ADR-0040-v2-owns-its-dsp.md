@@ -28,9 +28,9 @@ anticipated, and a second question the survey did not weigh: which engine govern
 
 | V2 kernel | V1 counterpart | Are they the same algorithm? |
 |-----------|----------------|------------------------------|
-| Filter | [`SvfCoeffs`](../../../crates/synth_dsp/src/filters.rs), `synth_modules::Filter` | **The recurrence, yes** — both are `f32` over stored `f32` coefficients. The coefficient *semantics*, no: V1 maps resonance as `k = 2 − 2r` with `r` a `NormalizedValue` clamped to 0.99 and prepares in `f32`; V2 uses `k = 1/Q` and prepares in `f64` before storing `f32` |
-| Sine | [`synth_modules::Oscillator`](../../../crates/synth_modules/src/oscillator.rs) | **No.** V1 evaluates `crate::math::fast_sin_turns` — an `f32` approximation — over an `f32` `Phase`, with per-sample FM/PM, sync and unison. V2 accumulates in `f64` and calls `f64::sin` |
-| Envelope | [`synth_modules::Envelope`](../../../crates/synth_modules/src/envelope.rs) | **No.** V1 is a one-pole with an overshoot target and per-segment curve controls. V2 is a linear ramp over frame counters, so that a segment lasts exactly the frames it was authored |
+| Filter | `SvfCoeffs` (`pertylizer@3363410e:crates/synth_dsp/src/filters.rs`), `synth_modules::Filter` | **The recurrence, yes** — both are `f32` over stored `f32` coefficients. The coefficient *semantics*, no: V1 maps resonance as `k = 2 − 2r` with `r` a `NormalizedValue` clamped to 0.99 and prepares in `f32`; V2 uses `k = 1/Q` and prepares in `f64` before storing `f32` |
+| Sine | `synth_modules::Oscillator` (`pertylizer@3363410e:crates/synth_modules/src/oscillator.rs`) | **No.** V1 evaluates `crate::math::fast_sin_turns` — an `f32` approximation — over an `f32` `Phase`, with per-sample FM/PM, sync and unison. V2 accumulates in `f64` and calls `f64::sin` |
+| Envelope | `synth_modules::Envelope` (`pertylizer@3363410e:crates/synth_modules/src/envelope.rs`) | **No.** V1 is a one-pole with an overshoot target and per-segment curve controls. V2 is a linear ramp over frame counters, so that a segment lasts exactly the frames it was authored |
 | Amplifier | `synth_modules::Amplifier` | **The scalar multiply, yes.** The surrounding node is not: V1 carries stereo selection, pan, clipping, bipolar CV and level smoothing |
 
 What that table establishes is the algorithms' *present* difference — not that no seam exists. Other seams are
@@ -80,7 +80,7 @@ that has shipped for years. Where they do not, it produces a function that takes
 the other does not have, a block size one caller assumes. After four nodes `synth_dsp` is a museum of two engines'
 semantics, and every later change to it arrives with V1's digests attached.
 
-(V1 is not indifferent to denormals — [`DenormalGuard`](../../../crates/synth_core/src/types/denormal.rs) sets
+(V1 is not indifferent to denormals — `DenormalGuard` (`pertylizer@3363410e:crates/synth_core/src/types/denormal.rs`) sets
 flush-to-zero for the audio thread. What it has no counterpart for is V2's explicit `1e-30` flush of a filter's stored
 state, which is a different mechanism at a different layer.)
 
@@ -118,7 +118,7 @@ the option that produces the museum without anyone choosing it.
 - **Direct reading of both implementations**, cited in the table above with file paths. The four comparisons are
   structural facts about the code, not measurements, and they do not need to be measured: two algorithms either are
   the same expression or they are not.
-- **[EVD-0008](../evidence/phase-02/EVD-0008-internal-channel-layout-cost.md)** — relevant because ADR-0002 was
+- **EVD-0008 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0008-internal-channel-layout-cost.md`)** — relevant because ADR-0002 was
   accepted *on the shared-kernel premise this record removes*. See *Consequences*.
 - **An independent review of the extraction plan**, run before any code was written, which reached the same
   conclusion from the same files and added the concrete traps: that regrouping V1's `base_level * cv` products can
@@ -168,7 +168,7 @@ the option that produces the museum without anyone choosing it.
    digest deciding it.
 
 7. **This record cannot be accepted on its own, and it says so rather than leaving it to be noticed.** Accepting it
-   triggers [ADR-0002](ADR-0002-internal-channel-layout.md)'s second revisit condition **verbatim** — *"the
+   triggers ADR-0002 (`pertylizer@3363410e:plans/v2/decisions/ADR-0002-internal-channel-layout.md`)'s second revisit condition **verbatim** — *"the
    shared-kernel constraint disappearing while the node catalog is still small"* — and that record's decision section
    states the consequence in advance: *"If the shared-kernel constraint is dropped… the measurement selects
    interleaved."* ADR-0002 is `Accepted`, `Contract` class, and its supporting argument is the premise this record
@@ -188,7 +188,7 @@ the option that produces the museum without anyone choosing it.
    - **The instrument for that decision exists now and did not before.** EVD-0008 says of itself that it *"models the
      two memory layouts under the same arithmetic"* rather than V2's code; P02-T005 built the real voice path, so the
      re-measurement ADR-0002 already owes could be run against real kernels instead of a model. **It has been**:
-     [EVD-0010](../evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md), which is what ADR-0041 now has to
+     EVD-0010 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md`), which is what ADR-0041 now has to
      weigh — and which found the layout worth 2.54% on the path this phase renders today and 11% to 22% on a path
      whose signal genuinely has channels.
 
@@ -232,7 +232,7 @@ the option that produces the museum without anyone choosing it.
 | Task | Phase | Status |
 |------|-------|--------|
 | **Companion decision on the internal channel layout** — supersede ADR-0002's layout clauses or retain planar on a surviving rationale | 2 | **Complete** — [ADR-0041](ADR-0041-interleaved-internal-channel-layout.md) supersedes ADR-0002 in full and takes the interleaved arena. User decision, 2026-08-18; both records accepted together on 2026-08-19, which is what clause 7 required |
-| Re-measure the layout against the **real** voice path, as the input to that decision | 2 | **Complete** — [EVD-0010](../evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md). Interleaved cheaper in all nine runs of all three shapes: 2.54% on the plan compiled today, 21.56% on a stereo chain, 11.05% with per-channel control |
+| Re-measure the layout against the **real** voice path, as the input to that decision | 2 | **Complete** — EVD-0010 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md`). Interleaved cheaper in all nine runs of all three shapes: 2.54% on the plan compiled today, 21.56% on a stereo chain, 11.05% with per-channel control |
 | Close P02-T006 as not-happening | 2 | **Complete** — closed 2026-08-20 in `NOW.md`. The task carried no code, so nothing was removed |
 | Record the dropped extraction as a deviation rather than an omission | 2 | **Owed to `REV-P02`** — its *Deviations and residual risks* table, with clause 5 as the acceptance basis. That review is P02-T011 and is not written yet |
 | P02-T008 records every corpus difference with a cause, under clause 4 | 2 | Not started |

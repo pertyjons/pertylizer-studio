@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch_cases::{capture, fixture, limits, profile, requests};
+use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, requests};
 use perty_engine::{
     host::session::{SessionCommandCapacity, SessionLimits},
     quantities::ChannelLayout,

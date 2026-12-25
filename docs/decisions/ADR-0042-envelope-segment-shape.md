@@ -15,7 +15,7 @@
 
 Two, and either alone would require an ADR.
 
-**An explicit product choice.** [EVD-0013](../evidence/phase-02/EVD-0013-minimal-patch-equivalence.md)
+**An explicit product choice.** EVD-0013 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0013-minimal-patch-equivalence.md`)
 measured V2's envelope against V1's and found the segment **shape** differs
 while every **landmark** agrees to within the instrument's resolution. Whether that is a defect or the intended
 behaviour is a question about whose envelope is right, which `PROCESS.md`
@@ -75,7 +75,7 @@ grows.
 
 ## Evidence
 
-- **[EVD-0013](../evidence/phase-02/EVD-0013-minimal-patch-equivalence.md)** —
+- **EVD-0013 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0013-minimal-patch-equivalence.md`)** —
   the measurement, its five closed asymmetries, and the region-by-region
   attribution that puts the difference in the envelope rather than in the
   oscillator or the filter.

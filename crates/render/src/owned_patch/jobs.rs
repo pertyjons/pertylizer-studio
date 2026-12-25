@@ -196,12 +196,10 @@ fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
         NativeJobOptions::WaveConversion(request) => {
             conversion::run(&context, *request).map(NativeJobResult::WaveConversion)
         }
-        #[cfg(not(test))]
         NativeJobOptions::PatternAnalysis(request) => {
             pattern_jobs::run_pattern_analysis(&context, *request)
                 .map(NativeJobResult::PatternAnalysis)
         }
-        #[cfg(not(test))]
         NativeJobOptions::PatternSvg(request) => {
             pattern_jobs::run_pattern_svg(&context, *request).map(NativeJobResult::PatternSvg)
         }
@@ -210,48 +208,35 @@ fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
 
 pub mod loop_take;
 pub(crate) mod offline_export;
-#[cfg(not(test))]
 pub use offline_export::admit_arrangement_analysis;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
-#[cfg(not(test))]
 pub mod pattern_jobs;
-#[cfg(not(test))]
 pub use pattern_jobs::{
     MAX_PATTERN_JOB_DIAGNOSTICS, MAX_PATTERN_JOB_FRAMES, MAX_SVG_JOB_BYTES, PatternAudioJobRequest,
     PatternAudioJobResult, PatternJobFrameLimit, PatternSvgJobRequest, PatternSvgJobResult,
     PatternVizView, admit_pattern_analysis, admit_pattern_svg,
 };
 pub mod live_parameters;
-#[cfg(not(test))]
 pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
 pub mod observation;
-#[cfg(not(test))]
 pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent};
-#[cfg(not(test))]
 pub mod observation_hub;
-#[cfg(not(test))]
 pub use observation_hub::{
     LiveObservationHub, MixerSubscriptionReport, ObservationHubError, PlanSyncReport,
     TargetMeterSnapshot, TargetTelemetryStatus,
 };
-#[cfg(not(test))]
 pub mod arrangement_playback;
-#[cfg(not(test))]
 pub use arrangement_playback::{
     ArrangementPlayback, ArrangementProgress, PreparedArrangementProgram, ReplaceAttempt,
     ReplaceCompiledAttempt, ReplacementStatus,
 };
-#[cfg(not(test))]
 pub mod loop_record;
-#[cfg(not(test))]
 pub use loop_record::{
     CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, CapturedInputOutcome,
     LiveHeldNote, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason, RecordingSourceId,
     SealedLoopTake,
 };
-#[cfg(not(test))]
 pub mod pattern_loop;
-#[cfg(not(test))]
 pub use pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource,
     LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, MonitorDispatchOutcome,

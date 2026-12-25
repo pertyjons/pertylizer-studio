@@ -15,16 +15,16 @@
 
 This decision binds the new native persistence boundary and explicit V1 conversion. Phase 0B needs this choice for its current contract and migration
 inventory, before any canonical implementation starts. The maintainer's answers
-are recorded in the [decision inbox](../phase-00b-decisions.md). Acceptance here
+are recorded in the decision inbox (`pertylizer@3363410e:plans/v2/phase-00b-decisions.md`). Acceptance here
 records that approved direction and its coherent contract; it does not claim
 V2 implementation or authorize unrelated existing-contract breaks.
 
 ## Evidence
 
-The [source audit](../reviews/phase-00b-source-audit.md),
-[state ledger](../inventories/state-ownership.md),
-[identity ledger](../inventories/identities.md) and
-[capability ledger](../inventories/capabilities.md) bound the V1 facts. They are
+The source audit (`pertylizer@3363410e:plans/v2/reviews/phase-00b-source-audit.md`),
+state ledger (`pertylizer@3363410e:plans/v2/inventories/state-ownership.md`),
+identity ledger (`pertylizer@3363410e:plans/v2/inventories/identities.md`) and
+capability ledger (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`) bound the V1 facts. They are
 source/fixture evidence, not executed V2 migration or hardware qualification.
 
 ## Options
@@ -55,6 +55,6 @@ still requires the maintainer's explicit approval.
 
 Fresh read-only Claude semantic/uncommitted review is required before the Phase
 0B exit is accepted. Its outcome is recorded in
-[REV-P00B](../reviews/phase-00b-exit-review.md).
+REV-P00B (`pertylizer@3363410e:plans/v2/reviews/phase-00b-exit-review.md`).
 Stopping rule: false factual claims affecting the conclusion, contradictions,
 unfillable contract holes and safety/correctness defects block acceptance.

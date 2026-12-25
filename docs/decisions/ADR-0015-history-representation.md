@@ -71,15 +71,15 @@ identities before it is introduced.
 
 ## Evidence and acceptance prerequisites
 
-The [admission qualification](../phase-10c-retained-admission.md) retains the complete repository
+The admission qualification (`pertylizer@3363410e:plans/v2/phase-10c-retained-admission.md`) retains the complete repository
 gate, affected repair rechecks and independent read-only reviews. The final production read found no
 blocking defect. Exact grants and one-byte-under refusals cover initial capacity, forward history,
 nonempty prefix/redo branch replacement and actual undo/redo candidates. Script-name and
 entity-floor refusals, reconciled Script restoration, full physical capacity, shared assets and
 allocation-free publication are also tested.
 
-The complete candidate was committed before [EVD-0029's
-rerun](../evidence/phase-10c/EVD-0029-history-retention.md). The collector verified all measured
+The complete candidate was committed before EVD-0029's
+rerun (`pertylizer@3363410e:plans/v2/evidence/phase-10c/EVD-0029-history-retention.md`). The collector verified all measured
 source hashes against that unchanged revision before and after running. All 27 cases repeat three
 times with identical complete observations, and both asset drop orders pass. Lifecycle net backing
 returns to zero. At 2048 notes and 32 edits without PCM, added bytes per edit are 610,024 B against
@@ -91,7 +91,7 @@ The ordered prerequisites are now:
 1. Qualified admission and restoration allowance: complete.
 2. Complete candidate committed at the exact revision above: complete.
 3. Committed-source collection, normalized result and independent semantic read:
-   complete. The [focused read](../reviews/phase-10c-storage-focused-review.txt)
+   complete. The focused read (`pertylizer@3363410e:plans/v2/reviews/phase-10c-storage-focused-review.txt`)
    found no blocking issue after the charge/measurement attribution repair.
 4. Decision accepted and APP/current authorities reconciled. This is storage
    acceptance only, not Phase 10C exit.

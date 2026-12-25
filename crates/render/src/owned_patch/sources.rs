@@ -363,17 +363,13 @@ pub(super) fn compile(
 }
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_sources_original.rs"]
 pub(super) mod original;
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_sources_aux_original.rs"]
 pub(super) mod aux_original;
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_sources_ir_original.rs"]
 pub(super) mod ir_original;
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_sources_sampler_original.rs"]
 pub(super) mod sampler_original;

@@ -9,12 +9,10 @@ repository.workspace = true
 publish = false
 description = "Project compiler, live playback, observation, and offline rendering for Pertylizer Studio"
 
-[lib]
-test = false
-doctest = false
-
 [features]
-mixed-source-rehearsal = []
+mixed-source-rehearsal = ["perty-engine/mixed-transfer-rehearsal"]
+# Exact software loop source for sibling tests. Enable only from [dev-dependencies].
+test-fixtures = []
 
 [dependencies]
 getrandom.workspace = true
@@ -26,6 +24,12 @@ perty-core = { path = "../core" }
 perty-engine = { path = "../engine", default-features = false, features = ["simulated-ingress"] }
 perty-project = { path = "../project" }
 perty-script = { path = "../script" }
+
+[dev-dependencies]
+allocation-counter.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+perty-project = { path = "../project", features = ["test-fixtures"] }
 
 [lints]
 workspace = true

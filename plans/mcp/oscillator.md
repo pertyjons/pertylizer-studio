@@ -1,7 +1,7 @@
 # MCP-01 oscillator workflow
 
-Local conformance checks, 2026-12-16. [Phase 10E](../v2/master-plan.md#phase-10e-v2-mcp-design-and-service-integration)
-and [ADR-0109](../v2/decisions/ADR-0109-local-mcp-delivery.md) govern implementation. This adds no protocol,
+Local conformance checks, 2026-12-16. Phase 10E (`pertylizer@3363410e:plans/v2/master-plan.md#phase-10e-v2-mcp-design-and-service-integration`)
+and [ADR-0109](../../docs/decisions/ADR-0109-local-mcp-delivery.md) govern implementation. This adds no protocol,
 transport, public tool names or permission to write externally.
 
 ## The same edit in three sessions

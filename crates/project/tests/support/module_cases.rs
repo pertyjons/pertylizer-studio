@@ -1,12 +1,12 @@
 //! Shared native module examples and registered creation values.
 #[path = "native_configurations.rs"]
-pub(crate) mod native_configurations;
+pub mod native_configurations;
 use perty_project::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
 use perty_project::graph::NodeDefinition;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-pub(crate) fn tagged_cases() -> BTreeMap<String, Value> {
+pub fn tagged_cases() -> BTreeMap<String, Value> {
     let mut result: BTreeMap<_, _> = native_configurations::cases()
         .into_iter()
         .map(|(kind, value)| {
@@ -58,7 +58,7 @@ pub(crate) fn tagged_cases() -> BTreeMap<String, Value> {
         .reverse();
     result
 }
-pub(crate) fn serialized_cases() -> BTreeMap<String, Value> {
+pub fn serialized_cases() -> BTreeMap<String, Value> {
     tagged_cases()
         .into_iter()
         .map(|(kind, fields)| {
@@ -76,7 +76,7 @@ pub(crate) fn serialized_cases() -> BTreeMap<String, Value> {
 }
 
 /// Apply registered defaults to a configured node, retaining the sampler map.
-pub(crate) fn defaulted(kind: &str, saved: &Value) -> NodeDefinition {
+pub fn defaulted(kind: &str, saved: &Value) -> NodeDefinition {
     use perty_project::authoring::{parameter_domains, parameter_fields::FieldChange};
     let variant = saved.as_object().unwrap().keys().next().unwrap();
     let mut node: NodeDefinition = serde_json::from_str(&saved.to_string()).unwrap();

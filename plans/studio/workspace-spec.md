@@ -11,7 +11,7 @@ A musician can move between editing a sound, writing a phrase and inspecting
 a result without accidentally changing the object another window edits. The
 shell owns navigation and tool presentation. The project, application and host
 remain responsible for valid edits, playback and recording. The
-[Core V2 specifications](../../plans/v2/specs/README.md) govern those contracts.
+[Core V2 specifications](../../docs/specs/README.md) govern those contracts.
 
 This local UI specification defines no file format, protocol, DSP order, new
 audio command, production API, migration disposition or product cutover.

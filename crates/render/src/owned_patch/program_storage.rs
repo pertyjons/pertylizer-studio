@@ -47,5 +47,4 @@ fn bytes<T>(count: SourceStorageEntries, name: &'static str) -> StorageResult<Ru
 type StorageResult<T> = std::result::Result<T, ProgramStorageError>;
 
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_program_storage_tests.rs"]
 mod tests;

@@ -12,7 +12,7 @@ Start with:
   compilation coordination;
 - [Sound Core](sound-core.md) — compiled plans and bounded rendering.
 
-The migration order and exit outcomes are in [`../ROADMAP.md`](../ROADMAP.md).
+The migration order and exit outcomes are in [`plans/ROADMAP.md`](../../plans/ROADMAP.md).
 
 ```text
 GUI / MCP / CLI / importers

@@ -2,10 +2,10 @@
 
 Studio experiment plan, 2026-12-13. Inventory baseline `fe299878` on `prototype/studio-global-tools`.
 Use the [workspace specification](workspace-spec.md) for UI acceptance cases.
-The [workflow order](../../plans/v2/ROADMAP.md#studio-workflow-order), capability
+The [workflow order](../ROADMAP.md#view-priorities), capability
 dispositions and project contracts retain their existing owners.
 
-Follow the [view priorities](../../plans/v2/ROADMAP.md#view-priorities)
+Follow the [view priorities](../ROADMAP.md#view-priorities)
 across editors. The numbered panel experiments below describe local layout
 work. Revisit the Mini Mixer after the missing views have working versions.
 
@@ -43,13 +43,13 @@ Arrangement accepts pattern drops on empty bars and instrument drops on
 track headers. Each drag carries the object identity and project revision
 from the press.
 The [stage 3 Inspector](inspector-plan.md) is available for evaluation.
-[Stage 4 Transform](README.md#transform-selected-notes) shares the right edge
+[Stage 4 Transform](../../crates/studio/README.md#transform-selected-notes) shares the right edge
 with Inspector. Its visual preview and selection belong to each workspace.
-[Stage 5 Note List, Occurrences and Ghost Notes](README.md#note-list-and-references)
+[Stage 5 Note List, Occurrences and Ghost Notes](../../crates/studio/README.md#note-list-and-references)
 share the lower right group. Note List can also dock at the bottom.
 Playback work and identity-preserving Make unique remain separate.
 
-The [panel tests](src/app/tests/audition_ui/interval_grid/editor_panels.rs)
+The [panel tests](../../crates/studio/src/app/tests/audition_ui/interval_grid/editor_panels.rs)
 cover note identity during playback, independent wheel zoom, resizing, browser
 updates, layout reset and restoration. At 900 × 600 and 125% zoom they check
 the visible grid area and edit velocity after scrolling. Collapsing Piano Roll
@@ -57,7 +57,7 @@ removes its height from the minimum workspace size. The remaining controls
 can still require scrolling at that size.
 
 The [workspace specification](workspace-spec.md) covers local tools and
-integrated controls. The [Patch Editor](src/app/patch.rs) is the reference
+integrated controls. The [Patch Editor](../../crates/studio/src/app/patch.rs) is the reference
 for panel handling.
 
 | Stage | Experiment |
@@ -98,9 +98,9 @@ separate approval.
 
 ## Coverage map
 
-The [capability ledger](../../plans/v2/inventories/capabilities.md) owns disposition.
-The [GUI audit](../../plans/v2/reviews/phase-00b-gui-audit.md) and its
-[follow-up](../../plans/v2/reviews/phase-00b-gui-final-coverage.md) describe V1.
+The capability ledger (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`) owns disposition.
+The GUI audit (`pertylizer@3363410e:plans/v2/reviews/phase-00b-gui-audit.md`) and its
+follow-up (`pertylizer@3363410e:plans/v2/reviews/phase-00b-gui-final-coverage.md`) describe V1.
 The ranges below group all rows labelled GUI, GUI action, GUI route or GUI workflow
 at the baseline. This is a navigation map. A row can include replacements,
 removals and several related entry points. It gives no implementation credit.
@@ -132,9 +132,9 @@ removals and several related entry points. It gives no implementation credit.
 | CAP-1229–1233 | Patch, groups and audition | Automatic layout, reparenting, exposed ports and audition from the roll, step entry and tracker. |
 
 Additional checks come from file and service surfaces (CAP-1151–1165), background
-lifecycles (CAP-1208–1222), [state ownership](../../plans/v2/inventories/state-ownership.md),
-[identities](../../plans/v2/inventories/identities.md) and
-[module readiness](../../plans/v2/inventories/module-readiness.md). Review changes since
+lifecycles (CAP-1208–1222), state ownership (`pertylizer@3363410e:plans/v2/inventories/state-ownership.md`),
+identities (`pertylizer@3363410e:plans/v2/inventories/identities.md`) and
+module readiness (`pertylizer@3363410e:plans/v2/inventories/module-readiness.md`). Review changes since
 the V1 audit and new V2 workflows separately. Examples include sample mapping,
 tuning, conversion reports and recording takes. The analysis tool inventory
 (CAP-0003 and its members) does not imply a GUI for every MCP operation.
@@ -148,7 +148,7 @@ tuning, conversion reports and recording takes. The analysis tool inventory
    note in the other and in Tracker. Keep each view's scroll and zoom independent.
 2. Open a pattern's Note FX graph, then the graph referenced by one note. Show
    the binding owner, graph identity and other users. Return to the original note.
-   The [pattern](../synth_project_v2/src/patterns.rs) and [note](../synth_project_v2/src/notes.rs)
+   The [pattern](../../crates/project/src/patterns.rs) and [note](../../crates/project/src/notes.rs)
    carry distinct references. Resolve execution and composition against the
    applicable engine contract before promising a processing order.
 3. Share a graph between two patterns. Compare editing the shared graph with
@@ -157,7 +157,7 @@ tuning, conversion reports and recording takes. The analysis tool inventory
    report unsupported or lost results before replacing authored material.
 4. From an automation lane, open a Mod Grid writing to its target. Compare
    global and track assignments, relative and absolute targets, and audio taps
-   against the [native model](../synth_project_v2/src/mod_grid.rs). Switch tracks
+   against the [native model](../../crates/project/src/mod_grid.rs). Switch tracks
    and verify which resolved destination is shown. Return to the same lane.
 5. For a patch control, distinguish its authored value, automation, matrix
    modulation and any observed value. Test editing with the other views hidden.
@@ -170,7 +170,7 @@ starting with live instrument analysis, Freeze and Hold last note.
 
 Open Analyze from a patch and repeat from a mixer channel with an explicit
 instrument source. Try a full editor or independent window for the
-[V1 comparison workflow](../pertylizer/src/gui/analyze.rs). Keep small live
+V1 comparison workflow (`pertylizer@3363410e:crates/pertylizer/src/gui/analyze.rs`). Keep small live
 meters, scopes and spectra available as tools. Keep channel, bus and master
 measurements visibly distinct from a rendered test note.
 
@@ -214,7 +214,7 @@ measurements visibly distinct from a rendered test note.
 
 The baseline has 9 GUI area rows, 7 actions, 23 routes and 197 workflows.
 Count each CAP identifier once even when several rows describe one gesture.
-The [inventory check](check_workspace_coverage.py) compares the range table with
+The inventory check (`pertylizer@3363410e:crates/pertylizer-studio/check_workspace_coverage.py`) compares the range table with
 the live ledger. Run it with `python3 check_workspace_coverage.py` from this
 directory. Investigate additions or changes of meaning before extending ranges.
 
@@ -222,9 +222,9 @@ directory. Investigate additions or changes of meaning before extending ranges.
 |---|---|---|
 | Shell and tools | Global keyboard and history, local panels, status toggles and whole tabs run in Studio. | Check hidden parents, focus, density and draft retention before extending detachment. Keep specialist tabs visible for comparison during this trial. Compare opening on demand before choosing a permanent strip. |
 | Play a patch | Connection Lab renders A4 with live Cutoff preview and supports Linux ALSA output. | Use Carpenter Pulse Bass. Exercise Hold or keyboard input, change cutoff, release and try an unsupported patch. Follow the [patch walkthrough](NEXT.md#step-1--play-a-patch). |
-| Edit with confidence | `edit_with_confidence` verifies drag and cable history, native reopen, stale write refusal and exact A4 samples. | Repeat the [listening check](README.md#commands-and-history) on a device. |
-| Write a phrase | Patterns edits and loops a native phrase. Note Grid and Mod Grid show examples. | Listen to [Phrase Lab](README.md#write-a-phrase) and check edits on the next pass. |
-| Arrange a song | Arrangement places native patterns on bound tracks. The embedded Piano Roll edits linked references together. Arrangement playback streams in real time. | Check [Arrangement Lab](README.md#arrange-a-song) with two linked bars, one independent copy and a second instrument. Listen across the loop boundary and stop during playback. |
+| Edit with confidence | `edit_with_confidence` verifies drag and cable history, native reopen, stale write refusal and exact A4 samples. | Repeat the [listening check](../../crates/studio/README.md#commands-and-history) on a device. |
+| Write a phrase | Patterns edits and loops a native phrase. Note Grid and Mod Grid show examples. | Listen to [Phrase Lab](../../crates/studio/README.md#write-a-phrase) and check edits on the next pass. |
+| Arrange a song | Arrangement places native patterns on bound tracks. The embedded Piano Roll edits linked references together. Arrangement playback streams in real time. | Check [Arrangement Lab](../../crates/studio/README.md#arrange-a-song) with two linked bars, one independent copy and a second instrument. Listen across the loop boundary and stop during playback. |
 | Mix and export | Mixer supports track volume, pan, mute, solo, master gain and stereo master peaks. | Balance two parts and listen to the export. Inspect sends, taps and stale results before promising analysis. |
 | Specialist screens | Samples shows project PCM and editable zone maps. Analyze observes keyboard audition and holds the last note. | Compare rendered A/B snapshots and raw sample audition with a real source before choosing their final presentation. |
 
@@ -232,16 +232,16 @@ directory. Investigate additions or changes of meaning before extending ranges.
 
 | Starting point | Trial and observable failure |
 |---|---|
-| Samples → [sample map editor](../synth_project_v2/src/authoring/sample_map_editor.rs) | Open a zone, navigate to its sample and back. Reorder zones and replace the sample. A silent switch to another zone or lost loop information fails. |
-| Instrument → [tuning](../synth_project_v2/src/tuning.rs) | Compare a project default and an explicit selection. Verify expected pitch in analysis without assuming a note number alone determines frequency. |
-| Armed track → [recording takes](../../plans/v2/specs/spec-recording-takes-and-commit.md) | Change focus during a loop, inspect a take and retry a failed commit. A duplicate take, silent loss or changed recording destination fails. |
+| Samples → [sample map editor](../../crates/project/src/authoring/sample_map_editor.rs) | Open a zone, navigate to its sample and back. Reorder zones and replace the sample. A silent switch to another zone or lost loop information fails. |
+| Instrument → [tuning](../../crates/project/src/tuning.rs) | Compare a project default and an explicit selection. Verify expected pitch in analysis without assuming a note number alone determines frequency. |
+| Armed track → [recording takes](../../docs/specs/spec-recording-takes-and-commit.md) | Change focus during a loop, inspect a take and retry a failed commit. A duplicate take, silent loss or changed recording destination fails. |
 | Open → conversion report | Load an example with omissions. Locate conversion differences before saving. Keep native rejection separate from legacy conversion and retain access to warnings. |
 | External changes → editing session | Change a parameter with a draft open in a detached editor. Confirm that a stale write cannot replace the newer revision. Check the activity log with the editor hidden. |
 | Mixer → Analyze | Compare an instrument, a track contribution, a return and the master. An ambiguous source, stale result presented as current or fabricated meter fails. |
 
 ### Review sequence
 
-Use the [targeted Rust gate](../../docs/workflow/gates.md#targeted-rust-gate)
+Use the [targeted Rust gate](../../docs/workflow/gates.md#gate-selection)
 for `pertylizer-studio` and the named
 [checks](workspace-spec.md#verification-and-release-limits) for focused iteration.
 Compare the same example with both bottom panels, either and neither. Repeat in
@@ -262,5 +262,5 @@ does not demonstrate editing or playback. Keep unresolved cases visible.
 
 Start with the shell, target selection and audition checks as part of playing
 a patch. Test graph navigation and analysis before fixing a permanent tab list.
-Use the [V2 process](../../plans/v2/PROCESS.md) when a durable decision or
+Use the V2 process (`pertylizer@3363410e:plans/v2/PROCESS.md`) when a durable decision or
 normative contract becomes necessary. No new storage or protocol is proposed here.

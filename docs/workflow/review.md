@@ -53,7 +53,7 @@ command affected by a repair. Reapply the [gate table](gates.md#gate-selection) 
 the complete gate for changes to build or release behavior, cross-configuration
 contracts or dependencies covered by the complete gate row. Reuse a passing
 local JSON matrix after repairs that leave the code, tests, fixtures and
-dependency resolution covered by the [local matrix rules](gates.md#json-feature-union-matrix-gate)
+dependency resolution covered by the [local matrix rules](gates.md#gate-selection)
 unchanged. CI selects its checks separately.
 
 ## Review and design protocol

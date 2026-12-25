@@ -18,8 +18,8 @@ The drop is counted per client. The method takes an `RwLock` over the client map
 an audio-thread mechanism; blocking, backpressure, disconnection, buffering outside the engine, and subscription
 refusal are all technically available alternatives.
 
-At source revision `29c22ef4`, `LIMIT-0017` in the [resource inventory](../inventories/resource-limits.md) and
-`CAP-0017` in the [capability inventory](../inventories/capabilities.md) record no workspace caller for
+At source revision `29c22ef4`, `LIMIT-0017` in the resource inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) and
+`CAP-0017` in the capability inventory (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`) record no workspace caller for
 `EngineHub::broadcast_event`. That observation does **not** make the capability unreachable: those authoritative
 inventory rows also record the public `synth_engine` exports and Pertylizer re-export. An external Rust consumer can
 construct the hub and fill the bounded ring; repository search cannot establish whether one does. This ADR consumes

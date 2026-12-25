@@ -14,7 +14,7 @@
 ## Decision
 
 The maintainer approved this design for Stage 11 on 2026-12-10 after consultation
-between Codex and agy. The per-instrument setting already exists in the [native document](../../../crates/synth_project_v2/src/document.rs). Voices on one instrument can benefit from oversampling while its
+between Codex and agy. The per-instrument setting already exists in the [native document](../../crates/project/src/document.rs). Voices on one instrument can benefit from oversampling while its
 inserts and the rest of the mix run at the project rate. Keeping the boundary
 at the voice sum gives all voices one shared output converter per channel.
 Stage 11 implements and qualifies this instrument boundary under P08-R001.
@@ -44,18 +44,18 @@ at 2× and adds (13 − 1)/4 = 3 base frames for the outer stage at 4×.
 The 79-tap candidate missed the stopband requirement. The implemented inner
 stage uses 95 taps. Both stages retain the second input subframe of each pair.
 The symmetric coefficients and their binary32 encodings live in
-[the converter](../../../crates/synth_engine_v2/src/oversampling/hot.rs).
+[the converter](../../crates/engine/src/oversampling/hot.rs).
 The 2× delay is (47 − 1)/2 = 23 base frames. At 4× the 27-tap stage adds
 (13 − 1)/4 = 3 base frames, for 26 in total. The worst-case nonzero tails
 are 47 and 53 base frames. Each output channel retains 95 or 122 samples.
 
-[The qualification tests](../../../crates/synth_engine_v2/src/oversampling.rs)
+[The qualification tests](../../crates/engine/src/oversampling.rs)
 measure the response at every subframe phase, the DC gain, passband and
 folded stopband. A shared merge with a dry impulse checks output placement
 under both compensation policies. The native oscillator, envelope and filter
 fixture compares interleaved output at host blocks of 37, 64, 256 and 512.
 
-The [live plan-swap test](../../../crates/synth_engine_v2/src/tests/live_allocation.rs)
+The [live plan-swap test](../../crates/engine/src/tests/live_allocation.rs)
 changes between 2× and 4× in both directions. It checks retirement through a
 fade, a silent replacement, zero callback allocations and refusal one byte
 below the combined plan budget.

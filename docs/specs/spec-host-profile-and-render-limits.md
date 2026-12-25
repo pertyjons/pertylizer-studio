@@ -28,7 +28,7 @@ Phase 2 retain their pre-mutation caller-contract rejection; the Phase 3 stream
 boundary supplies sealed batches.
 
 The field set below is complete against the master plan's initial Phase 1 list. Durable corrections are summarized in
-[Corrections](#corrections); the full review result is [REV-P00A](../reviews/phase-00a-exit-review.md), not duplicated
+[Corrections](#corrections); the full review result is REV-P00A (`pertylizer@3363410e:plans/v2/reviews/phase-00a-exit-review.md`), not duplicated
 here.
 
 Fields owned by decisions that are still `Proposed` — ADR-0009 and ADR-0034 — are marked
@@ -43,7 +43,7 @@ plan is admitted. It fixes
 - each field's default or required explicit value, its basis, and where it is revisited;
 - who may set each field and who may never raise it;
 - what compilation reports, and what happens when a plan does not fit;
-- which V1 limits each field replaces, so that the [resource ledger](../inventories/resource-limits.md)'s 28
+- which V1 limits each field replaces, so that the resource ledger (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`)'s 28
   `HostProfile`-owned entries each have a named successor.
 
 It governs plan admission and stream preparation for the V2 renderer. It does not govern V1, which keeps its constants
@@ -78,7 +78,7 @@ until it retires.
 
 ## Terminology
 
-Defined in [../glossary.md](../glossary.md): *host profile*, *resource report*, *render quantum*, *render plan*, *sample
+Defined in [../glossary.md](../architecture/glossary.md): *host profile*, *resource report*, *render quantum*, *render plan*, *sample
 time*, *stream epoch*. Terms this specification adds:
 
 **Host capabilities**
@@ -185,7 +185,7 @@ open owner is a starting point recorded honestly, not a rule invented here.
    named conformance test, which "fails on a field in none", could not have passed; and `maximum_block_size` would have
    matched ground 1 through `LIMIT-0001` while also being queried, which breaks *exactly one*. This is a document
    finding, from enumerating the field set against the grounds by hand while preparing that test; the test itself is
-   [P01-T002](../phases/phase-01-experimental-sound-core.md)'s deliverable and does not exist yet.
+   P01-T002 (`pertylizer@3363410e:plans/v2/phases/phase-01-experimental-sound-core.md`)'s deliverable and does not exist yet.
 
    A **`RenderLimits`** field is admissible on one of three grounds, **applied in this order so that every such field
    takes exactly one**:
@@ -323,7 +323,7 @@ open owner is a starting point recorded honestly, not a rule invented here.
     machine and the operator's budgets, not the work; a project that rendered on one profile must load on another.
 11. **HOST-INV-011** — A budget whose meaning is a duration is evaluated in seconds at the prepared sample rate, never
     in frames. A block carries the same work at every sample rate while its real-time budget shrinks with the rate
-    ([EVD-0003](../evidence/phase-00a/EVD-0003-cpu-memory-timing-baseline.md)), so a policy stated in frames reads a
+    (EVD-0003 (`pertylizer@3363410e:plans/v2/evidence/phase-00a/EVD-0003-cpu-memory-timing-baseline.md`)), so a policy stated in frames reads a
     192 kHz plan as no more expensive than a 44.1 kHz one when it is more than four times as expensive per second.
     `forward_event_horizon` is the field this governs, and its default takes a second at the prepared rate.
 
@@ -810,7 +810,7 @@ no conversion can tell from a genuine 1 Hz rate, so a fallible signature would a
 A V1 boundary that must admit a rate validates the raw value where it is still available and constructs V2's type
 directly. Under
 [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md), ADR-0040 clause 1's `synth_dsp` allowance is
-withdrawn, and Stage 0 of [native-catalogue-completion.md](../native-catalogue-completion.md) moved
+withdrawn, and Stage 0 of native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`) moved
 `synth_engine_v2::quantities::SampleRate` and all engine nodes onto `synth_core_v2::SampleRate`, retiring the
 transitional one-way `From<V2::SampleRate> for synth_core::SampleRate` bridge and all V1 `synth_core` dependencies.
 
@@ -1005,7 +1005,7 @@ recorded here so the entry's closure has a visible successor.
 | `compiled_event_share` | `EventCount` | 96, provisional | ADR-0046 fixed profile input for compiled timeline and automation. The six provisional shares satisfy every checked relation and total the cap exactly; ADR-0054 owns final calibration | — | Phase 9 pre-live selection |
 | `authored_runtime_event_share` | `EventCount` | 48, provisional | ADR-0046 fixed profile input for admitted data-dependent expansion. The first real authored-runtime producer measures this class before downstream use under ADR-0054 | — | First real authored producer; Phase 9 pre-live selection |
 | `live_event_share` | `EventCount` | 32, provisional | ADR-0046 fixed profile input covering complete eligible live snapshots. Deterministic simulated ingress may exercise it, but production live ingress requires ADR-0054's complete selection | — | Phase 9 pre-live selection |
-| `session_event_share` | `EventCount` | 128, provisional | ADR-0046 fixed profile input covering complete session snapshots and locate catch-up. **Reselected by [EVD-0021](../evidence/phase-08/EVD-0021-session-share-catch-up.md)** (`P08-S004`) under ADR-0054 clause 2: ADR-0051's catch-up charges one event per writable control per node, so the request is the plan's addressable-parameter count plus one; the survey over every saved project and the slice's bus fixtures measured a high water of 64, and the rule stated before measuring — the next multiple of 32 at or above twice the high water — selects 128. 24 before. ADR-0054 owns final calibration | — | Phase 9 pre-live selection |
+| `session_event_share` | `EventCount` | 128, provisional | ADR-0046 fixed profile input covering complete session snapshots and locate catch-up. **Reselected by EVD-0021 (`pertylizer@3363410e:plans/v2/evidence/phase-08/EVD-0021-session-share-catch-up.md`)** (`P08-S004`) under ADR-0054 clause 2: ADR-0051's catch-up charges one event per writable control per node, so the request is the plan's addressable-parameter count plus one; the survey over every saved project and the slice's bus fixtures measured a high water of 64, and the rule stated before measuring — the next multiple of 32 at or above twice the high water — selects 128. 24 before. ADR-0054 owns final calibration | — | Phase 9 pre-live selection |
 | `internal_event_share` | `EventCount` | 16, provisional | ADR-0046 fixed profile input for admitted renderer-internal producers. The first real internal producer measures this class before downstream use under ADR-0054 | — | First real internal producer; Phase 9 pre-live selection |
 | `release_event_share` | `EventCount` | 40, provisional | ADR-0046 fixed profile input for individual redemptions of non-compiled release holds. ADR-0054 owns final calibration | — | Phase 9 pre-live selection |
 | `release_hold_capacity` | `EventCount` | 40, provisional | ADR-0046 fixed profile input for disjoint non-compiled producer hold entitlements. It is not a share or a term in the sum; `release_event_share >= release_hold_capacity` is checked | — | Phase 9 pre-live selection |
@@ -1014,7 +1014,7 @@ recorded here so the entry's closure has a visible successor.
 | `forward_event_horizon` | `FrameCount` | `max(one second at the prepared rate, maximum_block_size + Q)` | Chosen, with a derived floor — see below | — | Phase 3; revalidate at Phase 9 exit against ADR-0022 |
 | `performance_ingress_capacity` | `EventCount` | 32, provisional | The one live renderer-ingress store, registered below. The live share bounds it from above because an accepted entry may not wait for publication capacity. Deterministic simulated ingress may exercise the current depth; production live ingress requires ADR-0054's complete selection | — | Phase 9 pre-live selection |
 | `command_queue_capacity` | `EventCount` | 16 384 | V1 carry-over. **Live bounded queue** for legacy engine-command ingress under HOST-INV-009; it is not ADR-0046's Phase 3 session/transport store, whose caller-boundary refusal contract is non-dropping. Reusing this physical queue for that store requires an accepted change that removes this classification and preserves refusal before timestamped acceptance | `LIMIT-0012` | Phase 9 |
-| ~~`event_queue_capacity`~~ (critical / high / normal / low) | — | **Withdrawn** | **This field is removed from the profile, and the removal is the correction rather than a simplification.** It was a V1 carry-over of `LIMIT-0013`'s four prioritized rings, admitted through HOST-INV-005 ground 1 by that ledger entry's `HostProfile` ownership. [ADR-0038](../decisions/ADR-0038-engine-egress-queue-classification.md) part 3 establishes that the prioritized channel has no workspace production caller. Its public export leaves external use unknown, so removal is an explicit compatibility break rather than an unreachability claim. The entry moves to `N/A — removed` and this field loses its only admissibility ground. The source evidence belongs to the [resource-limit inventory](../inventories/resource-limits.md), not to a copy in this specification. Sizing a V2 capacity from four rings with no observed workspace production use would carry an unvalidated shape forward: nothing has established that four priority tiers, or these four numbers, are right for anything. V2's engine egress is ADR-0038 part 1's rule with a capacity per surviving entry — `event_egress_capacity` for the GUI ring, and the protocol contract's own for `LIMIT-0076`. If V2 wants priority classes on egress it designs them from a requirement | ~~`LIMIT-0013`~~ — none; the entry is `N/A — removed` | Withdrawn |
+| ~~`event_queue_capacity`~~ (critical / high / normal / low) | — | **Withdrawn** | **This field is removed from the profile, and the removal is the correction rather than a simplification.** It was a V1 carry-over of `LIMIT-0013`'s four prioritized rings, admitted through HOST-INV-005 ground 1 by that ledger entry's `HostProfile` ownership. [ADR-0038](../decisions/ADR-0038-engine-egress-queue-classification.md) part 3 establishes that the prioritized channel has no workspace production caller. Its public export leaves external use unknown, so removal is an explicit compatibility break rather than an unreachability claim. The entry moves to `N/A — removed` and this field loses its only admissibility ground. The source evidence belongs to the resource-limit inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`), not to a copy in this specification. Sizing a V2 capacity from four rings with no observed workspace production use would carry an unvalidated shape forward: nothing has established that four priority tiers, or these four numbers, are right for anything. V2's engine egress is ADR-0038 part 1's rule with a capacity per surviving entry — `event_egress_capacity` for the GUI ring, and the protocol contract's own for `LIMIT-0076`. If V2 wants priority classes on egress it designs them from a requirement | ~~`LIMIT-0013`~~ — none; the entry is `N/A — removed` | Withdrawn |
 | `event_egress_capacity` (engine-to-GUI event ring **only**) | `EventCount` | 256 | V1 carry-over of what `LIMIT-0014`'s constant sizes on the GUI side. **The field is one capacity, not two, and that is a change.** Earlier revisions carried `EventCount x 2` because one V1 constant sizes a GUI ring and an OSC note-telemetry ring; [ADR-0038](../decisions/ADR-0038-engine-egress-queue-classification.md) part 4 splits the ledger entry, and the OSC ring becomes `LIMIT-0076` owned by the protocol contract that serializes it — **not a profile field**. The two may take different sizes from that point on, which is the reason to split them. **Loss semantics are ADR-0038's, not HOST-INV-009's**: this is engine *egress*, which does not meet ADR-0021's definition of a live bounded queue, so dropping is licensed by ADR-0038 part 1 and only under its three conditions — observational payload, counted drop, count in the structured diagnostics report. V1 satisfies none of the three on this ring, which is why the field's conformance work is Phase 5's rather than Phase 1's. **`RecordedNotesFlushed` is custodial under ADR-0038 part 2 and may not share this capacity** | `LIMIT-0014` | Phase 5 |
 
 #### Non-dropping authored source registry
@@ -1110,7 +1110,7 @@ are egress rings, while `LIMIT-0075` is V1's uncapped per-block sequencer `Vec`.
 raised the session share and 256 before, is chosen: it is the six shares' sum, and the one share a real consumer has
 measured is the session share. ADR-0054 requires staged measurement at the first real authored and internal producers,
 then complete reselection before production live ingress, even when the measured partition would fit within the cap.
-[EVD-0015](../evidence/phase-03/EVD-0015-quantum-occupancy.md) measures a peak
+EVD-0015 (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0015-quantum-occupancy.md`) measures a peak
 of 36 in the 23 projects whose streams can be derived, but also shows why that observation cannot establish a safe cap:
 expansion is bounded per tick while renderer occupancy is per quantum, and releases from different production times can
 converge.
@@ -1250,7 +1250,7 @@ PCM contributes once through the existing sample table. These independent bounds
 must both fit. Logical layouts exclude shared ownership control blocks and
 allocator metadata. Unrepresentable preflight work/layout refuses as unavailable.
 The implementation and remaining acceptance witnesses are tracked in the
-[sampler integration work](../phase-10a-sampler-runtime-integration.md).
+sampler integration work (`pertylizer@3363410e:plans/v2/phase-10a-sampler-runtime-integration.md`).
 
 ### Scripts
 
@@ -1273,7 +1273,7 @@ profile field.** See below.
 **Two capacities with a floor relation, and the reason is weaker than an earlier revision claimed.** `LIMIT-0023`
 (Mod Matrix slots per voice) and `LIMIT-0041` (script host slots) were collapsed into a single field on the ledger's
 claim that V1 holds them "coupled 1:1 by a compile-time assertion". The use-site audit recorded in the
-[resource-limit inventory](../inventories/resource-limits.md) found an inequality, not equality. Lowering the host
+resource-limit inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) found an inequality, not equality. Lowering the host
 slots below the matrix count breaks the build; raising them alone is legal. It also found no second production
 consumer. So the split rests on the inequality alone — V1 permits divergence and does not use it — which makes two
 fields a **V2 design choice** rather than a reading of V1, and Phase 7 may reasonably collapse them again.
@@ -1593,7 +1593,7 @@ selection. CI runs them through the explicit mixed-transfer library gate.
 
 On 2026-10-17 the maintainer deferred complete capacity reselection until
 production-enablement qualification, as recorded in
-[NOW](../NOW.md#phase-9--active). The selected 2026-10-18 software scope leaves
+NOW (`pertylizer@3363410e:plans/v2/NOW.md#phase-9--active`). The selected 2026-10-18 software scope leaves
 final qualification to a representative production environment. Software
 controls do not remove ADR-0054's requirement to measure the complete
 simultaneously legal partition. The following inputs
@@ -1699,7 +1699,7 @@ obligations owned by the phase in the rightmost column.
 ## Corrections
 
 The reviews of the workflow-reset change and their severity tables are retained in
-[REV-P00A](../reviews/phase-00a-exit-review.md); the earlier eleven-pass chronology this section replaced lives in this
+REV-P00A (`pertylizer@3363410e:plans/v2/reviews/phase-00a-exit-review.md`); the earlier eleven-pass chronology this section replaced lives in this
 file's Git history, not in the review. These disproved premises remain here because repeating one would change
 the contract:
 
@@ -1771,7 +1771,7 @@ feasibility as stated in the
 Switch-owned retained CC input belongs to the combined assessment's excluded
 SwitchInfrastructure memory. Controller command/result service remains
 unmodelled SourceTransfer CPU. These exclusions remain visible in the
-[assessment](../reviews/phase-9-combined-resource-admission.md); they do not
+assessment (`pertylizer@3363410e:plans/v2/reviews/phase-9-combined-resource-admission.md`); they do not
 qualify whole-process memory, producer shares or a production callback budget.
 
 ### Optional mixed PCM reservation

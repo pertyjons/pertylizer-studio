@@ -86,11 +86,11 @@ production workload/CPU calibration and Phase 10 canonical assets remain open.
 The complete 24-command repository gate passed without warnings, including 41 documentation
 checker controls and 305 mixed application lowering tests. The latter include 27 PCM controls
 across the shared transport, lifetime checks and application tests. The
-[rate-pair controls](../../../crates/pertylizer/src/lowering/tests/mixed_pcm_rates.rs) and
-[allocation/admission controls](../../../crates/pertylizer/src/lowering/mixed/pcm/tests.rs)
+rate-pair controls (`pertylizer@3363410e:crates/pertylizer/src/lowering/tests/mixed_pcm_rates.rs`) and
+allocation/admission controls (`pertylizer@3363410e:crates/pertylizer/src/lowering/mixed/pcm/tests.rs`)
 retain the executable checks.
 
-The [retained wrong-rate negative control](../reviews/phase-9-mixed-pcm-rate-negative-control.txt)
+The retained wrong-rate negative control (`pertylizer@3363410e:plans/v2/reviews/phase-9-mixed-pcm-rate-negative-control.txt`)
 records the exact mutation, command, expected exit, audible mismatch and restored source hash.
 It fails at 44.1/48 kHz Mono callback 4 with unequal sample bits, then the source is restored byte
 for byte and the same exact test passes. This checks the wiring falsifier, not the DSP algorithm or physical timing.

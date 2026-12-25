@@ -82,14 +82,14 @@ supported frontend contract is claimed migrated until its own consumer gate pass
 ## Acceptance
 
 Independent semantic review passes after the Complete-forward-edit and immutable
-admission-origin clarifications. The [initial read](../reviews/phase-10c-origin-policy-initial-review.txt),
-[focused read](../reviews/phase-10c-origin-policy-focused-review.txt) and
-[final read](../reviews/phase-10c-origin-policy-final-review.txt) retain the
+admission-origin clarifications. The initial read (`pertylizer@3363410e:plans/v2/reviews/phase-10c-origin-policy-initial-review.txt`),
+focused read (`pertylizer@3363410e:plans/v2/reviews/phase-10c-origin-policy-focused-review.txt`) and
+final read (`pertylizer@3363410e:plans/v2/reviews/phase-10c-origin-policy-final-review.txt`) retain the
 findings and repairs; the final read found no blocking defect. Its remaining
 non-blocking empty-undo wording received author self-audit. Readers were fresh
 Claude Code sessions restricted to Read/Grep/Glob, with MCP/slash commands off
 and no delegation. The fast documentation gate is retained in the delivery
-[quality record](../reviews/phase-10c-asset-quality-results.json).
+quality record (`pertylizer@3363410e:plans/v2/reviews/phase-10c-asset-quality-results.json`).
 
 The policy is accepted. Origin implementation, consumer conformance and phase
 exit remain separate 10C obligations. No product migration or native/wire change

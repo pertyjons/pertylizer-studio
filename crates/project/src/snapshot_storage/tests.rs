@@ -3,9 +3,8 @@ use crate::authoring::revision::{OpenInstanceCount, OpenInstanceRegistry};
 mod canonical_fixture {
     pub use crate::canonical_test_fixture::fixture;
 }
-#[path = "../../tests/support/native_configurations.rs"]
-mod native_configurations;
 use crate::sample_test_fixture as sample_fixture;
+use crate::test_fixtures::native_configurations;
 
 #[test]
 fn snapshot_storage_matches_actual_retained_allocations_and_quote_allocates_nothing() {

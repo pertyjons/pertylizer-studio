@@ -85,9 +85,9 @@ attempts. False claims, contradictions, unfillable contracts and safety defects
 block acceptance. Optional implementation detail does not.
 
 The scheduled-start tests live in
-[`scheduled.rs`](../../../crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/scheduled.rs).
+[`scheduled.rs`](../../crates/engine/src/recording/notes/loop_capture/tests/ordered/scheduled.rs).
 The concrete host and queue tests live in
-[`tests.rs`](../../../crates/pertylizer/examples/support/v2_input_host/tests.rs).
+`tests.rs` (`pertylizer@3363410e:crates/pertylizer/examples/support/v2_input_host/tests.rs`).
 The core retains its system-library-free dependency closure. Physical timing,
 production budgets, audible live input, musical projection and the full transport
 vocabulary retain their subsequent implementation gates.

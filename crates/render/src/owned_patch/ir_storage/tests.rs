@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch_cases::{
+use crate::tests::owned_patch_cases::{
     capture, fixture, limits, modulation_storage_fixture, profile, requests,
 };
 #[test]

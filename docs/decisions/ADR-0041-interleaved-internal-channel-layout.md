@@ -14,7 +14,7 @@
 ## Status
 
 The **decision** in this record is the user's, made on 2026-08-18 with
-[EVD-0010](../evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md) in front of it: V2 owns its DSP
+EVD-0010 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md`) in front of it: V2 owns its DSP
 ([ADR-0040](ADR-0040-v2-owns-its-dsp.md) option B) and the internal arena becomes **interleaved**.
 
 The **record** was accepted on **2026-08-19**. The reader was an independent
@@ -29,7 +29,7 @@ reached the semantic stopping rule. Both rounds are in the review history below.
 2. ADR-0002 is `Superseded` **in its own metadata**, and ADR-0002's and
    ADR-0005's `Superseded by` rows are no longer conditional on this record;
 3. the same three statuses and ADR-0005's relationship are carried into the
-   compact [decision index](../ADR.md). Steps 2 and 3 move together: the
+   compact [decision index](INDEX.md). Steps 2 and 3 move together: the
    documentation check compares each record's own `Status` against its register
    row, so an index edit without the record edit fails the gate;
 4. the [current Sound Core specification](../specs/spec-sound-core-render-contract.md)
@@ -40,7 +40,7 @@ reached the semantic stopping rule. Both rounds are in the review history below.
    this update. Every one of them asserted or deferred the layout, and a partial
    pass would have left the one authority implementation follows contradicting
    itself;
-5. [`NOW.md`](../NOW.md) advanced from review to P02-T013.
+5. `NOW.md` (`pertylizer@3363410e:plans/v2/NOW.md`) advanced from review to P02-T013.
 
 **The crate is still planar.** The specification now states the contract the
 renderer must meet, and **P02-T013 is the task that brings the code to it**,
@@ -115,8 +115,8 @@ that reads a slot index where variable widths need an offset.
 
 ## Context
 
-[ADR-0002](ADR-0002-internal-channel-layout.md) made V2's arena **planar** — one buffer is one channel — and was
-accepted **against its own measurement**. [EVD-0008](../evidence/phase-02/EVD-0008-internal-channel-layout-cost.md)
+ADR-0002 (`pertylizer@3363410e:plans/v2/decisions/ADR-0002-internal-channel-layout.md`) made V2's arena **planar** — one buffer is one channel — and was
+accepted **against its own measurement**. EVD-0008 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0008-internal-channel-layout-cost.md`)
 selected the interleaved arena by a median 9.3% end to end, and ADR-0002 took planar anyway on a single architectural
 argument: Phase 2's recorded execution choice was **kernel extraction into a shared home both engines call**, V1 is
 planar, and a kernel written over `&mut [f32]` therefore serves V1 unchanged. That record wrote the cost of the choice
@@ -126,11 +126,11 @@ the measurement selects interleaved."*
 
 [ADR-0040](ADR-0040-v2-owns-its-dsp.md) drops exactly that constraint. Its clause 7 says so in advance and refuses to
 be accepted alone: accepting it leaves a `Contract`-class decision resting on a premise that no longer exists. The
-[Core V2 authority rule](../PROCESS.md#authorities) stops only the dependent work until the non-authoritative copy is
+Core V2 authority rule (`pertylizer@3363410e:plans/v2/PROCESS.md#authorities`) stops only the dependent work until the non-authoritative copy is
 repaired. That is what this record does.
 
 Between the two, P02-T012 replaced EVD-0008's model with a measurement of the real thing.
-[EVD-0010](../evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md) ran the crate's own kernels over the
+EVD-0010 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md`) ran the crate's own kernels over the
 crate's own arena, in three shapes, with six review-found asymmetries closed before any data was collected and both
 arms required to render bit-identical carries at every quantum of a 200-quantum settle. Two qualifications travel with
 every figure it produced and are repeated wherever this record uses one: **only shape A is constructible by the
@@ -200,11 +200,11 @@ which is the exact state ADR-0040 clause 7 exists to prevent.
 
 ## Evidence
 
-- [EVD-0010](../evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md), the measurement this record is
+- EVD-0010 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0010-internal-channel-layout-real-path.md`), the measurement this record is
   decided on: nine runs, three shapes, every margin outside its own control spread, and the arms proved to compute the
   same signal bit for bit before anything was timed. Its limitations are part of what is being weighed — in
   particular that shapes B and C are projections and that its interleaved kernels are hand-written counterparts.
-- [EVD-0008](../evidence/phase-02/EVD-0008-internal-channel-layout-cost.md), which reached the same direction from a
+- EVD-0008 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0008-internal-channel-layout-cost.md`), which reached the same direction from a
   model and whose corrections table records how easy this comparison is to get wrong.
 - **What the crate assumes today**, read for the conversion's blast radius rather than asserted. Four places encode
   *uniform* slot width, which is what clause 2 changes: `bind` resolves a slot as `slot.index() * quantum`
@@ -222,7 +222,7 @@ which is the exact state ADR-0040 clause 7 exists to prevent.
 
 ## Decision
 
-**The internal arena is interleaved.** This record supersedes [ADR-0002](ADR-0002-internal-channel-layout.md) **in
+**The internal arena is interleaved.** This record supersedes ADR-0002 (`pertylizer@3363410e:plans/v2/decisions/ADR-0002-internal-channel-layout.md`) **in
 full** rather than clause by clause: three of its eight clauses reverse, and they are the three every other clause is
 read through, so a reader would otherwise need both records for most questions. The clauses that survive are restated
 here in their own terms, which is what makes this record readable alone.

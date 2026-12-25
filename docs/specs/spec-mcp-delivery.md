@@ -19,7 +19,7 @@ dispositions and ADR-0038 governs off-render delivery. This specification
 does not change today's endpoints or authorize any new tool, protocol,
 shipping dependency, remote access or external write. It describes what
 each implementation must demonstrate. The separate [MCP-06 approval
-and limits](../../mcp/delivery.md#linux-read-only-host) cover only the
+and limits](../../plans/mcp/delivery.md#linux-read-only-host) cover only the
 Linux read-only snapshot host.
 
 ## Invariants
@@ -155,8 +155,8 @@ After an uncertain reply, stop automation. The operator must
 inspect the live document if available and resolve any uncertain external
 effects. Use normal close and save policy. If the original process has
 exited, the operator may explicitly select a saved document or use
-[Studio recovery](../../../crates/pertylizer-studio/src/app/files/recovery.rs)
-on a [qualified platform](../NOW.md#phase-10c-residual-obligations).
+[Studio recovery](../../crates/studio/src/app/files/recovery.rs)
+on a qualified platform (`pertylizer@3363410e:plans/v2/NOW.md#phase-10c-residual-obligations`).
 A checkpoint might include the edit or predate it. Compare content
 and any external results, never infer success or failure from a missing
 reply, checkpoint or old token. Leave ambiguous work unresolved for
@@ -167,14 +167,14 @@ planning any new action.
 
 ## Conformance tests
 
-[EVD-0030](../evidence/phase-10e/EVD-0030-local-delivery.md) is prototype
+EVD-0030 (`pertylizer@3363410e:plans/v2/evidence/phase-10e/EVD-0030-local-delivery.md`) is prototype
 evidence. Apply each host check before exposing the corresponding capability.
 The snapshot host has no shared GUI owner, edits or recovery effects.
 
 | Invariant | Required check |
 |---|---|
 | MCP-INV-001 | Refuse a second attachment during normal operation and while the first writer is stalled. In both cases let the GUI edit. Reject handles from the original session in a new process. Verify refusal on identity exhaustion. |
-| MCP-INV-002 | Exercise [direct and batch controls](../../mcp/oscillator.md), guessed UI calls in a music-only host, revocation after admission and stale member rejection without history changes. |
+| MCP-INV-002 | Exercise [direct and batch controls](../../plans/mcp/oscillator.md), guessed UI calls in a music-only host, revocation after admission and stale member rejection without history changes. |
 | MCP-INV-003 | Pipeline 33 requests and verify ordered resumption. With all slots occupied, test queued cancellation and peer hangup separately. Test a partial frame, a denial after resumption, stale pagination, stalled and trickling output, fixed expiry, parser bounds and no owner stall. |
 | MCP-INV-004 | Test simultaneous cancellation and commit, disconnect before and after commit, a lost reply and operator reconciliation with older and newer recovery copies. |
 

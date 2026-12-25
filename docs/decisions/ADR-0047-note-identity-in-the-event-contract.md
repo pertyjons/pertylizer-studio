@@ -7,7 +7,7 @@
 | Phase | 3 |
 | Created | 2026-08-25 |
 | Last reviewed | 2026-09-01 |
-| Related | [ADR-0046](ADR-0046-destination-quantum-admission.md) clauses 3, 5 and 6; [ADR-0032](ADR-0032-sample-time-and-event-timestamps.md) clauses 17 and 20; [ADR-0021](ADR-0021-host-profile-and-admission-policy.md) part 3; ADR-0025 (`Proposed`, tuning); [REV-P02](../reviews/phase-02-exit-review.md)'s `NoteEdge` deviation row; [REV-P03](../reviews/phase-03-exit-review.md); `HOST-INV-009`; `HOST-INV-013`; `HOST-INV-018`; `HOST-INV-021`; `SOUND-INV-016` |
+| Related | [ADR-0046](ADR-0046-destination-quantum-admission.md) clauses 3, 5 and 6; [ADR-0032](ADR-0032-sample-time-and-event-timestamps.md) clauses 17 and 20; [ADR-0021](ADR-0021-host-profile-and-admission-policy.md) part 3; ADR-0025 (`Proposed`, tuning); REV-P02 (`pertylizer@3363410e:plans/v2/reviews/phase-02-exit-review.md`)'s `NoteEdge` deviation row; REV-P03 (`pertylizer@3363410e:plans/v2/reviews/phase-03-exit-review.md`); `HOST-INV-009`; `HOST-INV-013`; `HOST-INV-018`; `HOST-INV-021`; `SOUND-INV-016` |
 | Supersedes | — |
 | Superseded by | [ADR-0072](ADR-0072-finite-live-audition-and-count-in.md) amends clause 7 for its finite exclusive consumer only; [ADR-0078](ADR-0078-host-owned-mixed-transfer-rehearsal.md) amends clause 7 solely for its default-off mixed transfer rehearsal |
 
@@ -397,7 +397,7 @@ Acceptance updates the current specifications in the same transaction:
 - The crate gains the identity-table issuer clause 8 requires, refusing on exhaustion as `issue_epoch` does. This
   record does **not** require `issue_plan_id` to change; clause 8 cites its saturation as the failure mode to avoid,
   not as a defect to repair here.
-- [`ADR.md`](../ADR.md) records the entry. [`NOW.md`](../NOW.md) gains one line: REV-P02's `NoteEdge` deviation row
+- [`ADR.md`](INDEX.md) records the entry. `NOW.md` (`pertylizer@3363410e:plans/v2/NOW.md`) gains one line: REV-P02's `NoteEdge` deviation row
   is **not** discharged by this record and keeps the owner and the "owed before ingress" deadline REV-P02 gave it,
   and its pitch limb is blocked on ADR-0025. `NOW.md` says nothing about that coupling today.
 

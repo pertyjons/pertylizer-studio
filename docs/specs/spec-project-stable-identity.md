@@ -136,8 +136,8 @@ when its open lifetime ends, including clean close after undo. Divergent copies
 retain PID-INV-004's restrictions. This clarifies
 PID-INV-002 without changing a serialized field or native input meaning. No extra
 ID log, save-on-discard checkpoint or global cross-copy allocator is introduced.
-The [durability consultation](../reviews/phase-10c-save-durability-consultation.txt)
+The durability consultation (`pertylizer@3363410e:plans/v2/reviews/phase-10c-save-durability-consultation.txt`)
 records the ambiguity and rejected broader authority. The
-[focused semantic review](../reviews/phase-10c-save-coordinator-design-focused-review.txt)
+focused semantic review (`pertylizer@3363410e:plans/v2/reviews/phase-10c-save-coordinator-design-focused-review.txt`)
 passes after reconciling the ADR, historical summary and named conformance obligation.
 It accepts the scope clarification, not execution of the deferred native-format tests.

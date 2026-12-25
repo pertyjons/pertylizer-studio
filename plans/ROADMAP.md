@@ -1,0 +1,77 @@
+# Roadmap
+
+This file sets the order of Studio work and lists the engine obligations that
+are still open. Active task state belongs in [Studio work](studio/NEXT.md).
+It continues the Core V2 roadmap from the repository this workspace was split
+from (`pertylizer@3363410e:plans/v2/ROADMAP.md`). The phase history, exit
+reviews and evidence stay there.
+
+References written as `pertylizer@3363410e:<path>` name a file in that
+repository at that commit.
+
+## Selected Studio work
+
+[Tracker](studio/tracker-plan.md) has highest priority through T5. Keep live
+Record disabled pending concurrent input, source fences and session controls on
+the shared playback worker. [Studio work](studio/NEXT.md#tracker) links the
+remaining checks.
+
+## View priorities
+
+Give each missing or illustrative view a working first version before polishing
+individual editors. Follow this order across Studio, including views embedded
+in existing editors.
+
+| Priority | View | First working interaction |
+|---|---|---|
+| 1 | [Tracker](studio/tracker-plan.md) | Enter and edit notes, then switch to Piano Roll and see the same pattern changes. |
+| 2 | Note Grid | Open a pattern's Note FX graph, connect nodes, edit a processor parameter and return to the pattern. |
+| 3 | Mod Grid | Connect a modulation source to a target and inspect the assignment in its project or track scope. |
+| 4 | Samples | Browse project samples, view the waveform, audition a sample and edit its loop. |
+| 5 | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
+| 6 | [Analyze](studio-analyze.md) | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
+| 7 | Automation | Edit an automation curve in Arrangement and hear the result during playback. |
+| 8 | Settings | Inspect and change audio device, MIDI and application settings. |
+| 9 | Activity Log | Inspect and filter actual events, warnings and errors. |
+
+Tracker priority includes the shared editor and step entry (T1–T3), followed
+by shared loop playback and live recording (T4–T5). Resume the view order
+before the later Tracker extensions (T6–T9).
+
+For each view, exercise the interaction from its Studio entry point with real
+project data or live application state. Add missing Application operations
+as part of each view. Verify undo, redo and save/reopen for project edits.
+An example display alone leaves the view open. Defer advanced controls, individual
+Mixer track meters and the Arrangement Mini Mixer until the views are usable.
+
+## Musical demonstrations
+
+Keep the five demonstrations as end-to-end checks. Outstanding listening
+checks remain open while work on the views proceeds.
+
+1. **Play a patch.** Connect oscillator → filter → amplifier, hold a note and
+   change cutoff. The step passes when the player hears the timbre change and the
+   note release, and Studio explains a patch it cannot play.
+2. **Edit with confidence.** Undo a whole knob drag in one action, restore a
+   removed cable, then save, reopen and play the patch with the same connections
+   and settings.
+3. **Write a phrase.** Place, move and resize notes for one instrument in Piano
+   Roll. Loop a bar and hear pitch and duration edits on its next pass.
+4. **Arrange a song.** Place phrases for two instruments on a timeline and reuse a
+   pattern. Edit the pattern and verify which placements change.
+5. **Mix and export.** Balance the two parts in Mixer and export the song. Listen
+   back to verify the arrangement and relative levels.
+
+## Open engine obligations
+
+Carried over from `pertylizer@3363410e:plans/v2/NOW.md`, where the full record
+is. Their status was not reassessed at the split. Each blocks the first consumer
+that depends on it.
+
+| ID | Obligation |
+|---|---|
+| P03-R002 | Producer shares, event cap, release holds and live-ingress depth are provisional. [ADR-0054](../docs/decisions/ADR-0054-staged-producer-capacity-calibration.md) requires complete reselection before production live ingress. |
+| P03-R004 | Note-index and generation widths are checked and fail closed, but are not endurance-qualified against a real live workload. |
+| P07-R001 | Verify saved Note Grid and note-processor rack playback path by path: ordering, timing, identity and source bounds. Check editing and playback separately in the [Note Grid walkthrough](studio/NEXT.md#note-grid). |
+| P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback and additional distortion modes are refused by name. Define each route's law and graph representation before lifting its refusal. |
+| ADR-0022 | [Hardware time mapping](../docs/decisions/ADR-0022-hardware-time-mapping.md) is deferred. Physical timing and native input need qualification on real hardware. |

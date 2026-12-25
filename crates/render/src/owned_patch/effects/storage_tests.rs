@@ -1,5 +1,5 @@
 use super::*;
-use crate::owned_patch_cases::{capture, fixture, limits, profile, requests};
+use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, requests};
 use perty_project::graph::GraphNode;
 use serde_json::json;
 fn node(id: u64, kind: serde_json::Value) -> GraphNode {

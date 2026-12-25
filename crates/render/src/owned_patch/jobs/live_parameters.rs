@@ -4,9 +4,6 @@ mod mix;
 mod nodes;
 pub use nodes::{is_live_candidate, static_live_value, take_static_live_changes};
 mod target;
-pub use target::{LiveParameterTarget, SendParameter};
-
-#[cfg(not(test))]
 use super::super::NativeProgram;
 use super::super::{
     DerivedNodeIdentity, DerivedNodeRole, GraphProduct, LogicalBusIdentity, LogicalChannelIdentity,
@@ -32,6 +29,7 @@ use perty_project::{
     timeline::MixParameter,
 };
 use std::collections::{BTreeMap, BTreeSet};
+pub use target::{LiveParameterTarget, SendParameter};
 
 #[derive(Debug, Clone)]
 pub(super) struct LiveEntry {
@@ -105,7 +103,6 @@ impl LiveParameterTable {
     /// Resolve every eligible quantum-rate parameter across the full compiled arrangement
     /// (all patch nodes, channel inserts, track mix, channel mix + post-fader sends,
     /// track sends, return buses/effects, master volume/effects, and trims).
-    #[cfg(not(test))]
     pub(super) fn for_program(
         snapshot: &ProjectSnapshot,
         program: &NativeProgram,

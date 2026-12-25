@@ -25,14 +25,14 @@ and Phase 9's explicit terminal mono folding.
 
 Project lowering has its own specification. This specification does not yet define
 Note-domain scripts, the live host, state-preserving reload, or the final
-node catalog. Those follow in [`ROADMAP.md`](../ROADMAP.md).
+node catalog. Those follow in `ROADMAP.md` (`pertylizer@3363410e:plans/v2/ROADMAP.md`).
 
 Sample-rate conversion outside the instrument voice-sum exit and layouts beyond mono and stereo remain out of scope.
 ADR-0080 supplies the explicit terminal stereo-to-mono law in `SOUND-INV-038`.
 
 ## Terminology
 
-The [shared glossary](../glossary.md) defines *render plan*, *render quantum*,
+The [shared glossary](../architecture/glossary.md) defines *render plan*, *render quantum*,
 *host profile*, *sample time*, and *stream epoch*. Here, `Q` is the current
 render quantum in frames and the *arena* is the renderer-owned preallocated
 storage assigned to compiled signal lifetimes.
@@ -156,7 +156,7 @@ storage assigned to compiled signal lifetimes.
     `synth_modules`, `synth_script`, `synth_sampler`, `synth_engine`,
     `synth_mcp`, `synth_osc`, `synth_osc_protocol`, `pertylizer`) may be added,
     and `synth_dsp` and `synth_modules` are forbidden immediately. Stage 0 of
-    [native-catalogue-completion.md](../native-catalogue-completion.md) moved
+    native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`) moved
     V2 onto `synth_core_v2` and `synth_script_v2`, extracted V1 import into
     `synth_v1_import`, and removed `synth_core` and `synth_script` from all V2
     normal and build closures, so none of the twelve V1 crates or
@@ -1261,7 +1261,7 @@ storage assigned to compiled signal lifetimes.
     Miss and compiled-only transport cut stop the old player; live rows retain
     their context. NoteContext trigger rows accept scalar zero only. The full
     integration remains under qualification as recorded in the
-    [integration work](../phase-10a-sampler-runtime-integration.md).
+    integration work (`pertylizer@3363410e:plans/v2/phase-10a-sampler-runtime-integration.md`).
     The legacy policy continues the Phase 6 rule below.
 
     **Phase 6 plays the one-zone subset and refuses the rest by name.** A map of two or more

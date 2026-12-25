@@ -83,7 +83,7 @@ voice after delete/recreate or missing lineage, rebuilt authority, callback
 allocation/final destruction, uncontrolled recovery, or a receipt naming audio
 from another plan. Optional implementation detail does not block acceptance.
 
-The [delivery record](../reviews/phase-9-structural-mixed-continuation.md) owns
+The delivery record (`pertylizer@3363410e:plans/v2/reviews/phase-9-structural-mixed-continuation.md`) owns
 specific controls and verification. Engine controls compare neutral edits with
 unedited references at four rates and irregular partitions, require zero foreign
 and orphan counters, and exercise two-source sustain/loops, restore spans,

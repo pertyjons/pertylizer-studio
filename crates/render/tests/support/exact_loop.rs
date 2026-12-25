@@ -50,9 +50,9 @@ struct Source {
 /// Exact, zero-lateness software source for cold loop rehearsals. Input is
 /// supplied in publication order; no wall-clock or hardware timing is inferred.
 #[must_use]
-pub(super) struct ExactLoopProducer(Arc<Mutex<Option<Box<Capture>>>>);
+pub struct ExactLoopProducer(Arc<Mutex<Option<Box<Capture>>>>);
 
-pub(super) fn exact_loop_source(
+pub fn exact_loop_source(
     instrument: InstrumentId,
     rate: DeviceSampleRate,
 ) -> (Box<dyn NativeLoopSource>, ExactLoopProducer) {

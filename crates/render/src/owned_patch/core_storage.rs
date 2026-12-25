@@ -151,5 +151,4 @@ pub(super) mod hooks {
     }
 }
 #[cfg(test)]
-#[path = "../../../project/tests/support/owned_patch_core_storage_tests.rs"]
 mod tests;

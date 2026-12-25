@@ -14,7 +14,7 @@ fn for_audition_reports_cap_excluded_filter_cutoffs() -> Result<(), Box<dyn std:
     else {
         return Err("native project".into());
     };
-    let snapshot = crate::owned_patch_cases::capture(document.into_candidate(), assets);
+    let snapshot = crate::tests::owned_patch_cases::capture(document.into_candidate(), assets);
     let instance = &snapshot.document().data().instruments[0];
     let filter_id = instance
         .patch
@@ -65,9 +65,9 @@ fn for_audition_reports_cap_excluded_filter_cutoffs() -> Result<(), Box<dyn std:
 
 #[test]
 fn static_live_fields_agree_with_native_edits_and_reads() {
-    use crate::module_cases;
     use perty_project::authoring::{parameter_domains, parameter_fields::FieldChange};
-    let (data, _) = crate::owned_patch_cases::fixture();
+    use perty_project::test_fixtures::module_cases;
+    let (data, _) = crate::tests::owned_patch_cases::fixture();
     let mut before = data.instruments[0].patch.graph.nodes[0].clone();
     let mut covered = BTreeSet::new();
     for (kind, saved) in module_cases::serialized_cases() {

@@ -51,13 +51,13 @@ ADR-0050 clause 8, ADR-0051 or ADR-0075. It does not lift a current refusal.
 
 ## Evidence
 
-- [`NOW.md`](../NOW.md#phase-9--active) records P09-S001 through P09-S007, the
+- `NOW.md` (`pertylizer@3363410e:plans/v2/NOW.md#phase-9--active`) records P09-S001 through P09-S007, the
   concurrent live host and the ordered transport work as implemented and
   reviewed. Physical MIDI, loopback and timing qualification remain open.
-- [EVD-0016](../evidence/phase-03/EVD-0016-host-time-mapping.md) rejects the two
+- EVD-0016 (`pertylizer@3363410e:plans/v2/evidence/phase-03/EVD-0016-host-time-mapping.md`) rejects the two
   retained Linux observations under F4 and F7. macOS and Windows artifacts,
   the F10 paired reference and the F11 connection bridge are missing.
-- [EVD-0024](../evidence/phase-09/EVD-0024-live-capacity-qualification.md) names
+- EVD-0024 (`pertylizer@3363410e:plans/v2/evidence/phase-09/EVD-0024-live-capacity-qualification.md`) names
   common host admission, same-stream live transport activation and a
   representative workload as its missing capacity coverage.
 - On 2026-09-29 two `aseqdump` sessions on an Akai MPK mini Play mk3 showed
@@ -82,7 +82,7 @@ contract that the 9A gate accepted, that is a false 9A claim and reopens it.
 ## Decision
 
 1. **Engine gate.** Phase 9 gains an intermediate *Phase 9A engine gate*,
-   defined in the [master plan](../master-plan.md#phase-9a-engine-gate). It lists
+   defined in the master plan (`pertylizer@3363410e:plans/v2/master-plan.md#phase-9a-engine-gate`). It lists
    the Phase 9 outcomes provable by deterministic simulated-host tests and the
    non-shipping Linux harnesses. Physical-device evidence is not part of it.
 2. **Final exit unchanged.** Phase 9's existing exit gate remains the only
@@ -130,8 +130,8 @@ contract that the 9A gate accepted, that is a false 9A claim and reopens it.
 ## Specification update
 
 No specification invariant changes. The master plan gains the 9A engine gate,
-and [`ROADMAP.md`](../ROADMAP.md) records the Phase 11 and Phase 12
-dependencies. [`NOW.md`](../NOW.md) records the deferred ADR-0075 work. The
+and `ROADMAP.md` (`pertylizer@3363410e:plans/v2/ROADMAP.md`) records the Phase 11 and Phase 12
+dependencies. `NOW.md` (`pertylizer@3363410e:plans/v2/NOW.md`) records the deferred ADR-0075 work. The
 9A slice that selects V2 for live playback must name its mixed-plan refusal in
 the [host I/O specification](../specs/spec-host-io-lifecycle.md).
 

@@ -121,16 +121,16 @@ confirmed the boundary and evidence repairs. No blocking or outstanding defect r
 The complete 24-command repository gate passed, including 41 documentation-checker controls,
 12 dependency-boundary controls and 299 mixed application lowering tests. The latter include
 21 PCM controls over shared transport, original samples, owner lifetime and application wiring.
-The [application controls](../../../crates/pertylizer/src/lowering/tests/mixed_pcm.rs),
-[threaded drift replay](../../../crates/pertylizer/src/lowering/tests/mixed_pcm_threads.rs) and
-[private lifetime controls](../../../crates/pertylizer/src/lowering/mixed/pcm/tests.rs) retain
+The application controls (`pertylizer@3363410e:crates/pertylizer/src/lowering/tests/mixed_pcm.rs`),
+threaded drift replay (`pertylizer@3363410e:crates/pertylizer/src/lowering/tests/mixed_pcm_threads.rs`) and
+private lifetime controls (`pertylizer@3363410e:crates/pertylizer/src/lowering/mixed/pcm/tests.rs`) retain
 reproducible checks. The feedback-negative check below was restored before positive verification.
 This accepts the software attachment only, not Phase 9 exit, native input UI, unequal nominal
 rates, production capacity, physical timing or Phase 10 asset transactions.
 
 ## Feedback falsifier check
 
-The [retained negative control](../reviews/phase-9-mixed-pcm-feedback-negative-control.txt)
+The retained negative control (`pertylizer@3363410e:plans/v2/reviews/phase-9-mixed-pcm-feedback-negative-control.txt`)
 sets only the existing monitor feedback gain from 0.001 to zero for one isolated
 run of the exact threaded drift test. It fails on late starvation rather than
 compilation: the negative-drift case accumulates 12,035 silent frames versus

@@ -14,7 +14,7 @@
 
 ## Context
 
-The [resource inventory](../inventories/resource-limits.md) records 74 fixed caps, truncation points, bounded queues,
+The resource inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) records 74 fixed caps, truncation points, bounded queues,
 buffer capacities, and script budgets at `dd69b657`. None has a disposition, because the inventory correctly treats the
 `Proposed V2 rule` column as this ADR's output rather than its input.
 
@@ -89,7 +89,7 @@ Phase 1 has no rule for what to do when a plan does not fit, which in practice m
 
 ## Evidence
 
-- The [resource inventory](../inventories/resource-limits.md) at `dd69b657`: 74 entries, the limit-class taxonomy, and
+- The resource inventory (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) at `dd69b657`: 74 entries, the limit-class taxonomy, and
   the silent-truncation register.
 - Site reads at `5cd24de8` confirming the five register entries: `voice.rs:1139` and `synth_engine.rs:4082-4086`
   (`LIMIT-0001`), `event_priority.rs:75-78` (`LIMIT-0013`), `state.rs:192,234-245` (`LIMIT-0020`),

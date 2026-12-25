@@ -24,7 +24,7 @@ defect is a wrong number rather than a crash. It is also the point at which in-p
 because "may this node write over its input" is the same question as "is the input's live range ending here".
 
 **Outside this decision.** The arena's *bytes* and their admission, which `HOST-INV-006`'s resource report and
-ADR-0021 already own; the channel layout of a buffer, which [ADR-0002](ADR-0002-internal-channel-layout.md) owns; the
+ADR-0021 already own; the channel layout of a buffer, which ADR-0002 (`pertylizer@3363410e:plans/v2/decisions/ADR-0002-internal-channel-layout.md`) owns; the
 node representation that declares in-place safety, which [ADR-0004](ADR-0004-native-node-representation.md) owns; and
 any cross-quantum storage such as delay lines and the ADR-0001 carries, which are node state or renderer state rather
 than arena signals.
@@ -92,7 +92,7 @@ enough that a first aliasing bug is also hard to isolate.
 ## Evidence
 
 - Phase 1's arena and its explicit deferral of this work: `crates/synth_engine_v2/src/plan.rs:18-26` at `33bf1162`,
-  and [EVD-0008's use-site table](../evidence/phase-02/EVD-0008-internal-channel-layout-cost.md#v1-use-site-reads)
+  and EVD-0008's use-site table (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0008-internal-channel-layout-cost.md#v1-use-site-reads`)
   row 6 for the arena's shape.
 - The master plan's Phase 2 work list requires "initial liveness analysis so non-overlapping signal lifetimes reuse
   buffer storage" and in-place processing "only when declared safe by the node".
@@ -108,7 +108,7 @@ option was interference-graph colouring, which is a dead end for equal-sized slo
 linear scan already reaches that order's minimum, so the real headroom is the schedule, not the assignment.
 
 1. **The unit of liveness is one channel of one signal**, which is exactly one arena slot —
-   [ADR-0002](ADR-0002-internal-channel-layout.md) clause 1 makes a buffer always mono, so a stereo signal is two
+   ADR-0002 (`pertylizer@3363410e:plans/v2/decisions/ADR-0002-internal-channel-layout.md`) clause 1 makes a buffer always mono, so a stereo signal is two
    independent units with two live ranges, not one wide one. Each unit's live range runs from the operation that
    writes it to the last operation in the compiled schedule that reads it, inclusive of both. Channels of one signal
    commonly share endpoints and just as commonly do not: an operation that reads only the left channel ends that

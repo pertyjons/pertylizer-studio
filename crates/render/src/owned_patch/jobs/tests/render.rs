@@ -90,7 +90,7 @@ fn actual_render_and_analysis_keep_captured_audio_after_later_edits() {
     // quantum. A job retains that actual startup silence in its full range.
     let startup = usize::try_from(perty_engine::time::QUANTUM_FRAMES).unwrap() * 2;
     assert!(samples[..startup].iter().all(|sample| *sample == 0.0));
-    let reference = crate::owned_patch_cases::render(&original_program, 8192);
+    let reference = crate::tests::owned_patch_cases::render(&original_program, 8192);
     assert!(samples[startup..].iter().eq(reference.iter()));
     let expected_digest = Sha256::digest(
         samples
@@ -117,7 +117,7 @@ fn actual_render_and_analysis_keep_captured_audio_after_later_edits() {
     )
     .unwrap();
     assert!(
-        crate::owned_patch_cases::render(&muted, 8192)
+        crate::tests::owned_patch_cases::render(&muted, 8192)
             .iter()
             .all(|sample| *sample == 0.0)
     );
@@ -152,7 +152,7 @@ fn queued_native_render_cancels_without_output_and_stale_start_refuses() {
 
 #[test]
 fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm() {
-    use crate::history_owner_conformance::{collect, large_pcm, remove_sample_references};
+    use crate::tests::history_owner_conformance::{collect, large_pcm, remove_sample_references};
     use perty_project::authoring::operations::AssetCollectionStatus;
     let (mut data, mut assets) = fixture();
     let pcm = large_pcm(&mut data, &mut assets);
@@ -228,7 +228,7 @@ fn occupied_repeat_passes_match_explicit_requests_and_limit_refuses() {
     let second_id = second.id;
     data.placements.push(Placement::Pattern(second));
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
-    let snapshot = crate::owned_patch_cases::capture(data, assets);
+    let snapshot = crate::tests::owned_patch_cases::capture(data, assets);
     let mut settings = options(AudioJobKind::Render);
     settings.source_stop = SongTick::new(length * 8);
     let expected = [

@@ -1,12 +1,12 @@
 # MCP-02 local service checks
 
-[ADR-0109](../v2/decisions/ADR-0109-local-mcp-delivery.md) resolves the
-client model. Follow the [local delivery specification](../v2/specs/spec-mcp-delivery.md)
+[ADR-0109](../../docs/decisions/ADR-0109-local-mcp-delivery.md) resolves the
+client model. Follow the [local delivery specification](../../docs/specs/spec-mcp-delivery.md)
 for new service work. Existing Studio and V1 endpoints are unchanged.
 
 ## Evidence and remaining gates
 
-[EVD-0030](../v2/evidence/phase-10e/EVD-0030-local-delivery.md) tests
+EVD-0030 (`pertylizer@3363410e:plans/v2/evidence/phase-10e/EVD-0030-local-delivery.md`) tests
 selected parts of the admission and output policy using synthetic work and real
 Linux pipes. The probe treats edit authority as one bit for both routes.
 It cannot verify separate direct and UI-only authorization or establish a
@@ -29,7 +29,7 @@ tests. MCP-03b requires proof that each input consequence is authorized.
 Jobs require a separate bounded worker, cancellation, receipt and result
 retention design before MCP-05 can expose them.
 
-Run the [mailbox checks](../../crates/pertylizer-studio/src/mcp/tests/delivery_checks.rs)
+Run the [mailbox checks](../../crates/studio/src/mcp/tests/delivery_checks.rs)
 with `cargo test --locked -p pertylizer-studio --bin pertylizer-studio delivery_checks::`.
 They exercise today's Studio mailbox directly. The first of two edits with
 the same expected revision wins, the second fails stale, and queued reads see
@@ -43,7 +43,7 @@ revocation, worker shutdown, grants or headless operation. Reject the design
 if a blocked writer stalls the owner, a rejected request mutates state, a
 fresh process inherits prior session grants or ordered reads overtake
 commits. Require transport tests for those cases before exposing the service.
-The [Phase 10E gates](../v2/master-plan.md#phase-10e-v2-mcp-design-and-service-integration)
+The Phase 10E gates (`pertylizer@3363410e:plans/v2/master-plan.md#phase-10e-v2-mcp-design-and-service-integration`)
 including P10C-R001 and P10C-R003 remain in force.
 
 ## Linux read-only host
@@ -52,7 +52,7 @@ On 2026-12-16 the operator separately approved the Linux read-only
 `--mcp-v2 --project FILE` protocol with explicit grants for `v2_project`
 and `v2_analyze_pattern`, and the Linux Studio dependency on workspace
 rustix 1.1.6 for descriptor access and polling. MCP-06 uses the existing
-rmcp version. See the [launch example](../../crates/pertylizer-studio/README.md#read-a-v2-archive-over-mcp-on-linux).
+rmcp version. See the [launch example](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux).
 The launcher owns one exclusive anonymous pipe pair. The process claims
 it once. Revocation ends the connection. There is no client registration
 counter, reattachment or transferable primary. The open instance and
@@ -60,7 +60,7 @@ revision bind reads to one immutable snapshot. No GUI, shared mutable
 owner, external mutation, live observation or worker job is admitted.
 The remaining checks above still apply before adding those capabilities.
 
-The [tool inputs](../../crates/pertylizer-studio/src/mcp/local.rs)
+The [tool inputs](../../crates/studio/src/mcp/local.rs)
 are closed objects. Unknown or ungranted tools return -32602. A second
 initialize returns -32600. Invalid tool arguments return an error result.
 Structured tool errors use `invalid_selection`, `invalid_cursor`,
@@ -91,6 +91,6 @@ uses at most 32 pattern IDs or 12 pitch classes and the fixed chord
 vocabulary. No note array is copied into the response.
 
 Run `cargo test --locked -p pertylizer-studio --test local_mcp` for the
-real [subprocess checks](../../crates/pertylizer-studio/tests/local_mcp.rs).
+real [subprocess checks](../../crates/studio/tests/local_mcp.rs).
 Run `cargo test --locked -p pertylizer-studio --bin pertylizer-studio mcp::local::`
 for cursor isolation, file preservation and bounded writes.

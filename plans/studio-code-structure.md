@@ -13,7 +13,7 @@ adjusted when the code is split.
 ## Rules for every slice
 
 - Move code only. Widen visibility only as far as a move needs and record other
-  findings in the [Studio notes](../crates/pertylizer-studio/NEXT.md).
+  findings in the [Studio notes](studio/NEXT.md).
 - Compare the test names before and after each move. None may be lost.
 - Use `foo.rs` with `foo/`, never `mod.rs`. A new directory has one
   responsibility and normally at least three files.

@@ -2,10 +2,10 @@
 
 Studio targets the facade, extras and test-only Noto Sans at Git commit `3620eddb`
 (0.3.204). The commit matters because two source trees can report the same
-version. See [Cargo.toml](Cargo.toml) and the [workspace lock](../../Cargo.lock).
+version. See [Cargo.toml](../../crates/studio/Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
-The Linux [read-only MCP host](README.md#read-a-v2-archive-over-mcp-on-linux)
+The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
 
 ## Upgrade from 1aa24762 to 3620eddb · 2026-12-24
@@ -13,16 +13,16 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 | pert-ui addition | Use in Studio |
 |---|---|
 | `PickItem::icon` | Add module shows the same icon as the context menu and the card. |
-| `InlineReadout::leading_icon` | [`toolbar::readout`](src/components/toolbar.rs) draws tempo, meter, position and the steppers. The separate icon label is gone. The help text is also the accessible name. |
-| `Runtime::set_command_icon` | [Commands](src/app/shell/commands.rs) for undo, redo, search and the views have icons in the palette, menus and buttons. |
+| `InlineReadout::leading_icon` | [`toolbar::readout`](../../crates/studio/src/components/toolbar.rs) draws tempo, meter, position and the steppers. The separate icon label is gone. The help text is also the accessible name. |
+| `Runtime::set_command_icon` | [Commands](../../crates/studio/src/app/shell/commands.rs) for undo, redo, search and the views have icons in the palette, menus and buttons. |
 | `NavigationHistory::visit_with_icon` | History shows the icon of each visited view. |
 | `InlineToggle::icon`, `glyph` | Switches in the toolbars, and M and S in Mixer, stay lit while they are on. |
 
 `DocumentCompletion::icon`, `Property::leading_icon` and `Toast::leading_icon`
 have no use yet. The Script editor is being changed separately.
 
-Each editor builds its toolbar with [`Tools`](src/components/toolbar.rs) and its
-message line with [`status::line`](src/components/status.rs). A control without
+Each editor builds its toolbar with [`Tools`](../../crates/studio/src/components/toolbar.rs) and its
+message line with [`status::line`](../../crates/studio/src/components/status.rs). A control without
 built-in help goes through `toolbar::explained`. The test
 `every_control_explains_itself` opens each view and each of its panels, and fails
 for a visible control without help. `every_inspector_page_explains_its_controls`
@@ -43,10 +43,10 @@ The native App uses pert-ui's system font discovery. Headless `--capture`
 uses the same source explicitly. Tests use a fixed Noto source so that
 machine-specific text metrics do not change the visual references.
 Both the test runtime and the font picker fixture use the same local
-[Noto Sans Mono 2.015](tests/fonts/README.md). The pinned pert-ui-noto
+[Noto Sans Mono 2.015](../../crates/studio/tests/fonts/README.md). The pinned pert-ui-noto
 still provides Mono 2.014.
 
-[Studio icons](src/icons.rs) registers [Pertylizer Font](assets/pertylizer-font/README.md)
+[Studio icons](../../crates/studio/src/icons.rs) registers [Pertylizer Font](../../crates/studio/assets/pertylizer-font/README.md)
 once with the runtime's commands. The runtime receives all 56 semantic
 roles together. A shared mapping supplies module cards, browser rows,
 grid and patch menus, editor tabs and transport actions. QuickPick rows
@@ -63,7 +63,7 @@ density commands follow the live runtime bindings. Check
 
 The pinned pert-ui resolves system defaults but cannot enumerate installed
 families for a picker (see the pert-ui wishlist).
-[Font selection](src/app/shell/preferences/fonts.rs) uses fontdb on first search
+[Font selection](../../crates/studio/src/app/shell/preferences/fonts.rs) uses fontdb on first search
 or when restoring a saved family. A QuickPick for each role sits inside a
 Dialog. TextSpan previews a registered family without changing defaults.
 Registration is cached by face. The runtime keeps registered faces until
@@ -85,7 +85,7 @@ icon. The full label still overflows. Keep the existing layout and label.
 The 34 commits include gallery examples, typography, icon packaging, renderer
 changes and widget fixes. At that revision the runtime supplied Noto Sans and Noto Sans
 Mono through pert-ui-noto. Studio registered Material Icons Outlined once with
-the runtime's [commands](src/app/shell/commands.rs). Replacement documents and grid
+the runtime's [commands](../../crates/studio/src/app/shell/commands.rs). Replacement documents and grid
 editors reuse that handle. Keep all three direct dependencies at one revision.
 
 | Studio workflow | Check and outcome |
@@ -111,8 +111,8 @@ or physical input devices.
 Menus, InlineText, InlineToggle and TextArea handle presets, exact entry,
 scale membership and source edits. A Fader controls a single parameter.
 Step LFO stores an ordered vector, and one drag can cross several steps.
-Studio uses the [shared plot frame](src/views/module/editor/graph.rs) and
-Painter for [the step bank](src/views/module/editor/grid/steps.rs).
+Studio uses the [shared plot frame](../../crates/studio/src/views/module/editor/graph.rs) and
+Painter for [the step bank](../../crates/studio/src/views/module/editor/grid/steps.rs).
 The component owns hit testing and a local preview. The module commit
 path submits the whole vector once on release. Check cancellation, revision
 count and exact text entry with `drawing_steps_is_one_edit`.
@@ -126,7 +126,7 @@ fields independently of presentation and keep MCP transport in the application.
 ## Script completion · 2026-12-21
 
 At `1e645441`, Studio enables the `document` feature of pert-ui-extras.
-[Script completion](src/views/module/script_editor/completion.rs) uses
+[Script completion](../../crates/studio/src/views/module/script_editor/completion.rs) uses
 `Document::edit` with line numbers, caret highlighting and a synchronous
 YAMS provider. Studio selects the dialect and offers the graph's bindable
 members. The editor owns keyboard navigation, replacement and undo. A
@@ -149,7 +149,7 @@ stayed at 0.3.183 across this update.
 |---|---|
 | Live drag values | `DragTooltip` follows a note, velocity or clip proposal. The window places it independently of the grid clip. Check movement, dismissal and unchanged revision in `live_readout_moves_with_drag_and_disappears_on_escape`. Envelope and MSEG use a fixed top-left anchor for the same tooltip during capture. Check changing values and cancellation in `curve_drag_updates_a_fixed_tooltip_until_escape`. |
 | Reference marks and working range | Standard continuous dials recompute the preferred arc and reset tick when exact input widens the scale. An interval whose normalized endpoints coincide has only a tick. Check the strokes with `extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc`. Test 10 Hz, negative input and 50 kHz with `dragging_a_dial_commits_and_escape_abandons_a_draft`. The arc does not change validation or drag limits. |
-| Atomic intervals and shared formatting | The Play page uses `RangeSlider` and `NumberFormat::display_text` for MIDI key limits. [Key range binding](src/app/inspector/key_range.rs) submits one validated KeyRange through `on_change`. Exact edits and undo refresh the pair. Check `key_range_follows_exact_edits_and_moves_as_one_history_step`. |
+| Atomic intervals and shared formatting | The Play page uses `RangeSlider` and `NumberFormat::display_text` for MIDI key limits. [Key range binding](../../crates/studio/src/app/inspector/key_range.rs) submits one validated KeyRange through `on_change`. Exact edits and undo refresh the pair. Check `key_range_follows_exact_edits_and_moves_as_one_history_step`. |
 | Effective values, badges and gauges | Standard continuous knobs can show a distinct effective position. Studio has no live modulation or meter feed for it, faders or Gauge. A rendered peak cannot supply a latest reading. Badged reserves a passive margin. Keep the clickable cable link and the simultaneous LFO, envelope and matrix marks in NumberCell. |
 | Data sources and sorting | The existing trees and virtual lists use stable keys and project order. Evaluate shared DataSource views and TableSort when the pattern browser or Note List has multiple sort orders. See the later module navigation update for repeated presses. |
 | Wheel and editing probes | The wheel experiment needs physical wheel and touchpad trials. Keep default input policy. The gallery's diagonal resize handles, snap guides and edge scrolling do not define Studio gestures. Interval resizing uses horizontal edges. |
@@ -195,13 +195,13 @@ The upstream interval-editor example at `8687861` demonstrates a host-owned
 grid. Its intervals own their notes. Studio keeps PatternId and PlacementId
 separate because placements can share a source. The public facade supplies
 AxisMapping and pointer capture. The Studio component in
-[src/components/interval.rs](src/components/interval.rs) shares a ruler,
+[src/components/interval.rs](../../crates/studio/src/components/interval.rs) shares a ruler,
 bounded viewport, hit testing, resize zones and navigation between the
 timeline and both piano rolls. The continuous timeline uses bars and the roll uses sixteenths
 as axis units. SongTick and ClipTick conversions stay in their respective editors.
 Roll owns note selection, snapping and revision-checked edits. The timeline
 uses ClickCounter and the arrangement position signal. Each grid has a
-[full-range overview](src/components/interval/overview.rs) with a separate
+[full-range overview](../../crates/studio/src/components/interval/overview.rs) with a separate
 AxisMapping for the viewport frame, selections and playback cursor.
 The browsers use ActivationState for a single selectable row with a
 left-aligned name and optional right-aligned pattern details. Button cannot
@@ -240,7 +240,7 @@ for playback, linked copies and project reopen.
    keyboard, pointer cancellation, density, accessibility and detached views.
    Check the source of truth, validation, units and terminal edit delivery.
 3. For an unmet need, explain the observable gap and the smallest local
-   adapter below. Follow the [Studio instructions](CLAUDE.md) for framework
+   adapter below. Follow the [Studio instructions](../../crates/studio/CLAUDE.md) for framework
    requests. Revisit exceptions and this inventory when updating the pin.
 
 ## Inventory by workflow
@@ -257,7 +257,7 @@ current use from work still to try.
 | Commands | CommandScope, CommandContext, CommandId, KeyChord, MenuItem::command, CommandPalette, CommandReceipt | Edit and editor destinations use runtime commands. File dialogs, global tool toggles and editing a patch still have local actions. |
 | Discovery | QuickPick, SearchField, ContentSearch, CollectionFilter, ListFilter | Module creation and connection pickers use QuickPick. Consider search and filters for large browsers. |
 | Lists and properties | Tree, TreeSource, TreeController, ListSelection, VirtualList, Table, PropertyGrid | Use Tree for instruments and VirtualList for modules. Use Table for Note List. See the Tracker viewport below. |
-| Numeric controls | ParameterSpec, Parameter, RemoteHost, InlineDecimal, InlineInteger, InlineSlider, NumberFormat, Toggle, InlineChoice | Keep revision-checked publication through [binding.rs](src/views/module/binding.rs). A remote submission is a proposal. V2 validates the native value. |
+| Numeric controls | ParameterSpec, Parameter, RemoteHost, InlineDecimal, InlineInteger, InlineSlider, NumberFormat, Toggle, InlineChoice | Keep revision-checked publication through [binding.rs](../../crates/studio/src/views/module/binding.rs). A remote submission is a proposal. V2 validates the native value. |
 | Music controls | pert-ui-extras Knob, ArcOrigin, Fader, FaderOrigin | Standard continuous and stepped dials use Knob. Mixer module inputs and master use Fader with silence and unity markers. Negative inputs invert. Master remains nonnegative. The Mixer workspace remains illustrative. |
 | Forms and drafts | TextField, TextArea, DraftEditor, Form, InlineText, Select, Collapsible, Grid | Keep local text undo in focused editors. Evaluate DraftEditor for explicit reload and conflict handling. |
 | Canvas and geometry | Painter, Path, Shape, Shadow, ViewTransform, ZoomView, ZoomController, ScrollArea | Keep patch hit testing, socket geometry and typed graph gestures in Studio. The Piano Roll and Arrangement share IntervalGrid and AxisMapping. Studio owns tick snapping, note IDs and edge hit testing because the toolkit has no native note editor. Check move, resize and Escape with `piano_roll`. Arrangement docks Piano Roll below the timeline. Both editors use a local ToolWindowLayout with Patterns and Instruments in separate stripe groups. Check collapse, zoom, source selection and playback with `editor_panels`. Studio shares bar bounds between hit testing and drawing because AxisMapping has no track or clip ownership. Check placement and selection with `arrange_two`. |
@@ -333,7 +333,7 @@ The instrument pages compose stock controls: PropertyGrid, TextField, TextArea,
 Select, Toggle, ColorPicker with its popover, InlineInteger and InlineDecimal
 with NumberFormat. No custom control was needed.
 
-[Local bindings](src/app/inspector/bindings.rs) connect them to the project.
+[Local bindings](../../crates/studio/src/app/inspector/bindings.rs) connect them to the project.
 Numbers use a local Parameter so that a drag commits once. Its outcome sink may
 not write bindings, so a capacity-one Mailbox makes the edit. Text, switches and
 choices save from their control's callback. The document observer brings every
@@ -355,7 +355,7 @@ Check `dragged_modules_are_saved_undone_and_reopened_in_place`.
   close intent can still fail after widget validation. See
   `wishlist_replace_root` and `replacement_switches_commands_only_after_the_original_closes`.
 
-- The [command router](src/app/shell/commands.rs) follows the open document. Reopening
+- The [command router](../../crates/studio/src/app/shell/commands.rs) follows the open document. Reopening
   installs a new session and visit history under the existing shortcuts.
   Successful explicit navigation and user tab selections record visits.
   Restoring a visit never appends one. Detached window activation is a host step.
@@ -370,14 +370,14 @@ Check `dragged_modules_are_saved_undone_and_reopened_in_place`.
   edits. File operations, layout, previews and key presses are separate.
   A new matrix and its first route currently take two transactions. Preserve
   this distinction in tests until V2 supports a single atomic creation and bind.
-- The [progressive dial](src/components/progressive.rs) retains an extended
+- The [progressive dial](../../crates/studio/src/components/progressive.rs) retains an extended
   logarithmic scale, an out-of-range indicator and a warning band. Check
   DragControl and DragFace before further custom input work. Waveform, ADSR,
   MSEG, patch canvas and note keyboard compose domain-specific gestures and
   drawing. Keep reusable presentation and input primitives in pert-ui.
 - [Workspace checks](workspace-spec.md#verification-and-release-limits) cover
   the integration. For revision updates use the
-  [Studio dependency checks](../../docs/workflow/gates.md#targeted-rust-gate)
+  [Studio dependency checks](../../docs/workflow/gates.md#gate-selection)
   and recheck open framework findings against the pinned revision.
 
 ## Tracker viewport
@@ -414,7 +414,7 @@ and a pattern longer than one visible window.
 
 The pinned facade, extras, examples and gallery provide general painting,
 text entry and tool windows. Studio owns the PCM peak reduction and the
-first-match MIDI key and velocity coordinates in [the plots](src/app/samples/chart.rs).
+first-match MIDI key and velocity coordinates in [the plots](../../crates/studio/src/app/samples/chart.rs).
 Open Samples, add a test tone, then open Sample Map Editor. Clicking the
 map changes the audition fields without editing the document. Applying
 a zone redraws its range and marks its root on the keyboard.
@@ -431,7 +431,7 @@ middle of a signed spectral difference.
 ## Analyze
 
 At `1aa24762` Studio also enables the `plot` feature of pert-ui-extras.
-[Analyze tabs](src/app/analyze/detail/tabs.rs) use PlotSeries, PlotAnnotation
+[Analyze tabs](../../crates/studio/src/app/analyze/detail/tabs.rs) use PlotSeries, PlotAnnotation
 and PlotLink for the shared time window. Studio paints audio-specific
 VizScene primitives from synth_native_render with the facade Painter.
 The feature shares thiserror with document and adds no dependency edge.

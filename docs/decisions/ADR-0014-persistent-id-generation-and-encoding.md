@@ -21,8 +21,8 @@ no production identity/format is changed by this documentation.
 
 ## Evidence and options
 
-The [identity inventory](../inventories/identities.md) and
-[EVD-0023](../evidence/phase-00b/EVD-0023-identity-reference-coverage.md) own V1
+The identity inventory (`pertylizer@3363410e:plans/v2/inventories/identities.md`) and
+EVD-0023 (`pertylizer@3363410e:plans/v2/evidence/phase-00b/EVD-0023-identity-reference-coverage.md`) own V1
 facts: owner-local IDs, deletion history gaps, copy remapping and seed dependence.
 The alternatives were random per-entity identities, origin/ordinal pairs with
 retained origin history and preserving imports, or document-local monotone IDs.
@@ -95,6 +95,6 @@ PID-INV-002 text and its named conformance obligation now distinguish within-ope
 monotonicity from reloading a captured file. This includes a clean close after
 undo to saved semantic content: unpersisted allocation metadata can disappear.
 No serialized field or native input meaning changes. The
-[Phase 10C focused semantic review](../reviews/phase-10c-save-coordinator-design-focused-review.txt)
+Phase 10C focused semantic review (`pertylizer@3363410e:plans/v2/reviews/phase-10c-save-coordinator-design-focused-review.txt`)
 passes on this clarification; earlier 0B evidence is not retroactively claimed
 to have tested it.

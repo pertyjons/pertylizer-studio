@@ -17,7 +17,7 @@ Recording crosses real-time ownership, performed-data retention and the later
 project transaction boundary. Replace/overdub, sustain and interruption are
 also product choices. The user selected this proposal after ADR-0036 as
 preparation for Phase 9. The
-[master plan](../master-plan.md#phase-9-live-integration-and-immutable-plan-swapping)
+master plan (`pertylizer@3363410e:plans/v2/master-plan.md#phase-9-live-integration-and-immutable-plan-swapping`)
 requires both decisions before implementation and places project commit in
 Phase 10B.
 
@@ -48,12 +48,12 @@ and revision representation belong to Phase 10A and ADR-0014/ADR-0035.
 
 Premises inspected at `f34f57f6`:
 
-- [CAP-0020](../inventories/capabilities.md) owns the V1 recording inventory;
+- CAP-0020 (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`) owns the V1 recording inventory;
   `crates/synth_engine/src/recording.rs` has held-note storage, count-in,
   quantization and replace/overdub target state. Its recorded-note shape is a
   pitch, velocity, pattern start and duration. This proposal does not claim that
   V1 has a retained raw-event take or atomic revision-checked commit.
-- [LIMIT-0051](../inventories/resource-limits.md) and HOST-INV-020 require
+- LIMIT-0051 (`pertylizer@3363410e:plans/v2/inventories/resource-limits.md`) and HOST-INV-020 require
   stopping at a recording capacity while keeping previously recorded data.
   The current profile carries 32 held notes and 4,096 recorded events from V1;
   those numbers are not qualification of this proposal's raw-event encoding.
@@ -71,7 +71,7 @@ Premises inspected at `f34f57f6`:
   search over arbitrary ticks would therefore have an unproved premise. The
   revised proposal checks every tick of a bounded projection interval before
   permitting search; it does not change the accepted forward law.
-- [ADR-0052](ADR-0052-loop-wrap-note-identity.md) remains Proposed, and ADR-0055
+- ADR-0052 (`pertylizer@3363410e:plans/v2/decisions/ADR-0052-loop-wrap-note-identity.md`) remains Proposed, and ADR-0055
   still refuses runtime loop playback. Recording cannot claim that a
   pass-number field closes the sample-exact loop/identity boundary.
 
