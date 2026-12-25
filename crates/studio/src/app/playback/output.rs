@@ -29,6 +29,7 @@ pub(super) struct Gate {
     cancelled: AtomicBool,
     overflow: AtomicBool,
     missing: AtomicU64,
+    consumed: AtomicU64,
 }
 
 impl Gate {
@@ -79,12 +80,24 @@ impl Gate {
         FrameCount::new(self.missing.load(Ordering::Relaxed))
     }
 
+    /// Frames of the current stream the device has taken, without silence it
+    /// played while the queue was empty.
+    pub fn consumed(&self) -> FrameCount {
+        FrameCount::new(self.consumed.load(Ordering::Acquire))
+    }
+
+    /// Counts from zero for a new stream. The previous stream must be closed.
+    pub fn rewind(&self) {
+        self.consumed.store(0, Ordering::Release);
+    }
+
     /// The caller supplies a nonblocking, allocation-free pop. Preserve
     /// preload until start. Each stream has its own queue.
     pub fn fill(&self, samples: &mut [f32], mut pop: impl FnMut() -> Option<Frame>) {
         let active = self.active.load(Ordering::Acquire);
         let streaming = active != 0 && !self.failed() && !self.cancelled();
         let mut missing = 0;
+        let mut consumed = 0;
         samples.fill(0.);
         if !streaming {
             return;
@@ -96,6 +109,7 @@ impl Gate {
                 missing += 1;
                 continue;
             };
+            consumed += u64::from(frame.generation.0 == active);
             let [left, right] = frame.stereo;
             if frame.generation.0 == active && left.is_finite() && right.is_finite() {
                 // Leave headroom for preview and bound even an overloaded patch.
@@ -103,6 +117,7 @@ impl Gate {
                 stereo[1] = (right * gain.as_f32()).clamp(-1., 1.);
             }
         }
+        self.consumed.fetch_add(consumed, Ordering::Release);
         if self.failed() || self.cancelled() || self.active.load(Ordering::Acquire) != active {
             samples.fill(0.);
         } else if missing != 0 {

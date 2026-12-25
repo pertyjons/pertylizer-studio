@@ -1,5 +1,8 @@
 //! Keyboard gestures and visual feedback for device-free V2 audition.
+mod history;
 use super::{context::Instruments, playback::Controller};
+use history::History;
+pub(super) use history::Recent;
 use pert_ui::component::*;
 use pert_ui::{Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowMode, prelude::*};
 use perty_core::MidiNote;
@@ -15,7 +18,6 @@ pub(super) fn show(tools: &ToolWindowController, mode: ToolWindowMode) -> Result
 }
 
 pub(super) fn panels(
-    ui: &Runtime,
     icons: &crate::icons::Icons,
     context: Instruments,
     tools: ToolWindowController,
@@ -61,26 +63,17 @@ pub(super) fn panels(
         "Open keyboard in a separate window",
         move |_| show(&tools, ToolWindowMode::Window),
     );
-    let notes = ui.signal(Vec::<MidiNote>::new());
+    let notes = audition.recent();
     let history = ToolWindow::new(
         "note-history",
         "Note history",
-        Element::new(
-            "note-plot",
-            History {
-                source: notes.read_only(),
-                notes: Vec::new(),
-            },
-        ),
+        Element::new("note-plot", History::new(notes.read_only())),
     )
     .actions(crate::components::panels::header_action(
         "clear-history",
         Icon::Delete,
         "Clear note history",
-        {
-            let notes = notes.clone();
-            move |_| notes.set(Vec::new())
-        },
+        move |_| notes.set(Vec::new()),
     ))
     .edge(ToolEdge::Bottom)
     .group(pert_ui::StripeGroup::End)
@@ -99,7 +92,6 @@ pub(super) fn panels(
                     target,
                     audition,
                     captured: false,
-                    notes,
                 },
             )
             .with_grow(1),
@@ -117,7 +109,6 @@ pub(super) fn panels(
 }
 
 struct Keys {
-    notes: Signal<Vec<MidiNote>>,
     // White keys first so black keys paint on top and win hit tests.
     keys: RefCell<Vec<(MidiNote, Rect)>>,
     target: ReadSignal<Option<InstrumentId>>,
@@ -226,15 +217,7 @@ impl Component for Keys {
                 }
                 cx.capture_pointer()?;
                 self.captured = true;
-                if !self.audition.press(instrument, note)? {
-                    return Ok(InputOutcome::Handled);
-                }
-                self.notes.update(|notes| {
-                    if notes.len() == HISTORY_SIZE {
-                        let _oldest = notes.remove(0);
-                    }
-                    notes.push(note);
-                })?;
+                self.audition.press(instrument, note)?;
             }
             PointerKind::Release(PointerButton::Primary) if self.captured => {
                 self.captured = false;
@@ -316,103 +299,9 @@ impl Component for Keys {
     }
 }
 
-const HISTORY_SIZE: usize = 16;
-
-struct History {
-    source: ReadSignal<Vec<MidiNote>>,
-    notes: Vec<MidiNote>,
-}
-
 pub(super) fn note_name(note: MidiNote) -> String {
     let pitch = [
         "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B",
     ][usize::from(note.pitch_class())];
     format!("{pitch}{}", note.octave())
-}
-
-impl Component for History {
-    fn take_children(&mut self) -> Vec<Element> {
-        Vec::new()
-    }
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.notes = cx.read(&self.source)?;
-        Ok(())
-    }
-    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(240., 104.)?)
-    }
-    fn arrange(&self, _: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-    fn inspect(&self) -> ComponentDetails {
-        let text = self
-            .notes
-            .iter()
-            .copied()
-            .map(note_name)
-            .collect::<Vec<_>>()
-            .join(" ");
-        ComponentDetails {
-            properties: [("notes".to_owned(), pert_ui::InspectValue::Text(text))]
-                .into_iter()
-                .collect(),
-            ..ComponentDetails::default()
-        }
-    }
-    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let (w, h) = (p.size().width(), p.size().height());
-        if w < 48. || h < 34. {
-            return Ok(());
-        }
-        let ink = p.color(ColorRole::OnSurface);
-        let line = p.color(ColorRole::Outline);
-        let Some(last) = self.notes.last().copied() else {
-            let text = p.text(
-                "Play a key to see recent notes",
-                Some(w - 20.),
-                pert_ui::TextStyle::Caption,
-            )?;
-            text.paint(
-                p,
-                Point::new(10., (h - text.size().height()).max(0.) / 2.)?,
-                ink,
-            )?;
-            return Ok(());
-        };
-        let slots = (1..=HISTORY_SIZE)
-            .rev()
-            .find(|&n| w >= n as f32 * 36.)
-            .unwrap_or(1);
-        let notes = &self.notes[self.notes.len().saturating_sub(slots)..];
-        let high = notes.iter().max().copied().unwrap_or(last).as_u8();
-        let low = notes.iter().min().copied().unwrap_or(last).as_u8();
-        let span = f32::from(high - low).max(12.);
-        let mid = (f32::from(high) + f32::from(low)) / 2.;
-        let width = w / slots as f32;
-        let plot = h - 24.;
-        for i in 1..slots {
-            p.fill_line(Rect::new(width * i as f32, 0., 1., plot)?, line);
-        }
-        for (i, &note) in notes.iter().enumerate() {
-            let x = i as f32 * width;
-            let y = plot / 2. + (mid - f32::from(note.as_u8())) / span * (plot - 10.);
-            let color = if i + 1 == notes.len() {
-                p.color(ColorRole::Primary)
-            } else {
-                p.color(ColorRole::Secondary)
-            };
-            p.draw_shape(
-                Rect::new(x + 3., y - 4., width - 6., 8.)?,
-                Shape::rounded(Length::new(2.)?),
-                ShapeStyle::fill(color),
-            )?;
-            let label = p.text(&note_name(note), None, pert_ui::TextStyle::Caption)?;
-            label.paint(
-                p,
-                Point::new(x + (width - label.size().width()) / 2., plot + 2.)?,
-                ink,
-            )?;
-        }
-        Ok(())
-    }
 }

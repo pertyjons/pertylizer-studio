@@ -40,6 +40,10 @@ fn variable_periods_and_stale_or_invalid_frames() {
         }
     }
     assert_eq!(gate.missing(), FrameCount::new(3 + 64 + 257 + 1024));
+    // The stale frame and the silence were no part of this stream.
+    assert_eq!(gate.consumed(), FrameCount::new(3));
+    gate.rewind();
+    assert_eq!(gate.consumed(), FrameCount::ZERO);
     assert!(Generation(u64::MAX).next().is_none());
 }
 

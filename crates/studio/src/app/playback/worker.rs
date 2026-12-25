@@ -1,7 +1,9 @@
 //! One cold render owner per document. Device callbacks consume only queued stereo frames.
 mod pattern;
 use super::super::keyboard::note_name;
-use super::{Event, Press, Report, Request, Source, device::Device, live_edit, output::Generation};
+use super::{
+    Event, Press, Report, Request, Source, device::Device, live_edit, output::Generation, sequence,
+};
 use pattern::pattern;
 use pert_ui::{SendError, UiSender};
 use perty_core::DeviceSampleRate;
@@ -302,7 +304,7 @@ fn render(
             if keys.reset {
                 plan.release_keys()?;
             }
-            for (key, velocity) in keys.events {
+            for sequence::Input { key, velocity, .. } in keys.events {
                 if velocity.is_none() {
                     plan.drop_key(key)?;
                 } else if let Err(reason) = plan.add_key(key) {

@@ -1,0 +1,122 @@
+//! Places keys played over a loop on the audio that was playing when they arrived.
+//!
+//! The time is the number of loop frames the device callback has taken, so it
+//! advances by one device period at a time. It is no measure of when the sound
+//! leaves the speaker. ADR-0022 owns that mapping.
+use super::*;
+use crate::app::playback::output::Gate;
+use perty_engine::time::SampleTime;
+use perty_project::notes::TickSpan;
+use perty_render::owned_patch::jobs::{LoopClock, LoopPassIndex};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+};
+
+/// Loop frames that have been played, readable from the thread that receives keys.
+#[derive(Default)]
+pub(in crate::app::playback) struct Played {
+    running: AtomicBool,
+    // Used without a device, where the worker paces itself.
+    frames: AtomicU64,
+}
+
+impl Played {
+    /// Starts placing keys. Until then nothing has been heard to play along with.
+    pub fn start(&self) {
+        self.running.store(true, Ordering::Release);
+    }
+
+    pub fn advance(&self, consumed: FrameCount) {
+        self.frames.store(consumed.as_u64(), Ordering::Release);
+    }
+
+    pub fn now(&self, device: Option<&Gate>) -> Option<FrameCount> {
+        self.running.load(Ordering::Acquire).then(|| {
+            device.map_or_else(
+                || FrameCount::new(self.frames.load(Ordering::Acquire)),
+                Gate::consumed,
+            )
+        })
+    }
+}
+
+/// Where a played key begins in the loop, and how long it was held once released.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app::playback) struct Heard {
+    pub key: MidiNote,
+    pub pass: LoopPassIndex,
+    pub start: ClipTick,
+    pub held: Option<TickSpan>,
+}
+
+/// Pairs the presses and releases of the keys played over one loop.
+#[derive(Default)]
+pub(super) struct Placement {
+    down: BTreeMap<MidiNote, (LoopPassIndex, ClipTick)>,
+    waiting: VecDeque<Heard>,
+}
+
+impl Placement {
+    /// Forgets the held keys, after a seek or when all keys were released at once.
+    pub fn forget(&mut self) {
+        self.down.clear();
+    }
+
+    /// The oldest key that the UI has not received.
+    pub fn next(&self) -> Option<Heard> {
+        self.waiting.front().copied()
+    }
+
+    pub fn delivered(&mut self) {
+        let _sent = self.waiting.pop_front();
+    }
+
+    // A stalled UI loses the oldest keys of this display, never the sound.
+    fn report(&mut self, heard: Heard) {
+        if self.waiting.len() >= MONITOR_CAPACITY {
+            let _oldest = self.waiting.pop_front();
+        }
+        self.waiting.push_back(heard);
+    }
+
+    pub fn place(&mut self, clock: &LoopClock, input: &Input) {
+        // A key from before the retained history, such as just before a seek, has no place.
+        let at = input
+            .at
+            .and_then(|at| clock.map_input_timestamp(SampleTime::new(at.as_u64())).ok())
+            .map(|at| (at.projected_pass(), at.tick()));
+        if input.velocity.is_some() {
+            self.down.remove(&input.key);
+            if let Some((pass, start)) = at {
+                self.down.insert(input.key, (pass, start));
+                self.report(Heard {
+                    key: input.key,
+                    pass,
+                    start,
+                    held: None,
+                });
+            }
+            return;
+        }
+        let Some((pass, start)) = self.down.remove(&input.key) else {
+            return;
+        };
+        let Some(held) = at.and_then(|(end_pass, end)| {
+            end_pass
+                .as_u64()
+                .checked_sub(pass.as_u64())?
+                .checked_mul(clock.window().length().as_u64())?
+                .checked_add(end.as_u64())?
+                .checked_sub(start.as_u64())
+        }) else {
+            return;
+        };
+        self.report(Heard {
+            key: input.key,
+            pass,
+            start,
+            held: Some(TickSpan::new(held)),
+        });
+    }
+}

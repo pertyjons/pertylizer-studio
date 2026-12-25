@@ -386,7 +386,10 @@ Collections are excluded. Font changes outside Studio require a restart.
 The bottom tool stripe toggles Keyboard, Note history and Console.
 Hold and Pin sit beside the keys. The keyboard header has an icon for
 opening a separate window. Hover over header icons for their actions.
-Use the trash icon in Note history to clear the plot.
+Note history shows the latest keys played on the keyboard, in Piano Roll and
+in Tracker. A key played over a pattern loop also shows its bar.beat.tick, and
+the footer adds the pass and how long it was held. These positions are not
+recorded. Use the trash icon to clear the plot.
 Drag the divider between Keyboard and Note history, pin an instrument
 and switch tabs. Drag an editor tab out
 to move the whole editor to another window. Local panels can float inside

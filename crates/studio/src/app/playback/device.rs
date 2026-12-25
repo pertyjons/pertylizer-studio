@@ -113,6 +113,7 @@ impl Device {
             return Err(error(gate.reason().unwrap_or("Output stopped")));
         }
         let lease = Lease::acquire(gate.clone())?;
+        gate.rewind();
         let host = cpal::default_host();
         if host.id().name() != "ALSA" {
             return Err(error("Unsupported audio backend"));

@@ -160,7 +160,6 @@ pub(super) fn build(
     let transport = transport(ui, session)?;
     let global = session.nav.defaults.global.clone();
     let (keys, history) = keyboard::panels(
-        ui,
         &commands.icons,
         session.instruments.clone(),
         global.clone(),

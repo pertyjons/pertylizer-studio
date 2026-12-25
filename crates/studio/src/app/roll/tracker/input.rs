@@ -67,7 +67,7 @@ impl Roll {
                     // Panic or a failure can end the preview while its key is down.
                     self.audition.held().is_some_and(|(_, note)| note == first)
                 }) {
-                    self.audition.join(pitch);
+                    self.audition.join(pitch)?;
                 } else if !self.audition.playing_arrangement() {
                     if let Some(instrument) = self.target.get()? {
                         // The next key of the chord starts the preview instead.

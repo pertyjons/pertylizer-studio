@@ -137,5 +137,24 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
         state.live.get()?,
         format!("Loop · Pattern {id} · revision {ordinal}")
     );
+    use perty_project::notes::{ClipTick, TickSpan};
+    let mut heard = sequence::Heard {
+        key: MidiNote::A4,
+        pass: perty_render::owned_patch::jobs::LoopPassIndex::new(2),
+        start: ClipTick::new(1005),
+        held: None,
+    };
+    rig.send(Event::Heard(heard))?;
+    assert_eq!(state.heard.get()?, "Played A4 at 1.2.045 · pass 3");
+    heard.held = Some(TickSpan::new(230));
+    rig.send(Event::Heard(heard))?;
+    assert_eq!(
+        state.heard.get()?,
+        "Played A4 at 1.2.045 · pass 3 · 230 ticks"
+    );
+    // The release adds nothing to the history.
+    let recent = state.recent.get()?;
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0].place, Some((heard.pass, heard.start)));
     Ok(())
 }

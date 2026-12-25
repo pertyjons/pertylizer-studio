@@ -76,7 +76,7 @@ pub(super) fn parse_vibrato_depth(text: &str) -> Result<PitchOffset, Error> {
     Ok(PitchOffset::try_from(Semitones::new(raw)?)?)
 }
 
-pub(in crate::app::roll::inspector) fn position(t: ClipTick) -> String {
+pub(in crate::app) fn position(t: ClipTick) -> String {
     let beat = SongTick::TICKS_PER_QUARTER;
     let ticks = t.as_u64();
     format!(

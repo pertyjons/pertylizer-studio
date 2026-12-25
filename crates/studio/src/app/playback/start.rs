@@ -24,7 +24,15 @@ impl Controller {
         instrument: InstrumentId,
         note: MidiNote,
     ) -> Result<bool, RuntimeError> {
-        self.start(Source::Key(instrument, note))
+        let started = self.start(Source::Key(instrument, note))?;
+        if started {
+            self.remember(note)?;
+        }
+        Ok(started)
+    }
+    fn remember(&self, key: MidiNote) -> Result<(), RuntimeError> {
+        let recent = super::super::keyboard::Recent { key, place: None };
+        self.state.recent.update(|notes| recent.add(notes))
     }
     /// Why an instrument has no sound for a key, or `None` when it can play it.
     pub(in crate::app) fn refusal(
@@ -40,8 +48,9 @@ impl Controller {
             .map(|reason| format!("{} is silent · {reason}", note_name(note)))
     }
     /// Holds another key beside the one that is held already.
-    pub(in crate::app) fn join(&self, note: MidiNote) {
+    pub(in crate::app) fn join(&self, note: MidiNote) -> Result<(), RuntimeError> {
         self.chord(note, Some(NoteVelocity::new(UnitValue::MAX)));
+        self.remember(note)
     }
     /// Releases one key while others are held. Hold keeps all of them.
     pub(in crate::app) fn leave(&self, note: MidiNote) {
@@ -53,7 +62,11 @@ impl Controller {
             && !press.released()
             && (velocity.is_some() || !press.latch)
         {
-            press.keys.push(note, velocity);
+            press.keys.push(sequence::Input {
+                key: note,
+                velocity,
+                at: None,
+            });
         }
     }
 
@@ -228,6 +241,7 @@ impl Controller {
                 // The new snapshot already includes any edit to the old tail.
                 state.waiting.set(None);
                 state.live.set(String::new())?;
+                state.heard.set(String::new())?;
                 state.warning.set(String::new())?;
                 state.underrun.set(String::new())?;
                 state.underrun_missing.set(FrameCount::ZERO);

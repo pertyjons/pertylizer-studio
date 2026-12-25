@@ -9,9 +9,11 @@ physical input or save and reopen, which a lab window refuses.
 
 ## Tracker
 
-Next is the first part of [T5](tracker-plan.md#t5-live-record-and-overdub): map
-live key input to consumed audio frames on the
-[shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
+Keys played over a loop are now placed on the audio frames the device has taken,
+on the [shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
+Next in [T5](tracker-plan.md#t5-live-record-and-overdub): offer the same stamped
+input to the take capture and draw the temporary take in Tracker and Piano Roll.
+Live Record stays disabled until its prerequisites pass.
 
 On 2026-12-25 step chords, Shift ranges, pitch steps and undo worked in Patterns
 and Arrangement. Voice folding, Backslash, hexadecimal entry, Delete and

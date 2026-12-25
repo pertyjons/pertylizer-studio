@@ -164,7 +164,6 @@ fn held_key_keeps_its_instrument_when_following_changes() -> TestResult {
         &crate::console::Console::new(&ui),
     )?;
     let (keyboard, history) = keyboard::panels(
-        &ui,
         crate::icons::Icons::register(&ui)?.as_ref(),
         context.clone(),
         tools.clone(),

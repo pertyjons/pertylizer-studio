@@ -6,7 +6,8 @@ use super::super::properties::{Field, NoteValue, changes};
 use super::*;
 use crate::components::toolbar;
 use expression::{articulation_edits, ensure_expression, ornament};
-pub(super) use parse::{length, parse_note, parse_position, position};
+pub(in crate::app) use parse::position;
+pub(super) use parse::{length, parse_note, parse_position};
 use parse::{parse_glide_source, parse_note_time_ms, parse_vibrato_depth, parse_vibrato_rate};
 use perty_core::{Hertz, Milliseconds, Semitones};
 use perty_engine::articulation::{

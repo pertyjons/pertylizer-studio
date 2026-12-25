@@ -16,6 +16,9 @@ pub(super) struct State {
     pub(super) loop_at: Signal<Option<(PatternId, ClipTick)>>,
     pub(super) status: crate::console::Status,
     pub(super) live: Signal<String>,
+    /// The latest key played over a loop and where it fell.
+    pub(super) heard: Signal<String>,
+    pub(super) recent: Signal<Vec<super::super::keyboard::Recent>>,
     pub(super) warning: crate::console::Status,
     pub(super) underrun: Signal<String>,
     pub(super) underrun_missing: Cell<FrameCount>,
@@ -150,6 +153,7 @@ impl State {
         self.pending_committed.borrow_mut().clear();
         self.previous.set(String::new())?;
         self.warning.set(String::new())?;
+        self.heard.set(String::new())?;
         self.underrun.set(String::new())?;
         self.underrun_missing.set(FrameCount::ZERO);
         self.underrun_detailed.set(false);

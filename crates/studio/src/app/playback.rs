@@ -78,6 +78,8 @@ impl Controller {
             audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
             status: console.status(ui, crate::console::Source::Audio),
             live: ui.signal(String::new()),
+            heard: ui.signal(String::new()),
+            recent: ui.signal(Vec::new()),
             warning: console.status(ui, crate::console::Source::Audio),
             underrun: ui.signal(String::new()),
             underrun_missing: Cell::new(FrameCount::ZERO),
@@ -108,14 +110,16 @@ impl Controller {
             (
                 &state.status.binding(),
                 &state.live,
+                &state.heard,
                 &state.warning.binding(),
                 &state.rejection.binding(),
                 &diagnostics,
             ),
-            |(status, live, warning, rejection, diagnostics)| {
+            |(status, live, heard, warning, rejection, diagnostics)| {
                 [
                     status.as_str(),
                     live.as_str(),
+                    heard.as_str(),
                     warning.as_str(),
                     rejection.as_str(),
                     diagnostics.as_str(),
@@ -182,6 +186,11 @@ impl Controller {
                 .filter(|p| matches!(p.source, Source::Key(..)) && !p.released() && !p.stopped())
                 .and_then(|p| p.source.patch())
         })
+    }
+
+    /// The latest played keys, oldest first.
+    pub(super) fn recent(&self) -> Signal<Vec<super::keyboard::Recent>> {
+        self.state.recent.clone()
     }
 
     pub(super) fn loop_position(&self) -> ReadSignal<Option<(PatternId, ClipTick)>> {
@@ -273,7 +282,7 @@ impl Controller {
         if let Some(press) = self.state.current.borrow().as_ref()
             && let Source::Pattern(_, _, sequence) = &press.source
         {
-            sequence.monitor(pitch, velocity);
+            sequence.monitor(pitch, velocity, press.output.as_deref());
         }
     }
     pub(super) fn release_monitor(&self) {

@@ -63,6 +63,14 @@ pub(super) fn pattern(
             clock.advance(super::super::device::BLOCK_FRAMES, queued, false);
         }
         let at = Cursor::consumed(&mut plan, queued)?;
+        sequence.played.advance(plan.clock().consumed_frames());
+        while let Some(heard) = cursor.heard() {
+            match ui.send(report(Event::Heard(heard))) {
+                Ok(()) => cursor.heard_delivered(),
+                // Retry on the next block. The loop condition ends a closed UI.
+                Err(SendError::Full(_) | SendError::Closed(_)) => break,
+            }
+        }
         let confirmed = live_edit::applied(|t| plan.applied_parameter(t), &batch)?;
         if let Some(committed) = confirmed.latest_committed {
             press.controls.record_committed(committed);
@@ -75,6 +83,7 @@ pub(super) fn pattern(
         }
         if !started && device.as_ref().is_none_or(Device::playing) {
             started = true;
+            sequence.played.start();
             if !send(
                 ui,
                 report(Event::Rendering(

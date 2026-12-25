@@ -72,6 +72,13 @@ at 44.1 and 48 kHz, chords, repeated pitch, wrap release, continuation, pedal
 refusal, exhausted storage and missing fences. They also exercise overdub
 preview and handoff to the committed revision.
 
+On 2026-12-25 the live worker began placing keys played over a loop. The device
+callback counts the loop frames it takes, the UI thread stamps each key with
+that count and the worker maps it through `LoopClock`
+([input.rs](../../crates/studio/src/app/playback/sequence/input.rs)). The count
+advances one device period at a time and excludes output latency, which
+ADR-0022 still owns. Note history shows the result. Nothing is captured yet.
+
 Keep live Record disabled. The exact producer uses supplied sample times
 and does not monitor input. The live worker still needs concurrent input
 and source fences on its own consumed-frame clock, monitoring outcomes,

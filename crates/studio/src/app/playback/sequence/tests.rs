@@ -26,7 +26,7 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
     let mut cursor = Cursor::new(&snapshot);
     let velocity = NoteVelocity::new(perty_project::sampling::UnitValue::MAX);
     for key in [60, 64, 67] {
-        source.monitor(MidiNote::new(key)?, Some(velocity));
+        source.monitor(MidiNote::new(key)?, Some(velocity), None);
     }
     let mut pcm = [0.; 512];
     cursor.render(&source, &mut plan, &mut pcm)?;
@@ -35,7 +35,7 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
         Cursor::consumed(&mut plan, FrameCount::new(256))?,
         Some(ClipTick::new(0))
     );
-    source.monitor(MidiNote::C4, None);
+    source.monitor(MidiNote::C4, None, None);
     cursor.render(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 2);
     Cursor::consumed(&mut plan, FrameCount::new(128))?;
@@ -45,11 +45,11 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
     assert_eq!(plan.active_monitored_notes(), 0);
     assert!(plan.is_playing());
     for _ in 0..=MONITOR_CAPACITY {
-        source.monitor(MidiNote::C4, Some(velocity));
+        source.monitor(MidiNote::C4, Some(velocity), None);
     }
     cursor.render(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 0);
-    source.monitor(MidiNote::C4, None);
+    source.monitor(MidiNote::C4, None, None);
     cursor.render(&source, &mut plan, &mut pcm)?;
     let warning = cursor.warnings.summary().ok_or("lost warning")?;
     assert_eq!(warning, "Monitor input full · released all keys");
@@ -268,5 +268,100 @@ fn piano_roll_seek_retires_same_pitch_before_retrigger() -> Result<(), Error> {
                 >= tick
         );
     }
+    Ok(())
+}
+
+/// Plays blocks until the device has taken `until` frames, with one block queued.
+fn play(
+    source: &Sequence,
+    cursor: &mut Cursor,
+    plan: &mut PatternLoopPlayback,
+    until: u64,
+) -> Result<(), Error> {
+    while plan.clock().consumed_frames().as_u64() < until {
+        cursor.render(source, plan, &mut [0.; 512])?;
+        let _tick = Cursor::consumed(plan, FrameCount::new(256))?;
+        source.played.advance(plan.clock().consumed_frames());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
+    let song = crate::app::tracker_lab()?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let id = data.patterns[0].id;
+    let source = Sequence::new(Bar::read(&snapshot, id)?, snapshot.revision());
+    let mut plan = PatternLoopPlayback::prepare_pattern(
+        &snapshot,
+        id,
+        data.instruments[0].id,
+        DeviceSampleRate::DVD_QUALITY,
+    )?;
+    let mut cursor = Cursor::new(&snapshot);
+    let on = Some(NoteVelocity::new(perty_project::sampling::UnitValue::MAX));
+    let key = MidiNote::C4;
+    // Nothing has sounded yet, so there is nothing to place the key on.
+    source.monitor(key, on, None);
+    play(&source, &mut cursor, &mut plan, 256)?;
+    assert_eq!(cursor.heard(), None);
+    source.monitor(key, None, None);
+
+    source.played.start();
+    let pass = plan.clock().loop_frames().as_u64();
+    // Hold a key from the last beat into the next pass.
+    for (press, release) in [(pass * 3 / 4, pass + pass / 8), (pass * 3 / 2, pass * 3)] {
+        play(&source, &mut cursor, &mut plan, press)?;
+        let pressed = plan.clock().audible_position()?.ok_or("position")?;
+        source.monitor(key, on, None);
+        // The worker reads the key later, which must not move it.
+        play(&source, &mut cursor, &mut plan, press + 4096)?;
+        let heard = cursor.heard().ok_or("press")?;
+        assert_eq!((heard.pass, heard.held), (pressed.pass(), None));
+        assert!(heard.start.as_u64().abs_diff(pressed.tick().as_u64()) <= 1);
+        cursor.heard_delivered();
+        assert_eq!(cursor.heard(), None);
+
+        play(&source, &mut cursor, &mut plan, release)?;
+        let released = plan.clock().consumed_frames().as_u64();
+        let from = plan.clock().loop_frames().as_u64() * pressed.pass().as_u64()
+            + pressed.frame_in_pass().as_u64();
+        source.monitor(key, None, None);
+        play(&source, &mut cursor, &mut plan, release + 256)?;
+        let held = cursor.heard().and_then(|h| h.held).ok_or("release")?;
+        let ticks = (released - from) * phrase::BAR.as_u64() / pass;
+        assert!(held.as_u64().abs_diff(ticks) <= 2, "{held:?} {ticks}");
+        cursor.heard_delivered();
+    }
+
+    // Every key of a chord is reported, in the order played.
+    for key in [60, 64, 67] {
+        source.monitor(MidiNote::new(key)?, on, None);
+    }
+    source.release_keys();
+    for key in [60, 64, 67] {
+        source.monitor(MidiNote::new(key)?, on, None);
+    }
+    let at = plan.clock().consumed_frames().as_u64();
+    play(&source, &mut cursor, &mut plan, at + 256)?;
+    for key in [60, 64, 67] {
+        assert_eq!(cursor.heard().map(|h| h.key), Some(MidiNote::new(key)?));
+        cursor.heard_delivered();
+    }
+    assert_eq!(cursor.heard(), None);
+    source.release_keys();
+    play(&source, &mut cursor, &mut plan, at + 512)?;
+
+    // Seeking breaks the time between a press and its release.
+    source.monitor(key, on, None);
+    let at = plan.clock().consumed_frames().as_u64();
+    play(&source, &mut cursor, &mut plan, at + 256)?;
+    cursor.heard_delivered();
+    source.seek(ClipTick::new(0))?;
+    play(&source, &mut cursor, &mut plan, at + 1024)?;
+    source.monitor(key, None, None);
+    play(&source, &mut cursor, &mut plan, at + 2048)?;
+    assert_eq!(cursor.heard(), None);
     Ok(())
 }

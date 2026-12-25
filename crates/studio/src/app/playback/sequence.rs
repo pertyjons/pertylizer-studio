@@ -13,6 +13,8 @@ use perty_project::{
 use perty_render::owned_patch::jobs::{
     MonitorDispatchOutcome, PatternLoopPlayback, PatternUpdateOutcome, RenderDeadlineCheck,
 };
+mod input;
+pub(super) use input::{Heard, Played};
 use std::{
     collections::BTreeSet,
     sync::{Arc, Mutex},
@@ -21,6 +23,7 @@ use std::{
 pub(super) struct Sequence {
     id: PatternId,
     monitor: Keys,
+    pub played: Played,
     seek: Mutex<Option<perty_project::notes::ClipTick>>,
     next: Mutex<(Arc<Bar>, ProjectRevision)>,
 }
@@ -29,6 +32,7 @@ impl Sequence {
         Self {
             id: bar.id,
             monitor: Default::default(),
+            played: Played::default(),
             seek: Default::default(),
             next: Mutex::new((Arc::new(bar), revision)),
         }
@@ -89,9 +93,17 @@ impl Sequence {
 
 const MONITOR_CAPACITY: usize = 128;
 
+/// One key press, or a release when there is no velocity.
+pub(super) struct Input {
+    pub key: MidiNote,
+    pub velocity: Option<NoteVelocity>,
+    /// The loop frames played when the key arrived, if a loop was sounding.
+    pub at: Option<FrameCount>,
+}
+
 #[derive(Default)]
 pub(super) struct Monitor {
-    pub events: Vec<(MidiNote, Option<NoteVelocity>)>,
+    pub events: Vec<Input>,
     pub reset: bool,
     pub overflow: bool,
 }
@@ -101,8 +113,7 @@ pub(super) struct Monitor {
 pub(super) struct Keys(Mutex<Monitor>);
 
 impl Keys {
-    /// Presses a key, or releases it when there is no velocity.
-    pub fn push(&self, pitch: MidiNote, velocity: Option<NoteVelocity>) {
+    pub fn push(&self, event: Input) {
         let mut input = self
             .0
             .lock()
@@ -112,7 +123,7 @@ impl Keys {
             input.reset = true;
             input.overflow = true;
         } else if !input.overflow {
-            input.events.push((pitch, velocity));
+            input.events.push(event);
         }
     }
 
@@ -133,8 +144,17 @@ impl Keys {
 }
 
 impl Sequence {
-    pub fn monitor(&self, pitch: MidiNote, velocity: Option<NoteVelocity>) {
-        self.monitor.push(pitch, velocity);
+    pub fn monitor(
+        &self,
+        key: MidiNote,
+        velocity: Option<NoteVelocity>,
+        device: Option<&super::output::Gate>,
+    ) {
+        self.monitor.push(Input {
+            key,
+            velocity,
+            at: self.played.now(device),
+        });
     }
 
     pub fn release_keys(&self) {
@@ -183,6 +203,7 @@ pub(super) struct Cursor {
     installed: ProjectSnapshot,
     pub sought: bool,
     pub warnings: Warnings,
+    keys: input::Placement,
 }
 
 impl Cursor {
@@ -191,7 +212,16 @@ impl Cursor {
             installed: snapshot.clone(),
             sought: false,
             warnings: Warnings::default(),
+            keys: input::Placement::default(),
         }
+    }
+
+    /// The next key played over the loop, until its delivery is confirmed.
+    pub fn heard(&self) -> Option<Heard> {
+        self.keys.next()
+    }
+    pub fn heard_delivered(&mut self) {
+        self.keys.delivered();
     }
 
     pub fn consumed(
@@ -239,9 +269,11 @@ impl Cursor {
         if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take() {
             plan.seek(tick)?;
             self.sought = true;
+            self.keys.forget();
         }
         let input = source.monitor.take()?;
         if input.reset {
+            self.keys.forget();
             plan.monitor_panic()?;
         }
         if input.overflow {
@@ -249,10 +281,12 @@ impl Cursor {
                 .0
                 .insert("Monitor input full · released all keys");
         }
-        for (pitch, velocity) in input.events {
-            let result = match velocity {
-                Some(v) => plan.monitor_note_on(pitch, v),
-                None => plan.monitor_note_off(pitch),
+        for event in input.events {
+            // Place the key first. A silent key was still played.
+            self.keys.place(plan.clock(), &event);
+            let result = match event.velocity {
+                Some(v) => plan.monitor_note_on(event.key, v),
+                None => plan.monitor_note_off(event.key),
             };
             if let MonitorDispatchOutcome::Refused(reason) = result {
                 use perty_render::owned_patch::jobs::MonitorRefusalReason::*;

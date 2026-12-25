@@ -38,6 +38,25 @@ impl State {
                     revision.ordinal().as_u64()
                 ));
             }
+            Event::Heard(played) => {
+                if played.held.is_none() {
+                    let recent = super::super::super::keyboard::Recent {
+                        key: played.key,
+                        place: Some((played.pass, played.start)),
+                    };
+                    self.recent.update(|notes| recent.add(notes))?;
+                }
+                let place = format!(
+                    "Played {} at {} · pass {}",
+                    super::super::super::keyboard::note_name(played.key),
+                    crate::app::roll::inspector::position(played.start),
+                    played.pass.as_u64().saturating_add(1),
+                );
+                return self.heard.set(match played.held {
+                    Some(held) => format!("{place} · {} ticks", held.as_u64()),
+                    None => place,
+                });
+            }
             Event::KeyRefused(reason) => return self.warning.set(reason),
             Event::Prepared(rate, targets, warning) => {
                 self.apply_prepared_targets(press, rate, targets)?;

@@ -3,6 +3,7 @@ mod list;
 mod notes;
 mod objects;
 mod references;
+pub(in crate::app) use notes::position;
 
 use super::*;
 use crate::components::toolbar;
