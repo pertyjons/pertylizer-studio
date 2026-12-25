@@ -77,7 +77,14 @@ callback counts the loop frames it takes, the UI thread stamps each key with
 that count and the worker maps it through `LoopClock`
 ([input.rs](../../crates/studio/src/app/playback/sequence/input.rs)). The count
 advances one device period at a time and excludes output latency, which
-ADR-0022 still owns. Note history shows the result. Nothing is captured yet.
+ADR-0022 still owns. Note history shows the result.
+
+Tracker and Piano Roll draw the same placed keys from one temporary overlay
+([take.rs](../../crates/studio/src/app/playback/take.rs)). It holds the two
+latest passes that were played over and ends with the loop. It is a display
+beside Core's recorder and must be fed from `live_recording_preview` once Record
+is enabled, so that what is shown is what will be committed. Nothing is
+captured yet.
 
 Keep live Record disabled. The exact producer uses supplied sample times
 and does not monitor input. The live worker still needs concurrent input

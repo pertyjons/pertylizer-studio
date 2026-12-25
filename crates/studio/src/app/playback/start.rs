@@ -24,11 +24,29 @@ impl Controller {
         instrument: InstrumentId,
         note: MidiNote,
     ) -> Result<bool, RuntimeError> {
+        if self.play_along(instrument, note) {
+            return Ok(true);
+        }
         let started = self.start(Source::Key(instrument, note))?;
         if started {
             self.remember(note)?;
         }
         Ok(started)
+    }
+    /// Plays a key of the looping instrument over the loop until `pointer_up`.
+    fn play_along(&self, instrument: InstrumentId, note: MidiNote) -> bool {
+        let same = self
+            .state
+            .current
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| matches!(p.source, Source::Pattern(id, ..) if id == instrument));
+        if !same || self.held().is_some() {
+            return false;
+        }
+        self.state.physical.set(Some((instrument, note)));
+        self.monitor(note, Some(NoteVelocity::new(UnitValue::MAX)));
+        true
     }
     fn remember(&self, key: MidiNote) -> Result<(), RuntimeError> {
         let recent = super::super::keyboard::Recent { key, place: None };
@@ -242,6 +260,7 @@ impl Controller {
                 state.waiting.set(None);
                 state.live.set(String::new())?;
                 state.heard.set(String::new())?;
+                state.take.set(Take::default())?;
                 state.warning.set(String::new())?;
                 state.underrun.set(String::new())?;
                 state.underrun_missing.set(FrameCount::ZERO);

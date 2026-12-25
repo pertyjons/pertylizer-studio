@@ -98,7 +98,7 @@ pub(super) struct Report {
 
 pub(super) enum Event {
     Position(SongTick, Peaks),
-    PatternPosition(PatternId, ClipTick),
+    PatternPosition(PatternId, LoopPassIndex, ClipTick),
     /// A key played over the loop, at the position that was playing.
     Heard(sequence::Heard),
     Underrun(UnderrunReport),

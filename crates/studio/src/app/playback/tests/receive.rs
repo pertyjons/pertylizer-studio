@@ -241,6 +241,7 @@ fn an_audio_output_shows_its_route_and_lost_frames() -> TestResult {
     assert_eq!(state.underrun.get()?, "");
     rig.send(Event::PatternPosition(
         PatternId::try_from(7)?,
+        LoopPassIndex::new(0),
         ClipTick::new(0),
     ))?;
     let underrun = state.underrun.get()?;
@@ -262,8 +263,12 @@ fn positions_reach_the_playhead_of_their_view() -> TestResult {
     assert_eq!(rig.state().position.get()?, Some(SongTick::new(960)));
     assert_eq!(rig.state().peaks.get()?.dbfs(), peaks.dbfs());
     assert_eq!(rig.state().loop_at.get()?, None);
-    let at = (PatternId::try_from(7)?, ClipTick::new(480));
-    rig.send(Event::PatternPosition(at.0, at.1))?;
+    let at = (
+        PatternId::try_from(7)?,
+        LoopPassIndex::new(3),
+        ClipTick::new(480),
+    );
+    rig.send(Event::PatternPosition(at.0, at.1, at.2))?;
     assert_eq!(rig.state().loop_at.get()?, Some(at));
     assert_eq!(rig.state().position.get()?, Some(SongTick::new(960)));
     Ok(())

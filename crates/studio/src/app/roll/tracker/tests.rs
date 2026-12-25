@@ -26,3 +26,46 @@ fn viewport_respects_pattern_and_voice_edges() -> Result<(), crate::document::Er
     assert_eq!(t.field_x(0, 4), 100.);
     Ok(())
 }
+
+#[test]
+fn played_keys_take_the_voices_that_are_silent() -> Result<(), crate::document::Error> {
+    use crate::app::playback::Part;
+    use perty_render::owned_patch::jobs::LoopPassIndex;
+    let snapshot = crate::app::tracker_lab()?.core.snapshot();
+    let bar = Bar::grid(&snapshot, snapshot.document().data().patterns[0].id)?;
+    let mut t = Tracker::default();
+    t.lanes = Voices::build(&bar, STEP);
+    let part = |start: u64, length: u64| Part {
+        tone: Tone {
+            start: ClipTick::new(start),
+            length: TickSpan::new(length),
+            pitch: MidiNote::C4,
+            velocity: NoteVelocity::new(UnitValue::MAX),
+        },
+        pass: LoopPassIndex::new(0),
+        latest: true,
+        held: false,
+        continued: false,
+    };
+    // Row 4 starts a chord in the first three voices, and the first two last into row 5.
+    let voices = |take: &[Part]| {
+        let cells = t.take_cells(&bar, take);
+        (0..take.len()).map(|i| cells.voice(i)).collect::<Vec<_>>()
+    };
+    assert_eq!(voices(&[part(10, 100), part(970, 100)]), [Some(0), Some(3)]);
+    // Two keys in one row stand side by side, and a held key keeps its column as it grows.
+    assert_eq!(voices(&[part(0, 1), part(20, 1)]), [Some(0), Some(1)]);
+    assert_eq!(voices(&[part(0, 2000), part(300, 1)]), [Some(0), Some(1)]);
+    let take = [part(10, 500)];
+    let cells = t.take_cells(&bar, &take);
+    let at = |row| {
+        cells
+            .at(&take, 0, ClipTick::new(row))
+            .map(|(_, first)| first)
+    };
+    assert_eq!(
+        [at(0), at(240), at(480), at(720)],
+        [Some(true), Some(false), Some(false), None]
+    );
+    Ok(())
+}

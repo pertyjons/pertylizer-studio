@@ -10,6 +10,8 @@ mod input;
 mod inspect;
 mod navigation;
 mod paint;
+mod take;
+pub(super) use take::TakeCells;
 
 const ROW: f32 = 23.;
 const GUTTER: f32 = 76.;

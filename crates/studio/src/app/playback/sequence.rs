@@ -267,13 +267,13 @@ impl Cursor {
         }
         self.sought = false;
         if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take() {
+            self.keys.end(plan.clock())?;
             plan.seek(tick)?;
             self.sought = true;
-            self.keys.forget();
         }
         let input = source.monitor.take()?;
         if input.reset {
-            self.keys.forget();
+            self.keys.end(plan.clock())?;
             plan.monitor_panic()?;
         }
         if input.overflow {

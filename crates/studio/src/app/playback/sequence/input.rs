@@ -42,9 +42,10 @@ impl Played {
 }
 
 /// Where a played key begins in the loop, and how long it was held once released.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::app::playback) struct Heard {
     pub key: MidiNote,
+    pub velocity: NoteVelocity,
     pub pass: LoopPassIndex,
     pub start: ClipTick,
     pub held: Option<TickSpan>,
@@ -53,14 +54,19 @@ pub(in crate::app::playback) struct Heard {
 /// Pairs the presses and releases of the keys played over one loop.
 #[derive(Default)]
 pub(super) struct Placement {
-    down: BTreeMap<MidiNote, (LoopPassIndex, ClipTick)>,
+    down: BTreeMap<MidiNote, Heard>,
     waiting: VecDeque<Heard>,
 }
 
 impl Placement {
-    /// Forgets the held keys, after a seek or when all keys were released at once.
-    pub fn forget(&mut self) {
-        self.down.clear();
+    /// Ends the held keys where the loop is now, before a seek or when all
+    /// keys are released at once.
+    pub fn end(&mut self, clock: &LoopClock) -> Result<(), JobError> {
+        let at = clock.audible_position()?.map(|at| (at.pass(), at.tick()));
+        for heard in std::mem::take(&mut self.down).into_values() {
+            self.release(clock, heard, at);
+        }
+        Ok(())
     }
 
     /// The oldest key that the UI has not received.
@@ -86,37 +92,37 @@ impl Placement {
             .at
             .and_then(|at| clock.map_input_timestamp(SampleTime::new(at.as_u64())).ok())
             .map(|at| (at.projected_pass(), at.tick()));
-        if input.velocity.is_some() {
+        if let Some(velocity) = input.velocity {
             self.down.remove(&input.key);
             if let Some((pass, start)) = at {
-                self.down.insert(input.key, (pass, start));
-                self.report(Heard {
+                let heard = Heard {
                     key: input.key,
+                    velocity,
                     pass,
                     start,
                     held: None,
-                });
+                };
+                self.down.insert(input.key, heard);
+                self.report(heard);
             }
-            return;
+        } else if let Some(heard) = self.down.remove(&input.key) {
+            self.release(clock, heard, at);
         }
-        let Some((pass, start)) = self.down.remove(&input.key) else {
-            return;
-        };
-        let Some(held) = at.and_then(|(end_pass, end)| {
-            end_pass
-                .as_u64()
-                .checked_sub(pass.as_u64())?
+    }
+
+    fn release(&mut self, clock: &LoopClock, heard: Heard, at: Option<(LoopPassIndex, ClipTick)>) {
+        let Some(held) = at.and_then(|(pass, end)| {
+            pass.as_u64()
+                .checked_sub(heard.pass.as_u64())?
                 .checked_mul(clock.window().length().as_u64())?
                 .checked_add(end.as_u64())?
-                .checked_sub(start.as_u64())
+                .checked_sub(heard.start.as_u64())
         }) else {
             return;
         };
         self.report(Heard {
-            key: input.key,
-            pass,
-            start,
             held: Some(TickSpan::new(held)),
+            ..heard
         });
     }
 }

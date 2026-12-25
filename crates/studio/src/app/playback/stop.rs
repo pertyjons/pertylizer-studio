@@ -3,6 +3,9 @@ use super::*;
 
 impl Controller {
     pub(in crate::app) fn pointer_up(&self) -> Result<(), RuntimeError> {
+        if self.end_play_along() {
+            return Ok(());
+        }
         self.state.physical.set(None);
         if !self
             .state
@@ -46,7 +49,22 @@ impl Controller {
         Ok(())
     }
 
+    /// Releases the key that is held over a loop. The loop plays on.
+    fn end_play_along(&self) -> bool {
+        if !self.looping() {
+            return false;
+        }
+        let Some((_, note)) = self.state.physical.take() else {
+            return false;
+        };
+        self.monitor(note, None);
+        true
+    }
+
     pub(in crate::app) fn cancel_keyboard(&self) {
+        if self.end_play_along() {
+            return;
+        }
         if !self.playing_arrangement() {
             self.cancel_input();
         }

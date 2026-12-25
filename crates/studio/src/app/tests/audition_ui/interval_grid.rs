@@ -331,7 +331,10 @@ fn rulers_seek_playback_without_project_edits() -> TestResult {
         r.y() + crate::components::interval::MAP_HEIGHT + 5.,
     )?)?;
     let until = Instant::now() + Duration::from_secs(1);
-    while !position.get()?.is_some_and(|(_, at)| at.as_u64() >= 2800) {
+    while !position
+        .get()?
+        .is_some_and(|(_, _, at)| at.as_u64() >= 2800)
+    {
         assert!(Instant::now() < until, "pattern seek");
         Driver::new(&mut lab.ui).settle()?;
         std::thread::sleep(Duration::from_millis(5));

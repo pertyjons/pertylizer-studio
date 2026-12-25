@@ -46,6 +46,9 @@ impl State {
                     };
                     self.recent.update(|notes| recent.add(notes))?;
                 }
+                if let Source::Pattern(_, _, sequence) = &press.source {
+                    self.take.update(|take| take.hear(sequence.id(), played))?;
+                }
                 let place = format!(
                     "Played {} at {} · pass {}",
                     super::super::super::keyboard::note_name(played.key),

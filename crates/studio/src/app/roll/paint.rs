@@ -51,6 +51,7 @@ impl Roll {
             self.paint_divisions(p, g)?;
             self.paint_ghosts(p, g)?;
             self.paint_notes(p, g, bar)?;
+            self.paint_take(p, g)?;
             self.paint_marks(p, g)?;
             Ok(())
         })?;
@@ -61,7 +62,7 @@ impl Roll {
     }
 
     /// Whether the visible keys include `pitch`.
-    fn shows(&self, pitch: MidiNote) -> bool {
+    pub(super) fn shows(&self, pitch: MidiNote) -> bool {
         (self.low..=self.high).contains(&pitch)
     }
 

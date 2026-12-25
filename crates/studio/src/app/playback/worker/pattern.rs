@@ -62,7 +62,8 @@ pub(super) fn pattern(
         if let Some(clock) = &mut observation {
             clock.advance(super::super::device::BLOCK_FRAMES, queued, false);
         }
-        let at = Cursor::consumed(&mut plan, queued)?;
+        let _tick = Cursor::consumed(&mut plan, queued)?;
+        let at = plan.clock().audible_position()?;
         sequence.played.advance(plan.clock().consumed_frames());
         while let Some(heard) = cursor.heard() {
             match ui.send(report(Event::Heard(heard))) {
@@ -114,9 +115,13 @@ pub(super) fn pattern(
             }
         }
         if Instant::now() >= paint
-            && let Some(tick) = at
+            && let Some(at) = at
         {
-            match ui.send(report(Event::PatternPosition(sequence.id(), tick))) {
+            match ui.send(report(Event::PatternPosition(
+                sequence.id(),
+                at.pass(),
+                at.tick(),
+            ))) {
                 Ok(()) | Err(SendError::Full(_)) => {}
                 Err(SendError::Closed(_)) => break,
             }

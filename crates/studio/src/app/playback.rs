@@ -15,6 +15,7 @@ pub(super) use levels::Peaks;
 use press::{Event, Press, Report, Request, Source};
 use preview::Draft;
 use state::State;
+pub(super) use take::{Part, Take};
 use underrun::format_underrun;
 pub(super) use underrun::{ActiveUnderrun, RenderBudgetTenths, UnderrunReport};
 pub(super) use updates::ArrangementUpdates;
@@ -22,6 +23,7 @@ mod device;
 mod live_edit;
 mod output;
 mod sequence;
+mod take;
 mod worker;
 use perty_project::{automation::SongTick, identity::PatternId, notes::ClipTick};
 
@@ -36,7 +38,7 @@ use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
     identity::InstrumentId,
 };
-use perty_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue};
+use perty_render::owned_patch::jobs::{LiveParameterTarget, LoopPassIndex, ParameterValue};
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -80,6 +82,7 @@ impl Controller {
             live: ui.signal(String::new()),
             heard: ui.signal(String::new()),
             recent: ui.signal(Vec::new()),
+            take: ui.signal(Take::default()),
             warning: console.status(ui, crate::console::Source::Audio),
             underrun: ui.signal(String::new()),
             underrun_missing: Cell::new(FrameCount::ZERO),
@@ -193,7 +196,12 @@ impl Controller {
         self.state.recent.clone()
     }
 
-    pub(super) fn loop_position(&self) -> ReadSignal<Option<(PatternId, ClipTick)>> {
+    /// The keys played over the running loop.
+    pub(super) fn take(&self) -> ReadSignal<Take> {
+        self.state.take.read_only()
+    }
+
+    pub(super) fn loop_position(&self) -> ReadSignal<Option<(PatternId, LoopPassIndex, ClipTick)>> {
         self.state.loop_at.read_only()
     }
     pub(super) fn seek_song(&self, at: SongTick) -> Result<bool, RuntimeError> {

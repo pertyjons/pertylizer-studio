@@ -350,16 +350,26 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
         cursor.heard_delivered();
     }
     assert_eq!(cursor.heard(), None);
+    // Releasing every key at once ends each of them.
     source.release_keys();
-    play(&source, &mut cursor, &mut plan, at + 512)?;
+    play(&source, &mut cursor, &mut plan, at + 1024)?;
+    for key in [60, 64, 67] {
+        let heard = cursor.heard().ok_or("end")?;
+        assert_eq!(heard.key, MidiNote::new(key)?);
+        assert!(heard.held.is_some_and(|held| held.as_u64() > 0));
+        cursor.heard_delivered();
+    }
 
-    // Seeking breaks the time between a press and its release.
+    // Seeking ends a held key where the loop was, and its release adds nothing.
     source.monitor(key, on, None);
     let at = plan.clock().consumed_frames().as_u64();
     play(&source, &mut cursor, &mut plan, at + 256)?;
     cursor.heard_delivered();
     source.seek(ClipTick::new(0))?;
     play(&source, &mut cursor, &mut plan, at + 1024)?;
+    let held = cursor.heard().and_then(|h| h.held).ok_or("sought")?;
+    assert!(held.as_u64() <= 100, "{held:?}");
+    cursor.heard_delivered();
     source.monitor(key, None, None);
     play(&source, &mut cursor, &mut plan, at + 2048)?;
     assert_eq!(cursor.heard(), None);

@@ -443,10 +443,11 @@ impl Roll {
         reference: Option<PlacementId>,
     ) -> Result<(), RuntimeError> {
         let local = cx.read_paint(&self.audition.loop_position())?;
+        let take = cx.read_paint(&self.audition.take())?;
         let song = cx.read_paint(&self.audition.position())?;
         self.playhead = local
-            .filter(|(id, _)| Some(*id) == selected)
-            .map(|(_, tick)| tick)
+            .filter(|(id, ..)| Some(*id) == selected)
+            .map(|(.., tick)| tick)
             .or_else(|| {
                 let now = song?.as_u64();
                 let id = selected?;
@@ -474,6 +475,17 @@ impl Roll {
                     .max_by_key(|(selected, _)| *selected)
                     .map(|(_, tick)| tick)
             });
+        // Step entry already shows each key where it is written.
+        let written = cx.read_paint(&self.options.tracker.step_entry())?
+            && cx.read(&self.options.tracker.enabled.read_only())?;
+        self.take = match &self.bar {
+            Ok(bar) if Some(bar.id) == selected && !written => take.parts(
+                bar.id,
+                TickSpan::new(bar.length.as_u64()),
+                local.map(|(_, pass, tick)| (pass, tick)),
+            ),
+            _ => Vec::new(),
+        };
         if cx.read_paint(&self.options.follow.read_only())?
             && cx.motion() != pert_ui::MotionPreference::Reduced
             && let Some(at) = self.playhead

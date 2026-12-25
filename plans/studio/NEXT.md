@@ -11,9 +11,11 @@ physical input or save and reopen, which a lab window refuses.
 
 Keys played over a loop are now placed on the audio frames the device has taken,
 on the [shared loop worker](tracker-plan.md#implementation-notes-2026-12-22).
-Next in [T5](tracker-plan.md#t5-live-record-and-overdub): offer the same stamped
-input to the take capture and draw the temporary take in Tracker and Piano Roll.
-Live Record stays disabled until its prerequisites pass.
+Both editors draw them as a temporary overlay. Next in
+[T5](tracker-plan.md#t5-live-record-and-overdub): offer the same stamped input to
+Core's take capture, with arming, count-in and metronome. This needs the capture
+capacity chosen first (ADR-0054). Live Record stays disabled until its
+prerequisites pass.
 
 On 2026-12-25 step chords, Shift ranges, pitch steps and undo worked in Patterns
 and Arrangement. Voice folding, Backslash, hexadecimal entry, Delete and

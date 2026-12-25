@@ -230,6 +230,7 @@ fn surface(
             tracker: tracker::Tracker::default(),
             tip: pert_ui::DragTooltip::new(ui),
             playhead: None,
+            take: Vec::new(),
             options,
             snap: STEP,
             high: HIGH,

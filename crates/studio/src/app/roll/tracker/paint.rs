@@ -66,6 +66,7 @@ impl Roll {
         };
         let t = &self.tracker;
         let width = p.size().width();
+        let played = t.take_cells(bar, &self.take);
         let play = self.playhead.map(|tick| anchor(tick, t.spacing));
         p.fill_rect(Rect::new(0., 0., width, ROW)?, p.color(SurfaceContainer));
         right(
@@ -206,6 +207,37 @@ impl Roll {
                     } else if n.duration.is_some() && tone.end() > at && w >= 32. {
                         values[0].clear();
                         p.fill_rect(Rect::new(x + 30., y, 2., ROW)?, p.color(Secondary));
+                    }
+                }
+                // A note of the pattern keeps its cell. Only free cells show played keys.
+                if roles == [Muted; 4]
+                    && values[0] == "···"
+                    && let Some((part, first)) = played.at(&self.take, v, at)
+                {
+                    let color = p.color(ColorRole::Success);
+                    let (fill, role) = if part.latest {
+                        (0.18, OnSurface)
+                    } else {
+                        (0.07, Muted)
+                    };
+                    p.fill_rect(slot, color.scale_alpha(fill)?);
+                    // A key held over the wrap has no second attack.
+                    if first && !part.continued {
+                        let velocity = part.tone.velocity.as_unit().as_normalized().as_f32();
+                        values = [
+                            pitch_name(part.tone.pitch),
+                            number(
+                                (velocity * 127.).round() as u64,
+                                t.hex,
+                                if t.hex { 2 } else { 3 },
+                            ),
+                            number(part.tone.length.as_u64(), t.hex, 4),
+                            format!("+{}", number(part.tone.start.as_u64() - tick, t.hex, 2)),
+                        ];
+                        roles = [role; 4];
+                    } else if w >= 32. {
+                        values[0].clear();
+                        p.fill_rect(Rect::new(x + 30., y, 2., ROW)?, color);
                     }
                 }
                 for field in 0..fields {

@@ -140,6 +140,7 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
     use perty_project::notes::{ClipTick, TickSpan};
     let mut heard = sequence::Heard {
         key: MidiNote::A4,
+        velocity: perty_project::notes::NoteVelocity::new(perty_project::sampling::UnitValue::MAX),
         pass: perty_render::owned_patch::jobs::LoopPassIndex::new(2),
         start: ClipTick::new(1005),
         held: None,
@@ -156,5 +157,50 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
     let recent = state.recent.get()?;
     assert_eq!(recent.len(), 1);
     assert_eq!(recent[0].place, Some((heard.pass, heard.start)));
+    let length = TickSpan::new(3840);
+    let parts = state.take.get()?.parts(pattern, length, None);
+    let shown: Vec<_> = parts
+        .iter()
+        .map(|p| (p.tone.start, p.tone.length))
+        .collect();
+    assert_eq!(shown, [(heard.start, TickSpan::new(230))]);
+    rig.controller.stop()?;
+    assert_eq!(state.take.get()?, Take::default());
+    Ok(())
+}
+
+#[test]
+fn the_looping_instrument_can_be_played_along_with() -> TestResult {
+    let song = crate::app::arrangement::lab()?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let (instrument, pattern) = (data.instruments[0].id, data.patterns[0].id);
+    let bar = crate::app::phrase::Bar::read(&snapshot, pattern)?;
+    let sequence = sequence::Sequence::new(bar, snapshot.revision());
+    let rig = Rig::new(
+        &snapshot,
+        Source::Pattern(instrument, MidiNote::A4, sequence),
+        false,
+    )?;
+    let other = InstrumentId::try_from(9999)?;
+    assert!(!rig.controller.press(other, MidiNote::C4)?);
+    assert!(
+        rig.state()
+            .status
+            .get()?
+            .starts_with("Stop the current loop")
+    );
+    // Ending the gesture in either way leaves the loop playing.
+    for cancel in [false, true] {
+        assert!(rig.controller.press(instrument, MidiNote::C4)?);
+        assert_eq!(rig.controller.held(), Some((instrument, MidiNote::C4)));
+        if cancel {
+            rig.controller.cancel_keyboard();
+        } else {
+            rig.controller.pointer_up()?;
+        }
+        assert_eq!(rig.controller.held(), None);
+        assert!(rig.controller.looping());
+    }
     Ok(())
 }

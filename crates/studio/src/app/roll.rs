@@ -13,6 +13,7 @@ pub(super) mod inspector;
 pub(super) mod panels;
 mod properties;
 mod selection;
+mod take;
 mod tracker;
 mod transform;
 use super::{
@@ -68,6 +69,8 @@ struct Roll {
     inspector: inspector::Inspector,
     tip: pert_ui::DragTooltip,
     playhead: Option<ClipTick>,
+    /// Keys played over the loop, drawn beside the pattern without changing it.
+    take: Vec<super::playback::Part>,
     cache: Option<Inputs>,
     options: controls::Options,
     snap: TickSpan,
@@ -358,6 +361,9 @@ impl Component for Roll {
             let state = self.inspect_tracker(bar);
             details.properties.insert("tracker".into(), state);
         }
+        details
+            .properties
+            .insert("take".into(), self.inspect_take());
         details
     }
 

@@ -28,9 +28,9 @@ impl State {
             return self.finish(&press, message);
         }
         match event {
-            Event::PatternPosition(id, at) => {
+            Event::PatternPosition(id, pass, at) => {
                 self.surface_live_underrun(&press)?;
-                self.loop_at.set(Some((id, at)))
+                self.loop_at.set(Some((id, pass, at)))
             }
             Event::Position(at, peaks) => {
                 self.peaks.set(peaks)?;

@@ -31,6 +31,10 @@ impl Settings {
             map: ui.signal(true),
         }
     }
+    /// Whether keys are written into the pattern at the cursor.
+    pub fn step_entry(&self) -> ReadSignal<bool> {
+        self.record.read_only()
+    }
     pub fn tools(
         &self,
         ui: &impl pert_ui::StateOwner,
