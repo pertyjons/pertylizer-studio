@@ -1,6 +1,8 @@
+mod returns;
 use super::*;
 use crate::app::{
     arrangement,
+    mixer::strips::StripId,
     preview::Workspace,
     workspace::{Editor, Visit},
 };
@@ -193,7 +195,7 @@ fn mixer_panels_follow_the_selected_track() -> TestResult {
         .collect();
     let (first, last) = (ids[0], *ids.last().ok_or("track")?);
     assert_ne!(first, last);
-    let selected = lab.session.nav.objects.track()?;
+    let selected = lab.session.nav.objects.strip()?;
     let mix = lab.ui.find_descendant(&lab.root, "mix")?.ok_or("mix")?;
     let press = |lab: &mut Lab, key: String| -> TestResult {
         let id = lab.ui.find_descendant(&mix, &key)?.ok_or(key)?;
@@ -222,7 +224,7 @@ fn mixer_panels_follow_the_selected_track() -> TestResult {
 
     let before = lab.revision();
     press(&mut lab, format!("mixer-track-{}", last.as_u64()))?;
-    assert_eq!(selected.get()?, Some(last));
+    assert_eq!(selected.get()?, Some(StripId::Track(last)));
     assert!(seen(&lab, last)?);
     press(&mut lab, format!("mixer-track-{}", first.as_u64()))?;
     assert!(seen(&lab, first)?);
@@ -239,9 +241,9 @@ fn mixer_panels_follow_the_selected_track() -> TestResult {
     Driver::new(&mut lab.ui).settle()?;
     Driver::new(&mut lab.ui).click(&name)?;
     Driver::new(&mut lab.ui).settle()?;
-    assert_eq!(selected.get()?, Some(last));
+    assert_eq!(selected.get()?, Some(StripId::Track(last)));
     press(&mut lab, format!("mute-{}", first.as_u64()))?;
-    assert_eq!(selected.get()?, Some(first));
+    assert_eq!(selected.get()?, Some(StripId::Track(first)));
 
     // The inspector edits the same track as the strip.
     let stripe = lab

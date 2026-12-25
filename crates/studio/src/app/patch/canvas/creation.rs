@@ -11,7 +11,7 @@ use perty_project::{
 };
 use serde_json::{Value, json};
 
-pub(super) fn factory(kind: &str, map: Option<SampleMapId>) -> Result<Factory, Error> {
+pub(in crate::app) fn factory(kind: &str, map: Option<SampleMapId>) -> Result<Factory, Error> {
     match kind {
         "script" => {
             return Ok(Factory::Script {

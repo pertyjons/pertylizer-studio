@@ -19,6 +19,16 @@ pub enum CreateTrack {
     },
 }
 
+/// A new return, appended after the existing ones, with its effects in processing
+/// order. It starts without sends and without a sender. The committed result names
+/// its identity, so a send to it belongs to a later edit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReturnDraft {
+    pub metadata: TrackMetadata,
+    pub mix: TrackPerformanceMix,
+    pub effects: Vec<NodeDraft>,
+}
+
 /// An earlier CreateTrack or instrument factory with an explicit bound track.
 /// Forward, self and non-track outputs refuse; positions are not persisted IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +157,7 @@ pub enum ProjectOperation {
         bindings: crate::script_bindings::ScriptBindingTable,
     },
     CreateTrack(CreateTrack),
+    CreateReturn(ReturnDraft),
     SetParameterBase {
         graph: GraphId,
         node: NodeId,

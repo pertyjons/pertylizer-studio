@@ -132,6 +132,19 @@ pub(in super::super) fn delete(
             candidate.tracks.retain(|value| value.id() != id);
             touched.insert(EditedEntity::Track(id));
         }
+        DeleteEntity::Return(id) => {
+            routing::require_return(base.data(), id)?;
+            let bus = candidate
+                .returns
+                .iter()
+                .find(|bus| bus.id == id)
+                .ok_or(EditError::Missing(EntityIdentity::of(id)))?;
+            let graph = &bus.effects;
+            touched.extend([EditedEntity::Bus(id), EditedEntity::Graph(graph.id)]);
+            touched.extend(graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
+            touched.extend(graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
+            candidate.returns.retain(|bus| bus.id != id);
+        }
         DeleteEntity::Placement(id) => {
             if !base.data().placements.iter().any(|p| p.id() == id)
                 || !candidate.placements.iter().any(|p| p.id() == id)

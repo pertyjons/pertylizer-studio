@@ -73,7 +73,7 @@ Done on 2026-12-25:
   with a compiled song, including patch modules, effects, returns, Scripts, shared
   instruments and a track without clips.
 - A target names the tracks that it is heard on and opens their strips in the Mixer,
-  which scrolls to them. Returns have no strip in the Mixer.
+  which scrolls to them. A return opens its own strip.
 - **Add module** offers Euclidean, Random Gates, Turing and Kinetic beside LFO, with the
   defaults that a patch gives them. A test renders each one from every output.
 
@@ -197,8 +197,10 @@ After the first working views, measure individual track signals for their
 meters and try the [Arrangement Mini Mixer](workspace-plan.md#patterns-and-arrangement-panels).
 
 The Mixer has a track list and the shared track inspector since 2026-12-25.
-Still missing: return strips, adding and removing sends, inserts on tracks and
-master, a master page in the inspector, and the Mod Grids that change a track.
+Returns have strips, and the inspector adds and removes sends to them. Still
+missing: editing the effects of a return, a dial for the send level, inserts on
+tracks and master, a master page in the inspector, and the Mod Grids that change
+a track.
 
 ## UI foundation
 

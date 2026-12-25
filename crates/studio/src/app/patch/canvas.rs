@@ -88,7 +88,7 @@ impl Editing {
 /// Apply's outcome, with the Script it was for.
 type Feedback = Option<(Editing, String)>;
 
-mod creation;
+pub(in crate::app) mod creation;
 
 pub(in crate::app) fn map_choices(data: &ProjectCandidate) -> MapChoices {
     data.sampling

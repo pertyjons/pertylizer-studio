@@ -8,7 +8,8 @@ fn mixer_batch_keeps_latest_commit_across_unrelated_publication() -> Result<(), 
     let owner = Rc::new(RefCell::new(crate::app::arrangement_lab()?));
     let s = owner.borrow().core.snapshot();
     let t = tracks(&s).next().ok_or("track")?;
-    let field = Field::Volume(t.id, t.mix.volume);
+    let strip = StripId::Track(t.id);
+    let field = Field::Volume(strip, t.mix.volume);
     let status = ui.signal(String::new());
     let binding = Binding::new(&mut ui, &owner, field, &status)?;
     let control = ui.mount_tree(volume(&binding))?;
@@ -18,7 +19,7 @@ fn mixer_batch_keeps_latest_commit_across_unrelated_publication() -> Result<(), 
         let edit = ui.try_event(&control, |cx| binding.parameter.begin_edit(cx, revision))??;
         assert!(matches!(edit.commit(value)?, EditOutcome::Committed { .. }));
     }
-    mute(&owner, t.id)?;
+    mute(&owner, strip)?;
     binding.follow(field)?;
     Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
     let after = owner.borrow().core.snapshot();

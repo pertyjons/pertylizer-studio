@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::{AudioTapOwner, InstrumentInstance};
+use crate::document::{AudioTapOwner, InstrumentInstance, ReturnBus};
 
 pub(super) fn track(
     candidate: &mut ProjectCandidate,
@@ -110,27 +110,19 @@ pub(super) fn apply(
             candidate.master.volume = volume;
             touched.insert(EditedEntity::Bus(master));
         }
+        RoutingEdit::SetReturnMetadata { bus, metadata } => {
+            return_mut(candidate, base, bus)?.metadata = metadata;
+            touched.insert(EditedEntity::Bus(bus));
+        }
         RoutingEdit::SetReturnMix { bus, mix } => {
-            require_return(base.data(), bus)?;
-            candidate
-                .returns
-                .iter_mut()
-                .find(|b| b.id == bus)
-                .ok_or(EditError::Missing(EntityIdentity::of(bus)))?
-                .mix = mix;
+            return_mut(candidate, base, bus)?.mix = mix;
             touched.insert(EditedEntity::Bus(bus));
         }
         RoutingEdit::SetReturnSends { bus, sends } => {
-            require_return(base.data(), bus)?;
             for send in &sends {
                 require_return(base.data(), send.target)?;
             }
-            candidate
-                .returns
-                .iter_mut()
-                .find(|b| b.id == bus)
-                .ok_or(EditError::Missing(EntityIdentity::of(bus)))?
-                .sends = sends;
+            return_mut(candidate, base, bus)?.sends = sends;
             touched.insert(EditedEntity::Bus(bus));
         }
     }
@@ -153,6 +145,18 @@ pub(super) fn instrument_mut(
         .iter_mut()
         .find(|i| i.id == instrument)
         .ok_or(EditError::Missing(EntityIdentity::of(instrument)))
+}
+fn return_mut<'a>(
+    candidate: &'a mut ProjectCandidate,
+    base: &ProjectDocument,
+    bus: BusId,
+) -> Result<&'a mut ReturnBus, EditError> {
+    require_return(base.data(), bus)?;
+    candidate
+        .returns
+        .iter_mut()
+        .find(|b| b.id == bus)
+        .ok_or(EditError::Missing(EntityIdentity::of(bus)))
 }
 pub(super) fn require_return(data: &ProjectCandidate, bus: BusId) -> Result<(), EditError> {
     if !data.returns.iter().any(|b| b.id == bus) {

@@ -307,7 +307,7 @@ cannot play is listed last under its reason, and the card then says
 button, and its help has the whole name. Parameters that a Mod Grid
 can never move are left out. The Mixer button under the name opens the strip that
 the target is heard on, and the names beside it say which tracks that is. A
-return has no strip. A new tap reads the master after its effects and a
+return opens its own strip. A new tap reads the master after its effects and a
 new target is the master volume.
 
 **Add module** offers **LFO**, **Euclidean sequencer**, **Random gates**,
@@ -822,6 +822,27 @@ row, a strip or one of its controls to select the track. The selected strip has
 a highlighted border and scrolls into view. Open **Inspector** on the right to
 edit the track's name, instrument, color, exact volume and pan, and existing
 sends. It is the same track inspector as in Arrangement.
+
+### Returns and sends
+
+**Add return** creates a return with a reverb, a delay or no effect. It gets a
+strip between the tracks and the master, with mute, pan and volume but no solo.
+Its effect passes only the wet sound. To send a track to it, select the track and
+choose **Inspector → Routing → Add send**. A send starts at half level.
+**Enabled** and **Level** change it, and the bin removes it. **Pre-fader** takes
+the sound before the fader of the instrument's channel. The volume, pan and mute
+of the track always come first, so the notes of a
+muted track are not sent either way.
+A return can send to another return unless that would lead back to itself.
+**Remove return** in the toolbar removes the selected return and every send to it
+as one undo step. It is refused while automation, a Mod Grid or a sidechain still
+points at the return.
+
+Tracks that play the same instrument share one mix stage. The song does not play
+until they have the same volume, pan, mute and sends. **Routing** names the
+tracks that differ. The effects of a return can be seen but not edited yet.
+
+### Balance and export
 
 - Drag **Volume**, **Pan** or master **Gain** during playback. Escape cancels
   the preview. Release to commit the drag as one undo step.

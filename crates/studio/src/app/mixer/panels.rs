@@ -1,8 +1,8 @@
-//! The track list and the inspector around the strips. Both follow the selected track.
+//! The track list and the inspector around the strips. Both follow the selected strip.
 use super::*;
 use crate::{
     app::{
-        objects::{Browser, Object},
+        objects::Browser,
         roll::{inspector::Inspector, panels::source::BrowserRow},
     },
     components::panels,
@@ -18,7 +18,7 @@ pub(super) fn around(
 ) -> Result<Element, RuntimeError> {
     let inspector = Inspector::new(ui, ui.signal(false))?;
     let objects = &session.nav.objects;
-    let selected = objects.track()?;
+    let selected = objects.strip()?;
     let center = Element::new(
         "mix-center",
         Follow {
@@ -26,12 +26,13 @@ pub(super) fn around(
             previous: selected.get()?,
             selected,
             inspector: inspector.clone(),
+            headers: session.mixer.headers.read_only(),
             pending: None,
         },
     );
     Ok(panels::editor(center, &inspector.controller)
         .window(tracks_window(ui, session, &inspector, status)?)
-        .window(inspector.track_window(ui, session, status)?.expanded(false))
+        .window(inspector.strip_window(ui, session, status)?.expanded(false))
         .key("mixer-panels"))
 }
 
@@ -47,7 +48,7 @@ fn tracks_window(
     let status = status.clone();
     let open = inspector.controller.expanded_binding(ui, KEY)?;
     let source = ReadSignal::combine(
-        (&open, &nav.objects.revision(), &nav.objects.track()?),
+        (&open, &nav.objects.revision(), &nav.objects.strip()?),
         |(open, revision, track)| open.then_some((*revision, *track)),
     )?;
     let list = Dynamic::new(source, move |_, state| {
@@ -55,28 +56,18 @@ fn tracks_window(
             return Label::new("").key("closed");
         };
         let snapshot = owner.borrow().core.snapshot();
-        let instruments = &snapshot.document().data().instruments;
-        let rows: Vec<_> = tracks(&snapshot)
-            .map(|t| {
-                let id = t.id;
-                let instrument = (t.instrument)
-                    .and_then(|id| instruments.iter().find(|entry| entry.id == id))
-                    .map_or("No instrument", |entry| entry.name.as_str());
-                let muted = if t.mix.mute { " · Muted" } else { "" };
-                let name = t.metadata.name.clone();
+        let rows: Vec<_> = strips::all(&snapshot)
+            .filter_map(|id| row(&snapshot, id).ok())
+            .map(|(id, name, source, muted)| {
                 let (objects, status) = (nav.objects.clone(), status.clone());
                 BrowserRow {
                     transfer: None,
-                    help: format!("{name} · {instrument}{muted}"),
-                    usage: Some(if t.mix.mute {
-                        "Muted".to_owned()
-                    } else {
-                        instrument.to_owned()
-                    }),
+                    help: format!("{name} · {source}{}", if muted { " · Muted" } else { "" }),
+                    usage: Some(if muted { "Muted".to_owned() } else { source }),
                     name,
                     selected: *selected == Some(id),
                 }
-                .build(format!("mixer-track-{}", id.as_u64()), move || {
+                .build(format!("mixer-{}", id.key()), move || {
                     select(&objects, &status, id)
                 })
             })
@@ -95,24 +86,39 @@ fn tracks_window(
     .expanded(true))
 }
 
-fn select(objects: &Browser, status: &Signal<String>, id: TrackId) -> Result<(), RuntimeError> {
-    if objects.track()?.get()? == Some(id) {
+/// A strip's name, what it sounds with and whether it is muted.
+fn row(s: &ProjectSnapshot, id: StripId) -> Result<(StripId, String, String, bool), Error> {
+    let source = match id {
+        StripId::Track(track) => {
+            let instrument = strips::track(s, track)?.instrument;
+            (s.document().data().instruments.iter())
+                .find(|entry| Some(entry.id) == instrument)
+                .map_or_else(|| "No instrument".to_owned(), |entry| entry.name.clone())
+        }
+        StripId::Return(_) => "Return".to_owned(),
+    };
+    Ok((id, id.metadata(s)?.name.clone(), source, id.mix(s)?.mute))
+}
+
+fn select(objects: &Browser, status: &Signal<String>, id: StripId) -> Result<(), RuntimeError> {
+    if objects.strip()?.get()? == Some(id) {
         return Ok(());
     }
-    if objects.select(Object::Track(id))?.is_none() {
-        return status.set("Track removed".into());
+    if objects.select(id.object())?.is_none() {
+        return status.set(format!("{} removed", id.object().label()));
     }
     Ok(())
 }
 
-/// Shows a newly selected track, wherever it was selected: its strip is scrolled
+/// Shows a newly selected strip, wherever it was selected: its strip is scrolled
 /// into view, and the inspector opens if its mode says so.
 struct Follow {
     child: Option<Element>,
-    selected: ReadSignal<Option<TrackId>>,
-    previous: Option<TrackId>,
+    selected: ReadSignal<Option<StripId>>,
+    previous: Option<StripId>,
     inspector: Inspector,
-    pending: Option<TrackId>,
+    headers: ReadSignal<Vec<Header>>,
+    pending: Option<StripId>,
 }
 
 impl Component for Follow {
@@ -121,21 +127,27 @@ impl Component for Follow {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let selected = cx.read(&self.selected)?;
+        cx.read(&self.headers)?;
         if self.previous != selected {
             self.previous = selected;
             self.pending = selected;
+        }
+        if self.pending.is_some() {
             cx.notifier().request();
         }
         Ok(())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let Some(id) = self.pending.take() else {
+        // A new return is selected before its strip exists.
+        let headers = self.headers.get()?;
+        let Some(id) = (self.pending).filter(|id| headers.iter().any(|h| h.id == *id)) else {
             return Ok(());
         };
-        self.inspector.track(id)?;
+        self.pending = None;
+        self.inspector.strip(id)?;
         let mix = cx.id().clone();
         cx.defer(move |ui| {
-            if let Some(strip) = ui.find_descendant(&mix, &strip_key(id))? {
+            if let Some(strip) = ui.find_descendant(&mix, &id.key())? {
                 let _shown = ui.reveal(&strip)?;
             }
             Ok(())
@@ -144,14 +156,14 @@ impl Component for Follow {
     }
 }
 
-/// Selects its track when the strip is pressed or one of its controls takes focus.
+/// Selects its track or return when the strip is pressed or one of its controls takes focus.
 pub(super) struct Selecting {
     child: Option<Element>,
     select: Box<dyn Fn() -> Result<(), RuntimeError>>,
 }
 
 impl Selecting {
-    pub fn new(child: Element, objects: &Browser, status: &Signal<String>, id: TrackId) -> Self {
+    pub fn new(child: Element, objects: &Browser, status: &Signal<String>, id: StripId) -> Self {
         let (objects, status) = (objects.clone(), status.clone());
         Self {
             child: Some(child),

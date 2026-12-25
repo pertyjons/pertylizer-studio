@@ -6,7 +6,7 @@ mod references;
 pub(in crate::app) use notes::position;
 
 use super::*;
-use crate::components::toolbar;
+use crate::{app::mixer::strips::StripId, components::toolbar};
 use crate::{
     components::panels::inspector::{Mode, mode_menu, page, titled, window},
     document::Error,
@@ -25,7 +25,7 @@ enum Target {
     Pattern(PatternId),
     Notes(PatternId, BTreeSet<NoteId>),
     Clip(PlacementId),
-    Track(TrackId),
+    Strip(StripId),
 }
 
 #[derive(Clone)]
@@ -112,7 +112,10 @@ impl Inspector {
         self.select(Target::Clip(id))
     }
     pub(in crate::app) fn track(&self, id: TrackId) -> Result<(), RuntimeError> {
-        self.select(Target::Track(id))
+        self.strip(StripId::Track(id))
+    }
+    pub(in crate::app) fn strip(&self, id: StripId) -> Result<(), RuntimeError> {
+        self.select(Target::Strip(id))
     }
     pub(in crate::app) fn pattern(&self, id: PatternId) -> Result<(), RuntimeError> {
         self.select(Target::Pattern(id))
@@ -151,7 +154,7 @@ impl Inspector {
                 }
                 match focus {
                     Some(Target::Notes(id, _)) if Some(*id) == *pattern => focus.clone(),
-                    Some(Target::Track(_)) => focus.clone(),
+                    Some(Target::Strip(_)) => focus.clone(),
                     Some(Target::Clip(_)) if placement.is_some() => placement.map(Target::Clip),
                     _ => pattern.map(Target::Pattern),
                 }
@@ -161,21 +164,21 @@ impl Inspector {
         self.showing(ui, session, message, shown, empty)
     }
 
-    /// The inspector of an editor that only selects tracks.
-    pub(in crate::app) fn track_window(
+    /// The inspector of the Mixer.
+    pub(in crate::app) fn strip_window(
         &self,
         ui: &Runtime,
         session: &Session,
         message: &Signal<String>,
     ) -> Result<ToolWindow, RuntimeError> {
         let shown = ReadSignal::combine(
-            (&self.mode.read_only(), &session.nav.objects.track()?),
-            |(mode, track)| match mode {
+            (&self.mode.read_only(), &session.nav.objects.strip()?),
+            |(mode, strip)| match mode {
                 Mode::Pinned(id) => Some(id.clone()),
-                _ => track.map(Target::Track),
+                _ => strip.map(Target::Strip),
             },
         )?;
-        self.showing(ui, session, message, shown, "Select a track.")
+        self.showing(ui, session, message, shown, "Select a track or a return.")
     }
 
     fn showing(
@@ -212,7 +215,7 @@ impl Inspector {
             let result = match target {
                 Target::Pattern(id) => form.pattern(cx, &snapshot, *id),
                 Target::Clip(id) => form.clip(cx, &snapshot, *id),
-                Target::Track(id) => form.track(cx, &snapshot, *id),
+                Target::Strip(id) => form.strip(cx, &snapshot, *id),
                 Target::Notes(id, notes) => form.notes(cx, &snapshot, *id, notes),
             };
             result.unwrap_or_else(|e| Label::new(e.to_string()).key("unavailable"))

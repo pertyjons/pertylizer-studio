@@ -100,6 +100,15 @@ pub(super) fn rows_for(
                     format!("Track {} · {name}", track.id().as_u64()),
                 );
             }
+            for bus in &data.returns {
+                let target = Object::Return(bus.id);
+                if only.is_none_or(|id| id == target) {
+                    push(
+                        target,
+                        format!("{} · {}", target.label(), bus.metadata.name),
+                    );
+                }
+            }
         }
         Workspace::Modulation => {
             for grid in &data.mod_grids {

@@ -14,23 +14,24 @@ use perty_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue as Liv
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Field {
-    Volume(TrackId, UnitValue),
-    Pan(TrackId, Pan),
+    Volume(StripId, UnitValue),
+    Pan(StripId, Pan),
     Master(BusId, LinearGain),
 }
 
 impl Field {
     fn target(self) -> LiveParameterTarget {
         match self {
-            Self::Volume(track, _) => LiveParameterTarget::TrackMix {
-                track,
-                parameter: MixParameter::Volume,
-            },
-            Self::Pan(track, _) => LiveParameterTarget::TrackMix {
-                track,
-                parameter: MixParameter::Pan,
-            },
+            Self::Volume(strip, _) => Self::mix_target(strip, MixParameter::Volume),
+            Self::Pan(strip, _) => Self::mix_target(strip, MixParameter::Pan),
             Self::Master(bus, _) => LiveParameterTarget::MasterVolume { bus },
+        }
+    }
+
+    fn mix_target(strip: StripId, parameter: MixParameter) -> LiveParameterTarget {
+        match strip {
+            StripId::Track(track) => LiveParameterTarget::TrackMix { track, parameter },
+            StripId::Return(bus) => LiveParameterTarget::ReturnMix { bus, parameter },
         }
     }
 
@@ -52,8 +53,8 @@ impl Field {
 
     fn read(self, snapshot: &ProjectSnapshot) -> Result<Self, Error> {
         match self {
-            Self::Volume(id, _) => Ok(Self::Volume(id, track(snapshot, id)?.mix.volume)),
-            Self::Pan(id, _) => Ok(Self::Pan(id, track(snapshot, id)?.mix.pan)),
+            Self::Volume(id, _) => Ok(Self::Volume(id, id.mix(snapshot)?.volume)),
+            Self::Pan(id, _) => Ok(Self::Pan(id, id.mix(snapshot)?.pan)),
             Self::Master(id, _) => {
                 let master = &snapshot.document().data().master;
                 if master.id != id {
@@ -74,14 +75,14 @@ impl Field {
                 Op::Routing(RoutingEdit::SetMasterVolume { master, volume })
             }
             Self::Volume(id, volume) => {
-                let mut mix = track(&snapshot, id)?.mix.clone();
+                let mut mix = id.mix(&snapshot)?.clone();
                 mix.volume = volume;
-                Op::Track(TrackEdit::SetMix { track: id, mix })
+                id.set_mix(mix)
             }
             Self::Pan(id, pan) => {
-                let mut mix = track(&snapshot, id)?.mix.clone();
+                let mut mix = id.mix(&snapshot)?.clone();
                 mix.pan = pan;
-                Op::Track(TrackEdit::SetMix { track: id, mix })
+                id.set_mix(mix)
             }
         };
         owner.borrow_mut().apply(op)
@@ -114,8 +115,8 @@ impl Binding {
         let snapshot = song.core.snapshot();
         let value = field.as_widget_value();
         let (id, name, low, high, reset) = match field {
-            Field::Volume(id, _) => (id.as_u64(), "Volume", 0., 1., 0.5),
-            Field::Pan(id, _) => (id.as_u64(), "Pan", -1., 1., 0.),
+            Field::Volume(id, _) => (id.number(), "Volume", 0., 1., 0.5),
+            Field::Pan(id, _) => (id.number(), "Pan", -1., 1., 0.),
             Field::Master(id, _) => (id.as_u64(), "Master", 0., value.max(2.), 1.),
         };
         let session = u128::from_be_bytes(snapshot.revision().instance().as_bytes());
@@ -149,7 +150,7 @@ impl Binding {
                     sink(&field.target(), &edit.token, LiveGesture::End);
                 }
                 if let Err(error) = result {
-                    // Track removal can precede this flush. There is then no
+                    // Removing the strip can precede this flush. There is then no
                     // saved value to restore. The master belongs to the mounted
                     // document and is rebound when a new document is opened.
                     let message = match field.read(&owner.borrow().core.snapshot()) {

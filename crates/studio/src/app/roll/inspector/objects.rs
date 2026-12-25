@@ -1,5 +1,6 @@
 mod clips;
-mod tracks;
+mod sends;
+mod strips;
 use super::*;
 use crate::components::toolbar;
 use clips::check_space;

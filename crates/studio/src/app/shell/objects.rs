@@ -10,7 +10,7 @@ pub(in crate::app) use browser::Browser;
 use pert_ui::prelude::*;
 use perty_project::{
     document::ProjectCandidate,
-    identity::{GraphId, NoteId, PatternId, PlacementId, TrackId},
+    identity::{BusId, GraphId, NoteId, PatternId, PlacementId, TrackId},
     mod_grid::ModGridScope,
     timeline::Placement,
 };
@@ -24,6 +24,7 @@ pub(in crate::app) enum Object {
     NoteFx(PatternId, Option<NoteId>, GraphId),
     Modulation(GraphId, Option<TrackId>),
     Track(TrackId),
+    Return(BusId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +47,7 @@ impl Object {
             Self::Pattern(_) => Workspace::Patterns,
             Self::UnboundGrid(_) | Self::NoteFx(..) => Workspace::Notes,
             Self::Modulation(..) => Workspace::Modulation,
-            Self::Track(_) => Workspace::Mixer,
+            Self::Track(_) | Self::Return(_) => Workspace::Mixer,
         }
     }
     pub(in crate::app) fn label(self) -> String {
@@ -54,6 +55,7 @@ impl Object {
             Self::Placement(id) => format!("Placement {}", id.as_u64()),
             Self::Pattern(id) => format!("Pattern {}", id.as_u64()),
             Self::Track(id) => format!("Track {}", id.as_u64()),
+            Self::Return(id) => format!("Return {}", id.as_u64()),
             Self::UnboundGrid(id) => format!("Note Grid {}", id.as_u64()),
             Self::NoteFx(pattern, note, graph) => format!(
                 "Pattern {}{} · Graph {}",
@@ -152,6 +154,11 @@ impl Navigation {
                     );
                 };
                 item.target
+            }
+            Object::Return(_) => {
+                return self
+                    .status
+                    .set("Select a track to open its Mod Grid.".into());
             }
             Object::UnboundGrid(_) => {
                 return self.status.set("This grid has no pattern binding.".into());

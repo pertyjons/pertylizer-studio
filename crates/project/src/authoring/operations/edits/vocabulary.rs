@@ -115,6 +115,10 @@ pub enum RoutingEdit {
         master: BusId,
         volume: LinearGain,
     },
+    SetReturnMetadata {
+        bus: BusId,
+        metadata: TrackMetadata,
+    },
     SetReturnMix {
         bus: BusId,
         mix: TrackPerformanceMix,
@@ -181,6 +185,8 @@ pub enum DeleteEntity {
     Sample(crate::identity::SampleId),
     SampleMap(crate::identity::SampleMapId),
     Track(TrackId),
+    /// A return with its effects. Sends to it must go in the same edit.
+    Return(BusId),
     Placement(PlacementId),
     Node {
         graph: GraphId,

@@ -378,3 +378,92 @@ fn track_creation_targets_cannot_guess_another_staged_creation() {
     );
     assert!(core.history().is_empty());
 }
+
+#[test]
+fn a_return_is_created_with_effects_renamed_and_deleted_only_without_senders() {
+    let (mut core, _, _) = core(limits());
+    let before = core.snapshot();
+    let track = before.document().data().tracks[0].id();
+    let run = |core: &mut ApplicationCore, operations| {
+        let revision = core.snapshot().revision().expected();
+        core.execute(revision, AtomicEdit::new(operations)).unwrap()
+    };
+    let mix = TrackPerformanceMix {
+        volume: UnitValue::try_from(1.0).unwrap(),
+        pan: Pan::CENTER,
+        mute: false,
+    };
+    let effect = |description: &str| NodeDraft {
+        description: description.into(),
+        factory: NativeNodeFactory::Amplifier(AmplifierDefinition {
+            level: LinearGain::try_from(Gain::UNITY).unwrap(),
+            pan: Pan::CENTER,
+            cv_bipolar: false,
+        }),
+    };
+    let created = run(
+        &mut core,
+        vec![ProjectOperation::CreateReturn(ReturnDraft {
+            metadata: metadata(),
+            mix: mix.clone(),
+            effects: vec![effect("first"), effect("second")],
+        })],
+    );
+    assert_eq!(created.effect(), OperationEffect::Complete);
+    assert_eq!(created.compile_impact(), CompileImpact::Plan);
+    assert_eq!(created.created().len(), 4, "bus, graph and two effects");
+    let snapshot = core.snapshot();
+    let bus = &snapshot.document().data().returns[0];
+    assert_eq!((&bus.mix, bus.sends.len()), (&mix, 0));
+    let order: Vec<_> = bus.effects.nodes.iter().map(|node| node.id).collect();
+    assert_eq!(bus.effect_order, order);
+    assert_eq!(bus.effects.nodes[1].description, "second");
+
+    let mut renamed = metadata();
+    renamed.name = "Room".into();
+    let result = run(
+        &mut core,
+        vec![
+            ProjectOperation::Routing(RoutingEdit::SetReturnMetadata {
+                bus: bus.id,
+                metadata: renamed.clone(),
+            }),
+            ProjectOperation::Track(TrackEdit::SetSends {
+                track,
+                sends: vec![perty_project::document::TrackSendBinding {
+                    target: bus.id,
+                    level: UnitValue::try_from(0.5).unwrap(),
+                    pre_fader: false,
+                    enabled: true,
+                }],
+            }),
+        ],
+    );
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    let sending = core.snapshot();
+    assert_eq!(sending.document().data().returns[0].metadata, renamed);
+
+    let delete = ProjectOperation::Delete(DeleteEntity::Return(bus.id));
+    let refused = run(&mut core, vec![delete.clone()]);
+    assert_unchanged(&core, &sending, &refused);
+    assert_eq!(
+        refused.diagnostics()[0].code,
+        DiagnosticCode::ReferenceInUse
+    );
+    let silent = ProjectOperation::Track(TrackEdit::SetSends {
+        track,
+        sends: vec![],
+    });
+    let deleted = run(&mut core, vec![silent, delete.clone()]);
+    assert_eq!(deleted.effect(), OperationEffect::Complete);
+    let after = core.snapshot();
+    assert_eq!(
+        after.document().data().returns,
+        before.document().data().returns
+    );
+    let missing = run(&mut core, vec![delete]);
+    assert_eq!(
+        missing.diagnostics()[0].code,
+        DiagnosticCode::ReferenceMissing
+    );
+}

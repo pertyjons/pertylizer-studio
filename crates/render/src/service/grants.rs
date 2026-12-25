@@ -205,11 +205,18 @@ impl ServiceGrants {
                     && self.effects.edit_instruments
                     && self.effects.edit_grids,
             ),
+            ProjectOperation::CreateReturn(draft) => {
+                Self::require(self.effects.edit_tracks)?;
+                if !draft.effects.is_empty() {
+                    Self::require(self.effects.edit_instruments)?;
+                }
+                Ok(())
+            }
             ProjectOperation::CreateTrack(_)
             | ProjectOperation::Track(_)
             | ProjectOperation::Routing(_)
             | ProjectOperation::BindInstrument { .. }
-            | ProjectOperation::Delete(DeleteEntity::Track(_)) => {
+            | ProjectOperation::Delete(DeleteEntity::Track(_) | DeleteEntity::Return(_)) => {
                 Self::require(self.effects.edit_tracks)
             }
             ProjectOperation::ForkInstrument(fork) => {

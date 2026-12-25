@@ -362,6 +362,20 @@ pub(super) fn apply_operation(
             touched.insert(EditedEntity::Track(id));
             Ok(Some(id))
         }
+        ProjectOperation::CreateReturn(draft) => {
+            factories::create_return(
+                candidate,
+                base,
+                batch,
+                draft,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            Ok(None)
+        }
         ProjectOperation::SetParameterBase { graph, node, value } => {
             let original = base
                 .dsp_graph(graph)

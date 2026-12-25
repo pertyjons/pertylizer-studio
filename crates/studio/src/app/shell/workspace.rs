@@ -1,6 +1,7 @@
 //! Editor registration and per-document navigation. A visit can also reveal a detached tab.
 use crate::app::{
     SongOwner,
+    mixer::strips::StripId,
     objects::{Browser, Object},
     preview::Workspace,
 };
@@ -292,6 +293,7 @@ impl Navigation {
                 cx.defer(move |ui| {
                     let editor = match channel {
                         MixChannel::Track(id) => Editor::Object(Object::Track(id)),
+                        MixChannel::Return(id) => Editor::Object(Object::Return(id)),
                         MixChannel::Master => Editor::Preview(Workspace::Mixer),
                     };
                     let visit = nav
@@ -349,7 +351,7 @@ impl Navigation {
             // The strip can be scrolled out of view.
             let strip = match (channel, editor) {
                 (Some(MixChannel::Master), _) => Some("master".to_owned()),
-                (_, Editor::Object(Object::Track(id))) => Some(format!("track-{}", id.as_u64())),
+                (_, Editor::Object(object)) => StripId::of(object).map(StripId::key),
                 _ => None,
             };
             let strip = match strip {

@@ -1,6 +1,6 @@
 //! The project browser and its selection per workspace.
 use super::*;
-use crate::components::toolbar;
+use crate::{app::mixer::strips::StripId, components::toolbar};
 use pert_ui::Icon;
 
 #[derive(Clone)]
@@ -107,13 +107,11 @@ impl Browser {
                 _ => None,
             })
     }
-    pub(in crate::app) fn track(&self) -> Result<ReadSignal<Option<TrackId>>, RuntimeError> {
+    /// The strip selected in the Mixer. An automation track has none.
+    pub(in crate::app) fn strip(&self) -> Result<ReadSignal<Option<StripId>>, RuntimeError> {
         self.selection(Workspace::Mixer)
             .ok_or(RuntimeError::Unmounted)?
-            .map(|item| match item.as_ref().map(|item| item.target) {
-                Some(Object::Track(id)) => Some(id),
-                _ => None,
-            })
+            .map(|item| item.as_ref().and_then(|item| StripId::of(item.target)))
     }
     pub(in crate::app) fn clear_placement(&self) -> Result<(), RuntimeError> {
         self.selection(Workspace::Arrangement)
@@ -181,7 +179,7 @@ impl Browser {
         let what = match view {
             Workspace::Arrangement => "clip",
             Workspace::Patterns => "pattern",
-            Workspace::Mixer => "track",
+            Workspace::Mixer => "strip",
             _ => "grid",
         };
         let step = |key, icon, name: &str, forward| {

@@ -1,7 +1,11 @@
 //! Answers what a Mod Grid can change or listen to without compiling the project.
 use super::{quote::target_slot_count, *};
 use crate::owned_patch::{lower::active_nodes, modulation};
-use perty_project::{document::InstrumentInstance, graph::GraphNode, identity::InstrumentId};
+use perty_project::{
+    document::InstrumentInstance,
+    graph::GraphNode,
+    identity::{BusId, InstrumentId},
+};
 use std::collections::BTreeSet;
 
 /// The parts of one project that sound in its arrangement. Asking about a target
@@ -127,12 +131,13 @@ impl<'a> ModGridReach<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixChannel {
     Track(TrackId),
+    Return(BusId),
     Master,
 }
 
 /// The strips whose sound `target` changes when `grid` runs, each named once: every
 /// assigned track for a relative target, and every track of an instrument for
-/// anything inside it. A return has no strip.
+/// anything inside it.
 #[must_use]
 pub fn mod_grid_channels(
     snapshot: &ProjectSnapshot,
@@ -172,13 +177,21 @@ pub fn mod_grid_channels(
         TargetOwner::Instance(id) => of(&|entry| entry.id == *id),
         TargetOwner::Patch(id) => of(&|entry| entry.patch.id == *id),
         TargetOwner::Bus(id) if *id == data.master.id => vec![MixChannel::Master],
-        TargetOwner::Bus(_) => Vec::new(),
+        TargetOwner::Bus(id) => vec![MixChannel::Return(*id)],
         TargetOwner::Node(id) if holds(&data.master.effects.nodes, *id) => {
             vec![MixChannel::Master]
         }
-        TargetOwner::Node(id) => of(&|entry| {
-            holds(&entry.patch.graph.nodes, *id) || holds(&entry.channel.inserts.nodes, *id)
-        }),
+        TargetOwner::Node(id) => (data.returns.iter())
+            .find(|bus| holds(&bus.effects.nodes, *id))
+            .map_or_else(
+                || {
+                    of(&|entry| {
+                        holds(&entry.patch.graph.nodes, *id)
+                            || holds(&entry.channel.inserts.nodes, *id)
+                    })
+                },
+                |bus| vec![MixChannel::Return(bus.id)],
+            ),
     }
 }
 

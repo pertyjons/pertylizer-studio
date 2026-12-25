@@ -248,7 +248,11 @@ fn a_target_knows_its_mixer_strips() -> Checked {
                 let mut found = Vec::new();
                 flat(rows, "", &mut found);
                 let expected: Vec<_> = match kind.key.as_str() {
-                    "this-track" | "returns" => Vec::new(),
+                    "this-track" => Vec::new(),
+                    "returns" => (data.returns.iter())
+                        .filter(|bus| Some(bus.id.as_u64().to_string().as_str()) == id)
+                        .map(|bus| MixChannel::Return(bus.id))
+                        .collect(),
                     "master" => vec![MixChannel::Master],
                     kind => (data.tracks.iter())
                         .filter_map(|track| match track {

@@ -375,6 +375,45 @@ pub(super) fn add_node(
     effects.touched.insert(EditedEntity::Graph(graph));
     Ok(id)
 }
+pub(super) fn create_return(
+    candidate: &mut ProjectCandidate,
+    base: &ProjectDocument,
+    batch: &mut AllocationBatch,
+    draft: ReturnDraft,
+    effects: &mut FactoryEffects<'_>,
+) -> Result<(), EditError> {
+    let ReturnDraft {
+        metadata,
+        mix,
+        effects: drafts,
+    } = draft;
+    let id = batch.allocate()?;
+    let graph = batch.allocate()?;
+    effects
+        .created
+        .extend([EntityIdentity::of(id), EntityIdentity::of(graph)]);
+    effects
+        .touched
+        .extend([EditedEntity::Bus(id), EditedEntity::Graph(graph)]);
+    let nodes = drafts
+        .into_iter()
+        .map(|node| create_node(base, batch, node, effects))
+        .collect::<Result<Vec<_>, _>>()?;
+    candidate.returns.push(crate::document::ReturnBus {
+        id,
+        metadata,
+        mix,
+        effect_order: nodes.iter().map(|node| node.id).collect(),
+        effects: GraphDefinition {
+            id: graph,
+            nodes,
+            edges: Vec::new(),
+            output: None,
+        },
+        sends: Vec::new(),
+    });
+    Ok(())
+}
 pub(super) fn add_note(
     candidate: &mut ProjectCandidate,
     base: &ProjectDocument,

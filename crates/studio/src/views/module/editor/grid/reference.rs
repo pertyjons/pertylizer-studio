@@ -118,12 +118,17 @@ fn picker(
 fn strips(target: &Target, aim: &ModGridTarget) -> Result<Vec<(MixChannel, String)>, Error> {
     let snapshot = target.owner.borrow().core.snapshot();
     let channels = mod_grid_channels(&snapshot, grid(&snapshot, target)?, aim);
-    let tracks = &snapshot.document().data().tracks;
+    let data = snapshot.document().data();
+    let (tracks, returns) = (&data.tracks, &data.returns);
     Ok(channels
         .into_iter()
         .map(|channel| {
             let name = match channel {
                 MixChannel::Master => "Master".to_owned(),
+                MixChannel::Return(id) => (returns.iter().find(|bus| bus.id == id)).map_or_else(
+                    || format!("Return {}", id.as_u64()),
+                    |bus| bus.metadata.name.clone(),
+                ),
                 MixChannel::Track(id) => (tracks.iter().find(|track| track.id() == id))
                     .map_or_else(
                         || format!("Track {}", id.as_u64()),
@@ -167,6 +172,7 @@ fn mixer(
                 let (show, channel) = (link.show.clone(), *channel);
                 let key = match channel {
                     MixChannel::Track(id) => format!("track-{}", id.as_u64()),
+                    MixChannel::Return(id) => format!("return-{}", id.as_u64()),
                     MixChannel::Master => "master".to_owned(),
                 };
                 MenuItem::new(key, name, move |cx| show(cx, channel))
