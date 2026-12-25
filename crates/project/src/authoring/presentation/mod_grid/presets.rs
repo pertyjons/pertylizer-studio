@@ -1,6 +1,7 @@
 //! Reset and creation share the same defaults. Only creation chooses new references.
 use super::super::{PresetError, lfo};
 use crate::{
+    authoring::parameter_domains,
     automation::{AbsoluteTarget, TargetOwner},
     document::{AudioTap, AudioTapOwner, TapPosition},
     graph::NodeDefinition,
@@ -39,12 +40,37 @@ fn target(target: ModGridTarget) -> Result<Mod, PresetError> {
     })
 }
 
-pub fn creation_presets(master: BusId) -> Result<[Mod; 6], PresetError> {
+fn module(definition: NodeDefinition) -> Mod {
+    Mod::Module {
+        definition: Box::new(definition),
+        seed: None,
+    }
+}
+/// A module as a patch creates it, with the defaults of the parameter register.
+fn registered(variant: &'static str) -> Result<Mod, PresetError> {
+    let mut body = serde_json::Map::new();
+    for field in parameter_domains::fields(variant) {
+        let missing = PresetError::Default(variant);
+        // A path in several parts belongs to a list, which none of these modules has.
+        let key = (field.path.strip_prefix('/')).filter(|key| !key.contains('/'));
+        let (Some(key), Some(token)) = (key, field.default_value) else {
+            return Err(missing);
+        };
+        body.insert(key.to_owned(), serde_json::from_str(token)?);
+    }
+    // Decode from text so native numeric types see the exact JSON tokens.
+    let encoded = serde_json::json!({ variant: body }).to_string();
+    Ok(module(serde_json::from_str(&encoded)?))
+}
+
+/// The renderer plays every module here.
+pub fn creation_presets(master: BusId) -> Result<[Mod; 10], PresetError> {
     Ok([
-        Mod::Module {
-            definition: Box::new(NodeDefinition::Lfo(lfo::creation_preset()?)),
-            seed: None,
-        },
+        module(NodeDefinition::Lfo(lfo::creation_preset()?)),
+        registered("euclidean")?,
+        registered("random_gates")?,
+        registered("turing_machine")?,
+        registered("kinetic_modulator")?,
         macro_node(),
         transport(),
         midi(),

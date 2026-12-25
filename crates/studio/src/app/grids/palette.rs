@@ -1,7 +1,9 @@
 //! A single preset list for toolbar and pointer insertion.
 use super::*;
 use pert_ui::MenuItem;
-use perty_project::{authoring::presentation, mod_grid::ModGridConfig as Mod};
+use perty_project::{
+    authoring::presentation, graph::NodeDefinition, mod_grid::ModGridConfig as Mod,
+};
 
 impl Editors {
     pub(super) fn action(
@@ -78,12 +80,18 @@ impl Editors {
                 for config in presets {
                     let info = presentation::mod_grid::module(&config).ok_or("Missing preset")?;
                     let title = match &config {
-                        Mod::Module { .. } => {
-                            perty_project::authoring::parameter_fields::grid::GridSource::Mod(
-                                &config,
-                            )
-                            .short_name()?
-                        }
+                        Mod::Module { definition, .. } => match **definition {
+                            NodeDefinition::KineticModulator(_) => {
+                                "Kinetic modulator · Needs a trigger"
+                            }
+                            // Everyone calls it by its short name.
+                            NodeDefinition::Lfo(_) => "LFO",
+                            _ => {
+                                (presentation::module_type(definition)?)
+                                    .ok_or("Missing preset")?
+                                    .name
+                            }
+                        },
                         Mod::Target { .. } => "Target · Master volume",
                         Mod::AudioTap { .. } => "Audio Tap · Master post-effects",
                         _ => info.name,

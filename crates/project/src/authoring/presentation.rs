@@ -456,6 +456,10 @@ pub enum PresetError {
     Value(#[from] crate::values::ValueError),
     #[error(transparent)]
     Sampling(#[from] crate::sampling::SamplingError),
+    #[error("{0} has a parameter without a usable default")]
+    Default(&'static str),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
 }
 
 #[cfg(test)]

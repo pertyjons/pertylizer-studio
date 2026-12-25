@@ -288,6 +288,56 @@ fn hosted_modules_shape_the_sound() -> Checked {
     Ok(())
 }
 
+/// Every module that Add module offers is heard at its defaults, from each output.
+#[test]
+fn offered_modules_move_the_sound() -> Checked {
+    use perty_project::{authoring::presentation::mod_grid, mod_grid::ModGridConfig};
+    let dry = render(project(&[])?)?;
+    let mut names = Vec::new();
+    let offered = mod_grid::creation_presets(MASTER.parse::<u64>()?.try_into()?)?;
+    for preset in &offered {
+        if !matches!(preset, ModGridConfig::Module { .. }) {
+            continue;
+        }
+        let config = serde_json::to_value(preset)?;
+        let name = (config["module"]["definition"].as_object())
+            .and_then(|definition| definition.keys().next().cloned())
+            .ok_or("definition")?;
+        let outputs: &[&str] = match name.as_str() {
+            "euclidean" => &["gate", "accent"],
+            "random_gates" => &["gate", "cv"],
+            "turing_machine" => &["pitch", "gate"],
+            _ => &["out"],
+        };
+        for output in outputs {
+            // A single move waits for something to start it.
+            let wet = if name == "kinetic_modulator" {
+                let start = offered.get(1).ok_or("Euclidean")?;
+                let start = (serde_json::to_value(start)?, "", "gate");
+                volume(&[start, (config.clone(), "trigger", output)], -0.5)?
+            } else {
+                volume(&[(config.clone(), "", output)], -0.5)?
+            };
+            let most = (0..56)
+                .map(|step| change(&wet, &dry, step * 1_500 + 750, 0).abs())
+                .fold(0., f32::max);
+            assert!(most > 0.5, "{name} {output} moves {most} dB");
+        }
+        names.push(name);
+    }
+    assert_eq!(
+        names,
+        [
+            "lfo",
+            "euclidean",
+            "random_gates",
+            "turing_machine",
+            "kinetic_modulator"
+        ]
+    );
+    Ok(())
+}
+
 #[test]
 fn audio_taps_follow_the_level_they_listen_to() -> Checked {
     let dry = render(project(&[])?)?;

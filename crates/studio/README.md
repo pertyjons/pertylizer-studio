@@ -310,6 +310,11 @@ the target is heard on, and the names beside it say which tracks that is. A
 return has no strip. A new tap reads the master after its effects and a
 new target is the master volume.
 
+**Add module** offers **LFO**, **Euclidean sequencer**, **Random gates**,
+**Turing machine** and **Kinetic modulator** as moving sources, next to a macro,
+the transport and a MIDI controller. Kinetic makes one move each time its **Trigger** input rises, so
+connect a gate to it, for example from Euclidean. The others start by themselves.
+
 Mod Grids play in **Play arrangement** and in WAV export. While a project has
 one, pattern loops and single instruments cannot be played. The only exception
 is a lone macro that sets the master volume. A grid that cannot play names the

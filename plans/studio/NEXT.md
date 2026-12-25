@@ -74,12 +74,14 @@ Done on 2026-12-25:
   instruments and a track without clips.
 - A target names the tracks that it is heard on and opens their strips in the Mixer,
   which scrolls to them. Returns have no strip in the Mixer.
+- **Add module** offers Euclidean, Random Gates, Turing and Kinetic beside LFO, with the
+  defaults that a patch gives them. A test renders each one from every output.
 
 Next, in this order:
 
-1. Offer Euclidean, Random Gates, Turing and Kinetic under **Add module**, which
-   only lists LFO of the modules that play.
-2. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
+1. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
+2. Offer the Envelope Follower under **Add module**. It plays, but only behind an
+   **Audio Tap**.
 
 Open questions, neither of which is part of the steps above:
 
