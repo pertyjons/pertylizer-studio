@@ -60,6 +60,7 @@ use super::{
         CapturedInputOutcome, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason,
         RecordingSourceId, SealedLoopTake,
     },
+    note_refusal,
     observation::ObservationMap,
     offline_export, preparation,
 };

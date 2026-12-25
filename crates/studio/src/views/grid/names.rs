@@ -1,6 +1,8 @@
 //! One address vocabulary for routing links, the palette and the canvas.
 use super::*;
-use perty_project::{identity::EdgeId, mod_grid::ModGridConfig};
+use perty_project::{
+    authoring::presentation::node_title, identity::EdgeId, mod_grid::ModGridConfig,
+};
 
 pub(crate) fn short_name(source: GridSource<'_>) -> Result<&'static str, Error> {
     match source {
@@ -13,7 +15,7 @@ pub(crate) fn short_name(source: GridSource<'_>) -> Result<&'static str, Error> 
     }
 }
 pub(crate) fn title(id: NodeId, source: GridSource<'_>) -> Result<String, Error> {
-    Ok(format!("{} · {}", short_name(source)?, id.as_u64()))
+    Ok(node_title(short_name(source)?, id))
 }
 
 pub(crate) struct Route {

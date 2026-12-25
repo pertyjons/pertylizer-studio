@@ -1,7 +1,7 @@
 //! What an editor says about a module: its name and category, and for each
 //! field a label, a short caption, a description and the group it belongs to.
 //! Limits, units and defaults stay in the field register.
-use crate::graph::NodeDefinition;
+use crate::{graph::NodeDefinition, identity::NodeId};
 use thiserror::Error;
 
 mod effects;
@@ -15,6 +15,12 @@ pub mod note_grid;
 mod ports;
 mod processors;
 mod table;
+
+/// How a card, a menu and a message all name one module.
+#[must_use]
+pub fn node_title(short_name: &str, node: NodeId) -> String {
+    format!("{short_name} · {}", node.as_u64())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]

@@ -1,4 +1,5 @@
 //! Revision-pinned native render, analysis, WAV export and conversion jobs.
+mod note_refusal;
 mod options;
 mod render;
 mod result;

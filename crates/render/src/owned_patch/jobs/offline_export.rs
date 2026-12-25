@@ -59,8 +59,8 @@ pub fn inspect_arrangement(
     let end = arrangement_end(snapshot)?;
     let (host, request) = request(snapshot, rate, end)?;
     let placements = selected_sources(snapshot, &request)?;
-    let _program =
-        compile(snapshot, &placements, host, request.limits, request.mix).map_err(preparation)?;
+    let _program = compile(snapshot, &placements, host, request.limits, request.mix)
+        .map_err(|fault| note_refusal::arrangement(snapshot, &fault))?;
     Ok(())
 }
 

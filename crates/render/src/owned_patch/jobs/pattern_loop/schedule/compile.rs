@@ -58,7 +58,7 @@ pub(in super::super) fn compile_schedule(
     .map_err(preparation)?;
     let prepared = snapshot
         .prepare_pattern_source(request, ctx.limits.source, ctx.limits.clock)
-        .map_err(preparation)?;
+        .map_err(|error| note_refusal::pattern(snapshot, ctx.pattern, &error))?;
 
     for diag in prepared.diagnostics() {
         diagnostics.push(PatternPlaybackDiagnostic::ScriptDiagnostic(diag.clone()));

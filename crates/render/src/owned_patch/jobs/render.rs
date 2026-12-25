@@ -73,8 +73,8 @@ pub(super) fn run_audio(
     })?;
     let requests = selected_sources(snapshot, options)?;
     context.checkpoint()?;
-    let program =
-        compile(snapshot, &requests, host, options.limits, options.mix).map_err(preparation)?;
+    let program = compile(snapshot, &requests, host, options.limits, options.mix)
+        .map_err(|fault| note_refusal::arrangement(snapshot, &fault))?;
     if program.dispositions().len() > options.qualifications.get() {
         return Err(JobError::Limit("native result qualifications"));
     }
