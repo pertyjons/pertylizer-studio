@@ -14,8 +14,9 @@ pub(in crate::app) struct Transfer {
     pub revision: ProjectRevision,
 }
 
-pub(super) struct BrowserRow {
-    pub transfer: Transfer,
+pub(in crate::app) struct BrowserRow {
+    /// What a drag carries. Without it the row only selects.
+    pub transfer: Option<Transfer>,
     pub name: String,
     pub help: String,
     pub usage: Option<String>,
@@ -25,7 +26,6 @@ pub(super) struct BrowserRow {
 impl BrowserRow {
     pub fn build(
         self,
-        draggable: bool,
         key: String,
         activate: impl Fn() -> Result<(), RuntimeError> + 'static,
     ) -> Element {
@@ -51,7 +51,7 @@ impl BrowserRow {
             );
         }
         let mut help = self.help.clone();
-        if draggable {
+        if let Some(transfer) = self.transfer {
             labels.push(
                 Label::new("≡")
                     .color_role(if selected {
@@ -61,7 +61,7 @@ impl BrowserRow {
                     })
                     .key("grip"),
             );
-            help.push_str(match self.transfer.item {
+            help.push_str(match transfer.item {
                 Item::Pattern(_) => " · Drag onto an empty bar in Arrangement",
                 Item::Instrument(_) => " · Drag onto a track header in Arrangement",
             });
@@ -73,7 +73,7 @@ impl BrowserRow {
                 selected,
                 name: help.clone(),
                 preview: self.name,
-                transfer: draggable.then_some(self.transfer),
+                transfer: self.transfer,
                 armed: None,
                 activate: Box::new(activate),
                 input: pert_ui::ActivationState::new(),

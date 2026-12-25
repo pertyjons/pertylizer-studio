@@ -157,6 +157,36 @@ impl Inspector {
                 }
             },
         )?;
+        let empty = "Select a pattern, note, clip or track.";
+        self.showing(ui, session, message, shown, empty)
+    }
+
+    /// The inspector of an editor that only selects tracks.
+    pub(in crate::app) fn track_window(
+        &self,
+        ui: &Runtime,
+        session: &Session,
+        message: &Signal<String>,
+    ) -> Result<ToolWindow, RuntimeError> {
+        let shown = ReadSignal::combine(
+            (&self.mode.read_only(), &session.nav.objects.track()?),
+            |(mode, track)| match mode {
+                Mode::Pinned(id) => Some(id.clone()),
+                _ => track.map(Target::Track),
+            },
+        )?;
+        self.showing(ui, session, message, shown, "Select a track.")
+    }
+
+    fn showing(
+        &self,
+        ui: &Runtime,
+        session: &Session,
+        message: &Signal<String>,
+        shown: ReadSignal<Option<Target>>,
+        empty: &'static str,
+    ) -> Result<ToolWindow, RuntimeError> {
+        let objects = session.nav.objects.clone();
         let actions = mode_menu(&session.nav.icons, &self.mode, shown.clone())?;
         let source = crate::components::panels::inspector::visible(
             ui,
@@ -169,9 +199,7 @@ impl Inspector {
         let message = message.clone();
         let body = Dynamic::new(source, move |cx, state| {
             let Some((target, revision)) = state else {
-                return crate::components::panels::inspector::empty(
-                    "Select a pattern, note, clip or track.",
-                );
+                return crate::components::panels::inspector::empty(empty);
             };
             let snapshot = owner.borrow().core.snapshot();
             let form = Form {

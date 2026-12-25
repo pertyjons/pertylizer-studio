@@ -1,5 +1,6 @@
 //! Instrument-track mixes, upstream of the project master and WAV export.
 mod binding;
+mod panels;
 use super::{Session, SongOwner, preview::Workspace, workspace::Editor};
 use crate::components::{status, toolbar};
 use crate::document::{Error, app_error};
@@ -232,7 +233,7 @@ fn volume(binding: &Binding) -> Element {
 }
 
 /// The heading stays at the top and the fader at the bottom of every channel.
-fn channel(heading: Vec<Element>, fader: Vec<Element>, key: &str) -> Element {
+fn channel(heading: Vec<Element>, fader: Vec<Element>, selected: bool, key: &str) -> Element {
     let part = |items, key: &str| Column::new(items).align(Align::Center).gap(6).key(key);
     Container::new(
         Column::new([part(heading, "heading"), part(fader, "fader")])
@@ -242,15 +243,24 @@ fn channel(heading: Vec<Element>, fader: Vec<Element>, key: &str) -> Element {
             .key("controls"),
     )
     .background_role(ColorRole::SurfaceContainer)
-    .border_role(ColorRole::Outline)
+    .border_role(if selected {
+        ColorRole::Primary
+    } else {
+        ColorRole::Outline
+    })
     .padding(10)
     .key(key)
+}
+
+fn strip_key(id: TrackId) -> String {
+    format!("track-{}", id.as_u64())
 }
 
 pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let bank = session.mixer.clone();
     let owner = session.owner.clone();
     let nav = &session.nav;
+    let objects = nav.objects.clone();
     let view = Workspace::Mixer;
     let header = toolbar::Tools::default()
         .essential(nav.objects.navigator(nav, view)?)
@@ -298,7 +308,12 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     }
     let title_size = Size::new(136., 20.)?;
     let icons = session.nav.icons.clone();
-    let channels = Dynamic::new(bank.headers.read_only(), move |_, headers| {
+    let feedback = bank.status.clone();
+    let source = ReadSignal::combine(
+        (&bank.headers.read_only(), &nav.objects.track()?),
+        |(headers, selected)| (headers.clone(), *selected),
+    )?;
+    let channels = Dynamic::new(source, move |_, (headers, selected)| {
         let strips = bank.strips.borrow();
         let mut row = Vec::new();
         for h in headers {
@@ -306,7 +321,9 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             let Some(strip) = strips.get(&id) else {
                 continue;
             };
-            row.push(track_strip(&owner, &bank, h, strip, title_size));
+            let strip = track_strip(&owner, &bank, h, strip, title_size, *selected == Some(id));
+            let strip = panels::Selecting::new(strip, &objects, &bank.status, id);
+            row.push(Element::new(format!("select-{}", id.as_u64()), strip));
         }
         if row.is_empty() {
             row.push(Label::new("Add an instrument track in Arrangement.").key("empty"));
@@ -331,12 +348,13 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             volume(&bank.master),
             Label::new("Gain").style(TextStyle::Caption).key("gain"),
         ];
-        row.push(channel(master, fader, "master"));
+        row.push(channel(master, fader, false, "master"));
         Row::new(row).align(Align::Stretch).gap(6).key("strips")
     });
     let body = ScrollArea::new(channels.key("channels"))
         .axes(ScrollAxes::Both)
         .key("mix-scroll");
+    let body = panels::around(ui, session, &feedback, body)?;
     Ok(RegionLayout::new()
         .fixed()
         .top(header)
@@ -351,6 +369,7 @@ fn track_strip(
     h: &Header,
     strip: &Strip,
     title_size: Size,
+    selected: bool,
 ) -> Element {
     let id = h.id;
     let mut buttons = Vec::new();
@@ -391,7 +410,6 @@ fn track_strip(
             .key(format!("{key}-{}", id.as_u64())),
         );
     }
-    let key = format!("track-{}", id.as_u64());
     channel(
         vec![
             Label::new(format!("Track {}", id.as_u64()))
@@ -419,6 +437,7 @@ fn track_strip(
                 .style(TextStyle::Caption)
                 .key("volume-title"),
         ],
-        &key,
+        selected,
+        &strip_key(id),
     )
 }

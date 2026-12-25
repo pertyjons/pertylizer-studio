@@ -196,6 +196,10 @@ Keep the listening checks above open alongside view development.
 After the first working views, measure individual track signals for their
 meters and try the [Arrangement Mini Mixer](workspace-plan.md#patterns-and-arrangement-panels).
 
+The Mixer has a track list and the shared track inspector since 2026-12-25.
+Still missing: return strips, adding and removing sends, inserts on tracks and
+master, a master page in the inspector, and the Mod Grids that change a track.
+
 ## UI foundation
 
 [Stage A](ui-foundation.md) organizes the document session and editor area.

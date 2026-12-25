@@ -107,6 +107,14 @@ impl Browser {
                 _ => None,
             })
     }
+    pub(in crate::app) fn track(&self) -> Result<ReadSignal<Option<TrackId>>, RuntimeError> {
+        self.selection(Workspace::Mixer)
+            .ok_or(RuntimeError::Unmounted)?
+            .map(|item| match item.as_ref().map(|item| item.target) {
+                Some(Object::Track(id)) => Some(id),
+                _ => None,
+            })
+    }
     pub(in crate::app) fn clear_placement(&self) -> Result<(), RuntimeError> {
         self.selection(Workspace::Arrangement)
             .ok_or(RuntimeError::Unmounted)?

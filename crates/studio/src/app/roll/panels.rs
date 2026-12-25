@@ -67,25 +67,21 @@ pub(in crate::app) fn layout(
                 format!("Used ×{count}")
             };
             BrowserRow {
-                transfer: Transfer {
+                transfer: draggable.then_some(Transfer {
                     item: Item::Pattern(id),
                     revision: *revision,
-                },
+                }),
                 help: format!("{name} · {duration} · {usage}"),
                 name,
                 usage: Some(format!("{duration}  ×{count}")),
                 selected: *current == Some(id),
             }
-            .build(
-                draggable,
-                format!("{prefix}-pattern-{}", id.as_u64()),
-                move || {
-                    if browser.select(Object::Pattern(id))?.is_none() {
-                        return feedback.set("Pattern removed".into());
-                    }
-                    selection.pattern(id)
-                },
-            )
+            .build(format!("{prefix}-pattern-{}", id.as_u64()), move || {
+                if browser.select(Object::Pattern(id))?.is_none() {
+                    return feedback.set("Pattern removed".into());
+                }
+                selection.pattern(id)
+            })
         });
         Column::new(rows)
             .gap(1)
@@ -153,27 +149,23 @@ fn instruments(
             let status = status.clone();
             let key = Instruments::key(id);
             BrowserRow {
-                transfer: Transfer {
+                transfer: draggable.then_some(Transfer {
                     item: Item::Instrument(id),
                     revision: *revision,
-                },
+                }),
                 help: format!("Instrument {} · {name}", id.as_u64()),
                 name: format!("{} · {name}", id.as_u64()),
                 usage: None,
                 selected: *current == Some(id),
             }
-            .build(
-                draggable,
-                format!("{prefix}-instrument-{}", id.as_u64()),
-                move || {
-                    context.choose(Some(&key))?;
-                    status.set(if context.pin().get()?.is_some_and(|pin| pin != id) {
-                        "Keyboard pinned. Unpin to hear the selected instrument".into()
-                    } else {
-                        String::new()
-                    })
-                },
-            )
+            .build(format!("{prefix}-instrument-{}", id.as_u64()), move || {
+                context.choose(Some(&key))?;
+                status.set(if context.pin().get()?.is_some_and(|pin| pin != id) {
+                    "Keyboard pinned. Unpin to hear the selected instrument".into()
+                } else {
+                    String::new()
+                })
+            })
         });
         Column::new(rows)
             .gap(1)

@@ -179,3 +179,85 @@ fn samples(pcm: &[u8]) -> impl Iterator<Item = f32> + '_ {
     assert!(tail.is_empty());
     words.iter().copied().map(f32::from_le_bytes)
 }
+
+/// The track list, the strips and the inspector agree on one selected track.
+#[test]
+fn mixer_panels_follow_the_selected_track() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    // Too narrow for the strips beside the panels.
+    lab.ui.set_viewport(Viewport::new(900., 820., 1.)?)?;
+    show(&mut lab, Workspace::Mixer)?;
+    let ids: Vec<_> = (lab.snapshot().document().data().tracks.iter())
+        .filter(|track| matches!(track, Track::Instrument(_)))
+        .map(Track::id)
+        .collect();
+    let (first, last) = (ids[0], *ids.last().ok_or("track")?);
+    assert_ne!(first, last);
+    let selected = lab.session.nav.objects.track()?;
+    let mix = lab.ui.find_descendant(&lab.root, "mix")?.ok_or("mix")?;
+    let press = |lab: &mut Lab, key: String| -> TestResult {
+        let id = lab.ui.find_descendant(&mix, &key)?.ok_or(key)?;
+        let mut driver = Driver::new(&mut lab.ui);
+        driver.click(&id)?;
+        driver.settle()?;
+        Ok(())
+    };
+    let seen = |lab: &Lab,
+                id: perty_project::identity::TrackId|
+     -> Result<bool, Box<dyn std::error::Error>> {
+        let area = lab
+            .ui
+            .find_descendant(&mix, "mix-scroll")?
+            .ok_or("strips")?;
+        let area = lab.ui.bounds(&area)?.ok_or("area")?;
+        let strip = lab
+            .ui
+            .find_descendant(&mix, &format!("track-{}", id.as_u64()))?;
+        let strip = lab
+            .ui
+            .bounds(&strip.ok_or("strip")?)?
+            .ok_or("strip bounds")?;
+        Ok(strip.x() >= area.x() - 1. && strip.x() + strip.width() <= area.x() + area.width() + 1.)
+    };
+
+    let before = lab.revision();
+    press(&mut lab, format!("mixer-track-{}", last.as_u64()))?;
+    assert_eq!(selected.get()?, Some(last));
+    assert!(seen(&lab, last)?);
+    press(&mut lab, format!("mixer-track-{}", first.as_u64()))?;
+    assert!(seen(&lab, first)?);
+    assert_eq!(before, lab.revision(), "selecting is no edit");
+
+    // A strip selects its track, by its name and by a control.
+    press(&mut lab, format!("mixer-track-{}", last.as_u64()))?;
+    let strip = lab
+        .ui
+        .find_descendant(&mix, &format!("track-{}", last.as_u64()))?;
+    let name = (lab.ui.find_descendant(&strip.ok_or("strip")?, "number")?).ok_or("number")?;
+    press(&mut lab, format!("mixer-track-{}", first.as_u64()))?;
+    lab.ui.set_viewport(Viewport::new(1920., 820., 1.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    Driver::new(&mut lab.ui).click(&name)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(selected.get()?, Some(last));
+    press(&mut lab, format!("mute-{}", first.as_u64()))?;
+    assert_eq!(selected.get()?, Some(first));
+
+    // The inspector edits the same track as the strip.
+    let stripe = lab
+        .ui
+        .find_descendant(&mix, "stripe-right")?
+        .ok_or("stripe")?;
+    let bounds = lab.ui.bounds(&stripe)?.ok_or("stripe bounds")?;
+    Driver::new(&mut lab.ui).click_at(Point::new(bounds.x() + 12., bounds.y() + 12.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let shown = |lab: &Lab, id: perty_project::identity::TrackId| {
+        lab.ui
+            .find_descendant(&mix, &format!("track-inspector-{}", id.as_u64()))
+            .map(|found| found.is_some())
+    };
+    assert!(shown(&lab, first)?);
+    press(&mut lab, format!("mixer-track-{}", last.as_u64()))?;
+    assert!(shown(&lab, last)? && !shown(&lab, first)?);
+    Ok(())
+}

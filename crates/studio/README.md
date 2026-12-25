@@ -817,6 +817,12 @@ on Sine in the same bar. Turn on **Loop song**, press **Play**, then open
 **Mixer**. Each instrument track has its own strip, even when two tracks
 use the same instrument. Automation tracks have no audio strip.
 
+**Tracks** on the left lists the same tracks with their instruments. Click a
+row, a strip or one of its controls to select the track. The selected strip has
+a highlighted border and scrolls into view. Open **Inspector** on the right to
+edit the track's name, instrument, color, exact volume and pan, and existing
+sends. It is the same track inspector as in Arrangement.
+
 - Drag **Volume**, **Pan** or master **Gain** during playback. Escape cancels
   the preview. Release to commit the drag as one undo step.
 - **Mute** changes the same setting as the arrangement's M button.
