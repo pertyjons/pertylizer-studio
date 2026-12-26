@@ -3,6 +3,7 @@ mod applied;
 mod arrangement;
 mod note;
 use super::*;
+use crate::console::Level;
 
 impl State {
     pub(super) fn receive(&self, report: Report) -> Result<(), RuntimeError> {
@@ -23,14 +24,15 @@ impl State {
             return Ok(());
         }
         if matches!(press.source, Source::Sample(_) | Source::Capture(_)) {
-            let message = match event {
-                Event::Finished => format!("Finished {}", press.source.label()),
-                Event::Failed(reason) => {
-                    format!("Cannot preview {} · {reason}", press.source.label())
-                }
+            let (level, message) = match event {
+                Event::Finished => (Level::Info, format!("Finished {}", press.source.label())),
+                Event::Failed(reason) => (
+                    Level::Error,
+                    format!("Cannot preview {} · {reason}", press.source.label()),
+                ),
                 _ => return Ok(()),
             };
-            return self.finish(&press, message);
+            return self.finish(&press, level, message);
         }
         match event {
             Event::PatternPosition(id, pass, at) => {
@@ -53,10 +55,10 @@ impl State {
     }
 
     /// Ends the gesture and shows why.
-    fn finish(&self, press: &Press, message: String) -> Result<(), RuntimeError> {
+    fn finish(&self, press: &Press, level: Level, message: String) -> Result<(), RuntimeError> {
         self.current.take();
         self.end_controls()?;
-        self.status.set(press.diagnostic(message))
+        self.status.at(level, press.diagnostic(message))
     }
 }
 

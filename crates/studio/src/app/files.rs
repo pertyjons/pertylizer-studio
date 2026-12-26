@@ -83,7 +83,7 @@ impl Files {
         let feedback = status.clone();
         let dialog = FileDialogController::new(ui, [root], move |request| {
             if requests.send(request).is_err()
-                && let Err(error) = feedback.set("File browser unavailable".to_owned())
+                && let Err(error) = feedback.error("File browser unavailable".to_owned())
             {
                 eprintln!("Studio file browser: {error}");
             }
@@ -118,7 +118,7 @@ impl Files {
                 let _services = (&self._listings, &self.mcp_document);
                 let FileDialogOutcome::Accepted(selection) = outcome else {
                     if let FileDialogOutcome::Failed(failure) = outcome {
-                        self.status.set(format!("File dialog: {failure:?}"))?;
+                        self.status.error(format!("File dialog: {failure:?}"))?;
                     }
                     return Ok(());
                 };
@@ -131,22 +131,25 @@ impl Files {
                 if action == Action::Portable {
                     let expected = self.replacing.take().ok_or(RuntimeError::Unmounted)?.expected();
                     let result = self.owner.borrow().export_portable(&path, expected, perty_project::sampling::SourceProvenancePolicy::Redact);
-                    self.status.set(match result {
-                        Ok(report) => format!("Exported {} · {} provenance entries removed", path.display(), report.len()),
-                        Err(error) => format!("Export failed: {error}"),
-                    })?;
+                    match result {
+                        Ok(report) => self.status.set(format!("Exported {} · {} provenance entries removed", path.display(), report.len())),
+                        Err(error) => self.status.error(format!("Export failed: {error}")),
+                    }?;
                 } else if let Action::Package(selection) = action {
                     let expected = self.replacing.take().ok_or(RuntimeError::Unmounted)?.expected();
                     let result = self.owner.borrow().core.export_package(expected, selection, &path);
-                    self.status.set(result.unwrap_or_else(|error| format!("Package export failed: {error}")))?;
+                    match result {
+                        Ok(message) => self.status.set(message),
+                        Err(error) => self.status.error(format!("Package export failed: {error}")),
+                    }?;
                 } else if action == Action::Render {
                     let expected = self.replacing.take().ok_or(RuntimeError::Unmounted)?.expected();
                     let song = self.owner.borrow();
                     let result = perty_render::owned_patch::jobs::arrangement_end(&song.core.snapshot()).map_err(crate::document::Error::from).and_then(|end| song.core.render_wav(&path, expected, perty_core::DeviceSampleRate::DVD_QUALITY,end));
-                    self.status.set(match result {
-                        Ok(_) => "WAV job started. Inspect it in File → Show WAV job status.".into(),
-                        Err(error) => format!("WAV export failed: {error}"),
-                    })?;
+                    match result {
+                        Ok(_) => self.status.set("WAV job started. Inspect it in File → Show WAV job status.".into()),
+                        Err(error) => self.status.error(format!("WAV export failed: {error}")),
+                    }?;
                 } else if action == Action::Save {
                     match self.owner.borrow().save_native(&path) {
                         Ok(publication) => {
@@ -155,6 +158,10 @@ impl Files {
                             } else {
                                 " Save durability has not been verified on this platform."
                             };
+                            let level = match &publication {
+                                crate::song::SaveOutcome::Durable => crate::console::Level::Info,
+                                _ => crate::console::Level::Warning,
+                            };
                             let message = match publication {
                                 crate::song::SaveOutcome::Durable => format!("Saved {}.{qualification}", path.display()),
                                 crate::song::SaveOutcome::Cleanup(report) => format!("Saved {}.{qualification} Recovery cleanup: {report}", path.display()),
@@ -162,10 +169,10 @@ impl Files {
                                     "Replaced {}. Directory sync failed ({error}). Check the destination before retrying.", path.display()
                                 ),
                             };
-                            self.status.set(message)?;
+                            self.status.at(level, message)?;
                             self.path.replace(Some(path));
                         }
-                        Err(error) => self.status.set(format!("Save failed: {error}"))?,
+                        Err(error) => self.status.error(format!("Save failed: {error}"))?,
                     }
                 } else {
                     let expected=self.replacing.take();
@@ -193,7 +200,7 @@ impl Files {
                             Ok::<_, RuntimeError>(())
                         })();
                         if let Err(error) = result {
-                            status.set(format!("Open failed: {error}"))?;
+                            status.error(format!("Open failed: {error}"))?;
                         }
                         Ok(())
                     })?;

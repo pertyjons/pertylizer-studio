@@ -206,6 +206,17 @@ one of the codes `invalid_request`, `stale_target`, `target_unavailable`,
 `blocked_by_dialog`, `stale_revision`, `input_failed`, `not_settled`,
 `capture_failed`, `capture_limit` and `unavailable`.
 
+### Console activity
+
+`ui_activity` reads the live, bounded Console history across the lab session.
+It does not change focus, filters, pause state, playback or the document.
+An omitted or zero `offset` replaces the client's previous snapshot. Entries
+are newest first. Each reports `elapsed_ms` since session start, `source`,
+`level`, `message` and `continued`. A true `continued` joins this message
+to the next part, including across pages. A truncated page returns
+`next_offset` for the same snapshot. A nonzero offset outside that snapshot
+is an `invalid_request`. Each page requires an active connection.
+
 ### Targets and input
 
 `ui_inspect` issues opaque handles. A handle names one mounted component in one

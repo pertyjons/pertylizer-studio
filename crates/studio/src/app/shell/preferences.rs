@@ -106,7 +106,8 @@ impl Preferences {
     }
 
     fn warning(&self, message: &str) {
-        self.console.print(Source::Settings, message);
+        self.console
+            .record(Source::Settings, crate::console::Level::Warning, message);
         eprintln!("[studio] {message}");
     }
 

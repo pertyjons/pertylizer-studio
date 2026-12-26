@@ -18,6 +18,11 @@ impl Automation {
         Ok(revision.to_string())
     }
 
+    /// Live session messages even when the console view is paused or hidden.
+    pub(crate) fn activity(&self) -> Result<Vec<crate::console::Entry>, RuntimeError> {
+        self.0.console.entries()
+    }
+
     /// The audio that Analyze shows, if it has any.
     pub(crate) fn interval(&self) -> Result<Option<super::analyze::Interval>, RuntimeError> {
         self.0.session()?.audition.analyze.interval()

@@ -22,10 +22,14 @@ impl State {
                 self.live.set(String::new())?;
                 self.warning.set(reason)
             }
-            Event::Finished => self.finish(press, "Arrangement finished".to_owned()),
+            Event::Finished => self.finish(press, Level::Info, "Arrangement finished".to_owned()),
             Event::Failed(reason) => {
                 eprintln!("[studio] arrangement playback failed: {reason}");
-                self.finish(press, format!("Cannot play arrangement · {reason}"))
+                self.finish(
+                    press,
+                    Level::Error,
+                    format!("Cannot play arrangement · {reason}"),
+                )
             }
             _ => Ok(()),
         }

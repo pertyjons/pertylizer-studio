@@ -89,6 +89,7 @@ impl State {
             Event::TailLimit => {
                 return self.finish(
                     press,
+                    Level::Warning,
                     format!("Released {note} · Preview tail stopped after 30 seconds"),
                 );
             }
@@ -109,9 +110,9 @@ impl State {
                 if press.latch && !press.released() {
                     self.hold.set(false)?;
                 }
-                press.diagnostic(format!(
+                return self.status.error(press.diagnostic(format!(
                     "Cannot preview {note} · Instrument {id} · {reason}"
-                ))
+                )));
             }
         };
         self.status.set(text)

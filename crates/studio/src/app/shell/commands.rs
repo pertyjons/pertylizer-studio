@@ -3,6 +3,7 @@ use crate::app::{
     Session,
     workspace::{Editor, Visit},
 };
+use crate::console::Level;
 use crate::document::Error;
 use pert_ui::{CommandId, CommandScope, KeyChord, MenuItem, prelude::*};
 use perty_project::authoring::operations::HistoryDirection::{self, Redo, Undo};
@@ -104,10 +105,10 @@ impl Commands {
                 ui.register_command(name, CommandScope::Application, chords, move |ui, _| {
                     let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
                     session.nav.status.set(String::new())?;
-                    let message = match session.edit(ui, direction) {
-                        Ok(None) => format!("{name} completed"),
-                        Ok(Some(warning)) => warning,
-                        Err(error) => format!("{name} failed: {error}"),
+                    let (level, message) = match session.edit(ui, direction) {
+                        Ok(None) => (Level::Info, format!("{name} completed")),
+                        Ok(Some(warning)) => (Level::Warning, warning),
+                        Err(error) => (Level::Error, format!("{name} failed: {error}")),
                     };
                     let notice = session.nav.status.get()?;
                     let outcome = if notice.is_empty() {
@@ -116,7 +117,7 @@ impl Commands {
                         format!("{message} · {notice}")
                     };
                     session.nav.status.set(outcome.clone())?;
-                    log.print(crate::console::Source::History, &outcome);
+                    log.record(crate::console::Source::History, level, &outcome);
                     Ok(())
                 })?;
             ui.set_command_icon(

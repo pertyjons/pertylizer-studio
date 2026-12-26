@@ -2,7 +2,7 @@
 use super::{
     Code, Lease, Refusal, Reply, capture, input,
     inspect::{self, Issued},
-    request::{Capture, Input, Inspect},
+    request::{Activity, Capture, Input, Inspect},
 };
 use crate::app::Automation;
 use pert_ui::{KeyCode, Runtime, RuntimeError, SendError, host::HostIntegration};
@@ -16,6 +16,7 @@ use std::{
 const HOLD: Duration = Duration::from_secs(60);
 
 pub(super) enum Command {
+    Activity(Activity, SyncSender<Reply>),
     Inspect(Inspect, SyncSender<Reply>),
     Input(Input, SyncSender<Reply>),
     /// An input request that could not be read. It ends held input too.
@@ -40,6 +41,7 @@ pub(super) struct Owner {
     pub(super) issued: Issued,
     /// Keys this session pressed and has not released.
     pub(super) held: BTreeSet<KeyCode>,
+    activity: super::activity::Snapshot,
     lease: Lease,
     present: fn() -> bool,
     timer: Sender<Hold>,
@@ -63,6 +65,7 @@ impl Owner {
         Self {
             app,
             issued: Issued::default(),
+            activity: super::activity::Snapshot::default(),
             held: BTreeSet::new(),
             lease,
             present,
@@ -93,6 +96,15 @@ impl Owner {
             report("stop playback", self.app.stop());
         }
         match command {
+            Command::Activity(request, reply) => {
+                let page = self.connected().and_then(|()| {
+                    if request.offset == 0 {
+                        self.activity = super::activity::Snapshot::new(self.app.activity()?);
+                    }
+                    self.activity.page(request.offset)
+                });
+                answer(&reply, page);
+            }
             Command::Inspect(request, reply) => {
                 answer(&reply, inspect::run(self, ui, &request));
             }

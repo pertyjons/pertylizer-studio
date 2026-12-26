@@ -165,3 +165,50 @@ fn text_follows_the_toolkits_rule_for_modifiers() -> Checked {
     assert_eq!(lab.control("search")?["value"], "@j");
     Ok(())
 }
+
+#[test]
+fn activity_paging_preserves_escaped_messages_and_rejects_bad_offsets() -> Checked {
+    use crate::console::{Console, Level, Source};
+    let ui = crate::test_runtime();
+    let console = Console::new(&ui);
+    let text = format!("{}🎹{}", "\\".repeat(3071), "\"".repeat(900));
+    for _ in 0..2 {
+        console.record(Source::Audio, Level::Warning, &text);
+    }
+    let snapshot = activity::Snapshot::new(console.entries()?);
+    console.record(Source::Project, Level::Info, "Newer");
+    let mut offset = 0;
+    let mut messages = Vec::new();
+    let mut current = String::new();
+    loop {
+        let page = snapshot.page(offset).map_err(|r| r.message)?;
+        assert!(encoded(&page) <= RESULT);
+        for row in page["entries"].as_array().ok_or("entries")? {
+            current.push_str(row["message"].as_str().ok_or("message")?);
+            if row["continued"] == false {
+                messages.push(std::mem::take(&mut current));
+            }
+        }
+        let Some(next) = page["next_offset"].as_u64() else {
+            break;
+        };
+        assert_eq!(page["truncated"], true);
+        let next = usize::try_from(next)?;
+        assert!(next > offset);
+        offset = next;
+    }
+    assert!(offset > 0);
+    assert_eq!(messages, [text.clone(), text]);
+    assert_eq!(
+        snapshot.page(usize::MAX).unwrap_err().code,
+        Code::InvalidRequest
+    );
+    for bad in [
+        json!({"offset":-1}),
+        json!({"unknown":1}),
+        json!({"offset":null}),
+    ] {
+        assert!(serde_json::from_value::<request::Activity>(bad).is_err());
+    }
+    Ok(())
+}

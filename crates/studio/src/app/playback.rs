@@ -104,7 +104,9 @@ impl Controller {
         let state = Rc::new(State {
             current: RefCell::default(),
             cancelled: RefCell::default(),
-            rejection: console.status(ui, crate::console::Source::Audio),
+            rejection: console
+                .status(ui, crate::console::Source::Audio)
+                .with_level(crate::console::Level::Warning),
             rejected: RefCell::default(),
             physical: Cell::default(),
             failed_key: RefCell::default(),
@@ -125,7 +127,9 @@ impl Controller {
             kept: ui.signal(None),
             layer: RefCell::default(),
             metronome: Arc::default(),
-            warning: console.status(ui, crate::console::Source::Audio),
+            warning: console
+                .status(ui, crate::console::Source::Audio)
+                .with_level(crate::console::Level::Warning),
             underrun: ui.signal(String::new()),
             underrun_missing: Cell::new(FrameCount::ZERO),
             underrun_detailed: Cell::new(false),

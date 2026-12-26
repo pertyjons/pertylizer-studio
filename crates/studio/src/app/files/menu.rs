@@ -157,7 +157,10 @@ impl Files {
                     "render-cancel" => workspace.cancel_render(),
                     _ => workspace.forget_render(),
                 };
-                status.set(result.unwrap_or_else(|error| error.to_string()))
+                match result {
+                    Ok(message) => status.set(message),
+                    Err(error) => status.error(error.to_string()),
+                }
             }));
         }
         menu

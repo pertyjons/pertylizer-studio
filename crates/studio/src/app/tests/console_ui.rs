@@ -141,3 +141,68 @@ fn panel_actions_show_their_current_names_on_hover() -> TestResult {
     hover(&mut ui, "pause-console", "Resume console output")?;
     Ok(())
 }
+
+#[test]
+fn activity_filters_hidden_playback_errors_and_resets() -> TestResult {
+    let mut ui = crate::test_runtime();
+    ui.set_clipboard(Memory::default())?;
+    ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+    let song = crate::song::Song::phrase_lab().map_err(crate::document::app_error)?;
+    let root = mount_workspace(&mut ui, song)?;
+    Driver::new(&mut ui).settle()?;
+    let click = |ui: &mut Runtime, key: &str| -> TestResult {
+        let id = ui
+            .find_descendant(&root, key)?
+            .ok_or_else(|| format!("Missing {key}"))?;
+        let mut driver = Driver::new(ui);
+        driver.click(&id)?;
+        driver.settle()?;
+        Ok(())
+    };
+    click(&mut ui, "play")?;
+    global_tools::click(&mut ui, &root, "Console")?;
+    click(&mut ui, "toggle-activity")?;
+    click(&mut ui, "copy-console")?;
+    let all = ui.clipboard_text()?;
+    assert!(
+        all.contains("[Error] [Audio]") && all.contains("[Warning] [Project]"),
+        "{all}"
+    );
+    click(&mut ui, "activity-search")?;
+    let mut driver = Driver::new(&mut ui);
+    driver.type_text("audio")?;
+    driver.settle()?;
+    click(&mut ui, "copy-console")?;
+    let filtered = ui.clipboard_text()?;
+    assert!(
+        filtered.contains("[Audio]") && !filtered.contains("[Project]"),
+        "{filtered}"
+    );
+    click(&mut ui, "toggle-activity")?;
+    click(&mut ui, "copy-console")?;
+    let compact = ui.clipboard_text()?;
+    assert!(compact.contains("[Project]") && !compact.contains("[Error]"));
+    click(&mut ui, "toggle-activity")?;
+    click(&mut ui, "copy-console")?;
+    assert_eq!(ui.clipboard_text()?, filtered);
+    click(&mut ui, "reset-activity")?;
+    click(&mut ui, "copy-console")?;
+    assert_eq!(ui.clipboard_text()?, all);
+    click(&mut ui, "pause-console")?;
+    click(&mut ui, "play")?;
+    for (key, index) in [("activity-source", 2), ("activity-level", 3)] {
+        let id = ui.find_descendant(&root, key)?.ok_or("missing filter")?;
+        let mut driver = Driver::new(&mut ui);
+        let trigger = driver.exposed_part(&id, "control")?;
+        let items = driver.exposed_part(&id, "options")?;
+        driver.click(&trigger)?;
+        driver.click_item(&items, index)?;
+        driver.settle()?;
+    }
+    click(&mut ui, "copy-console")?;
+    assert_eq!(ui.clipboard_text()?, filtered);
+    click(&mut ui, "pause-console")?;
+    click(&mut ui, "copy-console")?;
+    assert_eq!(ui.clipboard_text()?.matches("[Error] [Audio]").count(), 2);
+    Ok(())
+}
