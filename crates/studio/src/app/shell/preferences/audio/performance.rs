@@ -45,9 +45,7 @@ impl Page {
         let panel = Column::new([
             Row::new([
                 Spinner::new(true).key("measuring"),
-                Label::new("Audio performance test")
-                    .style(pert_ui::TextStyle::Heading)
-                    .key("test-heading"),
+                Label::new("Audio performance test").key("test-heading"),
             ])
             .align(pert_ui::Align::Center)
             .gap(8)

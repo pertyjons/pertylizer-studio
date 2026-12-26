@@ -260,9 +260,7 @@ impl Page {
         let performance =
             self.performance(prefs, invoke(Action::Calibrate), invoke(Action::Recommend))?;
         let form = Column::new([
-            Label::new("Playback output")
-                .style(pert_ui::TextStyle::Heading)
-                .key("title"),
+            Label::new("Playback output").key("title"),
             output,
             self.field(
                 ui,

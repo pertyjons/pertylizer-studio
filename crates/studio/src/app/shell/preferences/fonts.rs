@@ -219,9 +219,7 @@ impl Preferences {
             RichText::new().span(TextSpan::new(example).font_family(sample.family.clone()))
         })?;
         Ok(Column::new([
-            Label::new(title)
-                .style(pert_ui::TextStyle::Caption)
-                .key("label"),
+            Label::new(title).key("label"),
             picker,
             Label::new(preview).key("preview"),
         ])

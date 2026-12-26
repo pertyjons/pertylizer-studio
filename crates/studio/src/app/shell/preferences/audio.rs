@@ -193,9 +193,7 @@ impl Page {
         .name("Search settings")
         .key("search");
         let actions = Row::new([
-            Label::new("Settings")
-                .style(pert_ui::TextStyle::Heading)
-                .key("heading"),
+            Label::new("Settings").key("heading"),
             Button::new("Appearance", change(false)).key("show-appearance"),
             Button::new("Audio", change(true)).key("show-audio"),
             find,
