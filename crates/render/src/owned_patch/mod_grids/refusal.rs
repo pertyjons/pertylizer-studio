@@ -36,7 +36,7 @@ pub enum ModGridRefusal {
     Output(PortKey),
     #[error("has no playable input named {}", .0.as_str())]
     Input(PortKey),
-    #[error("needs an audio signal at {}", .0.as_str())]
+    #[error("needs an Audio Tap connected to {}", .0.as_str())]
     AudioInput(PortKey),
     #[error(
         "plays only in the arrangement. Pattern loops and single instruments cannot be played with it"

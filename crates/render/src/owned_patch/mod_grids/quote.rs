@@ -205,7 +205,7 @@ pub(in super::super) fn quote(snapshot: &ProjectSnapshot) -> Result<ModGridQuote
             }
         }
     }
-    let local_nodes_bytes = source_storage::bytes::<(NodeId, CoreNode, bool)>(
+    let local_nodes_bytes = source_storage::bytes::<LocalNode>(
         source_storage::SourceStorageEntries::new(out.max_grid_nodes),
         "mod grid local nodes",
     )?;

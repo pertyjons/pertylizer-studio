@@ -328,9 +328,15 @@ return opens its own strip. A new tap reads the master after its effects and a
 new target is the master volume.
 
 **Add module** offers **LFO**, **Euclidean sequencer**, **Random gates**,
-**Turing machine** and **Kinetic modulator** as moving sources, next to a macro,
+**Turing machine**, **Kinetic modulator** and **Envelope follower** as moving sources, next to a macro,
 the transport and a MIDI controller. Kinetic makes one move each time its **Trigger** input rises, so
-connect a gate to it, for example from Euclidean. The others start by themselves.
+connect a gate to it, for example from Euclidean. The others start by themselves,
+except **Envelope follower**.
+
+An **Audio Tap** gives the level of what it listens to, with a fixed response. Connect
+it to **In** on an **Envelope follower** to set **Attack**, **Release** and
+**Sensitivity** yourself. The follower then hears the audio behind the tap. It cannot
+follow any other module.
 
 Mod Grids play in **Play arrangement** and in WAV export. While a project has
 one, pattern loops and single instruments cannot be played. The only exception
@@ -1018,6 +1024,9 @@ trials. It runs the lab on an invisible desktop with audio output off, and has
 helpers for menus, text, drags, the status bar and pictures. From the repository
 root, `python3 -B scripts/ui/studio_lab.py note-grid-lab --view "Note Grid"` lists
 what the view shows. It needs `mutter` and `dbus-run-session`.
+
+Analyze works there without audio output. Start **Play arrangement**, choose
+**Freeze** and capture its tabs to see the last four seconds of the master.
 
 The window tests need a desktop session:
 `cargo test -p pertylizer-studio --test ui_mcp -- --ignored`

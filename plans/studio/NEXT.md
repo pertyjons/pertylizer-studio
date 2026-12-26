@@ -81,7 +81,9 @@ On 2026-12-26 `--mod-grid-lab` was added, with one instrument for each track. A
 in the arrangement. In its window, browsing the grids, changing a macro with undo and
 redo, cutting a cable and drawing it again, switching to Global and following the link to
 the Mixer worked. A **This track** target in a global grid and a pattern loop were refused
-with their reason.
+with their reason. In Analyze the master stayed below −18 dBTP without clipped samples in
+the last two bars. It cannot yet show
+[what the grids change](../studio-analyze.md#gaps-found-with-the-mod-grid-lab--2026-12-26).
 Still listen to it, use physical input, and save and reopen in an ordinary window.
 
 The trial also showed cards stacked below the window and new modules on top of others.
@@ -90,10 +92,11 @@ flow, place new modules on free space and have **Auto arrange** and **Fit**. See
 [Patch navigation](../../crates/studio/README.md#patch-navigation). Cards snap to the
 canvas grid and keep a cell between them.
 
-Next, offer the Envelope Follower under **Add module**. It plays, but only behind an
-**Audio Tap**.
+The same day **Add module** got the Envelope Follower. Until then no grid could play one:
+the renderer refused every cable to its input, also from an **Audio Tap**. It now hears
+the audio behind the tap.
 
-Open questions, neither of which is part of that step:
+No further building step is planned here. Open questions:
 
 - Tracks that share an instrument also share one mix stage, so a grid cannot move
   one of them. Chrome & Graph Teaching Demo is refused for this reason. Investigate

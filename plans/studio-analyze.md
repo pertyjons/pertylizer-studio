@@ -188,6 +188,46 @@ were about 90 µs without the branch and 97 µs with the branch and reader.
 These temporary experiments do not establish inline equivalence, cost on
 dense patches, multi-reader capacity or arbitrary probe safety.
 
+### Gaps found with the Mod Grid lab · 2026-12-26
+
+Analyze was used in a hidden `--mod-grid-lab` window to judge the sound without
+hearing it: play the arrangement, **Freeze**, then read each tab. Level, pitch,
+loudness, true peak and clipped samples were easy to follow. The following was
+missing. The first group is about what the view already draws.
+
+- [ ] **Use the whole width.** The spectrogram, vectorscope and level bars fill
+  about 420 of 980 points, because `Scene::measure` in
+  [tabs.rs](../crates/studio/src/app/analyze/detail/tabs.rs) asks for 440 and is
+  not stretched. The spectrogram also has no time axis.
+- [ ] **Keep the waveform in Time.** At 1280 × 820 with the bottom panels open only
+  the two RMS plots are visible.
+- [ ] **Scale the RMS plot in dB.** Its axis is linear and shows no value but 0.
+  Its blocks are 1/512 of the interval, about 8 ms for four seconds. That is shorter
+  than one period of a low note, which probably causes the ripple seen there.
+- [ ] **Expose every reading as text.** Loudness and pitch are labels. True peak,
+  clips, correlation, balance and width are painted only, so neither `ui_inspect`
+  nor a screen reader finds them. The JSON export lacks loudness, RMS and stereo values.
+
+New capabilities:
+
+- [ ] **Compare the same bars before and after an edit.** Pin A holds a spectrum
+  reference. To hear what a Mod Grid does, show the level of B minus A over time at
+  the same song position, for example with the grid switched off in A.
+- [ ] **Show song position.** Time starts at 0 in each frozen interval. Mark bars and
+  beats when the source is a pattern or arrangement.
+- [ ] **See more than four seconds.** Rendering in Analyze covers one note. Offer the
+  arrangement, or a range of bars, as a source.
+- [ ] **Follow balance over time.** The stereo values cover the last 2,048 frames, so
+  automatic panning shows only by comparing L and R by hand.
+- [ ] **Read the measurements over MCP.** No tool returns audio or curves, and a lab
+  window cannot export files. A read-only lab tool could return the frozen interval's
+  readings and its level curve as JSON, and optionally save the samples as a WAV
+  beside the pictures from `ui_capture`. This extends the
+  [lab UI host](../docs/specs/spec-mcp-delivery.md#lab-ui-host), so it needs approval
+  and a size limit first.
+- [ ] **Point out faults.** Mark isolated clicks and a constant offset beside clipped
+  samples. A bright waveform jumps in every period and must not count as a click.
+
 ### Original review notes and further investigations
 
 Investigate the port catalog and graph-dependent signal types first.

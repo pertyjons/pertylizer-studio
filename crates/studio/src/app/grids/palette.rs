@@ -84,6 +84,9 @@ impl Editors {
                             NodeDefinition::KineticModulator(_) => {
                                 "Kinetic modulator · Needs a trigger"
                             }
+                            NodeDefinition::EnvelopeFollower(_) => {
+                                "Envelope follower · Needs an Audio Tap"
+                            }
                             // Everyone calls it by its short name.
                             NodeDefinition::Lfo(_) => "LFO",
                             _ => {

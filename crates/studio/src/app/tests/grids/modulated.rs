@@ -315,6 +315,8 @@ fn offered_modules_move_the_sound() -> Checked {
                 let start = offered.get(1).ok_or("Euclidean")?;
                 let start = (serde_json::to_value(start)?, "", "gate");
                 volume(&[start, (config.clone(), "trigger", output)], -0.5)?
+            } else if name == "envelope_follower" {
+                volume(&[tap("post_effects"), (config.clone(), "in", output)], -0.5)?
             } else {
                 volume(&[(config.clone(), "", output)], -0.5)?
             };
@@ -332,7 +334,8 @@ fn offered_modules_move_the_sound() -> Checked {
             "euclidean",
             "random_gates",
             "turing_machine",
-            "kinetic_modulator"
+            "kinetic_modulator",
+            "envelope_follower"
         ]
     );
     Ok(())
@@ -358,6 +361,37 @@ fn audio_taps_follow_the_level_they_listen_to() -> Checked {
             "{position}: {loud} and {quiet} dB"
         );
     }
+    Ok(())
+}
+
+/// A tap has a follower of its own, which gives a known result to compare with.
+#[test]
+fn an_envelope_follower_hears_the_audio_behind_a_tap() -> Checked {
+    let dry = render(project(&[])?)?;
+    let followed = |attack: f32, release: f32, sensitivity: f32| {
+        let follower = hosted(
+            json!({"envelope_follower":{"attack":attack,"release":release,
+            "sensitivity":sensitivity}}),
+        );
+        volume(&[tap("post_effects"), (follower, "in", "out")], -0.5)
+    };
+    // The settings of the tap's own follower give exactly what the tap gives.
+    let direct = volume(&[tap("post_effects")], -0.5)?;
+    assert!(direct != dry);
+    assert!(followed(10., 50., 1.)? == direct);
+    assert!(followed(10., 50., 0.)? == dry);
+
+    // Each setting is heard: a lower gain moves less and a slow attack arrives late.
+    let level = |wet: &[f32], frame| change(wet, &dry, frame, 0);
+    let (low, high) = (followed(5., 50., 0.05)?, followed(5., 50., 0.1)?);
+    let (low, high) = (level(&low, 60_000), level(&high, 60_000));
+    assert!(
+        low < -0.1 && (high / low - 2.).abs() < 0.1,
+        "{low} and {high} dB"
+    );
+    let (fast, slow) = (followed(1., 50., 0.1)?, followed(100., 50., 0.1)?);
+    let (fast, slow) = (level(&fast, 1_000), level(&slow, 1_000));
+    assert!(fast < slow * 2., "{fast} and {slow} dB");
     Ok(())
 }
 
@@ -533,7 +567,7 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
         ),
         (
             project(&[follower])?,
-            "Follower · 302 in Motion: needs an audio signal at in",
+            "Follower · 302 in Motion: needs an Audio Tap connected to in",
         ),
     ] {
         let error = render(project).err().ok_or(expected)?.to_string();
