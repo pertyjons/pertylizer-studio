@@ -10,10 +10,14 @@ pub(crate) enum SaveOutcome {
 
 impl Song {
     pub fn open() -> Result<Self, Error> {
+        Self::from_native(Self::example_archive()?)
+    }
+
+    pub(crate) fn example_archive() -> Result<DecodedArchive, Error> {
         let mut bytes = std::io::Cursor::new(include_bytes!(
             "../../../../assets/examples/native-projects/Escape from Stockholm.ptz.zip"
         ));
-        Self::from_native(archive::decode(&mut bytes, ArchiveLimits::DEFAULT)?)
+        Ok(archive::decode(&mut bytes, ArchiveLimits::DEFAULT)?)
     }
 
     pub fn from_document(core: crate::document::Document) -> Result<Self, Error> {

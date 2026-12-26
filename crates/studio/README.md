@@ -543,6 +543,17 @@ sound** plays a quiet half-second tone and leaves the draft unchanged.
 `audio.json` beside `appearance.json`. The next Play uses that choice.
 A fixed period must match the reported size. Use Auto if it differs.
 
+**Run performance test** silently renders the same two seconds of the bundled
+arrangement on the selected output for each supported pair of 48 or 44.1 kHz
+and 128, 256 or 512 frames. It repeats the best passing pair and tries the
+runner-up if confirmation fails. Allow up to 16 seconds of audio plus setup.
+**Stop test** cancels the run. The percentages compare DSP rendering time with
+the duration of a render block. The test rejects a trial with missing frames,
+a late block, or a 99th percentile above 70%. It suggests the shortest confirmed
+period, preferring 48 kHz at equal frame counts. Actual projects and background
+load can change these results. **Use recommendation** only edits the draft.
+Review the choice and click **Apply** to validate and save it.
+
 **Use for session** validates without writing. An unreadable or malformed
 audio file blocks device playback until you recover it or choose session
 settings. Retry reading after repair. Replacing readable invalid preferences

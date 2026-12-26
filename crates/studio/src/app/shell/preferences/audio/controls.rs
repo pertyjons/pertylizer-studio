@@ -1,8 +1,11 @@
 //! Draft validation, recovery and output controls.
 use super::*;
+use crate::app::playback::Operation;
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
     Refresh,
+    Calibrate,
+    Recommend,
     Test,
     Apply,
     Ok,
@@ -46,6 +49,7 @@ impl Page {
                         .set("Stop playback before reading audio preferences.".into());
                 }
                 self.confirm.set(false)?;
+                self.report.set(None)?;
                 let dirty = self.dirty(prefs)?;
                 let warning = owner.storage.borrow_mut().reload();
                 if let Some(message) = warning {
@@ -57,8 +61,32 @@ impl Page {
                 }
                 return owner.message.set("Audio settings reloaded.".into());
             }
-            Action::Refresh | Action::Test => {
-                return player.test_output(ui, request, None, action == Action::Refresh);
+            Action::Refresh => {
+                self.report.set(None)?;
+                return player.test_output(ui, request, Operation::Discover);
+            }
+            Action::Test => return player.test_output(ui, request, Operation::Test),
+            Action::Calibrate => {
+                self.confirm.set(false)?;
+                return player.test_output(ui, request, Operation::Calibrate(self.report.clone()));
+            }
+            Action::Recommend => {
+                if !owner.enabled.get()? {
+                    return Ok(());
+                }
+                if let Some(output) = self
+                    .report
+                    .get()?
+                    .and_then(|report| report.recommendation)
+                    .filter(|v| v.endpoint == request.endpoint)
+                {
+                    self.confirm.set(false)?;
+                    self.request.set(output)?;
+                    owner
+                        .message
+                        .set("Recommendation selected. Apply to validate and save.".into())?;
+                }
+                return Ok(());
             }
             Action::Ok if state.applied == Some(request) => {
                 dialog.accept()?;
@@ -122,7 +150,7 @@ impl Page {
             }
             Ok(())
         });
-        player.test_output(ui, request, Some(commit), false)
+        player.test_output(ui, request, Operation::Validate(commit))
     }
     fn field(
         self: &Rc<Self>,
@@ -170,6 +198,7 @@ impl Page {
                 .find(|v| label(*v) == item.key)
             {
                 page.confirm.set(false)?;
+                page.report.set(None)?;
                 page.request.set(value)?;
             }
             Ok(PickChoice::Done)
@@ -224,6 +253,8 @@ impl Page {
                 Ok(())
             })
             .key("enable-output");
+        let performance =
+            self.performance(prefs, invoke(Action::Calibrate), invoke(Action::Recommend))?;
         let form = Column::new([
             Label::new("Playback output")
                 .style(pert_ui::TextStyle::Heading)
@@ -275,6 +306,7 @@ impl Page {
             ])
             .gap(6)
             .key("test"),
+            performance,
             SelectableText::new(self.active.read_only())
                 .wrap(true)
                 .key("active"),
@@ -304,6 +336,7 @@ impl Page {
             Row::new([
                 Button::new("Restore defaults", move |_| {
                     reset.confirm.set(false)?;
+                    reset.report.set(None)?;
                     reset.request.set(Output::default())
                 })
                 .enabled(ready.clone())

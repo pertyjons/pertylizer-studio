@@ -31,7 +31,7 @@ pub(super) struct Gate {
     failed: AtomicBool,
     // Only the cold worker accesses the diagnostic across queued retriggers.
     reason: std::sync::OnceLock<String>,
-    cancelled: AtomicBool,
+    cancelled: std::sync::Arc<AtomicBool>,
     overflow: AtomicBool,
     missing: AtomicU64,
     consumed: AtomicU64,
@@ -41,6 +41,14 @@ impl Gate {
     pub fn requested(request: super::settings::Output) -> Self {
         Self {
             request,
+            ..Self::default()
+        }
+    }
+    // Sequential calibration trials share Stop, but never counters or faults.
+    pub(super) fn trial(&self, request: super::settings::Output) -> Self {
+        Self {
+            request,
+            cancelled: self.cancelled.clone(),
             ..Self::default()
         }
     }

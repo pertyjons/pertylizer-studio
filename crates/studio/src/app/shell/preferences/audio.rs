@@ -1,5 +1,6 @@
 //! Settings navigation and the editable output request.
 mod controls;
+mod performance;
 use super::*;
 use crate::app::{
     Session,
@@ -20,6 +21,7 @@ struct Destination {
 }
 pub(super) struct Page {
     shown: Signal<bool>,
+    report: Signal<Option<crate::app::playback::calibration::Report>>,
     pending: Signal<Option<Destination>>,
     focus: std::cell::Cell<Option<&'static str>>,
     request: Signal<Output>,
@@ -83,6 +85,7 @@ impl Page {
         prefs.last_audio.set(audio);
         Rc::new(Self {
             shown: ui.signal(audio),
+            report: ui.signal(None),
             pending: ui.signal(None),
             focus: Default::default(),
             request: ui.signal(prefs.audio.storage.borrow().applied.unwrap_or_default()),
@@ -207,6 +210,7 @@ impl Page {
                         }
                         if let Some(open) = prefs.window.borrow().as_ref() {
                             if open.audio.shown.get()? {
+                                open.audio.report.set(None)?;
                                 open.audio.request.set(
                                     prefs.audio.storage.borrow().applied.unwrap_or_default(),
                                 )?;

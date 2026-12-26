@@ -1,6 +1,6 @@
 //! Application output ownership. UI admissions are serialized before worker dispatch.
 use super::{
-    Controller, device,
+    Controller, calibration, device,
     output::{Gate, Generation},
 };
 use crate::console::{Console, Level, Source};
@@ -11,9 +11,21 @@ use super::settings::{Endpoint, Output, Storage};
 pub(in crate::app) type Continuation = Box<dyn FnOnce(&mut Runtime) -> Result<(), RuntimeError>>;
 type ResultMessage = Result<String, String>;
 
+pub(in crate::app) enum Operation {
+    Discover,
+    Test,
+    Validate(Continuation),
+    Calibrate(Signal<Option<calibration::Report>>),
+}
+
+enum Update {
+    Outputs(Vec<Output>),
+    Measurements(calibration::Report),
+}
+
 struct Probe {
     gate: Arc<Gate>,
-    _completion: Mailbox<(ResultMessage, Option<Vec<Output>>)>,
+    _completion: Mailbox<(ResultMessage, Option<Update>)>,
     after: Option<Continuation>,
     success: Option<Continuation>,
 }
@@ -161,8 +173,7 @@ impl Controller {
         &self,
         ui: &Runtime,
         request: Output,
-        success: Option<Continuation>,
-        scan: bool,
+        operation: Operation,
     ) -> Result<(), RuntimeError> {
         let owner = &self.coordinator;
         let refusal = if !owner.enabled.get()? {
@@ -178,30 +189,53 @@ impl Controller {
             return owner.report(Level::Warning, reason.into());
         }
         // Pointer identity cannot be recycled while any completion still holds the gate.
-        let audible = success.is_none();
+        let scan = matches!(operation, Operation::Discover);
+        let audible = matches!(operation, Operation::Test);
+        let (success, measurements) = match operation {
+            Operation::Validate(commit) => (Some(commit), None),
+            Operation::Calibrate(report) => {
+                report.set(None)?;
+                (None, Some(report))
+            }
+            _ => (None, None),
+        };
+        let calibrate = measurements.is_some();
         let gate = Arc::new(Gate::requested(request));
         let target = Rc::downgrade(owner);
         let token = gate.clone();
-        let completion = ui.mailbox(Capacity::new(1)?, move |ui, (result, choices)| {
-            if let Some(owner) = target.upgrade() {
-                if !token.cancelled()
-                    && let Some(list) = choices
-                    && owner
-                        .probe
-                        .borrow()
-                        .as_ref()
-                        .is_some_and(|p| Arc::ptr_eq(&p.gate, &token))
-                {
-                    owner.choices.set(Some(list))?;
+        let completion = ui.mailbox(
+            Capacity::new(1)?,
+            move |ui, (result, choices): (ResultMessage, Option<Update>)| {
+                if let Some(owner) = target.upgrade() {
+                    if !token.cancelled()
+                        && let Some(update) = choices
+                        && owner
+                            .probe
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|p| Arc::ptr_eq(&p.gate, &token))
+                    {
+                        match update {
+                            Update::Outputs(list) => owner.choices.set(Some(list))?,
+                            Update::Measurements(report) if result.is_ok() && !token.failed() => {
+                                if let Some(target) = &measurements {
+                                    target.set(Some(report))?;
+                                }
+                            }
+                            Update::Measurements(_) => {}
+                        }
+                    }
+                    owner.complete(ui, &token, result)?;
                 }
-                owner.complete(ui, &token, result)?;
-            }
-            Ok(())
-        })?;
+                Ok(())
+            },
+        )?;
         let sender = completion.sender();
         let worker = gate.clone();
         owner.message.set(
-            if scan {
+            if calibrate {
+                "Measuring synth performance silently… Usually 12–16 seconds."
+            } else if scan {
                 "Checking outputs…"
             } else if audible {
                 "Testing output…"
@@ -215,6 +249,13 @@ impl Controller {
             .spawn(move || {
                 let mut choices = None;
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if calibrate {
+                        let report = calibration::run(&worker)?;
+                        let message =
+                            "Performance test complete. See measurements in Audio.".to_owned();
+                        choices = Some(Update::Measurements(report));
+                        return Ok(message);
+                    }
                     if !scan {
                         return probe(worker.clone(), audible);
                     }
@@ -230,7 +271,7 @@ impl Controller {
                         }
                     }
                     let empty = list.is_empty();
-                    choices = Some(list);
+                    choices = Some(Update::Outputs(list));
                     if empty {
                         return Err(device::error(format!(
                             "No supported outputs. {}",
