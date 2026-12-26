@@ -453,3 +453,94 @@ fn simulated_consumer_with_variable_callbacks_and_stall_recovers_without_overflo
     );
     Ok(())
 }
+
+// ADR-0063 relies on implementation details of these versions.
+// Review the callback slice, join and ring ownership before updating.
+#[test]
+fn alsa_period_and_retirement_evidence_matches_locked_dependencies() {
+    let lock = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"));
+    for (name, version) in [("cpal", "0.18.2"), ("ringbuf", "0.6.1")] {
+        let marker = format!("name = \"{name}\"\n");
+        let versions: Vec<_> = lock
+            .split("[[package]]")
+            .filter_map(|entry| entry.trim_start().strip_prefix(&marker)?.lines().next())
+            .collect();
+        assert_eq!(
+            versions,
+            [format!("version = \"{version}\"")],
+            "Recheck Settings S2.0 for {name}"
+        );
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "opens the ALSA default, PipeWire and null sinks with silence"]
+fn settings_endpoint_periods() -> Result<(), JobError> {
+    use std::sync::atomic::AtomicUsize;
+    let _guard = super::super::DEVICE_TEST.lock().unwrap();
+    let host = cpal::default_host();
+    assert_eq!(host.id().name(), "ALSA");
+    let mut default_opened = false;
+    for device in host.output_devices().map_err(error)? {
+        let id = device.id().map_err(error)?.to_string();
+        if !matches!(id.as_str(), "alsa:default" | "alsa:pipewire" | "alsa:null") {
+            continue;
+        }
+        let ranges = device
+            .supported_output_configs()
+            .map_err(error)?
+            .collect::<Vec<_>>();
+        let mut opened = false;
+        for config in candidates(&ranges)? {
+            let observed = Arc::new(AtomicUsize::new(0));
+            let changed = Arc::new(AtomicBool::new(false));
+            let gate = Arc::new(Gate::default());
+            let lease = Lease::acquire(gate.clone())?;
+            let (mut faults, mut errors) = lease.faults.clone().split();
+            let fault = gate.clone();
+            let observed_cb = observed.clone();
+            let changed_cb = changed.clone();
+            let result = device.build_output_stream(
+                config,
+                move |samples: &mut [f32], _| {
+                    samples.fill(0.);
+                    let previous = observed_cb.swap(samples.len(), Ordering::Relaxed);
+                    if previous != 0 && previous != samples.len() {
+                        changed_cb.store(true, Ordering::Relaxed);
+                    }
+                },
+                move |err| queue_fault(&fault, &mut faults, err),
+                None,
+            );
+            let stream = match result {
+                Ok(stream) => stream,
+                Err(reason) => {
+                    eprintln!("{id} {config:?} rejected: {reason}");
+                    continue;
+                }
+            };
+            let period = stream.buffer_size().map_err(error)?;
+            if let Err(reason) = preload(FrameCount::new(u64::from(period))) {
+                eprintln!("{id} {config:?} rejected: {reason}");
+                continue;
+            }
+            stream.play().map_err(error)?;
+            std::thread::sleep(Duration::from_millis(120));
+            drop(stream);
+            remember_failure(&gate, &mut errors);
+            eprintln!("{id} {config:?} {period} frames");
+            assert!(!changed.load(Ordering::Acquire));
+            assert!(!gate.failed(), "{:?}", gate.reason());
+            assert_eq!(
+                observed.load(Ordering::Acquire),
+                usize::try_from(period).unwrap() * 2
+            );
+            opened = true;
+        }
+        assert!(opened, "No usable configuration on {id}");
+        default_opened |= id == "alsa:default";
+    }
+    assert!(default_opened, "Missing ALSA default");
+    Ok(())
+}
