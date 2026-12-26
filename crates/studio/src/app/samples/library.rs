@@ -27,6 +27,7 @@ impl Editor {
         ]
     }
     pub(super) fn import(&self, op: ProjectOperation) -> Result<(), Error> {
+        self.check_draft()?;
         let mut song = self.owner.borrow_mut();
         song.apply(op)?;
         let snap = song.core.snapshot();
@@ -35,6 +36,7 @@ impl Editor {
             sample: data.samples().last().map(SampleAsset::id),
             map: data.maps().last().map(SampleMap::id),
             zone: None,
+            empty_hit: false,
             ..self.selection.get()
         });
         Ok(())

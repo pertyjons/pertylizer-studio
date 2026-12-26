@@ -471,6 +471,14 @@ Open Samples, add a test tone, then open Sample Map Editor. Clicking the
 map changes the audition fields without editing the document. Applying
 a zone redraws its range and marks its root on the keyboard.
 
+The [Drum Pads grid](../../crates/studio/src/app/samples/chart/grid.rs)
+shares the map plot and uses standard toolbar selectors. A general Grid or
+Plot does not provide bottom-up MIDI banks with per-zone peak thumbnails,
+velocity matching and a shared keyboard cursor. Studio owns that geometry
+and hit testing. Run `drum_pads_share_the_map_cursor_and_preserve_zone_drafts`
+and check the lowest pad in the next bank, an empty key, and a return to
+Key Map without losing the audition key.
+
 ## Analyze scenes
 
 The pinned controls offer chart series and general painting. Studio maps

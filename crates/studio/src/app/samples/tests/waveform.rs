@@ -351,3 +351,71 @@ fn playhead_tracks_only_the_visible_sample_and_keys_play_the_patch() -> TestResu
     session.audition.pointer_up()?;
     Ok(())
 }
+
+#[test]
+fn drum_pads_share_the_map_cursor_and_preserve_zone_drafts() -> TestResult {
+    let (mut ui, root, session) = mount_session(1280., 820., ThemeMode::Dark)?;
+    let find = |ui: &Runtime, key: &str| {
+        ui.find_descendant(&root, key)
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing {key}"))
+    };
+    let tabs = find(&ui, "sample-tabs-wave");
+    Driver::new(&mut ui).click_item(&tabs, 1)?;
+    Driver::new(&mut ui).settle()?;
+    let editor = &session.samples;
+    let id = editor.selection.get().map.ok_or("map")?;
+    let cursor = editor.cursors.borrow()[&id].clone();
+    assert_eq!(cursor.target.get()?, audition::Target::Source);
+    let select = find(&ui, "map-view");
+    let mut driver = Driver::new(&mut ui);
+    let control = driver.exposed_part(&select, "control")?;
+    let options = driver.exposed_part(&select, "options")?;
+    driver.click(&control)?;
+    driver.click_item(&options, 1)?;
+    driver.settle()?;
+    assert!(cursor.pads.get()?);
+    capture(&mut ui, "drum-pads")?;
+    let rect = ui.bounds(&find(&ui, "zone-map"))?.ok_or("plot")?;
+    let xy = Point::new(
+        rect.x() + rect.width() / 8.,
+        rect.y() + rect.height() * 0.875,
+    )?;
+    Driver::new(&mut ui).click_at(xy)?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(cursor.note.get()?, "48");
+    Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(cursor.note.get()?, "49");
+    let next = find(&ui, "bank-next");
+    Driver::new(&mut ui).click(&next)?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(cursor.note.get()?, "65");
+    let low = find(&ui, "low");
+    Driver::new(&mut ui).replace_text(&low, "66")?;
+    Driver::new(&mut ui).settle()?;
+    Driver::new(&mut ui).click(&next)?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(cursor.note.get()?, "65");
+    assert!(editor.status.get()?.contains("Apply or revert"));
+    let tabs = find(&ui, "sample-tabs-map");
+    Driver::new(&mut ui).click_item(&tabs, 0)?;
+    Driver::new(&mut ui).settle()?;
+    assert!(editor.selection.get().mapping);
+    assert!(editor.check_draft().is_err());
+    let apply = find(&ui, "apply-zone");
+    Driver::new(&mut ui).click(&apply)?;
+    Driver::new(&mut ui).settle()?;
+    Driver::new(&mut ui).click_at(xy)?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(cursor.note.get()?, "64");
+    assert!(editor.selection.get().zone.is_none());
+    assert!(ui.find_descendant(&root, "apply-zone")?.is_none());
+    ui.set_viewport(Viewport::new(900., 600., 1.25)?)?;
+    Driver::new(&mut ui).settle()?;
+    capture(&mut ui, "drum-pads-compact")?;
+    cursor.pads.set(false)?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(cursor.note.get()?, "64");
+    Ok(())
+}

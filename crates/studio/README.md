@@ -433,11 +433,12 @@ sample preview the markers follow the loop being played, even for an unsaved
 selection. Stop restores the loop shown in the fields.
 
 The on-screen keyboard keeps playing the active or pinned patch. Click the
-waveform or map to focus it, then play the same patch from C4 with the Tracker
+waveform to focus it, then play the same patch from C4 with the Tracker
 keys (Z, S, X, D, C, V, G, B, H, N, J, M, comma, L, period). The playhead
 appears when the patch plays the displayed sample. With several voices of
-one sample the first active voice supplies its position. The audition
-buttons still play the sample, selection, loop or map directly.
+one sample the first active voice supplies its position. Waveform's audition
+buttons play the sample, selection or loop directly. In the map plot the
+same typing keys use the map's audition target and velocity.
 
 The controls sit along the bottom. The waveform expands into the remaining
 space. Drag the divider below the ruler to resize it. In a narrow window
@@ -489,12 +490,33 @@ keys and roots starting at the audition key. Both keep velocity ranges.
 a source that is too short. **Move to first** gives a zone priority in overlaps.
 **Open zone waveform** returns to the source. Apply edits before changing selection.
 
-Click the map to set the audition key and velocity or enter them directly.
-**Audition map** plays the first matching zone. **Audition** on the waveform
-plays the sample at its root. Enable audio output and use **Stop** to end a
-loop. Preview supports mono and stereo with forward loop crossfades. It plays the
-source directly, bypassing instrument effects. The global keyboard still
-plays the selected instrument.
+#### Play a map
+
+Enable audio output. In **Sample Map Editor**, choose **Key Map** or
+**Drum Pads** above the plot. Each map remembers its view, audition target,
+MIDI key and normalized velocity for this session. Try **spliffclap2** in
+`assets/examples/native-projects/echoing.ptz.zip`.
+
+- **Source** plays the first saved zone matching the key and velocity.
+  Use **Stop** to end a loop. Waveform's **Audition** plays the sample at
+  its root. Both support mono and stereo with forward loop crossfades.
+- **Instrument** sends the note through the complete patch, including any
+  other active samplers, for one second before release. Instrument key range
+  and transpose apply. Velocity is rounded to a MIDI byte, with positive
+  values at least 1. Zero is silent. Other modules may sound even if this
+  map has no matching zone.
+- A single instrument using a map is selected on first open. Shared maps
+  start on **Source**. Choose the instrument by name and ID in the toolbar.
+  Editing a shared map changes it for every user. Unbound maps have only
+  **Source**.
+
+Click **Key Map** to set key and velocity, then press **Audition map**.
+In **Drum Pads**, the lowest key sits at bottom left. Click a pad to select
+and audition it. With the plot focused, press Space to audition, use arrows
+to move within a bank and Page Up or Page Down to switch banks. The eight
+banks span MIDI 0–127. Apply or revert edited fields before selecting another
+zone. A pad shows the saved match. On taller plots the lower waveform shows
+the zone being edited. The global keyboard still plays its own instrument.
 
 ## Appearance and panels
 

@@ -1,4 +1,4 @@
-//! The waveform and map follow the on-screen keyboard's patch.
+//! Waveform shortcuts follow the on-screen keyboard's patch.
 use super::*;
 use pert_ui::component::{KeyEvent, KeyTransition, KeyboardState};
 

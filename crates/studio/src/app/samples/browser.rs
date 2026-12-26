@@ -97,6 +97,21 @@ impl Editor {
             if let Some(editor) = weak.upgrade()
                 && editor.selection.get() != next
             {
+                if let Err(err) = editor.check_draft() {
+                    editor.status.set(err.to_string())?;
+                    // Tabs retain a user selection through reconciliation. Reveal
+                    // the still-mounted plot explicitly when navigation is refused.
+                    editor.refresh(ui).map_err(app_error)?;
+                    if let Some(root) = editor.nav.root.borrow().as_ref()
+                        && let Some(plot) = ui.find_descendant(root, "zone-map")?
+                        && !ui.reveal(&plot)?.is_revealed()
+                    {
+                        editor.status.set(
+                            "Return to Sample Map Editor to apply or revert the zone".into(),
+                        )?;
+                    }
+                    return Ok(());
+                }
                 editor.selection.set(next);
                 editor.status.set(String::new())?;
                 editor.refresh(ui).map_err(app_error)?;
@@ -154,6 +169,7 @@ impl Editor {
                         {
                             next.map = Some(map.id());
                             next.zone = None;
+                            next.empty_hit = false;
                         }
                     }
                     next.sample = Some(id);
@@ -162,6 +178,7 @@ impl Editor {
                 Item::Map(id) => {
                     if next.map != Some(id) {
                         next.zone = None;
+                        next.empty_hit = false;
                     }
                     next.map = Some(id);
                     next.mapping = true;

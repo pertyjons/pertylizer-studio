@@ -18,7 +18,10 @@ impl State {
             return Ok(());
         }
         if let Event::SamplePosition(at) = event {
-            if matches!(press.source, Source::Sample(_) | Source::Key(..)) {
+            if matches!(
+                press.source,
+                Source::Sample(_) | Source::Key(..) | Source::MapKey(..)
+            ) {
                 self.sample_head.set(at)?;
             }
             return Ok(());

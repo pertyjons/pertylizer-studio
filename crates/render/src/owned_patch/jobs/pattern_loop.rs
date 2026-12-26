@@ -45,13 +45,13 @@ pub use report::{
     PatternPlaybackDiagnostic, PatternUpdateOutcome, PatternUpdateReport,
 };
 use schedule::{
-    ArticulationKey, CompiledInterval, CompiledSchedule, MidiVelocityByte, ScheduleContext,
-    ScheduledEdge, SoundingSeqNote, compile_overlay_only_schedule, compile_schedule,
-    mapped_key_for_note,
+    ArticulationKey, CompiledInterval, CompiledSchedule, ScheduleContext, ScheduledEdge,
+    SoundingSeqNote, compile_overlay_only_schedule, compile_schedule, mapped_key_for_note,
 };
 pub use schedule::{OverlayNote, OverlayTakeId};
 
 use super::{
+    MidiVelocityByte,
     arrangement_playback::{ReplaceAttempt, ReplacementStatus},
     audition::CutoffControls,
     grid_refusal,

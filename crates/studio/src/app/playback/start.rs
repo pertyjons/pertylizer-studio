@@ -19,6 +19,14 @@ impl Controller {
     ) -> Result<bool, RuntimeError> {
         self.start(Source::Sample(preview))
     }
+    pub(in crate::app) fn map_key(
+        &self,
+        instrument: InstrumentId,
+        note: MidiNote,
+        velocity: perty_render::owned_patch::jobs::MidiVelocityByte,
+    ) -> Result<bool, RuntimeError> {
+        self.start(Source::MapKey(instrument, note, velocity))
+    }
     pub(in crate::app) fn press(
         &self,
         instrument: InstrumentId,
@@ -165,14 +173,15 @@ impl Controller {
             }
             _ => {}
         }
-        // A sample has no key release. A new request may replace it, but a
+        // A new request can replace previews without a physical key, but a
         // full queue must leave the current audition and its output intact.
-        let replacing_sample = state
-            .current
-            .borrow()
-            .as_ref()
-            .is_some_and(|p| matches!(p.source, Source::Sample(_) | Source::Capture(_)));
-        if !replacing_sample && state.current.borrow().is_some() && !state.settled.get() {
+        let replacing_preview = state.current.borrow().as_ref().is_some_and(|p| {
+            matches!(
+                p.source,
+                Source::Sample(_) | Source::Capture(_) | Source::MapKey(..)
+            )
+        });
+        if !replacing_preview && state.current.borrow().is_some() && !state.settled.get() {
             state
                 .status
                 .set("Waiting for the previous release".into())?;
@@ -200,7 +209,7 @@ impl Controller {
                 .current
                 .borrow()
                 .as_ref()
-                .filter(|_| !replacing_sample)
+                .filter(|_| !replacing_preview)
                 .and_then(|old| old.output.clone())
                 .unwrap_or_default()
         });
@@ -236,7 +245,7 @@ impl Controller {
         }) {
             Ok(()) => {
                 accepted = true;
-                if replacing_sample {
+                if replacing_preview {
                     // The single worker retires the old stream before opening
                     // the next request, which has its own output gate.
                     let _cancelled = self.invalidate();

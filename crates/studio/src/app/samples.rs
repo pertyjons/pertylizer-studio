@@ -1,10 +1,13 @@
 //! Document-owned sample library and first-match key/velocity maps.
 mod analysis;
 mod audio;
+mod audition;
+mod pads;
 pub(super) use analysis::Source as AnalysisSource;
 mod browser;
 mod chart;
 mod distribute;
+mod draft;
 mod fields;
 mod keys;
 
@@ -42,6 +45,7 @@ struct Selection {
     sample: Option<SampleId>,
     map: Option<SampleMapId>,
     zone: Option<SampleZoneId>,
+    empty_hit: bool,
 }
 
 pub(super) struct Editor {
@@ -52,6 +56,8 @@ pub(super) struct Editor {
     wave_state: std::cell::RefCell<Option<wave::State>>,
     instrument: ReadSignal<Option<perty_project::identity::InstrumentId>>,
     typing: std::cell::RefCell<super::keyboard::Gesture>,
+    cursors: std::cell::RefCell<std::collections::BTreeMap<SampleMapId, audition::Cursor>>,
+    draft: std::cell::RefCell<Option<draft::Draft>>,
     selection: Cell<Selection>,
     status: Signal<String>,
 }
@@ -81,6 +87,8 @@ impl Editor {
             playback,
             instrument,
             typing: Default::default(),
+            cursors: Default::default(),
+            draft: Default::default(),
             selection: Cell::default(),
             status: ui.signal(String::new()),
         })
@@ -112,16 +120,14 @@ impl Editor {
                 let snapshot = editor.owner.borrow().core.snapshot();
                 let selection = editor.selection.get();
                 editor.status.set(String::new())?;
-                match run(&editor, &snapshot) {
-                    Ok(()) => {
-                        if editor.selection.get() != selection
-                            || editor.owner.borrow().core.snapshot().revision()
-                                != snapshot.revision()
-                        {
-                            editor.refresh(ui).map_err(app_error)?;
-                        }
-                    }
-                    Err(err) => editor.status.set(err.to_string())?,
+                if let Err(err) = run(&editor, &snapshot) {
+                    editor.status.set(err.to_string())?;
+                }
+                // A pad selection still changes when its preview is refused.
+                if editor.selection.get() != selection
+                    || editor.owner.borrow().core.snapshot().revision() != snapshot.revision()
+                {
+                    editor.refresh(ui).map_err(app_error)?;
                 }
                 Ok(())
             })?;
@@ -145,6 +151,7 @@ impl Editor {
         next: Selection,
     ) -> Element {
         self.button(key, label, help, move |editor, _| {
+            editor.check_draft()?;
             editor.selection.set(next);
             Ok(())
         })
@@ -175,8 +182,12 @@ impl Editor {
             self.wave_state.take();
         }
         state.sample = sample.map(SampleAsset::id);
+        if state.map != map.map(SampleMap::id) || state.zone.is_some() {
+            state.empty_hit = false;
+        }
         state.map = map.map(SampleMap::id);
         let zone = map
+            .filter(|_| !state.empty_hit)
             .and_then(|m| {
                 m.zones()
                     .iter()
@@ -186,6 +197,9 @@ impl Editor {
             })
             .copied();
         state.zone = zone.map(SampleZone::id);
+        if state.zone.is_none() {
+            self.clear_removed_draft()?;
+        }
         self.selection.set(state);
         let mut tools = Actions::default();
         let mut properties = Vec::new();
@@ -222,6 +236,8 @@ impl Editor {
             ui,
             if !state.mapping && sample.is_some() {
                 "Drag the waveform to select · Drag the overview to pan · Drag the ruler up or down to zoom · Escape cancels"
+            } else if state.mapping && map.is_some() {
+                "Space to audition · Arrows to select · Page Up / Down to change bank · Apply or revert zone edits before moving"
             } else {
                 "Select a sample to see its waveform, or a map to edit its key and velocity zones"
             },

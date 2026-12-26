@@ -87,12 +87,14 @@ impl Editor {
             "Spread by root key",
             "Assign every MIDI key to the nearest saved root, retaining velocity layers",
             move |e, snap| {
+                e.check_draft()?;
                 e.owner
                     .borrow_mut()
                     .apply_all(Layout::Roots.edit(snap, id)?)
             },
         ));
         rows.push(self.button("map-pads","One key per zone","Set keys and roots in list order starting at the audition key, retaining velocity ranges",move |e,snap|{
+            e.check_draft()?;
             let first=MidiNote::new(note.get()?.parse()?)?;
             e.owner.borrow_mut().apply_all(Layout::Pads(first).edit(snap,id)?)
         }));

@@ -1,21 +1,24 @@
+mod grid;
 use super::*;
+use audition::Cursor;
 use pert_ui::component::*;
 
 struct Plot {
     editor: Rc<Editor>,
     title: String,
-    zones: Vec<SampleZone>,
+    snap: ProjectSnapshot,
+    map: SampleMap,
+    grid: grid::Grid,
     selected: Option<SampleZoneId>,
-    note: Signal<String>,
-    velocity: Signal<String>,
+    cursor: Cursor,
     size: Cell<Option<Size>>,
 }
 pub(super) fn map(
     editor: Rc<Editor>,
+    snap: ProjectSnapshot,
     map: &SampleMap,
     selected: Option<SampleZoneId>,
-    note: Signal<String>,
-    velocity: Signal<String>,
+    cursor: Cursor,
 ) -> Element {
     Element::new(
         "zone-map",
@@ -23,24 +26,32 @@ pub(super) fn map(
             editor,
             title: format!("{}   ·   Velocity ↑    /    MIDI key →", map.name()),
 
-            zones: map.zones().to_vec(),
+            snap,
+            map: map.clone(),
+            grid: Default::default(),
             selected,
-            note,
-            velocity,
+            cursor,
             size: Cell::default(),
         },
     )
 }
 
 impl Component for Plot {
-    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+    fn reconcile(&mut self, mut next: Self) -> Option<Invalidation> {
+        if next.snap.revision() == self.snap.revision() && next.map.id() == self.map.id() {
+            next.grid.reuse_peaks(&mut self.grid);
+        }
         *self = next;
         Some(Invalidation::Layout)
     }
     fn inspect(&self) -> ComponentDetails {
         ComponentDetails {
             semantics: Some(
-                pert_ui::Semantics::new(pert_ui::SemanticRole::Readout).name(self.title.clone()),
+                pert_ui::Semantics::new(pert_ui::SemanticRole::Readout).name(if self.grid.active {
+                    format!("{} · Drum Pads", self.map.name())
+                } else {
+                    self.title.clone()
+                }),
             ),
             ..Default::default()
         }
@@ -48,38 +59,57 @@ impl Component for Plot {
     fn take_children(&mut self) -> Vec<Element> {
         Vec::new()
     }
-    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
-        Ok(())
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.grid
+            .update(cx, &self.cursor, &self.snap, &self.map, self.selected)
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(480., 320.)?)
-    }
-    fn input_reset(&mut self) {
-        self.editor
-            .typing
-            .borrow_mut()
-            .cancel(&self.editor.playback);
-    }
-    fn unmounted(&mut self) {
-        self.input_reset();
-    }
-    fn focus_lost(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
-        self.editor.release_typing()
     }
     fn focusable(&self) -> bool {
         true
     }
     fn keyboard_event(
         &mut self,
-        _: &mut EventContext,
+        cx: &mut EventContext,
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        Ok(if self.editor.typing(event, keyboard)? {
-            InputOutcome::Handled
-        } else {
-            InputOutcome::Ignored
-        })
+        if keyboard.modifiers().primary() || keyboard.modifiers().alt {
+            return Ok(InputOutcome::Ignored);
+        }
+        let code = event.code;
+        let typed = crate::app::keyboard::pitch(event, keyboard, MidiNote::C4);
+        if typed.is_none()
+            && !matches!(
+                code,
+                KeyCode::Space
+                    | KeyCode::PageUp
+                    | KeyCode::PageDown
+                    | KeyCode::ArrowDown
+                    | KeyCode::ArrowUp
+                    | KeyCode::ArrowLeft
+                    | KeyCode::ArrowRight
+            )
+        {
+            return Ok(InputOutcome::Ignored);
+        }
+        if event.transition == KeyTransition::Pressed {
+            let cursor = self.cursor.clone();
+            self.editor.run(move |e, s| {
+                if let Some(key) = typed {
+                    return cursor.choose(e, s, key, true);
+                }
+                if code == KeyCode::Space {
+                    return cursor.play(e, s);
+                }
+                if let Some(key) = pads::step(fields::key(&cursor.note)?, code) {
+                    cursor.choose(e, s, key, false)?;
+                }
+                Ok(())
+            })(cx)?;
+        }
+        Ok(InputOutcome::Handled)
     }
     fn hit_test_foreground(&self, _: Point) -> bool {
         true
@@ -89,26 +119,31 @@ impl Component for Plot {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        let Self {
-            size,
-            note,
-            velocity,
-            ..
-        } = self;
+        let size = &self.size;
         let (Some(size), Some(at), PointerKind::Press(PointerButton::Primary)) =
             (size.get(), cx.to_local(event.position()), event.kind())
         else {
             return Ok(InputOutcome::Ignored);
         };
+        if self.grid.active {
+            if let Some(key) = self.grid.pick(size, at) {
+                cx.request_focus();
+                let c = self.cursor.clone();
+                self.editor.run(move |e, s| c.choose(e, s, key, true))(cx)?;
+            }
+            return Ok(InputOutcome::Handled);
+        }
         let h = size.height() - 74.;
         if h < 50. || size.width() < 80. || at.y() < 32. || at.y() > h + 51. {
             return Ok(InputOutcome::Ignored);
         }
         if let Some(key) = (0..128_u8).find(|n| at.x() < f32::from(n + 1) * size.width() / 128.) {
             cx.request_focus();
-            note.set(key.to_string())?;
+            self.cursor.note.set(key.to_string())?;
             if at.y() <= h + 32. {
-                velocity.set((1. - (at.y() - 32.) / h).clamp(0., 1.).to_string())?;
+                self.cursor
+                    .velocity
+                    .set((1. - (at.y() - 32.) / h).clamp(0., 1.).to_string())?;
             }
         }
         Ok(InputOutcome::Handled)
@@ -118,6 +153,9 @@ impl Component for Plot {
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        if self.grid.active {
+            return self.grid.paint(p);
+        }
         use ColorRole::{OnSurface, Outline, Primary, Secondary, SurfaceContainer};
         let w = p.size().width();
         let h = p.size().height() - 74.;
@@ -137,9 +175,8 @@ impl Component for Plot {
                 p.color(Outline),
             );
         }
-        let Self {
-            zones, selected, ..
-        } = self;
+        let selected = &self.selected;
+        let zones = self.map.zones();
         let unit = w / 128.;
         for note in 0..128_u8 {
             let x = f32::from(note) * unit;
@@ -204,6 +241,18 @@ impl Component for Plot {
                 };
                 caption(p, &label, x + 4., y + 3.)?;
             }
+        }
+        if let Some(hit) = &self.grid.hit {
+            let x = (f32::from(hit.pitch.as_u8()) + 0.5) * unit;
+            let y = 32. + h * (1. - fields::level(hit.strength));
+            p.fill_line(
+                Rect::new(x, 32., 1., h)?,
+                p.color(OnSurface).with_alpha(0.65)?,
+            );
+            p.fill_rect(
+                Rect::new((x - 3.).max(0.), y - 3., 6., 6.)?,
+                p.color(OnSurface),
+            );
         }
         Ok(())
     }

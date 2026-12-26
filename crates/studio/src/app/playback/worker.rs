@@ -207,7 +207,9 @@ pub(super) fn run(
                     if press.stopped() {
                         return Ok(None);
                     }
-                    if matches!(press.source, Source::Key(..)) {
+                    if let Source::MapKey(_, _, velocity) = press.source {
+                        plan.press_at(velocity)?;
+                    } else {
                         plan.press()?;
                     }
                     (plan, device, true)
@@ -321,6 +323,10 @@ fn render(
     let mut released = false;
     let mut quiet = Duration::ZERO;
     let mut tail_duration = Duration::ZERO;
+    // A pad click has no physical key-up. Gate it by rendered time, then
+    // use the ordinary release and tail handling, independent of keyboard Hold.
+    let mut preview_gate =
+        matches!(press.source, Source::MapKey(..)).then_some(Duration::from_secs(1));
     let mut initial_silence = Duration::ZERO;
     let mut temporary = std::collections::BTreeSet::new();
     let period = Duration::from_secs_f64(
@@ -337,7 +343,10 @@ fn render(
             return Ok(None);
         }
         // Read first, so that no key pressed before the release is missed.
-        let releasing = press.released();
+        let releasing = press.released() || preview_gate.is_some_and(|left| left.is_zero());
+        if let Some(left) = &mut preview_gate {
+            *left = left.saturating_sub(period);
+        }
         let keys = press.keys.take()?;
         if !released {
             let mut refused = keys

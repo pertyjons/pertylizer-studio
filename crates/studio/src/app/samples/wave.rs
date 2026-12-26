@@ -190,6 +190,7 @@ impl Editor {
                     format!("Open {} at this zone", map.name()),
                     Selection {
                         mapping: true,
+                        empty_hit: false,
                         map: Some(map.id()),
                         zone: Some(zone.id()),
                         sample: Some(id),

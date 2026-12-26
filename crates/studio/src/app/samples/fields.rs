@@ -12,10 +12,10 @@ pub(super) fn field(
     rows.push(TextField::new(signal.clone()).key(key.to_owned()));
     signal
 }
-fn key(value: &Signal<String>) -> Result<MidiNote, Error> {
+pub(super) fn key(value: &Signal<String>) -> Result<MidiNote, Error> {
     Ok(MidiNote::new(value.get()?.parse()?)?)
 }
-fn velocity(value: &Signal<String>) -> Result<SampleVelocity, Error> {
+pub(super) fn velocity(value: &Signal<String>) -> Result<SampleVelocity, Error> {
     Ok(SampleVelocity::new(UnitValue::try_from(
         value.get()?.parse::<f32>()?,
     )?))
@@ -27,6 +27,16 @@ pub(super) fn level(v: SampleVelocity) -> f32 {
 use loops::LoopFields;
 impl Editor {
     fn edit(
+        &self,
+        snap: &ProjectSnapshot,
+        map: SampleMapId,
+        action: SampleMapAction,
+    ) -> Result<(), Error> {
+        self.check_draft()?;
+        self.commit_zone(snap, map, action)
+    }
+
+    fn commit_zone(
         &self,
         snap: &ProjectSnapshot,
         map: SampleMapId,
@@ -72,28 +82,9 @@ impl Editor {
         let state = self.selection.get();
         let id = map.id();
         let view = SampleMapEditor::default().view(snap, id)?;
-        let note = field(
-            ui,
-            rows,
-            "test-key",
-            "Audition key · MIDI",
-            zone.map_or(60, |z| {
-                z.settings().keys().low().as_u8().max(
-                    z.settings()
-                        .root_key()
-                        .as_u8()
-                        .min(z.settings().keys().high().as_u8()),
-                )
-            }),
-        );
-        let vel = field(
-            ui,
-            rows,
-            "test-velocity",
-            "Audition velocity · 0–1",
-            zone.map_or(0.8, |z| level(z.settings().velocities().high())),
-        );
-        let chart = chart::map(self.clone(), map, state.zone, note.clone(), vel.clone());
+        let cursor = self.cursor(ui, snap, id, zone, tools, rows)?;
+        let note = cursor.note.clone();
+        let chart = self.map_view(ui, snap, map, cursor.clone())?;
         if let Some(selected) = zone {
             let first = note.clone();
             rows.push(self.button(
@@ -101,6 +92,7 @@ impl Editor {
                 "Slice at transients",
                 "Replace the saved zone with one-shot slices starting at the audition key",
                 move |e, snap| {
+                    e.check_draft()?;
                     let edit = distribute::slice(snap, id, selected.id(), key(&first)?)?;
                     e.owner.borrow_mut().apply_all(edit)
                 },
@@ -115,28 +107,12 @@ impl Editor {
         if map.zones().len() > 1 {
             self.distribute_controls(rows, id, note.clone());
         }
-        let help = "Play the zone that matches the audition key and velocity";
         tools.controls.push(toolbar::primary(
             "listen-map",
             Icon::PlayArrow,
             "Audition map",
-            help,
-            self.run(move |e, s| {
-                let pitch = key(&note)?;
-                let strength = velocity(&vel)?;
-                let z = s
-                    .document()
-                    .data()
-                    .sampling
-                    .maps()
-                    .iter()
-                    .find(|m| m.id() == id)
-                    .and_then(|m| m.select_zone(pitch, strength))
-                    .ok_or("No matching zone")?;
-                e.listen(Preview::new(z.sample(), z.settings(), pitch))?;
-                e.status.set(format!("Matched zone {}", z.id().as_u64()))?;
-                Ok(())
-            }),
+            "Play the current key and velocity through the selected audition target",
+            self.run(move |e, s| cursor.play(e, s)),
         ));
         if let Some(sample) = state.sample {
             let s = view.sample(sample)?;
@@ -216,7 +192,7 @@ impl Editor {
                     .key("overlaps"),
                 );
             }
-            self.zone_fields(ui, rows, map, z);
+            self.zone_fields(ui, rows, map, z)?;
         }
         Ok(chart)
     }
@@ -227,7 +203,7 @@ impl Editor {
         rows: &mut Vec<Element>,
         map: &SampleMap,
         z: SampleZone,
-    ) {
+    ) -> Result<(), Error> {
         let s = z.settings();
         let id = map.id();
         let zone = z.id();
@@ -278,6 +254,25 @@ impl Editor {
             "Gain · linear",
             s.gain().as_gain().as_f32(),
         );
+        let form = draft::Draft::new(
+            z,
+            [
+                low.clone(),
+                high.clone(),
+                root.clone(),
+                soft.clone(),
+                loud.clone(),
+                bounds.bounds.start.clone(),
+                bounds.bounds.end.clone(),
+                bounds.fade.clone(),
+                range.start.clone(),
+                range.end.clone(),
+                tune.clone(),
+                gain.clone(),
+            ],
+            looping.clone(),
+        )?;
+        self.track_draft(form)?;
         let target = gain.clone();
         let region = range.clone();
         rows.push(self.button(
@@ -299,6 +294,7 @@ impl Editor {
             "Apply zone",
             "Save key and velocity ranges, tuning, gain, playback range and loop",
             move |e, snap| {
+                e.ensure_current(z)?;
                 let region = range.read()?;
                 let settings = SampleZoneSettings::new(
                     KeyRange::new(key(&low)?, key(&high)?)?,
@@ -309,7 +305,7 @@ impl Editor {
                     looping.get()?.then(|| bounds.read(region)).transpose()?,
                     ZoneGain::try_from(perty_core::Gain::new(gain.get()?.parse()?)?)?,
                 )?;
-                e.edit(
+                e.commit_zone(
                     snap,
                     id,
                     SampleMapAction::SetZone {
@@ -317,8 +313,16 @@ impl Editor {
                         sample: z.sample(),
                         settings,
                     },
-                )
+                )?;
+                e.draft.take();
+                Ok(())
             },
+        ));
+        rows.push(self.button(
+            "revert-zone",
+            "Revert zone",
+            "Discard unapplied changes to the zone",
+            |e, _| e.revert_draft(),
         ));
         if let Some(first) = map
             .zones()
@@ -348,6 +352,7 @@ impl Editor {
             "Remove this zone. Its sample stays in the project",
             move |e, s| e.edit(s, id, SampleMapAction::Remove { zone }),
         ));
+        Ok(())
     }
 }
 

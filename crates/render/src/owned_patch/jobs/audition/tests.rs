@@ -252,3 +252,55 @@ fn sampler_position_reports_the_selected_source_while_playing() {
     blocks(&mut plan, 24);
     assert!(plan.sample_positions().next().is_none());
 }
+
+#[test]
+fn map_velocity_selects_the_same_layer_as_the_audition_key() {
+    use crate::owned_patch::jobs::MidiVelocityByte;
+    use crate::tests::owned_patch_cases::{capture, fixture};
+    use perty_project::{notes::NoteVelocity, sampling::*};
+    let (mut data, assets) = fixture();
+    let map = &data.sampling.maps()[0];
+    let zone = map.zones()[0];
+    let s = zone.settings();
+    let level = |n: f32| SampleVelocity::new(UnitValue::try_from(n).unwrap());
+    let quiet = SampleZoneSettings::new(
+        s.keys(),
+        VelocityRange::new(level(0.), level(0.5)).unwrap(),
+        s.root_key(),
+        s.fine_tune(),
+        s.region(),
+        s.loop_region(),
+        s.gain(),
+    )
+    .unwrap();
+    let map = SampleMap::new(
+        map.id(),
+        map.name().into(),
+        map.selection(),
+        vec![SampleZone::new(zone.id(), zone.sample(), quiet)],
+    )
+    .unwrap();
+    data.sampling = SamplingData::new(data.sampling.samples().to_vec(), vec![map]).unwrap();
+    let snapshot = capture(data, assets);
+    let play = |velocity| {
+        let mut plan = Audition::prepare(
+            &snapshot,
+            snapshot.document().data().instruments[0].id,
+            MidiNote::A4,
+            DeviceSampleRate::DVD_QUALITY,
+            CutoffControls::Available,
+        )
+        .unwrap();
+        plan.press_at(velocity).unwrap();
+        let pcm = blocks(&mut plan, 2);
+        plan.release().unwrap();
+        blocks(&mut plan, 2);
+        assert!(plan.released());
+        pcm.into_iter().any(|v| v != 0.)
+    };
+    let byte = |v| MidiVelocityByte::from_note_velocity(NoteVelocity::new(level(v).as_unit()));
+    assert_eq!(byte(0.), None);
+    assert_eq!(byte(0.001).unwrap().as_u8(), 1);
+    assert!(play(byte(0.4).unwrap()));
+    assert!(!play(MidiVelocityByte::MAX));
+}

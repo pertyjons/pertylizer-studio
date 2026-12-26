@@ -430,11 +430,19 @@ Within Studio: lanes of the project for returns and the master, automation track
 lanes of existing automation clips, selecting several points, and one zoom for the
 timeline and the curve.
 
-## Later · Instrument Map and drum pads
+## Sample Map and Instrument Map
 
-Start with a playable 4 × 4 pad view of an existing Sample Map. Let users
-audition and rearrange slices from a drum loop. Keep the keyboard and pads
-in sync through the same MIDI key and velocity assignments.
+[Play a map](../../crates/studio/README.md#play-a-map) covers Key Map and
+the first 4 × 4 Drum Pads view. Both use a shared key, velocity and audition
+target. On 2026-12-26 UI MCP selected all 128 keys in the eight banks
+without changing the project revision. In a lab copy of Echoing all nine
+bound instruments produced audio on C4 through a virtual 48 kHz PipeWire
+output. Playback reported no missing frames or slow blocks. For spliffclap2,
+velocities 1 and 0.4 gave different instrument peaks and identical source
+peaks. After halving zone gain, Analyze measured a 6.02 dB drop. Undo,
+redo and save/reopen preserved the expected values. Check physical playback
+and shared maps by hand. Still to explore are moving slices by drag and drop
+and simultaneous pad hits.
 
 Explore an Instrument Map that targets whole patches for keyboard splits,
 velocity layers and drum kits. Review playback routing and project storage

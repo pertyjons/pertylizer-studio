@@ -206,3 +206,74 @@ fn drag_crop_search_and_set_zone_gain_in_studio() -> Result<(), Box<dyn std::err
 mod processing;
 mod sampling_tools;
 mod waveform;
+
+#[test]
+fn echoing_map_plays_the_bound_patch_at_the_requested_velocity() -> Result<(), Error> {
+    use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+    let song = crate::song::Song::open_native(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/examples/native-projects/echoing.ptz.zip"),
+    )?;
+    let snap = song.core.snapshot();
+    let data = snap.document().data();
+    let map = data
+        .sampling
+        .maps()
+        .iter()
+        .find(|m| m.name() == "spliffclap2")
+        .ok_or("clap")?;
+    let options = audition::bindings(&snap, map.id());
+    let [(target, _)] = options.as_slice() else {
+        return Err("Expected one instrument".into());
+    };
+    let ui = crate::test_runtime();
+    let cursor = audition::Cursor {
+        id: map.id(),
+        note: ui.signal("60".into()),
+        velocity: ui.signal("0.4".into()),
+        target: ui.signal(*target),
+        pads: ui.signal(true),
+    };
+    let note = MidiNote::new(60)?;
+    let hit = cursor.hit(&snap, note)?;
+    let (id, velocity) = hit.patch.ok_or("instrument")?;
+    assert_eq!(velocity.as_u8(), 51);
+    let mut plan = Audition::prepare(
+        &snap,
+        id,
+        note,
+        DeviceSampleRate::DVD_QUALITY,
+        CutoffControls::Available,
+    )?;
+    plan.press_at(velocity)?;
+    let mut pcm = [0.; 512];
+    plan.render(&mut pcm)?;
+    assert_eq!(
+        plan.sample_positions().next().ok_or("sample")?.0,
+        map.zones()[0].sample()
+    );
+    assert!(pcm.iter().any(|v| *v != 0.));
+    plan.release()?;
+    plan.render(&mut pcm)?;
+    cursor.velocity.set("0".into())?;
+    assert!(cursor.hit(&snap, note).is_err());
+    cursor.target.set(audition::Target::Source)?;
+    assert!(cursor.hit(&snap, note)?.patch.is_none());
+    Ok(())
+}
+
+#[test]
+fn pad_banks_reach_every_midi_key_without_wrapping() -> Result<(), Error> {
+    use pert_ui::KeyCode::*;
+    for n in 0..=127 {
+        let key = MidiNote::new(n)?;
+        assert_eq!(pads::bank(key), n / 16 * 16);
+        assert_eq!(pads::step(key, PageDown).is_some(), n >= 16);
+        assert_eq!(pads::step(key, PageUp).is_some(), n < 112);
+        assert_eq!(pads::step(key, ArrowLeft).is_some(), n % 4 != 0);
+        assert_eq!(pads::step(key, ArrowRight).is_some(), n % 4 != 3);
+        assert_eq!(pads::step(key, ArrowUp).is_some(), n % 16 < 12);
+        assert_eq!(pads::step(key, ArrowDown).is_some(), n % 16 >= 4);
+    }
+    Ok(())
+}

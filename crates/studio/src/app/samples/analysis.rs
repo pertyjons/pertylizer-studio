@@ -40,6 +40,7 @@ impl Source {
                     .ok_or("Zone removed")?;
                 Selection {
                     mapping: true,
+                    empty_hit: false,
                     map: Some(map),
                     zone: Some(zone),
                     sample: Some(z.sample()),

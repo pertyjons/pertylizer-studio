@@ -1,4 +1,5 @@
 //! Keys, sequence edges and releases.
+use super::super::MidiVelocityByte;
 use super::*;
 use perty_project::document::PerformanceSettings;
 
@@ -55,8 +56,19 @@ impl Audition {
 
     /// Whether the instrument has this key, without preparing a preview.
     pub fn accepts(performance: &PerformanceSettings, key: MidiNote) -> Result<(), JobError> {
-        let transpose = performance.transpose.as_semitones();
-        mapped_key(key, performance.key_range, transpose).map(|_| ())
+        Self::effective_key(performance, key).map(|_| ())
+    }
+
+    /// Key presented to the patch after performance range and transposition.
+    pub fn effective_key(
+        performance: &PerformanceSettings,
+        key: MidiNote,
+    ) -> Result<MidiNote, JobError> {
+        mapped_key(
+            key,
+            performance.key_range,
+            performance.transpose.as_semitones(),
+        )
     }
 
     /// Holds another key beside the first one. An error refuses only this key.
@@ -129,12 +141,9 @@ impl Audition {
         let mapped = mapped_key(key, self.range, self.transpose)?;
         check_pitch(&self.tuning, mapped, self.rate)?;
         let bytes = if let Some(v) = velocity {
-            // MIDI 1 reserves zero for note-off. Silent notes are skipped by the sequencer.
-            let value = v.as_unit().as_normalized().as_f32();
-            if value == 0. {
-                return Err(rendering("Skip silent gates before sequencing"));
-            }
-            [0x90, mapped.as_u8(), (value * 127.).round().max(1.) as u8]
+            let velocity = MidiVelocityByte::from_note_velocity(v)
+                .ok_or_else(|| rendering("Skip silent gates before sequencing"))?;
+            [0x90, mapped.as_u8(), velocity.as_u8()]
         } else {
             [0x80, mapped.as_u8(), 0]
         };
@@ -144,10 +153,15 @@ impl Audition {
     }
 
     pub fn press(&mut self) -> Result<(), JobError> {
+        self.press_at(MidiVelocityByte::MAX)
+    }
+
+    /// Start a manual audition with the same MIDI velocity as a pattern note.
+    pub fn press_at(&mut self, velocity: MidiVelocityByte) -> Result<(), JobError> {
         if !self.released() {
             return Err(rendering("Previous preview key is still active"));
         }
-        self.onset = Some(self.queue([0x90, self.key.as_u8(), 127])?);
+        self.onset = Some(self.queue([0x90, self.key.as_u8(), velocity.as_u8()])?);
         self.held = true;
         self.chorded = false;
         Ok(())

@@ -394,3 +394,48 @@ fn samples_retrigger_with_a_fresh_output_only_after_enqueue()
     assert!(key.stopped());
     Ok(())
 }
+
+#[test]
+fn map_key_releases_without_keyboard_input_and_can_be_retriggered()
+-> Result<(), Box<dyn std::error::Error>> {
+    use perty_render::owned_patch::jobs::MidiVelocityByte;
+    let song = crate::song::Song::open_native(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/examples/native-projects/echoing.ptz.zip"),
+    )
+    .map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let instrument = snapshot
+        .document()
+        .data()
+        .instruments
+        .iter()
+        .find(|i| i.name == "spliffclap2")
+        .ok_or("clap")?
+        .id;
+    let mut ui = crate::test_runtime();
+    let controller = Controller::new(&ui, snapshot, &crate::console::Console::new(&ui))?;
+    assert!(!controller.audio().get()?);
+    controller.hold().set(true)?;
+    for (key, expected) in [(60, "Rendering"), (61, "Released")] {
+        assert!(controller.map_key(instrument, MidiNote::new(key)?, MidiVelocityByte::MAX)?);
+        assert!(controller.held().is_none());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while !controller.status().get()?.contains(expected) {
+            pert_ui::testing::Driver::new(&mut ui).settle()?;
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{}",
+                controller.status().get()?
+            );
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+    }
+    let status = controller.status().get()?;
+    assert!(
+        status.contains("Released") && !status.contains("No signal"),
+        "{status}"
+    );
+    controller.stop()?;
+    Ok(())
+}

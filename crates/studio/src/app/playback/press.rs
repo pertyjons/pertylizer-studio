@@ -5,6 +5,11 @@ pub(super) enum Source {
     Capture(crate::app::analyze::Excerpt),
     Sample(crate::app::samples::Preview),
     Key(InstrumentId, MidiNote),
+    MapKey(
+        InstrumentId,
+        MidiNote,
+        perty_render::owned_patch::jobs::MidiVelocityByte,
+    ),
     Pattern(InstrumentId, MidiNote, sequence::Sequence),
     Arrangement {
         repeat: AtomicBool,
@@ -16,14 +21,18 @@ pub(super) enum Source {
 impl Source {
     pub(super) fn patch(&self) -> Option<(InstrumentId, MidiNote)> {
         match self {
-            Self::Key(id, note) | Self::Pattern(id, note, _) => Some((*id, *note)),
+            Self::Key(id, note) | Self::MapKey(id, note, _) | Self::Pattern(id, note, _) => {
+                Some((*id, *note))
+            }
             Self::Capture(_) | Self::Sample(_) | Self::Arrangement { .. } => None,
         }
     }
 
     pub(super) fn label(&self) -> String {
         match self {
-            Self::Key(_, note) => super::super::keyboard::note_name(*note),
+            Self::Key(_, note) | Self::MapKey(_, note, _) => {
+                super::super::keyboard::note_name(*note)
+            }
             Self::Pattern(_, _, sequence) => format!("Pattern {}", sequence.id().as_u64()),
             Self::Capture(_) => "capture".into(),
             Self::Sample(_) => "sample".into(),
