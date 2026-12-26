@@ -446,9 +446,17 @@ and a pattern longer than one visible window.
 
 ## Sample plots
 
-The pinned facade, extras, examples and gallery provide general painting,
-text entry and tool windows. Studio owns the PCM peak reduction and the
-first-match MIDI key and velocity coordinates in [the plots](../../crates/studio/src/app/samples/chart.rs).
+The [waveform](../../crates/studio/src/app/samples/wave/plot.rs) uses
+`SplitPane`, `Group`, `Grid` and a two-axis `ScrollArea`. The pinned extras
+`Plot` draws a peak band or individual mono samples. It reserves a 52 px
+gutter on each untitled axis even with ticks disabled. The host clips those
+gutters and owns the time ruler, exclusive frame bounds and simultaneous
+selection and loop overlays. Plot dragging pans, and the extras range slider
+has its own track, so the host handles edge drags using `ResizeHandle` cursors.
+After a UI update, verify that the first and last frames align with the edges,
+drag across silence, cross the opposite handle and cancel with Escape.
+Studio owns the first-match MIDI key and velocity coordinates in the
+[map](../../crates/studio/src/app/samples/chart.rs).
 Open Samples, add a test tone, then open Sample Map Editor. Clicking the
 map changes the audition fields without editing the document. Applying
 a zone redraws its range and marks its root on the keyboard.

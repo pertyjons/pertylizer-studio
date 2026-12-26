@@ -101,19 +101,22 @@ impl Preview {
         let mut cursor = frame(region.start())?;
         let end = frame(region.end())?;
         let repeat = if let Some(l) = settings.loop_region() {
-            if l.crossfade().as_u64() != 0 {
-                return Err(JobError::Limit("Crossfaded loops require sampler playback"));
-            }
-            Some((frame(l.region().start())?, frame(l.region().end())?))
+            let checked = loops::checked(region, l)
+                .map_err(|_| JobError::Limit("Invalid loop or crossfade"))?;
+            Some((
+                f64::from(checked.start().as_u32()),
+                f64::from(checked.end().as_u32()),
+                f64::from(checked.crossfade().as_u32()),
+            ))
         } else {
             None
         };
         let gain = settings.gain().as_gain().as_f32();
         Ok(std::iter::from_fn(move || {
-            if let Some((a, b)) = repeat
+            if let Some((a, b, fade)) = repeat
                 && cursor >= b
             {
-                cursor = a + (cursor - a) % (b - a);
+                cursor = a + fade + (cursor - b) % (b - a - fade);
             }
             if cursor >= end {
                 return None;
@@ -121,10 +124,25 @@ impl Preview {
             // The cursor is nonnegative and below the validated PCM frame count.
             let index = cursor.floor();
             let next = match repeat {
-                Some((start, stop)) if index + 1. >= stop => start,
+                Some((start, stop, fade)) if index + 1. >= stop => {
+                    if fade > 0. {
+                        index
+                    } else {
+                        start
+                    }
+                }
                 _ => (index + 1.).min(end - 1.),
             };
             let fraction = (cursor - index) as f32;
+            // Match the forward sampler kernel: the blended head is skipped on wrap.
+            let blend = repeat.and_then(|(start, stop, fade)| {
+                if fade == 0. || cursor < stop - fade {
+                    return None;
+                }
+                let phase = ((cursor - (stop - fade)) / fade) as f32;
+                let weight = 0.5 - 0.5 * (std::f32::consts::PI * phase).cos();
+                Some((start + cursor - (stop - fade), weight))
+            });
             let read = |channel| {
                 let word = |frame: f64| {
                     data.get((frame as usize) * channels + channel)
@@ -133,7 +151,14 @@ impl Preview {
                 };
                 let a = word(index)?;
                 let b = word(next)?;
-                Some((a + fraction * (b - a)) * gain)
+                let mut value = a + fraction * (b - a);
+                if let Some((head, weight)) = blend {
+                    let left = word(head.floor())?;
+                    let right = word(head.floor() + 1.)?;
+                    let partner = left + head.fract() as f32 * (right - left);
+                    value = value * (1. - weight) + partner * weight;
+                }
+                Some(value * gain)
             };
             cursor += step;
             Some([read(0)?, read(channels - 1)?])

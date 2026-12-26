@@ -4,10 +4,14 @@ mod audio;
 pub(super) use analysis::Source as AnalysisSource;
 mod browser;
 mod chart;
+mod distribute;
 mod fields;
 mod library;
+mod loops;
+mod process;
 #[cfg(test)]
 mod tests;
+mod wave;
 
 use super::{SongOwner, playback};
 use crate::components::{status, toolbar};
@@ -45,6 +49,7 @@ pub(super) struct Editor {
     nav: super::workspace::Navigation,
     playback: Rc<playback::Controller>,
     browsers: browser::Browsers,
+    wave_state: std::cell::RefCell<Option<wave::State>>,
     selection: Cell<Selection>,
     status: Signal<String>,
 }
@@ -53,6 +58,7 @@ pub(super) struct Editor {
 #[derive(Default)]
 struct Actions {
     controls: Vec<Element>,
+    waveform: Vec<Element>,
     /// Opens Analyze with the selection. Without one the toolbar links to the view.
     analyze: Option<Element>,
 }
@@ -65,7 +71,8 @@ impl Editor {
         playback: Rc<playback::Controller>,
     ) -> Rc<Self> {
         Rc::new(Self {
-            browsers: browser::Browsers::new(ui, &nav.icons),
+            browsers: browser::Browsers::new(ui),
+            wave_state: Default::default(),
             owner,
             nav,
             playback,
@@ -120,16 +127,16 @@ impl Editor {
         self: &Rc<Self>,
         key: &str,
         label: impl Into<String>,
-        help: &'static str,
+        help: impl Into<String>,
         run: impl Fn(&Self, &ProjectSnapshot) -> Result<(), Error> + 'static,
     ) -> Element {
-        toolbar::explained(key, Button::new(label.into(), self.run(run)), help)
+        toolbar::explained(key, Button::new(label.into(), self.run(run)), help.into())
     }
     fn select(
         self: &Rc<Self>,
         key: &str,
         label: impl Into<String>,
-        help: &'static str,
+        help: impl Into<String>,
         next: Selection,
     ) -> Element {
         self.button(key, label, help, move |editor, _| {
@@ -181,7 +188,7 @@ impl Editor {
                 Label::new("Import a WAV to create a sample map.").key("empty-map")
             }
         } else if let Some(s) = sample {
-            self.waveform(ui, &snap, s, &mut properties, &mut tools)?
+            self.waveform(ui, &snap, s, &mut tools)?
         } else {
             Label::new("Import a WAV or add a test tone to begin.").key("empty-library")
         };
@@ -196,6 +203,7 @@ impl Editor {
         let tools = toolbar::Tools::default()
             .group([self.import_tool()])
             .group(tools.controls)
+            .group(tools.waveform)
             .links([tools.analyze.unwrap_or_else(|| {
                 self.nav.link(super::workspace::Editor::Preview(
                     super::preview::Workspace::Analyze,
@@ -204,9 +212,13 @@ impl Editor {
             .build(ui, "sample-tools")?;
         let hint = status::fixed(
             ui,
-            "Select a sample to see its waveform, or a map to edit its key and velocity zones",
+            if !state.mapping && sample.is_some() {
+                "Drag the waveform to select · Drag the overview to pan · Drag the ruler up or down to zoom · Escape cancels"
+            } else {
+                "Select a sample to see its waveform, or a map to edit its key and velocity zones"
+            },
         );
-        let layout = self.layout(ui, data, center, properties)?;
+        let layout = self.layout(ui, &snap, center, properties)?;
         Ok(RegionLayout::new()
             .fixed()
             .top(tools)

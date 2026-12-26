@@ -429,3 +429,13 @@ Needs work outside Studio, each to be discussed first:
 Within Studio: lanes of the project for returns and the master, automation tracks, the
 lanes of existing automation clips, selecting several points, and one zoom for the
 timeline and the curve.
+
+## Later · Instrument Map and drum pads
+
+Start with a playable 4 × 4 pad view of an existing Sample Map. Let users
+audition and rearrange slices from a drum loop. Keep the keyboard and pads
+in sync through the same MIDI key and velocity assignments.
+
+Explore an Instrument Map that targets whole patches for keyboard splits,
+velocity layers and drum kits. Review playback routing and project storage
+before implementation. Sample Map zones currently reference samples only.

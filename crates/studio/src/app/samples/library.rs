@@ -26,7 +26,7 @@ impl Editor {
             ),
         ]
     }
-    fn import(&self, op: ProjectOperation) -> Result<(), Error> {
+    pub(super) fn import(&self, op: ProjectOperation) -> Result<(), Error> {
         let mut song = self.owner.borrow_mut();
         song.apply(op)?;
         let snap = song.core.snapshot();
@@ -59,7 +59,7 @@ pub(super) fn settings(
     )?)
 }
 
-fn create(
+pub(super) fn create(
     pcm: CanonicalAsset,
     name: String,
     origin: SampleOrigin,
@@ -180,4 +180,46 @@ fn decode_wav_samples(
         return Err("WAV contains no samples".into());
     }
     Ok(samples)
+}
+
+impl process::Edit {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Crop => "Crop",
+            Self::Normalize => "Normalize",
+            Self::Trim => "Trim",
+            Self::Reverse => "Reverse",
+            Self::FadeIn => "Fade in",
+            Self::FadeOut => "Fade out",
+            Self::Invert => "Invert polarity",
+            Self::Mono => "Mono",
+            Self::RemoveDc => "Remove DC",
+            Self::DeClick => "De-click",
+            Self::Left => "Extract left",
+            Self::Right => "Extract right",
+        }
+    }
+
+    pub(super) fn operation(
+        self,
+        snap: &ProjectSnapshot,
+        id: SampleId,
+        region: SampleRegion,
+    ) -> Result<ProjectOperation, Error> {
+        let sample = snap
+            .document()
+            .data()
+            .sampling
+            .samples()
+            .iter()
+            .find(|s| s.id() == id)
+            .ok_or("Sample no longer available")?;
+        let pcm = self.render(asset(snap, sample)?, region)?;
+        create(
+            pcm,
+            format!("{} · {}", sample.name(), self.label()),
+            SampleOrigin::Generated {},
+            sample.defaults().root_key().unwrap_or(MidiNote::new(60)?),
+        )
+    }
 }

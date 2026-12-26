@@ -88,3 +88,121 @@ fn preview_wraps_at_the_exclusive_end() -> Result<(), Error> {
     assert_eq!(output[1..4], output[4..7]);
     Ok(())
 }
+
+fn region(start: u64, end: u64) -> Result<SampleRegion, Error> {
+    Ok(SampleRegion::new(
+        SampleFrame::new(start),
+        SampleFrame::new(end),
+    )?)
+}
+
+fn stereo() -> Result<CanonicalAsset, Error> {
+    let shape = perty_project::assets::PcmShape::new(
+        DeviceSampleRate::DVD_QUALITY.try_into()?,
+        2.try_into()?,
+        5.try_into()?,
+    );
+    Ok(CanonicalAsset::from_pcm(
+        shape,
+        &[0., 0., 0., -0.25, 0.5, 0.25, 0.125, 0., 0.0001, 0.],
+    )?)
+}
+
+#[test]
+fn drag_crop_search_and_set_zone_gain_in_studio() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::app::{
+        commands, mount_with_commands,
+        preview::Workspace,
+        workspace::{Editor, Visit},
+    };
+    use pert_ui::{
+        Point,
+        testing::{Driver, Viewport},
+    };
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+    let commands = commands::Commands::new(&mut ui)?;
+    let mut song = crate::song::Song::phrase_lab().map_err(app_error)?;
+    song.apply(library::tone().map_err(app_error)?)
+        .map_err(app_error)?;
+    let owner = Rc::new(std::cell::RefCell::new(song));
+    let root = mount_with_commands(
+        &mut ui,
+        owner.clone(),
+        None,
+        None,
+        "samples".into(),
+        commands.clone(),
+        None,
+    )?;
+    Driver::new(&mut ui).settle()?;
+    commands
+        .session()?
+        .nav
+        .show(&mut ui, Editor::Preview(Workspace::Samples), Visit::Open)?;
+    Driver::new(&mut ui).settle()?;
+    let find = |ui: &Runtime, key: &str| {
+        ui.find_descendant(&root, key)
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing {key}"))
+    };
+    let wave = ui.bounds(&find(&ui, "waveform"))?.ok_or("wave bounds")?;
+    let at = |x: f32| Point::new(wave.x() + wave.width() * x, wave.center().y());
+    Driver::new(&mut ui).drag(at(0.75)?, at(0.25)?)?;
+    Driver::new(&mut ui).settle()?;
+    let click = |ui: &mut Runtime, key: &str| -> Result<(), Box<dyn std::error::Error>> {
+        let control = find(ui, key);
+        let mut driver = Driver::new(ui);
+        driver.click(&control)?;
+        driver.settle()?;
+        Ok(())
+    };
+    click(&mut ui, "crop")?;
+    let snapshot = owner.borrow().core.snapshot();
+    let data = &snapshot.document().data().sampling;
+    assert_eq!(data.samples().len(), 2);
+    assert_eq!(
+        data.maps()[1].zones()[0].settings().region(),
+        region(0, 24000).map_err(app_error)?
+    );
+    let search = find(&ui, "sample-search");
+    Driver::new(&mut ui).replace_text(&search, "crop 48000")?;
+    Driver::new(&mut ui).settle()?;
+    let list = find(&ui, "sample-list");
+    let items = Driver::new(&mut ui).semantics(&list)?.items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].name.as_deref(), Some(data.samples()[1].name()));
+    let tabs = find(&ui, "sample-tabs-wave");
+    Driver::new(&mut ui).click_item(&tabs, 1)?;
+    Driver::new(&mut ui).settle()?;
+    click(&mut ui, "find-loop")?;
+    let fade = find(&ui, "loop-fade");
+    Driver::new(&mut ui).replace_text(&fade, "32")?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(
+        owner.borrow().core.snapshot().revision(),
+        snapshot.revision()
+    );
+    click(&mut ui, "auto-gain")?;
+    click(&mut ui, "apply-zone")?;
+    let after = owner.borrow().core.snapshot();
+    let maps = after.document().data().sampling.maps();
+    assert_eq!(maps[0], data.maps()[0]);
+    let repeat = maps[1].zones()[0]
+        .settings()
+        .loop_region()
+        .ok_or("proposed loop")?;
+    assert_eq!(repeat.crossfade().as_u64(), 32);
+    assert!(repeat.region().length().as_u64() < 24000);
+    click(&mut ui, "append")?;
+    click(&mut ui, "map-pads")?;
+    let pads = owner.borrow().core.snapshot();
+    let zones = pads.document().data().sampling.maps()[1].zones();
+    assert_eq!(zones.len(), 2);
+    assert_eq!(zones[1].settings().root_key().as_u8(), 70);
+    assert!(maps[1].zones()[0].settings().gain().as_gain().as_f32() > 2.);
+    Ok(())
+}
+mod processing;
+mod sampling_tools;
+mod waveform;
