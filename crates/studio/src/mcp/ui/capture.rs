@@ -3,8 +3,8 @@ use super::{Code, Lease, Refusal, owner::Owner, request::Capture};
 use crate::document::Error;
 use pert_ui::{CaptureRequest, CaptureTarget, InspectionQuery, Pending, Runtime};
 use std::{
-    fs::{File, OpenOptions, TryLockError},
-    io::{Read, Write},
+    fs::{File, Metadata, OpenOptions, TryLockError},
+    io::{Read, Seek, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{
@@ -21,7 +21,8 @@ const IMAGES: u32 = 16;
 const FILE: usize = 8 * 1024 * 1024;
 /// The largest image in pixels, enough for a 4K window at its native scale.
 const PIXELS: u64 = 16_000_000;
-/// Names the file that marks a directory as this module's own.
+/// Names the file that marks a directory as this module's own and lists what the
+/// session made in it.
 const MARK: &str = "session.lock";
 /// The folder of the projects a session opens and saves.
 const PROJECTS: &str = "projects";
@@ -93,8 +94,6 @@ pub(super) fn check_bytes(what: &str, bytes: usize) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The kinds of file this module writes.
-const KINDS: [&str; 2] = [IMAGE, SOUND];
 const IMAGE: &str = "png";
 const SOUND: &str = "wav";
 
@@ -140,12 +139,26 @@ impl Images {
         Self::create_in(&std::env::temp_dir())
     }
 
-    /// Whether a later start would remove what is at `path` as its own.
-    pub(crate) fn sweeps(path: &Path) -> bool {
-        path.ancestors().skip(1).any(|folder| own(folder).is_some())
+    /// Whether a later start could remove `file`, found at `path`, as its own.
+    pub(crate) fn sweeps(path: &Path, file: &Metadata) -> std::io::Result<bool> {
+        Self::sweeps_in(&std::env::temp_dir(), path, file)
     }
 
-    fn create_in(parent: &Path) -> Result<Self, Error> {
+    fn sweeps_in(parent: &Path, path: &Path, file: &Metadata) -> std::io::Result<bool> {
+        // Of any temporary directory, not only the one in use now.
+        if path.ancestors().skip(1).any(|folder| own(folder).is_some()) {
+            return Ok(true);
+        }
+        for entry in std::fs::read_dir(parent)? {
+            let folder = entry?.path();
+            if own(&folder).is_some() && holds(&folder, file)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn create_in(parent: &Path) -> Result<Self, Error> {
         // Replies and the project folder need a path that does not depend on where Studio runs.
         let parent = &std::path::absolute(parent)?;
         // A reply is JSON and can only name a path that is text.
@@ -159,7 +172,7 @@ impl Images {
         // Locked before it gets its name, so another start never sees it free.
         let starting = directory.path().join("starting");
         let mut lock = OpenOptions::new()
-            .write(true)
+            .append(true)
             .create_new(true)
             .mode(0o600)
             .open(&starting)?;
@@ -178,11 +191,28 @@ impl Images {
         })))
     }
 
-    /// Makes the folder for the copy of a project. The copy ends with the session.
-    pub(crate) fn projects(&self) -> Result<PathBuf, Error> {
+    /// Makes an empty file for the copy of a project, in a folder of its own. The
+    /// copy ends with the session.
+    pub(crate) fn copy(&self, name: &str) -> Result<(PathBuf, File), Error> {
         let folder = self.0.path.join(PROJECTS);
         std::fs::DirBuilder::new().mode(0o700).create(&folder)?;
-        Ok(folder)
+        let path = folder.join(name);
+        let copy = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        self.list(&Made::Copy { name: name.into() })?;
+        Ok((path, copy))
+    }
+
+    /// Lists a file that exists, so that it ends with the session.
+    fn list(&self, made: &Made) -> std::io::Result<()> {
+        // First a line break, which ends a line that was cut short.
+        let mut line = vec![b'\n'];
+        serde_json::to_writer(&mut line, made)?;
+        // One write at the end of the file, so that two threads never mix.
+        (&self.0.lock).write_all(&line)
     }
 
     /// Refuses before the work when no file may be written.
@@ -211,15 +241,20 @@ impl Images {
             *written += 1;
             *written
         })?;
-        let path = self.0.path.join(format!("{number:02}.{}", file.kind));
+        let name = format!("{number:02}.{}", file.kind);
+        let path = self.0.path.join(&name);
         let write = || {
             self.owned()?;
-            OpenOptions::new()
+            let mut output = OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .mode(0o600)
-                .open(&path)?
-                .write_all(&file.bytes)
+                .open(&path)?;
+            let written = output.write_all(&file.bytes);
+            // Also what was written of a file that failed.
+            let identity = Identity::from(&output.metadata()?);
+            self.list(&Made::Output { name, identity })?;
+            written
         };
         write().map_err(|error| Refusal::new(Code::CaptureFailed, error.to_string()))?;
         Ok(path)
@@ -267,30 +302,31 @@ impl Images {
 
     /// Removes a file that no reply names. Its number stays used.
     pub(super) fn discard(&self, file: &Path) {
-        if let Err(error) = self.owned().and_then(|()| std::fs::remove_file(file)) {
+        if let Err(error) = self.owned().and_then(|_| std::fs::remove_file(file)) {
             eprintln!("Studio UI MCP: could not remove a file. {error}");
         }
     }
 
     pub(crate) fn remove(&self) -> Result<(), Error> {
-        self.owned()?;
-        clear(&self.0.path)
+        clear(&self.0.path, &self.owned()?)?;
+        Ok(())
     }
 
-    /// Fails if the directory is no longer the one this session made.
-    fn owned(&self) -> std::io::Result<()> {
+    /// The mark. Fails if the directory is no longer the one this session made.
+    fn owned(&self) -> std::io::Result<File> {
         let replaced = || std::io::Error::other("The session's directory was replaced");
-        let found = own(&self.0.path).ok_or_else(replaced)?.metadata()?;
+        let mark = own(&self.0.path).ok_or_else(replaced)?;
+        let found = mark.metadata()?;
         // The directory of another session has a mark too.
         let held = self.0.lock.metadata()?;
         if (found.dev(), found.ino()) != (held.dev(), held.ino()) {
             return Err(replaced());
         }
-        Ok(())
+        Ok(mark)
     }
 }
 
-/// What the mark of a directory says. No other directory has the same.
+/// What the mark of a directory starts with. No other directory has the same.
 fn signature(directory: &Path) -> std::io::Result<String> {
     let found = std::fs::symlink_metadata(directory)?;
     if !found.is_dir() {
@@ -312,6 +348,7 @@ fn own(directory: &Path) -> Option<File> {
     let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let mark = OpenOptions::new()
         .read(true)
+        .write(true)
         .custom_flags(flags.bits().cast_signed())
         .open(directory.join(MARK))
         .ok()?;
@@ -321,7 +358,7 @@ fn own(directory: &Path) -> Option<File> {
         return None;
     }
     let mut text = String::new();
-    let mut start = (&mark).take(expected.len() as u64 + 1);
+    let mut start = (&mark).take(expected.len() as u64);
     start.read_to_string(&mut text).ok()?;
     (text == expected).then_some(mark)
 }
@@ -350,7 +387,7 @@ fn sweep(parent: &Path, owner: u32) -> Result<(), Error> {
         match mark.try_lock() {
             // One that cannot be removed does not keep the others.
             Ok(()) => {
-                if let Err(error) = clear(&entry.path()) {
+                if let Err(error) = clear(&entry.path(), &mark) {
                     eprintln!("Studio UI MCP: kept {}. {error}", entry.path().display());
                 }
             }
@@ -361,55 +398,142 @@ fn sweep(parent: &Path, owner: u32) -> Result<(), Error> {
     Ok(())
 }
 
-/// Removes only the files this module writes and the copy of a project, then the
-/// empty directory. What the user saved beside the copy stays, and is then no longer
-/// the directory of a session.
-fn clear(directory: &Path) -> Result<(), Error> {
-    let folder = directory.join(PROJECTS);
-    let kept = !clear_copy(&folder)?;
-    for number in 1..=IMAGES {
-        for kind in KINDS {
-            match std::fs::remove_file(directory.join(format!("{number:02}.{kind}"))) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(error.into());
-                }
-                _ => {}
-            }
+/// A file the session made, as a line in its mark. No other file is ever removed.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+enum Made {
+    /// An image or a sound, as it was written.
+    Output { name: String, identity: Identity },
+    /// The copy of a project. A save puts another file in its place, which is then
+    /// the copy.
+    Copy { name: String },
+}
+
+/// Tells a file from one that later has the same name.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Identity {
+    device: u64,
+    inode: u64,
+    bytes: u64,
+    seconds: i64,
+    nanoseconds: i64,
+}
+
+impl From<&Metadata> for Identity {
+    fn from(file: &Metadata) -> Self {
+        Self {
+            device: file.dev(),
+            inode: file.ino(),
+            bytes: file.size(),
+            seconds: file.mtime(),
+            nanoseconds: file.mtime_nsec(),
         }
     }
-    // Last, so that a removal cut short is finished by a later start.
-    std::fs::remove_file(directory.join(MARK))?;
-    if kept {
-        eprintln!("Studio UI MCP: kept the files in {}", folder.display());
-        return Ok(());
+}
+
+/// Reads what `mark` lists. A line cut short is left out, which keeps its file.
+fn made(mark: &File) -> std::io::Result<Vec<Made>> {
+    let mut text = Vec::new();
+    let mut mark = mark;
+    mark.rewind()?;
+    mark.read_to_end(&mut text)?;
+    let lines = text.split(|byte| *byte == b'\n').skip(1);
+    Ok(lines
+        .filter_map(|line| serde_json::from_slice(line).ok())
+        .collect())
+}
+
+/// Removes the files that `mark` lists, then the directory if it is empty. Anything
+/// else stays, and the directory is then no longer that of a session.
+fn clear(directory: &Path, mark: &File) -> Result<(), Error> {
+    let made = made(mark)?;
+    // Forgotten before they are removed. If this is cut short, a file can be left
+    // over, but a later start never takes a new file for one of these.
+    mark.set_len(signature(directory)?.len() as u64)?;
+    mark.sync_data()?;
+    let folder = directory.join(PROJECTS);
+    for file in made {
+        match file {
+            Made::Output { name, identity } => {
+                let path = directory.join(name);
+                let found = std::fs::symlink_metadata(&path);
+                if found.is_ok_and(|found| Identity::from(&found) == identity) {
+                    std::fs::remove_file(path)?;
+                }
+            }
+            Made::Copy { name } => clear_copy(&folder, &name)?,
+        }
     }
-    std::fs::remove_dir(directory)?;
+    let emptied = remove_empty(&folder)?;
+    std::fs::remove_file(directory.join(MARK))?;
+    if !(emptied && remove_empty(directory)?) {
+        eprintln!("Studio UI MCP: kept the files in {}", directory.display());
+    }
     Ok(())
 }
 
-/// Removes the folder if it holds nothing but the copy the session started from.
-/// Returns whether it is gone.
-fn clear_copy(folder: &Path) -> Result<bool, Error> {
-    let found = match std::fs::symlink_metadata(folder) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
-        found => found?,
-    };
-    if !found.is_dir() {
-        return Ok(false);
+/// Removes the copy of a project if nothing else is in its folder.
+fn clear_copy(folder: &Path, name: &str) -> std::io::Result<()> {
+    // The folder itself, because a link may lead anywhere.
+    if !std::fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir()) {
+        return Ok(());
     }
     let mut entries = std::fs::read_dir(folder)?;
-    let copy = entries.next().transpose()?;
-    if entries.next().is_some() {
-        return Ok(false);
-    }
-    if let Some(copy) = copy {
-        if !copy.file_type()?.is_file() {
-            return Ok(false);
-        }
+    let Some(copy) = entries.next().transpose()? else {
+        return Ok(());
+    };
+    if entries.next().is_none() && copy.file_name() == name && copy.file_type()?.is_file() {
         std::fs::remove_file(copy.path())?;
     }
-    std::fs::remove_dir(folder)?;
-    Ok(true)
+    Ok(())
+}
+
+/// Removes a directory that is empty. Returns whether it is gone.
+fn remove_empty(directory: &Path) -> std::io::Result<bool> {
+    use std::io::ErrorKind;
+    match std::fs::remove_dir(directory) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::DirectoryNotEmpty | ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(false)
+        }
+        removed => removed.map(|()| true),
+    }
+}
+
+/// Whether `file` is anywhere below `folder`, also if it was found by another path,
+/// such as through a second mount. Follows no links below `folder`, and passes over
+/// what cannot be listed, because Studio cannot clean up there either.
+pub(crate) fn holds(folder: &Path, file: &Metadata) -> std::io::Result<bool> {
+    use std::io::ErrorKind;
+    let missing = |error: &std::io::Error| {
+        matches!(
+            error.kind(),
+            ErrorKind::NotFound | ErrorKind::PermissionDenied
+        )
+    };
+    let entries = match std::fs::read_dir(folder) {
+        Err(error) if missing(&error) => return Ok(false),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let found = match entry.metadata() {
+            Err(error) if missing(&error) => continue,
+            found => found?,
+        };
+        if (found.dev(), found.ino()) == (file.dev(), file.ino())
+            || found.is_dir() && holds(&entry.path(), file)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

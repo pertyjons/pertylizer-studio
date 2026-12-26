@@ -14,7 +14,7 @@ mod playback;
 mod request;
 mod server;
 
-pub(crate) use capture::Images;
+pub(crate) use capture::{Images, holds};
 
 use super::pipes;
 use crate::document::Error;

@@ -114,6 +114,17 @@ impl Window {
                 std::fs::write(directory.join("bait.wav"), name)?;
             }
         }
+        Self::start(home, source)
+    }
+
+    /// Kills Studio and starts it again with the same directories.
+    fn restart(mut self, source: &[&str]) -> Checked<Self> {
+        let home = std::mem::replace(&mut self.home, tempfile::tempdir()?);
+        drop(self);
+        Self::start(home, source)
+    }
+
+    fn start(home: tempfile::TempDir, source: &[&str]) -> Checked<Self> {
         let at = |name: &str| home.path().join(name);
         let mut child = studio()
             .arg("--mcp-ui")
@@ -409,6 +420,10 @@ fn a_project_is_opened_as_a_copy() -> Checked {
     // A save puts a new file in place of the copy.
     let saved = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&copy)?);
     assert_ne!(saved, copied);
+    // The next start removes the copy, also from a session that was killed.
+    let mut window = window.restart(&["--project", original])?;
+    window.find(json!({"key":"studio","all":true}))?;
+    assert!(!copy.exists());
     assert_eq!(std::fs::read(original)?, before);
     Ok(())
 }

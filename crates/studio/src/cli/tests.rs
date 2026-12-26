@@ -5,13 +5,15 @@ use super::*;
 fn a_lab_gets_its_own_copy_of_a_project() -> Result<(), document::Error> {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir()?;
-    let folder = tempfile::tempdir()?;
+    let parent = tempfile::tempdir()?;
+    let session = || mcp::ui::Images::create_in(parent.path());
+    let images = session()?;
     let original = home.path().join("song.ptz.zip");
     std::fs::write(&original, "project")?;
     std::fs::set_permissions(&original, std::fs::Permissions::from_mode(0o444))?;
     // The copy can be saved over although the original is read-only.
-    let copy = copy_project(&original, folder.path())?;
-    assert_eq!(copy, folder.path().join("song.ptz.zip"));
+    let copy = copy_project(&original, &images)?;
+    assert!(copy.starts_with(parent.path()) && copy.ends_with("song.ptz.zip"));
     assert_eq!(
         std::fs::metadata(&copy)?.permissions().mode() & 0o777,
         0o600
@@ -19,11 +21,11 @@ fn a_lab_gets_its_own_copy_of_a_project() -> Result<(), document::Error> {
     std::fs::write(&copy, "changed")?;
     assert_eq!(std::fs::read_to_string(&original)?, "project");
     // A copy never replaces a file.
-    assert!(copy_project(&original, folder.path()).is_err());
+    assert!(copy_project(&original, &images).is_err());
 
     let link = home.path().join("Link.PTZ.zip");
     std::os::unix::fs::symlink(&original, &link)?;
-    let copy = copy_project(&link, folder.path())?;
+    let copy = copy_project(&link, &session()?)?;
     assert!(std::fs::symlink_metadata(copy)?.is_file());
 
     // Opening a pipe would wait for someone to write to it.
@@ -44,7 +46,7 @@ fn a_lab_gets_its_own_copy_of_a_project() -> Result<(), document::Error> {
         home.path().join("song.wav"),
         home.path().join(".."),
     ] {
-        assert!(copy_project(&wrong, folder.path()).is_err());
+        assert!(copy_project(&wrong, &session()?).is_err());
     }
     Ok(())
 }
@@ -62,6 +64,10 @@ fn an_original_that_studio_could_remove_is_refused() -> Result<(), document::Err
     std::os::unix::fs::symlink(&original, &link)?;
     assert!(refuse_disposable(&original, &recovery).is_err());
     assert!(refuse_disposable(&link, &recovery).is_err());
+    // The same file by a path outside the folder, as through a second mount.
+    let alias = home.path().join("alias.ptz.zip");
+    std::fs::hard_link(&original, &alias)?;
+    assert!(refuse_disposable(&alias, &recovery).is_err());
     let own = home.path().join("song.ptz.zip");
     std::fs::write(&own, "project")?;
     refuse_disposable(&own, &recovery)?;

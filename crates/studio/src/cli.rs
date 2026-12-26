@@ -117,7 +117,7 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
         refuse_disposable(original, &recovery).map_err(boxed)?;
     }
     let images = mcp::ui::Images::create().map_err(boxed)?;
-    let prepare = |original| copy_project(original, &images.projects()?);
+    let prepare = |original| copy_project(original, &images);
     let copy = match project.map(prepare).transpose() {
         Ok(copy) => copy,
         Err(error) => {
@@ -169,9 +169,8 @@ const AUTOMATE: &str = "Usage: pertylizer-studio --mcp-ui --connection-lab | --p
 #[cfg(target_os = "linux")]
 fn refuse_disposable(original: &Path, recovery: &Path) -> Result<(), document::Error> {
     let original = std::fs::canonicalize(original)?;
-    // Without the folder nothing is in it.
-    let recovers = std::fs::canonicalize(recovery).is_ok_and(|at| original.starts_with(at));
-    if recovers || mcp::ui::Images::sweeps(&original) {
+    let file = std::fs::metadata(&original)?;
+    if mcp::ui::holds(recovery, &file)? || mcp::ui::Images::sweeps(&original, &file)? {
         return Err("Studio removes files in this project's folder by itself. Copy the project to another folder first".into());
     }
     Ok(())
@@ -180,8 +179,8 @@ fn refuse_disposable(original: &Path, recovery: &Path) -> Result<(), document::E
 /// Copies a project into the session's directory. The lab opens the copy, so that a
 /// save goes there, and is not told where the original is.
 #[cfg(target_os = "linux")]
-fn copy_project(original: &Path, folder: &Path) -> Result<PathBuf, document::Error> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+fn copy_project(original: &Path, images: &mcp::ui::Images) -> Result<PathBuf, document::Error> {
+    use std::io::Read;
     let name = original
         .file_name()
         .and_then(|name| name.to_str())
@@ -195,12 +194,7 @@ fn copy_project(original: &Path, folder: &Path) -> Result<PathBuf, document::Err
     if source.metadata()?.len() > limit {
         return Err(large());
     }
-    let copy = folder.join(name);
-    let mut target = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&copy)?;
+    let (copy, mut target) = images.copy(name)?;
     std::io::copy(&mut source.by_ref().take(limit), &mut target)?;
     // It can have grown since.
     if source.read(&mut [0])? != 0 {

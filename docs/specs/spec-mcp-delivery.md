@@ -182,7 +182,7 @@ the copy, so that a save goes there. The startup never writes to the original or
 it, and does not tell the window or the client where it is. Ordinary recovery can still
 read it, and a client can find and open it through the file controls. Refuse an
 original in a folder that Studio cleans up: that of an earlier session, or the
-recovery folder.
+recovery folder. Compare the file itself, because a second mount gives it another path.
 
 ### Lab profile
 
@@ -259,6 +259,9 @@ revision before and after. If these differ, the image can show either.
 Remove the directory when the process exits normally. Remove directories left by
 dead processes of the same user at the next start. A mark in the directory names the
 directory itself. Without it, whatever its name and files are, a directory stays.
+The mark also lists each file the session made. Remove no other file. Know an image or
+a sound by its identity, not only by its name. Clear the list before removing the
+files, so that a removal cut short can leave a file over but never take a later one.
 The copy of a project ends with the session, also with edits saved to it. If anything
 else was saved beside it, keep the whole project folder.
 
