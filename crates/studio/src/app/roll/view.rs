@@ -258,7 +258,7 @@ fn surface(
             drag: None,
             marked: BTreeSet::new(),
             band: None,
-            key: None,
+            keys: Default::default(),
             audition: session.audition.clone(),
             target: session.instruments.target()?,
         },

@@ -57,10 +57,11 @@ impl LoopFields {
     }
 
     pub(super) fn read(&self, region: SampleRegion) -> Result<SampleLoop, Error> {
-        let repeat = SampleLoop::new(
-            self.bounds.read()?,
-            SampleFrameLength::new(self.fade.get()?.parse()?),
-        );
+        self.validate(region, self.bounds.read()?)
+    }
+
+    fn validate(&self, region: SampleRegion, bounds: SampleRegion) -> Result<SampleLoop, Error> {
+        let repeat = SampleLoop::new(bounds, SampleFrameLength::new(self.fade.get()?.parse()?));
         let _validated = checked(region, repeat)?;
         Ok(repeat)
     }
@@ -107,14 +108,34 @@ impl Editor {
     ) {
         let input = range.clone();
         let zone = enabled.is_some();
-        let target = fields.bounds.clone();
+        let target = fields.clone();
         rows.push(self.button(
             "find-loop",
             "Find loop",
             "Compare zero crossings across all channels and fill in the loop fields",
             move |e, snap| {
-                let result = Search::Loop.find(source(snap, sample)?, input.read()?)?;
-                target.show(result)?;
+                let pcm = source(snap, sample)?;
+                let mut span = input.read()?;
+                span.validate_source(pcm.pcm_shape().ok_or("Missing PCM")?.frames())?;
+                if !zone
+                    && let Some(crop) = snap
+                        .document()
+                        .data()
+                        .sampling
+                        .samples()
+                        .iter()
+                        .find(|s| s.id() == sample)
+                        .and_then(|s| s.defaults().crop())
+                {
+                    span = SampleRegion::new(
+                        span.start().max(crop.start()),
+                        span.end().min(crop.end()),
+                    )
+                    .map_err(|_| "Select audio inside the sample's playback range")?;
+                }
+                let result = Search::Loop.find(pcm, span)?;
+                let _validated = target.validate(span, result)?;
+                target.bounds.show(result)?;
                 if let Some(toggle) = &enabled {
                     toggle.set(true)?;
                 }

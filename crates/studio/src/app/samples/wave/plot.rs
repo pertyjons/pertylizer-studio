@@ -23,13 +23,14 @@ pub(super) fn data(
     let count = words.len() / channels;
     let stride = count.div_ceil(2048);
     let decode = |word: &[u8; 4]| f64::from(f32::from_le_bytes(*word));
-    let series = if stride == 1 && channels == 1 && count > 1 {
+    let series = if stride == 1 && channels == 1 {
         PlotSeries::line(
             id.clone(),
             words
                 .iter()
                 .enumerate()
-                .map(|(i, w)| (i as f64 / count as f64, decode(w))),
+                .map(|(i, w)| (i as f64 / count as f64, decode(w)))
+                .chain(words.last().map(|w| (1., decode(w)))),
         )?
     } else {
         let mut peaks = Vec::with_capacity(count.div_ceil(stride) * 2);
@@ -51,10 +52,12 @@ pub(super) fn data(
 }
 
 pub(super) fn wave(
+    editor: Rc<Editor>,
     sample: &SampleAsset,
     state: State,
     bounds: RangeFields,
     shape: PcmShape,
+    position: ReadSignal<Vec<(SampleId, SampleFrame)>>,
 ) -> Result<Element, Error> {
     let axis = || PlotAxisStyle::default().ticks(false).grid(false);
     let data = state.window.read_only().map(|(_, data)| data.clone())?;
@@ -77,6 +80,9 @@ pub(super) fn wave(
     Ok(Element::new(
         "waveform",
         Wave {
+            editor,
+            position,
+            head: None,
             name: sample.name().to_owned(),
             shape,
             window: state.window.get()?.0,
@@ -86,6 +92,7 @@ pub(super) fn wave(
             state,
             selection: None,
             repeat: None,
+            previewing_loop: false,
             drag: None,
             size: Cell::default(),
             children: vec![plot, mini],
@@ -103,6 +110,9 @@ struct Drag {
 }
 
 struct Wave {
+    editor: Rc<Editor>,
+    position: ReadSignal<Vec<(SampleId, SampleFrame)>>,
+    head: Option<SampleFrame>,
     name: String,
     shape: PcmShape,
     window: SampleRegion,
@@ -112,6 +122,7 @@ struct Wave {
     initial: SampleRegion,
     selection: Option<SampleRegion>,
     repeat: Option<SampleRegion>,
+    previewing_loop: bool,
     drag: Option<Drag>,
     navigation: Option<Navigation>,
     continuous: Option<navigation::Continuous>,
@@ -180,6 +191,12 @@ impl Component for Wave {
             ),
             ..Default::default()
         };
+        if let Some(at) = self.head {
+            d.properties.insert(
+                "playhead".into(),
+                InspectValue::Text(at.as_u64().to_string()),
+            );
+        }
         for (key, range) in [
             ("selection", self.selection),
             ("loop", self.repeat),
@@ -195,6 +212,12 @@ impl Component for Wave {
         d
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.head = cx
+            .read_paint(&self.position)?
+            .iter()
+            .copied()
+            .find(|(id, _)| *id == self.state.id)
+            .map(|(_, at)| at);
         self.window = cx.read_paint(&self.state.window.read_only())?.0;
         for range in [&self.state.range, &self.bounds] {
             cx.read_paint(&range.start.read_only())?;
@@ -202,10 +225,17 @@ impl Component for Wave {
         }
         // Invalid drafts have no overlay and get an explicit in-plot diagnostic.
         self.selection = self.state.selected().ok();
-        self.repeat =
+        // A running preview keeps its original bounds even if the selection moves.
+        let preview = cx
+            .read_paint(&self.editor.playback.preview_loop())?
+            .filter(|(id, _)| *id == self.state.id)
+            .map(|(_, region)| region);
+        self.previewing_loop = preview.is_some();
+        self.repeat = preview.or_else(|| {
             self.bounds.read().ok().filter(|r| {
                 self.initial.contains(*r) && (self.saved.is_some() || *r != self.initial)
-            });
+            })
+        });
         Ok(())
     }
     fn measure_limits(&self, _: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
@@ -245,6 +275,18 @@ impl Component for Wave {
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
         self.overlay(p)
     }
+    fn input_reset(&mut self) {
+        self.editor
+            .typing
+            .borrow_mut()
+            .cancel(&self.editor.playback);
+    }
+    fn unmounted(&mut self) {
+        self.input_reset();
+    }
+    fn focus_lost(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        self.editor.release_typing()
+    }
     fn focusable(&self) -> bool {
         true
     }
@@ -278,6 +320,12 @@ impl Component for Wave {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
+        if (self.drag.is_none() && self.navigation.is_none()
+            || event.transition == KeyTransition::Released)
+            && self.editor.typing(event, keyboard)?
+        {
+            return Ok(InputOutcome::Handled);
+        }
         if event.transition != KeyTransition::Released
             && self.drag.is_none()
             && self.navigation.is_none()
@@ -332,6 +380,7 @@ impl Component for Wave {
             {
                 cx.request_focus();
                 cx.capture_pointer()?;
+                self.selection = self.state.selected().ok();
                 let (anchor, edge) = match (self.handle(at), self.selection) {
                     (Some(ResizeHandle::Left), Some(r)) => (r.end(), r.start()),
                     (Some(ResizeHandle::Right), Some(r)) => (r.start(), r.end()),
@@ -353,9 +402,13 @@ impl Component for Wave {
                         .as_u64()
                         .saturating_add(frame.as_u64())
                         .saturating_sub(drag.pressed.as_u64());
-                    let edge = SampleFrame::new(
-                        target.clamp(self.window.start().as_u64(), self.window.end().as_u64()),
-                    );
+                    let edge = if frame == self.window.start() || frame == self.window.end() {
+                        frame
+                    } else {
+                        SampleFrame::new(
+                            target.clamp(self.window.start().as_u64(), self.window.end().as_u64()),
+                        )
+                    };
                     if frame == drag.pressed || drag.anchor == edge {
                         self.state.range.start.set(drag.before.0.clone())?;
                         self.state.range.end.set(drag.before.1.clone())?;

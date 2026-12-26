@@ -21,6 +21,30 @@ pub(super) struct Entry {
 }
 
 impl Entry {
+    fn matches(&self, query: &str) -> bool {
+        let mut words = query.split_whitespace().peekable();
+        while let Some(word) = words.next() {
+            if let (Some(shape), Ok(number)) = (self.shape, word.parse::<u32>()) {
+                let value = match words.peek() {
+                    Some(&"ch") => Some(shape.channels().as_u32()),
+                    Some(&"hz") => Some(shape.rate().as_device_rate().as_u32()),
+                    _ => None,
+                };
+                if let Some(value) = value {
+                    if value != number {
+                        return false;
+                    }
+                    words.next();
+                    continue;
+                }
+            }
+            if !self.search.contains(word) {
+                return false;
+            }
+        }
+        true
+    }
+
     pub(super) fn map(map: &SampleMap) -> Self {
         Self {
             item: Item::Map(map.id()),
@@ -79,11 +103,7 @@ pub(super) fn samples(snap: &ProjectSnapshot) -> Result<Vec<Entry>, Error> {
 impl Rows {
     pub(super) fn filtered(all: &[Entry], query: &str, order: Order) -> Vec<Entry> {
         let query = query.to_lowercase();
-        let mut entries: Vec<_> = all
-            .iter()
-            .filter(|e| query.split_whitespace().all(|word| e.search.contains(word)))
-            .cloned()
-            .collect();
+        let mut entries: Vec<_> = all.iter().filter(|e| e.matches(&query)).cloned().collect();
         match order {
             Order::Project => {}
             Order::Name => entries.sort_by_cached_key(|e| e.name.to_lowercase()),

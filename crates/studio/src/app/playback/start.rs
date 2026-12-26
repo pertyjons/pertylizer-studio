@@ -241,6 +241,11 @@ impl Controller {
                         .arrangement_synced_ordinal
                         .set(press.revision.ordinal().as_u64());
                 }
+                state.sample_head.set(Vec::new())?;
+                state.preview_loop.set(match &press.source {
+                    Source::Sample(preview) => preview.loop_region().map(|r| (preview.id(), r)),
+                    _ => None,
+                })?;
                 state.running_snapshot.replace(Some(running_snapshot));
                 state.pending_committed.borrow_mut().clear();
                 let previous = state.current.replace(Some(press));

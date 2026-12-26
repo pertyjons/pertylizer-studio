@@ -1,3 +1,5 @@
+//! Tracker-specific step entry and recording. See `keyboard/input.rs` for
+//! the shared key layout and audition gestures used by Samples and Tracker.
 mod numeric;
 mod pointer;
 use super::*;
@@ -6,7 +8,6 @@ use properties::NoteValue;
 use std::rc::Rc;
 
 pub(in crate::app::roll) struct Chord {
-    held: BTreeSet<MidiNote>,
     tones: Vec<Tone>,
     record: bool,
     pattern: PatternId,
@@ -20,24 +21,12 @@ impl Chord {
         names.map(pert_ui::InspectValue::Text)
     }
 }
-fn semitone(key: KeyCode) -> Option<u8> {
-    use KeyCode::*;
-    [
-        KeyZ, KeyS, KeyX, KeyD, KeyC, KeyV, KeyG, KeyB, KeyH, KeyN, KeyJ, KeyM, Comma, KeyL, Period,
-    ]
-    .iter()
-    .position(|k| *k == key)
-    .and_then(|i| u8::try_from(i).ok())
-}
-
 impl Roll {
-    fn chord(&mut self, step: u8, event: KeyEvent) -> Result<(), RuntimeError> {
+    fn chord(&mut self, pitch: MidiNote, event: KeyEvent) -> Result<(), RuntimeError> {
         let Ok(bar) = &self.bar else {
             return Ok(());
         };
         let settings = &self.options.tracker;
-        let pitch = MidiNote::new(settings.octave.get()?.as_u8() + step)
-            .map_err(pert_ui::ApplicationError::new)?;
         if event.transition == KeyTransition::Repeated {
             return Ok(());
         }
@@ -51,60 +40,26 @@ impl Roll {
                 velocity: settings.velocity.get()?.0,
             };
             let pending = self.tracker.pending.get_or_insert_with(|| Chord {
-                held: BTreeSet::new(),
                 tones: vec![],
                 record,
                 pattern: bar.id,
                 revision: bar.source.revision(),
                 token: self.audition.stop_token(),
             });
-            if pending.held.insert(pitch) {
-                if !pending.tones.iter().any(|n| n.pitch == pitch) {
-                    pending.tones.push(tone);
-                }
-                if self.audition.looping() {
-                    self.audition.monitor(pitch, Some(tone.velocity));
-                } else if self.key.is_some_and(|first| {
-                    // Panic or a failure can end the preview while its key is down.
-                    self.audition.held().is_some_and(|(_, note)| note == first)
-                }) {
-                    self.audition.join(pitch)?;
-                } else if !self.audition.playing_arrangement() {
-                    if let Some(instrument) = self.target.get()? {
-                        // The next key of the chord starts the preview instead.
-                        if let Some(reason) = self.audition.refusal(instrument, pitch) {
-                            self.message.set(reason)?;
-                        } else if self.audition.press(instrument, pitch)? {
-                            self.key = Some(pitch);
-                        }
-                    } else {
-                        self.message
-                            .set("Choose an instrument to audition".into())?;
-                    }
-                }
+            if !pending.tones.iter().any(|n| n.pitch == pitch) {
+                pending.tones.push(tone);
             }
-            return Ok(());
+            return self.keys.press(
+                &self.audition,
+                &self.target,
+                &self.message,
+                event.code,
+                pitch,
+                Some(tone.velocity),
+            );
         }
-        let Some(pending) = self.tracker.pending.as_mut() else {
+        if !self.keys.release(&self.audition, event.code)? {
             return Ok(());
-        };
-        if pending.held.contains(&pitch) {
-            self.audition.monitor(pitch, None);
-        }
-        if !pending.held.remove(&pitch) {
-            return Ok(());
-        }
-        if !pending.held.is_empty() {
-            if self.key.is_some() {
-                self.audition.leave(pitch);
-            }
-            return Ok(());
-        }
-        // The last key ends the audition that the first one started.
-        if let Some(first) = self.key.take()
-            && self.audition.held().is_some_and(|(_, note)| note == first)
-        {
-            self.audition.pointer_up()?;
         }
         let Some(chord) = self.tracker.pending.take() else {
             return Ok(());
@@ -260,11 +215,10 @@ impl Roll {
             return Ok(done);
         }
         if self.tracker.field == 0
-            && (!k.modifiers().primary() && !k.modifiers().alt
-                || event.transition == KeyTransition::Released)
-            && let Some(step) = semitone(event.code)
+            && let Some(pitch) =
+                crate::app::keyboard::pitch(event, k, self.options.tracker.octave.get()?)
         {
-            self.chord(step, event)?;
+            self.chord(pitch, event)?;
             cx.invalidate(Invalidation::Paint);
             return Ok(done);
         }

@@ -49,14 +49,21 @@ impl Preview {
         }
     }
 
-    pub(in crate::app) fn frames<'a>(
+    pub(in crate::app) fn loop_region(&self) -> Option<SampleRegion> {
+        self.settings.loop_region().map(SampleLoop::region)
+    }
+
+    pub(in crate::app) fn id(&self) -> SampleId {
+        self.sample
+    }
+
+    #[cfg(test)]
+    pub(super) fn frames<'a>(
         &self,
         snap: &'a ProjectSnapshot,
         rate: DeviceSampleRate,
     ) -> Result<impl Iterator<Item = [f32; 2]> + 'a, JobError> {
-        Ok(self
-            .unclipped(snap, rate)?
-            .map(|pair| pair.map(|x| x.clamp(-1., 1.))))
+        Ok(self.positioned(snap, rate)?.map(|(_, pair)| pair))
     }
 
     pub(super) fn ratio(&self) -> f64 {
@@ -69,6 +76,24 @@ impl Preview {
         snap: &'a ProjectSnapshot,
         rate: DeviceSampleRate,
     ) -> Result<impl Iterator<Item = [f32; 2]> + 'a, JobError> {
+        Ok(self.render(snap, rate)?.map(|(_, pair)| pair))
+    }
+
+    pub(in crate::app) fn positioned<'a>(
+        &self,
+        snap: &'a ProjectSnapshot,
+        rate: DeviceSampleRate,
+    ) -> Result<impl Iterator<Item = (SampleFrame, [f32; 2])> + 'a, JobError> {
+        Ok(self
+            .render(snap, rate)?
+            .map(|(at, pair)| (at, pair.map(|x| x.clamp(-1., 1.)))))
+    }
+
+    fn render<'a>(
+        &self,
+        snap: &'a ProjectSnapshot,
+        rate: DeviceSampleRate,
+    ) -> Result<impl Iterator<Item = (SampleFrame, [f32; 2])> + 'a, JobError> {
         let sample = snap
             .document()
             .data()
@@ -141,7 +166,7 @@ impl Preview {
                 }
                 let phase = ((cursor - (stop - fade)) / fade) as f32;
                 let weight = 0.5 - 0.5 * (std::f32::consts::PI * phase).cos();
-                Some((start + cursor - (stop - fade), weight))
+                Some((cursor - (stop - fade - start), weight))
             });
             let read = |channel| {
                 let word = |frame: f64| {
@@ -161,7 +186,10 @@ impl Preview {
                 Some(value * gain)
             };
             cursor += step;
-            Some([read(0)?, read(channels - 1)?])
+            Some((
+                SampleFrame::new(index as u64),
+                [read(0)?, read(channels - 1)?],
+            ))
         }))
     }
 }

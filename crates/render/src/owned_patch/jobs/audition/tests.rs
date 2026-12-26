@@ -228,3 +228,27 @@ fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cuto
     plan.render(&mut pcm).unwrap();
     assert!(plan.released());
 }
+
+#[test]
+fn sampler_position_reports_the_selected_source_while_playing() {
+    use crate::tests::owned_patch_cases::{capture, fixture};
+    let (data, assets) = fixture();
+    let snapshot = capture(data, assets);
+    let data = snapshot.document().data();
+    let mut plan = Audition::prepare(
+        &snapshot,
+        data.instruments[0].id,
+        MidiNote::A4,
+        DeviceSampleRate::DVD_QUALITY,
+        CutoffControls::Available,
+    )
+    .unwrap();
+    assert!(plan.sample_positions().next().is_none());
+    plan.press().unwrap();
+    blocks(&mut plan, 1);
+    let (sample, frame) = plan.sample_positions().next().unwrap();
+    assert_eq!(sample, data.sampling.samples()[0].id());
+    assert!((100..260).contains(&frame.as_u64()));
+    blocks(&mut plan, 24);
+    assert!(plan.sample_positions().next().is_none());
+}

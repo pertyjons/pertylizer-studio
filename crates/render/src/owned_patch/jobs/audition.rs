@@ -3,6 +3,7 @@ mod controls;
 mod input;
 mod prepare;
 mod render;
+mod samplers;
 use super::{
     grid_refusal,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
@@ -51,6 +52,7 @@ pub struct Audition {
     plan: CompiledPlan,
     host: HostProfile,
     observation: ObservationMap,
+    samplers: Vec<samplers::Sampler>,
     observers: Option<ObservationSubscriptions>,
     source: ConnectionGeneration,
     key: MidiNote,

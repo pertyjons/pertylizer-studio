@@ -2,6 +2,7 @@ use super::*;
 use pert_ui::component::*;
 
 struct Plot {
+    editor: Rc<Editor>,
     title: String,
     zones: Vec<SampleZone>,
     selected: Option<SampleZoneId>,
@@ -10,6 +11,7 @@ struct Plot {
     size: Cell<Option<Size>>,
 }
 pub(super) fn map(
+    editor: Rc<Editor>,
     map: &SampleMap,
     selected: Option<SampleZoneId>,
     note: Signal<String>,
@@ -18,6 +20,7 @@ pub(super) fn map(
     Element::new(
         "zone-map",
         Plot {
+            editor,
             title: format!("{}   ·   Velocity ↑    /    MIDI key →", map.name()),
 
             zones: map.zones().to_vec(),
@@ -51,6 +54,33 @@ impl Component for Plot {
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(480., 320.)?)
     }
+    fn input_reset(&mut self) {
+        self.editor
+            .typing
+            .borrow_mut()
+            .cancel(&self.editor.playback);
+    }
+    fn unmounted(&mut self) {
+        self.input_reset();
+    }
+    fn focus_lost(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        self.editor.release_typing()
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn keyboard_event(
+        &mut self,
+        _: &mut EventContext,
+        event: KeyEvent,
+        keyboard: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        Ok(if self.editor.typing(event, keyboard)? {
+            InputOutcome::Handled
+        } else {
+            InputOutcome::Ignored
+        })
+    }
     fn hit_test_foreground(&self, _: Point) -> bool {
         true
     }
@@ -75,6 +105,7 @@ impl Component for Plot {
             return Ok(InputOutcome::Ignored);
         }
         if let Some(key) = (0..128_u8).find(|n| at.x() < f32::from(n + 1) * size.width() / 128.) {
+            cx.request_focus();
             note.set(key.to_string())?;
             if at.y() <= h + 32. {
                 velocity.set((1. - (at.y() - 32.) / h).clamp(0., 1.).to_string())?;

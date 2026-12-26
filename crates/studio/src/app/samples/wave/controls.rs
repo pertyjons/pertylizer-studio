@@ -60,20 +60,18 @@ impl Editor {
         let minus = state.clone();
         let fit = state.clone();
         vec![
-            toolbar::action(
+            toolbar::primary(
                 "wave-play",
                 Icon::PlayArrow,
                 "Play selection",
                 "Play the selected frames once",
-                true,
                 self.run(move |e, _| play.play(e, settings, shape, false)),
             ),
-            toolbar::action(
+            toolbar::primary(
                 "wave-repeat",
                 Icon::Repeat,
                 "Loop selection",
                 "Repeat the selection until Stop",
-                true,
                 self.run(move |e, _| repeat.play(e, settings, shape, true)),
             ),
             toolbar::action(

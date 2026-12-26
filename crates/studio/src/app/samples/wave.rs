@@ -154,7 +154,14 @@ impl Editor {
             .axes(ScrollAxes::Both)
             .key("wave-scroll");
         tools.waveform = self.wave_toolbar(&state, settings, shape);
-        let top = plot::wave(s, state, fields.bounds, shape)?;
+        let top = plot::wave(
+            self.clone(),
+            s,
+            state,
+            fields.bounds,
+            shape,
+            self.playback.sample_head(),
+        )?;
         tools.analyze = Some(self.analyze(
             "Analyze sample",
             "Open Analyze with the whole unprocessed sample",

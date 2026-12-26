@@ -123,25 +123,54 @@ impl Wave {
         if let Some(repeat) = self.repeat {
             let a = self.x(repeat.start(), w);
             let b = self.x(repeat.end(), w);
+            let label = if self.previewing_loop {
+                "Loop playing"
+            } else {
+                "Loop"
+            };
+            if w > 550. {
+                text(p, label, w - 96., MAP + 4., Warning)?;
+            }
+            // The overview always shows both endpoints, even when zoomed in.
+            let start = repeat.start().as_u64() as f32 * scale;
+            let end = repeat.end().as_u64() as f32 * scale;
+            rect(p, start, 2., end - start, 3., Warning, 1.)?;
+            for x in [start, end] {
+                rect(p, (x - 1.).clamp(0., w - 2.), 2., 2., MAP - 7., Warning, 1.)?;
+            }
             if b > 0. && a < w {
-                rect(
-                    p,
-                    a.max(0.),
-                    HEADER + 5.,
-                    b.min(w) - a.max(0.),
-                    3.,
-                    Warning,
-                    1.,
-                )?;
-                for x in [a, b].into_iter().filter(|x| (0. ..=w).contains(x)) {
-                    let x = (x - 1.).clamp(0., w - 2.);
-                    let mut y = HEADER + 5.;
-                    while y < bottom - 4. {
-                        rect(p, x, y, 2., (bottom - y - 4.).min(7.), Warning, 1.)?;
-                        y += 12.;
+                let left = a.max(0.);
+                let span = b.min(w) - left;
+                rect(p, left, HEADER + 4., span, 3., Warning, 1.)?;
+                rect(p, left, bottom, span, 3., Warning, 1.)?;
+                for (x, direction) in [(a, 1.), (b, -1.)] {
+                    if !(0. ..=w).contains(&x) {
+                        continue;
                     }
+                    // Inward flags keep full-width loops visible at the edges.
+                    let line = (x - 1.5).clamp(0., w - 3.);
+                    rect(p, line, HEADER, 3., h + 5., Warning, 1.)?;
+                    let flag = if direction > 0. { x } else { x - 12. };
+                    rect(
+                        p,
+                        flag.clamp(0., w - 12.),
+                        HEADER + 4.,
+                        12.,
+                        9.,
+                        Warning,
+                        1.,
+                    )?;
+                    rect(p, flag.clamp(0., w - 12.), bottom, 12., 6., Warning, 1.)?;
                 }
-                text(p, "Loop", w - 50., MAP + 4., Warning)?;
+            }
+        }
+        if let Some(at) = self.head {
+            let overview = (at.as_u64() as f32 * scale).clamp(0., w - 2.);
+            rect(p, overview, 0., 2., MAP, OnSurface, 1.)?;
+            if at >= self.window.start() && at < self.window.end() {
+                let x = self.x(at, w).clamp(0., w - 2.);
+                rect(p, x, HEADER, 2., h, OnSurface, 1.)?;
+                rect(p, (x - 3.).clamp(0., w - 8.), HEADER, 8., 4., OnSurface, 1.)?;
             }
         }
         Ok(())

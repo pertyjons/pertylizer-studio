@@ -208,13 +208,24 @@ fn reports_only_its_end(
 }
 
 #[test]
-fn samples_and_captures_report_only_their_end() -> TestResult {
+fn samples_report_position_and_both_preview_sources_report_their_end() -> TestResult {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../assets/examples/native-projects/echoing.ptz.zip");
     let snapshot = Song::open_native(&path)?.core.snapshot();
     let maps = snapshot.document().data().sampling.maps();
     let zone = maps.iter().flat_map(|m| m.zones()).next().ok_or("zone")?;
     let key = zone.settings().root_key();
+    let preview = crate::app::samples::Preview::new(zone.sample(), zone.settings(), key);
+    let rig = Rig::new(&snapshot, Source::Sample(preview), false)?;
+    let at = zone.settings().region().start();
+    rig.send(Event::SamplePosition(vec![(zone.sample(), at)]))?;
+    assert_eq!(
+        rig.controller.sample_head().get()?,
+        vec![(zone.sample(), at)]
+    );
+    rig.send(Event::Finished)?;
+    rig.send(Event::SamplePosition(vec![(zone.sample(), at)]))?;
+    assert!(rig.controller.sample_head().get()?.is_empty());
     reports_only_its_end(&snapshot, "sample", || {
         let sample = crate::app::samples::Preview::new(zone.sample(), zone.settings(), key);
         Ok(Source::Sample(sample))

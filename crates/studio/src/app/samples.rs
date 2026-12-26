@@ -6,6 +6,8 @@ mod browser;
 mod chart;
 mod distribute;
 mod fields;
+mod keys;
+
 mod library;
 mod loops;
 mod process;
@@ -50,6 +52,8 @@ pub(super) struct Editor {
     playback: Rc<playback::Controller>,
     browsers: browser::Browsers,
     wave_state: std::cell::RefCell<Option<wave::State>>,
+    instrument: ReadSignal<Option<perty_project::identity::InstrumentId>>,
+    typing: std::cell::RefCell<super::keyboard::Gesture>,
     selection: Cell<Selection>,
     status: Signal<String>,
 }
@@ -69,6 +73,7 @@ impl Editor {
         owner: SongOwner,
         nav: super::workspace::Navigation,
         playback: Rc<playback::Controller>,
+        instrument: ReadSignal<Option<perty_project::identity::InstrumentId>>,
     ) -> Rc<Self> {
         Rc::new(Self {
             browsers: browser::Browsers::new(ui),
@@ -76,6 +81,8 @@ impl Editor {
             owner,
             nav,
             playback,
+            instrument,
+            typing: Default::default(),
             selection: Cell::default(),
             status: ui.signal(String::new()),
         })
@@ -166,6 +173,9 @@ impl Editor {
                 })
             })
             .or(maps.first());
+        if sample.is_none() {
+            self.wave_state.take();
+        }
         state.sample = sample.map(SampleAsset::id);
         state.map = map.map(SampleMap::id);
         let zone = map

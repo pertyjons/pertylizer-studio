@@ -119,3 +119,49 @@ fn map_layouts_are_atomic_and_keep_zone_identity() -> Result<(), Error> {
     assert_eq!(song.core.snapshot().document(), spread.document());
     Ok(())
 }
+
+#[test]
+fn source_positions_follow_rate_pitch_and_short_crossfades() -> Result<(), Error> {
+    let mut song = Song::phrase_lab()?;
+    let shape = perty_project::assets::PcmShape::new(
+        DeviceSampleRate::new(32000)?.try_into()?,
+        1.try_into()?,
+        4.try_into()?,
+    );
+    let pcm = CanonicalAsset::from_pcm(shape, &[0., 0.5, 0.3, 0.1])?;
+    let root = MidiNote::C4;
+    song.apply(library::create(
+        pcm,
+        "Tiny".into(),
+        SampleOrigin::Generated {},
+        root,
+    )?)?;
+    let snap = song.core.snapshot();
+    let sample = snap.document().data().sampling.samples()[0].id();
+    let span = region(2, 4)?;
+    let repeat = SampleLoop::new(span, SampleFrameLength::new(1));
+    let defaults = SampleDefaults::new(Some(root), Some(span), Some(repeat))?;
+    let preview = Preview::new(sample, library::settings(defaults, shape)?, root);
+    let positions: Vec<_> = preview
+        .positioned(&snap, DeviceSampleRate::DVD_QUALITY)?
+        .take(100)
+        .map(|(f, _)| f.as_u64())
+        .collect();
+    assert_eq!(positions.len(), 100);
+    assert_eq!(&positions[..3], &[2, 2, 3]);
+    assert!(positions[3..].iter().all(|f| *f == 3));
+    let up = Preview::new(
+        sample,
+        library::settings(defaults, shape)?,
+        MidiNote::new(root.as_u8() + 12)?,
+    );
+    assert_eq!(
+        up.positioned(&snap, DeviceSampleRate::DVD_QUALITY)?
+            .nth(1)
+            .ok_or("second")?
+            .0
+            .as_u64(),
+        3
+    );
+    Ok(())
+}

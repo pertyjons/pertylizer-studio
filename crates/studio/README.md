@@ -410,6 +410,21 @@ Shift + wheel pan. With the waveform focused, Ctrl/Cmd + equals or minus
 zooms around the center. **Home** and **Fit** show the whole sample.
 These gestures leave the selection unchanged. Escape cancels a drag.
 
+A playhead follows sample audition in the waveform and overview. It tracks
+the source frames consumed by the device, including pitch changes and loop
+wraps. The overview keeps showing the playhead outside the zoomed window.
+
+Loop boundaries appear in the overview, waveform and time ruler. During
+sample preview the markers follow the loop being played, even for an unsaved
+selection. Stop restores the loop shown in the fields.
+
+The on-screen keyboard keeps playing the active or pinned patch. Click the
+waveform or map to focus it, then play the same patch from C4 with the Tracker
+keys (Z, S, X, D, C, V, G, B, H, N, J, M, comma, L, period). The playhead
+appears when the patch plays the displayed sample. With several voices of
+one sample the first active voice supplies its position. The audition
+buttons still play the sample, selection, loop or map directly.
+
 The controls sit along the bottom. The waveform expands into the remaining
 space. Drag the divider below the ruler to resize it. In a narrow window
 scroll the controls below it horizontally or vertically.

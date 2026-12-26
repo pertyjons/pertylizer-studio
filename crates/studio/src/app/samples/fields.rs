@@ -93,7 +93,7 @@ impl Editor {
             "Audition velocity · 0–1",
             zone.map_or(0.8, |z| level(z.settings().velocities().high())),
         );
-        let chart = chart::map(map, state.zone, note.clone(), vel.clone());
+        let chart = chart::map(self.clone(), map, state.zone, note.clone(), vel.clone());
         if let Some(selected) = zone {
             let first = note.clone();
             rows.push(self.button(

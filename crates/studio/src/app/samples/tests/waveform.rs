@@ -58,6 +58,15 @@ fn mount(
     height: f32,
     mode: ThemeMode,
 ) -> Result<(Runtime, WidgetId), Box<dyn std::error::Error>> {
+    let (ui, root, _) = mount_session(width, height, mode)?;
+    Ok((ui, root))
+}
+
+fn mount_session(
+    width: f32,
+    height: f32,
+    mode: ThemeMode,
+) -> Result<(Runtime, WidgetId, Rc<crate::app::Session>), Box<dyn std::error::Error>> {
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.)?)?;
     ui.theme().set_mode(mode)?;
@@ -77,7 +86,7 @@ fn mount(
         .nav
         .show(&mut ui, Editor::Preview(Workspace::Samples), Visit::Open)?;
     Driver::new(&mut ui).settle()?;
-    Ok((ui, root))
+    Ok((ui, root, commands.session()?))
 }
 
 fn prop(ui: &Runtime, name: &str) -> Option<String> {
@@ -266,5 +275,79 @@ fn small_pinch_events_accumulate_at_single_frame_zoom() -> TestResult {
     }
     Driver::new(&mut ui).settle()?;
     assert_eq!(prop(&ui, "window").as_deref(), Some("23999..24001"));
+    Ok(())
+}
+
+#[test]
+fn playhead_tracks_only_the_visible_sample_and_keys_play_the_patch() -> TestResult {
+    let (mut ui, root, session) = mount_session(1920., 1080., ThemeMode::Dark)?;
+    let id = session.samples.selection.get().sample.ok_or("sample")?;
+    let wave = ui.find_descendant(&root, "waveform")?.ok_or("wave")?;
+    let rect = ui.bounds(&wave)?.ok_or("bounds")?;
+    let at = |x: f32| Point::new(rect.x() + rect.width() * x, rect.center().y());
+    Driver::new(&mut ui).drag(at(0.25)?, at(0.75)?)?;
+    let left = at(0.25)?.offset(-4., 0.)?;
+    Driver::new(&mut ui).drag(left, at(0.)?)?;
+    assert_eq!(prop(&ui, "selection").as_deref(), Some("0..36000"));
+    for frame in [12000, 24000] {
+        session
+            .audition
+            .simulate_sample_head(Some((id, SampleFrame::new(frame))))?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(prop(&ui, "playhead"), Some(frame.to_string()));
+    }
+    capture(&mut ui, "wave-playhead")?;
+    for state in [
+        Some((SampleId::try_from(id.as_u64() + 1)?, SampleFrame::new(0))),
+        None,
+    ] {
+        session.audition.simulate_sample_head(state)?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(prop(&ui, "playhead"), None);
+    }
+    session
+        .audition
+        .simulate_preview_loop(Some((id, region(0, 48000).map_err(app_error)?)))?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(prop(&ui, "loop").as_deref(), Some("0..48000"));
+    capture(&mut ui, "wave-repeat")?;
+    session.audition.simulate_preview_loop(None)?;
+    Driver::new(&mut ui).settle()?;
+    assert_eq!(prop(&ui, "loop").as_deref(), Some("4800..43200"));
+    ui.key_input(KeyCode::KeyZ, KeyAction::Press)?;
+    assert_eq!(
+        session.audition.held(),
+        session
+            .instruments
+            .target()?
+            .get()?
+            .map(|id| (id, MidiNote::C4))
+    );
+    ui.key_input(KeyCode::KeyX, KeyAction::Press)?;
+    ui.key_input(KeyCode::KeyZ, KeyAction::Release)?;
+    assert!(session.audition.held().is_some());
+    ui.key_input(KeyCode::KeyX, KeyAction::Release)?;
+    assert!(session.audition.held().is_none());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !session.audition.status().get()?.contains("Released") {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{}",
+            session.audition.status().get()?
+        );
+        Driver::new(&mut ui).settle()?;
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    ui.key_input(KeyCode::KeyZ, KeyAction::Press)?;
+    let (instrument, note) = session.audition.held().expect("held before panic");
+    session.audition.stop()?;
+    while !session.audition.press(instrument, note)? {
+        assert!(std::time::Instant::now() < deadline);
+        Driver::new(&mut ui).settle()?;
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    ui.key_input(KeyCode::KeyZ, KeyAction::Release)?;
+    assert_eq!(session.audition.held(), Some((instrument, note)));
+    session.audition.pointer_up()?;
     Ok(())
 }

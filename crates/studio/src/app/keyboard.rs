@@ -1,8 +1,12 @@
 //! Keyboard gestures and visual feedback for device-free V2 audition.
+//! See `keyboard/input.rs` for shared gestures and `roll/tracker/input.rs`
+//! for Tracker-specific step entry and recording.
 mod history;
+mod input;
 use super::{context::Instruments, playback::Controller};
 use history::History;
 pub(super) use history::Recent;
+pub(super) use input::{Gesture, pitch};
 use pert_ui::component::*;
 use pert_ui::{Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowMode, prelude::*};
 use perty_core::MidiNote;
@@ -91,7 +95,7 @@ pub(super) fn panels(
                     keys: RefCell::default(),
                     target,
                     audition,
-                    captured: false,
+                    gesture: Gesture::default(),
                 },
             )
             .with_grow(1),
@@ -113,7 +117,7 @@ struct Keys {
     keys: RefCell<Vec<(MidiNote, Rect)>>,
     target: ReadSignal<Option<InstrumentId>>,
     audition: Rc<Controller>,
-    captured: bool,
+    gesture: Gesture,
 }
 
 fn is_black(note: MidiNote) -> bool {
@@ -212,16 +216,16 @@ impl Component for Keys {
                 let Some(instrument) = self.target.get()? else {
                     return Ok(InputOutcome::Ignored);
                 };
-                if self.captured || self.audition.held().is_some() {
+                if self.gesture.first().is_some() {
                     return Ok(InputOutcome::Handled);
                 }
                 cx.capture_pointer()?;
-                self.captured = true;
-                self.audition.press(instrument, note)?;
+                if !self.gesture.pointer(&self.audition, instrument, note)? {
+                    cx.release_pointer();
+                }
             }
-            PointerKind::Release(PointerButton::Primary) if self.captured => {
-                self.captured = false;
-                self.audition.pointer_up()?;
+            PointerKind::Release(PointerButton::Primary) if self.gesture.first().is_some() => {
+                self.gesture.finish(&self.audition)?;
             }
             _ => return Ok(InputOutcome::Ignored),
         }
@@ -229,11 +233,11 @@ impl Component for Keys {
         Ok(InputOutcome::Handled)
     }
     fn cancel_input(&mut self, cx: &mut EventContext) {
-        self.captured = false;
-        self.audition.cancel_keyboard();
+        self.gesture.cancel(&self.audition);
         cx.invalidate(Invalidation::Paint);
     }
     fn unmounted(&mut self) {
+        // Removing the global keyboard must also retire latched notes.
         self.audition.cancel_keyboard();
     }
     fn inspect(&self) -> ComponentDetails {

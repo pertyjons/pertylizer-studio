@@ -16,7 +16,12 @@ impl State {
         {
             return Ok(());
         }
-        // Samples and captures report nothing but their end.
+        if let Event::SamplePosition(at) = event {
+            if matches!(press.source, Source::Sample(_) | Source::Key(..)) {
+                self.sample_head.set(at)?;
+            }
+            return Ok(());
+        }
         if matches!(press.source, Source::Sample(_) | Source::Capture(_)) {
             let message = match event {
                 Event::Finished => format!("Finished {}", press.source.label()),

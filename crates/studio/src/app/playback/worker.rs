@@ -99,28 +99,67 @@ pub(super) fn run(
                     let rate = device
                         .as_ref()
                         .map_or(DeviceSampleRate::DVD_QUALITY, |sink| sink.rate);
-                    let frames: Option<Box<dyn Iterator<Item = [f32; 2]> + '_>> =
-                        match &press.source {
-                            Source::Sample(preview) => {
-                                Some(Box::new(preview.frames(&request.snapshot, rate)?))
-                            }
-                            Source::Capture(clip) => Some(Box::new(clip.playback(rate))),
-                            _ => None,
-                        };
+                    type Frame = (Option<super::SampleFrame>, [f32; 2]);
+                    let frames: Option<Box<dyn Iterator<Item = Frame> + '_>> = match &press.source {
+                        Source::Sample(preview) => Some(Box::new(
+                            preview
+                                .positioned(&request.snapshot, rate)?
+                                .map(|(at, pair)| (Some(at), pair)),
+                        )),
+                        Source::Capture(clip) => {
+                            Some(Box::new(clip.playback(rate).map(|pair| (None, pair))))
+                        }
+                        _ => None,
+                    };
                     if let Some(mut frames) = frames {
                         let mut sink = device.ok_or(JobError::State)?;
 
+                        let sample = match &press.source {
+                            Source::Sample(preview) => Some(preview.id()),
+                            _ => None,
+                        };
+                        let mut positions = std::collections::VecDeque::new();
+                        let mut last = None;
                         let mut padding = rate.as_u32() / 4;
                         while !press.stopped() && padding > 0 {
                             let mut block = [0.; super::device::BLOCK * 2];
                             for out in block.as_chunks_mut::<2>().0 {
-                                if let Some(frame) = frames.next() {
-                                    *out = frame;
-                                } else {
+                                let (at, frame) = frames.next().unwrap_or_else(|| {
                                     padding = padding.saturating_sub(1);
+                                    (None, [0.; 2])
+                                });
+                                *out = frame;
+                                if sample.is_some() {
+                                    positions.push_back(at);
                                 }
                             }
                             sink.publish(&block)?;
+                            if let Some(id) = sample {
+                                // Mirror only the frames still waiting for the device. Silence
+                                // after a one-shot clears the head before stream shutdown.
+                                let queued = sink.queued()?.as_usize().ok_or(JobError::State)?;
+                                let played =
+                                    positions.len().checked_sub(queued).ok_or(JobError::State)?;
+                                // A short hit can end in the same block in which it starts.
+                                if played == 0 {
+                                    continue;
+                                }
+                                let at = positions.drain(..played).rev().flatten().next();
+                                if last != Some(at) {
+                                    let report = Report {
+                                        press: press.clone(),
+                                        event: Event::SamplePosition(
+                                            at.map(|frame| (id, frame)).into_iter().collect(),
+                                        ),
+                                    };
+                                    match ui.send(report) {
+                                        Ok(()) => last = Some(at),
+                                        // A later position or the terminal report supersedes this one.
+                                        Err(SendError::Full(_)) => {}
+                                        Err(SendError::Closed(_)) => return Err(JobError::State),
+                                    }
+                                }
+                            }
                         }
                         sink.finish()?;
                         if !press.stopped()
@@ -274,6 +313,8 @@ fn render(
     const FRAMES: usize = super::device::BLOCK;
     const _: () = assert!(FRAMES > perty_engine::time::QUANTUM_FRAMES as usize);
     let mut buffer = [0.; FRAMES * 2];
+    let mut heads = std::collections::VecDeque::new();
+    let mut showing = false;
     let mut reported_release = false;
     let mut signal_seen = false;
     let mut started = false;
@@ -334,6 +375,30 @@ fn render(
         }
         if let Some(sink) = &mut device {
             sink.publish(&buffer)?;
+        }
+        if !plan.plan().prepared_sampler_maps().is_empty() {
+            // Patch cursors are observable at render block boundaries. Wait for
+            // the device to consume each block before showing its last position.
+            let queued = match &device {
+                Some(sink) => sink.queued()?.as_usize().ok_or(JobError::State)?,
+                None => 0,
+            };
+            heads.push_back(plan.sample_positions().collect::<Vec<_>>());
+            let played = heads.len().saturating_sub(queued.div_ceil(FRAMES));
+            if let Some(at) = heads.drain(..played).next_back()
+                && (showing || !at.is_empty())
+            {
+                let active = !at.is_empty();
+                match ui.send(Report {
+                    press: press.clone(),
+                    event: Event::SamplePosition(at),
+                }) {
+                    Ok(()) => showing = active,
+                    // Position updates may be coalesced without delaying audio.
+                    Err(SendError::Full(_)) => {}
+                    Err(SendError::Closed(_)) => return Ok(None),
+                }
+            }
         }
         if let Some(clock) = &mut clock {
             let queued = if let Some(sink) = &device {
