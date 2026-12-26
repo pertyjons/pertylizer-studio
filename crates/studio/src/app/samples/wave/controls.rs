@@ -1,12 +1,10 @@
 use super::*;
 
 pub(super) fn group(key: &str, title: &'static str, rows: Vec<Element>) -> Element {
-    Group::titled(
-        title,
-        Column::new(rows).gap(4).align(Align::Stretch).key("rows"),
-    )
-    .padding(5)
-    .key(key.to_owned())
+    let rows = std::iter::once(Label::new(title).key("title")).chain(rows);
+    Group::new(Column::new(rows).gap(4).align(Align::Stretch).key("rows"))
+        .padding(5)
+        .key(key.to_owned())
 }
 pub(super) fn hint(key: &str, text: &'static str) -> Element {
     Label::new(text)
@@ -119,7 +117,7 @@ impl Editor {
         })?;
         Ok(group(
             "selection-group",
-            "Selection",
+            "selection",
             vec![
                 Label::new(length)
                     .style(TextStyle::Caption)
@@ -127,7 +125,7 @@ impl Editor {
                 line("crop-start", "Start", range.start.clone())?,
                 line("crop-end", "End (excl.)", range.end.clone())?,
                 Grid::new(
-                    [Track::weighted(1.)?, Track::fixed(82.into())],
+                    [Track::weighted(1.)?, Track::fixed(88.into())],
                     [
                         self.button(
                             "preview-range",
@@ -164,7 +162,7 @@ impl Editor {
         .key("operations");
         Ok(group(
             "process-group",
-            "Process",
+            "process",
             vec![
                 hint("process-title", "Creates a new sample and map."),
                 actions,
@@ -257,7 +255,7 @@ impl Editor {
                 .align(Align::Stretch)
                 .key("loop-actions"),
         );
-        Ok((group("loop-group", "Loop", rows), fields))
+        Ok((group("loop-group", "loop", rows), fields))
     }
 }
 

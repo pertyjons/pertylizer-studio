@@ -132,14 +132,14 @@ impl Editor {
             self.selection_group(&state, settings, shape)?,
             self.process_group(&state)?,
             loop_group,
-            controls::group("defaults", "Defaults", defaults_rows),
+            controls::group("defaults", "defaults", defaults_rows),
         ];
         let grid = Grid::new(
             [
-                Track::weighted(169.)?,
-                Track::weighted(254.)?,
+                Track::weighted(192.)?,
+                Track::weighted(241.)?,
                 Track::weighted(481.)?,
-                Track::weighted(147.)?,
+                Track::weighted(137.)?,
             ],
             groups,
         )?
