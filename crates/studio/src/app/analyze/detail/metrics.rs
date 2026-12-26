@@ -5,20 +5,8 @@ impl Selection {
         let clip = &self.clip;
         let rate = clip.rate;
         let fs = rate.as_f64();
-        let data = clip
-            .samples
-            .get(self.bounds.clone())
-            .filter(|v| !v.is_empty())
-            .ok_or("Empty interval")?;
-        let mono: Vec<_> = data
-            .iter()
-            .map(|&[l, r]| match self.channel {
-                Channel::Left => l,
-                Channel::Right => r,
-                Channel::Mid => (l + r) * 0.5,
-                Channel::Side => (l - r) * 0.5,
-            })
-            .collect();
+        let data = self.samples()?;
+        let mono = self.mixed(self.channel)?;
         let start = self.bounds.start as f64 / fs;
         let end = self.bounds.end as f64 / fs;
         let release = clip
@@ -44,63 +32,41 @@ impl Selection {
         let mipmap = Arc::new(WaveformMipmap::build(&mono, 1)?);
         build_waveform_overview_scene(&mipmap, &spec, &mut wave);
         wave.title = format!("{:?} · {start:.3}–{end:.3} s", self.channel);
-        let mut envelope = Vec::new();
-        let mut attacks = Vec::new();
-        let mut previous = 0.;
-        let stride = mono.len().div_ceil(512);
-        for (i, chunk) in mono.chunks(stride).enumerate() {
-            let t = start + (i * stride) as f64 / fs;
-            let rms = (chunk.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>()
-                / chunk.len() as f64)
-                .sqrt();
-            envelope.push((t, rms));
-            attacks.push((t, if i == 0 { 0. } else { (rms - previous).max(0.) }));
-            previous = rms;
-        }
-        let (pitch, bands, spectrum) = spectral(&mono, rate)?;
+        let block = envelope_block(mono.len(), fs);
+        let envelope = envelope_of(&mono, block, start, fs);
+        let reference = match self.against.as_deref().filter(|a| self.aligned(a)) {
+            Some(a) => {
+                let mono = a.mixed(self.channel)?;
+                let shared = mono.len().min(data.len());
+                envelope_of(&mono[..shared], block, start, fs)
+            }
+            None => Vec::new(),
+        };
+        let bars = clip.song.as_ref().map_or_else(Vec::new, |song| {
+            (song.first..)
+                .zip(&song.starts)
+                .map(|(bar, &at)| (bar, at as f64 / fs))
+                .filter(|&(_, t)| t >= start && t < end)
+                .collect()
+        });
+        let (tone, spectrum) = spectral(&mono, rate)?;
         let waterfall = heatmap(&mono, rate)?;
         let mut scope = VectorscopeAnalyzer::new(VectorscopeConfig::default())?;
         scope.push_interleaved_stereo(data.as_flattened());
         let mut stereo = VizScene::new("");
         build_vectorscope_scene(&scope, &VectorscopeViewSpec::default(), &mut stereo);
-        let m = scope.metrics();
         stereo.title = if clip.mono {
             "Mono · stereo metrics unavailable".into()
         } else {
-            format!(
-                "Last {} frames · correlation {:.2} · balance {:.2} · width {:.2}",
-                data.len().min(2048),
-                m.correlation,
-                m.balance,
-                m.width
-            )
+            format!("Last {} frames", data.len().min(2048))
         };
         if clip.mono {
             stereo.primitives.clear();
         }
-        let mut meter = LevelMeterAnalyzer::new(LevelMeterConfig::default_for(rate))?;
-        meter.push_interleaved_stereo(data.as_flattened());
-        let r = meter.reading();
+        let readings = readings::Readings::new(self)?;
+        let difference = self.difference(&readings)?;
         let mut levels = VizScene::new("");
-        build_level_meter_scene(&r, &LevelMeterViewSpec::default(), &mut levels);
-        let loudness = |value: f32, min: f64| {
-            if data.len() as f64 >= min * fs {
-                format!("{value:.1}")
-            } else {
-                "—".into()
-            }
-        };
-        levels.title = format!(
-            "True peak {:.1} / {:.1} dBTP · clips {} / {}",
-            r.true_peak_db[0], r.true_peak_db[1], r.clip_count[0], r.clip_count[1]
-        );
-        let meters = format!(
-            "{}LUFS · 400 ms {} · 3 s {} · integrated {}",
-            if clip.mono { "Dual mono · " } else { "" },
-            loudness(r.momentary_lufs, 0.4),
-            loudness(r.short_term_lufs, 3.),
-            loudness(r.integrated_lufs, 0.4)
-        );
+        build_level_meter_scene(&readings.level, &LevelMeterViewSpec::default(), &mut levels);
         Ok(Details {
             waveform: (mipmap, spec),
             wave,
@@ -109,14 +75,119 @@ impl Selection {
             levels,
             spectrum,
             envelope,
-            attacks,
+            reference,
+            bars,
             interval: (start, end),
             release,
-            pitch,
-            bands,
-            meters,
+            pitch: tone.pitch_text(),
+            bands: tone.bands_text(),
+            readings,
+            difference,
+            mono: clip.mono,
         })
     }
+}
+
+impl Selection {
+    /// One lane of the interval, as the spectrum sees it.
+    pub(in crate::app::analyze) fn mixed(&self, channel: Channel) -> Result<Vec<f32>, Error> {
+        Ok(self
+            .samples()?
+            .iter()
+            .map(|&[l, r]| match channel {
+                Channel::Left => l,
+                Channel::Right => r,
+                Channel::Mid => (l + r) * 0.5,
+                Channel::Side => (l - r) * 0.5,
+            })
+            .collect())
+    }
+}
+
+/// At most 512 levels. A level spans a period at 50 Hz, except in short captures.
+fn envelope_block(frames: usize, rate: f64) -> usize {
+    let period = (rate / 50.) as usize;
+    frames
+        .div_ceil(512)
+        .max(period.min(frames.div_ceil(50)))
+        .max(1)
+}
+
+fn envelope_of(mono: &[f32], block: usize, start: f64, rate: f64) -> Vec<(f64, f64)> {
+    mono.chunks(block)
+        .enumerate()
+        .map(|(i, part)| {
+            let power = part.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>();
+            let level = readings::decibels(power / part.len() as f64);
+            (start + (i * block) as f64 / rate, level)
+        })
+        .collect()
+}
+
+/// What the spectrum says about a sound.
+pub(in crate::app::analyze) struct Tone {
+    /// From the loudest tenth of a second, when it has a clear pitch.
+    pub(in crate::app::analyze) pitch: Option<Pitch>,
+    /// Mean level in the octaves from 31 Hz to 16 kHz.
+    pub(in crate::app::analyze) bands: [Option<f64>; 10],
+    pub(in crate::app::analyze) centroid: Option<f64>,
+    /// Harmonics 2 to 10 over the fundamental, as a ratio.
+    pub(in crate::app::analyze) distortion: Option<f64>,
+    /// The highest peaks of the mean spectrum, as frequency and level.
+    pub(in crate::app::analyze) peaks: Vec<(f64, f64)>,
+}
+
+pub(in crate::app::analyze) struct Pitch {
+    pub(in crate::app::analyze) note: String,
+    pub(in crate::app::analyze) hertz: f64,
+    pub(in crate::app::analyze) confidence: f64,
+}
+
+impl Tone {
+    fn pitch_text(&self) -> String {
+        self.pitch.as_ref().map_or_else(
+            || "Pitch —".to_owned(),
+            |p| {
+                format!(
+                    "{} · {:.1} Hz · {:.0}% confidence",
+                    p.note,
+                    p.hertz,
+                    100. * p.confidence
+                )
+            },
+        )
+    }
+    fn bands_text(&self) -> String {
+        let bands = self
+            .bands
+            .map(|band| band.map_or_else(|| "—".into(), |db| format!("{db:.0}")));
+        format!("Octaves 31 Hz–16 kHz · dB · {}", bands.join(" / "))
+    }
+}
+
+/// The highest local maxima, loudest first.
+fn peaks(levels: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut found: Vec<_> = levels
+        .windows(3)
+        .filter(|w| w[1].1 > -90. && w[1].1 > w[0].1 && w[1].1 >= w[2].1)
+        .map(|w| {
+            // A parabola through the three levels finds the top between bins.
+            let bend = w[0].1 - 2. * w[1].1 + w[2].1;
+            let shift = if bend < 0. {
+                (w[0].1 - w[2].1) / (2. * bend)
+            } else {
+                0.
+            };
+            let step = w[2].0 - w[1].0;
+            (
+                w[1].0 + shift * step,
+                w[1].1 - (w[0].1 - w[2].1) * shift / 4.,
+            )
+        })
+        .collect();
+    found.sort_by(|a, b| b.1.total_cmp(&a.1));
+    found.truncate(12);
+    found
 }
 
 fn heatmap(data: &[f32], rate: DeviceSampleRate) -> Result<VizScene, Error> {
@@ -197,10 +268,10 @@ fn part_without_image(analyzer: &SpectrogramAnalyzer) -> VizScene {
     part
 }
 
-pub(super) fn spectral(
+pub(in crate::app::analyze) fn spectral(
     data: &[f32],
     rate: DeviceSampleRate,
-) -> Result<(String, String, VizScene), Error> {
+) -> Result<(Tone, VizScene), Error> {
     // Select the strongest sustained window for YIN, including short attacks before silence.
     let width = (rate.as_u32() as usize / 10).max(2048);
     let loudest = data
@@ -217,17 +288,6 @@ pub(super) fn spectral(
     tuner.push_mono(loudest);
     tuner.flush();
     let pitch = tuner.estimate().filter(|p| p.confidence >= 0.8);
-    let tone = pitch.map_or_else(
-        || "Pitch —".to_owned(),
-        |p| {
-            format!(
-                "{} · {:.1} Hz · {:.0}% confidence",
-                p.note_name(),
-                p.frequency.as_f32(),
-                100. * p.confidence
-            )
-        },
-    );
     let mut config = SpectrumConfig::default_for(rate);
     config.smoothing = SmoothingFactor::NONE;
     config.peak_decay_db_per_sec = 0.;
@@ -269,6 +329,7 @@ pub(super) fn spectral(
         )
     });
     let mut points = Vec::new();
+    let mut levels = Vec::new();
     let mut weight = 0.;
     let mut total = 0.;
     let mut octaves = [0_f64; 10];
@@ -282,6 +343,7 @@ pub(super) fn spectral(
         let band = (f / 31.25).log2().round().clamp(0., 9.) as usize;
         octaves[band] += p;
         let db = 10. * (p / count).max(1e-12).log10();
+        levels.push((f, db));
         points.push(VizPoint::new(
             spec.freq_scale.hz_to_norm(f),
             1. - spec.db_scale.db_to_norm(db),
@@ -292,41 +354,39 @@ pub(super) fn spectral(
         role: VizRole::PrimaryTrace,
         stroke_width: 1.5,
     });
-    let centroid = if total > 0. {
-        format!("{:.0} Hz", weight / total)
-    } else {
-        "—".into()
-    };
-    let distortion = pitch
-        .and_then(|p| {
-            let bin = f64::from(p.frequency.as_f32()) * n as f64 / rate.as_f64();
-            if bin < 5. || bin * 2. + 2. >= power.len() as f64 {
-                return None;
-            }
-            let harmonic = |i: u32| {
-                let at = (bin * f64::from(i)).round() as usize;
-                power.get(at - 2..=at + 2).map(|p| p.iter().sum::<f64>())
-            };
-            let fundamental = harmonic(1)?;
-            if fundamental < total * 0.001 || fundamental == 0. {
-                return None;
-            }
-            let harmonics = (2..=10).map_while(harmonic).sum::<f64>();
-            Some(format!("{:.2}%", 100. * (harmonics / fundamental).sqrt()))
-        })
-        .unwrap_or_else(|| "—".into());
-    spectrum.title =
-        format!("Mean power + peak hold · centroid {centroid} · H2–10 THD ≈ {distortion}");
-    let bands = octaves.map(|p| {
-        if p > 0. {
-            format!("{:.0}", 10. * (p / (count * 1.5)).log10())
-        } else {
-            "—".into()
+    let centroid = (total > 0.).then_some(weight / total);
+    let distortion = pitch.and_then(|p| {
+        let bin = f64::from(p.frequency.as_f32()) * n as f64 / rate.as_f64();
+        if bin < 5. || bin * 2. + 2. >= power.len() as f64 {
+            return None;
         }
+        let harmonic = |i: u32| {
+            let at = (bin * f64::from(i)).round() as usize;
+            power.get(at - 2..=at + 2).map(|p| p.iter().sum::<f64>())
+        };
+        let fundamental = harmonic(1)?;
+        if fundamental < total * 0.001 || fundamental == 0. {
+            return None;
+        }
+        let harmonics = (2..=10).map_while(harmonic).sum::<f64>();
+        Some((harmonics / fundamental).sqrt())
     });
-    Ok((
-        tone,
-        format!("Octaves 31 Hz–16 kHz · dB · {}", bands.join(" / ")),
-        spectrum,
-    ))
+    let shown = |value: Option<f64>, text: fn(f64) -> String| value.map_or("—".into(), text);
+    spectrum.title = format!(
+        "Mean power + peak hold · centroid {} · H2–10 THD ≈ {}",
+        shown(centroid, |hz| format!("{hz:.0} Hz")),
+        shown(distortion, |ratio| format!("{:.2}%", 100. * ratio))
+    );
+    let tone = Tone {
+        pitch: pitch.map(|p| Pitch {
+            note: p.note_name(),
+            hertz: p.frequency.as_f32().into(),
+            confidence: p.confidence.into(),
+        }),
+        bands: octaves.map(|p| (p > 0.).then(|| 10. * (p / (count * 1.5)).log10())),
+        centroid,
+        distortion,
+        peaks: peaks(&levels),
+    };
+    Ok((tone, spectrum))
 }

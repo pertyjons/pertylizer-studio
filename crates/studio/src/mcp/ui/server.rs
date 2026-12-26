@@ -133,7 +133,11 @@ impl Server {
             self.images.check()?;
         }
         let interval = self.ask(Command::Interval)?;
-        let mut reply = interval.measure(steps).map_err(failed)?;
+        if request.compare && !interval.has_reference() {
+            let message = "Analyze has no capture A. Press Pin A first";
+            return Err(Refusal::new(Code::TargetUnavailable, message));
+        }
+        let mut reply = interval.measure(steps, request.compare).map_err(failed)?;
         if request.save {
             capture::check_bytes("sound", interval.wav_bytes())?;
             let end = Instant::now() + capture::TIME;
@@ -183,7 +187,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Measure the audio that Analyze shows: the frozen or inspected interval, or up to the last four seconds while playing. Open Analyze before playback starts. Returns peak, true peak, clipped samples, RMS, offset, stereo and loudness for left and right, and a level curve in dBFS. Set save to also get a WAV file. Files share the limit of 16 with ui_capture.",
+        description = "Measure the audio that Analyze shows: the frozen or inspected interval, or up to the last four seconds while playing. Open Analyze before playback starts, or use Render bars there to get the same bars every time. Returns levels, clipped samples, jumps in the waveform, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set compare to get the change from pinned capture A. If both show the same bars or note, it includes whether they are identical and the level of their difference. Set save to also get a WAV file. Files share the limit of 16 with ui_capture.",
         annotations(read_only_hint = true)
     )]
     fn ui_measure(&self, Parameters(request): Parameters<Measure>) -> CallToolResult {

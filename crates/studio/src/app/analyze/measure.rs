@@ -1,20 +1,23 @@
-//! Numbers for a client that cannot look at the plots.
+//! The readings as JSON, for the export and for a client that cannot see the plots.
 use super::*;
+use detail::{Selection, metrics};
+use readings::{Difference, FLOOR, Readings};
 use serde_json::{Value, json};
 
-/// The most steps in a level curve.
-pub(crate) const STEPS: usize = 400;
-/// What silence is reported as.
-const FLOOR: f64 = -120.;
+/// The most steps in a level curve. Two curves fit in one MCP reply.
+pub(crate) const STEPS: usize = 200;
+/// The most onsets or jumps that are listed. The count covers all.
+const LISTED: usize = 48;
 
 /// The audio that Analyze shows, held apart from what it shows next.
+#[cfg(target_os = "linux")]
 #[derive(Clone)]
 pub(crate) struct Interval {
-    clip: Arc<Clip>,
-    bounds: std::ops::Range<usize>,
+    selection: Selection,
     frozen: bool,
 }
 
+#[cfg(target_os = "linux")]
 impl Editor {
     /// The shown capture, or the part of it that is inspected. None before any audio.
     pub(in crate::app) fn interval(&self) -> Result<Option<Interval>, RuntimeError> {
@@ -22,105 +25,188 @@ impl Editor {
         let Some(clip) = view.clip.clone() else {
             return Ok(None);
         };
-        let selected = view.inspection.as_ref().map(|s| s.bounds.clone());
+        let inspected = view.inspection.clone();
         Ok(Some(Interval {
-            bounds: selected.clone().unwrap_or(0..clip.samples.len()),
-            frozen: selected.is_some(),
-            clip,
+            frozen: inspected.is_some(),
+            selection: inspected.unwrap_or_else(|| Selection {
+                channel: clip.channel(view.channel),
+                bounds: 0..clip.samples.len(),
+                clip,
+                against: view.against.clone(),
+            }),
         }))
     }
 }
 
-fn decibels(power: f64) -> f64 {
-    let db = 10. * power.max(1e-12).log10();
-    (db.max(FLOOR) * 100.).round() / 100.
-}
-
+#[cfg(target_os = "linux")]
 impl Interval {
-    fn samples(&self) -> Result<&[[f32; 2]], Error> {
-        self.clip
-            .samples
-            .get(self.bounds.clone())
-            .filter(|samples| !samples.is_empty())
-            .ok_or_else(|| "The interval is empty".into())
+    pub(crate) fn has_reference(&self) -> bool {
+        self.selection.against.is_some()
     }
 
     /// Levels in dB, with a curve of at most `steps` equally long parts.
-    pub(crate) fn measure(&self, steps: usize) -> Result<Value, Error> {
-        let samples = self.samples()?;
-        let rate = self.clip.rate.as_f64();
-        let count = samples.len() as f64;
-        let mut meter = LevelMeterAnalyzer::new(LevelMeterConfig::default_for(self.clip.rate))?;
-        meter.push_interleaved_stereo(samples.as_flattened());
-        let levels = meter.reading();
-
-        let part = samples.len().div_ceil(steps.clamp(1, STEPS));
-        let mut curve = [Vec::new(), Vec::new()];
-        for part in samples.chunks(part) {
-            for (side, curve) in curve.iter_mut().enumerate() {
-                let sum: f64 = part.iter().map(|s| f64::from(s[side]).powi(2)).sum();
-                curve.push(decibels(sum / part.len() as f64));
-            }
-        }
-        let sum = |value: fn(f64, f64) -> f64| -> f64 {
-            (samples.iter())
-                .map(|&[l, r]| value(f64::from(l), f64::from(r)))
-                .sum::<f64>()
-        };
-        let power = [sum(|l, _| l * l), sum(|_, r| r * r)];
-        let offset = [sum(|l, _| l), sum(|_, r| r)].map(|sum| sum / count);
-        let both = (power[0] * power[1]).sqrt();
-        let stereo = (!self.clip.mono && both > 0.).then(|| {
-            json!({
-                "correlation": sum(|l, r| l * r) / both,
-                "left_over_right_db": 10. * (power[0] / power[1]).log10(),
-            })
-        });
-        // Loudness has no value before its window is full.
-        let loudness = |value: f32, seconds: f64| (count >= seconds * rate).then_some(value);
-        Ok(json!({
-            "source": self.clip.label.chars().take(200).collect::<String>(),
-            "state": format!("{:?}", self.clip.state).to_lowercase(),
-            "frozen": self.frozen,
-            "sample_rate": self.clip.rate.as_u32(),
-            "start_seconds": self.bounds.start as f64 / rate,
-            "seconds": count / rate,
-            "lost_frames": self.clip.missed.as_u64(),
-            "earlier_audio_dropped": self.clip.truncated,
-            "invalid_samples": samples.as_flattened().iter().filter(|v| !v.is_finite()).count(),
-            "peak_dbfs": levels.peak_db,
-            "true_peak_dbtp": levels.true_peak_db,
-            "clipped_samples": levels.clip_count,
-            "rms_dbfs": power.map(|power| decibels(power / count)),
-            "offset": offset,
-            "stereo": stereo,
-            "lufs": {
-                "momentary": loudness(levels.momentary_lufs, 0.4),
-                "short_term": loudness(levels.short_term_lufs, 3.),
-                "integrated": loudness(levels.integrated_lufs, 0.4),
-            },
-            "curve": {
-                "step_seconds": part as f64 / rate,
-                "left_rms_dbfs": curve[0],
-                "right_rms_dbfs": curve[1],
-            },
-        }))
+    pub(crate) fn measure(&self, steps: usize, compare: bool) -> Result<Value, Error> {
+        let mut report = self.selection.report(steps, compare)?;
+        report["frozen"] = json!(self.frozen);
+        Ok(report)
     }
 
     /// The bytes that [`Self::wav`] gives, to refuse a long capture before encoding it.
     pub(crate) fn wav_bytes(&self) -> usize {
-        self.bounds.len().saturating_mul(size_of::<[f32; 2]>())
+        let frames = self.selection.bounds.len();
+        frames.saturating_mul(size_of::<[f32; 2]>())
     }
 
     pub(crate) fn wav(&self) -> Result<Vec<u8>, Error> {
         let mut file = std::io::Cursor::new(Vec::new());
         perty_render::owned_patch::jobs::wav::write_preview(
             &mut file,
-            self.clip.rate,
-            self.samples()?,
+            self.selection.clip.rate,
+            self.selection.samples()?,
         )?;
         Ok(file.into_inner())
     }
+}
+
+fn short(value: f64) -> f64 {
+    (value * 100.).round() / 100.
+}
+
+fn listed(times: &[f64]) -> Value {
+    let first: Vec<_> = (times.iter().take(LISTED))
+        .map(|at| (at * 1000.).round() / 1000.)
+        .collect();
+    json!({"count": times.len(), "seconds": first})
+}
+
+impl Selection {
+    pub(super) fn report(&self, steps: usize, compare: bool) -> Result<Value, Error> {
+        let samples = self.samples()?;
+        let clip = &self.clip;
+        let rate = clip.rate.as_f64();
+        let readings = Readings::new(self)?;
+        let (tone, _) = metrics::spectral(&self.mixed(self.channel)?, clip.rate)?;
+
+        let block = samples.len().div_ceil(steps.clamp(1, STEPS));
+        let curve = readings::curve(samples, block);
+        let side = |side: usize| -> Vec<f64> { curve.iter().map(|at| short(at[side])).collect() };
+        let song = clip.song.as_ref().map(|song| {
+            let starts: Vec<_> = (song.first..)
+                .zip(&song.starts)
+                .filter(|(_, at)| self.bounds.contains(at))
+                .take(LISTED)
+                .map(|(bar, &at)| json!([bar, short((at - self.bounds.start) as f64 / rate)]))
+                .collect();
+            json!({"bar_and_seconds": starts})
+        });
+        let mut report = json!({
+            "source": clip.label.chars().take(200).collect::<String>(),
+            "state": format!("{:?}", clip.state).to_lowercase(),
+            "sample_rate": clip.rate.as_u32(),
+            "start_seconds": self.bounds.start as f64 / rate,
+            "song": song,
+            "lost_frames": clip.missed.as_u64(),
+            "earlier_audio_dropped": clip.truncated,
+            "onsets": listed(&readings.onsets),
+            "tone": {
+                "channel": format!("{:?}", self.channel).to_lowercase(),
+                "pitch": tone.pitch.as_ref().map(|pitch| json!({
+                    "note": pitch.note,
+                    "hz": short(pitch.hertz),
+                    "confidence": short(pitch.confidence),
+                })),
+                "octaves_from_31_hz_db": tone.bands.map(|band| band.map(short)),
+                "centroid_hz": tone.centroid.map(short),
+                "harmonic_distortion_percent": tone.distortion.map(|ratio| short(100. * ratio)),
+                "peaks_hz_db": tone.peaks.iter()
+                    .map(|&(hz, db)| [short(hz), short(db)])
+                    .collect::<Vec<_>>(),
+            },
+            "curve": {
+                "step_seconds": block as f64 / rate,
+                "left_rms_dbfs": side(0),
+                "right_rms_dbfs": side(1),
+            },
+        });
+        merge(&mut report, levels(&readings));
+        if compare
+            && let Some(against) = &self.against
+            && let Some(difference) = self.difference(&readings)?
+        {
+            let (old, _) = metrics::spectral(&against.mixed(against.channel)?, clip.rate)?;
+            let mut change = compared(&difference);
+            if against.channel == self.channel && against.clip.rate == clip.rate {
+                let bands: Vec<_> = (tone.bands.iter().zip(old.bands))
+                    .map(|(b, a)| {
+                        (b.is_some() || a.is_some()).then(|| {
+                            short(b.unwrap_or(FLOOR).max(FLOOR) - a.unwrap_or(FLOOR).max(FLOOR))
+                        })
+                    })
+                    .collect();
+                change["octaves_from_31_hz_db"] = json!(bands);
+            }
+            if difference.aligned.is_some() {
+                let old = readings::curve(against.samples()?, block);
+                // The last step can be shorter in one of them.
+                let whole = against.samples()?.len().min(samples.len()).div_ceil(block);
+                let side = |side: usize| -> Vec<f64> {
+                    (curve.iter().zip(&old).take(whole))
+                        .map(|(b, a)| short(b[side] - a[side]))
+                        .collect()
+                };
+                change["curve"] = json!({"left_rms_db": side(0), "right_rms_db": side(1)});
+            }
+            let mut a = levels(&difference.a);
+            a["source"] = json!(against.clip.label.chars().take(200).collect::<String>());
+            report["reference"] = a;
+            report["change_from_reference"] = change;
+        }
+        Ok(report)
+    }
+}
+
+fn merge(into: &mut Value, from: Value) {
+    if let (Value::Object(into), Value::Object(from)) = (into, from) {
+        into.extend(from);
+    }
+}
+
+fn levels(readings: &Readings) -> Value {
+    let level = &readings.level;
+    let pair = |values: [f32; 2]| values.map(|value| short(value.into()));
+    json!({
+        "seconds": readings.seconds,
+        "peak_dbfs": pair(level.peak_db),
+        "true_peak_dbtp": pair(level.true_peak_db),
+        "rms_dbfs": readings.rms.map(short),
+        "clipped_samples": level.clip_count,
+        "invalid_samples": readings.invalid,
+        "jumps": listed(&readings.jumps),
+        "offset": readings.offset,
+        "stereo": readings.stereo.as_ref().map(|stereo| json!({
+            "correlation": stereo.correlation.map(short),
+            "left_over_right_db": stereo.balance.map(short),
+            "width": short(stereo.width),
+        })),
+        "lufs": {
+            "momentary": readings.loudness[0].map(|v| short(v.into())),
+            "short_term": readings.loudness[1].map(|v| short(v.into())),
+            "integrated": readings.loudness[2].map(|v| short(v.into())),
+        },
+    })
+}
+
+fn compared(difference: &Difference) -> Value {
+    json!({
+        "rms_db": difference.rms.map(short),
+        "peak_db": difference.peak.map(short),
+        "integrated_lufs": difference.loudness.map(short),
+        "same_place": difference.aligned.as_ref().map(|aligned| json!({
+            "seconds": aligned.seconds,
+            "identical": aligned.identical,
+            "difference_signal_rms_dbfs": aligned.residual.map(short),
+        })),
+    })
 }
 
 #[cfg(test)]

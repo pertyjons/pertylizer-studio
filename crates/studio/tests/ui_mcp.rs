@@ -306,7 +306,8 @@ fn a_measurement_needs_audio_and_valid_steps() -> Checked {
     for (request, code) in [
         (json!({"save":true}), "target_unavailable"),
         (json!({"steps":0}), "invalid_request"),
-        (json!({"steps":401}), "invalid_request"),
+        (json!({"steps":201}), "invalid_request"),
+        (json!({"compare":true}), "target_unavailable"),
     ] {
         let (accepted, body) = window.call("ui_measure", request)?;
         assert!(!accepted && body["code"] == code, "{body}");

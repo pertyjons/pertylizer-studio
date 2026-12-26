@@ -380,6 +380,15 @@ Pitch uses the strongest 100 ms block. THD estimates H2–10 around a confident
 pitch and is unavailable for unresolved harmonics. Overview compares individual
 FFT windows. Spectrum averages power across the interval and shows peak hold.
 
+**Render** in Analyze also renders bars of the arrangement without playing them.
+Choose the first bar and the number of bars, at most 120 seconds, and press
+**Render bars**. To compare before and after an edit, press **Pin A**, edit, and
+render the same bars again. **Time** shows the level of A behind B, the change in
+level and how loud the difference between them is. **Stereo & Levels** lists
+clipped samples, a constant offset and *jumps*: isolated steps in the waveform
+that are heard as clicks. The pitch comes from the loudest tenth of a second. For
+a chord it can be a common lower note.
+
 The [Analyze plan](../../plans/studio-analyze.md) tracks remaining sources and tools.
 
 ### Samples and Sample Map Editor
@@ -1008,7 +1017,7 @@ starts Studio itself:
 | `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
 | `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
 | `ui_capture` | Saves a PNG and returns its path. |
-| `ui_measure` | Measures the audio that Analyze shows: peak, true peak, clipped samples, RMS, offset, stereo, loudness and a level curve. Set `save` to also get a WAV file. |
+| `ui_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. |
 
 Keys are named by their position on a US keyboard. To act as another layout,
 also give the character the key types. On a Swedish keyboard, the key right of
@@ -1029,6 +1038,20 @@ what the view shows. It needs `mutter` and `dbus-run-session`.
 Analyze works there without audio output. Start **Play arrangement**, choose
 **Freeze** and capture its tabs to see the last four seconds of the master. Call
 `ui_measure`, or `lab.measure()` in the script, to get them as numbers.
+
+To measure what an edit does to the sound, render the same bars before and after:
+
+```python
+with Lab("mod-grid-lab") as lab:
+    lab.render(first=1, bars=4)
+    lab.pin()
+    ...  # Edit the project.
+    lab.render(first=1, bars=4)
+    print(lab.measure(compare=True)["change_from_reference"])
+```
+
+Two renders of an unchanged project are identical, so any difference comes from
+the edit.
 
 The window tests need a desktop session:
 `cargo test -p pertylizer-studio --test ui_mcp -- --ignored`

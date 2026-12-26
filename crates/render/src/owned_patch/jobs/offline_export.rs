@@ -277,6 +277,15 @@ impl ArrangementPreview {
         self.samples.as_chunks::<2>().0
     }
 
+    /// The frame where a tick starts on the export clock.
+    pub fn frame(&self, tick: SongTick) -> std::result::Result<FrameCount, JobError> {
+        let at = self
+            .clock
+            .position_of(perty_engine::tempo::MusicalTick::new(tick.as_u64()))
+            .map_err(preparation)?;
+        Ok(FrameCount::new(at.as_u64()))
+    }
+
     /// Invert the export clock, including tempo ramps and rounded frame boundaries.
     pub fn position(&self, frame: FrameCount) -> std::result::Result<SongTick, JobError> {
         let mut lower = 0;

@@ -113,6 +113,7 @@ fn arrangement_preview_inverts_tempo_ramps() -> Result<(), Box<dyn std::error::E
     // averages 0.625 s per quarter and the whole ramp averages 0.75 s.
     for (tick, frame) in [(quarter / 2, 15_000), (quarter, 36_000)] {
         assert_eq!(preview.position(FrameCount::new(frame))?.as_u64(), tick);
+        assert_eq!(preview.frame(SongTick::new(tick))?.as_u64(), frame);
         assert_eq!(
             preview.position(FrameCount::new(frame - 1))?.as_u64(),
             tick - 1

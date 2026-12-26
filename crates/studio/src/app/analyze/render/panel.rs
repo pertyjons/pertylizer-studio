@@ -17,12 +17,47 @@ fn field(
 }
 
 impl Editor {
+    fn bars_rows(&self, ui: &Runtime, session: &Session, rows: &mut Vec<Element>) {
+        let first = field(ui, rows, "render-first-bar", "From bar", "1");
+        let count = field(ui, rows, "render-bars", "Bars", "4");
+        let owner = session.owner.clone();
+        let tx = self.jobs.tx.clone();
+        let cancel = self.jobs.cancellation.clone();
+        let message = self.message.clone();
+        let controller = std::rc::Rc::downgrade(&session.audition);
+        rows.push(toolbar::explained(
+            "render-arrangement",
+            Button::new("Render bars", move |_| {
+                let Some(player) = controller.upgrade() else {
+                    return Ok(());
+                };
+                let rate = player.analysis_rate();
+                let bars = match super::bars::Bars::parse(&first.get()?, &count.get()?, rate) {
+                    Ok(bars) => bars,
+                    Err(e) => return message.set(e.to_string()),
+                };
+                let token = Arc::new(AtomicBool::new(false));
+                let snapshot = owner.borrow().core.snapshot();
+                if tx
+                    .try_send(Job::Bars(snapshot, bars, token.clone()))
+                    .is_err()
+                {
+                    return message.set("Capture queue busy".into());
+                }
+                cancel.replace(token);
+                message.set("Rendering…".into())
+            }),
+            "Render these bars of the arrangement and analyze them",
+        ));
+    }
+
     pub(in crate::app::analyze) fn render_panel(
         &self,
         ui: &Runtime,
         session: &Session,
     ) -> Result<Element, RuntimeError> {
         let mut rows = Vec::new();
+        self.bars_rows(ui, session, &mut rows);
         let selection = session.projection.active.clone();
         let instruments = session.instruments.clone();
         let names = instruments.names();

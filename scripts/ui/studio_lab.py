@@ -210,6 +210,14 @@ class Lab:
                 return self.send(tabs, {"do": "click", "at": row["at"]})
         raise LabError(f"No visible tab {name}: {[row['name'] for row in tabs['items']]}")
 
+    def stripe(self, name):
+        """Opens or closes a tool window by its button at the window's edge."""
+        for stripe in self.all(role="toolbar", detail="full"):
+            for row in stripe.get("items", []):
+                if row["name"] == name and "at" in row:
+                    return self.send(stripe, {"do": "click", "at": row["at"]})
+        raise LabError(f"No tool window {name}")
+
     def choose(self, row_name, /, **trigger):
         """Opens a menu by its button and picks the last row starting with `row_name`."""
         self.click(**trigger)
@@ -240,9 +248,37 @@ class Lab:
             time.sleep(0.05)
         return status
 
-    def measure(self, path=None, steps=100):
+    def render(self, first=1, bars=4, seconds=30):
+        """Renders bars of the arrangement in Analyze and returns their measurements.
+
+        The same project gives the same samples, so two renders can be compared.
+        """
+        self.view("Analyze")
+        if not self.all(key="render-first-bar", role="text_input"):
+            self.stripe("Render")
+        for key, value in (("render-first-bar", first), ("render-bars", bars)):
+            self.type(self.find(key=key, role="text_input"), str(value), enter=False)
+        self.click(key="render-arrangement", role="button")
+        deadline = time.monotonic() + seconds
+        while True:
+            notice = self.find(key="notice")["name"]
+            if notice.startswith("Rendered · "):
+                reading = self.measure()
+                if reading["source"] == notice.removeprefix("Rendered · "):
+                    return reading
+            elif not notice.startswith("Rendering"):
+                raise LabError(f"Render failed: {notice}")
+            if time.monotonic() > deadline:
+                raise LabError(f"No render within {seconds} s: {notice}")
+            time.sleep(0.05)
+
+    def pin(self):
+        """Keeps the shown audio as capture A for `measure(compare=True)`."""
+        self.click(key="pin-a", role="button")
+
+    def measure(self, path=None, *, steps=100, compare=False):
         """Measures the audio that Analyze shows, and saves it as WAV if given a path."""
-        reading = self.call("ui_measure", steps=steps, save=path is not None)
+        reading = self.call("ui_measure", steps=steps, compare=compare, save=path is not None)
         if path is not None:
             shutil.copyfile(reading["path"], path)
         return reading

@@ -42,7 +42,8 @@ The [specification](../specs/spec-mcp-delivery.md#lab-ui-host) holds the limits.
 The maintainer approved a fourth tool, `ui_measure`. It returns measurements of
 the audio that Analyze shows, and can save that audio as a WAV file. The file is
 in the same payload class as captures: same private directory, same count, same
-size limit, never in a reply. The tool exists only in this host.
+size limit, never in a reply. It can compare the audio with the capture pinned as
+A. The tool exists only in this host.
 
 ## Options
 

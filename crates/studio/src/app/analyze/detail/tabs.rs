@@ -2,7 +2,9 @@ use super::*;
 use pert_ui::{Tab, Tabs, component::*};
 use pert_ui_extras::plot::*;
 
-type SharedTime = std::rc::Rc<std::cell::RefCell<Option<PlotLink>>>;
+pub(super) type SharedTime = std::rc::Rc<std::cell::RefCell<Option<PlotLink>>>;
+/// The lowest level that the RMS plot shows, in dBFS.
+const LOW: f64 = -80.;
 struct Scene {
     kind: &'static str,
     original: VizScene,
@@ -57,7 +59,13 @@ impl Component for Scene {
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(440., 140.)?)
+        // The waveform shares its tab with a plot that asks for more.
+        let height = if self.kind == "interval-wave" {
+            215.
+        } else {
+            140.
+        };
+        Ok(Size::new(440., height)?)
     }
     fn hit_test_foreground(&self, _: Point) -> bool {
         true
@@ -111,7 +119,23 @@ impl Component for Scene {
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        super::super::display::paint_scene(p, &self.data, 0., p.size().height(), true)
+        let (width, height) = (p.size().width(), p.size().height());
+        super::super::display::paint_scene(p, &self.data, 0., height, true)?;
+        if !matches!(self.kind, "interval-wave" | "waterfall") || width < 200. || height < 80. {
+            return Ok(());
+        }
+        // The first and last fifth keep clear of the edges.
+        for at in 1..5_u8 {
+            let part = f32::from(at) / 5.;
+            let time = self.interval.0 + f64::from(part) * (self.interval.1 - self.interval.0);
+            p.text(&format!("{time:.2} s"), None, pert_ui::TextStyle::Caption)?
+                .paint(
+                    p,
+                    Point::new(8. + part * (width - 16.) - 16., height - 21.)?,
+                    p.color(pert_ui::ColorRole::OnSurface),
+                )?;
+        }
+        Ok(())
     }
 }
 
@@ -152,8 +176,19 @@ impl Inspector {
         Tabs::new(tabs).selected("overview").key("analysis-tabs")
     }
 }
+/// Points along the bottom of the RMS plot, each with its own label.
+fn marked(name: &str, marks: &[(f64, String)]) -> Result<PlotSeries, Error> {
+    let points = marks.iter().map(|&(t, _)| [(t, LOW)]);
+    let mut series = PlotSeries::line_runs(PlotSeriesId::new(), points)?
+        .style(PlotStyle::default().role(pert_ui::ColorRole::OnSurface))
+        .label(name);
+    for (t, text) in marks.iter().filter(|(_, text)| !text.is_empty()) {
+        series = series.annotate(PlotAnnotation::at(*t, LOW)?.label(text.clone()).value(""))?;
+    }
+    Ok(series)
+}
 impl Details {
-    fn tab(
+    pub(super) fn tab(
         &self,
         ui: &impl pert_ui::StateOwner,
         key: &str,
@@ -193,26 +228,47 @@ impl Details {
         match key {
             "time" => {
                 rows.push(scene("interval-wave", &self.wave));
-                for (id, name, values) in [
-                    ("envelope", "RMS", &self.envelope),
-                    ("attacks", "RMS rise", &self.attacks),
-                ] {
-                    let high = values.iter().map(|(_, y)| *y).fold(0.01_f64, f64::max);
-                    let mut series =
-                        PlotSeries::line(PlotSeriesId::new(), values.iter().copied())?.label(name);
-                    if let Some(t) = self.release {
-                        series = series.annotate(PlotAnnotation::at(t, 0.)?.label("Note off"))?;
-                    }
-                    rows.push(
-                        Plot::new(&link, PlotAxis::linear(0., high * 1.1)?, [series])?
-                            .legend(true)
-                            .key(id)
-                            .with_grow(1),
+                let series = PlotSeries::line(PlotSeriesId::new(), self.envelope.iter().copied())?
+                    .label("RMS · dBFS");
+                let mut level = vec![series];
+                if !self.reference.is_empty() {
+                    level.push(
+                        PlotSeries::line(PlotSeriesId::new(), self.reference.iter().copied())?
+                            .style(PlotStyle::default().role(pert_ui::ColorRole::Secondary))
+                            .label("RMS of A"),
                     );
                 }
+                let bars = (self.bars.len() <= 16).then_some(&self.bars);
+                let bars = (bars.into_iter().flatten())
+                    .map(|&(bar, t)| (t, format!("Bar {bar}")))
+                    .collect();
+                let release = self.release.map(|t| (t, String::new()));
+                for (name, marks) in [("Bars", bars), ("Note off", Vec::from_iter(release))] {
+                    if !marks.is_empty() {
+                        level.push(marked(name, &marks)?);
+                    }
+                }
                 rows.push(
-                    Label::new(format!("{} · seconds · Ctrl + wheel to zoom", self.pitch))
+                    Plot::new(&link, PlotAxis::linear(LOW, 0.)?, level)?
+                        .legend(true)
+                        .key("envelope")
+                        .with_grow(1),
+                );
+                if let Some(difference) = &self.difference {
+                    rows.push(Label::new(difference.text()).key("difference-values"));
+                }
+                rows.push(
+                    pert_ui::Row::new([
+                        Label::new(format!(
+                            "{} · onsets {} · seconds · Ctrl + wheel to zoom",
+                            self.pitch,
+                            self.readings.onsets.len()
+                        ))
                         .key("pitch-readout"),
+                        Label::new(readout.read_only()).key("time-cursor"),
+                    ])
+                    .gap(12)
+                    .key("time-readouts"),
                 );
             }
             "spectrum" => {
@@ -222,14 +278,26 @@ impl Details {
             }
             "spectrogram" => rows.push(scene("waterfall", &self.waterfall)),
             _ => {
-                rows.push(scene("stereo-image", &self.stereo));
-                rows.push(scene("level-bars", &self.levels));
-                rows.push(Label::new(self.meters.clone()).key("loudness"));
+                rows.push(
+                    pert_ui::Row::new([
+                        scene("stereo-image", &self.stereo),
+                        scene("level-bars", &self.levels),
+                    ])
+                    .align(pert_ui::Align::Stretch)
+                    .key("stereo-plots")
+                    .with_grow(1),
+                );
+                rows.push(Label::new(self.readings.stereo_text()).key("stereo-values"));
+                rows.push(Label::new(self.readings.levels_text()).key("level-values"));
+                rows.push(Label::new(self.readings.faults_text()).key("fault-values"));
+                rows.push(Label::new(self.readings.loudness_text(self.mono)).key("loudness"));
             }
         }
-        if key != "stereo" {
+        if !matches!(key, "stereo" | "time") {
             rows.push(Label::new(readout.read_only()).key(format!("{key}-cursor")));
         }
-        Ok(Column::new(rows).key(format!("detail-{key}")))
+        Ok(Column::new(rows)
+            .align(pert_ui::Align::Stretch)
+            .key(format!("detail-{key}")))
     }
 }

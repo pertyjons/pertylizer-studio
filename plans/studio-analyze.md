@@ -195,37 +195,37 @@ hearing it: play the arrangement, **Freeze**, then read each tab. Level, pitch,
 loudness, true peak and clipped samples were easy to follow. The following was
 missing. The first group is about what the view already draws.
 
-- [ ] **Use the whole width.** The spectrogram, vectorscope and level bars fill
-  about 420 of 980 points, because `Scene::measure` in
-  [tabs.rs](../crates/studio/src/app/analyze/detail/tabs.rs) asks for 440 and is
-  not stretched. The spectrogram also has no time axis.
-- [ ] **Keep the waveform in Time.** At 1280 × 820 with the bottom panels open only
-  the two RMS plots are visible.
-- [ ] **Scale the RMS plot in dB.** Its axis is linear and shows no value but 0.
-  Its blocks are 1/512 of the interval, about 8 ms for four seconds. That is shorter
-  than one period of a low note, which probably causes the ripple seen there.
-- [ ] **Expose every reading as text.** Loudness and pitch are labels. True peak,
-  clips, correlation, balance and width are painted only, so neither `ui_inspect`
-  nor a screen reader finds them. The JSON export lacks loudness, RMS and stereo values.
+- [x] **Use the whole width.** All tabs fill the view, and the waveform and
+  spectrogram have a time axis.
+- [x] **Keep the waveform in Time.** It stays visible at 1280 × 820 with the bottom
+  panels open. The plot of level rises is gone. The RMS plot in dB shows them, and
+  the number of onsets is a label.
+- [x] **Scale the RMS plot in dB.** A block now covers at least 20 ms, except in
+  captures shorter than a second.
+- [x] **Expose every reading as text.** The JSON export has the same measurements.
 
 New capabilities:
 
-- [ ] **Compare the same bars before and after an edit.** Pin A holds a spectrum
-  reference. To hear what a Mod Grid does, show the level of B minus A over time at
-  the same song position, for example with the grid switched off in A.
-- [ ] **Show song position.** Time starts at 0 in each frozen interval. Mark bars and
-  beats when the source is a pattern or arrangement.
-- [ ] **See more than four seconds.** Rendering in Analyze covers one note. Offer the
-  arrangement, or a range of bars, as a source.
-- [ ] **Follow balance over time.** The stereo values cover the last 2,048 frames, so
-  automatic panning shows only by comparing L and R by hand.
+- [x] **Compare the same bars before and after an edit.** Pin A, edit and render the
+  same bars. Time shows both levels and the change.
+- [x] **Show song position.** Rendered bars are marked in Time. Live captures still
+  start at 0, because the capture does not know its song position.
+- [x] **See more than four seconds.** Render up to 120 seconds of the arrangement.
+  The whole arrangement is rendered first, so late bars take longer.
+- [ ] **Follow balance over time.** The stereo values cover the whole interval.
+  Automatic panning shows in the left and right curves of `ui_measure`, but not in a
+  plot.
 - [x] **Read the measurements over MCP.** `ui_measure` in the
-  [lab UI host](../docs/specs/spec-mcp-delivery.md#measurements) returns levels,
-  stereo, loudness and a level curve for the shown audio, and can save it as WAV.
-- [ ] **Read pitch and spectrum over MCP.** `ui_measure` has no pitch, octave bands,
-  spectrum or attacks, although the inspector computes them.
-- [ ] **Point out faults.** Mark isolated clicks and a constant offset beside clipped
-  samples. A bright waveform jumps in every period and must not count as a click.
+  [lab UI host](../docs/specs/spec-mcp-delivery.md#measurements) returns all
+  readings and the comparison with A, and can save the audio as WAV.
+- [x] **Point out faults.** Jumps and offset stand beside clipped samples. A click
+  that is smaller than four times the steps around it is not found.
+- [ ] **Render one track or channel.** Rendered bars are always the master. Other
+  channels can only be measured live, where two takes cannot be aligned.
+- [ ] **Render a note with a Mod Grid.** Render note is refused when a Mod Grid plays
+  only in the arrangement.
+- [ ] **Read control signals.** Analyze shows audio only, so the output of an LFO or
+  a Mod Grid has to be judged by what it does to the sound.
 
 ### Original review notes and further investigations
 
