@@ -2,11 +2,12 @@
 //! means the track that it lies on.
 use super::{standing::Standing, *};
 use perty_project::{
+    identity::NodeId,
     notes::ClipTick,
     patterns::ClipLength,
     timeline::{
-        BindingUnavailable, ClipTargetResolution, PatternPlacement, Placement, RelativeTarget,
-        ResolvedClipTarget,
+        BindingUnavailable, ClipTargetResolution, NodeBinding, PatternPlacement, Placement,
+        RelativeTarget, ResolvedClipTarget,
     },
 };
 use std::collections::BTreeSet;
@@ -141,35 +142,34 @@ pub(in crate::app::curves) fn hears(
     span > 0 && first.is_some_and(|first| first.as_u64() <= span.min(length))
 }
 
-/// What a lane changes when it is heard in a placement on `track`. Only a module or a
-/// bound target depends on the placement itself.
+/// The module that a placement connects to the target's slot. Placements on one track
+/// with the same module give a lane the same meaning, so one answer serves them all.
+pub(in crate::app::curves) fn module(
+    target: &RelativeTarget,
+    bindings: &[NodeBinding],
+) -> Option<NodeId> {
+    let RelativeTarget::Node { slot, .. } = target else {
+        return None;
+    };
+    (bindings.iter())
+        .find(|binding| binding.slot == *slot)
+        .and_then(|binding| binding.node)
+}
+
+/// What a lane changes when it is heard in a placement.
 pub(in crate::app::curves) fn meant(
     snapshot: &ProjectSnapshot,
     placement: PlacementId,
-    track: TrackId,
     lane: AutomationLaneId,
-    target: &RelativeTarget,
 ) -> Result<Option<AbsoluteTarget>, Error> {
     let data = snapshot.document().data();
-    let meant = if by_track(target) {
-        aim(data, track, target)?
-    } else {
-        match snapshot.document().resolve_clip_target(placement, lane)? {
-            ClipTargetResolution::Resolved(resolved) => absolute_of(resolved)?,
-            ClipTargetResolution::Unavailable(_) => None,
-        }
+    let meant = match snapshot.document().resolve_clip_target(placement, lane)? {
+        ClipTargetResolution::Resolved(resolved) => absolute_of(resolved)?,
+        ClipTargetResolution::Unavailable(_) => None,
     };
     meant
         .map(|target| standing::plain(data, target))
         .transpose()
-}
-
-/// Whether every placement on a track means the same.
-pub(in crate::app::curves) fn by_track(target: &RelativeTarget) -> bool {
-    !matches!(
-        target,
-        RelativeTarget::Node { .. } | RelativeTarget::ThisTarget(_)
-    )
 }
 
 /// What the lane changes, under every clip that plays it.
@@ -190,11 +190,11 @@ pub(super) fn reached(
     let mut targets = Vec::new();
     for clip in clips(data, id) {
         if !hears(clip.length_override, length, first)
-            || (by_track(target) && !asked.insert(clip.track))
+            || !asked.insert((clip.track, module(target, &clip.node_bindings)))
         {
             continue;
         }
-        if let Some(target) = meant(snapshot, clip.id, clip.track, lane.id, target)?
+        if let Some(target) = meant(snapshot, clip.id, lane.id)?
             && !targets.contains(&target)
         {
             targets.push(target);
@@ -232,9 +232,8 @@ pub(super) fn standing(
     let mut placed = false;
     for clip in clips(data, id) {
         placed = true;
-        // A second clip on the same track has the same answer.
         let heard = hears(clip.length_override, length, first);
-        if by_track(target) && (!heard || !asked.insert(clip.track)) {
+        if !asked.insert((clip.track, module(target, &clip.node_bindings), heard)) {
             continue;
         }
         let refusal = match snapshot.document().resolve_clip_target(clip.id, lane.id)? {

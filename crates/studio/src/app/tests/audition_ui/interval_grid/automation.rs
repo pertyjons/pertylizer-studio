@@ -518,6 +518,14 @@ fn a_point_is_typed_in_place() -> TestResult {
     Driver::new(&mut lab.ui).key(KeyCode::Enter)?;
     Driver::new(&mut lab.ui).settle()?;
     assert_eq!(lab.revision(), before);
+    // Editing starts from every digit, not from the tenths.
+    let field = part(&lab, SONG, "point-value")?;
+    Driver::new(&mut lab.ui).click(&field)?;
+    for key in [KeyCode::End, KeyCode::Backspace, KeyCode::Enter] {
+        Driver::new(&mut lab.ui).key(key)?;
+    }
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(read(&lab)?[0], (7, 0.499));
     enter(&mut lab, SONG, "point-value", "50")?;
     assert_eq!(read(&lab)?[0], (7, 0.5));
     enter(&mut lab, SONG, "point-value", "100")?;
@@ -578,6 +586,21 @@ fn a_small_window_keeps_the_curve_within_reach() -> TestResult {
         assert!(height >= crate::app::curves::HEIGHT, "{tab}: {height}");
         let points = shown(&lab, tab, "value")?;
         assert_eq!(points, [Value::Text("25%".to_owned())], "{tab}");
+        let snapshot = lab.snapshot();
+        let data = snapshot.document().data();
+        let times: Vec<_> = if patterns {
+            let lanes = data.patterns.iter().flat_map(|pattern| &pattern.automation);
+            lanes
+                .flat_map(|lane| &lane.points)
+                .map(|point| point.at.as_u64())
+                .collect()
+        } else {
+            values(&lanes(&lab, 0)?[0])
+                .into_iter()
+                .map(|(at, _)| at)
+                .collect()
+        };
+        assert_eq!(times, [480], "{tab}");
     }
     Ok(())
 }

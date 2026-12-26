@@ -228,12 +228,24 @@ fn points_after_the_end_of_a_pattern_are_explained() -> Checked {
     let end = BAR.as_u64();
     let pan = RelativeTarget::ThisTrackPerformanceMix(MixParameter::Pan);
     song.apply(owner.create_with(Target::Pattern(pan), &[at(end), at(end + 1)])?)?;
-    assert!(said(&song, owner, 0)?.contains("only shape the line"));
+    assert!(said(&song, owner, 0)?.starts_with("Points after the end"));
     let snapshot = song.core.snapshot();
     let lane = owner
         .lanes(snapshot.document().data())
         .ok_or("lanes")?
         .remove(0);
+    let hold = Knot {
+        curve: AutomationCurve::Step,
+        ..at(end - 1)
+    };
+    song.apply(owner.update(&lane, &[hold, at(end + 1)])?)?;
+    assert!(said(&song, owner, 0)?.starts_with("Points after the end"));
+    let line = Knot {
+        curve: AutomationCurve::Linear,
+        ..at(end - 1)
+    };
+    song.apply(owner.update(&lane, &[line, at(end + 1)])?)?;
+    assert!(said(&song, owner, 0)?.starts_with("The line is cut"));
     song.apply(owner.update(&lane, &[at(end + 1), at(end + 2)])?)?;
     assert!(said(&song, owner, 0)?.contains("not heard"));
     Ok(())

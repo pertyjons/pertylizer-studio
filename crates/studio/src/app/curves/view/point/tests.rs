@@ -26,7 +26,7 @@ fn a_typed_time_keeps_the_points_in_order() -> Result<(), Error> {
 
 #[test]
 fn a_value_shows_tenths_and_is_edited_exactly() {
-    let format = tenths();
+    let format = tenths((-100., 100.));
     for (value, shown) in [
         (50., "50"),
         (49.96, "50"),
@@ -36,4 +36,17 @@ fn a_value_shows_tenths_and_is_edited_exactly() {
     ] {
         assert_eq!(format.display_text(value), shown);
     }
+    for (range, value, text) in [
+        ((0., 100.), f64::from(0.4996_f32) * 100., "49.96"),
+        ((0., 100.), f64::from(0.1234_f32) * 100., "12.34"),
+        ((-100., 100.), -0., "0"),
+    ] {
+        assert_eq!(exact(value, range), text);
+    }
+    // Close to the low end, single precision would give the end itself.
+    let pan = (-100., 100.);
+    let value = -100. + f64::from(5e-9_f32) * 200.;
+    let read: f64 = exact(value, pan).parse().unwrap_or(f64::NAN);
+    assert!(through(read, pan) > 0.);
+    assert_eq!(through(read, pan), through(value, pan));
 }

@@ -17,19 +17,26 @@ pub(super) struct Selected<'a> {
     pub end: TickSpan,
 }
 
+/// How far a value is through its range, in the precision that points hold.
+fn through(value: f64, (low, high): (f64, f64)) -> f32 {
+    ((value - low) / (high - low)) as f32
+}
+
+fn digits(text: String) -> String {
+    let zero = (text.trim_start_matches('-').trim_matches(['0', '.'])).is_empty();
+    if zero { "0".to_owned() } else { text }
+}
+
+/// Text that gives the same point when it is typed again. Single precision has the
+/// digits that were typed, but near the low end it can lose the point.
+fn exact(value: f64, range: (f64, f64)) -> String {
+    let short = (value as f32).to_string();
+    let kept = (short.parse()).is_ok_and(|read| through(read, range) == through(value, range));
+    digits(if kept { short } else { value.to_string() })
+}
+
 /// Shows tenths, and every digit that a value has while it is edited.
-fn tenths() -> NumberFormat<f64> {
-    let digits = |text: String| {
-        if text
-            .trim_start_matches('-')
-            .trim_matches(['0', '.'])
-            .is_empty()
-        {
-            "0".to_owned()
-        } else {
-            text
-        }
-    };
+fn tenths(range: (f64, f64)) -> NumberFormat<f64> {
     NumberFormat::new(
         "-000.0",
         move |value| {
@@ -45,8 +52,7 @@ fn tenths() -> NumberFormat<f64> {
                 .map_err(|_| NumberInputError::InvalidNumber)
         },
     )
-    // Points hold single precision, whose digits are the ones that were typed.
-    .edit_text(move |value| digits((value as f32).to_string()))
+    .edit_text(move |value| exact(value, range))
 }
 
 /// Where a typed change leaves the selected point, and all the points with it.
@@ -192,12 +198,12 @@ impl Curves {
         let mut field = InlineDecimal::new(value)
             .label("Value")
             .range(low, high)?
-            .format(tenths());
+            .format(tenths((low, high)));
         if !unit.is_empty() {
             field = field.unit(unit);
         }
         let field = field.on_save(move |_, value| {
-            let level = ((value - low) / (high - low)) as f32;
+            let level = through(value, (low, high));
             // The field was opened and left as it was.
             if scale.value(level).is_ok_and(|value| value == current.value) {
                 return Ok(());

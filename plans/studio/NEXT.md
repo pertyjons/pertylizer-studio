@@ -391,3 +391,29 @@ a format change and needs approval.
 set `STUDIO_LIGHT` for the light theme. Regenerate the preview with
 `cargo run --locked -- --capture preview.png`. Follow the [Studio handoff rules](../../crates/studio/CLAUDE.md#pert-ui-wishlist)
 for pert-ui findings, including the UI tooling plan exception.
+
+## Automation
+
+Track and pattern lanes have a curve editor in Arrangement and Patterns. See
+[Automate a parameter](../../crates/studio/README.md#automate-a-parameter) for use and
+limits. It was built in Studio alone, so what the other crates lack is explained in
+the panel instead.
+
+- [Agreement tests](../../crates/studio/src/app/curves/targets/tests.rs) compare every
+  offered or refused target with a compiled song, for tracks and for patterns.
+- [Panel tests](../../crates/studio/src/app/tests/audition_ui/interval_grid/automation.rs)
+  draw lanes by pointer and keyboard and compare exported audio.
+
+Still to try by hand: listening during playback, physical input, and save and reopen.
+
+Needs work outside Studio, each to be discussed first:
+
+1. Public native units for a normalized value, so a cutoff can read in Hz.
+2. An operation that creates node slots, so a pattern can automate modules.
+3. Loop preview of patterns with lanes.
+4. Pitch automation in the renderer.
+5. Operations that create and remove automation clips.
+
+Within Studio: lanes of the project for returns and the master, automation tracks, the
+lanes of existing automation clips, selecting several points, and one zoom for the
+timeline and the curve.

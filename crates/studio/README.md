@@ -561,10 +561,13 @@ pattern. Use **+ bar** and **− bar** to change the source length. A shorter
 length must still contain every note.
 
 Loop uses the keyboard instrument at startup and project tempo from song tick zero.
-The grid accepts patterns up to 4096 bars with explicit positive note lengths,
-without pattern-level graphs, automation or node slots.
-Editing and independent copies preserve per-note performance values.
-Loop preview requires plain notes. Velocity zero is silent. Notes may overlap at one
+The grid edits patterns up to 4096 bars, also those with automation.
+Editing and independent copies preserve per-note performance values. A pattern
+with automation or node slots cannot be copied independently. With node slots it
+cannot be placed from the list either, only as a linked copy of a clip that is
+already in the song.
+Loop preview requires plain notes with explicit positive lengths, and a pattern
+without note graphs, automation or node slots. Velocity zero is silent. Notes may overlap at one
 pitch. A note that lasts past the end of the pattern is cut there. An empty
 pattern loops in silence.
 The worker preserves gate timing across repeated keys and reports short
@@ -798,8 +801,8 @@ Repeat**, **Pitch** and **Gain** affect the current placement. The embedded
 editor always shows the source before placement processing.
 
 Placement requires constant 4/4. The editor refuses occupied destinations
-and independent copies of patterns with editor lane assignments or
-per-note graph references. Use a linked placement to share the original
+and independent copies of patterns with automation, node slots, editor lane
+assignments or per-note graph references. Use a linked placement to share the original
 pattern and its graphs explicitly.
 The Project row can navigate placements independently of the source.
 
@@ -809,6 +812,57 @@ panning or zooming disables following. Reduced motion suppresses automatic
 scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
+
+## Automate a parameter
+
+Open **Automation** in the stripe below the timeline or below the notes in
+Patterns. In Arrangement the panel follows the track whose header you clicked,
+or else the track of the selected clip. In Patterns it follows the pattern, and
+its curve comes back wherever the pattern is placed.
+
+1. Choose a parameter under **Add lane**. A track offers its own mix, and the mix,
+   trims, modules and effects of its instrument. Only parameters that can change
+   during playback are listed. A pattern offers the mix of the track that it lies on,
+   and the mix and trims of the instrument. **Lane** switches between lanes.
+2. Click the curve to add a point and drag it to its place. Drag a hollow handle
+   to bend the line. Right-click removes a point. A drag stops at the points beside
+   it. It is one undo step, and Escape cancels it. **Snap** applies to time only.
+3. **Time (ticks)** and **Value** show the selected point, and take an exact number.
+   A quarter note is 960 ticks. A typed time can pass other points, but two points
+   cannot share a time. Pan goes from -100 to 100. A switch, such as Mute, has a
+   list of its two states instead. **Shape** chooses Hold, Line, Bend or Smooth
+   until the next point. A switch always holds.
+4. Play the arrangement to hear the lane. It ends with the last clip, also when
+   there are points after that.
+
+With the curve in focus, Left and Right move the selected point to the previous or
+next snap position, as far as the points beside it allow. Up and Down change its value
+by 1% of the range, or 10% with Shift, and turn a switch on or off. Ctrl/Cmd with Left
+or Right selects the previous or next point. Delete removes the selected point.
+
+The line below the curve says what is worth knowing about the lane:
+
+- The arrangement refuses to play while a lane with points has a target that it
+  cannot reach, such as the mix of a track that shares its instrument. The line gives
+  the reason, and for a pattern the placement. A pattern that is not placed, or whose
+  clips end before the first point, stops nothing and is not heard.
+- Lanes that change the same parameter do not add up. The latest change is heard.
+- A lane for an instrument changes every track that plays it.
+- New points in a pattern stay within its length. Points that end up after a shortened
+  pattern's end are kept, but are not reached.
+
+A parameter keeps its last value after a lane or clip ends. A module with a lane
+cannot be deleted before the lane.
+
+Not available yet:
+
+- Module values show how far they are through their range, not Hz or seconds.
+- Module lanes and track pitch cannot be added to a pattern. The menu says so. A
+  module lane that a project already has can be edited.
+- **Loop pattern** cannot play a pattern with lanes, even empty ones.
+- The timeline needs a constant 4/4 meter, and so does its automation.
+- Lanes of the project, such as for returns and the master, automation tracks and
+  automation clips play but cannot be edited.
 
 ## Mix and export
 

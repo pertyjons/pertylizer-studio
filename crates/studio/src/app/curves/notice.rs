@@ -1,11 +1,11 @@
 //! What the panel says about the lane on screen: why it is not heard, or what else
 //! happens when it is.
 use super::{
-    targets::{by_track, hears, meant, plain, reached, standing},
+    targets::{hears, meant, module, plain, reached, standing},
     *,
 };
 use perty_project::{
-    automation::{AbsoluteTarget, TargetOwner, TrackLaneTarget},
+    automation::{AbsoluteTarget, AutomationCurve, TargetOwner, TrackLaneTarget},
     document::Track,
     patterns::ClipLength,
     timeline::ClipLane,
@@ -48,15 +48,21 @@ fn about(snapshot: &ProjectSnapshot, owner: Owner, lane: &Lane) -> Result<String
         let end = (data.patterns.iter())
             .find(|pattern| pattern.id == id)
             .map(|pattern| pattern.length.as_u64());
-        let after = |point: Option<&Knot>| point.map(|point| point.at.as_u64()) > end;
-        if after(lane.points.first()) {
-            return Ok("The pattern ends before the first point, so the lane is not heard".into());
-        }
-        if after(lane.points.last()) {
-            return Ok(
-                "The pattern ends before the last points. They only shape the line up to its end"
-                    .into(),
-            );
+        let beyond = (lane.points.iter()).position(|point| Some(point.at.as_u64()) > end);
+        if let Some(beyond) = beyond {
+            let Some(last) = beyond.checked_sub(1).and_then(|at| lane.points.get(at)) else {
+                return Ok(
+                    "The pattern ends before the first point, so the lane is not heard".into(),
+                );
+            };
+            // A line that is under way at the end is cut there.
+            let cut = Some(last.at.as_u64()) < end && last.curve != AutomationCurve::Step;
+            return Ok(if cut {
+                "The line is cut where the pattern ends. Points after that are not reached"
+            } else {
+                "Points after the end of the pattern are not reached"
+            }
+            .into());
         }
     }
     let sharing = (targets.iter())
@@ -164,7 +170,7 @@ fn clip_rival(
         .filter(|track| matches!(track, Track::Automation(track) if !track.enabled))
         .map(Track::id)
         .collect();
-    // Most placements repeat a source on the same track, which has one answer.
+    // Most placements repeat a source on the same track.
     let mut asked = BTreeSet::new();
     for placement in &data.placements {
         let (source, length) = match placement {
@@ -182,11 +188,11 @@ fn clip_rival(
             let first = other.points.first().map(|point| point.at);
             if other.id == lane
                 || !hears(length, source.length, first)
-                || (by_track(&other.target) && !asked.insert((other.id, track)))
+                || !asked.insert((other.id, track, module(&other.target, placement.bindings())))
             {
                 continue;
             }
-            let target = meant(snapshot, placement.id(), track, other.id, &other.target)?;
+            let target = meant(snapshot, placement.id(), other.id)?;
             if target.is_some_and(|target| targets.contains(&target)) {
                 return Ok(Some(source.name.clone()));
             }

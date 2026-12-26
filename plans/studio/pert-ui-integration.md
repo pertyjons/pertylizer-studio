@@ -243,6 +243,27 @@ and history. The `components::interval` tests check resized and clipped
 coordinates. Keep `piano_roll`, `arrange_two` and `arrangement_transport`
 for playback, linked copies and project reopen.
 
+## Automation curves · 2026-12-26
+
+pert-ui has no curve editor for points in time. Its
+[wishlist](../../../pert-ui/WISHLIST.md#shared-curve-editing) already tracks shared
+curve editing, so there is no new request. The Studio component in
+[src/app/curves/editor.rs](../../crates/studio/src/app/curves/editor.rs) composes what Studio has:
+
+- `IntervalGrid` with one row for the ruler, overview, zoom, seek and pan.
+- The line, handles and hit distance of the envelope and MSEG graphs, from
+  [editor/graph.rs](../../crates/studio/src/views/module/editor/graph.rs).
+- `DragTooltip`, pointer capture and Escape as in the timeline.
+
+The local part is the points: snapping, order between neighbours, the renderer's
+curve shapes and one revision-checked operation for each gesture. The toolbar and
+status line are stock controls through `components::toolbar` and `components::status`.
+`InlineInteger` and `InlineDecimal` hold time and value. A `Dynamic` cannot change
+the type of a child under the same key, so the empty readouts have their own keys.
+
+Run the `interval_grid::automation` and `curves::` tests. Look at the
+`automation` and `automation-pattern` images from the workspace view sheet.
+
 ## Before adding a component
 
 1. Run `cargo tree --locked -p pertylizer-studio --depth 1`. Inspect the matching

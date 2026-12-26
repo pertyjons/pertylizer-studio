@@ -6,7 +6,7 @@ use crate::views::{
     module::{Addressable, addressable},
     patch::PatchNames,
 };
-pub(super) use pattern::{by_track, hears, meant};
+pub(super) use pattern::{hears, meant, module};
 use perty_project::{
     automation::{AbsoluteTarget, TargetOwner, TrackLaneTarget},
     document::{InstrumentInstance, InstrumentTrack, Track},
