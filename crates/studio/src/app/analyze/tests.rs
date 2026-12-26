@@ -5,6 +5,7 @@ use perty_render::owned_patch::jobs::audition::CutoffControls;
 pub(in crate::app) fn excerpt() -> Result<Excerpt, Error> {
     let clip = Arc::new(Clip {
         sample: None,
+        song: None,
         loop_range: None,
         sample_revision: None,
         mono: false,
@@ -101,6 +102,7 @@ fn observed_channel_keeps_audio_and_marks_overflow() -> Result<(), Error> {
 fn identical_reference_and_opposite_channels() -> Result<(), Error> {
     let clip = Arc::new(Clip {
         sample: None,
+        song: None,
         loop_range: None,
         sample_revision: None,
         mono: false,
@@ -235,6 +237,7 @@ fn start_preserves_a_short_impulse() -> Result<(), Error> {
     samples[0] = [1., 1.];
     let clip = Arc::new(Clip {
         sample: None,
+        song: None,
         loop_range: None,
         sample_revision: None,
         mono: false,

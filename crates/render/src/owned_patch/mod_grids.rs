@@ -128,6 +128,15 @@ pub(super) fn is_static_master_shape(snapshot: &ProjectSnapshot) -> bool {
         && edge.to.port.as_str() == "in"
 }
 
+/// A grid module in the graph being built.
+struct LocalNode {
+    id: NodeId,
+    core: CoreNode,
+    /// The mono signal that an audio tap follows, for modules that listen themselves.
+    heard: Option<CoreNode>,
+    runs_ahead: bool,
+}
+
 /// The node at one end of a cable. A Mod Grid definition admits no other cables.
 fn endpoint(grid: &ModGridCandidate, id: NodeId) -> Result<&ModGridNode> {
     grid.nodes
@@ -226,7 +235,7 @@ pub(super) fn emit(
         return Ok(builder);
     }
     let data = snapshot.document().data();
-    let mut local_nodes: Vec<(NodeId, CoreNode, bool)> = source_storage::reserve(
+    let mut local_nodes: Vec<LocalNode> = source_storage::reserve(
         source_storage::SourceStorageEntries::new(mg_quote.max_grid_nodes),
         "mod grid local nodes",
     )?;
@@ -302,11 +311,13 @@ pub(super) fn emit(
                 *next = next
                     .checked_add(1)
                     .ok_or(Fault::Overflow("mod grid node address"))?;
+                let mut heard = None;
                 if let Some(tapped) = tap_source {
                     let downmix_id = CoreNode::new(*next);
                     *next = next
                         .checked_add(1)
                         .ok_or(Fault::Overflow("mod grid downmix node address"))?;
+                    heard = Some(downmix_id);
                     builder = builder
                         .node(downmix_id, IrNodeKind::StereoToMono, ExecutionScope::Global)
                         .node(core_id, kind, ExecutionScope::Global)
@@ -325,16 +336,21 @@ pub(super) fn emit(
                 }
                 source_storage::push(
                     &mut local_nodes,
-                    (node.id, core_id, runs_ahead(&node.config)),
+                    LocalNode {
+                        id: node.id,
+                        core: core_id,
+                        heard,
+                        runs_ahead: runs_ahead(&node.config),
+                    },
                     "mod grid local nodes",
                 )?;
             }
 
             // A source that runs in the main walk, and everything after it, is read one
             // quantum later. Patches follow the same rule for their own modulators.
-            for &(id, _, runs_ahead) in &local_nodes {
-                if !runs_ahead {
-                    source_storage::push(&mut delayed, id, "mod grid delayed sources")?;
+            for node in &local_nodes {
+                if !node.runs_ahead {
+                    source_storage::push(&mut delayed, node.id, "mod grid delayed sources")?;
                 }
             }
             let mut changed = true;
@@ -357,10 +373,11 @@ pub(super) fn emit(
                 let dst = endpoint(candidate, edge.to.node)?;
                 let (src_port, src_domain) =
                     outlet(src, &edge.from.port).map_err(|error| error.at(candidate.id, src.id))?;
-                let src_core = local_nodes
+                let source = local_nodes
                     .iter()
-                    .find_map(|&(id, core, _)| (id == src.id).then_some(core))
+                    .find(|node| node.id == src.id)
                     .ok_or(Fault::ProjectGraph("Mod Grid cable source"))?;
+                let src_core = source.core;
                 match &dst.config {
                     ModGridConfig::Target {
                         target,
@@ -408,13 +425,20 @@ pub(super) fn emit(
                     _ => {
                         let (dst_port, dst_domain) = inlet(dst, &edge.to.port)
                             .map_err(|error| error.at(candidate.id, dst.id))?;
+                        // An audio input hears the tapped signal itself, not its level.
+                        let (src_core, src_port, src_domain) = match source.heard {
+                            Some(heard) if dst_domain == SignalDomain::Audio => {
+                                (heard, PortId::FIRST, SignalDomain::Audio)
+                            }
+                            _ => (src_core, src_port, src_domain),
+                        };
                         if src_domain != dst_domain {
                             let refusal = ModGridRefusal::AudioInput(edge.to.port.clone());
                             return Err(LowerError::from(refusal).at(candidate.id, dst.id));
                         }
                         let dst_core = local_nodes
                             .iter()
-                            .find_map(|&(id, core, _)| (id == dst.id).then_some(core))
+                            .find_map(|node| (node.id == dst.id).then_some(node.core))
                             .ok_or(Fault::ProjectGraph("Mod Grid cable target"))?;
                         builder =
                             builder.connect((src_core, src_port), (dst_core, dst_port), dst_domain);

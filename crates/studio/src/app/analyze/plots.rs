@@ -205,6 +205,7 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
         scenes: vec![time, freq],
         status,
         details,
+        against: detail::Selection::reference(settings),
         has_reference: settings
             .reference
             .as_ref()

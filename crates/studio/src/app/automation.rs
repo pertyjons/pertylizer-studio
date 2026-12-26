@@ -18,6 +18,11 @@ impl Automation {
         Ok(revision.to_string())
     }
 
+    /// The audio that Analyze shows, if it has any.
+    pub(crate) fn interval(&self) -> Result<Option<super::analyze::Interval>, RuntimeError> {
+        self.0.session()?.audition.analyze.interval()
+    }
+
     /// Stops audition and playback.
     pub(crate) fn stop(&self) -> Result<(), RuntimeError> {
         self.0.session()?.audition.stop()

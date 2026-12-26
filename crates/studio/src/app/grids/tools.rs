@@ -1,9 +1,10 @@
 //! The grid tabs' toolbars. Actions use stable project IDs, including the
 //! explicit Note Grid output.
 use super::*;
+use crate::app::canvas_tools::view_tools;
 use crate::app::workspace::Editor;
 use crate::components::toolbar::{self, Tools};
-use pert_ui::{Icon, Menu, MenuItem};
+use pert_ui::{Icon, Menu, MenuItem, component::EventContext};
 use perty_project::{
     document::Track,
     mod_grid::{ModGridCandidate, ModGridScope},
@@ -17,7 +18,7 @@ impl Editors {
         view: Workspace,
         grid: Option<Grid<'_>>,
         status: &Signal<String>,
-        gate: &Signal<bool>,
+        state: &super::panels::State,
     ) -> Result<Element, Error> {
         let nav = self.nav.get().and_then(|nav| nav());
         let nav = nav.ok_or("Navigation closed")?;
@@ -39,9 +40,26 @@ impl Editors {
         if let Some(grid) = grid {
             tools = tools.group(self.modules(ui, view, grid, status)?);
             tools = tools.group(match grid {
-                Grid::Notes(notes) => self.note_routing(ui, notes, grid, status, gate)?,
+                Grid::Notes(notes) => self.note_routing(ui, notes, grid, status, &state.gate)?,
                 Grid::Mod(modulation) => vec![self.scope(ui, modulation, status)?],
             });
+        }
+        if let Some(grid) = grid {
+            let id = grid.id();
+            let (weak, message) = (Rc::downgrade(self), status.clone());
+            let actions = state.actions.clone();
+            let arrange = move |_: &mut EventContext| {
+                if let Some(editors) = weak.upgrade() {
+                    message.set(match editors.arrange(id, &actions) {
+                        Ok(()) => String::new(),
+                        Err(error) => format!("Could not arrange modules. {error}"),
+                    })?;
+                }
+                Ok(())
+            };
+            let actions = state.actions.clone();
+            let send = move |action| actions.set(Some(action)).map(drop);
+            tools = tools.group(view_tools(&self.icons, "grid", true, arrange, send));
         }
         // A Mod Grid also reaches notes through the patterns that trigger it.
         let mut links = vec![self.objects.related(&nav, view)];

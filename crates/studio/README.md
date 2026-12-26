@@ -147,6 +147,8 @@ zoom, saved module positions and any pinned Inspector selection.
 
 ## Patch navigation
 
+The view buttons and the map below also work in Note Grid and Mod Grid.
+
 Right-click empty canvas space and choose **New → category → module**.
 The card appears at the pointer. **Add module** still searches all categories.
 
@@ -156,8 +158,9 @@ Wire **Signal monitor** into the voice patch with audio cables. **Oscilloscope**
 **Spectrum analyzer** and **Level meter** each go at the end of the channel's
 insert chain. They receive the channel signal in order without manual wiring.
 
-The upper-right controls zoom the active patch around the center of the
-view. **1:1** returns to 100% patch zoom. **Home** also resets the pan.
+The toolbar's magnifiers zoom around the center of the view. **Fit**, between them,
+shows all modules beside the map, at 100% or smaller. **1:1** returns to 100%.
+**Home** also resets the pan.
 The status bar controls the scale of the whole application independently.
 
 The lower-right map shows the modules, cables and visible region. Click
@@ -165,10 +168,19 @@ outside the highlighted rectangle to center the view there, or drag to
 pan. Escape cancels a drag. The map hides when the canvas is too short
 to fit both overlays. Pan and zoom leave project history unchanged.
 
-**Auto arrange** places the active instrument's modules in columns from
-source to destination and reframes the patch. It uses measured card sizes
-and preserves the insert order. Use Undo once to restore the previous
-positions. Save the project to keep the arrangement.
+**Auto arrange** places the modules in columns from source to destination and
+shows them all, like **Fit**. Modules without cables come after or below the others.
+It uses measured card sizes and preserves the insert order. Use Undo once to
+restore the previous positions. Save the project to keep the arrangement.
+
+Cards snap to the painted grid and keep at least one cell between them. A card dropped
+too close to another goes to the closest free place. When a card is larger than its
+place allows, for example with a section unfolded, the cards after and below it move
+aside and return when it shrinks. The project keeps their saved positions until you
+move a card or use **Auto arrange**.
+
+A module added without choosing a point takes the first free place in the view. If
+there is none, it goes to the right of all modules and the view moves to it.
 
 ## Patch Inspector
 
@@ -245,13 +257,18 @@ and wide control rows horizontally to reach the remaining controls.
 
 ### Note Grid and Mod Grid
 
-Try the two detached playback labs from the workspace root. Both reuse the
+Try the three detached playback labs from the workspace root. They reuse the
 bundled arrangements with project seed 73. The original archives stay unchanged.
 
 - `cargo run --locked -- --note-grid-lab` opens Chrome & Graph Teaching Demo
   without its Mod Grids. They move single tracks that share one instrument,
   which cannot play. In Patterns choose **03 Ratchet pulse** (bar 5), follow the Note Grid
   link and change Ratchet count from 4 to 2.
+- `cargo run --locked -- --mod-grid-lab` opens the same demo with its three Mod Grids
+  and a separate copy of the instrument for each track, so that they play. In
+  **Mod Grid**, browse them with **Previous** and **Next**. They change the volume in
+  bars 3 and 4, the pan in bar 5 and the volume in bar 6. Change **Depth** on a
+  Target and play again to compare.
 - `cargo run --locked -- --note-fx-lab` opens Expression & Note-Processor Demo
   with the explicit seed needed for playback. Try **11. Chord + Arpeggiator**
   (bar 16). Disconnect Chord from Arpeggiator and compare the result.
@@ -311,9 +328,15 @@ return opens its own strip. A new tap reads the master after its effects and a
 new target is the master volume.
 
 **Add module** offers **LFO**, **Euclidean sequencer**, **Random gates**,
-**Turing machine** and **Kinetic modulator** as moving sources, next to a macro,
+**Turing machine**, **Kinetic modulator** and **Envelope follower** as moving sources, next to a macro,
 the transport and a MIDI controller. Kinetic makes one move each time its **Trigger** input rises, so
-connect a gate to it, for example from Euclidean. The others start by themselves.
+connect a gate to it, for example from Euclidean. The others start by themselves,
+except **Envelope follower**.
+
+An **Audio Tap** gives the level of what it listens to, with a fixed response. Connect
+it to **In** on an **Envelope follower** to set **Attack**, **Release** and
+**Sensitivity** yourself. The follower then hears the audio behind the tap. It cannot
+follow any other module.
 
 Mod Grids play in **Play arrangement** and in WAV export. While a project has
 one, pattern loops and single instruments cannot be played. The only exception
@@ -356,6 +379,15 @@ on a separate worker. Waveform, RMS, RMS rise and spectrogram share a time windo
 Pitch uses the strongest 100 ms block. THD estimates H2–10 around a confident
 pitch and is unavailable for unresolved harmonics. Overview compares individual
 FFT windows. Spectrum averages power across the interval and shows peak hold.
+
+**Render** in Analyze also renders bars of the arrangement without playing them.
+Choose the first bar and the number of bars, at most 120 seconds, and press
+**Render bars**. To compare before and after an edit, press **Pin A**, edit, and
+render the same bars again. **Time** shows the level of A behind B, the change in
+level and how loud the difference between them is. **Stereo & Levels** lists
+clipped samples, a constant offset and *jumps*: isolated steps in the waveform
+that are heard as clicks. The pitch comes from the loudest tenth of a second. For
+a chord it can be a common lower note.
 
 The [Analyze plan](../../plans/studio-analyze.md) tracks remaining sources and tools.
 
@@ -966,8 +998,7 @@ The imported document starts untitled. Its report records conversion changes
 and omissions and can be exported from the File menu. On Linux x86_64 the
 File menu also offers surviving autosaves after a restart. Module positions
 are saved with the project and can be undone. Small pointer movements during
-a title click leave the card in place. Modules can overlap and keep their
-relative positions when reopened. Pan and zoom remain local to Studio.
+a title click leave the card in place. Pan and zoom remain local to Studio.
 
 ### Let an MCP client operate a lab window on Linux
 
@@ -988,6 +1019,7 @@ starts Studio itself:
 | `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
 | `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
 | `ui_capture` | Saves a PNG and returns its path. |
+| `ui_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. |
 
 Keys are named by their position on a US keyboard. To act as another layout,
 also give the character the key types. On a Swedish keyboard, the key right of
@@ -1004,6 +1036,24 @@ trials. It runs the lab on an invisible desktop with audio output off, and has
 helpers for menus, text, drags, the status bar and pictures. From the repository
 root, `python3 -B scripts/ui/studio_lab.py note-grid-lab --view "Note Grid"` lists
 what the view shows. It needs `mutter` and `dbus-run-session`.
+
+Analyze works there without audio output. Start **Play arrangement**, choose
+**Freeze** and capture its tabs to see the last four seconds of the master. Call
+`ui_measure`, or `lab.measure()` in the script, to get them as numbers.
+
+To measure what an edit does to the sound, render the same bars before and after:
+
+```python
+with Lab("mod-grid-lab") as lab:
+    lab.render(first=1, bars=4)
+    lab.pin()
+    ...  # Edit the project.
+    lab.render(first=1, bars=4)
+    print(lab.measure(compare=True)["change_from_reference"])
+```
+
+Two renders of an unchanged project are identical, so any difference comes from
+the edit.
 
 The window tests need a desktop session:
 `cargo test -p pertylizer-studio --test ui_mcp -- --ignored`

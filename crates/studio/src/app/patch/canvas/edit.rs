@@ -71,7 +71,7 @@ impl Palette {
         }
         editor
             .actions
-            .set(Some(crate::views::graph::PatchAction::Arrange(positions)))?;
+            .set(Some(crate::views::graph::CanvasAction::Arrange(positions)))?;
         Ok(())
     }
 

@@ -22,6 +22,8 @@ pub(super) enum Command {
     Unreadable(String, SyncSender<Reply>),
     /// The time is when the client stops waiting.
     Capture(Capture, Instant, SyncSender<Result<capture::Shot, Refusal>>),
+    /// Takes the audio that Analyze shows, for another thread to measure.
+    Interval(SyncSender<Result<crate::app::Interval, Refusal>>),
     /// Wakes the owner after the lease was revoked.
     Disconnect,
     /// Reads the document revision after an image was taken.
@@ -111,6 +113,15 @@ impl Owner {
             }
             Command::Capture(request, end, reply) => {
                 answer(&reply, capture::request(self, ui, &request, end));
+            }
+            Command::Interval(reply) => {
+                let shown = self.connected().and_then(|()| {
+                    self.app.interval()?.ok_or_else(|| {
+                        let message = "Analyze has no audio. Open it, then play something";
+                        Refusal::new(Code::TargetUnavailable, message)
+                    })
+                });
+                answer(&reply, shown);
             }
             Command::Revision(reply) => {
                 answer(

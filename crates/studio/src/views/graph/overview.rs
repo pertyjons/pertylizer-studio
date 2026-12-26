@@ -3,10 +3,13 @@ use super::*;
 use pert_ui::{Shape, ShapeStyle};
 
 #[derive(Clone, PartialEq)]
-pub(crate) enum PatchAction {
+pub(crate) enum CanvasAction {
     ZoomIn,
     ZoomOut,
     ActualSize,
+    /// Shows every card.
+    Fit,
+    /// Moves the cards, then shows them all.
     Arrange(Vec<(NodeId, Point)>),
 }
 
@@ -35,7 +38,7 @@ impl Projection {
 }
 
 impl<A: Adapter> GraphCanvas<A> {
-    pub(crate) fn patch_tools(&mut self, actions: pert_ui::Signal<Option<PatchAction>>) {
+    pub(crate) fn view_actions(&mut self, actions: pert_ui::Signal<Option<CanvasAction>>) {
         self.actions = Some(actions);
     }
 
@@ -49,45 +52,41 @@ impl<A: Adapter> GraphCanvas<A> {
         actions.set(None)?;
         self.cancel_input(cx);
         match (action, cx.size()) {
-            (PatchAction::ZoomIn, Some(size)) => self.zoom(1.1, Rect::from_size(size).center())?,
-            (PatchAction::ZoomOut, Some(size)) => {
+            (CanvasAction::ZoomIn, Some(size)) => self.zoom(1.1, Rect::from_size(size).center())?,
+            (CanvasAction::ZoomOut, Some(size)) => {
                 self.zoom(1. / 1.1, Rect::from_size(size).center())?
             }
-            (PatchAction::ActualSize, Some(size)) => {
+            (CanvasAction::ActualSize, Some(size)) => {
                 self.zoom_to(ViewScale::ONE, Rect::from_size(size).center())?
             }
-            (PatchAction::Arrange(positions), size) => {
-                let mut bounds: Option<Rect> = None;
+            (CanvasAction::Fit, Some(size)) => self.fit(size, 1.)?,
+            (CanvasAction::Arrange(positions), size) => {
                 for (id, point) in positions {
                     if let Some(node) = self.nodes.iter().find(|n| n.id == id) {
-                        node.position.set(point);
-                        let card = self.rect(node)?;
-                        bounds = Some(match bounds {
-                            Some(rect) => rect.union(card)?,
-                            None => card,
-                        });
+                        node.put(point);
                     }
                 }
                 // Apply positions even before the first layout. Only reframing needs a size.
-                if let (Some(rect), Some(size)) = (bounds, size) {
-                    let center = Rect::from_size(size).center();
-                    let fit = (size.width() / (rect.width() + 2. * MARGIN))
-                        .min(size.height() / (rect.height() + 2. * MARGIN));
-                    // Keep controls usable at the initial scale on large patches.
-                    // Anchor overflowing axes at the first column and row.
-                    let scale = ViewScale::new(fit.clamp(INITIAL_SCALE, 1.))?;
-                    self.view = ViewTransform::new(
-                        scale,
-                        Point::new(
-                            (center.x() - rect.center().x() * scale.get()).max(0.),
-                            (center.y() - rect.center().y() * scale.get()).max(0.),
-                        )?,
-                    );
+                if let Some(size) = size {
+                    self.fit(size, 1.)?;
                 }
             }
             (_, None) => return Ok(()),
         }
         cx.invalidate(Invalidation::Layout);
+        Ok(())
+    }
+
+    /// Shows every card, no larger than `most`.
+    pub(super) fn fit(&self, size: Size, most: f32) -> Result<(), GeometryError> {
+        let cards = (self.nodes.iter())
+            .map(|node| self.rect(node))
+            .collect::<Result<Vec<_>, _>>()?;
+        if size != Size::ZERO
+            && let Some(view) = placement::framed(&cards, size, self.map_area(), most)?
+        {
+            self.view.set(view);
+        }
         Ok(())
     }
 
@@ -97,14 +96,7 @@ impl<A: Adapter> GraphCanvas<A> {
     }
 
     fn viewport(&self, size: Size) -> Result<Rect, GeometryError> {
-        let view = self.transform();
-        let top = view.invert(Point::new(0., 0.)?)?;
-        Rect::new(
-            top.x(),
-            top.y(),
-            size.width() / view.scale().get(),
-            size.height() / view.scale().get(),
-        )
+        placement::visible(self.transform(), size)
     }
 
     fn projection(&self, area: Rect, size: Size) -> Result<Projection, GeometryError> {
@@ -216,7 +208,7 @@ impl<A: Adapter> GraphCanvas<A> {
                         .offset((start.x() - at.x()) * factor, (start.y() - at.y()) * factor)?,
                 );
                 if matches!(event.kind(), PointerKind::Release(_)) {
-                    self.view = preview;
+                    self.view.set(preview);
                     self.gesture = Gesture::Idle;
                     cx.release_pointer();
                 } else {
@@ -243,12 +235,12 @@ impl<A: Adapter> GraphCanvas<A> {
             let projection = self.projection(area, size)?;
             let window = projection.project(self.viewport(size)?)?;
             let origin = if window.contains(at) {
-                self.view
+                self.view.get()
             } else {
-                let factor = self.view.scale().get() / projection.ratio();
+                let factor = self.view.get().scale().get() / projection.ratio();
                 ViewTransform::new(
-                    self.view.scale(),
-                    self.view.offset().offset(
+                    self.view.get().scale(),
+                    self.view.get().offset().offset(
                         (window.center().x() - at.x()) * factor,
                         (window.center().y() - at.y()) * factor,
                     )?,

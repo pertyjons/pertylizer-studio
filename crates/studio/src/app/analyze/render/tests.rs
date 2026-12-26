@@ -20,6 +20,7 @@ fn export_is_bound_to_the_note_and_refuses_overwrite() -> Result<(), Error> {
     let meta: serde_json::Value = serde_json::from_str(&clip.json()?)?;
     assert_eq!(meta["note"]["expected_hz"], 440.);
     assert_eq!(meta["note"]["velocity"], 96.);
+    assert_eq!(meta["measurements"]["tone"]["pitch"]["note"], "A4");
     assert_eq!(meta["note"]["release_frame"], 12032);
     assert_eq!(
         clip.excerpt("0", "")?
@@ -67,4 +68,33 @@ fn replacing_then_switching_source_invalidates_both_completions() {
     assert!(first.load(Ordering::Acquire));
     jobs.cancel();
     assert!(second.load(Ordering::Acquire));
+}
+
+#[test]
+fn rendered_bars_repeat_exactly_and_continue_each_other() -> Result<(), Error> {
+    let song = crate::song::Song::mod_grid_lab().map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let render = |first: &str, count: &str| {
+        bars::Bars::parse(first, count, rate)?.render(&snapshot, &AtomicBool::new(false))
+    };
+    let both = render("1", "2")?;
+    assert_eq!(both.samples, render("1", "2")?.samples);
+    assert!(both.samples.iter().flatten().any(|v| v.abs() > 0.01));
+    let second = render("2", "1")?;
+    let song = both.song.as_ref().ok_or("song")?;
+    assert_eq!((song.first, song.starts.len()), (1, 2));
+    assert_eq!(both.samples[song.starts[1]..], second.samples);
+    assert!(second.label.contains("bars 2–2"));
+    assert!(render("9999", "1").is_err());
+    for (first, count) in [("0", "1"), ("1", "0"), ("x", "1")] {
+        assert!(bars::Bars::parse(first, count, rate).is_err());
+    }
+    let cancelled = AtomicBool::new(true);
+    assert!(
+        bars::Bars::parse("1", "1", rate)?
+            .render(&snapshot, &cancelled)
+            .is_err()
+    );
+    Ok(())
 }

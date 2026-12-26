@@ -52,18 +52,18 @@ impl<A: Adapter> GraphCanvas<A> {
         self.navigation.locate.set(None)?;
         if let Some(size) = cx.size() {
             let card = self.rect(node)?;
-            let scale = self.view.scale();
+            let scale = self.view.get().scale();
             // Keep the heading accessible even for a card taller than the viewport.
             let offset = |span: f32, start: f32, extent: f32| {
                 ((span - extent * scale.get()) / 2.).max(0.) - start * scale.get()
             };
-            self.view = ViewTransform::new(
+            self.view.set(ViewTransform::new(
                 scale,
                 Point::new(
                     offset(size.width(), card.x(), card.width()),
                     offset(size.height(), card.y(), card.height()),
                 )?,
-            );
+            ));
             cx.invalidate(Invalidation::Layout);
         }
         Ok(())

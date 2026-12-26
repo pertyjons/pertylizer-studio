@@ -60,6 +60,16 @@ impl<'a> Grid<'a> {
     }
 }
 
+impl Grid<'_> {
+    /// The modules that each cable joins, from output to input.
+    pub fn links(self) -> Vec<(NodeId, NodeId)> {
+        match self {
+            Self::Notes(g) => g.edges.iter().map(|e| (e.from, e.to)).collect(),
+            Self::Mod(g) => (g.edges.iter().map(|e| (e.from.node, e.to.node))).collect(),
+        }
+    }
+}
+
 mod names;
 pub(crate) use names::{Names, title};
 

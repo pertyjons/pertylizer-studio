@@ -12,7 +12,9 @@ use std::{
 
 /// Saved columns open slightly wider than authored, for the cards' sockets.
 const COLUMN_STRETCH: f32 = 1.08;
-use super::{CARD_GAP, GRID_SPACING, MARGIN};
+use super::{MARGIN, placement};
+/// Room for most cards. A module gets its place before its card can be measured.
+const TYPICAL_CARD: (f32, f32) = (500., 340.);
 /// Saved and shown positions closer than this are the same position.
 const SETTLED: f32 = 0.01;
 
@@ -57,31 +59,25 @@ impl Origin {
 /// A module card as the canvas last laid it out.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Card {
+    /// Where it was put. It is shown elsewhere while a larger card needs the room.
+    pub home: Point,
     pub id: NodeId,
     pub position: Point,
     pub size: Size,
 }
 
-/// A free spot at the top left of the view, beside the cards already there so
-/// that their sockets stay accessible.
-pub(super) fn beside(
-    view: ViewTransform,
-    cards: impl Iterator<Item = Card>,
-) -> Result<Point, GeometryError> {
-    let origin = view.invert(Point::new(40., 40.)?)?;
-    let mut x = origin.x();
-    for card in cards {
-        if (card.position.y() - origin.y()).abs() < 1. && card.position.x() >= origin.x() - 1. {
-            x = x.max(card.position.x() + card.size.width() + CARD_GAP);
-        }
-    }
-    Point::new(x, origin.y())
-}
-
 #[derive(Clone)]
 pub(super) struct CanvasLayout {
     pub view: ViewTransform,
+    pub viewport: placement::Viewport,
     pub cards: Vec<Card>,
+}
+
+impl Card {
+    pub fn rect(self) -> Result<Rect, GeometryError> {
+        let (at, size) = (self.position, self.size);
+        Rect::new(at.x(), at.y(), size.width(), size.height())
+    }
 }
 
 /// The cards as a document opened, with the saved layout they came from.
@@ -134,7 +130,12 @@ impl<C> CanvasMemory<C> {
         }
     }
 
-    pub(super) fn remember(&self, view: ViewTransform, cards: impl Iterator<Item = Card>) {
+    pub(super) fn remember(
+        &self,
+        view: ViewTransform,
+        viewport: placement::Viewport,
+        cards: impl Iterator<Item = Card>,
+    ) {
         let cards: Vec<_> = cards.collect();
         let mut opened = self.opened.borrow_mut();
         // Nodes added after opening have their own first unsaved position.
@@ -143,7 +144,11 @@ impl<C> CanvasMemory<C> {
                 opened.cards.push(*card);
             }
         }
-        self.layout.replace(Some(CanvasLayout { view, cards }));
+        self.layout.replace(Some(CanvasLayout {
+            view,
+            viewport,
+            cards,
+        }));
     }
 
     pub(crate) fn has_card(&self, node: NodeId) -> bool {
@@ -162,20 +167,25 @@ impl<C> CanvasMemory<C> {
         self.layout
             .borrow()
             .as_ref()
-            .map(|layout| beside(layout.view, layout.cards.iter().copied()))
+            .map(|layout| {
+                let size = Size::new(TYPICAL_CARD.0, TYPICAL_CARD.1)?;
+                let cards = layout.cards.iter().copied();
+                placement::free_spot(layout.view, layout.viewport, size, cards)
+            })
             .transpose()
     }
 
-    pub fn saved_at(&self, point: Point) -> Result<CanvasPosition, ValueError> {
-        self.origin.saved(point)
+    pub fn saved_at(&self, point: Point) -> Result<CanvasPosition, crate::document::Error> {
+        Ok(self.origin.saved(placement::snapped(point)?)?)
     }
 
     /// Puts a card at a point, whether the canvas shows it yet or not.
     pub fn place_at(&self, node: NodeId, point: Point) {
         if let Some(layout) = self.layout.borrow_mut().as_mut() {
             match layout.cards.iter_mut().find(|card| card.id == node) {
-                Some(card) => card.position = point,
+                Some(card) => (card.home, card.position) = (point, point),
                 None => layout.cards.push(Card {
+                    home: point,
                     id: node,
                     position: point,
                     size: Size::ZERO,
@@ -257,57 +267,18 @@ impl<C> CanvasMemory<C> {
 }
 
 impl<C> CanvasMemory<C> {
-    /// Build columns from signal flow. Stable IDs break ties and feedback cycles,
-    /// so raising a selected card never changes its place in the result.
+    /// Every card placed along the signal flow.
     pub(crate) fn arranged(
         &self,
         edges: impl Iterator<Item = (NodeId, NodeId)>,
     ) -> Result<Vec<(NodeId, Point)>, GeometryError> {
-        use std::collections::{BTreeMap, BTreeSet};
         let layout = self.layout.borrow();
-        let Some(layout) = layout.as_ref() else {
-            return Ok(Vec::new());
-        };
-        let mut remaining: BTreeMap<_, _> = layout
-            .cards
+        let cards = layout
             .iter()
-            .map(|card| (card.id, card.size))
-            .collect();
-        let mut inputs: BTreeMap<NodeId, BTreeSet<NodeId>> = BTreeMap::new();
-        for (from, to) in edges {
-            if from != to {
-                inputs.entry(to).or_default().insert(from);
-            }
-        }
-        // Text metrics can shift by a pixel when the view scale changes.
-        // Align spacing to the canvas grid, leaving at least half a grid cell.
-        let snap = |span: f32| (span / GRID_SPACING).round() * GRID_SPACING;
-        let mut x = MARGIN;
-        let mut positions = Vec::new();
-        while let Some(&first) = remaining.keys().next() {
-            let mut column: Vec<_> = remaining
-                .keys()
-                .copied()
-                .filter(|id| {
-                    inputs.get(id).is_none_or(|sources| {
-                        sources.iter().all(|source| !remaining.contains_key(source))
-                    })
-                })
-                .collect();
-            if column.is_empty() {
-                column.push(first);
-            }
-            let mut width = 0.0_f32;
-            let mut y = MARGIN;
-            for id in column {
-                if let Some(size) = remaining.remove(&id) {
-                    positions.push((id, Point::new(x, y)?));
-                    width = width.max(size.width());
-                    y += snap(size.height()) + 2. * CARD_GAP;
-                }
-            }
-            x += snap(width) + 4. * CARD_GAP;
-        }
-        Ok(positions)
+            .flat_map(|layout| layout.cards.iter().copied());
+        let viewport = layout
+            .as_ref()
+            .map_or(Size::ZERO, |layout| layout.viewport.size);
+        placement::columns(cards, edges, viewport)
     }
 }

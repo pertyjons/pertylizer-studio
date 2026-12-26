@@ -36,6 +36,7 @@ tools! {
     step_record = '\u{E0E9}',
     grid_new = '\u{E0BD}',
     gate = '\u{E01F}',
+    zoom_fit = '\u{E09B}',
     cable_remove = '\u{E136}',
     live = '\u{E0E3}',
     live_off = '\u{E0E4}',

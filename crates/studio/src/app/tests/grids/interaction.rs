@@ -270,7 +270,9 @@ fn pointer_insertion_and_layout_across_document_replacement() -> TestResult {
         .find_descendant(&host, &format!("node-{}", saved[0].node.as_u64()))?
         .ok_or("card")?;
     let shown = ui.bounds(&card)?.ok_or("card bounds")?;
-    assert!((shown.x() - point.x()).abs() < 0.1 && (shown.y() - point.y()).abs() < 0.1);
+    // The card lies on the grid line closest to the pointer.
+    let near = |shown: f32, wanted: f32| (shown - wanted).abs() <= 12. * 0.68 + 0.01;
+    assert!(near(shown.x(), point.x()) && near(shown.y(), point.y()));
     let prior = super::super::super::layout::capture(&ui, &root);
     let close = owner.borrow().core.close_intent().map_err(app_error)?;
     let next = Rc::new(std::cell::RefCell::new(

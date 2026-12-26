@@ -59,7 +59,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                         return Err("Select one project source.".into());
                     }
                 } else {
-                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --note-fx-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png".into());
+                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --mod-grid-lab | --note-fx-lab] | --audition PROJECT INSTRUMENT_ID MIDI_KEY OUTPUT.wav | --render-wav PROJECT OUTPUT HZ END_TICK | --capture PATH.png".into());
                 }
             }
             if lab.is_some() && path.is_some() {
@@ -132,7 +132,7 @@ fn automate(_: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error>> 
 }
 
 #[cfg(target_os = "linux")]
-const AUTOMATE: &str = "Usage: pertylizer-studio --mcp-ui --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --note-fx-lab";
+const AUTOMATE: &str = "Usage: pertylizer-studio --mcp-ui --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --mod-grid-lab | --note-fx-lab";
 
 fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, document::Error>> {
     match arg.to_str() {
@@ -141,6 +141,7 @@ fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, docume
         Some("--phrase-lab") => Some(song::Song::phrase_lab),
         Some("--arrangement-lab") => Some(app::arrangement_lab),
         Some("--note-grid-lab") => Some(song::Song::note_grid_lab),
+        Some("--mod-grid-lab") => Some(song::Song::mod_grid_lab),
         Some("--note-fx-lab") => Some(song::Song::note_fx_lab),
         _ => None,
     }

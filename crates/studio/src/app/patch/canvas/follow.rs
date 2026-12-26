@@ -134,7 +134,7 @@ impl Palette {
             },
         )?;
         canvas.restore_session(editor.memory.clone())?;
-        canvas.patch_tools(editor.actions.clone());
+        canvas.view_actions(editor.actions.clone());
         let modules = canvas.modules();
         let visible = self.active.get()?.as_deref() == Some(key);
         if visible {

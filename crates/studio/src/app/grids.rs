@@ -8,7 +8,7 @@ use super::{
 use crate::{
     document::{Error, app_error},
     views::{
-        graph::{CanvasMemory, Origin},
+        graph::{CanvasAction, CanvasMemory, Origin},
         grid::{self, Grid, layouts},
         outline::ModuleNavigation,
     },
@@ -89,7 +89,7 @@ impl Editors {
         } else {
             panels::State::new(ui)?
         };
-        let tools = self.tools(ui, view, grid, &status, &state.gate)?;
+        let tools = self.tools(ui, view, grid, &status, &state)?;
         let center = self.editor(ui, view, grid, status.clone(), &state)?;
         let hint = crate::components::status::fixed(
             ui,
@@ -234,9 +234,29 @@ impl Editors {
     }
 
     fn save(&self, id: GraphId) -> Result<(), Error> {
-        let snapshot = self.owner.borrow().core.snapshot();
         let memories = self.memories.borrow();
-        let memory = memories.get(&id).ok_or("Grid closed")?;
+        self.save_as(id, memories.get(&id).ok_or("Grid closed")?)
+    }
+
+    /// Saves the positions, then moves the cards and shows them all.
+    fn arrange(&self, id: GraphId, actions: &Signal<Option<CanvasAction>>) -> Result<(), Error> {
+        let snapshot = self.owner.borrow().core.snapshot();
+        let grid = Grid::find(snapshot.document().data(), id).ok_or("Grid removed")?;
+        let (positions, proposed) = {
+            let memories = self.memories.borrow();
+            let memory = memories.get(&id).ok_or("Grid closed")?;
+            (memory.arranged(grid.links().into_iter())?, memory.fork())
+        };
+        for &(node, point) in &positions {
+            proposed.place_at(node, point);
+        }
+        self.save_as(id, &proposed)?;
+        actions.set(Some(CanvasAction::Arrange(positions)))?;
+        Ok(())
+    }
+
+    fn save_as(&self, id: GraphId, memory: &CanvasMemory<GridEdit>) -> Result<(), Error> {
+        let snapshot = self.owner.borrow().core.snapshot();
         let edits =
             memory.position_edits(layouts(snapshot.document().data(), id), |node, position| {
                 Some(ProjectOperation::Editor(EditorEdit::SetGridPosition {

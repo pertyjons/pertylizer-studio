@@ -74,7 +74,7 @@ fn added_cards_keep_distinct_sockets_and_reverse_drag_uses_editor_connection()
     let mut canvas = GraphCanvas::new(Links, scene, &navigation, Origin::default(), &[])?;
     canvas.restore_session(empty.session())?;
     for node in &canvas.nodes {
-        node.size.set(Size::new(160., 140.)?);
+        assert!(node.measured(Size::new(160., 140.)?, false));
     }
     canvas.place_added_cards()?;
     let [left, right] = canvas.nodes.as_slice() else {

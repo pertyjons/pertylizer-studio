@@ -44,9 +44,8 @@ All twelve module types are covered by
 [playback tests](note-grid.md#verification-and-first-playable-slice), and a
 refused module is named in the status bar with its reason.
 
-Two layout problems showed in the same trial. A long **Step LFO** sequence makes
-its card wider than the window, so its output socket is out of reach without
-panning. A new module can land entirely beneath the selected card.
+A long **Step LFO** sequence makes its card wider than the window, so its output
+socket is out of reach without panning or **Fit**.
 
 ## Mod Grid
 
@@ -77,13 +76,27 @@ Done on 2026-12-25:
 - **Add module** offers Euclidean, Random Gates, Turing and Kinetic beside LFO, with the
   defaults that a patch gives them. A test renders each one from every output.
 
-Next, in this order:
+On 2026-12-26 `--mod-grid-lab` was added, with one instrument for each track. A
+[test](../../crates/studio/src/app/tests/grids/playback.rs) hears each of its three grids
+in the arrangement. In its window, browsing the grids, changing a macro with undo and
+redo, cutting a cable and drawing it again, switching to Global and following the link to
+the Mixer worked. A **This track** target in a global grid and a pattern loop were refused
+with their reason. In Analyze the master stayed below −18 dBTP without clipped samples in
+the last two bars. It cannot yet show
+[what the grids change](../studio-analyze.md#gaps-found-with-the-mod-grid-lab--2026-12-26).
+Still listen to it, use physical input, and save and reopen in an ordinary window.
 
-1. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
-2. Offer the Envelope Follower under **Add module**. It plays, but only behind an
-   **Audio Tap**.
+The trial also showed cards stacked below the window and new modules on top of others.
+Since then all three module canvases open cards without saved positions along the signal
+flow, place new modules on free space and have **Auto arrange** and **Fit**. See
+[Patch navigation](../../crates/studio/README.md#patch-navigation). Cards snap to the
+canvas grid and keep a cell between them.
 
-Open questions, neither of which is part of the steps above:
+The same day **Add module** got the Envelope Follower. Until then no grid could play one:
+the renderer refused every cable to its input, also from an **Audio Tap**. It now hears
+the audio behind the tap.
+
+No further building step is planned here. Open questions:
 
 - Tracks that share an instrument also share one mix stage, so a grid cannot move
   one of them. Chrome & Graph Teaching Demo is refused for this reason. Investigate
@@ -323,8 +336,7 @@ a format change and needs approval.
   Scripts) and destinations (filter, oscillator, amplifier, LFO, envelope,
   sampler, and Script parameters on active nodes) are now reflected as playable
   in Studio. A hosted Script in a slot still shows as a route that only its
-  Script removes. A new card is placed at the view's top left and can cover an
-  existing card; this applies to every added module.
+  Script removes.
 - **Script editor follow-ups.** A Script hosted in a Mod Matrix slot has no
   editor. Bindings offer native outputs and dial fields only: not another
   Script's parameters, constants or audio-signal targets, and a parameter is

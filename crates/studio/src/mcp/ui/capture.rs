@@ -1,4 +1,4 @@
-//! `ui_capture`: images in a private directory that ends with the session.
+//! Images and sounds in a private directory that ends with the session.
 use super::{Code, Lease, Refusal, owner::Owner, request::Capture};
 use crate::document::Error;
 use pert_ui::{CaptureRequest, CaptureTarget, InspectionQuery, Pending, Runtime};
@@ -15,9 +15,9 @@ use std::{
 };
 
 const PREFIX: &str = "pertylizer-studio-ui-";
-/// The most images one process may write.
+/// The most files one process may write.
 const IMAGES: u32 = 16;
-/// The largest image file.
+/// The largest file.
 const FILE: usize = 8 * 1024 * 1024;
 /// The largest image in pixels, enough for a 4K window at its native scale.
 const PIXELS: u64 = 16_000_000;
@@ -81,24 +81,48 @@ fn check_pixels(width: u32, height: u32) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// A PNG within the limits.
-pub(super) struct Encoded(Vec<u8>);
+pub(super) fn check_bytes(what: &str, bytes: usize) -> Result<(), Refusal> {
+    if bytes > FILE {
+        return Err(Refusal::new(
+            Code::CaptureLimit,
+            format!("The {what} needs {bytes} bytes. The limit is {FILE}"),
+        ));
+    }
+    Ok(())
+}
+
+/// The kinds of file this module writes.
+const KINDS: [&str; 2] = [IMAGE, SOUND];
+const IMAGE: &str = "png";
+const SOUND: &str = "wav";
+
+/// A file within the limits.
+pub(super) struct Encoded {
+    bytes: Vec<u8>,
+    kind: &'static str,
+}
 
 impl Encoded {
     pub(super) fn new(image: &pert_ui::host::FrameImage) -> Result<Self, Refusal> {
         check_pixels(image.width(), image.height())?;
         let png = image.encode_png();
-        if png.len() > FILE {
-            return Err(Refusal::new(
-                Code::CaptureLimit,
-                format!("The image needs {} bytes. The limit is {FILE}", png.len()),
-            ));
-        }
-        Ok(Self(png))
+        check_bytes("image", png.len())?;
+        Ok(Self {
+            bytes: png,
+            kind: IMAGE,
+        })
+    }
+
+    pub(super) fn sound(wav: Vec<u8>) -> Result<Self, Refusal> {
+        check_bytes("sound", wav.len())?;
+        Ok(Self {
+            bytes: wav,
+            kind: SOUND,
+        })
     }
 }
 
-/// The session's image directory. Clones share one count.
+/// The session's directory of images and sounds. Clones share one count.
 #[derive(Clone)]
 pub(crate) struct Images(Arc<Directory>);
 
@@ -144,7 +168,7 @@ impl Images {
         })))
     }
 
-    /// Refuses before drawing when no image may be written.
+    /// Refuses before the work when no file may be written.
     pub(super) fn check(&self) -> Result<(), Refusal> {
         self.count(|written| *written).map(drop)
     }
@@ -158,51 +182,60 @@ impl Images {
         if *written >= IMAGES {
             return Err(Refusal::new(
                 Code::CaptureLimit,
-                format!("The session has written its {IMAGES} images"),
+                format!("The session has written its {IMAGES} files"),
             ));
         }
         Ok(next(&mut written))
     }
 
-    pub(super) fn write(&self, image: &Encoded) -> Result<PathBuf, Refusal> {
-        // A failed write uses its number too, and never another image's name.
+    pub(super) fn write(&self, file: &Encoded) -> Result<PathBuf, Refusal> {
+        // A failed write uses its number too, and never another file's name.
         let number = self.count(|written| {
             *written += 1;
             *written
         })?;
-        let path = self.0.path.join(format!("{number:02}.png"));
+        let path = self.0.path.join(format!("{number:02}.{}", file.kind));
         let write = || {
             OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .mode(0o600)
                 .open(&path)?
-                .write_all(&image.0)
+                .write_all(&file.bytes)
         };
         write().map_err(|error| Refusal::new(Code::CaptureFailed, error.to_string()))?;
         Ok(path)
     }
 
-    /// Encodes and writes on a thread of its own, so that a slow file system
-    /// cannot hold the session past `end`.
     pub(super) fn save(
         &self,
         image: pert_ui::host::FrameImage,
         end: Instant,
         lease: Lease,
     ) -> Result<PathBuf, Refusal> {
-        let late = || Refusal::new(Code::CaptureFailed, "The image was not ready in time");
+        self.store(move || Encoded::new(&image), end, lease)
+    }
+
+    /// Encodes and writes on a thread of its own, so that a slow file system
+    /// cannot hold the session past `end`.
+    pub(super) fn store(
+        &self,
+        encode: impl FnOnce() -> Result<Encoded, Refusal> + Send + 'static,
+        end: Instant,
+        lease: Lease,
+    ) -> Result<PathBuf, Refusal> {
+        let late = || Refusal::new(Code::CaptureFailed, "The file was not ready in time");
         // Without room in the channel a send succeeds only if it is received.
         let (done, saved) = sync_channel(0);
         let images = self.clone();
         std::thread::Builder::new()
             .name("studio-ui-image".into())
             .spawn(move || {
-                let written = Encoded::new(&image).and_then(|png| {
+                let written = encode().and_then(|file| {
                     if Instant::now() >= end || !lease.held() {
                         return Err(late());
                     }
-                    images.write(&png)
+                    images.write(&file)
                 });
                 if let Err(SendError(Ok(path))) = done.send(written) {
                     images.discard(&path);
@@ -214,10 +247,10 @@ impl Images {
             .map_err(|_| late())?
     }
 
-    /// Removes an image that no reply names. Its number stays used.
-    pub(super) fn discard(&self, image: &Path) {
-        if let Err(error) = std::fs::remove_file(image) {
-            eprintln!("Studio UI MCP: could not remove an image. {error}");
+    /// Removes a file that no reply names. Its number stays used.
+    pub(super) fn discard(&self, file: &Path) {
+        if let Err(error) = std::fs::remove_file(file) {
+            eprintln!("Studio UI MCP: could not remove a file. {error}");
         }
     }
 
@@ -264,11 +297,13 @@ fn sweep(parent: &Path, owner: u32) -> Result<(), Error> {
 /// Removes only the files this module writes, then the empty directory.
 fn clear(directory: &Path) -> Result<(), Error> {
     for number in 1..=IMAGES {
-        match std::fs::remove_file(directory.join(format!("{number:02}.png"))) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(error.into());
+        for kind in KINDS {
+            match std::fs::remove_file(directory.join(format!("{number:02}.{kind}"))) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(error.into());
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
     // Last, so that a removal cut short is finished by a later start.

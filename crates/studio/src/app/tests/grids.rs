@@ -460,7 +460,7 @@ fn grid_workspaces_register_all_mod_presets_and_check_hosted_ports() -> TestResu
     let Some(Grid::Mod(grid)) = Grid::find(data, graph) else {
         return Err("Missing grid".into());
     };
-    assert_eq!(grid.nodes.len(), 10);
+    assert_eq!(grid.nodes.len(), 11);
     let source = grid
         .nodes
         .iter()
@@ -491,6 +491,7 @@ fn grid_workspaces_register_all_mod_presets_and_check_hosted_ports() -> TestResu
     Ok(())
 }
 
+mod arrange;
 mod choices;
 mod interaction;
 mod modulated;

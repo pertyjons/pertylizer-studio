@@ -1,7 +1,8 @@
 //! The Patch tab's own toolbar.
 use super::*;
+use crate::app::canvas_tools::view_tools;
 use crate::components::toolbar;
-use crate::views::graph::PatchAction;
+use pert_ui::component::EventContext;
 
 const PANELS: &str = "Hide or restore Instruments and Modules";
 
@@ -23,64 +24,31 @@ pub(super) fn patch_toolbar(
         key.as_ref()
             .is_some_and(|key| key.starts_with("instrument-"))
     })?;
-    let zoom =
-        |key: &str, icon: &pert_ui::IconGlyph, name: &str, help: &str, action: PatchAction| {
-            let palette = palette.clone();
-            toolbar::action(key, icon.clone(), name, help, shown.clone(), move |_| {
-                if let Some(key) = palette.active.get()?
-                    && let Some(editor) = palette.instruments.get(&key)
-                {
-                    editor.actions.set(Some(action.clone()))?;
-                }
-                Ok(())
-            })
-        };
+    let target = palette.clone();
+    let send = move |action| {
+        if let Some(key) = target.active.get()?
+            && let Some(editor) = target.instruments.get(&key)
+        {
+            editor.actions.set(Some(action))?;
+        }
+        Ok(())
+    };
     let arrange = palette.clone();
-    let arrange = toolbar::action(
-        "patch-auto-arrange",
-        icons.auto_arrange.clone(),
-        "Auto arrange",
-        "Arrange the modules along the signal flow",
-        shown.clone(),
-        move |_| {
-            if let Some(key) = arrange.active.get()?
-                && let Some(editor) = arrange.instruments.get(&key)
-            {
-                let result = arrange.arrange(editor);
-                arrange.action_status.set(match result {
-                    Ok(()) => String::new(),
-                    Err(error) => format!("Could not arrange modules. {error}"),
-                })?;
-            }
-            Ok(())
-        },
-    );
+    let arrange = move |_: &mut EventContext| {
+        if let Some(key) = arrange.active.get()?
+            && let Some(editor) = arrange.instruments.get(&key)
+        {
+            let result = arrange.arrange(editor);
+            arrange.action_status.set(match result {
+                Ok(()) => String::new(),
+                Err(error) => format!("Could not arrange modules. {error}"),
+            })?;
+        }
+        Ok(())
+    };
     tools
         .essential([actions])
-        .group([
-            arrange,
-            zoom(
-                "patch-zoom-out",
-                &icons.zoom_out,
-                "Zoom out",
-                "Zoom out in the patch",
-                PatchAction::ZoomOut,
-            ),
-            zoom(
-                "patch-zoom-in",
-                &icons.zoom_in,
-                "Zoom in",
-                "Zoom in on the patch",
-                PatchAction::ZoomIn,
-            ),
-            zoom(
-                "patch-zoom-reset",
-                &icons.zoom_actual_size,
-                "Reset patch zoom (1:1)",
-                "Reset patch zoom to 100%",
-                PatchAction::ActualSize,
-            ),
-        ])
+        .group(view_tools(icons, "patch", shown, arrange, send))
         .build(ui, "patch-tools")
 }
 

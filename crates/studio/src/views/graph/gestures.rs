@@ -46,18 +46,20 @@ impl<A: Adapter> GraphCanvas<A> {
 
     pub(super) fn zoom(&mut self, factor: f32, anchor: Point) -> Result<(), RuntimeError> {
         // Saturation is intentional for viewport magnification, never musical data.
-        let scale = ViewScale::new((self.view.scale().get() * factor).clamp(0.4, 2.0))?;
+        // Fit can show a large graph below the usual range. Stay there or zoom in from it.
+        let current = self.view.get().scale().get();
+        let scale = ViewScale::new((current * factor).clamp(current.min(0.4), 2.0))?;
         self.zoom_to(scale, anchor)
     }
     pub(super) fn zoom_to(&mut self, scale: ViewScale, anchor: Point) -> Result<(), RuntimeError> {
-        let content = self.view.invert(anchor)?;
-        self.view = ViewTransform::new(
+        let content = self.view.get().invert(anchor)?;
+        self.view.set(ViewTransform::new(
             scale,
             Point::new(
                 anchor.x() - content.x() * scale.get(),
                 anchor.y() - content.y() * scale.get(),
             )?,
-        );
+        ));
         Ok(())
     }
     pub(super) fn pointer(
@@ -73,7 +75,7 @@ impl<A: Adapter> GraphCanvas<A> {
         }
         match event.kind() {
             PointerKind::Press(PointerButton::Secondary) => {
-                let point = self.view.invert(local)?;
+                let point = self.view.get().invert(local)?;
                 if !matches!(self.gesture, Gesture::Idle) {
                     return Ok(InputOutcome::Handled);
                 }
@@ -116,7 +118,7 @@ impl<A: Adapter> GraphCanvas<A> {
                 return Ok(InputOutcome::Ignored);
             }
             PointerKind::Press(PointerButton::Primary) if matches!(self.gesture, Gesture::Idle) => {
-                let point = self.view.invert(local)?;
+                let point = self.view.get().invert(local)?;
                 let mut hit = None;
                 let mut title_hit = false;
                 for node in self.nodes.iter().rev() {
@@ -155,7 +157,7 @@ impl<A: Adapter> GraphCanvas<A> {
                 cx.capture_pointer()?;
                 self.gesture = Gesture::Pan {
                     start: local,
-                    preview: self.view,
+                    preview: self.view.get(),
                 };
             }
             PointerKind::Move if !event.is_refresh() => {
@@ -181,14 +183,15 @@ impl<A: Adapter> GraphCanvas<A> {
                             id,
                             start,
                             tracker,
-                            current: self.view.invert(local)?,
+                            current: self.view.get().invert(local)?,
                         }
                     }
                     Gesture::Pan { start, .. } => Gesture::Pan {
                         start,
                         preview: ViewTransform::new(
-                            self.view.scale(),
+                            self.view.get().scale(),
                             self.view
+                                .get()
                                 .offset()
                                 .offset(local.x() - start.x(), local.y() - start.y())?,
                         ),
@@ -212,9 +215,7 @@ impl<A: Adapter> GraphCanvas<A> {
                         if start != current
                             && let Some(node) = self.nodes.iter().find(|node| node.id == id)
                         {
-                            let rect = self.rect(node)?;
-                            let position = Point::new(rect.x(), rect.y())?;
-                            node.position.set(position);
+                            self.drop_dragged(node)?;
                             self.remember_session();
                             if let Some(moved) = self.memory.moved.borrow().clone() {
                                 cx.defer(move |ui| moved(ui))?;
@@ -222,7 +223,7 @@ impl<A: Adapter> GraphCanvas<A> {
                         }
                     }
                     Gesture::Pan { .. } if button == PointerButton::Middle => {
-                        self.view = self.transform();
+                        self.view.set(self.transform());
                     }
                     _ => return Ok(InputOutcome::Ignored),
                 }
@@ -233,11 +234,11 @@ impl<A: Adapter> GraphCanvas<A> {
                 if cx.modifiers().primary() && delta.y() != 0.0 {
                     self.zoom(if delta.y() > 0.0 { 1.0 / 1.1 } else { 1.1 }, local)?;
                 } else {
-                    let offset = self.view.offset();
-                    self.view = ViewTransform::new(
-                        self.view.scale(),
+                    let offset = self.view.get().offset();
+                    self.view.set(ViewTransform::new(
+                        self.view.get().scale(),
                         offset.offset(-delta.x(), -delta.y())?,
-                    );
+                    ));
                 }
             }
             PointerKind::Pinch(factor) if matches!(self.gesture, Gesture::Idle) => {

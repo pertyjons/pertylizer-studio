@@ -37,6 +37,14 @@ file restriction on 2026-12-25.
 
 The [specification](../specs/spec-mcp-delivery.md#lab-ui-host) holds the limits.
 
+### Amendment, 2026-12-26
+
+The maintainer approved a fourth tool, `ui_measure`. It returns measurements of
+the audio that Analyze shows, and can save that audio as a WAV file. The file is
+in the same payload class as captures: same private directory, same count, same
+size limit, never in a reply. It can compare the audio with the capture pinned as
+A. The tool exists only in this host.
+
 ## Options
 
 Classifying each control by its effect was rejected. A menu item, a shortcut

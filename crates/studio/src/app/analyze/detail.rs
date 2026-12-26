@@ -1,13 +1,15 @@
 //! Cold inspection of immutable intervals. A single pending selection replaces older work.
-mod metrics;
+pub(super) mod metrics;
 mod tabs;
 use super::*;
 use std::ops::Range;
 
 #[derive(Clone)]
 pub(super) struct Selection {
-    clip: Arc<Clip>,
-    channel: Channel,
+    pub(super) clip: Arc<Clip>,
+    pub(super) channel: Channel,
+    /// The pinned capture A.
+    pub(super) against: Option<Arc<Selection>>,
     pub(super) bounds: Range<usize>,
 }
 impl PartialEq for Selection {
@@ -15,9 +17,22 @@ impl PartialEq for Selection {
         Arc::ptr_eq(&self.clip, &other.clip)
             && self.channel == other.channel
             && self.bounds == other.bounds
+            && self.against == other.against
     }
 }
 impl Selection {
+    pub(super) fn reference(settings: &Settings) -> Option<Arc<Self>> {
+        let clip = settings.reference.clone()?;
+        Some(Arc::new(Self {
+            channel: settings.pinned_channel,
+            bounds: settings
+                .pinned_range
+                .clone()
+                .unwrap_or(0..clip.samples.len()),
+            clip,
+            against: None,
+        }))
+    }
     pub(super) fn new(clip: &Arc<Clip>, settings: &Settings) -> Option<Self> {
         if settings.frozen.is_none() && matches!(clip.state, Phase::Live | Phase::Release) {
             return None;
@@ -25,6 +40,7 @@ impl Selection {
         Some(Self {
             clip: clip.clone(),
             channel: clip.channel(settings.channel),
+            against: Self::reference(settings),
             bounds: settings.range.clone().unwrap_or(0..clip.samples.len()),
         })
     }
@@ -113,12 +129,17 @@ struct Details {
     levels: VizScene,
     spectrum: VizScene,
     envelope: Vec<(f64, f64)>,
-    attacks: Vec<(f64, f64)>,
+    /// The envelope of A, where it can be compared.
+    reference: Vec<(f64, f64)>,
+    /// Bar numbers and where they start.
+    bars: Vec<(u32, f64)>,
     interval: (f64, f64),
     release: Option<f64>,
     pitch: String,
     bands: String,
-    meters: String,
+    readings: readings::Readings,
+    difference: Option<readings::Difference>,
+    mono: bool,
 }
 
 #[cfg(test)]

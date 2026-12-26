@@ -64,13 +64,14 @@ fn registered(variant: &'static str) -> Result<Mod, PresetError> {
 }
 
 /// The renderer plays every module here.
-pub fn creation_presets(master: BusId) -> Result<[Mod; 10], PresetError> {
+pub fn creation_presets(master: BusId) -> Result<[Mod; 11], PresetError> {
     Ok([
         module(NodeDefinition::Lfo(lfo::creation_preset()?)),
         registered("euclidean")?,
         registered("random_gates")?,
         registered("turing_machine")?,
         registered("kinetic_modulator")?,
+        registered("envelope_follower")?,
         macro_node(),
         transport(),
         midi(),

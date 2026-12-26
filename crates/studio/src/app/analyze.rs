@@ -4,8 +4,12 @@ use arming::{Arming, Choice};
 mod capture;
 mod detail;
 mod display;
+mod measure;
+#[cfg(target_os = "linux")]
+pub(crate) use measure::{Interval, STEPS};
 pub(super) mod monitor;
 mod plots;
+mod readings;
 mod render;
 pub(super) use render::Excerpt;
 #[cfg(test)]
@@ -83,7 +87,16 @@ enum Phase {
     Silent,
     Render,
 }
+/// Where rendered bars are in the arrangement.
+#[derive(Debug, PartialEq)]
+pub(super) struct Song {
+    /// The first bar, counted from 1.
+    first: u32,
+    /// The frame where each bar starts in the capture.
+    starts: Vec<usize>,
+}
 pub(super) struct Clip {
+    song: Option<Song>,
     loop_range: Option<(FrameCount, FrameCount)>,
     sample_revision: Option<perty_project::authoring::revision::ProjectRevision>,
     sample: Option<crate::app::samples::AnalysisSource>,
@@ -110,6 +123,7 @@ struct View {
     scenes: Vec<VizScene>,
     details: String,
     has_reference: bool,
+    against: Option<Arc<detail::Selection>>,
     targets: Arc<[(ObservationTarget, String)]>,
 }
 

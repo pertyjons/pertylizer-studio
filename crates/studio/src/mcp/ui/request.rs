@@ -1,4 +1,4 @@
-//! Closed argument objects of the three tools.
+//! Closed argument objects of the four tools.
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -142,4 +142,17 @@ pub(super) struct Input {
 pub(super) struct Capture {
     /// The control to show. Omit it for the main window.
     pub target: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Measure {
+    /// Steps in the level curve, from 1 to 200. The default is 100.
+    pub steps: Option<usize>,
+    /// Also compare with capture A, which Pin A in Analyze keeps.
+    #[serde(default)]
+    pub compare: bool,
+    /// Also save the audio as a stereo 32-bit float WAV and return its path.
+    #[serde(default)]
+    pub save: bool,
 }

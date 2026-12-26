@@ -1,4 +1,5 @@
 //! Reproducible, bounded captures independent of the physical device.
+mod bars;
 mod panel;
 #[cfg(test)]
 mod tests;
@@ -12,7 +13,7 @@ use perty_project::{
 };
 use perty_render::owned_patch::jobs::audition::CutoffControls;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct Request {
     instrument: InstrumentId,
     key: MidiNote,
@@ -117,6 +118,7 @@ impl Request {
         }
         Ok(Arc::new(Clip {
             sample: None,
+            song: None,
             loop_range: None,
             sample_revision: None,
             mono: false,
@@ -151,10 +153,17 @@ impl Request {
 }
 
 impl Clip {
-    fn json(&self) -> Result<String, Error> {
+    fn json(self: &Arc<Self>) -> Result<String, Error> {
         let mut meter = LevelMeterAnalyzer::new(LevelMeterConfig::default_for(self.rate))?;
         meter.push_interleaved_stereo(self.samples.as_flattened());
         let levels = meter.reading();
+        let whole = super::detail::Selection {
+            clip: self.clone(),
+            channel: Channel::Mid,
+            bounds: 0..self.samples.len(),
+            against: None,
+        };
+        let measurements = whole.report(super::measure::STEPS, false)?;
         let note=self.receipt.map(|r|serde_json::json!({
             "instrument":r.request.instrument.as_u64(),"revision":r.revision.to_string(),
             "signal_path":"instrument audition without track mix","key":r.request.key.as_u8(),"mapped_key":r.mapped.as_u8(),
@@ -164,10 +173,11 @@ impl Clip {
         Ok(serde_json::to_string_pretty(&serde_json::json!({
             "source":self.label,"sample_rate":self.rate.as_u32(),"frames":self.samples.len(),
             "note":note,"state":format!("{:?}",self.state),"lost_frames":self.missed.as_u64(),"truncated":self.truncated,
-            "peak_dbfs":levels.peak_db,"true_peak_dbtp":levels.true_peak_db,"clip_count":levels.clip_count
+            "peak_dbfs":levels.peak_db,"true_peak_dbtp":levels.true_peak_db,"clip_count":levels.clip_count,
+            "measurements":measurements
         }))?)
     }
-    fn save(&self, path: &std::path::Path) -> Result<(), Error> {
+    fn save(self: &Arc<Self>, path: &std::path::Path) -> Result<(), Error> {
         crate::isolation::files()?;
         let ext = path
             .extension()
@@ -277,6 +287,7 @@ enum Job {
         Arc<AtomicBool>,
     ),
     Note(ProjectSnapshot, Request, Arc<AtomicBool>),
+    Bars(ProjectSnapshot, bars::Bars, Arc<AtomicBool>),
     Export(Arc<Clip>, std::path::PathBuf),
 }
 enum Done {
@@ -347,6 +358,7 @@ impl Jobs {
                                 .map(|data| {
                                     Arc::new(Clip {
                                         sample: Some(source),
+                                        song: None,
                                         loop_range: data.loop_range,
                                         sample_revision: Some(snapshot.revision()),
                                         mono: data.mono,
@@ -373,6 +385,13 @@ impl Jobs {
                             }
                             let result =
                                 request.render(&snapshot, &token).map_err(|e| e.to_string());
+                            Done::Note(token, result)
+                        }
+                        Job::Bars(snapshot, bars, token) => {
+                            if token.load(Ordering::Acquire) {
+                                continue;
+                            }
+                            let result = bars.render(&snapshot, &token).map_err(|e| e.to_string());
                             Done::Note(token, result)
                         }
                         Job::Export(clip, path) => Done::Export(match clip.save(&path) {

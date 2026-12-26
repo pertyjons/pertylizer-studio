@@ -186,7 +186,8 @@ creating a project, a workspace or a window.
 | System clipboard | Replaced by a clipboard in memory. |
 | Quit Studio, start or contact another program, anything unlisted | No tool provides it. |
 
-The profile has one exception for files: `ui_capture` writes to its own directory.
+The profile has one exception for files: `ui_capture` and `ui_measure` write to
+the session's own directory.
 Two things are outside the profile: the toolkit reads installed fonts to draw
 text, and the graphics driver may keep a shader cache. No client request
 chooses what either of them reads or writes.
@@ -234,11 +235,36 @@ ends input the person at the window holds.
 
 Request a capture on the UI thread and encode it elsewhere. Write PNG files with
 mode 0600 in a new directory with mode 0700 under the system temporary
-directory. Limits are 16 images per process, 8 MiB per file, 16 megapixels per
+directory. Limits are 16 files per process, shared with
+measured audio, 8 MiB per file, 16 megapixels per
 image and 5 seconds from request to reply. The reply holds the path, size and document
 revision before and after. If these differ, the image can show either.
 Remove the directory when the process exits normally. Remove directories left by
 dead processes of the same user at the next start.
+
+### Measurements
+
+`ui_measure` reads the audio that Analyze shows: the inspected interval, or the
+latest capture while it is live. It changes neither the source nor the freeze.
+Without audio it answers `target_unavailable`. Take the interval on the UI
+thread and compute elsewhere.
+
+The reply has levels for left and right, clipped samples, jumps, offset, stereo
+values, loudness, onsets, pitch, octave bands, the highest spectrum peaks and an
+RMS curve of 1 to 200 steps, 100 by default. Lists hold at most 48 entries beside
+their full count. The reply names the source and rate and reports lost frames and
+dropped earlier audio. A value that does not apply is null: loudness until its
+window is full, stereo for a mono source or silence, and pitch when it is unclear.
+
+With `compare` the reply also has the levels of pinned capture A and the change
+from A to the shown audio. Without A it answers `target_unavailable`. Compare
+sample by sample, and step by step, only when both show the same bars of the
+arrangement at the same tempo, or the same rendered note. Otherwise `same_place`
+is null and the curve of changes is left out.
+
+A client can also request the audio. Write it as a 32-bit float stereo WAV under
+the rules and limits for captures. Samples never travel in a reply. Refuse audio
+that has a non-finite sample.
 
 ## Conformance tests
 

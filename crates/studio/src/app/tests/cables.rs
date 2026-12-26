@@ -49,7 +49,9 @@ fn stockholm_new_oscillator_and_filter_reach_the_existing_amplifier() -> TestRes
     let osc = selected(&ui).ok_or("new oscillator")?;
     choose(&mut ui, "add-module", "Filter")?;
     let filter = selected(&ui).ok_or("new filter")?;
-    move_card(&mut ui, &root, &filter, 0., 180.)?;
+    let fit = (ui.find_descendant(&root, "patch-zoom-fit")?).ok_or("fit")?;
+    Driver::new(&mut ui).click(&fit)?;
+    Driver::new(&mut ui).settle()?;
     let socket = |card: &str, key: &str| -> Result<Point, Box<dyn std::error::Error>> {
         let card = ui.find_descendant(&root, card)?.ok_or("card")?;
         let port = ui.find_descendant(&card, key)?.ok_or("socket")?;

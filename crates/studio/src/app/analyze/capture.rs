@@ -323,6 +323,7 @@ impl Feed {
         };
         Some(Arc::new(Clip {
             sample: None,
+            song: None,
             loop_range: None,
             sample_revision: None,
             mono: self.format.layout == ChannelLayout::Mono,
