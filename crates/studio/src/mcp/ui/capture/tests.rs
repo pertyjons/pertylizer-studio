@@ -15,10 +15,17 @@ fn images_are_private_counted_and_removed() -> Result<(), Error> {
     };
     assert_eq!(mode(&images.0.path)?, 0o700);
     let small = Encoded::new(&image(2, 2)?).map_err(|r| r.message)?;
-    for _ in 0..IMAGES {
+    let first = Encoded::sound(vec![0; 8]).map_err(|r| r.message)?;
+    let path = images.write(&first).map_err(|r| r.message)?;
+    assert_eq!(mode(&path)?, 0o600);
+    assert_eq!(path.extension().and_then(|kind| kind.to_str()), Some("wav"));
+    assert!(Encoded::sound(vec![0; FILE + 1]).is_err());
+    for _ in 1..IMAGES {
         let path = images.write(&small).map_err(|r| r.message)?;
         assert_eq!(mode(&path)?, 0o600);
     }
+    let sound = Encoded::sound(vec![0; 8]).map_err(|r| r.message)?;
+    assert_eq!(images.write(&sound).unwrap_err().code, Code::CaptureLimit);
     assert_eq!(images.check().unwrap_err().code, Code::CaptureLimit);
     assert_eq!(images.write(&small).unwrap_err().code, Code::CaptureLimit);
     images.remove()?;

@@ -1,9 +1,10 @@
-//! The three tools. They run on the SDK thread and wait for the UI thread.
+//! The four tools. They run on the SDK thread and wait for the UI thread.
 use super::{
     Code, Lease, Refusal, Reply, capture,
     owner::Command,
-    request::{Capture, Input, Inspect},
+    request::{Capture, Input, Inspect, Measure},
 };
+use crate::app::STEPS;
 use pert_ui::{UiSender, WaitError};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
@@ -78,7 +79,7 @@ impl Server {
             return Err(Refusal::new(Code::Unavailable, "The session ended"));
         }
         if end.is_some_and(|end| Instant::now() >= end) {
-            let message = "The image was not ready in time";
+            let message = "The file was not ready in time";
             return Err(Refusal::new(Code::CaptureFailed, message));
         }
         Ok(())
@@ -118,6 +119,35 @@ impl Server {
     }
 }
 
+impl Server {
+    fn measure(&self, request: &Measure) -> Reply {
+        let failed = |error: Box<dyn std::error::Error>| {
+            Refusal::new(Code::CaptureFailed, error.to_string())
+        };
+        let steps = request.steps.unwrap_or(100);
+        if !(1..=STEPS).contains(&steps) {
+            let message = format!("steps must be from 1 to {STEPS}");
+            return Err(Refusal::new(Code::InvalidRequest, message));
+        }
+        if request.save {
+            self.images.check()?;
+        }
+        let interval = self.ask(Command::Interval)?;
+        let mut reply = interval.measure(steps).map_err(failed)?;
+        if request.save {
+            capture::check_bytes("sound", interval.wav_bytes())?;
+            let end = Instant::now() + capture::TIME;
+            let sound = move || capture::Encoded::sound(interval.wav().map_err(failed)?);
+            let path = self.images.store(sound, end, self.lease.clone())?;
+            // A file the client never hears of is removed again.
+            self.current(Some(end))
+                .inspect_err(|_| self.images.discard(&path))?;
+            reply["path"] = json!(path);
+        }
+        Ok(reply)
+    }
+}
+
 /// Only text, because structured content would send the same JSON twice.
 fn result(reply: Reply) -> CallToolResult {
     match reply {
@@ -151,6 +181,14 @@ impl Server {
     fn ui_capture(&self, Parameters(request): Parameters<Capture>) -> CallToolResult {
         result(self.capture(request))
     }
+
+    #[tool(
+        description = "Measure the audio that Analyze shows: the frozen or inspected interval, or up to the last four seconds while playing. Open Analyze before playback starts. Returns peak, true peak, clipped samples, RMS, offset, stereo and loudness for left and right, and a level curve in dBFS. Set save to also get a WAV file. Files share the limit of 16 with ui_capture.",
+        annotations(read_only_hint = true)
+    )]
+    fn ui_measure(&self, Parameters(request): Parameters<Measure>) -> CallToolResult {
+        result(self.measure(&request))
+    }
 }
 
 #[tool_handler(router = self.tools)]
@@ -167,6 +205,7 @@ impl ServerHandler for Server {
             "ui_input" => Input::deserialize(&arguments).err(),
             "ui_inspect" => Inspect::deserialize(&arguments).err(),
             "ui_capture" => Capture::deserialize(&arguments).err(),
+            "ui_measure" => Measure::deserialize(&arguments).err(),
             _ => None,
         };
         if let Some(error) = unreadable {

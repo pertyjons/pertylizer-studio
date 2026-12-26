@@ -4,6 +4,10 @@ use arming::{Arming, Choice};
 mod capture;
 mod detail;
 mod display;
+#[cfg(target_os = "linux")]
+mod measure;
+#[cfg(target_os = "linux")]
+pub(crate) use measure::{Interval, STEPS};
 pub(super) mod monitor;
 mod plots;
 mod render;

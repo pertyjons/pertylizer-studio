@@ -219,12 +219,11 @@ New capabilities:
   arrangement, or a range of bars, as a source.
 - [ ] **Follow balance over time.** The stereo values cover the last 2,048 frames, so
   automatic panning shows only by comparing L and R by hand.
-- [ ] **Read the measurements over MCP.** No tool returns audio or curves, and a lab
-  window cannot export files. A read-only lab tool could return the frozen interval's
-  readings and its level curve as JSON, and optionally save the samples as a WAV
-  beside the pictures from `ui_capture`. This extends the
-  [lab UI host](../docs/specs/spec-mcp-delivery.md#lab-ui-host), so it needs approval
-  and a size limit first.
+- [x] **Read the measurements over MCP.** `ui_measure` in the
+  [lab UI host](../docs/specs/spec-mcp-delivery.md#measurements) returns levels,
+  stereo, loudness and a level curve for the shown audio, and can save it as WAV.
+- [ ] **Read pitch and spectrum over MCP.** `ui_measure` has no pitch, octave bands,
+  spectrum or attacks, although the inspector computes them.
 - [ ] **Point out faults.** Mark isolated clicks and a constant offset beside clipped
   samples. A bright waveform jumps in every period and must not count as a click.
 

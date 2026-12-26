@@ -146,7 +146,7 @@ class Lab:
         return reply["result"]
 
     def call(self, tool, **arguments):
-        """Calls ui_inspect, ui_input or ui_capture and returns its reply."""
+        """Calls one of the ui_ tools and returns its reply."""
         result = self._request("tools/call", {"name": tool, "arguments": arguments})
         body = json.loads(result["content"][0]["text"])
         if result.get("isError"):
@@ -240,8 +240,15 @@ class Lab:
             time.sleep(0.05)
         return status
 
+    def measure(self, path=None, steps=100):
+        """Measures the audio that Analyze shows, and saves it as WAV if given a path."""
+        reading = self.call("ui_measure", steps=steps, save=path is not None)
+        if path is not None:
+            shutil.copyfile(reading["path"], path)
+        return reading
+
     def shot(self, path):
-        """Saves a picture of the window. A session allows 16."""
+        """Saves a picture of the window. A session allows 16 pictures and sounds."""
         return shutil.copyfile(self.call("ui_capture")["path"], path)
 
 

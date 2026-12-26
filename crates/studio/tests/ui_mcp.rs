@@ -239,7 +239,7 @@ impl Drop for Window {
 
 #[test]
 #[ignore = "opens a window"]
-fn only_the_three_tools_exist() -> Checked {
+fn only_the_four_tools_exist() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let list = window.request("tools/list", json!({}))?;
     let mut names: Vec<_> = list["tools"]
@@ -249,7 +249,10 @@ fn only_the_three_tools_exist() -> Checked {
         .filter_map(|tool| tool["name"].as_str())
         .collect();
     names.sort_unstable();
-    assert_eq!(names, ["ui_capture", "ui_input", "ui_inspect"]);
+    assert_eq!(
+        names,
+        ["ui_capture", "ui_input", "ui_inspect", "ui_measure"]
+    );
     Ok(())
 }
 
@@ -263,7 +266,7 @@ fn unreadable_arguments_have_a_code_and_end_held_input() -> Checked {
         {"do":"key","code":"KeyZ","press":"down"},
     ]);
     assert_eq!(window.input(&editor, hold)?["held"], json!(["KeyZ"]));
-    for tool in ["ui_inspect", "ui_capture", "ui_input"] {
+    for tool in ["ui_inspect", "ui_capture", "ui_measure", "ui_input"] {
         let (accepted, body) = window.call(tool, json!({"unknown":1}))?;
         assert!(
             !accepted && body["code"] == "invalid_request",
@@ -292,6 +295,23 @@ fn a_captured_window_is_a_private_image() -> Checked {
     assert!(!accepted && body["code"] == "capture_limit", "{body}");
     let after = window.files()?;
     assert_eq!(after.len(), before.len() + 16);
+    Ok(())
+}
+
+#[test]
+#[ignore = "opens a window"]
+fn a_measurement_needs_audio_and_valid_steps() -> Checked {
+    let mut window = Window::open("--tracker-lab")?;
+    let before = window.files()?;
+    for (request, code) in [
+        (json!({"save":true}), "target_unavailable"),
+        (json!({"steps":0}), "invalid_request"),
+        (json!({"steps":401}), "invalid_request"),
+    ] {
+        let (accepted, body) = window.call("ui_measure", request)?;
+        assert!(!accepted && body["code"] == code, "{body}");
+    }
+    assert_eq!(window.files()?, before);
     Ok(())
 }
 

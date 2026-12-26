@@ -1008,6 +1008,7 @@ starts Studio itself:
 | `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
 | `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
 | `ui_capture` | Saves a PNG and returns its path. |
+| `ui_measure` | Measures the audio that Analyze shows: peak, true peak, clipped samples, RMS, offset, stereo, loudness and a level curve. Set `save` to also get a WAV file. |
 
 Keys are named by their position on a US keyboard. To act as another layout,
 also give the character the key types. On a Swedish keyboard, the key right of
@@ -1026,7 +1027,8 @@ root, `python3 -B scripts/ui/studio_lab.py note-grid-lab --view "Note Grid"` lis
 what the view shows. It needs `mutter` and `dbus-run-session`.
 
 Analyze works there without audio output. Start **Play arrangement**, choose
-**Freeze** and capture its tabs to see the last four seconds of the master.
+**Freeze** and capture its tabs to see the last four seconds of the master. Call
+`ui_measure`, or `lab.measure()` in the script, to get them as numbers.
 
 The window tests need a desktop session:
 `cargo test -p pertylizer-studio --test ui_mcp -- --ignored`
