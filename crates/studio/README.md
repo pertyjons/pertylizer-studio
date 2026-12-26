@@ -831,7 +831,8 @@ its curve comes back wherever the pattern is placed.
    A quarter note is 960 ticks. A typed time can pass other points, but two points
    cannot share a time. Pan goes from -100 to 100. A switch, such as Mute, has a
    list of its two states instead. **Shape** chooses Hold, Line, Bend or Smooth
-   until the next point. A switch always holds.
+   until the next point. New points on a switch hold. A lane from elsewhere
+   keeps its shapes, and a switch can then change between two points.
 4. Play the arrangement to hear the lane. It ends with the last clip, also when
    there are points after that.
 
