@@ -336,14 +336,23 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
         Driver::new(ui).click(&target)?;
         Ok(())
     };
-    click(&mut ui, "stop")?;
-    click(&mut ui, "panic")?;
+    for key in ["stop", "panic"] {
+        assert!(!ui.find_descendant(&view, key)?.ok_or(key)?.is_visible());
+    }
+    let tabs = ui
+        .find_descendant(&view, "settings-tabs")?
+        .ok_or("settings tabs")?;
+    ui.focus(&tabs)?;
     Driver::new(&mut ui).key(KeyCode::Space)?;
     assert!(!commands.session()?.audition.playing_arrangement());
     click(&mut ui, "in")?;
-    click(&mut ui, "show-audio")?;
+    ui.focus(&tabs)?;
+    Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
+    assert!(ui.find_descendant(&view, "in")?.ok_or("zoom")?.is_visible());
     click(&mut ui, "stay")?;
-    click(&mut ui, "show-audio")?;
+    ui.focus(&tabs)?;
+    Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
+    assert!(ui.find_descendant(&view, "in")?.ok_or("zoom")?.is_visible());
     click(&mut ui, "discard")?;
     click(&mut ui, "stop")?;
     click(&mut ui, "panic")?;
@@ -365,7 +374,8 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
         }
     }
     ui.ui_settings().set_zoom(pert_ui::UiZoom::default())?;
-    click(&mut ui, "show-appearance")?;
+    ui.focus(&tabs)?;
+    Driver::new(&mut ui).key(KeyCode::ArrowLeft)?;
     ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
     Driver::new(&mut ui).settle()?;
     let zoom = ui.find_descendant(&view, "in")?.ok_or("zoom")?;

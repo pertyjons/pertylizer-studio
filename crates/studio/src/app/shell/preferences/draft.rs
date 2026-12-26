@@ -182,7 +182,7 @@ impl Draft {
 }
 
 impl Preferences {
-    fn retry_save(&self, ui: &Runtime) -> Result<(), RuntimeError> {
+    fn retry_save(&self, ui: &mut Runtime) -> Result<(), RuntimeError> {
         self.save(ui)?;
         if !self.save_failed.get() {
             self.advance(ui)?;

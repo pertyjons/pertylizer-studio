@@ -10,8 +10,8 @@ use crate::app::{
     },
 };
 use pert_ui::{
-    PickChoice, PickItem, QuickPick, QuickPickController, ScrollArea, SelectableText, Tooltip,
-    component::*,
+    PickChoice, PickItem, QuickPick, QuickPickController, ScrollArea, SelectableText, Tab, Tabs,
+    Tooltip,
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -23,7 +23,6 @@ pub(super) struct Page {
     pub(super) progress: pert_ui::DialogController,
     phase: Signal<String>,
     stopping: Signal<bool>,
-    shown: Signal<bool>,
     report: Signal<Option<crate::app::playback::calibration::Report>>,
     pending: Signal<Option<Destination>>,
     focus: std::cell::Cell<Option<&'static str>>,
@@ -34,10 +33,14 @@ pub(super) struct Page {
     available: Signal<String>,
 }
 
+fn tab_key(audio: bool) -> &'static str {
+    if audio { "audio" } else { "appearance" }
+}
+
 impl Preferences {
     pub(super) fn navigate(
         &self,
-        _ui: &Runtime,
+        ui: &mut Runtime,
         audio: bool,
         field: Option<&'static str>,
     ) -> Result<(), RuntimeError> {
@@ -46,30 +49,46 @@ impl Preferences {
             return Ok(());
         };
         let page = &open.audio;
-        if page.shown.get()? != audio {
-            if self.audio.working.get()? {
-                return self
-                    .audio
-                    .message
-                    .set("Stop the audio operation before changing pages.".into());
-            }
-            if if audio {
-                open.draft.dirty()?
-            } else {
+        let tabs = ui
+            .find_descendant(&open.root, "settings-tabs")?
+            .ok_or(RuntimeError::Unmounted)?;
+        let current = self.last_audio.get();
+        let switching = current != audio;
+        let busy = switching && self.audio.working.get()?;
+        let dirty = switching
+            && !busy
+            && if current {
                 page.dirty(self)?
-            } {
-                return page.pending.set(Some(Destination { audio, field }));
-            }
+            } else {
+                open.draft.dirty()?
+            };
+        // Tabs reports user selection after the change. Restore the current
+        // tab while the user resolves a draft or an output operation.
+        let target = if busy || dirty { current } else { audio };
+        if !matches!(
+            ui.reveal_child(&tabs, tab_key(target))?,
+            pert_ui::ChildReveal::Changed | pert_ui::ChildReveal::AlreadyVisible
+        ) {
+            self.warning("Could not switch settings tabs.");
+            return Ok(());
+        }
+        if busy {
+            return self
+                .audio
+                .message
+                .set("Stop the audio operation before changing tabs.".into());
+        }
+        if dirty {
+            return page.pending.set(Some(Destination { audio, field }));
         }
         page.pending.set(None)?;
         page.confirm.set(false)?;
         self.last_audio.set(audio);
-        page.shown.set(audio)?;
         page.focus.set(field);
 
         Ok(())
     }
-    pub(super) fn advance(&self, ui: &Runtime) -> Result<(), RuntimeError> {
+    pub(super) fn advance(&self, ui: &mut Runtime) -> Result<(), RuntimeError> {
         let next = self
             .window
             .borrow()
@@ -84,13 +103,11 @@ impl Preferences {
     }
 }
 impl Page {
-    pub(super) fn new(ui: &Runtime, prefs: &Preferences, audio: bool) -> Rc<Self> {
-        prefs.last_audio.set(audio);
+    pub(super) fn new(ui: &Runtime, prefs: &Preferences) -> Rc<Self> {
         Rc::new(Self {
             progress: pert_ui::DialogController::new(ui),
             phase: ui.signal(String::new()),
             stopping: ui.signal(false),
-            shown: ui.signal(audio),
             report: ui.signal(None),
             pending: ui.signal(None),
             focus: Default::default(),
@@ -110,7 +127,7 @@ impl Page {
         player: &Controller,
     ) -> Result<(), RuntimeError> {
         self.update_progress(prefs)?;
-        if !self.shown.get()? {
+        if !prefs.last_audio.get() {
             return Ok(());
         }
         let owner = &prefs.audio;
@@ -153,14 +170,6 @@ impl Page {
         draft: &Rc<draft::Draft>,
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + Clone + 'static,
     ) -> Result<Element, RuntimeError> {
-        let change = |audio| {
-            let prefs = prefs.clone();
-            move |cx: &mut EventContext| {
-                let prefs = prefs.clone();
-                cx.defer(move |ui| prefs.navigate(ui, audio, None))?;
-                Ok(())
-            }
-        };
         let stop = session.clone();
         let search = QuickPickController::new(ui);
         let picker = search.clone();
@@ -192,16 +201,9 @@ impl Page {
         )
         .name("Search settings")
         .key("search");
-        let actions = Row::new([
-            Label::new("Settings").key("heading"),
-            Button::new("Appearance", change(false)).key("show-appearance"),
-            Button::new("Audio", change(true)).key("show-audio"),
-            find,
-            Button::new("Stop", move |_| stop()?.audition.output_changed()).key("stop"),
-            Button::new("Panic", move |_| session()?.audition.stop()).key("panic"),
-        ])
-        .gap(6)
-        .key("controls");
+        let actions = Row::new([Label::new("Settings").key("heading"), find])
+            .gap(6)
+            .key("controls");
         let discard = prefs.clone();
         let stay = self.pending.clone();
         let prompt = pert_ui::View::new(
@@ -214,7 +216,7 @@ impl Page {
                             return Ok(());
                         }
                         if let Some(open) = prefs.window.borrow().as_ref() {
-                            if open.audio.shown.get()? {
+                            if prefs.last_audio.get() {
                                 open.audio.report.set(None)?;
                                 open.audio.request.set(
                                     prefs.audio.storage.borrow().applied.unwrap_or_default(),
@@ -240,42 +242,37 @@ impl Page {
             .center(draft.page(ui, prefs)?)
             .bottom(draft.actions(prefs)?)
             .key("appearance");
-        let audio = self.fields(ui, prefs)?;
-        let pages = Element::new(
-            "pages",
-            Pages {
-                shown: self.shown.read_only(),
-                audio: self.shown.get()?,
-                children: vec![appearance, audio],
-            },
-        );
+        let playback = Row::new([
+            Label::new("Playback output").key("title"),
+            Button::new("Stop playback", move |_| stop()?.audition.output_changed()).key("stop"),
+            Button::new("Panic", move |_| session()?.audition.stop()).key("panic"),
+        ])
+        .gap(6)
+        .align(pert_ui::Align::Center)
+        .key("playback-controls");
+        let audio = self.fields(ui, prefs, playback)?;
+        let data = prefs.clone();
+        let pages = Tabs::new([
+            Tab::new(tab_key(false), "Appearance", appearance).fixed(),
+            Tab::new(tab_key(true), "Audio", audio).fixed(),
+        ])
+        .selected(tab_key(prefs.last_audio.get()))
+        .on_select(move |cx, change| {
+            if change.origin == pert_ui::ChangeOrigin::User
+                && let Some(key) = &change.selected
+            {
+                let audio = key == tab_key(true);
+                let prefs = data.clone();
+                cx.defer(move |ui| prefs.navigate(ui, audio, None))?;
+            }
+            Ok(())
+        })
+        .key("settings-tabs");
         let body = pert_ui::RegionLayout::new()
             .fixed()
             .top(Column::new([actions, prompt]).gap(4).key("header"))
             .center(pages)
             .key("settings-page");
         self.progress_dialog(body, prefs)
-    }
-}
-
-struct Pages {
-    shown: ReadSignal<bool>,
-    audio: bool,
-    children: Vec<Element>,
-}
-impl Component for Pages {
-    fn take_children(&mut self) -> Vec<Element> {
-        std::mem::take(&mut self.children)
-    }
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let audio = cx.read(&self.shown)?;
-        if self.audio != audio {
-            self.audio = audio;
-            cx.request_layout();
-        }
-        Ok(())
-    }
-    fn child_visible(&self, key: &str) -> bool {
-        (key == "audio") == self.audio
     }
 }

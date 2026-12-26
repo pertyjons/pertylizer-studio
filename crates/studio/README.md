@@ -525,8 +525,8 @@ interface in or out. The percentage is relative to the system scale.
 **1:1** returns to 100%.
 
 Click **Settings** in the menu bar or press Ctrl+, (Cmd+, on macOS) to open
-one dialog inside Studio. Switch between **Appearance** and **Audio** or use
-**Search** to find a control. Studio remembers the last page for the session.
+one dialog inside Studio. Choose the **Appearance** or **Audio** tab or use
+**Search** to find a control. Studio remembers the last tab for the session.
 
 **Appearance** contains zoom, Light and Dark themes, control density and fonts.
 **Apply** keeps the dialog open. **OK** applies
@@ -536,7 +536,8 @@ with your draft, **Reload** reads the current appearance. After a failed save,
 windows keep their preferences in memory.
 
 Choose **Audio** to select Linux playback output. Apply or discard edits
-before changing pages.
+before changing tabs. **Stop playback** stops playback and any active audio
+test. **Panic** also releases Hold.
 **System default** follows ALSA on each open. **PipeWire** requires a unique
 `alsa:pipewire` device. Enable the headphones switch and stop playback before
 checking devices. **Refresh devices** lists advertised combinations. **Test

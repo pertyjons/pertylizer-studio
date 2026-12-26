@@ -7,7 +7,7 @@ use pert_ui::{DialogController, DialogOutcome, DialogStatus, component::*};
 pub(super) struct Open {
     pub(super) draft: Rc<draft::Draft>,
     pub(super) audio: Rc<audio::Page>,
-    root: WidgetId,
+    pub(super) root: WidgetId,
     origin: Option<WidgetId>,
     pub(super) dialog: DialogController,
     pub(super) session: Box<dyn Fn() -> Result<Rc<Session>, RuntimeError>>,
@@ -68,7 +68,7 @@ impl Preferences {
         let origin = ui.focused();
         let dialog = DialogController::new(ui);
         let draft = draft::Draft::new(ui, self)?;
-        let audio = audio::Page::new(ui, self, self.last_audio.get());
+        let audio = audio::Page::new(ui, self);
         let body = audio.layout(ui, self, &draft, session.clone())?;
         let panel = Element::new(
             "settings-panel",

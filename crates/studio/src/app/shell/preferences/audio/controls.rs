@@ -220,6 +220,7 @@ impl Page {
         self: &Rc<Self>,
         ui: &Runtime,
         prefs: &Rc<Preferences>,
+        playback: Element,
     ) -> Result<Element, RuntimeError> {
         let owner = &prefs.audio;
         let invoke = |action| {
@@ -260,7 +261,6 @@ impl Page {
         let performance =
             self.performance(prefs, invoke(Action::Calibrate), invoke(Action::Recommend))?;
         let form = Column::new([
-            Label::new("Playback output").key("title"),
             output,
             self.field(
                 ui,
@@ -358,6 +358,7 @@ impl Page {
         .key("footer");
         Ok(pert_ui::RegionLayout::new()
             .fixed()
+            .top(playback)
             .center(ScrollArea::new(form).key("scroll"))
             .bottom(footer)
             .key("audio"))

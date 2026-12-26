@@ -43,8 +43,8 @@ the remaining controls.
   with another detached editor open and with a project replacement.
 - Route text, local undo/redo and Escape to the innermost interaction first.
   Suppress Back, Forward, project undo/redo, palette, note entry, Delete and transport
-  start shortcuts while Settings has focus. Keep Stop and Panic reachable,
-  including during a test. Restore normal routing on dismissal.
+  start shortcuts while Settings has focus. Keep Stop playback and Panic reachable
+  on Audio. Silent calibration has its own Stop test action. Restore normal routing on dismissal.
 - If the pinned pert-ui cannot support that lifecycle, document the exact
   failed interaction per [Studio guidance](../../crates/studio/CLAUDE.md).
   Resolve it before building the rest of the window.
@@ -74,7 +74,7 @@ acknowledges the warning. A second OK, Cancel, Escape or dialog dismissal dismis
 the warning and dialog without an immediate retry. With protected invalid preferences, leave the file
 untouched and label changes session-only. Never report a failed write as saved.
 
-Add the page list, compact selector and searchable page and field names when
+Add tabs and searchable page and field names when
 Audio joins. Selecting a result uses the same dirty-page rule. Verify keyboard
 navigation, labels, tooltips, scroll access and UI validation at 900 × 600
 and 1280 × 820, each at 100% and 125%. Exercise conflicts, font fallback,

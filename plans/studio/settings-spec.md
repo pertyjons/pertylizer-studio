@@ -24,10 +24,10 @@ IO-INV-001 through 004 and 006. This draft grants no exception to them.
 - **Settings** (Ctrl+, or Cmd+, on macOS) opens the last page
   visited this session, initially Appearance. A modified comma never plays a
   keyboard note. Both pages share one dialog inside Studio.
-- Use pert-ui window, navigation and form controls. A left column holds a
-  search field and page list. The right pane has a heading, grouped labelled
-  controls, explanations and inline errors. Keep the footer reachable at
-  900 × 600 and 125% zoom through scrolling and a compact page selector.
+- Use pert-ui tabs for Appearance and Audio below the shared search. Keep
+  playback controls on Audio. Group labelled fields, explanations and inline errors
+  within each tab. Keep the footer reachable at 900 × 600 and 125% zoom
+  through scrolling.
   Search matches page and field names case-insensitively across pages.
   Selecting a result opens its page and focuses the field. Clearing the
   query restores navigation. Show an empty result explicitly.
