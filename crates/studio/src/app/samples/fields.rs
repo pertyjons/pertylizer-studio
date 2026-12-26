@@ -1,6 +1,6 @@
 use super::*;
 
-fn field(
+pub(super) fn field(
     ui: &Runtime,
     rows: &mut Vec<Element>,
     key: &str,
@@ -24,153 +24,8 @@ pub(super) fn level(v: SampleVelocity) -> f32 {
     v.as_unit().as_normalized().as_f32()
 }
 
-struct LoopFields {
-    start: Signal<String>,
-    end: Signal<String>,
-    fade: SampleFrameLength,
-}
-impl LoopFields {
-    fn new(
-        ui: &Runtime,
-        rows: &mut Vec<Element>,
-        current: Option<SampleLoop>,
-        region: SampleRegion,
-    ) -> Self {
-        let bounds = current.map_or(region, SampleLoop::region);
-        Self {
-            start: field(
-                ui,
-                rows,
-                "start",
-                "Loop start · frame",
-                bounds.start().as_u64(),
-            ),
-            end: field(
-                ui,
-                rows,
-                "end",
-                "Loop end · exclusive",
-                bounds.end().as_u64(),
-            ),
-            fade: current.map_or(SampleFrameLength::new(0), SampleLoop::crossfade),
-        }
-    }
-    fn read(&self) -> Result<SampleLoop, Error> {
-        Ok(SampleLoop::new(
-            SampleRegion::new(
-                SampleFrame::new(self.start.get()?.parse()?),
-                SampleFrame::new(self.end.get()?.parse()?),
-            )?,
-            self.fade,
-        ))
-    }
-}
+use loops::LoopFields;
 impl Editor {
-    pub(super) fn waveform(
-        self: &Rc<Self>,
-        ui: &Runtime,
-        snap: &ProjectSnapshot,
-        s: &SampleAsset,
-        rows: &mut Vec<Element>,
-        tools: &mut Actions,
-    ) -> Result<Element, Error> {
-        let pcm = asset(snap, s)?;
-        let shape = pcm.pcm_shape().ok_or("Missing PCM")?;
-        let defaults = s.defaults();
-        let settings = library::settings(defaults, shape)?;
-        let id = s.id();
-        rows.push(
-            Label::new(format!(
-                "{} Hz · {} ch\n{} frames",
-                shape.rate().as_device_rate().as_u32(),
-                shape.channels().as_u32(),
-                shape.frames().as_u64()
-            ))
-            .key("format"),
-        );
-        let root = field(
-            ui,
-            rows,
-            "root",
-            "Default root · MIDI",
-            defaults
-                .root_key()
-                .map(|n| n.as_u8().to_string())
-                .unwrap_or_default(),
-        );
-        let fields = LoopFields::new(ui, rows, defaults.loop_region(), settings.region());
-        let save = move |e: &Self, enabled: bool| -> Result<(), Error> {
-            let note = if root.get()?.is_empty() {
-                None
-            } else {
-                Some(key(&root)?)
-            };
-            let looping = enabled.then(|| fields.read()).transpose()?;
-            if let Some(l) = looping {
-                l.region().validate_source(shape.frames())?;
-            }
-            e.owner
-                .borrow_mut()
-                .apply(ProjectOperation::SetSampleDefaults {
-                    sample: id,
-                    defaults: SampleDefaults::new(note, defaults.crop(), looping)?,
-                })
-        };
-        let save = Rc::new(save);
-        let enable = save.clone();
-        rows.push(self.button(
-            "apply-loop",
-            "Apply root + loop",
-            "Save the root key and loop as this sample's defaults",
-            move |e, _| enable(e, true),
-        ));
-        rows.push(self.button(
-            "disable-loop",
-            "Apply root · no loop",
-            "Save the root key and turn the default loop off",
-            move |e, _| save(e, false),
-        ));
-        rows.push(Label::new("Defaults apply to new zones.").key("hint"));
-        for m in snap
-            .document()
-            .data()
-            .sampling
-            .maps()
-            .iter()
-            .filter(|m| m.zones().iter().any(|z| z.sample() == id))
-        {
-            let zones = || m.zones().iter().filter(|z| z.sample() == id);
-            let zone = zones()
-                .find(|z| Some(z.id()) == self.selection.get().zone)
-                .or_else(|| zones().next())
-                .map(|z| z.id());
-            rows.push(self.select(
-                &format!("used-{}", m.id().as_u64()),
-                format!("Open {}", m.name()),
-                "Open this sample map at the zone that uses the sample",
-                Selection {
-                    mapping: true,
-                    map: Some(m.id()),
-                    zone,
-                    ..self.selection.get()
-                },
-            ));
-        }
-        tools.analyze = Some(self.analyze(
-            "Analyze sample",
-            "Open Analyze with the whole unprocessed sample",
-            move || Ok(AnalysisSource::Raw(id)),
-        ));
-        tools.controls.push(toolbar::primary(
-            "listen",
-            Icon::PlayArrow,
-            "Audition",
-            "Play the sample at its root key",
-            self.run(move |e, _| e.listen(Preview::new(id, settings, settings.root_key()))),
-        ));
-        chart::wave(s, pcm)
-    }
-
     fn edit(
         &self,
         snap: &ProjectSnapshot,
@@ -238,14 +93,27 @@ impl Editor {
             "Audition velocity · 0–1",
             zone.map_or(0.8, |z| level(z.settings().velocities().high())),
         );
-        let chart = chart::map(map, state.zone, note.clone(), vel.clone());
+        let chart = chart::map(self.clone(), map, state.zone, note.clone(), vel.clone());
         if let Some(selected) = zone {
+            let first = note.clone();
+            rows.push(self.button(
+                "slice-transients",
+                "Slice at transients",
+                "Replace the saved zone with one-shot slices starting at the audition key",
+                move |e, snap| {
+                    let edit = distribute::slice(snap, id, selected.id(), key(&first)?)?;
+                    e.owner.borrow_mut().apply_all(edit)
+                },
+            ));
             let key_field = note.clone();
             tools.analyze = Some(self.analyze(
                 "Analyze zone",
                 "Open Analyze with the selected zone at the audition key",
                 move || Ok(AnalysisSource::Zone(id, selected.id(), key(&key_field)?)),
             ));
+        }
+        if map.zones().len() > 1 {
+            self.distribute_controls(rows, id, note.clone());
         }
         let help = "Play the zone that matches the audition key and velocity";
         tools.controls.push(toolbar::primary(
@@ -333,6 +201,21 @@ impl Editor {
                     },
                 ));
             }
+            let overlaps = map
+                .zones()
+                .iter()
+                .filter(|other| other.id() != z.id() && overlaps(z.settings(), other.settings()))
+                .map(|other| other.id().as_u64().to_string())
+                .collect::<Vec<_>>();
+            if !overlaps.is_empty() {
+                rows.push(
+                    Label::new(format!(
+                        "Overlaps zones {} · first wins",
+                        overlaps.join(", ")
+                    ))
+                    .key("overlaps"),
+                );
+            }
             self.zone_fields(ui, rows, map, z);
         }
         Ok(chart)
@@ -372,19 +255,59 @@ impl Editor {
             pert_ui::Toggle::new(looping.clone(), "Zone loop"),
             "Loop this zone between Loop start and Loop end",
         ));
+        let range = RangeFields::new(ui, rows, s.region());
+        rows.push(self.snap_button(z.sample(), range.clone()));
+        self.loop_tools(
+            rows,
+            z.sample(),
+            range.clone(),
+            bounds.clone(),
+            Some(looping.clone()),
+        );
+        let tune = field(
+            ui,
+            rows,
+            "tune",
+            "Fine tune · cents",
+            s.fine_tune().as_cents().as_f32(),
+        );
+        let gain = field(
+            ui,
+            rows,
+            "gain",
+            "Gain · linear",
+            s.gain().as_gain().as_f32(),
+        );
+        let target = gain.clone();
+        let region = range.clone();
+        rows.push(self.button(
+            "auto-gain",
+            "Auto gain · −1 dBFS",
+            "Calculate gain over the entered range, then use Apply zone to save",
+            move |e, snap| {
+                let view = SampleMapEditor::default().view(snap, id)?;
+                let pcm = asset(snap, view.sample(z.sample())?)?;
+                let value = process::auto_gain(pcm, region.read()?)?;
+                target.set(value.as_gain().as_f32().to_string())?;
+                e.status
+                    .set("Gain calculated · Apply zone to save".to_owned())?;
+                Ok(())
+            },
+        ));
         rows.push(self.button(
             "apply-zone",
             "Apply zone",
-            "Save the zone's range, root key and loop",
+            "Save key and velocity ranges, tuning, gain, playback range and loop",
             move |e, snap| {
+                let region = range.read()?;
                 let settings = SampleZoneSettings::new(
                     KeyRange::new(key(&low)?, key(&high)?)?,
                     VelocityRange::new(velocity(&soft)?, velocity(&loud)?)?,
                     key(&root)?,
-                    s.fine_tune(),
-                    s.region(),
-                    looping.get()?.then(|| bounds.read()).transpose()?,
-                    s.gain(),
+                    ZoneFineTune::try_from(perty_core::Cents::new(tune.get()?.parse()?)?)?,
+                    region,
+                    looping.get()?.then(|| bounds.read(region)).transpose()?,
+                    ZoneGain::try_from(perty_core::Gain::new(gain.get()?.parse()?)?)?,
                 )?;
                 e.edit(
                     snap,
@@ -425,5 +348,50 @@ impl Editor {
             "Remove this zone. Its sample stays in the project",
             move |e, s| e.edit(s, id, SampleMapAction::Remove { zone }),
         ));
+    }
+}
+
+pub(super) fn overlaps(a: SampleZoneSettings, b: SampleZoneSettings) -> bool {
+    (a.keys().holds(b.keys().low()) || b.keys().holds(a.keys().low()))
+        && (a.velocities().holds(b.velocities().low())
+            || b.velocities().holds(a.velocities().low()))
+}
+
+#[derive(Clone)]
+pub(super) struct RangeFields {
+    pub(super) start: Signal<String>,
+    pub(super) end: Signal<String>,
+}
+
+impl RangeFields {
+    pub(super) fn new(ui: &Runtime, rows: &mut Vec<Element>, region: SampleRegion) -> Self {
+        Self {
+            start: field(
+                ui,
+                rows,
+                "crop-start",
+                "Start · frame",
+                region.start().as_u64(),
+            ),
+            end: field(
+                ui,
+                rows,
+                "crop-end",
+                "End · exclusive",
+                region.end().as_u64(),
+            ),
+        }
+    }
+    pub(super) fn read(&self) -> Result<SampleRegion, Error> {
+        Ok(SampleRegion::new(
+            SampleFrame::new(self.start.get()?.parse()?),
+            SampleFrame::new(self.end.get()?.parse()?),
+        )?)
+    }
+
+    pub(super) fn show(&self, region: SampleRegion) -> Result<(), Error> {
+        self.start.set(region.start().as_u64().to_string())?;
+        self.end.set(region.end().as_u64().to_string())?;
+        Ok(())
     }
 }

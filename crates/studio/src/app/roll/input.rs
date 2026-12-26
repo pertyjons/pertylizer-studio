@@ -20,11 +20,10 @@ impl Roll {
             self.show_tip(cx, cx.to_local(event.position()))?;
             return Ok(InputOutcome::Handled);
         }
-        if self.key.is_some() {
+        if self.keys.first().is_some() {
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
-                self.key = None;
                 cx.release_pointer();
-                self.audition.pointer_up()?;
+                self.keys.finish(&self.audition)?;
                 cx.invalidate(Invalidation::Paint);
             }
             return Ok(InputOutcome::Handled);
@@ -105,9 +104,7 @@ impl Roll {
                     && self.audition.held().is_none()
                 {
                     cx.capture_pointer()?;
-                    if self.audition.press(instrument, note)? {
-                        self.key = Some(note);
-                    } else {
+                    if !self.keys.pointer(&self.audition, instrument, note)? {
                         cx.release_pointer();
                     }
                     cx.invalidate(Invalidation::Paint);
@@ -206,7 +203,10 @@ impl Roll {
             // Let workspace shortcuts such as Undo reach the command router.
             return Ok(InputOutcome::Ignored);
         }
-        if self.level.is_some() || self.drag.is_some() || self.band.is_some() || self.key.is_some()
+        if self.level.is_some()
+            || self.drag.is_some()
+            || self.band.is_some()
+            || self.keys.first().is_some()
         {
             if key == KeyCode::Escape {
                 self.cancel_input(cx);

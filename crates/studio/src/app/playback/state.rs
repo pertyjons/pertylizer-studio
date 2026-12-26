@@ -7,10 +7,13 @@ pub(super) struct State {
     pub(super) rejected:
         RefCell<BTreeMap<LiveParameterTarget, (pert_ui::parameter::EditToken, &'static str)>>,
     pub(super) rejection: crate::console::Status,
+    pub(super) failed_key: RefCell<std::sync::Weak<Press>>,
     pub(super) physical: Cell<Option<(InstrumentId, MidiNote)>>,
     pub(super) hold: Signal<bool>,
     pub(super) audio: Signal<bool>,
     pub(super) repeat: Signal<bool>,
+    pub(super) preview_loop: Signal<Option<(SampleId, SampleRegion)>>,
+    pub(super) sample_head: Signal<Vec<(SampleId, SampleFrame)>>,
     pub(super) position: Signal<Option<SongTick>>,
     pub(super) peaks: Signal<Peaks>,
     pub(super) loop_at: Signal<Option<(PatternId, LoopPassIndex, ClipTick)>>,
@@ -150,6 +153,8 @@ impl State {
     }
 
     pub(super) fn end_controls(&self) -> Result<(), RuntimeError> {
+        self.sample_head.set(Vec::new())?;
+        self.preview_loop.set(None)?;
         self.position.set(None)?;
         self.peaks.set(Peaks::default())?;
         self.loop_at.set(None)?;

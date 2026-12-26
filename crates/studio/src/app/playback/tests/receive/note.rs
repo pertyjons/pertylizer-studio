@@ -204,3 +204,20 @@ fn the_looping_instrument_can_be_played_along_with() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn only_the_rejected_key_can_clear_its_physical_hold() -> TestResult {
+    let (_, old) = key(false)?;
+    let stale = old.controller.key_owner().ok_or("missing first owner")?;
+    let (_, rig) = key(false)?;
+    let owner = rig.controller.key_owner().ok_or("missing current owner")?;
+    rig.state().physical.set(rig.press.source.patch());
+    rig.send(Event::Failed("Invalid patch".into()))?;
+    assert!(!stale.active(&rig.controller));
+    assert!(owner.active(&rig.controller));
+    rig.controller.join(MidiNote::C4)?;
+    assert!(rig.controller.recent().get()?.is_empty());
+    rig.controller.pointer_up()?;
+    assert!(!owner.active(&rig.controller));
+    Ok(())
+}

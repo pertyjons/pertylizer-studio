@@ -1678,6 +1678,27 @@ impl PreparedRenderer {
             .unwrap_or(&[])
     }
 
+    pub(crate) fn sampler_position(
+        &self,
+        node: crate::plan::NodeSlot,
+    ) -> Option<(
+        crate::sample::prepared::SamplerCursor,
+        crate::sample::SampleFrame,
+    )> {
+        let NodeState::Sampler {
+            cursor,
+            position,
+            playback:
+                crate::node::kernels::Playback::Playing | crate::node::kernels::Playback::Fading,
+            ..
+        } = self.node_states.get(node.index())?
+        else {
+            return None;
+        };
+        // A live PCM position is bounded by the prepared u32 frame count.
+        Some((*cursor, crate::sample::SampleFrame::new(*position as u32)))
+    }
+
     /// Every state record, by node slot — for a test reading what an instance's kernel kept.
     #[cfg(test)]
     pub(crate) fn node_states(&self) -> &[NodeState] {

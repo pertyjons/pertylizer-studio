@@ -183,6 +183,13 @@ pub struct SamplerCursor {
     map: SamplerMapSlot,
     zone: ZoneOrdinal,
 }
+impl SamplerCursor {
+    /// Index in the preparing map's ordered zone list.
+    pub const fn zone_index(self) -> usize {
+        self.zone.0
+    }
+}
+
 /// Borrowed map bank. Empty resources cannot resolve a cursor.
 #[derive(Debug, Clone, Copy, Default)]
 #[must_use]

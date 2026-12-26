@@ -199,6 +199,7 @@ impl Audition {
             }
         };
         let plan = graph.plan.clone();
+        let samplers = samplers::resolve(snapshot, instance, &graph, host)?;
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
         let mut stream =
             LiveInputStream::prepare(graph.plan, host, graph.target, &[source], KEYS, HOST_BYTES)
@@ -218,6 +219,7 @@ impl Audition {
             plan,
             host,
             observation,
+            samplers,
             observers: None,
             source,
             key,

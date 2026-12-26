@@ -401,14 +401,85 @@ accepts 16-bit or 24-bit PCM and 32-bit float WAV files up to 16 MiB. Each
 import creates a project sample and a separate one-zone map. **Add test tone**
 creates a one-second A4 without a file. Neither action changes the instrument.
 
-In **Waveform**, select a sample and enter a MIDI root and source frame bounds.
-The end frame is exclusive. Apply the loop or choose the no-loop action.
-These defaults affect raw audition and new zones. Existing zones keep their
-own playback settings. Follow an **Open** link to see where a sample is used.
+Search either list by name. Sample searches also accept a rate in Hz,
+a channel count or terms such as `loop` and `unmapped`. Sorting changes only
+the browser order.
+
+#### Waveform
+
+Drag across the waveform to select audio. Drag either edge to adjust it,
+including across the other edge. **Escape** restores the pre-drag selection.
+The shaded rectangle marks the selection even over silence. The dashed lines
+and **Loop** label mark loop bounds. The readout and ruler use milliseconds.
+The minimap at the top shows the whole sample. Drag its frame to pan, or
+click outside the frame to center the view there. Drag the bottom ruler
+sideways to pan, up to zoom in or down to zoom out. Pinch or use
+Ctrl/Cmd + wheel to zoom around the pointer. Middle-drag, horizontal scroll and
+Shift + wheel pan. With the waveform focused, Ctrl/Cmd + equals or minus
+zooms around the center. **Home** and **Fit** show the whole sample.
+These gestures leave the selection unchanged. Escape cancels a drag.
+
+A playhead follows sample audition in the waveform and overview. It tracks
+the source frames consumed by the device, including pitch changes and loop
+wraps. The overview keeps showing the playhead outside the zoomed window.
+
+Loop boundaries appear in the overview, waveform and time ruler. During
+sample preview the markers follow the loop being played, even for an unsaved
+selection. Stop restores the loop shown in the fields.
+
+The on-screen keyboard keeps playing the active or pinned patch. Click the
+waveform or map to focus it, then play the same patch from C4 with the Tracker
+keys (Z, S, X, D, C, V, G, B, H, N, J, M, comma, L, period). The playhead
+appears when the patch plays the displayed sample. With several voices of
+one sample the first active voice supplies its position. The audition
+buttons still play the sample, selection, loop or map directly.
+
+The controls sit along the bottom. The waveform expands into the remaining
+space. Drag the divider below the ruler to resize it. In a narrow window
+scroll the controls below it horizontally or vertically.
+
+- **Selection** uses source frames with an exclusive end. The fields update
+  during a drag. **Select all** also fits the whole sample. Use **Audition range**
+  or the play button above the waveform for one pass. The adjacent repeat
+  button loops the selection. Zoom centers on the selection and **Fit**
+  restores the complete time axis. **Snap range to zero** is an explicit action.
+- **Process** creates a new one-shot sample and map from the selection in
+  one undo step. Crop copies the range. Normalize sets the shared peak to
+  −1 dBFS. Trim removes outer frames below −60 dBFS. Reverse keeps channels
+  together. Fades span the range. **Invert** changes the sign of each
+  channel and Mono averages the channels. **Zero DC** subtracts each channel's
+  mean. **De-click** fades both edges over up to 2 ms. **Left only** and
+  **Right only** extract one stereo channel as mono.
+- **Loop** accepts start, exclusive end and crossfade in frames. **Find loop**
+  suggests bounds. **Audition loop** previews the proposed loop
+  at source pitch and unity gain. Crossfade may cover at most half the loop.
+  Use zero for ping-pong playback. Apply the root with or without a loop.
+- **Defaults** shows format, duration, MIDI root and links to the zones using
+  the sample. Applying defaults affects sample audition and new zones.
+  Existing zones retain their playback settings.
+
+The PCM edits and the Auto gain calculation live in
+[`samples/process.rs`](src/app/samples/process.rs). The sample library wraps
+the result in an undoable import. Run the processing and archive round-trip
+tests without opening Studio with
+`cargo test -p pertylizer-studio --bin pertylizer-studio app::samples::tests::processing::`.
+
+#### Sample Map Editor
 
 Choose a sample, then a map in **Sample Maps**. **Add zone**
 appends a full-range zone. Select a zone to edit its inclusive MIDI key range,
-root, normalized velocity range and loop. Scroll down to **Apply zone**.
+root, normalized velocity range, playback bounds, fine tuning, gain and loop.
+**Slice at transients** replaces the selected saved zone with one-shot zones
+on successive keys starting at the audition key. Apply zone edits first.
+It looks for sharp attacks at least 35 ms apart and keeps the leading silence
+with the first hit. Slices share the original PCM and retain gain, tuning and
+velocity range. Overlapping assignments and keys above 127 stop the edit.
+Undo restores the original zone in one step.
+
+**Auto gain** computes a −1 dBFS peak gain for the entered range.
+Scroll down to **Apply zone**. For multiple zones, **Spread by root key**
+assigns each key to its nearest root. **One key per zone** assigns successive
+keys and roots starting at the audition key. Both keep velocity ranges.
 **Use** replaces the source while preserving the zone settings and refuses
 a source that is too short. **Move to first** gives a zone priority in overlaps.
 **Open zone waveform** returns to the source. Apply edits before changing selection.
@@ -416,7 +487,7 @@ a source that is too short. **Move to first** gives a zone priority in overlaps.
 Click the map to set the audition key and velocity or enter them directly.
 **Audition map** plays the first matching zone. **Audition** on the waveform
 plays the sample at its root. Enable audio output and use **Stop** to end a
-loop. Preview supports mono and stereo with no loop crossfade. It plays the
+loop. Preview supports mono and stereo with forward loop crossfades. It plays the
 source directly, bypassing instrument effects. The global keyboard still
 plays the selected instrument.
 

@@ -366,3 +366,17 @@ impl LiveInputStream {
             .filter_map(|entry| entry.outcome.map(|outcome| (entry.id, outcome)))
     }
 }
+
+impl LiveInputStream {
+    /// Inspect an active sampler between renders, using a node slot from this
+    /// stream's plan. Returns the selected zone and next prepared PCM frame.
+    pub fn sampler_position(
+        &self,
+        node: crate::plan::NodeSlot,
+    ) -> Option<(
+        crate::sample::prepared::SamplerCursor,
+        crate::sample::SampleFrame,
+    )> {
+        self.renderer.sampler_position(node)
+    }
+}

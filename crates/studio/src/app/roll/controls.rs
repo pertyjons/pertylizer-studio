@@ -366,7 +366,7 @@ impl Roll {
             && !self.grid.panning()
             && self.drag.is_none()
             && self.band.is_none()
-            && self.key.is_none()
+            && self.keys.first().is_none()
             && !event.is_outside()
             && event.kind() == PointerKind::Press(PointerButton::Primary)
             && let (Some(at), Some(g), Ok(bar)) = (local, self.grid.get(), &self.bar)

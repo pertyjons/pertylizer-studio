@@ -1,6 +1,8 @@
 //! Project IDs own list selection independently of row order or duplicate names.
 use super::*;
+pub(super) mod catalog;
 use crate::components::panels;
+use catalog::{Entry, Order};
 use pert_ui::{
     ChangeOrigin, ListItems, ListSelection, ListSource, RowItem, SelectionMode, Tab, Tabs,
     VirtualList,
@@ -20,7 +22,7 @@ impl Item {
     }
 }
 struct Rows {
-    entries: Vec<(Item, String)>,
+    entries: Vec<Entry>,
     icon: pert_ui::IconGlyph,
 }
 impl ListItems for Rows {
@@ -28,19 +30,19 @@ impl ListItems for Rows {
         self.entries.len()
     }
     fn key(&self, index: usize) -> Option<String> {
-        Some(self.entries.get(index)?.0.key())
+        Some(self.entries.get(index)?.item.key())
     }
     fn semantic_item(&self, index: usize) -> Option<pert_ui::SemanticItem> {
         Some(
-            pert_ui::SemanticItem::new(self.entries.get(index)?.1.clone())
+            pert_ui::SemanticItem::new(self.entries.get(index)?.name.clone())
                 .action(pert_ui::SemanticAction::Activate),
         )
     }
     fn build(&self, index: usize) -> Option<RowItem> {
-        let (_, name) = self.entries.get(index)?;
+        let entry = self.entries.get(index)?;
         Some(
             pert_ui::Container::new(
-                Label::new(name.clone())
+                Label::new(entry.name.clone())
                     .leading_icon(self.icon.clone())
                     .overflow(pert_ui::TextOverflow::Ellipsis)
                     .key("name"),
@@ -55,16 +57,17 @@ impl ListItems for Rows {
 /// A list outlives the rows it shows, so its source is updated in place.
 struct Entries {
     selection: ListSelection,
-    source: Signal<ListSource>,
+    entries: Signal<Vec<Entry>>,
+    query: Signal<String>,
+    order: Signal<Order>,
 }
 impl Entries {
-    fn new(ui: &Runtime, icon: &pert_ui::IconGlyph) -> Self {
+    fn new(ui: &Runtime) -> Self {
         Self {
             selection: ListSelection::new(ui, SelectionMode::Single),
-            source: ui.signal(ListSource::new(Rows {
-                entries: Vec::new(),
-                icon: icon.clone(),
-            })),
+            entries: ui.signal(Vec::new()),
+            query: ui.signal(String::new()),
+            order: ui.signal(Order::Project),
         }
     }
 }
@@ -75,10 +78,10 @@ pub(super) struct Browsers {
     panels: pert_ui::ToolWindowController,
 }
 impl Browsers {
-    pub(super) fn new(ui: &Runtime, icons: &crate::icons::Icons) -> Self {
+    pub(super) fn new(ui: &Runtime) -> Self {
         Self {
-            samples: Entries::new(ui, &icons.sampler),
-            maps: Entries::new(ui, &icons.sample_map),
+            samples: Entries::new(ui),
+            maps: Entries::new(ui),
             panels: pert_ui::ToolWindowController::new(),
         }
     }
@@ -105,12 +108,23 @@ impl Editor {
 
     fn list(
         self: &Rc<Self>,
+        ui: &Runtime,
         rows: Rows,
+        prefix: &'static str,
         list: &Entries,
         current: Option<Item>,
-    ) -> Result<VirtualList, RuntimeError> {
+    ) -> Result<Element, Error> {
         let active = current.map(Item::key);
-        list.source.set(ListSource::new(rows))?;
+        list.entries.set(rows.entries)?;
+        let source = ReadSignal::combine(
+            (&list.entries, &list.query, &list.order),
+            move |(entries, query, order)| {
+                ListSource::new(Rows {
+                    entries: Rows::filtered(entries, query, *order),
+                    icon: rows.icon.clone(),
+                })
+            },
+        )?;
         if list.selection.active().get()? != active {
             list.selection.set_active(active)?;
         }
@@ -157,21 +171,26 @@ impl Editor {
         };
         let press = choose.clone();
         let activate = choose.clone();
-        Ok(
-            VirtualList::new(list.source.read_only(), MetricRole::ControlHeight)?
-                .report_items(pert_ui::SemanticRole::ListBox)
-                .selection(list.selection.clone())
-                .on_row_press(move |cx, key| press(cx, key))
-                .on_activate(move |cx, key| activate(cx, key))
-                .on_selection_change(move |cx, change| {
-                    if change.origin == ChangeOrigin::User
-                        && let Some(key) = change.active.as_deref()
-                    {
-                        choose(cx, key)?;
-                    }
-                    Ok(())
-                }),
-        )
+        let body = VirtualList::new(source, MetricRole::ControlHeight)?
+            .report_items(pert_ui::SemanticRole::ListBox)
+            .selection(list.selection.clone())
+            .on_row_press(move |cx, key| press(cx, key))
+            .on_activate(move |cx, key| activate(cx, key))
+            .on_selection_change(move |cx, change| {
+                if change.origin == ChangeOrigin::User
+                    && let Some(key) = change.active.as_deref()
+                {
+                    choose(cx, key)?;
+                }
+                Ok(())
+            })
+            .key(format!("{prefix}-list"));
+        let header = list.controls(ui, prefix)?;
+        Ok(RegionLayout::new()
+            .fixed()
+            .top(header)
+            .center(body)
+            .key(format!("{prefix}-browser")))
     }
 
     fn tabs(self: &Rc<Self>, state: Selection, plot: Element) -> Element {
@@ -220,78 +239,68 @@ impl Editor {
     pub(super) fn layout(
         self: &Rc<Self>,
         ui: &Runtime,
-        data: &SamplingData,
+        snap: &ProjectSnapshot,
         plot: Element,
         properties: Vec<Element>,
     ) -> Result<Element, Error> {
         let state = self.selection.get();
         let icons = &self.nav.icons;
+        let data = &snap.document().data().sampling;
         let samples = self.list(
+            ui,
             Rows {
-                entries: data
-                    .samples()
-                    .iter()
-                    .map(|s| (Item::Sample(s.id()), s.name().to_owned()))
-                    .collect(),
+                entries: catalog::samples(snap)?,
                 icon: icons.sampler.clone(),
             },
+            "sample",
             &self.browsers.samples,
             state.sample.map(Item::Sample),
         )?;
         let maps = self.list(
+            ui,
             Rows {
-                entries: data
-                    .maps()
-                    .iter()
-                    .map(|m| (Item::Map(m.id()), m.name().to_owned()))
-                    .collect(),
+                entries: data.maps().iter().map(Entry::map).collect(),
                 icon: icons.sample_map.clone(),
             },
+            "map",
             &self.browsers.maps,
             state.map.map(Item::Map),
         )?;
         let panel = |key: &str, items| ScrollArea::new(panels::form(items)).key(key.to_owned());
-        Ok(
-            panels::editor(self.tabs(state, plot), &self.browsers.panels, icons)
-                .detachable(true)
-                .window(
-                    panels::browser(
-                        "sample-library",
-                        "Samples",
-                        samples.key("sample-list"),
-                        icons.sampler.clone(),
-                    )
+        let layout = panels::editor(self.tabs(state, plot), &self.browsers.panels, icons)
+            .detachable(true)
+            .window(
+                panels::browser("sample-library", "Samples", samples, icons.sampler.clone())
                     .expanded(true),
-                )
-                .window(
-                    panels::browser(
-                        "sample-maps",
-                        "Sample Maps",
-                        maps.key("map-list"),
-                        icons.sample_map.clone(),
-                    )
+            )
+            .window(
+                panels::browser("sample-maps", "Sample Maps", maps, icons.sample_map.clone())
                     .group(pert_ui::StripeGroup::End)
                     .expanded(true),
-                )
-                .window(
-                    ToolWindow::new("sample-inspector", "Inspector", panel("fields", properties))
-                        .edge(ToolEdge::Right)
-                        .icon(icons.inspector.clone())
-                        .extent(280.into())
-                        .expanded(true),
-                )
-                .window(
-                    ToolWindow::new(
-                        "sample-import",
-                        "Import",
-                        panel("import-controls", self.import_controls(ui)),
-                    )
+            );
+        let layout = if state.mapping {
+            layout.window(
+                ToolWindow::new("sample-inspector", "Inspector", panel("fields", properties))
                     .edge(ToolEdge::Right)
-                    .icon(icons.sample_import.clone())
+                    .icon(icons.inspector.clone())
                     .extent(280.into())
-                    .expanded(data.samples().is_empty()),
+                    .expanded(true),
+            )
+        } else {
+            layout
+        };
+        Ok(layout
+            .window(
+                ToolWindow::new(
+                    "sample-import",
+                    "Import",
+                    panel("import-controls", self.import_controls(ui)),
                 )
-                .key("sample-panels"),
-        )
+                .edge(ToolEdge::Right)
+                .icon(icons.sample_import.clone())
+                .extent(280.into())
+                .expanded(data.samples().is_empty()),
+            )
+            .key("sample-panels"))
     }
 }

@@ -93,7 +93,7 @@ struct Roll {
     band: Option<(Point, Point, Geometry)>,
     audition: std::rc::Rc<super::playback::Controller>,
     target: ReadSignal<Option<perty_project::identity::InstrumentId>>,
-    key: Option<MidiNote>,
+    keys: super::keyboard::Gesture,
 }
 impl Roll {
     fn apply(&self, op: Op) -> Result<(), RuntimeError> {
@@ -265,9 +265,7 @@ impl Component for Roll {
             self.audition.release_monitor();
         }
         self.tracker.cancel();
-        if self.key.take().is_some() && self.audition.held().is_some() {
-            self.audition.cancel_keyboard();
-        }
+        self.keys.cancel(&self.audition);
         self.level = None;
         self.band = None;
         self.grid.reset_input();

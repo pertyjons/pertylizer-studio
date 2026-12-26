@@ -41,7 +41,8 @@ use perty_engine::quantities::Amplitude;
 use perty_engine::{quantities::VoiceCount, time::FrameCount};
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
-    identity::InstrumentId,
+    identity::{InstrumentId, SampleId},
+    sampling::{SampleFrame, SampleRegion},
 };
 use perty_render::owned_patch::jobs::{LiveParameterTarget, LoopPassIndex, ParameterValue};
 use std::{
@@ -65,7 +66,36 @@ pub(super) struct Controller {
     resets: Mailbox<()>,
 }
 
+/// A stale key-up must never release a replacement preview of the same pitch.
+pub(super) struct KeyOwner(std::sync::Weak<Press>);
+
+impl KeyOwner {
+    pub(super) fn active(&self, player: &Controller) -> bool {
+        player
+            .state
+            .current
+            .borrow()
+            .as_ref()
+            // A rejected patch can retire before its physical key is released.
+            .map_or_else(
+                || {
+                    player.state.physical.get().is_some()
+                        && self.0.ptr_eq(&player.state.failed_key.borrow())
+                },
+                |p| self.0.ptr_eq(&Arc::downgrade(p)),
+            )
+    }
+}
+
 impl Controller {
+    pub(super) fn key_owner(&self) -> Option<KeyOwner> {
+        self.state
+            .current
+            .borrow()
+            .as_ref()
+            .map(|p| KeyOwner(Arc::downgrade(p)))
+    }
+
     pub(super) fn new(
         ui: &Runtime,
         snapshot: ProjectSnapshot,
@@ -77,8 +107,11 @@ impl Controller {
             rejection: console.status(ui, crate::console::Source::Audio),
             rejected: RefCell::default(),
             physical: Cell::default(),
+            failed_key: RefCell::default(),
             hold: ui.signal(false),
             repeat: ui.signal(false),
+            sample_head: ui.signal(Vec::new()),
+            preview_loop: ui.signal(None),
             position: ui.signal(None),
             peaks: ui.signal(Peaks::default()),
             loop_at: ui.signal(None),
@@ -171,6 +204,14 @@ impl Controller {
     }
 
     #[cfg(test)]
+    pub(super) fn simulate_sample_head(
+        &self,
+        at: Option<(SampleId, SampleFrame)>,
+    ) -> Result<(), RuntimeError> {
+        self.state.sample_head.set(at.into_iter().collect())
+    }
+
+    #[cfg(test)]
     pub(super) fn simulate_preview_rate(&self, rate: perty_core::DeviceSampleRate) {
         self.state.rate.set(rate);
     }
@@ -244,6 +285,21 @@ impl Controller {
         self.state.peaks.read_only()
     }
 
+    pub(super) fn preview_loop(&self) -> ReadSignal<Option<(SampleId, SampleRegion)>> {
+        self.state.preview_loop.read_only()
+    }
+
+    #[cfg(test)]
+    pub(super) fn simulate_preview_loop(
+        &self,
+        region: Option<(SampleId, SampleRegion)>,
+    ) -> Result<(), RuntimeError> {
+        self.state.preview_loop.set(region)
+    }
+
+    pub(super) fn sample_head(&self) -> ReadSignal<Vec<(SampleId, SampleFrame)>> {
+        self.state.sample_head.read_only()
+    }
     pub(super) fn position(&self) -> ReadSignal<Option<SongTick>> {
         self.state.position.read_only()
     }

@@ -259,3 +259,23 @@ fn warnings_keep_playing_and_ends_stop() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn typed_audition_explains_the_transport_conflict() -> TestResult {
+    let snapshot = arranged()?.core.snapshot();
+    let rig = Rig::new(&snapshot, source(&snapshot), false)?;
+    let message = rig._ui.signal(String::new());
+    let target = rig._ui.signal(Some(instrument()?));
+    let mut keys = crate::app::keyboard::Gesture::default();
+    keys.press(
+        &rig.controller,
+        &target.read_only(),
+        &message,
+        pert_ui::KeyCode::KeyZ,
+        MidiNote::C4,
+        None,
+    )?;
+    assert!(message.get()?.contains("Stop pattern or arrangement"));
+    assert!(rig.controller.playing_arrangement());
+    Ok(())
+}

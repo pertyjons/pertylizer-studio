@@ -97,6 +97,7 @@ pub(super) struct Report {
 }
 
 pub(super) enum Event {
+    SamplePosition(Vec<(SampleId, SampleFrame)>),
     Position(SongTick, Peaks),
     PatternPosition(PatternId, LoopPassIndex, ClipTick),
     /// A key played over the loop, at the position that was playing.

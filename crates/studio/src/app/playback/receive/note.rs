@@ -18,6 +18,7 @@ impl State {
             | Event::Underrun(_)
             | Event::Applied
             | Event::Recording(_)
+            | Event::SamplePosition(_)
             | Event::Position(..)
             | Event::PatternPosition(..) => return Ok(()),
             Event::Bar(revision, warning) => {
@@ -101,6 +102,7 @@ impl State {
             }
             Event::Failed(reason) => {
                 eprintln!("[studio] preview failed ({note} · Instrument {id}): {reason}");
+                self.failed_key.replace(Arc::downgrade(press));
                 self.current.take();
                 self.waiting.set(None);
                 self.end_controls()?;

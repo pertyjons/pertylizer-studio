@@ -67,6 +67,10 @@ impl Controller {
     }
     /// Holds another key beside the one that is held already.
     pub(in crate::app) fn join(&self, note: MidiNote) -> Result<(), RuntimeError> {
+        // A failed preview can still own its physical key until release.
+        if self.state.current.borrow().is_none() {
+            return Ok(());
+        }
         self.chord(note, Some(NoteVelocity::new(UnitValue::MAX)));
         self.remember(note)
     }
@@ -241,6 +245,11 @@ impl Controller {
                         .arrangement_synced_ordinal
                         .set(press.revision.ordinal().as_u64());
                 }
+                state.sample_head.set(Vec::new())?;
+                state.preview_loop.set(match &press.source {
+                    Source::Sample(preview) => preview.loop_region().map(|r| (preview.id(), r)),
+                    _ => None,
+                })?;
                 state.running_snapshot.replace(Some(running_snapshot));
                 state.pending_committed.borrow_mut().clear();
                 let previous = state.current.replace(Some(press));

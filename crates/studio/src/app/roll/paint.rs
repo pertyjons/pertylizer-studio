@@ -91,7 +91,8 @@ impl Roll {
                     }
                     let black = matches!(note.pitch_class(), 1 | 3 | 6 | 8 | 10);
                     let key_width = if black { LEFT * 0.78 } else { LEFT - 1. };
-                    let sounding = self.key == Some(note) || active_keys[usize::from(note.as_u8())];
+                    let sounding =
+                        self.keys.first() == Some(note) || active_keys[usize::from(note.as_u8())];
                     let key_color = if sounding {
                         p.color(ColorRole::Primary)
                     } else {
