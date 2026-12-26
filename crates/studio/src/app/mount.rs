@@ -1,5 +1,6 @@
 //! Mounts a document, its session and its views, and replaces an open document.
 use super::*;
+use crate::console::Level;
 
 pub(crate) fn mount(ui: &mut Runtime) -> Result<WidgetId, RuntimeError> {
     let song = crate::song::Song::open().map_err(pert_ui::ApplicationError::from)?;
@@ -110,7 +111,10 @@ pub(super) fn mount_with_commands(
     commands: commands::Commands,
     previous: Option<(&WidgetId, crate::document::CloseDocument)>,
 ) -> Result<WidgetId, RuntimeError> {
-    let history_warning = commands.console.status(ui, crate::console::Source::History);
+    let history_warning = commands
+        .console
+        .status(ui, crate::console::Source::History)
+        .with_level(Level::Warning);
     owner.borrow_mut().history_warning = Some(history_warning.clone());
     let nav = workspace::Navigation::new(ui, &owner, commands.icons.clone())?;
     let audition =
@@ -156,27 +160,31 @@ pub(super) fn mount_with_commands(
     let song = owner.borrow();
     let snapshot = song.core.snapshot();
     let tabs = workspace::tabs(ui, &session, patch.view, parameters)?;
-    let mut initial_status = match perty_render::owned_patch::jobs::inspect_arrangement(
+    let (mut level, mut initial_status) = match perty_render::owned_patch::jobs::inspect_arrangement(
         &snapshot,
         perty_core::DeviceSampleRate::DVD_QUALITY,
     ) {
-        Ok(()) => "Arrangement ready for WAV export".to_owned(),
+        Ok(()) => (Level::Info, "Arrangement ready for WAV export".to_owned()),
         Err(reason) => {
             eprintln!("[studio] arrangement inspection failed: {reason}");
-            format!("Editing only · {reason}")
+            (Level::Warning, format!("Editing only · {reason}"))
         }
     };
     if previous.is_none() && song.core.workspace.has_recovery() {
         match song.core.workspace.find_recovery() {
             Ok(message) if song.core.workspace.has_selected_offer() => {
+                level = Level::Warning;
                 initial_status.push_str(&format!(" · {message} · Open File → Recovery"))
             }
-            Err(error) => initial_status.push_str(&format!(" · Recovery discovery: {error}")),
+            Err(error) => {
+                level = Level::Error;
+                initial_status.push_str(&format!(" · Recovery discovery: {error}"));
+            }
             _ => {}
         }
     }
     let file_status = commands.console.status(ui, crate::console::Source::Project);
-    file_status.set(initial_status)?;
+    file_status.at(level, initial_status)?;
     let recovery_status = commands
         .console
         .status(ui, crate::console::Source::Recovery);
@@ -289,7 +297,7 @@ pub(super) fn mount_with_commands(
         .set_feedback(file_status.clone());
     owner.borrow_mut().core.status = Some(file_status.clone());
     if let Some(warning) = warning
-        && let Err(error) = file_status.set(warning.clone())
+        && let Err(error) = file_status.at(Level::Warning, warning.clone())
     {
         eprintln!("Studio document replacement: {warning}. Status update failed: {error}");
     }

@@ -1,12 +1,18 @@
 //! Runtime-wide Studio output. Only UI-side message producers write here.
+mod activity;
+mod gutter;
 use crate::components::panels::header_action;
-use pert_ui::{Icon, SelectableText, StripeGroup, TextStyle, ToolEdge, ToolWindow, prelude::*};
+#[cfg(target_os = "linux")]
+pub(crate) use activity::Entry;
+use activity::History;
+pub(crate) use activity::Level;
+use pert_ui::{Icon, StripeGroup, ToolEdge, ToolWindow, prelude::*};
 
 const MAX_LINES: usize = 100;
 const MAX_OUTPUT_BYTES: usize = 8192;
 const MAX_MESSAGE_BYTES: usize = 4096;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
     Settings,
     Project,
@@ -16,7 +22,7 @@ pub(crate) enum Source {
 }
 
 impl Source {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Settings => "Settings",
             Self::Project => "Project",
@@ -29,13 +35,15 @@ impl Source {
 
 #[derive(Clone)]
 pub(crate) struct Console {
-    output: Signal<String>,
+    history: Signal<History>,
+    started: std::time::Instant,
 }
 
 impl Console {
     pub(crate) fn new(ui: &Runtime) -> Self {
         Self {
-            output: ui.signal(String::new()),
+            history: ui.signal(History::default()),
+            started: std::time::Instant::now(),
         }
     }
 
@@ -44,54 +52,25 @@ impl Console {
             value: ui.signal(String::new()),
             console: self.clone(),
             source,
-        }
-    }
-
-    pub(crate) fn print(&self, source: Source, message: &str) {
-        if message.is_empty() {
-            return;
-        }
-        let source = source.label();
-        if let Err(error) = self.output.update(|output| {
-            // Keep the most recent lines visible at the top without moving the viewport.
-            let mut next = format!("[{source}] ");
-            for ch in message.chars() {
-                if next.len() + ch.len_utf8() > MAX_MESSAGE_BYTES {
-                    next.truncate(next.floor_char_boundary(MAX_MESSAGE_BYTES - '…'.len_utf8()));
-                    next.push('…');
-                    break;
-                }
-                next.push(if ch.is_control() && ch != '\n' {
-                    ' '
-                } else {
-                    ch
-                });
-            }
-            if !output.is_empty() {
-                next.push('\n');
-                next.push_str(output);
-            }
-            let end = next
-                .match_indices('\n')
-                .nth(MAX_LINES - 1)
-                .map_or(next.len(), |(i, _)| i);
-            next.truncate(end.min(next.floor_char_boundary(MAX_OUTPUT_BYTES)));
-            *output = next;
-        }) {
-            // Console history is secondary to the already delivered footer message.
-            eprintln!("Studio console failed to record [{source}] {message}: {error}");
+            level: Level::Info,
         }
     }
 
     pub(crate) fn panel(&self, ui: &Runtime) -> Result<ToolWindow, RuntimeError> {
-        let frozen = ui.signal(None::<String>);
-        let shown = ReadSignal::combine((&self.output, &frozen), |(live, paused)| {
+        let output = self.history.clone();
+        let frozen = ui.signal(None::<History>);
+        let history = ReadSignal::combine((&output, &frozen), |(live, paused)| {
             paused.as_ref().unwrap_or(live).clone()
         })?;
-        let text = SelectableText::new(shown.clone()).style(TextStyle::MonospaceCaption);
-        let output = self.output.clone();
+        let activity = activity::Activity::new(ui, &history)?;
+        let shown = activity.shown;
+        let text = gutter::Gutter::new(shown.clone())?;
+        let body = pert_ui::RegionLayout::new()
+            .fixed()
+            .top(activity.filters)
+            .center(ScrollArea::new(text.key("console-gutter")).key("console-scroll"));
         let resume = frozen.clone();
-        let clear = self.output.clone();
+        let clear = self.history.clone();
         let paused = frozen.map(Option::is_some)?;
         let pause = Dynamic::new(paused, move |_, &paused| {
             let (icon, name) = if paused {
@@ -110,30 +89,29 @@ impl Console {
             })
         });
         let actions = Row::new([
+            activity.toggle,
             pause.key("console-playback"),
             header_action(
                 "copy-console",
                 Icon::Copy,
                 "Copy all console text",
-                move |cx| cx.set_clipboard_text(&shown.get()?),
+                move |cx| cx.set_clipboard_text(&shown.get()?.text),
             ),
             header_action("clear-console", Icon::Delete, "Clear console", move |_| {
-                clear.set(String::new())?;
+                clear.set(History::default())?;
                 resume.set(None)
             }),
         ])
         .gap(0);
-        Ok(ToolWindow::new(
-            "console",
-            "Console",
-            ScrollArea::new(text.key("console-text")).key("console-scroll"),
+        Ok(
+            ToolWindow::new("console", "Console", body.key("console-body"))
+                .actions(actions.key("console-actions"))
+                .edge(ToolEdge::Bottom)
+                .group(StripeGroup::End)
+                .movable(false)
+                .expanded(false)
+                .extent(Length::new(141.)?),
         )
-        .actions(actions.key("console-actions"))
-        .edge(ToolEdge::Bottom)
-        .group(StripeGroup::End)
-        .movable(false)
-        .expanded(false)
-        .extent(Length::new(141.)?))
     }
 }
 
@@ -143,20 +121,35 @@ pub(crate) struct Status {
     value: Signal<String>,
     console: Console,
     source: Source,
+    level: Level,
 }
 
 impl Status {
     pub(crate) fn set(&self, message: String) -> Result<(), RuntimeError> {
+        self.at(self.level, message)
+    }
+
+    #[must_use]
+    pub(crate) fn with_level(mut self, level: Level) -> Self {
+        self.level = level;
+        self
+    }
+
+    pub(crate) fn error(&self, message: String) -> Result<(), RuntimeError> {
+        self.at(Level::Error, message)
+    }
+
+    pub(crate) fn at(&self, level: Level, message: String) -> Result<(), RuntimeError> {
         if self.value.set_changed(message.clone())? {
-            self.console.print(self.source, &message);
+            self.console.record(self.source, level, &message);
         }
         Ok(())
     }
 
     /// Explicit actions still produce output when the footer already shows the result.
-    pub(crate) fn announce(&self, message: String) -> Result<(), RuntimeError> {
+    pub(crate) fn announce(&self, level: Level, message: String) -> Result<(), RuntimeError> {
         self.value.set(message.clone())?;
-        self.console.print(self.source, &message);
+        self.console.record(self.source, level, &message);
         Ok(())
     }
 

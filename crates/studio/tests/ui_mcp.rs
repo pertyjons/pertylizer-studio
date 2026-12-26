@@ -251,7 +251,7 @@ impl Drop for Window {
 
 #[test]
 #[ignore = "opens a window"]
-fn only_the_six_tools_exist() -> Checked {
+fn activity_is_available_through_the_ui_tool_catalog() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let list = window.request("tools/list", json!({}))?;
     let mut names: Vec<_> = list["tools"]
@@ -264,6 +264,7 @@ fn only_the_six_tools_exist() -> Checked {
     assert_eq!(
         names,
         [
+            "ui_activity",
             "ui_capture",
             "ui_check",
             "ui_input",
@@ -272,6 +273,10 @@ fn only_the_six_tools_exist() -> Checked {
             "ui_playback"
         ]
     );
+    let (ok, page) = window.call("ui_activity", json!({}))?;
+    assert!(ok && page["entries"].is_array(), "{page}");
+    let (ok, error) = window.call("ui_activity", json!({"offset":-1}))?;
+    assert!(!ok && error["code"] == "invalid_request", "{error}");
     Ok(())
 }
 
@@ -285,7 +290,13 @@ fn unreadable_arguments_have_a_code_and_end_held_input() -> Checked {
         {"do":"key","code":"KeyZ","press":"down"},
     ]);
     assert_eq!(window.input(&editor, hold)?["held"], json!(["KeyZ"]));
-    for tool in ["ui_inspect", "ui_capture", "ui_measure", "ui_input"] {
+    for tool in [
+        "ui_activity",
+        "ui_inspect",
+        "ui_capture",
+        "ui_measure",
+        "ui_input",
+    ] {
         let (accepted, body) = window.call(tool, json!({"unknown":1}))?;
         assert!(
             !accepted && body["code"] == "invalid_request",

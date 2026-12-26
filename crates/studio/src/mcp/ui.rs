@@ -3,6 +3,7 @@
 //! The pump thread owns the pipes, the SDK thread decodes requests and encodes
 //! images, and the UI thread alone reads or changes the interface. See the lab
 //! UI host in `docs/specs/spec-mcp-delivery.md`.
+mod activity;
 mod capture;
 mod check;
 mod input;

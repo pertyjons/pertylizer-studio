@@ -37,10 +37,9 @@ pub(in crate::app) fn menu(
         .map(|(key, label, command)| {
             let owner = owner.clone();
             let status = status.clone();
-            MenuItem::new(key, label, move |_| {
-                let message = command(&owner.borrow().core)
-                    .unwrap_or_else(|error| format!("Recovery: {error}"));
-                status.set(message)
+            MenuItem::new(key, label, move |_| match command(&owner.borrow().core) {
+                Ok(message) => status.set(message),
+                Err(error) => status.error(format!("Recovery: {error}")),
             })
         })
         .collect();
@@ -97,7 +96,7 @@ pub(in crate::app) fn menu(
                     Ok(())
                 })();
                 if let Err(error) = result {
-                    status.set(format!("Recovery open failed: {error}"))?;
+                    status.error(format!("Recovery open failed: {error}"))?;
                 }
                 Ok(())
             })?;
@@ -146,12 +145,14 @@ impl Autosave {
                 Err(error) => return Err(crate::document::app_error(error)),
             };
             if observed.recovery_blocked_by_offer {
-                return status
-                    .set("Autosave paused. Resolve the recovery file in File → Recovery.".into());
+                return status.at(
+                    crate::console::Level::Warning,
+                    "Autosave paused. Resolve the recovery file in File → Recovery.".into(),
+                );
             }
             if observed.recovery_allocation_failed {
                 return status
-                    .set("Autosave unavailable. Retry allocation in File → Recovery.".into());
+                    .error("Autosave unavailable. Retry allocation in File → Recovery.".into());
             }
             if observed.dirty == perty_project::authoring::save::DirtyState::Clean {
                 return status.set(String::new());
@@ -164,7 +165,7 @@ impl Autosave {
                     last_saved = Some(observed.observed_revision);
                     status.set(message)
                 }
-                Err(error) => status.set(format!("Autosave failed: {error}")),
+                Err(error) => status.error(format!("Autosave failed: {error}")),
             }
         })?;
         let sender = ticks.sender();

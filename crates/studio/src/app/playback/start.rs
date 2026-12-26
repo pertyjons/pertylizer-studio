@@ -115,13 +115,16 @@ impl Controller {
         self.state.finish_cancel(false)?;
         let snapshot = self.state.snapshot.borrow();
         if let Some(message) = arrangement_refusal(snapshot.document().data()) {
-            return self.state.status.announce(message.into());
-        }
-        if !super::super::arrangement::regular_meter(&snapshot) {
             return self
                 .state
                 .status
-                .announce("Arrangement playback requires constant 4/4".into());
+                .announce(crate::console::Level::Error, message.into());
+        }
+        if !super::super::arrangement::regular_meter(&snapshot) {
+            return self.state.status.announce(
+                crate::console::Level::Error,
+                "Arrangement playback requires constant 4/4".into(),
+            );
         }
         let initial_revision = snapshot.revision();
         drop(snapshot);
@@ -184,7 +187,7 @@ impl Controller {
             .and_then(|old| old.output.as_ref())
             .is_some_and(|gate| gate.failed())
         {
-            state.status.set(
+            state.status.error(
                 device::shutdown_warning()
                     .unwrap_or("Audio output failed · Waiting for device shutdown")
                     .to_owned(),
@@ -286,7 +289,11 @@ impl Controller {
             Err(mpsc::TrySendError::Full(_)) => "Preview busy. Try again.".to_owned(),
             Err(mpsc::TrySendError::Disconnected(_)) => "Preview worker unavailable".to_owned(),
         };
-        state.status.set(message)?;
+        if accepted {
+            state.status.set(message)?;
+        } else {
+            state.status.error(message)?;
+        }
         Ok(accepted)
     }
 }

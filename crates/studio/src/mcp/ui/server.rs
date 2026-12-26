@@ -1,8 +1,8 @@
-//! The four tools. They run on the SDK thread and wait for the UI thread.
+//! The UI tools. They run on the SDK thread and wait for the UI thread.
 use super::{
     Code, Lease, Refusal, Reply, capture,
     owner::Command,
-    request::{Capture, Check, Input, Inspect, Measure, Playback},
+    request::{Activity, Capture, Check, Input, Inspect, Measure, Playback},
 };
 use crate::app::STEPS;
 use pert_ui::{UiSender, WaitError};
@@ -163,6 +163,14 @@ fn result(reply: Reply) -> CallToolResult {
 #[tool_router]
 impl Server {
     #[tool(
+        description = "Read Studio console activity across projects, newest first, even when hidden, paused or filtered. Returns elapsed_ms, source, level and message. Pass next_offset for the next page of the same snapshot. Omit offset to refresh. Join consecutive message parts while continued is true.",
+        annotations(read_only_hint = true)
+    )]
+    fn ui_activity(&self, Parameters(request): Parameters<Activity>) -> CallToolResult {
+        result(self.ask(|reply| Command::Activity(request, reply)))
+    }
+
+    #[tool(
         description = "Describe the controls in the Studio lab window as JSON. Narrow with within, key, role or name. Bounds are [x, y, width, height] in logical window pixels. Use detail=full for one control's rows, help and state, such as the Tracker's cursor and cells. If truncated, ask more narrowly or pass next_offset as offset with the same revision.",
         annotations(read_only_hint = true)
     )]
@@ -223,6 +231,7 @@ impl ServerHandler for Server {
         let arguments = Value::Object(request.arguments.clone().unwrap_or_default());
         let unreadable = match request.name.as_ref() {
             "ui_input" => Input::deserialize(&arguments).err(),
+            "ui_activity" => Activity::deserialize(&arguments).err(),
             "ui_inspect" => Inspect::deserialize(&arguments).err(),
             "ui_capture" => Capture::deserialize(&arguments).err(),
             "ui_measure" => Measure::deserialize(&arguments).err(),

@@ -1,4 +1,4 @@
-//! Closed argument objects of the four tools.
+//! Closed argument objects of the UI tools.
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -39,6 +39,14 @@ pub(super) struct Inspect {
     pub offset: usize,
     /// Refuse if the document has another revision than this.
     pub revision: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Activity {
+    /// Omit or pass zero for a fresh snapshot. Continue with next_offset.
+    #[serde(default)]
+    pub offset: usize,
 }
 
 /// Logical pixels from the target's top left corner.

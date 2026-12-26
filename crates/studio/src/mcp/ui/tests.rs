@@ -131,3 +131,39 @@ impl Lab {
         Ok(roll)
     }
 }
+
+#[test]
+fn activity_reads_hidden_console_without_changing_ui_or_revision() -> Checked {
+    let mut lab = Lab::open(
+        crate::song::Song::phrase_lab().map_err(crate::document::app_error)?,
+        false,
+    )?;
+    let play = lab.target("play")?;
+    lab.input(&play, json!([{"do":"click"}]))?;
+    let (before, revision) = (lab.ui.inspect(), lab.revision()?);
+    let read = |lab: &mut Lab| -> Checked<Reply> {
+        let (reply, answer) = sync_channel(1);
+        lab.owner.run(
+            &mut lab.ui,
+            Command::Activity(request::Activity::default(), reply),
+        );
+        Ok(answer.try_recv()?)
+    };
+    let page = read(&mut lab)?.map_err(|r| r.message)?;
+    assert!(
+        page["entries"]
+            .as_array()
+            .ok_or("entries")?
+            .iter()
+            .any(|e| e["level"] == "Error"
+                && e["source"] == "Audio"
+                && e["elapsed_ms"].is_u64()
+                && e["message"].as_str().is_some_and(|s| !s.is_empty())),
+        "{page}"
+    );
+    assert_eq!(lab.ui.inspect(), before);
+    assert_eq!(lab.revision()?, revision);
+    lab.lease.revoke();
+    assert_eq!(read(&mut lab)?.unwrap_err().code, Code::Unavailable);
+    Ok(())
+}

@@ -8,6 +8,16 @@ Use the locked revision when checking available features and examples.
 The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
 
+## Console severity icons · 2026-12-26
+
+At 68b0c497, `SelectableText` flattens rich content, including inline icons.
+[Console](../../crates/studio/src/console/gutter.rs) paints the three theme
+icons beside one selectable text block. It uses the same focus inset and
+wrap width to locate the first line of each entry. Check after toolkit
+updates by narrowing Console until messages wrap, then selecting and copying
+across entries. Each marker should stay at the start of its message and the
+clipboard should contain only the selected text.
+
 ## Upgrade from 3620eddb to 68b0c497 · 2026-12-25
 
 | pert-ui addition | Use in Studio |

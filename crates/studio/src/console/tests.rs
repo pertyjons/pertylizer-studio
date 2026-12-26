@@ -4,7 +4,7 @@ use super::*;
 fn persistent_warnings_do_not_displace_project_errors() -> Result<(), RuntimeError> {
     let ui = crate::test_runtime();
     let console = Console::new(&ui);
-    console.print(Source::Project, "Save failed");
+    console.record(Source::Project, Level::Error, "Save failed");
     for source in [
         Source::Project,
         Source::History,
@@ -17,10 +17,89 @@ fn persistent_warnings_do_not_displace_project_errors() -> Result<(), RuntimeErr
         }
         status.set(String::new())?;
         status.set("Persistent notice".into())?;
-        status.announce("Persistent notice".into())?;
+        status.announce(Level::Warning, "Persistent notice".into())?;
     }
-    let text = console.output.get()?;
+    let text = console.history.get()?.output(false, None, None, "").text;
     assert_eq!(text.lines().count(), 13);
     assert!(text.contains("Save failed"));
+    Ok(())
+}
+
+#[test]
+fn filters_keep_multiline_messages_together_and_ignore_case() -> Result<(), RuntimeError> {
+    let ui = crate::test_runtime();
+    let console = Console::new(&ui);
+    console.record(Source::Audio, Level::Warning, "First\nÅngström");
+    console.record(Source::Audio, Level::Error, "Second Ångström");
+    console.record(Source::Project, Level::Warning, "Third Ångström");
+    let history = console.history.get()?;
+    let found = history
+        .output(
+            true,
+            Some(Source::Audio),
+            Some(Level::Warning),
+            "  ångSTRÖM ",
+        )
+        .text;
+    assert!(found.ends_with("[Warning] [Audio] First\nÅngström"));
+    assert!(!found.contains("Second") && !found.contains("Third"));
+    assert!(history.output(true, None, None, "absent").text.is_empty());
+    assert!(
+        history
+            .output(false, None, None, "")
+            .text
+            .starts_with("[Project] Third")
+    );
+    Ok(())
+}
+
+#[test]
+fn activity_respects_console_limits_and_utf8_boundaries() -> Result<(), RuntimeError> {
+    let ui = crate::test_runtime();
+    let console = Console::new(&ui);
+    for _ in 0..3 {
+        console.record(Source::Audio, Level::Info, &"🎹".repeat(MAX_MESSAGE_BYTES));
+    }
+    let text = console.history.get()?.output(false, None, None, "").text;
+    assert!(text.len() <= MAX_OUTPUT_BYTES);
+    assert!(
+        text.lines()
+            .next()
+            .is_some_and(|s| s.ends_with('…') && s.len() <= MAX_MESSAGE_BYTES)
+    );
+    console.record(Source::Project, Level::Error, &"x\n".repeat(MAX_LINES + 1));
+    let history = console.history.get()?;
+    assert_eq!(
+        history.output(false, None, None, "").text.lines().count(),
+        MAX_LINES
+    );
+    assert!(
+        history
+            .output(true, Some(Source::Audio), None, "")
+            .text
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn markers_follow_entry_starts_after_multiline_text_and_filtering() -> Result<(), RuntimeError> {
+    let ui = crate::test_runtime();
+    let console = Console::new(&ui);
+    console.record(Source::Audio, Level::Error, "Stopped");
+    console.record(Source::Project, Level::Info, "Opened");
+    console.record(Source::Audio, Level::Warning, "Ångström\nSecond line");
+    let history = console.history.get()?;
+    let compact = history.output(false, None, None, "");
+    assert_eq!(
+        compact.starts,
+        [
+            (0, Level::Warning),
+            (compact.text.find("[Project]").unwrap(), Level::Info),
+            (compact.text.rfind("[Audio]").unwrap(), Level::Error),
+        ]
+    );
+    let errors = history.output(true, None, Some(Level::Error), "");
+    assert_eq!(errors.starts, [(0, Level::Error)]);
     Ok(())
 }

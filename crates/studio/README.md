@@ -560,6 +560,22 @@ or **Copy all** to copy the displayed output. **Pause** freezes the display
 while messages keep arriving. **Resume** shows the latest messages. **Clear**
 empties the history and resumes updates.
 
+### Activity Log
+
+Console marks each message with an information icon, warning icon or
+error icon. The marker stays beside the first line when text wraps and is
+excluded from copied text. Click the magnifying glass to show timestamps,
+severity labels and filters.
+Time is measured from the start of the session. Press Play with an empty
+arrangement, then choose **Audio** and **Error** to see why playback could
+not start.
+
+Combine **Search activity** with the source and level menus. Search matches
+the source or message without regard to case. **Copy all** copies the visible
+results. **Reset activity filters** shows all entries. Click the magnifying
+glass again to return to compact, unfiltered output. Your filters return
+when you reopen them. You can also filter the paused history.
+
 ## Preview an instrument
 
 Start at low volume. Run `cargo run --locked -- --connection-lab` and press
@@ -1092,12 +1108,19 @@ starts Studio itself:
 
 | Tool | Use |
 |---|---|
+| `ui_activity` | Read live Console history, newest first, even when hidden, paused or filtered. Pass `{}` to start a snapshot and `{"offset": N}` with the returned `next_offset` to continue. |
 | `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
 | `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
 | `ui_capture` | Saves a PNG and returns its path. |
 | `ui_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. A Mod Grid signal gives values instead of levels. |
 | `ui_playback` | Tells how long the latest playback took to render, how many blocks were too slow and how many frames the audio device lacked. |
 | `ui_check` | Lists controls that overlap, are cut off or cannot be clicked, without a picture. Set `advisories` to also list small targets and shortened texts. Needs a debug build. |
+
+Each `ui_activity` entry contains `elapsed_ms` from session start, `source`,
+`level` (Info, Warning or Error), `message` and `continued`. When `continued`
+is true, append the following entry’s message, even across a page boundary.
+A fresh request replaces the snapshot. It can include paths and messages
+from earlier projects in the same Studio session.
 
 Keys are named by their position on a US keyboard. To act as another layout,
 also give the character the key types. On a Swedish keyboard, the key right of
