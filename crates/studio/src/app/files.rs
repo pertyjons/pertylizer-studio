@@ -44,13 +44,7 @@ impl Files {
         recovery_status: crate::console::Status,
         mcp_document: Option<Rc<crate::mcp::OpenDocument>>,
     ) -> Result<Self, RuntimeError> {
-        let isolated = crate::isolation::active();
-        // An isolated session never learns where it was started.
-        let directory = if isolated {
-            PathBuf::from("/")
-        } else {
-            std::env::current_dir().map_err(pert_ui::ApplicationError::new)?
-        };
+        let directory = std::env::current_dir().map_err(pert_ui::ApplicationError::new)?;
         let root = directory
             .ancestors()
             .last()
@@ -66,7 +60,6 @@ impl Files {
         })?;
         let sender = listings.sender();
         let (requests, incoming) = std::sync::mpsc::channel::<pert_ui::DirectoryRequest>();
-        // Without the thread its receiver is dropped and every request fails.
         let browse = move || {
             for request in incoming {
                 let listing = pert_ui::list_directory(request.directory());
@@ -83,14 +76,10 @@ impl Files {
                 }
             }
         };
-        if isolated {
-            drop(browse);
-        } else {
-            std::thread::Builder::new()
-                .name("studio-file-browser".into())
-                .spawn(browse)
-                .map_err(pert_ui::ApplicationError::new)?;
-        }
+        std::thread::Builder::new()
+            .name("studio-file-browser".into())
+            .spawn(browse)
+            .map_err(pert_ui::ApplicationError::new)?;
         let feedback = status.clone();
         let dialog = FileDialogController::new(ui, [root], move |request| {
             if requests.send(request).is_err()

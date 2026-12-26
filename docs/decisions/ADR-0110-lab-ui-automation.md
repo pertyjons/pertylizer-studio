@@ -45,6 +45,15 @@ in the same payload class as captures: same private directory, same count, same
 size limit, never in a reply. It can compare the audio with the capture pinned as
 A. The tool exists only in this host.
 
+### File access amendment, 2026-12-26
+
+The maintainer approved removing the lab file restriction for UI automation.
+A trusted client may exercise Studio's file controls, including opening and
+saving projects, browsing directories, importing samples and exporting audio.
+Recovery, preferences and installed fonts follow the normal desktop path.
+The explicit lab launch, private clipboard and capture limits remain in force.
+This amends the original file restriction and leaves the other MCP hosts alone.
+
 ## Options
 
 Classifying each control by its effect was rejected. A menu item, a shortcut
@@ -54,8 +63,9 @@ prevent regressions, but it cannot show what the native window does.
 
 ## Consequences and risks
 
-P10C-R001 covers external writes to project files. The lab profile has none:
-its edits live in memory and end with the process.
+P10C-R001 covers external writes to project files. A client can change files
+with the permissions of the Studio process. Use a trusted client and disposable
+project copies for automation.
 
 The host asks pert-ui what a press would reach (`Runtime::press_target`, from
 `68b0c497`). It refuses a target that is hidden, behind a dialog or menu, or
@@ -63,10 +73,10 @@ covered at the chosen point, and reports which control received a press. The
 answer describes the last completed layout. A misdirected press can only have
 effects the lab profile allows.
 
-Reject the host if a tool appears in another mode, if any file, clipboard or
-recovery data becomes reachable, if an aborted gesture edits the project, or if
-a disconnected client's request takes effect. Decide again before admitting a
-user's project, another platform, or an effect outside the profile.
+Reject the host if a tool appears in another mode, if the system clipboard
+becomes reachable, if an aborted gesture edits the project, or if a disconnected
+client's request takes effect. Decide again before admitting another platform
+or an effect outside the profile.
 
 ## Evidence
 

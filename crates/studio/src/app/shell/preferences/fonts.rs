@@ -16,10 +16,7 @@ impl Catalog {
     fn faces(&mut self, role: FontRole) -> BTreeMap<String, fontdb::ID> {
         let db = self.database.get_or_insert_with(|| {
             let mut db = fontdb::Database::new();
-            // Discovery lists the user's directories. A lab keeps the default fonts.
-            if !crate::isolation::active() {
-                db.load_system_fonts();
-            }
+            db.load_system_fonts();
             db
         });
         let mut families = BTreeMap::new();

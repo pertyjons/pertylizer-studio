@@ -69,7 +69,6 @@ impl Song {
         expected: ExpectedRevision,
         policy: perty_project::sampling::SourceProvenancePolicy,
     ) -> Result<Vec<perty_project::sampling::ProvenanceRedaction>, Error> {
-        crate::isolation::files()?;
         let path = SavePath::try_from(std::path::absolute(path)?)?;
         let publication = self
             .core
@@ -79,7 +78,6 @@ impl Song {
 
     pub fn save_native(&self, path: &Path) -> Result<SaveOutcome, Error> {
         use perty_files::native_project::{NativeFileError, NativeServiceError};
-        crate::isolation::files()?;
         let destination = std::path::absolute(path)?;
         let intent = if self.core.active_path()?.as_ref() == Some(&destination) {
             SaveIntent::Save

@@ -198,13 +198,6 @@ impl Window {
         self.input(&control["target"], json!([{"do":"click","at":at}]))
     }
 
-    fn status(&mut self) -> Checked<String> {
-        // The status bar comes before the labels that share its key.
-        let found = self.accept("ui_inspect", json!({"key":"status","role":"label"}))?;
-        let shown = found["controls"][0]["name"].as_str();
-        Ok(shown.ok_or("status")?.to_owned())
-    }
-
     /// Every file below the private directories, with its content.
     fn files(&self) -> Checked<BTreeMap<PathBuf, Vec<u8>>> {
         fn walk(at: &Path, found: &mut BTreeMap<PathBuf, Vec<u8>>) -> std::io::Result<()> {
@@ -342,52 +335,38 @@ fn a_broken_frame_ends_the_stream_but_not_the_window() -> Checked {
     Ok(())
 }
 
-const REFUSED: &str = "Files are unavailable in an --mcp-ui lab session";
-
 #[test]
 #[ignore = "opens a window"]
-fn no_control_reaches_a_file() -> Checked {
-    let mut window = Window::open("--connection-lab")?;
-    let before = window.files()?;
-    for name in [
-        "Open…",
-        "Save…",
-        "Export arrangement as WAV (48 kHz)…",
-        "Export copy without source provenance…",
-    ] {
-        // A changed status shows that this row, not the one before, answered.
-        window.click(json!({"key":"title/file"}))?;
-        window.row(
-            json!({"key":"items","role":"menu","detail":"full"}),
-            "Show WAV job status",
-        )?;
-        assert_ne!(window.status()?, REFUSED);
-        window.click(json!({"key":"title/file"}))?;
-        window.row(json!({"key":"items","role":"menu","detail":"full"}), name)?;
-        assert_eq!(window.status()?, REFUSED, "{name}");
+fn the_lab_can_import_a_wav_outside_its_working_directory() -> Checked {
+    let mut window = Window::open("--phrase-lab")?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("Stereo test.wav");
+    let mut wav = hound::WavWriter::create(
+        &path,
+        hound::WavSpec {
+            channels: 2,
+            sample_rate: 48000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )?;
+    for _ in 0..1024 {
+        wav.write_sample(600_i16)?;
+        wav.write_sample(-800_i16)?;
     }
+    wav.finalize()?;
+    let original = std::fs::read(&path)?;
     window.row(json!({"key":"views","detail":"full"}), "Samples")?;
     window.click(json!({"key":"import"}))?;
-    let bait = window.home.path().join("work/bait.wav");
     let field = window.find(json!({"key":"wav-path","role":"text_input"}))?;
-    let field = &field["target"];
-    window.input(field, json!([{"do":"click"},{"do":"text","text":bait}]))?;
-    window.click(json!({"key":"import-wav"}))?;
-    let shown = window.accept("ui_inspect", json!({"name":REFUSED}))?;
-    assert_ne!(shown["matched"], 0, "the import was not refused: {shown}");
-    // No command in the palette opens or saves a file.
-    let root = window.find(json!({"key":"studio","all":true}))?;
     window.input(
-        &root["target"],
-        json!([{"do":"key","code":"KeyP","with":{"control":true,"shift":true}}]),
+        &field["target"],
+        json!([{"do":"click"},{"do":"text","text":path}]),
     )?;
-    let list = window.find(json!({"role":"list_box","key":"results-1","detail":"full"}))?;
-    for row in list["items"].as_array().ok_or("rows")? {
-        let name = row["name"].as_str().ok_or("name")?.to_lowercase();
-        let file = ["open", "save", "export", "import", "recover", "quit"];
-        assert!(!file.iter().any(|word| name.contains(word)), "{name}");
-    }
-    assert_eq!(window.files()?, before);
+    window.click(json!({"key":"import-wav"}))?;
+    let wave = window.find(json!({"key":"waveform","detail":"full"}))?;
+    assert_eq!(wave["state"]["selection"], "0..1024");
+    assert_eq!(std::fs::read(&path)?, original);
     Ok(())
 }
 

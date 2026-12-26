@@ -173,24 +173,22 @@ Linux. The invariants above apply except where this section says otherwise.
 ### Startup
 
 Accept exactly `--mcp-ui` and one lab flag, in either order. Refuse every other
-flag, a missing lab and another platform. Enter the lab profile before
-creating a project, a workspace or a window.
+flag, a missing lab and another platform. Claim the inherited pipes before
+creating a project, a workspace or a window. Only launch with a trusted client.
 
 ### Lab profile
 
 | Effect | Rule |
 |---|---|
-| Edit the lab, undo, redo, navigate, change appearance for the session | Allowed. Held in memory until the process ends. |
+| Edit the lab, undo, redo, navigate, change appearance | Allowed. Normal Studio persistence applies. |
 | Audition and playback on the audio device | Allowed. Stopped on disconnect. |
-| Open, save, recover, autosave, export, render to a file, import a sample, list a directory, offer installed fonts, read or write preferences | Refused at the file access, not only at the control. |
+| Open, save, recover, autosave, export, render to a file, import a sample, list a directory, offer installed fonts, read or write preferences | Allowed through the ordinary Studio UI with the same validation, permissions and overwrite checks. |
 | System clipboard | Replaced by a clipboard in memory. |
 | Quit Studio, start or contact another program, anything unlisted | No tool provides it. |
 
-The profile has one exception for files: `ui_capture` and `ui_measure` write to
-the session's own directory.
-Two things are outside the profile: the toolkit reads installed fonts to draw
-text, and the graphics driver may keep a shader cache. No client request
-chooses what either of them reads or writes.
+The client can read and write files accessible to Studio through its controls.
+The dedicated `ui_capture` and `ui_measure` tools still write their bounded
+outputs to the private session directory.
 
 ### Session
 
@@ -277,7 +275,7 @@ The snapshot host has no shared GUI owner, edits or recovery effects.
 | MCP-INV-001 | Refuse a second attachment during normal operation and while the first writer is stalled. In both cases let the GUI edit. Reject handles from the original session in a new process. Verify refusal on identity exhaustion. |
 | MCP-INV-002 | Exercise [direct and batch controls](../../plans/mcp/oscillator.md), guessed UI calls in a music-only host, revocation after admission and stale member rejection without history changes. |
 | MCP-INV-003 | Pipeline 33 requests and verify ordered resumption. With all slots occupied, test queued cancellation and peer hangup separately. Test a partial frame, a denial after resumption, stale pagination, stalled and trickling output, fixed expiry, parser bounds and no owner stall. |
-| Lab UI host | Verify absence of the tools in other modes and every refused flag combination. Plant sentinel files in the home, cache, configuration and working directories and try every file route. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
+| Lab UI host | Verify absence of the tools in other modes and every refused flag combination. Exercise import, open and save in temporary directories, verify the input files stay intact and check clipboard isolation. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
 | MCP-INV-004 | Test simultaneous cancellation and commit, disconnect before and after commit, a lost reply and operator reconciliation with older and newer recovery copies. |
 
 ## Unresolved questions

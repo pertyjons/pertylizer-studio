@@ -106,17 +106,26 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
     let create = lab_source(lab).ok_or(AUTOMATE)?;
     let tracker = lab == "--tracker-lab";
     let boxed = |error: document::Error| error as Box<dyn std::error::Error>;
-    // Nothing may open a project, a workspace or a window before this.
-    crate::isolation::enter().map_err(boxed)?;
     let pipes = mcp::ui::Pipes::claim().map_err(boxed)?;
     let images = mcp::ui::Images::create().map_err(boxed)?;
     let (mut pipes, shared) = (Some(pipes), images.clone());
     let outcome = App::new("Pertylizer Studio · Lab", move |ui| {
         ui.set_clipboard(crate::isolation::LabClipboard::default())?;
         let song = create().map_err(pert_ui::ApplicationError::from)?;
-        let app = app::mount_automated(ui, song, tracker)?;
+        let workspace = song.core.workspace.clone();
+        let (app, preferences) = app::mount_automated(ui, song, tracker)?;
         let pipes = pipes.take().ok_or(pert_ui::RuntimeError::Closed)?;
-        Ok(mcp::ui::Host::start(ui, app, pipes, shared.clone())?)
+        let host = mcp::ui::Host::start(ui, app, pipes, shared.clone())?;
+        Ok((host, workspace, preferences))
+    })
+    .on_close(|ui, (_, workspace, preferences), window| {
+        if *window == ui.primary_window() {
+            if !workspace.can_quit().map_err(document::app_error)? {
+                return Ok(pert_ui::NativeCloseAction::KeepOpen);
+            }
+            preferences.save(ui)?;
+        }
+        Ok(pert_ui::NativeCloseAction::Close)
     })
     .size(Size::from([1280, 820]))?
     .run();

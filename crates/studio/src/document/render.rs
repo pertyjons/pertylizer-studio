@@ -15,7 +15,6 @@ impl Document {
         rate: DeviceSampleRate,
         end: SongTick,
     ) -> Result<JobId, Error> {
-        crate::isolation::files()?;
         let path = SavePath::try_from(std::path::absolute(destination)?)?;
         let mut files = self.workspace.files.borrow_mut();
         let lease = files.reserve_job_export(&self.id, path)?;

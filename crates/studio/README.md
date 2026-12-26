@@ -1096,11 +1096,11 @@ Keys are named by their position on a US keyboard. To act as another layout,
 also give the character the key types. On a Swedish keyboard, the key right of
 0 is `{"do":"key","code":"Minus","base":"+","logical":"+"}`.
 
-A lab session cannot open, save, export or import files, and it has its own
-clipboard. This also applies to you in that window. Everything you change is
-gone when you close it. The graphics driver can still write its shader cache.
-If the client disconnects, the window stays open but playback stops. The
-[specification](../../docs/specs/spec-mcp-delivery.md#lab-ui-host) has the limits.
+**Start UI MCP only with a trusted client.** The client can use the same
+file controls as a person at the window, including opening and saving projects,
+importing WAV files and exporting audio. Changes to files can outlive the lab.
+The clipboard stays private to the process. Disconnecting stops playback
+and leaves the window open.
 
 [scripts/ui/studio_lab.py](../../scripts/ui/studio_lab.py) is a small client for
 trials. It runs the lab on an invisible desktop with audio output off, and has

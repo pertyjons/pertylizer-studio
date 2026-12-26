@@ -108,7 +108,6 @@ pub(super) fn tone() -> Result<ProjectOperation, Error> {
 pub(crate) fn wav(path: &std::path::Path) -> Result<ProjectOperation, Error> {
     const LIMIT: usize = 16 * 1024 * 1024;
     const MAX_PCM_SAMPLES: usize = LIMIT; // 4 * LIMIT bytes of f32
-    crate::isolation::files()?;
     let name = path
         .file_stem()
         .and_then(|s| s.to_str())
