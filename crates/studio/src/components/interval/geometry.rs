@@ -9,6 +9,10 @@ pub(super) struct View {
 }
 
 impl View {
+    pub(super) fn max_first(self, columns: u32, window: u32) -> f64 {
+        (f64::from(columns) - f64::from(window) / self.scale).max(0.)
+    }
+
     pub(super) const FIT: Self = Self {
         scale: 1.,
         first: 0.,
@@ -55,10 +59,7 @@ impl Geometry {
         };
         let height = (body.height() / rows as f32).max(minimum_height);
         let width = f64::from(body.width()) * view.scale / f64::from(window);
-        let first = view.first.clamp(
-            0.,
-            (f64::from(columns) - f64::from(window) / view.scale).max(0.),
-        );
+        let first = view.first.clamp(0., view.max_first(columns, window));
         let down = view
             .down
             .clamp(0., (height * rows as f32 - body.height()).max(0.));

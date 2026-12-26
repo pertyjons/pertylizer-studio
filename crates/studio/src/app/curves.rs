@@ -10,7 +10,7 @@ mod shape;
 mod targets;
 mod view;
 use super::{Session, SongOwner, objects::Browser, phrase::BAR};
-use crate::document::Error;
+use crate::{components::interval::FollowAnchor, document::Error};
 use lane::{Knot, Lane, Owner, Target};
 use pert_ui::prelude::*;
 use perty_project::{
@@ -72,6 +72,7 @@ impl Subject {
 pub(super) struct Sheet {
     /// The time in one column.
     unit: TickSpan,
+    anchor: FollowAnchor,
     /// Where the curve starts, beside the scale. It matches the editor above.
     left: f32,
     /// The columns that fit before zooming.
@@ -81,12 +82,14 @@ pub(super) struct Sheet {
 }
 
 pub(super) const SONG: Sheet = Sheet {
+    anchor: FollowAnchor::Song,
     unit: BAR,
     left: super::arrangement::LEFT,
     window: 4,
     label: |column, _| format!("Bar {}", u64::from(column) + 1),
 };
 pub(super) const PATTERN: Sheet = Sheet {
+    anchor: FollowAnchor::Pattern,
     unit: super::phrase::STEP,
     left: super::roll::LEFT,
     window: super::phrase::STEPS as u32,

@@ -913,3 +913,53 @@ fn echoing_static_analysis_and_return_to_zone() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn timeline_follows_before_the_playhead_reaches_the_edge() -> TestResult {
+    use pert_ui::InspectValue as Value;
+    use perty_project::automation::SongTick;
+
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    let r = open(&mut lab, Workspace::Arrangement, "timeline")?;
+    let left = r.x() + arrangement::LEFT;
+    let width = (r.width() - arrangement::LEFT) / 4.;
+    let y = r.y() + arrangement::TOP + 15.;
+    Driver::new(&mut lab.ui).click_at(Point::new(left + width * 2.5, y)?)?;
+    pointer(
+        &mut lab.ui,
+        Point::new(left, y)?,
+        PointerKind::Pinch(pert_ui::Magnification::new(2.)?),
+    )?;
+    lab.click("follow-song")?;
+    lab.click("play")?;
+    lab.wait("Playing arrangement")?;
+    let at = SongTick::new(3 * BAR.as_u64() / 2);
+    assert!(lab.session.audition.seek_song(at)?);
+    let timeline = lab
+        .ui
+        .find_descendant(&lab.root, "timeline")?
+        .ok_or("timeline")?;
+    let until = Instant::now() + Duration::from_secs(2);
+    let mut previous = None;
+    loop {
+        assert!(Instant::now() < until, "waiting for two playback positions");
+        Driver::new(&mut lab.ui).settle()?;
+        let details = ui_pilot::inspect(&lab.ui, &timeline)?.details;
+        let Some(Value::Object(state)) = details.properties.get("timeline") else {
+            return Err("missing timeline state".into());
+        };
+        if let (Some(Value::Number(first)), Some(Value::Number(playing))) =
+            (state.get("first_bar"), state.get("playing_bar"))
+            && *playing >= 2.5
+        {
+            assert!((playing - first - 1.4).abs() < 1e-8);
+            if previous.is_some_and(|last| *first > last) {
+                break;
+            }
+            previous = Some(*first);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    lab.click("stop")?;
+    Ok(())
+}

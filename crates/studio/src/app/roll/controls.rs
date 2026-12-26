@@ -1,5 +1,6 @@
 //! Shared pattern controls and time-aligned, noninteractive reference notes.
 use super::*;
+use crate::components::interval::FollowAnchor;
 use crate::components::toolbar;
 use pert_ui::Icon;
 use perty_project::{
@@ -479,7 +480,7 @@ impl Roll {
             if self.tracker.enabled {
                 self.tracker.follow(at);
             } else {
-                self.grid.reveal(step(at))?;
+                self.grid.follow(step(at), FollowAnchor::Pattern)?;
             }
         }
         Ok(())

@@ -215,7 +215,7 @@ impl Editor {
             && self.drag.is_none()
             && !self.grid.panning()
         {
-            self.grid.reveal(self.sheet.column(at))?;
+            self.grid.follow(self.sheet.column(at), self.sheet.anchor)?;
         }
         self.selected = match (&self.plot, point) {
             (Ok(plot), Some((lane, at))) if plot.lane.id == lane => {

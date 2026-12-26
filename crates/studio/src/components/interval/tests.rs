@@ -61,3 +61,54 @@ fn compact_tracks_scroll_only_as_far_as_the_last_row() -> Result<(), GeometryErr
     assert_eq!(last.cell(Point::new(544., 96.)?), None);
     Ok(())
 }
+
+#[test]
+fn follow_scrolls_between_columns_and_returns_on_loop() -> Result<(), GeometryError> {
+    let grid = IntervalGrid::default();
+    let body = Rect::new(44., HEADER, 400., 100.)?;
+    grid.sheet(Some(body), 64, 20, 10., 8)?;
+    grid.show(View {
+        first: 0.,
+        scale: 2.,
+        down: 30.,
+    })?;
+    for (anchor, offset) in [(FollowAnchor::Song, 2.8), (FollowAnchor::Pattern, 2.)] {
+        for (column, expected) in [
+            (0., 0.),
+            (offset, 0.),
+            (offset + 0.125, 0.125),
+            (offset + 0.25, 0.25),
+            (43.5, 43.5 - offset),
+            (63.9, 60.),
+            (0.25, 0.),
+        ] {
+            grid.follow(column, anchor)?;
+            let g = grid.get().unwrap();
+            assert!((g.window().0 - expected).abs() < 1e-10);
+            assert_eq!(g.window().1, 4.);
+            assert_eq!(g.view.down, 30.);
+            assert_eq!(
+                g.cell(Point::new(g.x(column), body.y() + 1.)?),
+                Some((column.floor() as u32, 3))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn follow_respects_fit_and_manual_reveal_still_pages() -> Result<(), GeometryError> {
+    let grid = IntervalGrid::default();
+    let body = Rect::new(44., HEADER, 480., 130.)?;
+    grid.arrange(Some(body), 16, 13, 8.)?;
+    let fitted = grid.get();
+    grid.follow(15., FollowAnchor::Pattern)?;
+    assert_eq!(grid.get(), fitted);
+    grid.sheet(Some(body), 64, 13, 8., 16)?;
+    grid.follow(15., FollowAnchor::Pattern)?;
+    grid.reveal(20.)?;
+    assert_eq!(grid.get().unwrap().window(), (7., 16.));
+    grid.reveal(34.)?;
+    assert_eq!(grid.get().unwrap().window(), (32., 16.));
+    Ok(())
+}

@@ -8,6 +8,13 @@ pub(crate) use overview::{HEADER, MAP_HEIGHT, Span};
 use pert_ui::{AxisMapping, GeometryError, TextStyle, component::*};
 use std::cell::Cell;
 
+/// Horizontal playhead position shared by an editor and its automation lanes.
+#[derive(Clone, Copy)]
+pub(crate) enum FollowAnchor {
+    Song,
+    Pattern,
+}
+
 /// Each mounted editor retains its own view through layout and document updates.
 pub(crate) struct IntervalGrid {
     geometry: std::rc::Rc<Cell<Option<Geometry>>>,
@@ -98,6 +105,23 @@ impl IntervalGrid {
         }
         Ok(())
     }
+    /// Track absolute playback time so seeks, loops and skipped updates never drift.
+    pub fn follow(&self, column: f64, anchor: FollowAnchor) -> Result<(), GeometryError> {
+        let Some(g) = self.get() else {
+            return Ok(());
+        };
+        let fraction = match anchor {
+            FollowAnchor::Song => 0.7,
+            FollowAnchor::Pattern => 0.5,
+        };
+        let (left, width) = g.window();
+        let first = (column - width * fraction).clamp(0., g.view.max_first(g.columns, g.window));
+        if first != left {
+            self.show(View { first, ..g.view })?;
+        }
+        Ok(())
+    }
+
     /// Advance by windows, without animating or changing zoom.
     pub fn reveal(&self, column: f64) -> Result<(), GeometryError> {
         if let Some(g) = self.get() {

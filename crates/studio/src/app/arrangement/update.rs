@@ -1,5 +1,6 @@
 //! Follows the document, zoom and selection.
 use super::*;
+use crate::components::interval::FollowAnchor;
 
 impl Timeline {
     pub(super) fn follow_inputs(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -23,7 +24,7 @@ impl Timeline {
             && self.drop_preview == drop::Preview::Idle
         {
             if follow && cx.motion() != pert_ui::MotionPreference::Reduced {
-                self.grid.reveal(bars(at.as_u64()))?;
+                self.grid.follow(bars(at.as_u64()), FollowAnchor::Song)?;
             }
             if patterns
                 && let Some(previous) = selected

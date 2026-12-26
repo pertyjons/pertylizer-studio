@@ -807,8 +807,10 @@ pattern and its graphs explicitly.
 The Project row can navigate placements independently of the source.
 
 During playback click or drag on the time ruler to seek in that editor's transport.
-**Follow** pages the visible window when the playhead leaves it. Manual
-panning or zooming disables following. Reduced motion suppresses automatic
+**Follow** scrolls continuously once the playhead reaches 70% of the width
+in Arrangement or the middle of the piano roll. Automation lanes use the
+same position as their editor. Scrolling stops at the end of the grid.
+Manual panning or zooming disables following. Reduced motion suppresses automatic
 scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
