@@ -478,8 +478,8 @@ fn stale_window_does_not_block_recovery() -> TestResult {
 }
 
 #[test]
-fn appearance_menu_and_status_controls_share_runtime_settings() -> TestResult {
-    use pert_ui::{Density, ThemeMode, UiZoom};
+fn appearance_status_controls_update_runtime_zoom() -> TestResult {
+    use pert_ui::UiZoom;
     let mut ui = crate::test_runtime();
     let root = lab(&mut ui)?;
     let footer = ui
@@ -495,34 +495,15 @@ fn appearance_menu_and_status_controls_share_runtime_settings() -> TestResult {
     let zoom = ui.ui_settings();
     click(&mut ui, "zoom-in")?;
     assert_eq!(zoom.zoom()?, UiZoom::new(1.1)?);
-    choose(&mut ui, "Zoom in")?;
     let value = ui
         .find_descendant(&footer, "zoom-value")?
         .ok_or("zoom percentage")?;
     assert_eq!(
         Driver::new(&mut ui).semantics(&value)?.name.as_deref(),
-        Some("125%")
+        Some("110%")
     );
     click(&mut ui, "zoom-out")?;
-    assert_eq!(zoom.zoom()?, UiZoom::new(1.1)?);
-    choose(&mut ui, "Reset zoom (1:1)")?;
     assert_eq!(zoom.zoom()?, UiZoom::default());
-    choose(&mut ui, "Zoom out")?;
-    assert_eq!(zoom.zoom()?, UiZoom::new(0.9)?);
-    click(&mut ui, "zoom-reset")?;
-    assert_eq!(zoom.zoom()?, UiZoom::default());
-    for (name, mode) in [("Light", ThemeMode::Light), ("Dark", ThemeMode::Dark)] {
-        choose(&mut ui, name)?;
-        assert_eq!(ui.theme().mode()?, mode);
-    }
-    for (name, density) in [
-        ("Compact", Density::Compact),
-        ("Comfortable", Density::Comfortable),
-        ("Standard", Density::Standard),
-    ] {
-        choose(&mut ui, name)?;
-        assert_eq!(ui.theme().density()?, density);
-    }
     ui.set_viewport(Viewport::new(640., 480., 1.)?)?;
     zoom.set_zoom(UiZoom::MAX)?;
     Driver::new(&mut ui).settle()?;
@@ -531,34 +512,9 @@ fn appearance_menu_and_status_controls_share_runtime_settings() -> TestResult {
     Ok(())
 }
 
-fn choose(ui: &mut Runtime, name: &str) -> TestResult {
+fn open_settings(ui: &mut Runtime) -> TestResult {
     let mut driver = Driver::new(ui);
-    for key in [
-        KeyCode::F10,
-        KeyCode::Home,
-        KeyCode::ArrowRight,
-        KeyCode::ArrowRight,
-        KeyCode::ArrowRight,
-        KeyCode::ArrowDown,
-        KeyCode::Home,
-        KeyCode::ArrowRight,
-        KeyCode::Home,
-    ] {
-        driver.key(key)?;
-    }
-    let menu = ui.focused().ok_or("appearance")?;
-    let mut driver = Driver::new(ui);
-    let steps = driver
-        .semantics(&menu)?
-        .items
-        .iter()
-        .filter(|item| !item.disabled)
-        .position(|item| item.name.as_deref() == Some(name))
-        .ok_or_else(|| format!("Missing {name}"))?;
-    for _ in 0..steps {
-        driver.key(KeyCode::ArrowDown)?;
-    }
-    driver.key(KeyCode::Enter)?;
+    driver.chord(pert_ui::KeyChord::primary(','), KeyCode::Comma)?;
     driver.settle()?;
     Ok(())
 }
@@ -573,19 +529,20 @@ fn appearance_fonts_preview_cancel_apply_and_restore() -> TestResult {
     let owner = Rc::new(std::cell::RefCell::new(
         crate::song::Song::connection_lab().map_err(crate::document::app_error)?,
     ));
-    let root = mount_with_commands(
+    let _root = mount_with_commands(
         &mut ui,
         owner,
         None,
         None,
         "fonts-test".into(),
-        commands,
+        commands.clone(),
         None,
     )?;
     Driver::new(&mut ui).settle()?;
     let body = ui.fonts().default_font(FontRole::Body)?;
     let mono = ui.fonts().default_font(FontRole::Monospace)?;
     let click = |ui: &mut Runtime, key: &str| -> TestResult {
+        let root = commands.preferences.settings_root().ok_or("Settings")?;
         let button = ui
             .find_descendant(&root, key)?
             .ok_or_else(|| format!("missing {key}"))?;
@@ -602,7 +559,7 @@ fn appearance_fonts_preview_cancel_apply_and_restore() -> TestResult {
         driver.settle()?;
         Ok(())
     };
-    choose(&mut ui, "Fonts…")?;
+    open_settings(&mut ui)?;
     pick(&mut ui, "choose-interface", "Noto Sans")?;
     assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
     if let Some(dir) = std::env::var_os("STUDIO_FONT_PREVIEW") {
@@ -617,19 +574,19 @@ fn appearance_fonts_preview_cancel_apply_and_restore() -> TestResult {
             pending.try_reply()?.value?.image.encode_png(),
         )?;
     }
-    click(&mut ui, "cancel-fonts")?;
-    choose(&mut ui, "Fonts…")?;
+    click(&mut ui, "cancel")?;
+    open_settings(&mut ui)?;
     pick(&mut ui, "choose-monospace", "Noto Sans Mono")?;
-    click(&mut ui, "apply-fonts")?;
+    click(&mut ui, "ok")?;
     assert_ne!(mono, ui.fonts().default_font(FontRole::Monospace)?);
     assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
-    choose(&mut ui, "Fonts…")?;
+    open_settings(&mut ui)?;
     pick(&mut ui, "choose-interface", "Noto Sans")?;
-    click(&mut ui, "apply-fonts")?;
+    click(&mut ui, "ok")?;
     assert_ne!(body, ui.fonts().default_font(FontRole::Body)?);
-    choose(&mut ui, "Fonts…")?;
-    click(&mut ui, "restore-fonts")?;
-    click(&mut ui, "apply-fonts")?;
+    open_settings(&mut ui)?;
+    click(&mut ui, "defaults")?;
+    click(&mut ui, "ok")?;
     assert_eq!(body, ui.fonts().default_font(FontRole::Body)?);
     assert_eq!(mono, ui.fonts().default_font(FontRole::Monospace)?);
     Ok(())

@@ -513,3 +513,23 @@ fn copied_text_returns_from_the_clipboard_in_memory() -> Checked {
     assert_eq!(shown["value"], "lablab");
     Ok(())
 }
+
+#[test]
+#[ignore = "opens a window"]
+fn settings_opens_both_pages_from_one_menu_action() -> Checked {
+    let mut window = Window::open("--connection-lab")?;
+    window.click(json!({"key":"open-settings","role":"button"}))?;
+    window.find(json!({"key":"choose-interface"}))?;
+    window.click(json!({"key":"show-audio"}))?;
+    window.find(json!({"key":"calibrate"}))?;
+    let layout = window.accept("ui_check", json!({}))?;
+    assert_eq!(layout["errors"], 0, "{layout}");
+    window.click(json!({"key":"cancel-audio","role":"button"}))?;
+    window.click(json!({"key":"open-settings","role":"button"}))?;
+    window.find(json!({"key":"calibrate"}))?;
+    window.click(json!({"key":"show-appearance"}))?;
+    window.find(json!({"key":"choose-interface"}))?;
+    window.click(json!({"key":"ok","role":"button"}))?;
+    assert!(window.running()?);
+    Ok(())
+}

@@ -21,10 +21,9 @@ IO-INV-001 through 004 and 006. This draft grants no exception to them.
 
 ## S1 — Window and edits
 
-- **Settings → Preferences…** (Ctrl+, or Cmd+, on macOS) opens the last page
+- **Settings** (Ctrl+, or Cmd+, on macOS) opens the last page
   visited this session, initially Appearance. A modified comma never plays a
-  keyboard note. **Settings → Audio…** and the transport audio status open
-  Audio directly in S2. Reuse and raise the same resizable window.
+  keyboard note. Both pages share one dialog inside Studio.
 - Use pert-ui window, navigation and form controls. A left column holds a
   search field and page list. The right pane has a heading, grouped labelled
   controls, explanations and inline errors. Keep the footer reachable at
@@ -48,11 +47,11 @@ IO-INV-001 through 004 and 006. This draft grants no exception to them.
 - Appearance edits theme, zoom, density and both font roles. Reuse the
   [preference owner](../../crates/studio/src/app/shell/preferences.rs),
   allowed values, startup defaults, font catalog and preview. Within Settings
-  a font selection edits the draft only. Existing Appearance menu, font dialog
-  and zoom shortcuts still apply immediately on their existing commit actions.
+  a font selection edits the draft only. Status bar zoom controls apply
+  immediately.
   An external change refreshes a clean page. A dirty page with a changed
   baseline blocks Apply and OK until **Reload appearance** replaces its draft.
-  Check the baseline on every commit, including the standalone font dialog.
+  Check the baseline on every commit.
 - Preserve appearance.json v1, missing-font fallback and warnings. Validate
   the full draft before applying. Restore the prior UI on partial runtime
   failure and surface any restoration failure. Applied appearance that could

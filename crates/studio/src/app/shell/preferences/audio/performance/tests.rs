@@ -20,7 +20,8 @@ fn calibration_only_edits_the_draft_on_explicit_selection() -> Result<(), Box<dy
         None,
     )?;
     Driver::new(&mut ui).settle()?;
-    prefs.open_window(&mut ui, true, move || commands.session())?;
+    prefs.open_window(&mut ui, move || commands.session())?;
+    prefs.navigate(&ui, true, None)?;
     Driver::new(&mut ui).settle()?;
     prefs.audio.enabled.set(true)?;
     let page = prefs.window.borrow().as_ref().unwrap().audio.clone();

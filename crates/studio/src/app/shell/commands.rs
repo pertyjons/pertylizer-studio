@@ -82,7 +82,6 @@ pub(in crate::app) struct Commands {
     pub(in crate::app) console: crate::console::Console,
     current: Rc<RefCell<Weak<Session>>>,
     settings: CommandId,
-    audio: CommandId,
     items: Vec<(&'static str, CommandId)>,
     previews: Vec<(&'static str, CommandId)>,
 }
@@ -95,27 +94,15 @@ impl Commands {
         let data = preferences.clone();
         let active = current.clone();
         let settings = ui.register_command(
-            "Preferences…",
+            "Settings",
             CommandScope::Application,
             vec![KeyChord::primary(',')],
             move |ui, _| {
                 let active = active.clone();
-                data.open_window(ui, false, move || {
+                data.open_window(ui, move || {
                     active.borrow().upgrade().ok_or(RuntimeError::Unmounted)
                 })
-            },
-        )?;
-        let data = preferences.clone();
-        let active = current.clone();
-        let audio = ui.register_command(
-            "Audio…",
-            CommandScope::Application,
-            vec![],
-            move |ui, _| {
-                let active = active.clone();
-                data.open_window(ui, true, move || {
-                    active.borrow().upgrade().ok_or(RuntimeError::Unmounted)
-                })
+                .inspect_err(|error| data.warning(&format!("Could not open Settings: {error}")))
             },
         )?;
         let mut items = Vec::new();
@@ -247,7 +234,6 @@ impl Commands {
             icons,
             preferences,
             settings,
-            audio,
             console,
             current,
             items,
@@ -269,29 +255,22 @@ impl Commands {
         }
     }
 
-    pub(super) fn settings_item(
-        &self,
-        ui: &Runtime,
-        audio: bool,
-    ) -> Result<MenuItem, RuntimeError> {
+    pub(super) fn settings_button(&self, ui: &Runtime) -> Result<Element, RuntimeError> {
         let prefs = self.preferences.clone();
-        MenuItem::command(
-            ui,
-            if audio { "audio" } else { "preferences" },
-            if audio { &self.audio } else { &self.settings },
-            move |cx, receipt| {
-                let prefs = prefs.clone();
-                cx.defer(move |_| {
-                    if !matches!(
-                        receipt.status(),
-                        pert_ui::CommandStatus::Finished(Ok(pert_ui::CommandOutcome::Invoked))
-                    ) {
-                        prefs.warning(&format!("Preferences unavailable: {:?}", receipt.status()));
-                    }
-                    Ok(())
-                })?;
-                Ok(())
-            },
+        let button = Button::command(ui, &self.settings, move |_, receipt| {
+            // Queued commands report opening errors in the action, including keyboard invocations.
+            match receipt.status() {
+                pert_ui::CommandStatus::Pending
+                | pert_ui::CommandStatus::Finished(Ok(pert_ui::CommandOutcome::Invoked)) => {}
+                status => prefs.warning(&format!("Settings unavailable: {status:?}")),
+            }
+            Ok(())
+        })?
+        .frameless()
+        .key("open-settings");
+        Ok(
+            pert_ui::Tooltip::new(button, "Change appearance and audio settings")
+                .key("settings-help"),
         )
     }
 

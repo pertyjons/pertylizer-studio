@@ -522,19 +522,21 @@ the zone being edited. The global keyboard still plays its own instrument.
 
 Use the magnifiers at the right end of the status bar to zoom the entire
 interface in or out. The percentage is relative to the system scale.
-**1:1** returns to 100%. **Settings → Appearance** offers the same zoom
-commands, Light and Dark themes and three control densities (Compact,
-Standard and Comfortable).
+**1:1** returns to 100%.
 
-Open **Settings → Preferences…** (Ctrl+, or Cmd+, on macOS) to edit appearance
-in a dialog inside Studio. **Apply** keeps the dialog open. **OK** applies
-and closes it. **Cancel** discards unapplied changes. If a menu change conflicts
+Click **Settings** in the menu bar or press Ctrl+, (Cmd+, on macOS) to open
+one dialog inside Studio. Switch between **Appearance** and **Audio** or use
+**Search** to find a control. Studio remembers the last page for the session.
+
+**Appearance** contains zoom, Light and Dark themes, control density and fonts.
+**Apply** keeps the dialog open. **OK** applies
+and closes it. **Cancel** discards unapplied changes. If another change conflicts
 with your draft, **Reload** reads the current appearance. After a failed save,
 **Retry save** writes the applied settings again. Bundled labs and automated
 windows keep their preferences in memory.
 
-Choose **Settings → Audio…** to select Linux playback output. Search finds
-controls on either page. Apply or discard edits before changing pages.
+Choose **Audio** to select Linux playback output. Apply or discard edits
+before changing pages.
 **System default** follows ALSA on each open. **PipeWire** requires a unique
 `alsa:pipewire` device. Enable the headphones switch and stop playback before
 checking devices. **Refresh devices** lists advertised combinations. **Test
@@ -560,11 +562,11 @@ settings. Retry reading after repair. Replacing readable invalid preferences
 requires confirmation and creates a separate backup. Stop or Panic cancels
 a test. A driver that has not released output can delay quit or project open.
 
-Open **Settings → Appearance → Fonts…** and click either font name to
+In **Appearance**, click either font name to
 search installed families. The interface and monospace samples update
 independently. **Apply** updates Studio. **Cancel** or Escape discards the
-draft. **Restore defaults** followed by **Apply** returns both roles to
-the operating system defaults. Icon glyphs always use Pertylizer Font.
+draft. **Restore defaults** resets the entire Appearance draft, including
+both font roles. Click **Apply** to confirm. Icon glyphs always use Pertylizer Font.
 
 Studio saves these choices, theme, density and zoom in
 `pertylizer-studio/appearance.json` under the user configuration directory

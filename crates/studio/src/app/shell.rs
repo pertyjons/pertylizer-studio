@@ -247,7 +247,6 @@ pub(super) fn build(
             tools.expand(panel).map(|_| ())
         })
     };
-    let (fonts, controller, content) = commands.preferences.dialog(ui)?;
     let menus = MenuBar::new(
         ui,
         vec![
@@ -271,16 +270,6 @@ pub(super) fn build(
                     }),
                     dock_tool("dock-history", "Dock note history", "note-history"),
                     dock_tool("dock-console", "Dock console", "console"),
-                ],
-            ),
-            MenuItem::submenu(
-                "settings",
-                "Settings",
-                vec![
-                    appearance::menu(ui, commands, fonts)?
-                        .leading_icon(commands.icons.palette.clone()),
-                    commands.settings_item(ui, false)?,
-                    commands.settings_item(ui, true)?,
                 ],
             ),
             MenuItem::submenu(
@@ -308,6 +297,7 @@ pub(super) fn build(
             ),
         ],
     )?
+    .trailing(commands.settings_button(ui)?)
     .content(workspace.key("workspace"));
 
     Ok(Element::new(
@@ -316,13 +306,8 @@ pub(super) fn build(
             requests: nav.requests.clone(),
             status: nav.window_status.clone(),
             children: vec![
-                pert_ui::CommandPalette::new(
-                    session.palette.clone(),
-                    pert_ui::Dialog::new(controller, menus.key("menu"), content)
-                        .application_modal()
-                        .key("fonts"),
-                )
-                .key("command-palette"),
+                pert_ui::CommandPalette::new(session.palette.clone(), menus.key("menu"))
+                    .key("command-palette"),
             ],
         },
     ))

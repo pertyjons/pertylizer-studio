@@ -11,8 +11,8 @@ the affected boundary. The [workspace spec](workspace-spec.md) and
 
 ## What the musician gets
 
-Open **Settings → Preferences…** from any editor. Change the UI without
-losing a selection or stopping a song. Later, open **Settings → Audio…**,
+Open **Settings** from any editor. Change the UI without
+losing a selection or stopping a song. Select **Audio** inside the dialog,
 stop playback when ready, try a device and save it for the next Play.
 The headphones button always switches output on or off. It never navigates.
 
@@ -31,12 +31,11 @@ draft and last visited page with the application commands alongside
 the replaceable [document root](../../crates/studio/src/app/mount.rs).
 Use in-memory appearance preferences for tests, UI MCP and bundled labs from
 S1.1. Verify a sentinel file remains unchanged. Keep open drafts across document
-replacement. Discard drafts on confirmed quit only. The standalone font dialog
-takes modal precedence until dismissed. Use Reload fonts to resolve conflicts.
+replacement. Discard drafts on confirmed quit only. Font pickers edit the Appearance draft.
 Start with a working zoom control. Prove these interactions before adding
 the remaining controls.
 
-- **Preferences…** and Ctrl+, (Cmd+, on macOS) open the same dialog.
+- **Settings** and Ctrl+, (Cmd+, on macOS) open the same dialog.
   Opening from a detached editor returns focus there on dismissal if it
   still exists. Otherwise focus the current editor. Modified comma must
   never play a note. Preserve unmodified comma for musical entry.
@@ -59,10 +58,10 @@ unapplied changes. Previously applied changes remain. A request to change
 pages while dirty offers **Apply**, **Discard** and **Stay**. Failed Apply
 keeps the page open. This removes hidden drafts and partial multi-page saves.
 
-Start with theme, zoom, density and the two font roles. Keep the existing
-Appearance menu, font dialog and zoom buttons. Use one validation and save
-owner. A nested font picker updates only the draft. A standalone picker and
-Settings must check their opening revision before committing. Refresh clean
+Start with theme, zoom, density and the two font roles. Use a single Settings action
+in the menu bar. Keep the status bar zoom buttons. Use one validation and save
+owner. A nested font picker updates only the draft. Settings checks the
+opening revision before committing. Refresh clean
 views on external changes. Keep conflicting edits visible and require an
 explicit reload before applying. Restore the complete prior appearance on
 partial runtime failure. Report rollback errors and reread the actual UI.

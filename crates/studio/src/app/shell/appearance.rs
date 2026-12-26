@@ -1,6 +1,6 @@
-//! Shared runtime settings for the Settings menu and the status line.
+//! Status bar shortcuts for the shared interface zoom.
 use super::Commands;
-use pert_ui::{Density, MenuItem, ThemeMode, Tooltip, UiZoom, prelude::*};
+use pert_ui::{Tooltip, UiZoom, prelude::*};
 
 #[derive(Clone, Copy)]
 enum Zoom {
@@ -76,63 +76,4 @@ pub(super) fn controls(ui: &Runtime, commands: &Commands) -> Result<Element, Run
     .gap(0)
     .align(pert_ui::Align::Center)
     .key("zoom-controls"))
-}
-
-pub(super) fn menu(
-    ui: &Runtime,
-    commands: &Commands,
-    fonts: MenuItem,
-) -> Result<MenuItem, RuntimeError> {
-    let icons = &commands.icons;
-    let zoom = ui.ui_settings().zoom_binding()?;
-    let mode = ui.theme().mode_binding()?;
-    let theme = |key, name, choice| -> Result<MenuItem, RuntimeError> {
-        Ok(MenuItem::new(
-            key,
-            name,
-            change(commands, move |ui| ui.theme().set_mode(choice).map(|_| ())),
-        )
-        .selected_signal(mode.map(move |current| *current == choice)?))
-    };
-    let density = ui.theme().density_binding()?;
-    let spacing = |key, name, choice| -> Result<MenuItem, RuntimeError> {
-        Ok(MenuItem::new(
-            key,
-            name,
-            change(commands, move |ui| {
-                ui.theme().set_density(choice).map(|_| ())
-            }),
-        )
-        .selected_signal(density.map(move |current| *current == choice)?))
-    };
-    Ok(MenuItem::submenu(
-        "appearance",
-        "Appearance",
-        vec![
-            MenuItem::new("zoom-in", "Zoom in", Zoom::In.action(commands))
-                .leading_icon(icons.zoom_in.clone())
-                .enabled(zoom.map(|v| *v != UiZoom::MAX)?),
-            MenuItem::new("zoom-out", "Zoom out", Zoom::Out.action(commands))
-                .leading_icon(icons.zoom_out.clone())
-                .enabled(zoom.map(|v| *v != UiZoom::MIN)?),
-            MenuItem::new(
-                "zoom-reset",
-                "Reset zoom (1:1)",
-                Zoom::Reset.action(commands),
-            )
-            .leading_icon(icons.zoom_actual_size.clone()),
-            MenuItem::separator(),
-            theme("light", "Light", ThemeMode::Light)?.leading_icon(icons.theme_light.clone()),
-            theme("dark", "Dark", ThemeMode::Dark)?.leading_icon(icons.theme_dark.clone()),
-            MenuItem::separator(),
-            spacing("compact", "Compact", Density::Compact)?
-                .leading_icon(icons.density_compact.clone()),
-            spacing("standard", "Standard", Density::Standard)?
-                .leading_icon(icons.density_standard.clone()),
-            spacing("comfortable", "Comfortable", Density::Comfortable)?
-                .leading_icon(icons.density_comfortable.clone()),
-            MenuItem::separator(),
-            fonts.leading_icon(icons.font_family.clone()),
-        ],
-    ))
 }

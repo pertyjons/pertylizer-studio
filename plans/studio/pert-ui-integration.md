@@ -80,9 +80,8 @@ label and a tooltip.
 
 The global ToolWindowLayout owns the bottom stripe and its selection.
 Console and Note history use icon actions with tooltips. The status bar
-below the stripe shares zoom settings with Settings → Appearance. Theme and
-density commands follow the live runtime bindings. Check
-`appearance_menu_and_status_controls_share_runtime_settings`.
+below the stripe shares zoom settings with Settings → Appearance. Check
+`appearance_status_controls_update_runtime_zoom`.
 
 The pinned pert-ui resolves system defaults but cannot enumerate installed
 families for a picker (see the pert-ui wishlist).

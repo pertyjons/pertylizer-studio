@@ -60,19 +60,15 @@ impl Preferences {
     pub(in crate::app) fn open_window(
         self: &Rc<Self>,
         ui: &mut Runtime,
-        audio: bool,
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + Clone + 'static,
     ) -> Result<(), RuntimeError> {
         if self.settings_open() {
-            if audio {
-                self.navigate(ui, true, None)?;
-            }
             return Ok(());
         }
         let origin = ui.focused();
         let dialog = DialogController::new(ui);
         let draft = draft::Draft::new(ui, self)?;
-        let audio = audio::Page::new(ui, self, audio || self.last_audio.get());
+        let audio = audio::Page::new(ui, self, self.last_audio.get());
         let body = audio.layout(ui, self, &draft, session.clone())?;
         let panel = Element::new(
             "settings-panel",
