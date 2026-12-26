@@ -86,13 +86,13 @@ impl Catalog {
 }
 
 #[derive(Clone, PartialEq)]
-struct Sample {
-    choice: Family,
-    family: FontFamilyId,
+pub(super) struct Sample {
+    pub(super) choice: Family,
+    pub(super) family: FontFamilyId,
 }
 
 impl Sample {
-    fn system(family: &FontFamilyId) -> Self {
+    pub(super) fn system(family: &FontFamilyId) -> Self {
         Self {
             choice: Family::System,
             family: family.clone(),
@@ -130,7 +130,7 @@ impl Preferences {
         self.apply_fonts(fonts, body, mono)
     }
 
-    fn apply_fonts(
+    pub(super) fn apply_fonts(
         &self,
         fonts: &FontManager,
         body: Sample,
@@ -151,7 +151,7 @@ impl Preferences {
         Ok(())
     }
 
-    fn selector(
+    pub(super) fn selector(
         self: &Rc<Self>,
         ui: &Runtime,
         role: FontRole,
@@ -238,6 +238,10 @@ impl Preferences {
         let mono = ui.signal(Sample::system(&self.system_mono));
         let interface = self.selector(ui, FontRole::Body, &body)?;
         let monospace = self.selector(ui, FontRole::Monospace, &mono)?;
+        let base = Rc::new(std::cell::RefCell::new(None));
+        let baseline = base.clone();
+        let conflict = ui.signal(false);
+        let clear = conflict.clone();
         let menu = {
             let (data, body, mono, fonts, open) = (
                 self.clone(),
@@ -248,7 +252,9 @@ impl Preferences {
             );
             MenuItem::new("fonts", "Fonts…", move |_| {
                 open.take_outcome()?;
+                clear.set(false)?;
                 let current = data.selected.borrow();
+                baseline.replace(Some(current.clone()));
                 body.set(Sample {
                     choice: current.interface.clone(),
                     family: fonts.default_font(FontRole::Body)?,
@@ -274,7 +280,31 @@ impl Preferences {
         let accept = controller.clone();
         let data = self.clone();
         let fonts = ui.fonts();
-        let apply = Button::new("Apply", move |cx| {
+        let caption = conflict.map(|stale| {
+            if *stale {
+                "Reload fonts".to_owned()
+            } else {
+                "Apply".to_owned()
+            }
+        })?;
+        let apply = Button::new(caption, move |cx| {
+            if conflict.get()? {
+                let current = data.selected.borrow();
+                body.set(Sample {
+                    choice: current.interface.clone(),
+                    family: fonts.default_font(FontRole::Body)?,
+                })?;
+                mono.set(Sample {
+                    choice: current.monospace.clone(),
+                    family: fonts.default_font(FontRole::Monospace)?,
+                })?;
+                base.replace(Some(current.clone()));
+                return conflict.set(false);
+            }
+            if base.borrow().as_ref() != Some(&data.selected.borrow()) {
+                data.warning("Fonts changed elsewhere. Reload fonts before applying.");
+                return conflict.set(true);
+            }
             let body = body.get()?;
             let mono = mono.get()?;
             data.apply_fonts(&fonts, body, mono)?;

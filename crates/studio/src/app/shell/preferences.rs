@@ -1,4 +1,5 @@
 //! Per-user appearance. Only the native app reads or writes the configuration.
+mod draft;
 mod fonts;
 mod window;
 use crate::console::{Console, Source};
@@ -85,12 +86,20 @@ fn config_path() -> Option<PathBuf> {
     base.map(|path| path.join("pertylizer-studio/appearance.json"))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Saved {
+    Disk,
+    Session,
+    Failed,
+}
+
 pub(crate) struct Preferences {
     window: RefCell<Option<window::Open>>,
     catalog: RefCell<fonts::Catalog>,
     selected: RefCell<Selection>,
     system_body: FontFamilyId,
     system_mono: FontFamilyId,
+    save_failed: std::cell::Cell<bool>,
     file: RefCell<Option<(PathBuf, Settings)>>,
     console: Console,
 }
@@ -103,6 +112,7 @@ impl Preferences {
             selected: RefCell::default(),
             system_body: ui.fonts().default_font(FontRole::Body)?,
             system_mono: ui.fonts().default_font(FontRole::Monospace)?,
+            save_failed: std::cell::Cell::new(false),
             file: RefCell::default(),
             console,
         }))
@@ -194,16 +204,29 @@ impl Preferences {
     }
 
     pub(crate) fn save(&self, ui: &Runtime) -> Result<(), RuntimeError> {
-        if let Some((path, previous)) = self.file.borrow_mut().as_mut() {
-            let current = Settings::capture(ui, self.selected.borrow().clone())?;
-            if *previous != current {
-                match current.write(path) {
-                    Ok(()) => *previous = current,
-                    Err(error) => self.warning(&format!("Cannot save {}. {error}", path.display())),
-                }
-            }
+        let result = self.write(ui)?;
+        if let Some(open) = self.window.borrow().as_ref() {
+            open.draft.follow(ui, self, result)?;
         }
         Ok(())
+    }
+
+    fn write(&self, ui: &Runtime) -> Result<Saved, RuntimeError> {
+        let mut file = self.file.borrow_mut();
+        let Some((path, previous)) = file.as_mut() else {
+            return Ok(Saved::Session);
+        };
+        let current = Settings::capture(ui, self.selected.borrow().clone())?;
+        if *previous != current {
+            if let Err(error) = current.write(path) {
+                self.warning(&format!("Cannot save {}. {error}", path.display()));
+                self.save_failed.set(true);
+                return Ok(Saved::Failed);
+            }
+            *previous = current;
+        }
+        self.save_failed.set(false);
+        Ok(Saved::Disk)
     }
 }
 

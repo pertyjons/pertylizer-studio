@@ -31,7 +31,7 @@ the replaceable [document root](../../crates/studio/src/app/mount.rs).
 Use in-memory appearance preferences for tests, UI MCP and bundled labs from
 S1.1. Verify a sentinel file remains unchanged. Keep open drafts across document
 replacement. Discard drafts on confirmed quit only. The standalone font dialog
-takes modal precedence until dismissed. Close and reopen it to reload conflicts.
+takes modal precedence until dismissed. Use Reload fonts to resolve conflicts.
 Start with a working zoom control. Prove these interactions before adding
 the remaining controls.
 

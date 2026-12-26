@@ -340,6 +340,9 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
     let zoom = ui.find_descendant(&view, "in")?.ok_or("zoom")?;
     let before = ui.ui_settings().zoom()?;
     Driver::new(&mut ui).click(&zoom)?;
+    assert_eq!(ui.ui_settings().zoom()?, before);
+    let apply = ui.find_descendant(&view, "apply")?.ok_or("Apply")?;
+    Driver::new(&mut ui).click(&apply)?;
     assert_eq!(ui.ui_settings().zoom()?, before.increased());
     ui.select_window(&ui.primary_window())?;
     let close = initial

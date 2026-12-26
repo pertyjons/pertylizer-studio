@@ -7,6 +7,7 @@ use pert_ui::{
 };
 
 pub(super) struct Open {
+    pub(super) draft: Rc<draft::Draft>,
     root: WidgetId,
     presentation: PresentationReceipt,
     origin: Option<WidgetId>,
@@ -93,26 +94,28 @@ impl Preferences {
             return Ok(());
         }
         let options = NativeWindowOptions::new("Settings")?
-            .size(Size::from([620, 420]))?
+            .size(Size::from([680, 580]))?
             .close_policy(DetachedClosePolicy::RemoveView);
         let receipt = ui.signal(None);
         let current = session.clone();
         let stop = session.clone();
-        let body = Column::new([
-            Label::new("Appearance")
-                .style(pert_ui::TextStyle::Heading)
-                .key("heading"),
-            super::super::appearance::window_controls(ui, self)?,
-            Row::new([
-                Button::new("Stop", move |_| stop()?.audition.output_changed()).key("stop"),
-                Button::new("Panic", move |_| session()?.audition.stop()).key("panic"),
-                Button::new("Close", dismiss).key("close"),
-            ])
-            .gap(8)
-            .key("actions"),
-        ])
-        .gap(16)
-        .key("settings-page");
+        let draft = draft::Draft::new(ui, self)?;
+        let body = pert_ui::RegionLayout::new()
+            .fixed()
+            .top(
+                Row::new([
+                    Label::new("Appearance")
+                        .style(pert_ui::TextStyle::Heading)
+                        .key("heading"),
+                    Button::new("Stop", move |_| stop()?.audition.output_changed()).key("stop"),
+                    Button::new("Panic", move |_| session()?.audition.stop()).key("panic"),
+                ])
+                .gap(12)
+                .key("header"),
+            )
+            .center(draft.page(ui, self)?)
+            .bottom(draft.actions(self)?)
+            .key("settings-page");
         let root = ui.mount_tree(Element::new(
             "settings-window",
             Window {
@@ -131,6 +134,7 @@ impl Preferences {
         };
         receipt.set(Some(presentation.clone()))?;
         self.window.replace(Some(Open {
+            draft,
             root,
             presentation,
             origin,
@@ -140,7 +144,7 @@ impl Preferences {
     }
 }
 
-fn dismiss(cx: &mut EventContext) -> Result<(), RuntimeError> {
+pub(super) fn dismiss(cx: &mut EventContext) -> Result<(), RuntimeError> {
     // The host reports rejected window requests through its window error handler.
     cx.close_window().map(|_| ())
 }

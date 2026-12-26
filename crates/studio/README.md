@@ -526,6 +526,13 @@ interface in or out. The percentage is relative to the system scale.
 commands, Light and Dark themes and three control densities (Compact,
 Standard and Comfortable).
 
+Open **Settings → Preferences…** (Ctrl+, or Cmd+, on macOS) to edit appearance
+in a separate window. **Apply** keeps the window open. **OK** applies and
+closes it. **Cancel** discards unapplied changes. If a menu change conflicts
+with your draft, **Reload** reads the current appearance. After a failed save,
+**Retry save** writes the applied settings again. Bundled labs and automated
+windows keep their preferences in memory.
+
 Open **Settings → Appearance → Fonts…** and click either font name to
 search installed families. The interface and monospace samples update
 independently. **Apply** updates Studio. **Cancel** or Escape discards the
