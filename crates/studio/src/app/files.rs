@@ -181,7 +181,8 @@ impl Files {
                     let previous = session.nav.root.borrow().clone().ok_or(RuntimeError::Unmounted)?;
                     let status = self.status.clone();
                     let endpoint = endpoint.clone();
-                    cx.defer(move |ui| {
+                    let audio = commands.preferences.audio.clone();
+                    cx.defer(move |ui| audio.after_stop(ui, move |ui| {
                         let result = (|| {
                             if Some(owner.borrow().core.snapshot().revision()) != expected {
                                 return Err(pert_ui::ApplicationError::from("The document changed while Open was pending. Select the project again.").into());
@@ -203,7 +204,7 @@ impl Files {
                             status.error(format!("Open failed: {error}"))?;
                         }
                         Ok(())
-                    })?;
+                    }))?;
                 }
                 Ok(())
             });

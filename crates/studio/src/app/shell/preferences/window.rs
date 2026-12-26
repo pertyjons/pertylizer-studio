@@ -51,6 +51,9 @@ impl Preferences {
     }
 
     pub(crate) fn closing(&self, ui: &mut Runtime, window: &NativeWindowId) {
+        if self.is_settings(window) {
+            self.audio.cancel();
+        }
         if self.is_settings(window)
             && let Some(open) = self.window.take()
             && let Err(error) = open.restore_focus(ui)
@@ -98,19 +101,31 @@ impl Preferences {
             .close_policy(DetachedClosePolicy::RemoveView);
         let receipt = ui.signal(None);
         let current = session.clone();
+        let test = session.clone();
         let stop = session.clone();
         let draft = draft::Draft::new(ui, self)?;
         let body = pert_ui::RegionLayout::new()
             .fixed()
             .top(
-                Row::new([
-                    Label::new("Appearance")
-                        .style(pert_ui::TextStyle::Heading)
-                        .key("heading"),
-                    Button::new("Stop", move |_| stop()?.audition.output_changed()).key("stop"),
-                    Button::new("Panic", move |_| session()?.audition.stop()).key("panic"),
+                Column::new([
+                    Row::new([
+                        Label::new("Appearance")
+                            .style(pert_ui::TextStyle::Heading)
+                            .key("heading"),
+                        Button::new("Test sound", move |cx| {
+                            let player = test()?.audition.clone();
+                            cx.defer(move |ui| player.test_output(ui))?;
+                            Ok(())
+                        })
+                        .key("test-audio"),
+                        Button::new("Stop", move |_| stop()?.audition.output_changed()).key("stop"),
+                        Button::new("Panic", move |_| session()?.audition.stop()).key("panic"),
+                    ])
+                    .gap(12)
+                    .key("controls"),
+                    Label::new(self.audio.message.read_only()).key("audio-operation"),
                 ])
-                .gap(12)
+                .gap(6)
                 .key("header"),
             )
             .center(draft.page(ui, self)?)

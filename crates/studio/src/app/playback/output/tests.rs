@@ -145,3 +145,20 @@ fn native_stereo_reaches_variable_buffers_and_stops_with_a_full_queue()
     }
     Ok(())
 }
+
+#[test]
+fn an_invalid_callback_is_terminal_and_consumes_nothing() {
+    let gate = Gate::default();
+    gate.admit(FrameCount::new(2));
+    gate.start(Generation::FIRST);
+    let mut oversized = [1.; 6];
+    gate.callback(&mut oversized, || panic!("must not consume PCM"));
+    assert_eq!(oversized, [0.; 6]);
+    assert!(gate.failed());
+    assert!(gate.reason().unwrap().contains("size changed"));
+    let mut later = [1.; 4];
+    gate.callback(&mut later, || panic!("failed epoch"));
+    assert_eq!(later, [0.; 4]);
+    assert_eq!(gate.observed(), FrameCount::ZERO);
+    assert_eq!(gate.consumed(), FrameCount::ZERO);
+}

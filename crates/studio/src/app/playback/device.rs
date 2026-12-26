@@ -27,6 +27,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(super) fn available() -> bool {
+    !BUSY.load(Ordering::Acquire) && shutdown_warning().is_none()
+}
+
 pub(super) const BLOCK_FRAMES: FrameCount = FrameCount::new(256);
 pub(super) const BLOCK: usize = match BLOCK_FRAMES.as_usize() {
     Some(size) => size,
@@ -149,7 +153,7 @@ impl Device {
                 config,
                 move |samples: &mut [f32], _| {
                     let _lifetime = &data_token;
-                    data.fill(samples, || consumer.try_pop());
+                    data.callback(samples, || consumer.try_pop());
                 },
                 move |err| {
                     let _lifetime = &fault_token;
@@ -165,7 +169,7 @@ impl Device {
             stream: Some(stream),
             producer,
             errors,
-            gate,
+            gate: gate.clone(),
             generation,
             rate,
             render_ahead: RenderAheadPolicy::for_period(REQUESTED_PERIOD)?,
@@ -179,6 +183,7 @@ impl Device {
             .buffer_size()
             .map_err(error)?;
         output.render_ahead = RenderAheadPolicy::for_period(FrameCount::new(u64::from(period)))?;
+        gate.admit(FrameCount::new(u64::from(period)));
         Ok(output)
     }
 
@@ -200,6 +205,16 @@ impl Device {
         })
     }
 
+    pub(super) fn description(&self) -> String {
+        let frames = self.gate.observed().as_u64();
+        format!(
+            "Connection {} · {} Hz · {frames} frames · {:.2} ms · {} missing",
+            self._lease.connection.as_u64(),
+            self.rate.as_u32(),
+            frames as f64 * 1000. / self.rate.as_f64(),
+            self.gate.missing().as_u64()
+        )
+    }
     pub fn playing(&self) -> bool {
         self.playing
     }

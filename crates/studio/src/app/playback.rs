@@ -1,5 +1,7 @@
 //! Document-owned audition. Each accepted gesture has a unique shared allocation.
 //! Release and cancellation never need another slot in the command queue.
+mod coordinator;
+pub(crate) use coordinator::Coordinator;
 mod capture;
 mod changes;
 mod levels;
@@ -61,6 +63,7 @@ use std::{
 
 pub(super) struct Controller {
     pub(super) analyze: super::analyze::Editor,
+    coordinator: Rc<Coordinator>,
     stop_token: RefCell<Rc<()>>,
     state: Rc<State>,
     summary: ReadSignal<String>,
@@ -99,9 +102,19 @@ impl Controller {
             .map(|p| KeyOwner(Arc::downgrade(p)))
     }
 
+    #[cfg(test)]
     pub(super) fn new(
         ui: &Runtime,
         snapshot: ProjectSnapshot,
+        console: &crate::console::Console,
+    ) -> Result<Rc<Self>, RuntimeError> {
+        Self::with_output(ui, snapshot, Coordinator::new(ui, console.clone()), console)
+    }
+
+    pub(super) fn with_output(
+        ui: &Runtime,
+        snapshot: ProjectSnapshot,
+        coordinator: Rc<Coordinator>,
         console: &crate::console::Console,
     ) -> Result<Rc<Self>, RuntimeError> {
         let state = Rc::new(State {
@@ -120,7 +133,7 @@ impl Controller {
             position: ui.signal(None),
             peaks: ui.signal(Peaks::default()),
             loop_at: ui.signal(None),
-            audio: ui.signal(cfg!(all(target_os = "linux", not(test)))),
+            audio: coordinator.enabled.clone(),
             status: console.status(ui, crate::console::Source::Audio),
             live: ui.signal(String::new()),
             heard: ui.signal(String::new()),
@@ -202,6 +215,7 @@ impl Controller {
             .spawn(move || worker::run(incoming, sender, input))
             .map_err(pert_ui::ApplicationError::new)?;
         Ok(Rc::new(Self {
+            coordinator,
             state,
             summary,
             requests,
@@ -348,6 +362,7 @@ impl Controller {
         }
     }
     pub(super) fn output_changed(&self) -> Result<(), RuntimeError> {
+        self.coordinator.cancel();
         self.state.finish_cancel(false)?;
         if let Some(press) = self.invalidate() {
             // Hold may already be armed for the next key during this tail.

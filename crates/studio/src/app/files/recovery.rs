@@ -71,34 +71,45 @@ pub(in crate::app) fn menu(
             let previous = root.borrow().clone().ok_or(RuntimeError::Unmounted)?;
             let status = status.clone();
             let endpoint = endpoint.clone();
+            let audio = registry.preferences.audio.clone();
+            let current = owner.clone();
+            let expected = owner.borrow().core.snapshot().revision();
             cx.defer(move |ui| {
-                let result = (|| -> Result<(), Error> {
-                    let (document, warning) = workspace.recover(&close.id, mode)?;
-                    let id = document.id.clone();
-                    workspace.with_candidate(&id, true, || {
-                        let path = document.active_path()?;
-                        let key = format!("studio-{}", document.snapshot().revision().instance());
-                        let successor = Rc::new(RefCell::new(Song::from_document(document)?));
-                        mount_with_commands(
-                            ui,
-                            successor.clone(),
-                            path,
-                            endpoint,
-                            key,
-                            registry,
-                            Some((&previous, close)),
-                        )?;
-                        if let Some(warning) = warning {
-                            successor.borrow().core.report_status(warning);
+                audio.after_stop(ui, move |ui| {
+                    let result = (|| -> Result<(), Error> {
+                        if current.borrow().core.snapshot().revision() != expected {
+                            return Err(
+                                "The project changed while recovery was waiting for audio.".into(),
+                            );
                         }
+                        let (document, warning) = workspace.recover(&close.id, mode)?;
+                        let id = document.id.clone();
+                        workspace.with_candidate(&id, true, || {
+                            let path = document.active_path()?;
+                            let key =
+                                format!("studio-{}", document.snapshot().revision().instance());
+                            let successor = Rc::new(RefCell::new(Song::from_document(document)?));
+                            mount_with_commands(
+                                ui,
+                                successor.clone(),
+                                path,
+                                endpoint,
+                                key,
+                                registry,
+                                Some((&previous, close)),
+                            )?;
+                            if let Some(warning) = warning {
+                                successor.borrow().core.report_status(warning);
+                            }
+                            Ok(())
+                        })?;
                         Ok(())
-                    })?;
+                    })();
+                    if let Err(error) = result {
+                        status.error(format!("Recovery open failed: {error}"))?;
+                    }
                     Ok(())
-                })();
-                if let Err(error) = result {
-                    status.error(format!("Recovery open failed: {error}"))?;
-                }
-                Ok(())
+                })
             })?;
             Ok(())
         }));

@@ -145,6 +145,12 @@ impl Controller {
     }
 
     pub(super) fn start(&self, source: Source) -> Result<bool, RuntimeError> {
+        if self.coordinator.busy() {
+            self.state
+                .status
+                .set("Wait for the audio test to finish".into())?;
+            return Ok(false);
+        }
         let looping = !matches!(source, Source::Key(..));
         self.state.finish_cancel(false)?;
         if self.held().is_some() {

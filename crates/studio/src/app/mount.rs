@@ -117,8 +117,12 @@ pub(super) fn mount_with_commands(
         .with_level(Level::Warning);
     owner.borrow_mut().history_warning = Some(history_warning.clone());
     let nav = workspace::Navigation::new(ui, &owner, commands.icons.clone())?;
-    let audition =
-        playback::Controller::new(ui, owner.borrow().core.snapshot(), &commands.console)?;
+    let audition = playback::Controller::with_output(
+        ui,
+        owner.borrow().core.snapshot(),
+        commands.preferences.audio.clone(),
+        &commands.console,
+    )?;
     owner.borrow_mut().dial_preview = Some(audition.dial_preview());
     let patch = patch::build(
         ui,

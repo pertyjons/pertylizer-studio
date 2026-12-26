@@ -23,6 +23,9 @@ pub(super) struct Frame {
 #[derive(Default)]
 pub(super) struct Gate {
     active: AtomicU64,
+    period: AtomicU64,
+    malformed: AtomicBool,
+    observed: AtomicU64,
     failed: AtomicBool,
     // Only the cold worker accesses the diagnostic across queued retriggers.
     reason: std::sync::OnceLock<String>,
@@ -47,7 +50,11 @@ impl Gate {
     }
 
     pub fn reason(&self) -> Option<&str> {
-        self.reason.get().map(String::as_str)
+        self.reason.get().map(String::as_str).or_else(|| {
+            self.malformed
+                .load(Ordering::Acquire)
+                .then_some("Audio callback size changed. Reopen the output.")
+        })
     }
 
     pub fn record_failure(&self, reason: impl FnOnce() -> String) -> &str {
@@ -89,6 +96,32 @@ impl Gate {
     /// Counts from zero for a new stream. The previous stream must be closed.
     pub fn rewind(&self) {
         self.consumed.store(0, Ordering::Release);
+        self.period.store(0, Ordering::Release);
+        self.observed.store(0, Ordering::Release);
+    }
+
+    pub fn admit(&self, period: FrameCount) {
+        self.period.store(period.as_u64(), Ordering::Release);
+    }
+    pub fn observed(&self) -> FrameCount {
+        FrameCount::new(self.observed.load(Ordering::Acquire))
+    }
+
+    /// The pinned ALSA worker always supplies one negotiated stereo period.
+    pub fn callback(&self, samples: &mut [f32], pop: impl FnMut() -> Option<Frame>) {
+        let period = self.period.load(Ordering::Acquire);
+        if period == 0 || self.failed() || self.cancelled() {
+            samples.fill(0.);
+            return;
+        }
+        if u64::try_from(samples.len()).ok() != period.checked_mul(2) {
+            samples.fill(0.);
+            self.malformed.store(true, Ordering::Release);
+            self.fault();
+            return;
+        }
+        self.observed.store(period, Ordering::Release);
+        self.fill(samples, pop);
     }
 
     /// The caller supplies a nonblocking, allocation-free pop. Preserve

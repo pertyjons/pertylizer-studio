@@ -94,6 +94,7 @@ enum Saved {
 }
 
 pub(crate) struct Preferences {
+    pub(crate) audio: Rc<crate::app::playback::Coordinator>,
     window: RefCell<Option<window::Open>>,
     catalog: RefCell<fonts::Catalog>,
     selected: RefCell<Selection>,
@@ -107,6 +108,7 @@ pub(crate) struct Preferences {
 impl Preferences {
     pub(in crate::app) fn new(ui: &Runtime, console: Console) -> Result<Rc<Self>, RuntimeError> {
         Ok(Rc::new(Self {
+            audio: crate::app::playback::Coordinator::new(ui, console.clone()),
             window: RefCell::default(),
             catalog: RefCell::default(),
             selected: RefCell::default(),

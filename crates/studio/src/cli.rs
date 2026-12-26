@@ -86,6 +86,9 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                     if !workspace.can_quit().map_err(document::app_error)? {
                         return Ok(pert_ui::NativeCloseAction::KeepOpen);
                     }
+                    if preferences.audio.defer_quit() {
+                        return Ok(pert_ui::NativeCloseAction::KeepOpen);
+                    }
                     preferences.save(ui)?;
                 }
                 Ok(pert_ui::NativeCloseAction::Close)
@@ -146,6 +149,9 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
         preferences.closing(ui, window);
         if *window == ui.primary_window() {
             if !workspace.can_quit().map_err(document::app_error)? {
+                return Ok(pert_ui::NativeCloseAction::KeepOpen);
+            }
+            if preferences.audio.defer_quit() {
                 return Ok(pert_ui::NativeCloseAction::KeepOpen);
             }
             preferences.save(ui)?;
