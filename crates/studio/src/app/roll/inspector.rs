@@ -123,7 +123,7 @@ impl Inspector {
                 &objects.track(),
                 &objects.placement()?,
             ),
-            |(focus, track, placement)| Subject {
+            |(focus, track, placement)| Subject::Arrangement {
                 track: match focus {
                     Some(Target::Strip(StripId::Track(id))) => track.filter(|track| track == id),
                     _ => None,

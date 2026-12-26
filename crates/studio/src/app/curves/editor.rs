@@ -2,9 +2,10 @@
 mod input;
 mod inspect;
 mod paint;
+mod read;
 use super::{shape, targets::Scale, *};
 use crate::{
-    app::{arrangement::regular_meter, playback},
+    app::playback,
     components::interval::{Geometry, HEADER, IntervalGrid},
     views::module::curve_plot,
 };
@@ -57,6 +58,8 @@ pub(super) struct Editor {
     audition: Rc<playback::Controller>,
     position: ReadSignal<Option<SongTick>>,
     follow: Signal<bool>,
+    /// The selected clip, which a pattern's playhead prefers.
+    reference: ReadSignal<Option<PlacementId>>,
     playhead: Option<TickSpan>,
     inputs: Option<Inputs>,
     plot: Result<Plot, String>,
@@ -64,6 +67,8 @@ pub(super) struct Editor {
     clips: Vec<(f64, f64)>,
     color: Option<Color>,
     columns: u32,
+    /// The last time that a point can have.
+    end: TickSpan,
     snap: TickSpan,
     selected: Option<usize>,
     hovered: Option<Handle>,
@@ -73,18 +78,26 @@ pub(super) struct Editor {
 }
 
 impl Editor {
-    pub fn new(ui: &Runtime, session: &Session, curves: Curves, follow: Signal<bool>) -> Self {
-        Self {
-            sheet: SONG,
+    pub fn new(
+        ui: &Runtime,
+        session: &Session,
+        curves: Curves,
+        sheet: Sheet,
+        follow: Signal<bool>,
+    ) -> Result<Self, RuntimeError> {
+        Ok(Self {
+            sheet,
             audition: session.audition.clone(),
             position: session.audition.position(),
             follow,
+            reference: session.nav.objects.placement()?,
             playhead: None,
             inputs: None,
             plot: Err(String::new()),
             clips: Vec::new(),
             color: None,
             columns: 16,
+            end: BAR,
             snap: crate::app::phrase::STEP,
             selected: None,
             hovered: None,
@@ -92,7 +105,7 @@ impl Editor {
             grid: IntervalGrid::default(),
             tip: pert_ui::DragTooltip::new(ui),
             curves,
-        }
+        })
     }
 
     /// The points on screen, with those that a drag moves.
@@ -102,11 +115,6 @@ impl Editor {
             (None, Ok(plot)) => &plot.lane.points,
             (None, Err(_)) => &[],
         }
-    }
-
-    /// The last time that a point can have.
-    fn end(&self) -> TickSpan {
-        TickSpan::new(u64::from(self.columns) * self.sheet.unit.as_u64())
     }
 
     fn y(g: Geometry, value: f32) -> f32 {
@@ -182,17 +190,6 @@ impl Editor {
     }
 
     fn follow_inputs(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.playhead = cx
-            .read_paint(&self.position)?
-            .map(|at| TickSpan::new(at.as_u64()));
-        if cx.read_paint(&self.follow.read_only())?
-            && cx.motion() != pert_ui::MotionPreference::Reduced
-            && let Some(at) = self.playhead
-            && self.drag.is_none()
-            && !self.grid.panning()
-        {
-            self.grid.reveal(self.sheet.column(at))?;
-        }
         self.snap = cx.read(&self.curves.snap.read_only())?;
         let inputs = Inputs {
             revision: cx.read(&self.curves.revision)?,
@@ -207,93 +204,25 @@ impl Editor {
             cx.cancel_input();
             cx.request_layout();
         }
+        // The selected pattern decides where the song is on this sheet.
+        let reference = cx.read_paint(&self.reference)?;
+        self.playhead = cx
+            .read_paint(&self.position)?
+            .and_then(|at| self.heard(at, reference));
+        if cx.read_paint(&self.follow.read_only())?
+            && cx.motion() != pert_ui::MotionPreference::Reduced
+            && let Some(at) = self.playhead
+            && self.drag.is_none()
+            && !self.grid.panning()
+        {
+            self.grid.reveal(self.sheet.column(at))?;
+        }
         self.selected = match (&self.plot, point) {
             (Ok(plot), Some((lane, at))) if plot.lane.id == lane => {
                 plot.lane.points.iter().position(|point| point.at == at)
             }
             _ => None,
         };
-        Ok(())
-    }
-
-    fn read_lane(&mut self, inputs: &Inputs) -> Result<(), RuntimeError> {
-        let snapshot = self.curves.snapshot();
-        let data = snapshot.document().data();
-        self.clips.clear();
-        self.color = None;
-        if !regular_meter(&snapshot) {
-            self.plot = Err("Automation requires a constant 4/4 meter".into());
-            return Ok(());
-        }
-        self.plot = Err("Select a track or a clip".into());
-        let Some(shown) = Curves::shown(&snapshot, inputs.subject, inputs.lane) else {
-            return Ok(());
-        };
-        let Owner::Track(id) = shown.owner;
-        let mut end = 0;
-        for placement in &data.placements {
-            let Placement::Pattern(clip) = placement else {
-                continue;
-            };
-            let pattern = data.patterns.iter().find(|p| p.id == clip.pattern);
-            let Some(length) = clip
-                .length_override
-                .map(TickSpan::as_u64)
-                .or_else(|| pattern.map(|pattern| pattern.length.as_u64()))
-            else {
-                continue;
-            };
-            let stop = clip.start.as_u64().saturating_add(length);
-            end = end.max(stop);
-            if clip.track == id {
-                self.clips.push((
-                    self.sheet.column(TickSpan::new(clip.start.as_u64())),
-                    self.sheet.column(TickSpan::new(stop)),
-                ));
-            }
-        }
-        if let Some(perty_project::document::Track::Instrument(track)) =
-            data.tracks.iter().find(|track| track.id() == id)
-        {
-            let [r, g, b, _] = track.metadata.color.as_rgba();
-            self.color = Some(Color::from_srgb8(r, g, b, 255));
-        }
-        let Some(lane) = shown.lane() else {
-            self.plot = Err("Add a lane to automate this track".into());
-            return Ok(());
-        };
-        let last = (shown.lanes.iter())
-            .filter_map(|lane| lane.points.last())
-            .map(|point| point.at.as_u64())
-            .max();
-        let bars = end
-            .max(last.unwrap_or_default())
-            .div_ceil(self.sheet.unit.as_u64());
-        // As long as the timeline above, which leaves room after the last clip.
-        self.columns = u32::try_from(bars)
-            .unwrap_or(u32::MAX)
-            .saturating_add(12)
-            .max(16);
-        let sections = match targets::sections(&snapshot, shown.owner) {
-            Ok(sections) => sections,
-            Err(error) => {
-                self.plot = Err(error.to_string());
-                return Ok(());
-            }
-        };
-        let scale = match targets::standing(&snapshot, &sections, &lane.target) {
-            Ok((scale, _)) => scale,
-            Err(error) => {
-                self.plot = Err(error.to_string());
-                return Ok(());
-            }
-        };
-        self.plot = Ok(Plot {
-            owner: shown.owner,
-            scale,
-            name: targets::name(&sections, &lane.target),
-            lane: lane.clone(),
-        });
         Ok(())
     }
 }

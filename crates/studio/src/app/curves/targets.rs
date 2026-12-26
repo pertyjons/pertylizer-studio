@@ -1,4 +1,6 @@
 //! What a lane can change, by the names that the rest of Studio shows.
+mod pattern;
+mod standing;
 use super::*;
 use crate::views::{
     module::{Addressable, addressable},
@@ -12,12 +14,14 @@ use perty_project::{
     mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope, ModGridTarget, ModGridVersion},
     parameter_reference::ParameterSelector,
     sampling::UnitValue,
+    timeline::MixParameter,
     values::ParameterKey,
 };
 use perty_render::owned_patch::{
     ModGridReach, ModGridRefusal,
     jobs::{live_parameters::is_live_candidate, mod_grid_reach},
 };
+pub(super) use standing::{Standing, standing};
 
 /// How a lane's values read. A module's own units stay with the renderer, so its
 /// parameters show how far they are through their range.
@@ -27,6 +31,8 @@ pub(super) enum Scale {
     Pan,
     Mute,
     Switch,
+    /// Four octaves to each side.
+    Pitch,
 }
 
 impl Scale {
@@ -38,6 +44,7 @@ impl Scale {
                 side if side < 0. => format!("{:.0}% L", -side),
                 side => format!("{side:.0}% R"),
             },
+            Self::Pitch => format!("{:+.1} st", value * 96. - 48.),
             Self::Mute if value >= 0.5 => "Muted".to_owned(),
             Self::Mute => "Heard".to_owned(),
             Self::Switch if value >= 0.5 => "On".to_owned(),
@@ -61,25 +68,25 @@ impl Scale {
 }
 
 /// What a track, a channel and a return bus can change in their mix.
-const MIX: [(&str, &str, Scale); 3] = [
-    ("volume", "Volume", Scale::Percent),
-    ("pan", "Pan", Scale::Pan),
-    ("mute", "Mute", Scale::Mute),
+const MIX: [(MixParameter, &str, &str, Scale); 3] = [
+    (MixParameter::Volume, "volume", "Volume", Scale::Percent),
+    (MixParameter::Pan, "pan", "Pan", Scale::Pan),
+    (MixParameter::Mute, "mute", "Mute", Scale::Mute),
 ];
 
 fn mix_scale(parameter: &ParameterSelector) -> Scale {
     let ParameterSelector::Native(key) = parameter else {
         return Scale::Percent;
     };
-    (MIX.iter().find(|(name, ..)| *name == key.as_str()))
-        .map_or(Scale::Percent, |(_, _, scale)| *scale)
+    (MIX.iter().find(|(_, name, ..)| *name == key.as_str()))
+        .map_or(Scale::Percent, |(.., scale)| *scale)
 }
 
 /// One parameter that a lane can change.
 pub(super) struct Choice {
     pub key: String,
     pub label: String,
-    pub target: TrackLaneTarget,
+    pub target: Target,
     pub scale: Scale,
     pub refusal: Option<Refusal>,
 }
@@ -95,26 +102,24 @@ pub(super) enum Refusal {
     Fixed,
     /// Studio has no such parameter. The renderer can still know it by an older name.
     Unknown,
+    /// The renderer has no automation of a track's pitch.
+    Pitch,
+    /// A clip leaves the lane's module open, or its track has no such thing.
+    Unbound,
+    /// No clip plays the pattern.
+    Unplaced,
 }
 
 impl Refusal {
-    /// The status line of a lane that is refused.
-    pub fn warning(self) -> String {
-        match self {
-            Self::Unknown => self.text().to_owned(),
-            _ => format!(
-                "The arrangement cannot play with this lane. {}",
-                self.text()
-            ),
-        }
-    }
-
     pub fn text(self) -> &'static str {
         match self {
             Self::Shared => "Other tracks share this instrument. Automate the instrument instead",
             Self::Silent => "It does not play in the arrangement",
             Self::Fixed => "This parameter cannot change while the song plays",
             Self::Unknown => "Studio does not know this parameter. The arrangement may refuse it",
+            Self::Pitch => "The arrangement cannot play pitch automation yet",
+            Self::Unbound => "A clip of this pattern has no module for it",
+            Self::Unplaced => "No clip plays this pattern, so the lane is not heard",
         }
     }
 }
@@ -124,6 +129,8 @@ pub(super) struct Section {
     pub key: String,
     pub label: String,
     pub choices: Vec<Choice>,
+    /// Why there is nothing to choose.
+    pub note: Option<&'static str>,
 }
 
 /// The renderer's answers about targets. Automation and Mod Grids reach the same
@@ -136,12 +143,12 @@ struct Reach<'a> {
 }
 
 impl<'a> Reach<'a> {
-    fn new(snapshot: &'a ProjectSnapshot, graph: GraphId) -> Result<Self, Error> {
+    fn new(snapshot: &'a ProjectSnapshot) -> Result<Self, Error> {
         Ok(Self {
             reach: mod_grid_reach(snapshot)?,
             asker: ModGridCandidate {
                 version: ModGridVersion,
-                id: graph,
+                id: GraphId::try_from(1)?,
                 name: String::new(),
                 description: String::new(),
                 color: None,
@@ -186,7 +193,7 @@ impl<'a> Reach<'a> {
             key: key.to_owned(),
             label: label.to_owned(),
             refusal: self.ask(&target),
-            target: TrackLaneTarget::Absolute(target),
+            target: Target::Track(TrackLaneTarget::Absolute(target)),
             scale,
         }
     }
@@ -204,7 +211,7 @@ impl<'a> Reach<'a> {
 
     fn mix(&self, owner: &TargetOwner) -> Result<Vec<Choice>, Error> {
         MIX.into_iter()
-            .map(|(key, label, scale)| self.native(owner, key, label, scale))
+            .map(|(_, key, label, scale)| self.native(owner, key, label, scale))
             .collect()
     }
 
@@ -244,10 +251,13 @@ impl<'a> Reach<'a> {
     }
 }
 
-/// Everything that a lane of `track` is offered: its mix, and its instrument.
+/// Everything that a lane is offered. A track has its mix and its instrument.
 pub(super) fn sections(snapshot: &ProjectSnapshot, owner: Owner) -> Result<Vec<Section>, Error> {
     let data = snapshot.document().data();
-    let Owner::Track(id) = owner;
+    let id = match owner {
+        Owner::Track(id) => id,
+        Owner::Pattern(id) => return pattern::sections(snapshot, id),
+    };
     let track = instrument_tracks(data)
         .find(|track| track.id == id)
         .ok_or("Track removed")?;
@@ -257,11 +267,12 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, owner: Owner) -> Result<Vec<S
     else {
         return Ok(Vec::new());
     };
-    let reach = Reach::new(snapshot, instrument.patch.graph.id)?;
+    let reach = Reach::new(snapshot)?;
     let mut sections = vec![Section {
         key: "track".to_owned(),
         label: "Track".to_owned(),
         choices: reach.mix(&TargetOwner::Track(id))?,
+        note: None,
     }];
     sections.extend(instrument_sections(&reach, instrument)?);
     Ok(sections)
@@ -289,6 +300,7 @@ fn instrument_sections(
         key: "instrument".to_owned(),
         label: "Instrument".to_owned(),
         choices: whole,
+        note: None,
     }];
     let inserts: Vec<_> = (channel.insert_order.iter())
         .filter_map(|id| channel.inserts.nodes.iter().find(|node| node.id == *id))
@@ -301,6 +313,7 @@ fn instrument_sections(
                 key: format!("node-{}", node.id.as_u64()),
                 label: names.module(node.id)?.to_owned(),
                 choices,
+                note: None,
             });
         }
     }
@@ -318,7 +331,7 @@ fn instrument_tracks(data: &ProjectCandidate) -> impl Iterator<Item = &Instrumen
 /// have lanes that Studio does not offer.
 pub(super) fn find<'a>(
     sections: &'a [Section],
-    target: &TrackLaneTarget,
+    target: &Target,
 ) -> Option<(&'a Section, &'a Choice)> {
     sections.iter().find_map(|section| {
         let choice = (section.choices.iter()).find(|choice| choice.target == *target)?;
@@ -326,66 +339,17 @@ pub(super) fn find<'a>(
     })
 }
 
-/// How a lane for `target` reads, and why the arrangement cannot play it. The target
-/// can be one that Studio does not offer, such as a module of an instrument that the
-/// track no longer plays.
-pub(super) fn standing(
+/// The lane's parameter, with the module or mix that has it.
+pub(super) fn name(
     snapshot: &ProjectSnapshot,
+    owner: Owner,
     sections: &[Section],
-    target: &TrackLaneTarget,
-) -> Result<(Scale, Option<Refusal>), Error> {
-    if let Some((_, choice)) = find(sections, target) {
-        return Ok((choice.scale, choice.refusal));
+    target: &Target,
+) -> String {
+    if let Some((section, choice)) = find(sections, target) {
+        return format!("{} → {}", section.label, choice.label);
     }
-    let TrackLaneTarget::Absolute(absolute) = target else {
-        return Ok((Scale::Percent, Some(Refusal::Fixed)));
-    };
-    let data = snapshot.document().data();
-    let Some(any) = data.instruments.first() else {
-        return Ok((Scale::Percent, Some(Refusal::Silent)));
-    };
-    let reach = Reach::new(snapshot, any.patch.graph.id)?;
-    let TargetOwner::Node(id) = absolute.owner else {
-        return Ok((mix_scale(&absolute.parameter), reach.ask(absolute)));
-    };
-    let instruments = data
-        .instruments
-        .iter()
-        .flat_map(|entry| (entry.patch.graph.nodes.iter()).chain(&entry.channel.inserts.nodes));
-    let effects = (data.returns.iter())
-        .flat_map(|bus| &bus.effects.nodes)
-        .chain(&data.master.effects.nodes);
-    let Some(node) = instruments.chain(effects).find(|node| node.id == id) else {
-        return Ok((Scale::Percent, Some(Refusal::Silent)));
-    };
-    let choices = reach.module(node)?;
-    if let Some(choice) = choices.iter().find(|choice| choice.target == *target) {
-        return Ok((choice.scale, choice.refusal));
-    }
-    let known = (addressable(&node.definition)?.into_iter())
-        .find(|parameter| parameter.selector == absolute.parameter);
-    let scale = match &known {
-        Some(parameter) if parameter.switch => Scale::Switch,
-        _ => Scale::Percent,
-    };
-    let silent = choices
-        .iter()
-        .any(|choice| choice.refusal == Some(Refusal::Silent));
-    Ok((
-        scale,
-        Some(match known {
-            _ if silent => Refusal::Silent,
-            Some(_) => Refusal::Fixed,
-            None => Refusal::Unknown,
-        }),
-    ))
-}
-
-pub(super) fn name(sections: &[Section], target: &TrackLaneTarget) -> String {
-    find(sections, target).map_or_else(
-        || "Unlisted parameter".to_owned(),
-        |(section, choice)| format!("{} → {}", section.label, choice.label),
-    )
+    pattern::slot_name(snapshot, owner, target).unwrap_or_else(|| "Unlisted parameter".to_owned())
 }
 
 #[cfg(test)]

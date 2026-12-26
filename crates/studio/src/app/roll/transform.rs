@@ -137,7 +137,7 @@ impl Transform {
         let poly = poly.clone();
         let selected = session.nav.objects.pattern()?;
         let ready = match editor {
-            panels::Editor::Patterns => self.selection.read_only().map(Option::is_some)?,
+            panels::Editor::Patterns { .. } => self.selection.read_only().map(Option::is_some)?,
             panels::Editor::Arrangement { roll: expanded, .. } => {
                 ReadSignal::combine((&self.selection.read_only(), expanded), |(s, open)| {
                     s.is_some() && *open

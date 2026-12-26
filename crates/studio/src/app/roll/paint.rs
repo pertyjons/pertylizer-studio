@@ -23,15 +23,7 @@ impl Roll {
             );
         };
         self.paint_lane(p, g, bar)?;
-        g.ruler(p, |i| {
-            if i % 4 == 0 {
-                (i / 4 + 1).to_string()
-            } else if g.width() >= 46. {
-                format!("{}.{}", i / 4 + 1, i % 4 + 1)
-            } else {
-                String::new()
-            }
-        })?;
+        g.ruler(p, |i| phrase::beat(i, g.width()))?;
         let map_color = p.color(ColorRole::Secondary);
         let spans = || {
             bar.notes

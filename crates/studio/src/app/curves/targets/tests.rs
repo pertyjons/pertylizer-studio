@@ -1,4 +1,5 @@
 //! What Studio says about a lane, against what the renderer plays.
+mod pattern;
 use super::*;
 use crate::song::Song;
 use perty_core::DeviceSampleRate;
@@ -45,18 +46,37 @@ fn refused(song: &mut Song, ops: Vec<Op>) -> Checked<Option<String>> {
 }
 
 /// An edit that gives the owner a lane with one point.
-fn with_point(owner: Owner, target: &TrackLaneTarget) -> Checked<Op> {
+fn with_point(owner: Owner, target: &Target) -> Checked<Op> {
     let point = Knot {
         at: TickSpan::new(0),
         value: UnitValue::try_from(0.5)?,
         curve: AutomationCurve::Linear,
     };
-    Ok(owner.create_with(target.clone(), &[point]))
+    owner.create_with(target.clone(), &[point])
+}
+
+fn absolute(target: AbsoluteTarget) -> Target {
+    Target::Track(TrackLaneTarget::Absolute(target))
+}
+
+/// What Studio says about a track's lane for `target`.
+fn told(
+    snapshot: &ProjectSnapshot,
+    owner: Owner,
+    target: &Target,
+) -> Checked<(Scale, Option<Refusal>)> {
+    let lane = Lane {
+        id: AutomationLaneId::try_from(1)?,
+        target: target.clone(),
+        points: Vec::new(),
+    };
+    let standing = standing(snapshot, owner, &lane)?;
+    Ok((standing.scale, standing.refusal))
 }
 
 /// What the renderer says when it refuses a target for that reason.
-fn diagnostic(refusal: Refusal, target: &TrackLaneTarget) -> Checked<&'static str> {
-    let TrackLaneTarget::Absolute(target) = target else {
+fn diagnostic(refusal: Refusal, target: &Target) -> Checked<&'static str> {
+    let Target::Track(TrackLaneTarget::Absolute(target)) = target else {
         return Err("an absolute target".into());
     };
     Ok(match (refusal, &target.owner) {
@@ -151,7 +171,7 @@ fn a_parameter_that_is_not_offered_does_not_play() -> Checked {
                     continue;
                 }
                 for parameter in addressable(&node.definition)? {
-                    let target = TrackLaneTarget::Absolute(AbsoluteTarget {
+                    let target = absolute(AbsoluteTarget {
                         owner: TargetOwner::Node(node.id),
                         parameter: parameter.selector,
                     });
@@ -163,10 +183,7 @@ fn a_parameter_that_is_not_offered_does_not_play() -> Checked {
                     }
                     let op = with_point(owner, &target)?;
                     let error = refused(&mut song, vec![op])?.ok_or(parameter.path)?;
-                    assert_eq!(
-                        standing(&snapshot, &offered, &target)?.1,
-                        Some(Refusal::Fixed)
-                    );
+                    assert_eq!(told(&snapshot, owner, &target)?.1, Some(Refusal::Fixed));
                     assert!(
                         error.contains(diagnostic(Refusal::Fixed, &target)?),
                         "{error}"
@@ -215,7 +232,7 @@ fn an_empty_lane_never_stops_the_arrangement() -> Checked {
         .find(|choice| choice.refusal == Some(Refusal::Shared))
         .ok_or("shared")?;
     assert_eq!(
-        refused(&mut song, vec![owner.create(shared.target.clone())])?,
+        refused(&mut song, vec![owner.create(shared.target.clone())?])?,
         None
     );
     Ok(())
@@ -258,7 +275,7 @@ fn a_lane_for_an_instrument_that_no_longer_plays_is_refused() -> Checked {
         .collect();
     assert!(old.len() > 5, "{}", old.len());
     for choice in old {
-        let told = standing(&snapshot, &now, &choice.target)?;
+        let told = told(&snapshot, owner, &choice.target)?;
         assert_eq!(told, (choice.scale, Some(Refusal::Silent)));
         let op = with_point(owner, &choice.target)?;
         let error = refused(&mut song, vec![op])?.ok_or("refused")?;
@@ -267,11 +284,11 @@ fn a_lane_for_an_instrument_that_no_longer_plays_is_refused() -> Checked {
             "{error}"
         );
     }
-    let unknown = TrackLaneTarget::Absolute(AbsoluteTarget {
+    let unknown = absolute(AbsoluteTarget {
         owner: TargetOwner::Track(first.id),
         parameter: ParameterKey::try_from("width".to_owned())?.into(),
     });
-    let told = standing(&snapshot, &now, &unknown)?.1;
+    let told = told(&snapshot, owner, &unknown)?.1;
     assert_eq!(told, Some(Refusal::Fixed));
     Ok(())
 }
@@ -287,14 +304,16 @@ fn an_older_parameter_name_is_not_called_unplayable() -> Checked {
         let offered = sections(&snapshot, owner)?;
         let delay = (offered.iter().flat_map(|section| &section.choices))
             .find(|choice| choice.key == "high_cut_position" && choice.refusal.is_none());
-        let Some(TrackLaneTarget::Absolute(known)) = delay.map(|choice| &choice.target) else {
+        let Some(Target::Track(TrackLaneTarget::Absolute(known))) =
+            delay.map(|choice| &choice.target)
+        else {
             continue;
         };
-        let older = TrackLaneTarget::Absolute(AbsoluteTarget {
+        let older = absolute(AbsoluteTarget {
             owner: known.owner.clone(),
             parameter: ParameterKey::try_from("tone".to_owned())?.into(),
         });
-        let told = standing(&snapshot, &offered, &older)?.1;
+        let told = told(&snapshot, owner, &older)?.1;
         assert_eq!(told, Some(Refusal::Unknown));
         assert_eq!(refused(&mut song, vec![with_point(owner, &older)?])?, None);
         return Ok(());

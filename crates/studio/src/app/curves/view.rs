@@ -1,10 +1,11 @@
 //! The Automation panel: the tools for lanes and points above the curve.
+mod menu;
 use super::{
-    targets::{Choice, Refusal, Section},
+    targets::{Choice, Refusal, Section, Standing},
     *,
 };
 use crate::{
-    app::{arrangement::regular_meter, roll},
+    app::roll,
     components::{status, toolbar},
 };
 use pert_ui::{
@@ -17,12 +18,15 @@ pub(in crate::app) const KEY: &str = "automation-panel";
 /// Longest lane name that keeps its full text in the toolbar.
 const NAME: &str = "Instrument → Patch trim";
 
+const HINT: &str = "Click to add a point · Drag to move it · Drag a hollow handle to bend · Right-click to remove · Ctrl+wheel to zoom";
+
 /// What the view around the panel shares with it.
 pub(in crate::app) struct Host {
     pub subject: ReadSignal<Subject>,
     pub message: Signal<String>,
     /// Scrolls along with the playhead, as the editor above.
     pub follow: Signal<bool>,
+    pub sheet: Sheet,
 }
 
 pub(in crate::app) fn window(
@@ -32,8 +36,9 @@ pub(in crate::app) fn window(
     host: Host,
 ) -> Result<ToolWindow, RuntimeError> {
     let follow = host.follow.clone();
+    let sheet = host.sheet;
     let curves = Curves::new(ui, session, host);
-    let editor = editor::Editor::new(ui, session, curves.clone(), follow);
+    let editor = editor::Editor::new(ui, session, curves.clone(), sheet, follow)?;
     let open = controller.expanded_binding(ui, KEY)?;
     let source = ReadSignal::combine(
         (
@@ -53,7 +58,7 @@ pub(in crate::app) fn window(
             return Label::new("").key("closed");
         };
         let snapshot = tools.snapshot();
-        if !regular_meter(&snapshot) {
+        if subject.unruled(&snapshot).is_some() {
             return Label::new("").key("nothing");
         }
         Curves::shown(&snapshot, subject, lane)
@@ -72,10 +77,21 @@ pub(in crate::app) fn window(
             curves.warning(subject, lane)
         }
     })?;
-    let hint = status::fixed(
-        ui,
-        "Click to add a point · Drag to move it · Drag a hollow handle to bend · Right-click to remove · Ctrl+wheel to zoom",
-    );
+    let hint = source.map({
+        let curves = curves.clone();
+        move |state| {
+            let lanes = state.is_some_and(|(_, subject, lane, _)| {
+                matches!(subject, Subject::Pattern(_))
+                    && Curves::shown(&curves.snapshot(), subject, lane)
+                        .is_some_and(|shown| !shown.lanes.is_empty())
+            });
+            if lanes {
+                format!("Listen in the Arrangement. Loop cannot play automation · {HINT}")
+            } else {
+                HINT.to_owned()
+            }
+        }
+    })?;
     let body = RegionLayout::new()
         .fixed()
         .top(header.key("automation-tools"))
@@ -138,7 +154,7 @@ impl Curves {
         let sections = targets::sections(snapshot, shown.owner)?;
         let mut lanes = Vec::new();
         if shown.lane().is_some() {
-            lanes.push(self.choose_lane(ui, &sections, shown)?);
+            lanes.push(self.choose_lane(ui, snapshot, &sections, shown)?);
         }
         lanes.push(self.add_lane(ui, revision, &sections, shown)?);
         if let Some(lane) = shown.lane() {
@@ -157,7 +173,7 @@ impl Curves {
         }
         let mut tools = toolbar::Tools::default().essential(lanes);
         if let Some(lane) = shown.lane() {
-            let (scale, _) = targets::standing(snapshot, &sections, &lane.target)?;
+            let scale = targets::standing(snapshot, shown.owner, lane)?.scale;
             let selected = point
                 .filter(|(id, _)| *id == lane.id)
                 .and_then(|(_, at)| lane.points.iter().position(|point| point.at == at));
@@ -182,13 +198,16 @@ impl Curves {
     fn choose_lane(
         &self,
         ui: &impl StateOwner,
+        snapshot: &ProjectSnapshot,
         sections: &[Section],
         shown: &Shown,
     ) -> Result<Element, Error> {
-        let choices = shown
-            .lanes
-            .iter()
-            .map(|lane| pert_ui::Choice::new(Some(lane.id), targets::name(sections, &lane.target)));
+        let choices = shown.lanes.iter().map(|lane| {
+            pert_ui::Choice::new(
+                Some(lane.id),
+                targets::name(snapshot, shown.owner, sections, &lane.target),
+            )
+        });
         let curves = self.clone();
         // The lane on screen can be the first one, before any has been chosen.
         let current = ui.signal(shown.lane().map(|lane| lane.id));
@@ -201,94 +220,6 @@ impl Curves {
             select,
             "The parameter that the curve changes",
         ))
-    }
-
-    fn add_lane(
-        &self,
-        ui: &impl StateOwner,
-        revision: ProjectRevision,
-        sections: &[Section],
-        shown: &Shown,
-    ) -> Result<Element, Error> {
-        let mut items: Vec<_> = sections
-            .iter()
-            .map(|section| {
-                let items = self.section_items(revision, section, shown);
-                MenuItem::submenu(&section.key, section.label.clone(), items)
-            })
-            .collect();
-        if items.is_empty() {
-            let text = "This track plays no instrument";
-            items.push(MenuItem::new("nothing", text, |_| Ok(())).disabled());
-        }
-        Ok(toolbar::explained(
-            "add-lane",
-            Menu::new(ui, "Add lane", items)?,
-            "Choose a parameter to change over time",
-        ))
-    }
-
-    /// The parameters of one section. Those that a lane cannot have come last, under
-    /// the reason.
-    fn section_items(
-        &self,
-        revision: ProjectRevision,
-        section: &Section,
-        shown: &Shown,
-    ) -> Vec<MenuItem> {
-        let (mut items, mut shared, mut silent) = (Vec::new(), Vec::new(), Vec::new());
-        for choice in &section.choices {
-            let used = shown.lanes.iter().any(|lane| lane.target == choice.target);
-            let item = self.target_item(revision, choice, shown.owner, used);
-            match choice.refusal {
-                Some(Refusal::Shared) => shared.push(item.disabled()),
-                Some(Refusal::Silent) => silent.push(item),
-                // Only a lane from elsewhere can have these.
-                Some(Refusal::Fixed | Refusal::Unknown) => {}
-                None => items.push(item),
-            }
-        }
-        for (refusal, refused) in [(Refusal::Shared, shared), (Refusal::Silent, silent)] {
-            if refused.is_empty() {
-                continue;
-            }
-            if !items.is_empty() {
-                items.push(MenuItem::separator());
-            }
-            let key = format!("reason-{refusal:?}");
-            items.push(MenuItem::new(key, refusal.text(), |_| Ok(())).disabled());
-            items.extend(refused);
-        }
-        items
-    }
-
-    fn target_item(
-        &self,
-        revision: ProjectRevision,
-        choice: &Choice,
-        owner: Owner,
-        used: bool,
-    ) -> MenuItem {
-        let (curves, target) = (self.clone(), choice.target.clone());
-        let label = if used {
-            format!("{} · has a lane", choice.label)
-        } else {
-            choice.label.clone()
-        };
-        MenuItem::new(&choice.key, label, move |_| {
-            let before = curves.snapshot();
-            let known = owner.lanes(before.document().data()).unwrap_or_default();
-            if !curves.save(revision, |_| Ok(owner.create(target.clone())))? {
-                return Ok(());
-            }
-            let after = curves.snapshot();
-            let lanes = owner.lanes(after.document().data()).unwrap_or_default();
-            let created = (lanes.iter())
-                .find(|lane| !known.iter().any(|old| old.id == lane.id))
-                .map(|lane| lane.id);
-            curves.lane.set(created)
-        })
-        .enabled(!used)
     }
 
     /// The shape and removal of the selected point.
@@ -320,7 +251,7 @@ impl Curves {
                     return Ok(());
                 }
                 point.curve = shape.curve().map_err(pert_ui::ApplicationError::from)?;
-                if !curves.save(revision, |_| Ok(owner.update(&held, &points)))? {
+                if !curves.save(revision, |_| owner.update(&held, &points))? {
                     reset.set(before)?;
                 }
                 Ok(())
@@ -348,7 +279,7 @@ impl Curves {
                         return Ok(());
                     };
                     points.remove(index);
-                    if curves.save(revision, |_| Ok(owner.update(&held, &points)))? {
+                    if curves.save(revision, |_| owner.update(&held, &points))? {
                         curves.point.set(None)?;
                     }
                     Ok(())
@@ -361,7 +292,7 @@ impl Curves {
     fn warning(&self, subject: Subject, chosen: Option<AutomationLaneId>) -> String {
         let snapshot = self.snapshot();
         // The curve says why it is empty.
-        if !regular_meter(&snapshot) {
+        if subject.unruled(&snapshot).is_some() {
             return String::new();
         }
         let Some(shown) = Self::shown(&snapshot, subject, chosen) else {
@@ -374,13 +305,20 @@ impl Curves {
         if lane.points.is_empty() {
             return String::new();
         }
-        let sections = match targets::sections(&snapshot, shown.owner) {
-            Ok(sections) => sections,
-            Err(error) => return error.to_string(),
-        };
-        match targets::standing(&snapshot, &sections, &lane.target) {
-            Ok((_, refusal)) => refusal.map_or_else(String::new, Refusal::warning),
-            Err(error) => error.to_string(),
+        let warning = targets::standing(&snapshot, shown.owner, lane)
+            .map_or_else(|error| error.to_string(), Standing::warning);
+        if !warning.is_empty() {
+            return warning;
         }
+        let Owner::Pattern(id) = shown.owner else {
+            return warning;
+        };
+        let end = (snapshot.document().data().patterns.iter())
+            .find(|pattern| pattern.id == id)
+            .map(|pattern| pattern.length.as_u64());
+        if lane.points.last().map(|point| point.at.as_u64()) > end {
+            return "The pattern ends before the last points. They only shape the line up to its end".to_owned();
+        }
+        warning
     }
 }

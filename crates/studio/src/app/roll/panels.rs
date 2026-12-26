@@ -103,7 +103,7 @@ pub(in crate::app) fn layout(
         .window(
             session
                 .recorder
-                .window(controller, matches!(editor, Editor::Patterns))?,
+                .window(controller, matches!(editor, Editor::Patterns { .. }))?,
         )
         .window(
             panels::browser(
@@ -182,7 +182,9 @@ fn instruments(
 }
 
 pub(in crate::app) enum Editor {
-    Patterns,
+    Patterns {
+        curves: ReadSignal<bool>,
+    },
     Arrangement {
         roll: ReadSignal<bool>,
         curves: ReadSignal<bool>,
@@ -192,7 +194,7 @@ pub(in crate::app) enum Editor {
 impl Editor {
     fn prefix(&self) -> &'static str {
         match self {
-            Self::Patterns => "patterns",
+            Self::Patterns { .. } => "patterns",
             Self::Arrangement { .. } => "arrangement",
         }
     }
@@ -222,12 +224,13 @@ impl Component for EditorSpace {
             self.inspecting = inspecting;
             cx.request_layout();
         }
-        if let Editor::Arrangement { roll, curves } = &self.editor {
-            let open = cx.read(curves)?;
-            if self.curves_open != open {
-                self.curves_open = open;
-                cx.request_layout();
-            }
+        let (Editor::Patterns { curves } | Editor::Arrangement { curves, .. }) = &self.editor;
+        let open = cx.read(curves)?;
+        if self.curves_open != open {
+            self.curves_open = open;
+            cx.request_layout();
+        }
+        if let Editor::Arrangement { roll, .. } = &self.editor {
             let open = cx.read(roll)?;
             if self.roll_open != open {
                 if !open {
@@ -244,7 +247,7 @@ impl Component for EditorSpace {
         // Keep both stripes and the browser reachable without starving the grid.
         let stripes = 2. * cx.metric(pert_ui::MetricRole::ControlHeight);
         let width = match self.editor {
-            Editor::Patterns => GRID_WIDTH + 1. + f32::from(panels::BROWSER_WIDTH),
+            Editor::Patterns { .. } => GRID_WIDTH + 1. + f32::from(panels::BROWSER_WIDTH),
             Editor::Arrangement { .. } => crate::app::arrangement::TIMELINE_WIDTH + 80.,
         };
         let details = if self.inspecting { 400. } else { 0. };
@@ -259,9 +262,19 @@ impl Component for EditorSpace {
         let row = cx.metric(MetricRole::ControlHeight);
         let gap = cx.metric(MetricRole::ItemGap);
         let bar = row + 2. * cx.metric(MetricRole::ControlPaddingY);
+        // Panel title, tools, the line below the curve, and the divider.
+        let automation =
+            2. * row + bar + crate::app::curves::HEIGHT + cx.metric(MetricRole::ResizeWidth);
         let height = match self.editor {
             // The tracker or the numeric note editor can add a row.
-            Editor::Patterns => row + GRID_HEIGHT + controls::LANE,
+            Editor::Patterns { .. } => {
+                let notes = row + GRID_HEIGHT + controls::LANE;
+                if self.curves_open {
+                    notes.max(row + view::DOCKED_HEIGHT + automation)
+                } else {
+                    notes
+                }
+            }
             Editor::Arrangement { .. } => {
                 // The bottom stripe comes below the timeline.
                 let mut height = row + crate::app::arrangement::TIMELINE_HEIGHT;
@@ -271,11 +284,7 @@ impl Component for EditorSpace {
                     height +=
                         2. * row + bar + gap + GRID_HEIGHT + cx.metric(MetricRole::ResizeWidth);
                 } else if self.curves_open {
-                    // Panel title, tools, the line below the curve, and the divider.
-                    height += 2. * row
-                        + bar
-                        + crate::app::curves::HEIGHT
-                        + cx.metric(MetricRole::ResizeWidth);
+                    height += automation;
                 }
                 height
             }

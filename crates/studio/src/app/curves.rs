@@ -10,7 +10,7 @@ mod targets;
 mod view;
 use super::{Session, SongOwner, objects::Browser, phrase::BAR};
 use crate::document::Error;
-use lane::{Knot, Lane, Owner};
+use lane::{Knot, Lane, Owner, Target};
 use pert_ui::prelude::*;
 use perty_project::{
     authoring::{
@@ -18,7 +18,7 @@ use perty_project::{
         revision::{ProjectRevision, ProjectSnapshot},
     },
     document::ProjectCandidate,
-    identity::{AutomationLaneId, PlacementId, TrackId},
+    identity::{AutomationLaneId, PatternId, PlacementId, TrackId},
     notes::TickSpan,
     timeline::Placement,
 };
@@ -29,18 +29,25 @@ pub(super) const HEIGHT: f32 = crate::components::interval::HEADER + 72.;
 
 /// What an editor has selected, before the document says whose lanes that means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Subject {
-    /// The track that was chosen by itself. It comes first while it exists.
-    pub track: Option<TrackId>,
-    pub placement: Option<PlacementId>,
+pub(super) enum Subject {
+    Arrangement {
+        /// The track that was chosen by itself. It comes first while it exists.
+        track: Option<TrackId>,
+        placement: Option<PlacementId>,
+    },
+    Pattern(Option<PatternId>),
 }
 
 impl Subject {
     fn owner(self, data: &ProjectCandidate) -> Option<Owner> {
-        self.track
+        let (track, placement) = match self {
+            Self::Arrangement { track, placement } => (track, placement),
+            Self::Pattern(id) => return id.map(Owner::Pattern),
+        };
+        track
             .filter(|id| data.tracks.iter().any(|track| track.id() == *id))
             .or_else(|| {
-                let placed = self.placement?;
+                let placed = placement?;
                 data.placements
                     .iter()
                     .find_map(|placement| match placement {
@@ -50,25 +57,38 @@ impl Subject {
             })
             .map(Owner::Track)
     }
+
+    /// Why time cannot be shown. A pattern counts in quarters whatever the meter.
+    fn unruled(self, snapshot: &ProjectSnapshot) -> Option<&'static str> {
+        (matches!(self, Self::Arrangement { .. }) && !super::arrangement::regular_meter(snapshot))
+            .then_some("Automation requires a constant 4/4 meter")
+    }
 }
 
 /// How the editor divides time.
 #[derive(Clone, Copy)]
-struct Sheet {
+pub(super) struct Sheet {
     /// The time in one column.
     unit: TickSpan,
     /// Where the curve starts, beside the scale. It matches the editor above.
     left: f32,
     /// The columns that fit before zooming.
     window: u32,
-    label: fn(u32) -> String,
+    /// Names a column in the ruler, by its number and width.
+    label: fn(u32, f32) -> String,
 }
 
-const SONG: Sheet = Sheet {
+pub(super) const SONG: Sheet = Sheet {
     unit: BAR,
     left: super::arrangement::LEFT,
     window: 4,
-    label: |column| format!("Bar {}", u64::from(column) + 1),
+    label: |column, _| format!("Bar {}", u64::from(column) + 1),
+};
+pub(super) const PATTERN: Sheet = Sheet {
+    unit: super::phrase::STEP,
+    left: super::roll::LEFT,
+    window: super::phrase::STEPS as u32,
+    label: super::phrase::beat,
 };
 
 impl Sheet {
@@ -91,7 +111,7 @@ struct Curves {
     message: Signal<String>,
 }
 
-/// The lanes of the selected track.
+/// The lanes of the selected track or pattern.
 struct Shown {
     owner: Owner,
     lanes: Vec<Lane>,

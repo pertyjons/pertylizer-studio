@@ -99,6 +99,11 @@ fn cases() -> Vec<(&'static str, Editor, Lab)> {
             Editor::Preview(Workspace::Arrangement),
             arranged,
         ),
+        (
+            "automation-pattern",
+            Editor::Preview(Workspace::Patterns),
+            arranged,
+        ),
         ("patterns", Editor::Preview(Workspace::Patterns), arranged),
         ("mixer", Editor::Preview(Workspace::Mixer), arranged),
         ("note-grid", Editor::Preview(Workspace::Notes), notes),
@@ -123,17 +128,20 @@ fn prepare(views: &mut Views, name: &str, editor: Editor) -> TestResult {
             Driver::new(&mut views.ui).type_text("Filter")?;
             Driver::new(&mut views.ui).settle()?;
         }
-        "automation" => automated(views, editor)?,
+        "automation" => {
+            use crate::app::arrangement::{LEFT, TOP};
+            press(views, editor, "timeline", (LEFT + 12., TOP + 12.))?;
+            automated(views, editor, LEFT)?;
+        }
+        "automation-pattern" => automated(views, editor, crate::app::roll::LEFT)?,
         "mod-grid" => views.click(editor, "new-grid")?,
         _ => {}
     }
     Ok(())
 }
 
-/// Draws a volume lane below a placed clip.
-fn automated(views: &mut Views, editor: Editor) -> TestResult {
-    use crate::app::arrangement::{LEFT, TOP};
-    press(views, editor, "timeline", (LEFT + 12., TOP + 12.))?;
+/// Draws a volume lane in the panel below an editor.
+fn automated(views: &mut Views, editor: Editor, left: f32) -> TestResult {
     let tab = views.tab(editor)?;
     let stripe = (views.ui.find_descendant(&tab, "stripe-bottom")?).ok_or("stripe")?;
     views.ui.reveal(&stripe)?;
@@ -160,7 +168,7 @@ fn automated(views: &mut Views, editor: Editor) -> TestResult {
     views.ui.reveal(&curve)?;
     Driver::new(&mut views.ui).settle()?;
     for (x, y) in [(20., -30.), (90., -50.), (170., -20.), (230., -60.)] {
-        press(views, editor, "automation-curve", (LEFT + x, y))?;
+        press(views, editor, "automation-curve", (left + x, y))?;
     }
     Ok(())
 }

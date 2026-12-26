@@ -27,9 +27,14 @@ impl Editor {
             return Ok(InputOutcome::Handled);
         }
         let message = &self.curves.message;
+        let pattern = (self.inputs.as_ref())
+            .is_some_and(|inputs| matches!(inputs.subject, Subject::Pattern(_)));
         let (sheet, audition) = (self.sheet, &self.audition);
         if self.grid.navigate(cx, event, &self.follow, |column| {
             // Round down to the containing tick. The grid spans at most u32::MAX columns.
+            if pattern {
+                return message.set("Use the ruler in the Arrangement to seek".into());
+            }
             let tick = SongTick::new((column * sheet.unit.as_u64() as f64).floor() as u64);
             if !audition.seek_song(tick)? {
                 message.set("Start arrangement playback to seek".into())?;
@@ -87,7 +92,7 @@ impl Editor {
             Some(handle) => (handle, false),
             None => {
                 let ticks = g.column(at.x()) * self.sheet.unit.as_u64() as f64;
-                let time = snapped(ticks, self.snap).min(self.end());
+                let time = snapped(ticks, self.snap).min(self.end);
                 match points.binary_search_by_key(&time, |point| point.at) {
                     // Another point has that time already.
                     Ok(index) => (Handle::Knot(index), false),
@@ -166,7 +171,7 @@ impl Editor {
                     };
                     let ticks = column * self.sheet.unit.as_u64() as f64;
                     let wanted = snapped(ticks, self.snap);
-                    time = between(&drag.origin, index, wanted, self.snap, self.end());
+                    time = between(&drag.origin, index, wanted, self.snap, self.end);
                 }
                 // A switch turns over where the pointer passes the middle.
                 let slipped = (at.y() - drag.start.y()).abs() < 3.;
@@ -222,7 +227,7 @@ impl Editor {
             return Ok(false);
         };
         let op = plot.owner.update(&plot.lane, points);
-        self.curves.save(revision, |_| Ok(op))
+        self.curves.save(revision, |_| op)
     }
 
     fn remove(&mut self, index: usize) -> Result<(), RuntimeError> {
@@ -328,7 +333,7 @@ impl Editor {
             _ => ticks,
         };
         if wanted != ticks {
-            next.at = between(&points, index, TickSpan::new(wanted), self.snap, self.end());
+            next.at = between(&points, index, TickSpan::new(wanted), self.snap, self.end);
         } else if matches!(key, KeyCode::ArrowUp | KeyCode::ArrowDown) {
             let size = match (plot.scale.stepped(), coarse) {
                 (true, _) => 1.,

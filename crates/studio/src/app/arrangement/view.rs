@@ -39,6 +39,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         subject: inspector.subject(&session.nav.objects)?,
         message: message.clone(),
         follow: shared.follow.clone(),
+        sheet: curves::SONG,
     };
     let automation = curves::window(ui, session, controller, host)?;
     let panels = roll::panels::layout(

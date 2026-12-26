@@ -452,31 +452,8 @@ impl Roll {
             .filter(|(id, ..)| Some(*id) == selected)
             .map(|(.., tick)| tick)
             .or_else(|| {
-                let now = song?.as_u64();
-                let id = selected?;
                 let snapshot = self.owner.borrow().core.snapshot();
-                let data = snapshot.document().data();
-                let length = data.patterns.iter().find(|p| p.id == id)?.length.as_u64();
-                data.placements
-                    .iter()
-                    .filter_map(|p| {
-                        let Placement::Pattern(p) = p else {
-                            return None;
-                        };
-                        if p.pattern != id || length == 0 {
-                            return None;
-                        }
-                        let delta = now.checked_sub(p.start.as_u64())?;
-                        if delta >= p.length_override.map_or(length, TickSpan::as_u64)
-                            || (p.loop_mode == perty_project::timeline::LoopMode::Clip
-                                && delta >= length)
-                        {
-                            return None;
-                        }
-                        Some((Some(p.id) == reference, ClipTick::new(delta % length)))
-                    })
-                    .max_by_key(|(selected, _)| *selected)
-                    .map(|(_, tick)| tick)
+                phrase::playing(snapshot.document().data(), selected?, song?, reference)
             });
         // Step entry already shows each key where it is written.
         let written = cx.read_paint(&self.options.tracker.step_entry())?

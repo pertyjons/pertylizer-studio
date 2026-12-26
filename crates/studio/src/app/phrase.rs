@@ -6,9 +6,11 @@ use perty_project::{
         revision::ProjectSnapshot,
     },
     automation::SongTick,
-    identity::{NoteId, PatternId},
+    document::ProjectCandidate,
+    identity::{NoteId, PatternId, PlacementId},
     notes::{ClipTick, Note, NoteVelocity, TickSpan},
     patterns::{ClipLength, Pattern},
+    timeline::{LoopMode, Placement},
 };
 
 pub(super) const BEATS: u8 = 4;
@@ -29,6 +31,47 @@ pub(super) fn empty() -> Result<PatternDraft, crate::document::Error> {
         notes: Vec::new(),
         note_graph: None,
     })
+}
+
+/// Where the song is in a pattern: in `reference` if that clip plays, or else in any
+/// clip that does.
+pub(super) fn playing(
+    data: &ProjectCandidate,
+    id: PatternId,
+    now: SongTick,
+    reference: Option<PlacementId>,
+) -> Option<ClipTick> {
+    let length = data.patterns.iter().find(|p| p.id == id)?.length.as_u64();
+    data.placements
+        .iter()
+        .filter_map(|placement| {
+            let Placement::Pattern(p) = placement else {
+                return None;
+            };
+            if p.pattern != id || length == 0 {
+                return None;
+            }
+            let delta = now.as_u64().checked_sub(p.start.as_u64())?;
+            if delta >= p.length_override.map_or(length, TickSpan::as_u64)
+                || (p.loop_mode == LoopMode::Clip && delta >= length)
+            {
+                return None;
+            }
+            Some((Some(p.id) == reference, ClipTick::new(delta % length)))
+        })
+        .max_by_key(|(selected, _)| *selected)
+        .map(|(_, tick)| tick)
+}
+
+/// The ruler over a pattern. Its columns are sixteenths, `width` wide.
+pub(super) fn beat(column: u32, width: f32) -> String {
+    if column.is_multiple_of(4) {
+        (column / 4 + 1).to_string()
+    } else if width >= 46. {
+        format!("{}.{}", column / 4 + 1, column % 4 + 1)
+    } else {
+        String::new()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

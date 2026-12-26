@@ -1,0 +1,93 @@
+//! How a lane reads, and whether the arrangement plays it. The lane can be one that
+//! Studio does not offer, such as for an instrument that its track no longer plays.
+use super::*;
+
+/// What is known of a lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app::curves) struct Standing {
+    pub scale: Scale,
+    pub refusal: Option<Refusal>,
+    /// The clip whose track has the refusal, for a pattern.
+    pub clip: Option<PlacementId>,
+}
+
+impl Standing {
+    /// The status line, which is empty while nothing is wrong.
+    pub fn warning(self) -> String {
+        let Some(refusal) = self.refusal else {
+            return String::new();
+        };
+        let text = refusal.text();
+        let place = self
+            .clip
+            .map_or_else(String::new, |id| format!(" · Placement {}", id.as_u64()));
+        match refusal {
+            Refusal::Unknown | Refusal::Unplaced => format!("{text}{place}"),
+            _ => format!("The arrangement cannot play with this lane. {text}{place}"),
+        }
+    }
+}
+
+pub(in crate::app::curves) fn standing(
+    snapshot: &ProjectSnapshot,
+    owner: Owner,
+    lane: &Lane,
+) -> Result<Standing, Error> {
+    let (scale, refusal) = match (&lane.target, owner) {
+        (Target::Track(TrackLaneTarget::Absolute(target)), _) => {
+            absolute(snapshot, &Reach::new(snapshot)?, target)?
+        }
+        (Target::Pattern(target), Owner::Pattern(id)) => {
+            return pattern::standing(snapshot, id, lane, target);
+        }
+        _ => (Scale::Percent, Some(Refusal::Fixed)),
+    };
+    Ok(Standing {
+        scale,
+        refusal,
+        clip: None,
+    })
+}
+
+pub(super) fn absolute(
+    snapshot: &ProjectSnapshot,
+    reach: &Reach<'_>,
+    absolute: &AbsoluteTarget,
+) -> Result<(Scale, Option<Refusal>), Error> {
+    let listed = Target::Track(TrackLaneTarget::Absolute(absolute.clone()));
+    let data = snapshot.document().data();
+    let TargetOwner::Node(id) = absolute.owner else {
+        return Ok((mix_scale(&absolute.parameter), reach.ask(absolute)));
+    };
+    let instruments = data
+        .instruments
+        .iter()
+        .flat_map(|entry| (entry.patch.graph.nodes.iter()).chain(&entry.channel.inserts.nodes));
+    let effects = (data.returns.iter())
+        .flat_map(|bus| &bus.effects.nodes)
+        .chain(&data.master.effects.nodes);
+    let Some(node) = instruments.chain(effects).find(|node| node.id == id) else {
+        return Ok((Scale::Percent, Some(Refusal::Silent)));
+    };
+    let choices = reach.module(node)?;
+    if let Some(choice) = choices.iter().find(|choice| choice.target == listed) {
+        return Ok((choice.scale, choice.refusal));
+    }
+    let known = (addressable(&node.definition)?.into_iter())
+        .find(|parameter| parameter.selector == absolute.parameter);
+    let scale = match &known {
+        Some(parameter) if parameter.switch => Scale::Switch,
+        _ => Scale::Percent,
+    };
+    let silent = choices
+        .iter()
+        .any(|choice| choice.refusal == Some(Refusal::Silent));
+    Ok((
+        scale,
+        Some(match known {
+            _ if silent => Refusal::Silent,
+            Some(_) => Refusal::Fixed,
+            None => Refusal::Unknown,
+        }),
+    ))
+}

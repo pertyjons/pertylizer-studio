@@ -396,3 +396,77 @@ fn another_meter_has_no_curve_to_edit() -> TestResult {
     assert!(part(&lab, SONG, "add-lane").is_err());
     Ok(())
 }
+
+const NOTES: &str = "roll";
+
+/// The lab with its first pattern, a clip of it, and the panel open below the notes.
+fn patterned() -> Result<Lab, Failure> {
+    let mut lab = arranged()?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    panel(&mut lab, NOTES, "Automation")?;
+    let curve = part(&lab, NOTES, "automation-curve")?;
+    lab.ui.reveal(&curve)?;
+    Driver::new(&mut lab.ui).settle()?;
+    Ok(lab)
+}
+
+fn status(lab: &mut Lab, tab: &str) -> Result<String, Failure> {
+    let line = part(lab, tab, "automation-note-line")?;
+    let help = lab.ui.find_descendant(&line, "automation-note")?;
+    let label = match help {
+        Some(label) => label,
+        None => lab.ui.find_descendant(&line, "hint")?.ok_or("status")?,
+    };
+    let name = Driver::new(&mut lab.ui).semantics(&label)?.name;
+    Ok(name.unwrap_or_default())
+}
+
+/// A pattern carries its curve to every clip, and the song plays it.
+#[test]
+fn a_pattern_lane_is_drawn_and_heard() -> TestResult {
+    let mut lab = patterned()?;
+    let plain = arranged_audio(&lab).map_err(app_error)?;
+    let pattern = |lab: &Lab| lab.snapshot().document().data().patterns[0].clone();
+    let length = pattern(&lab).length.as_u64();
+    add(&mut lab, NOTES, ("track", "Track"), "Volume")?;
+    let line = status(&mut lab, NOTES)?;
+    assert!(line.contains("Loop cannot play automation"), "{line}");
+    assert!(lanes(&lab, 0)?.is_empty());
+    for (across, value) in [(0.002, 0.), (0.5, 0.25)] {
+        let place = at(&lab, NOTES, crate::app::roll::LEFT, across, value)?;
+        Driver::new(&mut lab.ui).click_at(place)?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    // A point can be put on the very end, but not after it.
+    let from = at(&lab, NOTES, crate::app::roll::LEFT, 0.8, 0.5)?;
+    let to = at(&lab, NOTES, crate::app::roll::LEFT, 1.2, 0.5)?;
+    Driver::new(&mut lab.ui).drag(from, to)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let lane = pattern(&lab).automation[0].clone();
+    let times: Vec<_> = lane.points.iter().map(|point| point.at.as_u64()).collect();
+    assert_eq!(times, [0, length / 2, length]);
+    assert_ne!(arranged_audio(&lab).map_err(app_error)?, plain);
+    Ok(())
+}
+
+/// What a pattern cannot change is shown with its reason.
+#[test]
+fn a_pattern_says_what_it_cannot_change() -> TestResult {
+    let mut lab = patterned()?;
+    let (items, names) = section(&mut lab, NOTES, ("track", "Track"))?;
+    let pitch = names
+        .iter()
+        .position(|name| name == "Pitch")
+        .ok_or("pitch")?;
+    assert!(names[pitch - 1].contains("pitch automation"), "{names:?}");
+    let before = lab.revision();
+    assert!(
+        Driver::new(&mut lab.ui).click_item(&items, pitch).is_err() || lab.revision() == before
+    );
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    let (_, names) = section(&mut lab, NOTES, ("modules", "Modules"))?;
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].contains("Automate them on the track"), "{names:?}");
+    Ok(())
+}

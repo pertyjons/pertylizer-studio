@@ -1,13 +1,16 @@
 //! The pattern workspace and its editor surface.
 use super::*;
-use crate::components::{status, toolbar};
+use crate::{
+    app::curves::{self, Subject},
+    components::{status, toolbar},
+};
 use pert_ui::Icon;
 
 /// Characters of the loop instrument's name in the toolbar.
 const INSTRUMENT_CHARS: usize = 14;
 
 /// The ruler and overview, and at least eight points for each default pitch.
-const DOCKED_HEIGHT: f32 = TOP + 13. * 8.;
+pub(super) const DOCKED_HEIGHT: f32 = TOP + 13. * 8.;
 
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
@@ -130,25 +133,30 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             "Shift+click or drag to select · Arrows to move · Drag edges to resize · Right-click to remove · Ctrl+wheel to zoom · Home to reset".to_owned()
         }
     })?;
-    let layout = panels::layout(
-        ui,
-        session,
-        &inspector,
-        &message,
-        surface.grid,
-        &panels::Editor::Patterns,
-    )?
-    .center_min_width(Length::new(GRID_WIDTH + 1.)?)
-    // Keep the notes usable above a panel that is docked at the bottom.
-    .center_min_height(Length::new(DOCKED_HEIGHT)?)
-    .key("patterns-panels");
+    let controller = &inspector.controller;
+    let editor = panels::Editor::Patterns {
+        curves: controller.expanded_binding(ui, curves::KEY)?,
+    };
+    let host = curves::Host {
+        subject: (session.nav.objects.pattern()?).map(|id| Subject::Pattern(*id))?,
+        message: message.clone(),
+        follow: surface.follow,
+        sheet: curves::PATTERN,
+    };
+    let automation = curves::window(ui, session, controller, host)?;
+    let layout = panels::layout(ui, session, &inspector, &message, surface.grid, &editor)?
+        .window(automation)
+        .center_min_width(Length::new(GRID_WIDTH + 1.)?)
+        // Keep the notes usable above a panel that is docked at the bottom.
+        .center_min_height(Length::new(DOCKED_HEIGHT)?)
+        .key("patterns-panels");
     // The toolbar and the status line stay in place while the panels scroll.
     Ok(RegionLayout::new()
         .fixed()
         .top(surface.header)
         .center(panels::viewport(
             layout,
-            panels::Editor::Patterns,
+            editor,
             "patterns-viewport",
             inspector.details_open(ui)?,
             inspector.transform.clone(),
@@ -185,6 +193,7 @@ pub(in crate::app) fn editor(
 struct Surface {
     header: Element,
     grid: Element,
+    follow: Signal<bool>,
 }
 
 /// Adds the grid's tools to `bar`, which already has those of the tab around it.
@@ -199,6 +208,7 @@ fn surface(
 ) -> Result<Surface, RuntimeError> {
     let (bar, options) = controls::tools(ui, session, &selected, &message, key, &inspector, bar)?;
     let settings = options.tracker.clone();
+    let follow = options.follow.clone();
     let icons = session.nav.icons.clone();
     let prefix = key.to_owned();
     let entry = pert_ui::Dynamic::new(settings.enabled.read_only(), move |cx, enabled| {
@@ -254,5 +264,9 @@ fn surface(
         },
     ))
     .key(format!("{key}-viewport"));
-    Ok(Surface { header, grid })
+    Ok(Surface {
+        header,
+        grid,
+        follow,
+    })
 }

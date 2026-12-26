@@ -46,3 +46,18 @@ fn a_neighbour_in_the_way_does_not_turn_a_move_around() {
     assert_eq!(to(&[0, 300, 400], 480), 300);
     assert_eq!(to(&[0, 300, 960], 480), 480);
 }
+
+/// A shortened pattern keeps the points after its end.
+#[test]
+fn a_point_stays_inside_an_end_that_others_lie_after() {
+    let (step, end) = (TickSpan::new(240), TickSpan::new(3840));
+    let to = |points: &[u64], index, at| {
+        between(&knots(points), index, TickSpan::new(at), step, end).as_u64()
+    };
+    assert_eq!(to(&[0, 1920, 5760], 1, 4800), 3840);
+    assert_eq!(to(&[0, 3840, 4800], 1, 4080), 3840);
+    // Those after the end come back, but go no further out.
+    assert_eq!(to(&[0, 3840, 5760], 2, 4800), 4800);
+    assert_eq!(to(&[0, 5760], 1, 960), 960);
+    assert_eq!(to(&[0, 5760], 1, 6000), 5760);
+}

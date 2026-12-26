@@ -16,7 +16,7 @@ impl Editor {
         };
         let accent = p.color(ColorRole::Primary);
         let clip = self.color.unwrap_or(accent);
-        g.ruler(p, self.sheet.label)?;
+        g.ruler(p, |column| (self.sheet.label)(column, g.width()))?;
         let spans = self.clips.iter().map(|&(start, end)| Span {
             row: 0,
             start,
