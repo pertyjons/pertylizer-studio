@@ -112,10 +112,9 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
     let boxed = |error: document::Error| error as Box<dyn std::error::Error>;
     let pipes = mcp::ui::Pipes::claim().map_err(boxed)?;
     // Before the start that removes what earlier sessions left.
-    if let Some(original) = project
-        && mcp::ui::Images::sweeps(&std::fs::canonicalize(original)?)
-    {
-        return Err("The project is in the folder of an earlier lab session, which is removed at the next start. Copy it to another folder first".into());
+    if let Some(original) = project {
+        let recovery = document::Workspace::recovery_folder().map_err(boxed)?;
+        refuse_disposable(original, &recovery).map_err(boxed)?;
     }
     let images = mcp::ui::Images::create().map_err(boxed)?;
     let prepare = |original| copy_project(original, &images.projects()?);
@@ -165,6 +164,18 @@ fn automate(_: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error>> 
 
 #[cfg(target_os = "linux")]
 const AUTOMATE: &str = "Usage: pertylizer-studio --mcp-ui --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --mod-grid-lab | --note-fx-lab | --project FILE.ptz.zip";
+
+/// Refuses an original in a folder that Studio itself cleans up.
+#[cfg(target_os = "linux")]
+fn refuse_disposable(original: &Path, recovery: &Path) -> Result<(), document::Error> {
+    let original = std::fs::canonicalize(original)?;
+    // Without the folder nothing is in it.
+    let recovers = std::fs::canonicalize(recovery).is_ok_and(|at| original.starts_with(at));
+    if recovers || mcp::ui::Images::sweeps(&original) {
+        return Err("Studio removes files in this project's folder by itself. Copy the project to another folder first".into());
+    }
+    Ok(())
+}
 
 /// Copies a project into the session's directory. The lab opens the copy, so that a
 /// save goes there, and is not told where the original is.

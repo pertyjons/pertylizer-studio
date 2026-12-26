@@ -178,7 +178,7 @@ impl Images {
         })))
     }
 
-    /// Makes the folder for the copy of a project. It ends with the session.
+    /// Makes the folder for the copy of a project. The copy ends with the session.
     pub(crate) fn projects(&self) -> Result<PathBuf, Error> {
         let folder = self.0.path.join(PROJECTS);
         std::fs::DirBuilder::new().mode(0o700).create(&folder)?;
@@ -361,10 +361,12 @@ fn sweep(parent: &Path, owner: u32) -> Result<(), Error> {
     Ok(())
 }
 
-/// Removes only the files this module writes and the session's own projects,
-/// then the empty directory.
+/// Removes only the files this module writes and the copy of a project, then the
+/// empty directory. What the user saved beside the copy stays, and is then no longer
+/// the directory of a session.
 fn clear(directory: &Path) -> Result<(), Error> {
-    clear_projects(&directory.join(PROJECTS))?;
+    let folder = directory.join(PROJECTS);
+    let kept = !clear_copy(&folder)?;
     for number in 1..=IMAGES {
         for kind in KINDS {
             match std::fs::remove_file(directory.join(format!("{number:02}.{kind}"))) {
@@ -377,31 +379,37 @@ fn clear(directory: &Path) -> Result<(), Error> {
     }
     // Last, so that a removal cut short is finished by a later start.
     std::fs::remove_file(directory.join(MARK))?;
+    if kept {
+        eprintln!("Studio UI MCP: kept the files in {}", folder.display());
+        return Ok(());
+    }
     std::fs::remove_dir(directory)?;
     Ok(())
 }
 
-/// Studio saves only files here. Anything else came from someone else and stays.
-fn clear_projects(folder: &Path) -> Result<(), Error> {
+/// Removes the folder if it holds nothing but the copy the session started from.
+/// Returns whether it is gone.
+fn clear_copy(folder: &Path) -> Result<bool, Error> {
     let found = match std::fs::symlink_metadata(folder) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
         found => found?,
     };
     if !found.is_dir() {
-        return Err("The project folder was replaced".into());
+        return Ok(false);
     }
-    let entries: Vec<_> = std::fs::read_dir(folder)?.collect::<Result<_, _>>()?;
-    for entry in &entries {
-        if entry.file_type()?.is_dir() {
-            return Err("The project folder has a folder in it".into());
+    let mut entries = std::fs::read_dir(folder)?;
+    let copy = entries.next().transpose()?;
+    if entries.next().is_some() {
+        return Ok(false);
+    }
+    if let Some(copy) = copy {
+        if !copy.file_type()?.is_file() {
+            return Ok(false);
         }
-    }
-    for entry in entries {
-        // Removes a link itself, never what it leads to.
-        std::fs::remove_file(entry.path())?;
+        std::fs::remove_file(copy.path())?;
     }
     std::fs::remove_dir(folder)?;
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]

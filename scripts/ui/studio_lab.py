@@ -60,8 +60,8 @@ def _stop(process):
 class Lab:
     """One lab window. Pass the name of a lab, or `project` to open a copy of a file.
 
-    The original project is only read. Its copy, and everything the lab saves, ends
-    with the lab.
+    The lab starts from a copy of the project. The copy, and what `save` writes, ends with
+    the lab. The File menu itself reaches all your files, like in an ordinary window.
     """
 
     def __init__(self, lab=None, *, project=None, visible=False, audio=False, size="1400x1000", studio=STUDIO):
@@ -299,15 +299,24 @@ class Lab:
     def save(self, name="Project.ptz.zip"):
         """Saves the project in the lab's own folder, which ends with the lab."""
         self.choose("Save", key="title/file")
+        self._stay_home()
         self.type(self.find(key="name", role="text_input"), name, enter=False)
         self.click(key="accept", role="button")
         for again in self.all(name="Replace", role="button"):
             self.send(again, {"do": "click"})
         return self.wait(f"/{name}.")
 
+    def _stay_home(self):
+        """Closes the file dialog and fails if it shows a folder outside the lab."""
+        browser = self.find(key="browser", role="group")
+        if not Path(browser["value"]).resolve().is_relative_to(self.home.resolve()):
+            self.key(browser, "Escape")
+            raise LabError(f"The project is in {browser['value']}, outside the lab")
+
     def open(self, name="Project.ptz.zip"):
         """Opens a project that `save` wrote, and discards edits made since."""
         self.choose("Open", key="title/file")
+        self._stay_home()
         deadline = time.monotonic() + 5
         while not (rows := [row for row in self.all(within=self.find(key="entries")["target"],
                             key="name", role="label") if row["name"] == name]):

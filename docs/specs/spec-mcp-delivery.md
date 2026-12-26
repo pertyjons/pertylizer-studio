@@ -177,11 +177,12 @@ Accept exactly `--mcp-ui` and one project source, in either order: a lab flag, o
 another platform. Claim the inherited pipes before
 creating a project, a workspace or a window. Only launch with a trusted client.
 
-With `--project`, read the original once and write a copy of at most 1 GiB to the
-session's project folder. Open the copy, so that a save goes there. The startup never
-writes to the original or locks it, and does not tell the window or the client where
-it is. A client can still find and open it through the file controls. Refuse an original in the directory of
-an earlier session before anything is removed.
+With `--project`, write a copy of at most 1 GiB to the session's project folder. Open
+the copy, so that a save goes there. The startup never writes to the original or locks
+it, and does not tell the window or the client where it is. Ordinary recovery can still
+read it, and a client can find and open it through the file controls. Refuse an
+original in a folder that Studio cleans up: that of an earlier session, or the
+recovery folder.
 
 ### Lab profile
 
@@ -258,6 +259,8 @@ revision before and after. If these differ, the image can show either.
 Remove the directory when the process exits normally. Remove directories left by
 dead processes of the same user at the next start. A mark in the directory names the
 directory itself. Without it, whatever its name and files are, a directory stays.
+The copy of a project ends with the session, also with edits saved to it. If anything
+else was saved beside it, keep the whole project folder.
 
 ### Measurements
 
@@ -316,7 +319,7 @@ The snapshot host has no shared GUI owner, edits or recovery effects.
 | MCP-INV-001 | Refuse a second attachment during normal operation and while the first writer is stalled. In both cases let the GUI edit. Reject handles from the original session in a new process. Verify refusal on identity exhaustion. |
 | MCP-INV-002 | Exercise [direct and batch controls](../../plans/mcp/oscillator.md), guessed UI calls in a music-only host, revocation after admission and stale member rejection without history changes. |
 | MCP-INV-003 | Pipeline 33 requests and verify ordered resumption. With all slots occupied, test queued cancellation and peer hangup separately. Test a partial frame, a denial after resumption, stale pagination, stalled and trickling output, fixed expiry, parser bounds and no owner stall. |
-| Lab UI host | Verify that saving a copied project leaves its original unchanged. Give the layout check deliberate mistakes. Verify absence of the tools in other modes and every refused flag combination. Exercise import, open and save in temporary directories, verify the input files stay intact and check clipboard isolation. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
+| Lab UI host | Verify that saving a copied project leaves its original unchanged, and that a file saved beside the copy outlives the session. Give the layout check deliberate mistakes. Verify absence of the tools in other modes and every refused flag combination. Exercise import, open and save in temporary directories, verify the input files stay intact and check clipboard isolation. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
 | MCP-INV-004 | Test simultaneous cancellation and commit, disconnect before and after commit, a lost reply and operator reconciliation with older and newer recovery copies. |
 
 ## Unresolved questions

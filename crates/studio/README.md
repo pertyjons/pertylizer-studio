@@ -1127,7 +1127,8 @@ also give the character the key types. On a Swedish keyboard, the key right of
 0 is `{"do":"key","code":"Minus","base":"+","logical":"+"}`.
 
 With `--project` the lab opens a copy in a temporary folder. **Save** changes the copy,
-which is gone when you close the window. To keep it, save it in another folder.
+which is removed when you close the window. To keep your work, save it under another
+name or in another folder. If other files lie beside the copy, the whole folder stays.
 
 **Start UI MCP only with a trusted client.** The client can use the same
 file controls as a person at the window, including opening and saving projects,

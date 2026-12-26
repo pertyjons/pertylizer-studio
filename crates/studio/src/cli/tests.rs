@@ -48,3 +48,22 @@ fn a_lab_gets_its_own_copy_of_a_project() -> Result<(), document::Error> {
     }
     Ok(())
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_original_that_studio_could_remove_is_refused() -> Result<(), document::Error> {
+    let home = tempfile::tempdir()?;
+    let recovery = home.path().join("recovery");
+    let line = recovery.join("line");
+    let original = line.join("song.ptz.zip");
+    std::fs::create_dir_all(&line)?;
+    std::fs::write(&original, "project")?;
+    let link = home.path().join("link.ptz.zip");
+    std::os::unix::fs::symlink(&original, &link)?;
+    assert!(refuse_disposable(&original, &recovery).is_err());
+    assert!(refuse_disposable(&link, &recovery).is_err());
+    let own = home.path().join("song.ptz.zip");
+    std::fs::write(&own, "project")?;
+    refuse_disposable(&own, &recovery)?;
+    refuse_disposable(&own, &home.path().join("missing"))
+}

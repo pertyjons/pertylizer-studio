@@ -50,8 +50,8 @@ A. The tool exists only in this host.
 The maintainer approved three extensions, so that an agent can verify its own changes
 without a person at the window.
 
-1. The lab can start from a copy of a user's project. The process reads the original
-   once, before the window opens. Saves go to the copy, which ends with the session.
+1. The lab can start from a copy of a user's project. The process copies the
+   original before the window opens. Saves go to the copy, which ends with the session.
 2. `ui_playback` reports render times and missing audio frames.
 3. `ui_check` reports layout faults.
 

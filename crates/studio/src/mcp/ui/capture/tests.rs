@@ -52,7 +52,7 @@ fn a_start_removes_only_abandoned_directories() -> Result<(), Error> {
     std::fs::create_dir_all(left.join(PROJECTS))?;
     std::fs::write(left.join(PROJECTS).join("song.ptz.zip"), "old")?;
     std::fs::write(left.join(MARK), signature(&left)?)?;
-    // The lab makes no folders, so this one is someone else's.
+    // More than the copy was put here, so none of it is removed.
     let foreign = parent.path().join(format!("{PREFIX}foreign"));
     std::fs::create_dir_all(foreign.join(PROJECTS).join("mine"))?;
     std::fs::write(foreign.join(PROJECTS).join("song.ptz.zip"), "kept")?;
@@ -172,5 +172,33 @@ fn a_replaced_directory_is_neither_written_nor_removed() -> Result<(), Error> {
     std::fs::rename(&live.0.path, &path)?;
     assert!(images.write(&sound).is_err() && images.remove().is_err());
     assert!(path.join(MARK).exists());
+    Ok(())
+}
+
+#[test]
+fn only_the_copy_of_a_project_ends_with_the_session() -> Result<(), Error> {
+    let parent = tempfile::tempdir()?;
+    let images = Images::create_in(parent.path())?;
+    std::fs::write(images.projects()?.join("song.ptz.zip"), "copy")?;
+    images.remove()?;
+    assert!(!images.0.path.exists());
+
+    for at_exit in [true, false] {
+        let images = Images::create_in(parent.path())?;
+        let (path, folder) = (images.0.path.clone(), images.projects()?);
+        std::fs::write(folder.join("song.ptz.zip"), "copy")?;
+        std::fs::write(folder.join("mine.ptz.zip"), "saved")?;
+        if at_exit {
+            images.remove()?;
+        } else {
+            // As after a crash.
+            drop(images);
+        }
+        for _ in 0..2 {
+            Images::create_in(parent.path())?.remove()?;
+            assert_eq!(std::fs::read(folder.join("mine.ptz.zip"))?, b"saved");
+        }
+        assert!(!path.join(MARK).exists());
+    }
     Ok(())
 }

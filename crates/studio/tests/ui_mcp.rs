@@ -377,10 +377,15 @@ fn playback_and_layout_are_reported() -> Checked {
 #[test]
 #[ignore = "opens a window"]
 fn a_project_is_opened_as_a_copy() -> Checked {
-    let original = concat!(
+    let example = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/examples/native-projects/Escape from Stockholm.ptz.zip"
     );
+    // A fault must not reach the repository's own file.
+    let home = tempfile::tempdir()?;
+    let original = home.path().join("Escape from Stockholm.ptz.zip");
+    std::fs::copy(example, &original)?;
+    let original = original.to_str().ok_or("path")?;
     let before = std::fs::read(original)?;
     let mut window = Window::launch(&["--project", original])?;
     // The file dialog names the folder a save would go to.

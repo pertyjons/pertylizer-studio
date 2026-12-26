@@ -13,13 +13,18 @@ pub(crate) struct Workspace {
 }
 
 impl Workspace {
-    pub fn new() -> Result<Self, Error> {
+    /// Where Studio keeps recovery copies, which it also removes.
+    pub(crate) fn recovery_folder() -> Result<std::path::PathBuf, Error> {
         let cache = std::env::var_os("XDG_CACHE_HOME")
             .map(std::path::PathBuf::from)
             .filter(|p| p.is_absolute())
             .or_else(|| std::env::home_dir().map(|p| p.join(".cache")))
             .ok_or("Could not locate Studio recovery directory")?;
-        let root = NativeRecoveryRoot::new(cache.join("pertylizer-studio-recovery"))?;
+        Ok(cache.join("pertylizer-studio-recovery"))
+    }
+
+    pub fn new() -> Result<Self, Error> {
+        let root = NativeRecoveryRoot::new(Self::recovery_folder()?)?;
         #[cfg(not(test))]
         return Self::for_cache(root);
         #[cfg(test)]
