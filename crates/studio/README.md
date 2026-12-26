@@ -549,7 +549,9 @@ A fixed period must match the reported size. Use Auto if it differs.
 arrangement on the selected output for each supported pair of 48 or 44.1 kHz
 and 128, 256 or 512 frames. It repeats the best passing pair and tries the
 runner-up if confirmation fails. Allow up to 16 seconds of audio plus setup.
-**Stop test** cancels the run. The percentages compare DSP rendering time with
+A modal shows the current trial, sample rate and buffer size. **Stop test**
+cancels the run. Studio unlocks when the worker finishes.
+The percentages compare DSP rendering time with
 the duration of a render block. The test rejects a trial with missing frames,
 a late block, or a 99th percentile above 70%. It suggests the shortest confirmed
 period, preferring 48 kHz at equal frame counts. Actual projects and background

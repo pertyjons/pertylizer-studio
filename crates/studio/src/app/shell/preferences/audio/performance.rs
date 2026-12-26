@@ -2,6 +2,74 @@
 use super::*;
 
 impl Page {
+    pub(super) fn start_progress(&self) -> Result<(), RuntimeError> {
+        self.stopping.set(false)?;
+        self.phase
+            .set("Checking available audio settings…".into())?;
+        self.progress.open()
+    }
+
+    pub(super) fn update_progress(&self, prefs: &Preferences) -> Result<(), RuntimeError> {
+        use pert_ui::{DialogOutcome, DialogStatus};
+        match self.progress.status().get()? {
+            DialogStatus::Open if prefs.audio.working.get()? => {
+                if let Some((phase, stopping)) = prefs.audio.calibration_status() {
+                    self.stopping.set(stopping)?;
+                    self.phase.set(phase)?;
+                }
+                return Ok(());
+            }
+            DialogStatus::Open => {
+                self.progress.accept()?;
+            }
+            DialogStatus::Finished(DialogOutcome::Failed(reason)) => {
+                prefs.audio.cancel();
+                prefs.warning(&format!("Could not show test progress: {reason:?}"));
+            }
+            DialogStatus::Finished(_) => prefs.audio.cancel(),
+            DialogStatus::Idle => return Ok(()),
+        }
+        self.progress.take_outcome()?;
+        self.focus.set(Some("calibrate"));
+        Ok(())
+    }
+
+    pub(super) fn progress_dialog(
+        &self,
+        body: Element,
+        prefs: &Preferences,
+    ) -> Result<Element, RuntimeError> {
+        let owner = prefs.audio.clone();
+        let stopping = self.stopping.clone();
+        let phase = self.phase.clone();
+        let panel = Column::new([
+            Row::new([
+                Spinner::new(true).key("measuring"),
+                Label::new("Audio performance test")
+                    .style(pert_ui::TextStyle::Heading)
+                    .key("test-heading"),
+            ])
+            .align(pert_ui::Align::Center)
+            .gap(8)
+            .key("test-header"),
+            Label::new(self.phase.clone()).key("test-phase"),
+            Label::new("Silent playback · Usually 12–16 seconds").key("test-duration"),
+            Button::new("Stop test", move |_| {
+                owner.cancel();
+                stopping.set(true)?;
+                phase.set("Stopping test…".into())
+            })
+            .enabled(self.stopping.map(|v| !*v)?)
+            .key("stop-calibration"),
+        ])
+        .gap(12)
+        .key("test-progress");
+        Ok(pert_ui::Dialog::new(self.progress.clone(), body, panel)
+            .application_modal()
+            .require_response()
+            .key("calibration-dialog"))
+    }
+
     pub(super) fn performance(
         &self,
         prefs: &Preferences,

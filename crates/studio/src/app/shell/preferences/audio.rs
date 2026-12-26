@@ -20,6 +20,9 @@ struct Destination {
     field: Option<&'static str>,
 }
 pub(super) struct Page {
+    pub(super) progress: pert_ui::DialogController,
+    phase: Signal<String>,
+    stopping: Signal<bool>,
     shown: Signal<bool>,
     report: Signal<Option<crate::app::playback::calibration::Report>>,
     pending: Signal<Option<Destination>>,
@@ -84,6 +87,9 @@ impl Page {
     pub(super) fn new(ui: &Runtime, prefs: &Preferences, audio: bool) -> Rc<Self> {
         prefs.last_audio.set(audio);
         Rc::new(Self {
+            progress: pert_ui::DialogController::new(ui),
+            phase: ui.signal(String::new()),
+            stopping: ui.signal(false),
             shown: ui.signal(audio),
             report: ui.signal(None),
             pending: ui.signal(None),
@@ -103,6 +109,7 @@ impl Page {
         prefs: &Preferences,
         player: &Controller,
     ) -> Result<(), RuntimeError> {
+        self.update_progress(prefs)?;
         if !self.shown.get()? {
             return Ok(());
         }
@@ -244,11 +251,12 @@ impl Page {
                 children: vec![appearance, audio],
             },
         );
-        Ok(pert_ui::RegionLayout::new()
+        let body = pert_ui::RegionLayout::new()
             .fixed()
             .top(Column::new([actions, prompt]).gap(4).key("header"))
             .center(pages)
-            .key("settings-page"))
+            .key("settings-page");
+        self.progress_dialog(body, prefs)
     }
 }
 

@@ -136,7 +136,16 @@ fn a_recommendation_requires_a_successful_repeat() -> Result<(), JobError> {
         ..first
     };
     let mut order = Vec::new();
-    let result = evaluate(&Gate::default(), vec![first, second], |request| {
+    let parent = Gate::default();
+    let result = evaluate(&parent, vec![first, second], |request| {
+        let phase = parent.details.lock().unwrap().clone();
+        let prefix = match order.len() {
+            0 => "Testing 1 of 2",
+            1 => "Testing 2 of 2",
+            _ => "Confirming",
+        };
+        assert!(phase.starts_with(prefix));
+        assert!(phase.contains(&request.period.label()));
         order.push(request);
         if order.len() == 3 {
             return Err(JobError::State);

@@ -68,7 +68,11 @@ impl Page {
             Action::Test => return player.test_output(ui, request, Operation::Test),
             Action::Calibrate => {
                 self.confirm.set(false)?;
-                return player.test_output(ui, request, Operation::Calibrate(self.report.clone()));
+                player.test_output(ui, request, Operation::Calibrate(self.report.clone()))?;
+                if owner.working.get()? {
+                    self.start_progress().inspect_err(|_| owner.cancel())?;
+                }
+                return Ok(());
             }
             Action::Recommend => {
                 if !owner.enabled.get()? {

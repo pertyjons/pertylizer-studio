@@ -90,6 +90,7 @@ impl Preferences {
                 content: vec![surface],
                 preferences: self.clone(),
                 dialog: dialog.clone(),
+                progress: audio.progress.status(),
                 started: false,
             },
         ));
@@ -140,6 +141,7 @@ impl Component for Panel {
     }
 }
 struct Window {
+    progress: ReadSignal<DialogStatus>,
     started: bool,
     content: Vec<Element>,
     preferences: Rc<Preferences>,
@@ -153,7 +155,13 @@ impl Component for Window {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let status = cx.read(&self.dialog.status())?;
 
-        if !self.started || matches!(status, DialogStatus::Finished(_)) {
+        // A fast failure can start and finish between two UI updates.
+        let finish_progress = match cx.read(&self.progress)? {
+            DialogStatus::Open => !cx.read(&self.preferences.audio.working.read_only())?,
+            DialogStatus::Finished(_) => true,
+            DialogStatus::Idle => false,
+        };
+        if !self.started || finish_progress || matches!(status, DialogStatus::Finished(_)) {
             self.started = true;
             cx.notifier().request();
         }

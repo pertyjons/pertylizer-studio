@@ -57,6 +57,16 @@ impl Coordinator {
         self.probe.borrow().is_some()
     }
 
+    pub(in crate::app) fn calibration_status(&self) -> Option<(String, bool)> {
+        let slot = self.probe.borrow();
+        let gate = &slot.as_ref()?.gate;
+        if gate.cancelled() {
+            return Some(("Stopping test…".into(), true));
+        }
+        let text = gate.details.try_lock().ok()?;
+        (!text.is_empty()).then(|| (text.clone(), false))
+    }
+
     pub(in crate::app) fn cancel(&self) {
         if let Some(probe) = self.probe.borrow().as_ref() {
             probe.gate.cancel();

@@ -151,10 +151,22 @@ fn evaluate(
     let mut details = Vec::new();
     let mut recommendation = None;
     let mut passing = Vec::new();
+    let total = list.len();
     let mut attempt = |request: Output, confirm: bool| -> Result<bool, JobError> {
         if parent.cancelled() {
             return Err(JobError::State);
         }
+        let phase = if confirm {
+            "Confirming".to_owned()
+        } else {
+            format!("Testing {} of {total}", details.len() + 1)
+        };
+        // The parent tracks the run. Each device uses its own trial gate.
+        *parent.details.lock().map_err(|_| JobError::State)? = format!(
+            "{phase} · {} · {}",
+            request.rate.label(),
+            request.period.label()
+        );
         let result = trial(request);
         if let Some(reason) = parent.reason() {
             return Err(device::error(reason));
