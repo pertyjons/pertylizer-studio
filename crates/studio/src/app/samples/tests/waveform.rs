@@ -139,6 +139,10 @@ fn silent_selection_and_loop_in_both_themes() -> TestResult {
                         && b.y() + b.height() <= scroll.y() + scroll.height() + 1.,
                     "{key} {b:?} outside {scroll:?}"
                 );
+                assert!(
+                    scroll.height() - b.height() <= 12.,
+                    "Unused space below {key}: {b:?} in {scroll:?}"
+                );
             }
             let divider = Point::new(
                 rect.center().x(),

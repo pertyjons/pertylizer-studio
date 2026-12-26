@@ -208,6 +208,10 @@ impl Component for Wave {
             });
         Ok(())
     }
+    fn measure_limits(&self, _: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        // Keep the ruler and a usable selection surface even with many linked zones.
+        Ok(SizeLimits::at_least(Size::new(0., HEADER + RULER + 48.)?))
+    }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(480., 180.)?)
     }

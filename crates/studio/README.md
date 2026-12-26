@@ -410,7 +410,8 @@ Shift + wheel pan. With the waveform focused, Ctrl/Cmd + equals or minus
 zooms around the center. **Home** and **Fit** show the whole sample.
 These gestures leave the selection unchanged. Escape cancels a drag.
 
-Drag the divider below the ruler to resize the waveform. In a narrow window
+The controls sit along the bottom. The waveform expands into the remaining
+space. Drag the divider below the ruler to resize it. In a narrow window
 scroll the controls below it horizontally or vertically.
 
 - **Selection** uses source frames with an exclusive end. The fields update

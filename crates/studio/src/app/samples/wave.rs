@@ -168,7 +168,7 @@ impl Editor {
             self.run(move |e, _| e.listen(Preview::new(id, settings, settings.root_key()))),
         ));
         Ok(SplitPane::new(SplitAxis::TopBottom, top, scroll)
-            .sizing(SplitSizing::ratio(0.38)?)
+            .sizing(SplitSizing::CONTENT_SECOND)
             .key("wave-split"))
     }
 
