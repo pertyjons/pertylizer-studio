@@ -257,9 +257,18 @@ impl Draft {
             move |cx: &mut EventContext| {
                 let draft = draft.clone();
                 let prefs = prefs.clone();
-                let id = cx.native_window();
+
                 cx.defer(move |ui| {
-                    if !prefs.is_settings(&id) {
+                    let Some(dialog) = prefs
+                        .window
+                        .borrow()
+                        .as_ref()
+                        .filter(|open| Rc::ptr_eq(&open.draft, &draft))
+                        .map(|open| open.dialog.clone())
+                    else {
+                        return Ok(());
+                    };
+                    if dialog.status().get()? != pert_ui::DialogStatus::Open {
                         return Ok(());
                     }
                     if !close && draft.retry.get()? && draft.read()? == prefs.values(ui)? {
@@ -271,10 +280,7 @@ impl Draft {
                     if !close {
                         return prefs.advance(ui);
                     }
-                    if close {
-                        // Failed native requests are reported by the host.
-                        let _receipt = ui.request_close(&id)?;
-                    }
+                    dialog.accept()?;
                     Ok(())
                 })?;
                 Ok(())
@@ -315,7 +321,7 @@ impl Draft {
         .key("recovery");
         let enabled = self.conflict.map(|v| !*v)?;
         let commit = Row::new([
-            Button::new("Cancel", super::window::dismiss).key("cancel"),
+            Button::new("Cancel", prefs.dismiss()).key("cancel"),
             Button::new("Apply", submit(false))
                 .enabled(enabled.clone())
                 .key("apply"),

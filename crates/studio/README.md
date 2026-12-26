@@ -527,8 +527,8 @@ commands, Light and Dark themes and three control densities (Compact,
 Standard and Comfortable).
 
 Open **Settings → Preferences…** (Ctrl+, or Cmd+, on macOS) to edit appearance
-in a separate window. **Apply** keeps the window open. **OK** applies and
-closes it. **Cancel** discards unapplied changes. If a menu change conflicts
+in a dialog inside Studio. **Apply** keeps the dialog open. **OK** applies
+and closes it. **Cancel** discards unapplied changes. If a menu change conflicts
 with your draft, **Reload** reads the current appearance. After a failed save,
 **Retry save** writes the applied settings again. Bundled labs and automated
 windows keep their preferences in memory.

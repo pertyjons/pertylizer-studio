@@ -301,7 +301,7 @@ fn command_palette_and_navigation_history_restore_editors() -> TestResult {
 
 #[test]
 fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> TestResult {
-    use pert_ui::{KeyChord, PresentationAction, PresentationStatus};
+    use pert_ui::KeyChord;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
     let commands = commands::Commands::new(&mut ui)?;
@@ -323,20 +323,12 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
     Driver::new(&mut ui).settle()?;
     let open = |ui: &mut Runtime| Driver::new(ui).chord(KeyChord::primary(','), KeyCode::Comma);
     open(&mut ui)?;
-    let request = ui
-        .take_presentation_requests()?
-        .pop()
-        .ok_or("preferences")?;
-    let PresentationAction::Detach { view, options } = request.action() else {
-        return Err("detach".into());
-    };
-    let view = view.clone();
-    let prepared = ui.prepare_detach(&view, options.clone())?;
-    let id = ui.commit_detach(prepared)?;
-    request.complete(PresentationStatus::Presented(id.clone()))?;
-    ui.select_window(&id)?;
-    ui.set_viewport(Viewport::new(620., 420., 1.)?)?;
-    Driver::new(&mut ui).settle()?;
+    assert!(!ui.has_presentation_requests());
+    let view = commands
+        .preferences
+        .settings_root()
+        .ok_or("settings dialog")?;
+    assert_eq!(ui.window_of(&view)?, ui.primary_window());
     let click = |ui: &mut Runtime, key: &str| -> TestResult {
         let target = ui
             .find_descendant(&view, key)?
@@ -344,11 +336,17 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
         Driver::new(ui).click(&target)?;
         Ok(())
     };
+    click(&mut ui, "stop")?;
+    click(&mut ui, "panic")?;
+    Driver::new(&mut ui).key(KeyCode::Space)?;
+    assert!(!commands.session()?.audition.playing_arrangement());
     click(&mut ui, "in")?;
     click(&mut ui, "show-audio")?;
     click(&mut ui, "stay")?;
     click(&mut ui, "show-audio")?;
     click(&mut ui, "discard")?;
+    click(&mut ui, "stop")?;
+    click(&mut ui, "panic")?;
     for (width, height) in [(900., 600.), (1280., 820.)] {
         for zoom in [1., 1.25] {
             ui.ui_settings().set_zoom(pert_ui::UiZoom::new(zoom)?)?;
@@ -368,7 +366,7 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
     }
     ui.ui_settings().set_zoom(pert_ui::UiZoom::default())?;
     click(&mut ui, "show-appearance")?;
-    ui.set_viewport(Viewport::new(620., 420., 1.)?)?;
+    ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
     Driver::new(&mut ui).settle()?;
     let zoom = ui.find_descendant(&view, "in")?.ok_or("zoom")?;
     let before = ui.ui_settings().zoom()?;
@@ -393,30 +391,28 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
         Some((&root, close)),
     )?;
     Driver::new(&mut ui).settle()?;
-    commands
-        .session()?
-        .nav
-        .recover_windows(&ui, commands.preferences.window_id())?;
     assert!(!ui.has_presentation_requests());
-    open(&mut ui)?;
-    let request = ui.take_presentation_requests()?.pop().ok_or("reuse")?;
-    assert!(matches!(request.action(),PresentationAction::Activate(window) if window==&id));
-    request.complete(PresentationStatus::ActivationRequested(id.clone()))?;
-    ui.select_window(&id)?;
+    assert_eq!(commands.preferences.settings_root(), Some(view.clone()));
     Driver::new(&mut ui).key(KeyCode::Escape)?;
-    let request = ui.take_presentation_requests()?.pop().ok_or("close")?;
-    assert!(matches!(request.action(),PresentationAction::Close(window) if window==&id));
-    commands.preferences.closing(&mut ui, &id);
-    assert_eq!(commands.preferences.window_id(), None);
-    let focus = ui
-        .take_presentation_requests()?
-        .pop()
-        .ok_or("restore editor focus")?;
-    let primary = ui.primary_window();
-    assert!(matches!(focus.action(),PresentationAction::Activate(window) if window==&primary));
-    focus.complete(PresentationStatus::ActivationRequested(primary))?;
-    request.complete(ui.close_detached_window()?)?;
-    assert!(!ui.contains_window(&id));
+    Driver::new(&mut ui).settle()?;
+    assert!(commands.preferences.settings_root().is_none());
     assert!(ui.children(&view).is_err());
+    assert!(ui.focused().is_some());
+    for key in ["cancel", "ok"] {
+        open(&mut ui)?;
+        let view = commands
+            .preferences
+            .settings_root()
+            .ok_or("reopened dialog")?;
+        let target = ui.find_descendant(&view, key)?.ok_or("action")?;
+        Driver::new(&mut ui).click(&target)?;
+        Driver::new(&mut ui).settle()?;
+        assert!(
+            commands.preferences.settings_root().is_none(),
+            "Failed to dismiss using {key} at {:?}",
+            ui.bounds(&target)
+        );
+        assert!(!ui.has_presentation_requests());
+    }
     Ok(())
 }

@@ -21,16 +21,16 @@ impl Page {
         if owner.working.get()? {
             return Ok(());
         }
-        let player = {
+        let (player, dialog) = {
             let slot = prefs.window.borrow();
             let Some(open) = slot.as_ref().filter(|open| Rc::ptr_eq(&open.audio, self)) else {
                 return Ok(());
             };
-            (open.session)()?.audition.clone()
+            ((open.session)()?.audition.clone(), open.dialog.clone())
         };
         let request = self.request.get()?;
         let state = owner.storage.borrow().clone();
-        let Some(id) = prefs.window_id() else {
+        if dialog.status().get()? != pert_ui::DialogStatus::Open {
             return Ok(());
         };
         match action {
@@ -61,7 +61,7 @@ impl Page {
                 return player.test_output(ui, request, None, action == Action::Refresh);
             }
             Action::Ok if state.applied == Some(request) => {
-                let _receipt = ui.request_close(&id)?;
+                dialog.accept()?;
                 return Ok(());
             }
             Action::Replace => {
@@ -89,7 +89,9 @@ impl Page {
         let page = self.clone();
         let data = prefs.clone();
         let commit = Box::new(move |ui: &mut Runtime| {
-            if !data.is_settings(&id) || page.request.get()? != request {
+            if dialog.status().get()? != pert_ui::DialogStatus::Open
+                || page.request.get()? != request
+            {
                 return Ok(());
             }
             let owner = &data.audio;
@@ -114,7 +116,7 @@ impl Page {
                 .message
                 .set(format!("{outcome}. {}", owner.message.get()?))?;
             if action == Action::Ok {
-                let _receipt = ui.request_close(&id)?;
+                dialog.accept()?;
             } else {
                 data.advance(ui)?;
             }
@@ -213,10 +215,20 @@ impl Page {
         );
         let stop = owner.clone();
         let reset = self.clone();
+        let data = prefs.clone();
+        let output = pert_ui::InlineToggle::new(owner.enabled.clone(), "Audio output")
+            .on_change(move |_, _| {
+                if let Some(open) = data.window.borrow().as_ref() {
+                    (open.session)()?.audition.output_changed()?;
+                }
+                Ok(())
+            })
+            .key("enable-output");
         let form = Column::new([
             Label::new("Playback output")
                 .style(pert_ui::TextStyle::Heading)
                 .key("title"),
+            output,
             self.field(
                 ui,
                 prefs,
@@ -296,7 +308,7 @@ impl Page {
                 })
                 .enabled(ready.clone())
                 .key("reset-audio"),
-                Button::new("Cancel", window::dismiss).key("cancel-audio"),
+                Button::new("Cancel", prefs.dismiss()).key("cancel-audio"),
                 Button::new("Apply", invoke(Action::Apply))
                     .enabled(enabled)
                     .key("apply-audio"),

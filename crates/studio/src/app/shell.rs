@@ -258,11 +258,7 @@ pub(super) fn build(
                 "View",
                 vec![
                     MenuItem::submenu("previews", "Workspace previews", commands.previews(ui)?),
-                    MenuItem::submenu(
-                        "layout",
-                        "Layout",
-                        super::layout::menu(nav, &commands.preferences),
-                    ),
+                    MenuItem::submenu("layout", "Layout", super::layout::menu(nav)),
                     keyboard_mode("dock", "Dock keyboard", pert_ui::ToolWindowMode::Docked),
                     keyboard_mode("float", "Float keyboard", pert_ui::ToolWindowMode::Floating),
                     keyboard_mode(

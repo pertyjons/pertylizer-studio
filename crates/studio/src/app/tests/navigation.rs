@@ -107,8 +107,33 @@ fn placement_round_trip() -> TestResult {
         ui.focused(),
         ui.find_descendant(&arrangement, "next-object")?
     );
+    let origin = ui.focused();
+    Driver::new(&mut ui).chord(pert_ui::KeyChord::primary(','), KeyCode::Comma)?;
+    let primary = ui.primary_window();
+    let request = ui
+        .take_presentation_requests()?
+        .pop()
+        .ok_or("activate settings")?;
+    assert!(matches!(request.action(),pert_ui::PresentationAction::Activate(id) if id==&primary));
+    request.complete(pert_ui::PresentationStatus::ActivationRequested(
+        primary.clone(),
+    ))?;
+    ui.select_window(&primary)?;
+    Driver::new(&mut ui).settle()?;
+    Driver::new(&mut ui).key(KeyCode::Escape)?;
+    Driver::new(&mut ui).settle()?;
+    let request = ui
+        .take_presentation_requests()?
+        .pop()
+        .ok_or("restore editor")?;
+    assert!(matches!(request.action(),pert_ui::PresentationAction::Activate(id) if id==&window));
+    request.complete(pert_ui::PresentationStatus::ActivationRequested(
+        window.clone(),
+    ))?;
+    ui.select_window(&window)?;
+    assert_eq!(ui.focused(), origin);
     ui.select_window(&ui.primary_window())?;
-    nav.recover_windows(&ui, None)?;
+    nav.recover_windows(&ui)?;
     let request = ui.take_presentation_requests()?.pop().ok_or("redock")?;
     assert!(matches!(request.action(),pert_ui::PresentationAction::Redock(id) if id==&window));
     ui.redock(&window)?;

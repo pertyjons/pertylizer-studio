@@ -1,20 +1,17 @@
-//! One application-owned root survives document replacement.
+//! A temporary dialog root stays in Studio across document replacement.
 use super::*;
 use crate::app::Session;
-use pert_ui::{
-    CommandContext, DetachedClosePolicy, NativeWindowId, NativeWindowOptions, PresentationReceipt,
-    PresentationStatus, component::*,
-};
+use pert_ui::host::HostIntegration;
+use pert_ui::{DialogController, DialogOutcome, DialogStatus, component::*};
 
 pub(super) struct Open {
     pub(super) draft: Rc<draft::Draft>,
     pub(super) audio: Rc<audio::Page>,
-    pub(super) root: WidgetId,
-    presentation: PresentationReceipt,
+    root: WidgetId,
     origin: Option<WidgetId>,
+    pub(super) dialog: DialogController,
     pub(super) session: Box<dyn Fn() -> Result<Rc<Session>, RuntimeError>>,
 }
-
 impl Open {
     fn restore_focus(&self, ui: &mut Runtime) -> Result<(), RuntimeError> {
         let session = (self.session)()?;
@@ -40,177 +37,156 @@ impl Open {
 }
 
 impl Preferences {
-    pub(in crate::app) fn window_id(&self) -> Option<NativeWindowId> {
-        match self.window.borrow().as_ref()?.presentation.status() {
-            PresentationStatus::Presented(window) => Some(window),
-            _ => None,
-        }
+    #[cfg(test)]
+    pub(in crate::app) fn settings_root(&self) -> Option<WidgetId> {
+        self.window.borrow().as_ref().map(|open| open.root.clone())
+    }
+    pub(in crate::app) fn settings_open(&self) -> bool {
+        self.window.borrow().is_some()
     }
 
-    pub(in crate::app) fn is_settings(&self, window: &NativeWindowId) -> bool {
-        self.window_id().as_ref() == Some(window)
-    }
-
-    pub(crate) fn closing(&self, ui: &mut Runtime, window: &NativeWindowId) {
-        if self.is_settings(window) {
-            self.audio.cancel();
-        }
-        if self.is_settings(window)
-            && let Some(open) = self.window.take()
-            && let Err(error) = open.restore_focus(ui)
-        {
-            self.warning(&format!("Could not restore editor focus: {error}"));
+    pub(super) fn dismiss(
+        self: &Rc<Self>,
+    ) -> impl Fn(&mut EventContext) -> Result<(), RuntimeError> + 'static {
+        let prefs = self.clone();
+        move |_| {
+            if let Some(open) = prefs.window.borrow().as_ref() {
+                open.dialog.cancel()?;
+            }
+            Ok(())
         }
     }
 
     pub(in crate::app) fn open_window(
         self: &Rc<Self>,
         ui: &mut Runtime,
-        context: &CommandContext,
         audio: bool,
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + Clone + 'static,
     ) -> Result<(), RuntimeError> {
-        let origin = context.focused.clone().or_else(|| context.target.clone());
-        let existing = {
-            let mut slot = self.window.borrow_mut();
-            if let Some(open) = slot.as_mut() {
-                match open.presentation.status() {
-                    PresentationStatus::Pending | PresentationStatus::Failed(_) => return Ok(()),
-                    PresentationStatus::Presented(id) if ui.contains_window(&id) => {
-                        if id != context.window {
-                            open.origin = origin.clone();
-                        }
-                        Some(open.root.clone())
-                    }
-                    _ => None,
-                }
-            } else {
-                None
-            }
-        };
-        if let Some(root) = existing {
+        if self.settings_open() {
             if audio {
                 self.navigate(ui, true, None)?;
             }
-            let result = ui.reveal(&root)?;
-            if let Some(request) = result.activation() {
-                session()?
-                    .nav
-                    .requests
-                    .update(|list| list.push((Some("Settings"), request.clone())))?;
-            }
             return Ok(());
         }
-        let options = NativeWindowOptions::new("Settings")?
-            .size(Size::from([680, 580]))?
-            .close_policy(DetachedClosePolicy::RemoveView);
-        let receipt = ui.signal(None);
-        let current = session.clone();
+        let origin = ui.focused();
+        let dialog = DialogController::new(ui);
         let draft = draft::Draft::new(ui, self)?;
         let audio = audio::Page::new(ui, self, audio || self.last_audio.get());
-        let body = audio.layout(ui, self, &draft, session)?;
-        let root = ui.mount_tree(Element::new(
-            "settings-window",
-            Window {
-                content: vec![pert_ui::Container::new(body).padding(16).key("content")],
-                receipt: receipt.read_only(),
-                preferences: self.clone(),
-                presented: false,
+        let body = audio.layout(ui, self, &draft, session.clone())?;
+        let panel = Element::new(
+            "settings-panel",
+            Panel {
+                body: vec![body],
+                size: Size::from([660, 545]),
             },
-        ))?;
-        let presentation = match ui.request_detach(&root, options) {
-            Ok(request) => request,
-            Err(error) => {
-                ui.unmount(&root)?;
-                return Err(error);
-            }
-        };
-        receipt.set(Some(presentation.clone()))?;
+        );
+        let surface = pert_ui::Dialog::new(dialog.clone(), Label::new("").key("anchor"), panel)
+            .application_modal()
+            .key("settings");
+        dialog.open()?;
+        let previous = ui.current_window();
+        let primary = ui.primary_window();
+        ui.select_window(&primary)?;
+        let mounted = ui.mount_tree(Element::new(
+            "settings-dialog",
+            Window {
+                content: vec![surface],
+                preferences: self.clone(),
+                dialog: dialog.clone(),
+                started: false,
+            },
+        ));
+        ui.select_window(&previous)?;
+        let root = mounted?;
         self.window.replace(Some(Open {
+            origin,
             draft,
             audio,
-            root,
-            presentation,
-            origin,
-            session: Box::new(current),
+            dialog,
+            root: root.clone(),
+            session: Box::new(session.clone()),
         }));
+        // The modal surface blocks its owner. Reveal a descendant inside it.
+        if previous != primary
+            && let Some(panel) = ui.find_descendant(&root, "settings-panel")?
+            && let Some(request) = ui.reveal(&panel)?.activation()
+        {
+            session()?
+                .nav
+                .requests
+                .update(|list| list.push((Some("Settings"), request.clone())))?;
+        }
         Ok(())
     }
 }
 
-pub(super) fn dismiss(cx: &mut EventContext) -> Result<(), RuntimeError> {
-    // The host reports rejected window requests through its window error handler.
-    cx.close_window().map(|_| ())
+// Dialog scrolls oversized content. Keep the footer in view and let the
+// page scroll independently at normal window sizes and zoom levels.
+struct Panel {
+    body: Vec<Element>,
+    size: Size,
+}
+impl Component for Panel {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.body)
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let view = cx.viewport();
+        self.size = Size::new(
+            (view.width() - 72.).clamp(480., 660.),
+            (view.height() - 72.).clamp(340., 545.),
+        )?;
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(self.size)
+    }
+}
+struct Window {
+    started: bool,
+    content: Vec<Element>,
+    preferences: Rc<Preferences>,
+    dialog: DialogController,
 }
 
-struct Window {
-    presented: bool,
-    content: Vec<Element>,
-    receipt: ReadSignal<Option<PresentationReceipt>>,
-    preferences: Rc<Preferences>,
-}
 impl Component for Window {
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.content)
     }
-    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        if cx.is_empty() {
-            return Ok(Size::from([0, 0]));
-        }
-        cx.measure(0, space)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if cx.is_empty() {
-            return Ok(());
-        }
-        cx.place(0, pert_ui::Rect::from_size(size))
-    }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if let Some(receipt) = cx.read(&self.receipt)? {
-            match cx.read(&receipt.status_binding())? {
-                PresentationStatus::Failed(_) => cx.notifier().request(),
-                PresentationStatus::Presented(_) if !self.presented => {
-                    self.presented = true;
-                    cx.notifier().request();
-                    cx.request_layout();
-                }
-                _ => {}
-            }
+        let status = cx.read(&self.dialog.status())?;
+
+        if !self.started || matches!(status, DialogStatus::Finished(_)) {
+            self.started = true;
+            cx.notifier().request();
         }
         Ok(())
     }
-    // Before host admission this root shares the editor viewport for one frame.
-    // Keep it transparent and inert until it owns its native window.
     fn inspect(&self) -> pert_ui::ComponentDetails {
         let mut details = pert_ui::ComponentDetails::default();
-        if !self.presented {
-            details.validation.overlap = pert_ui::OverlapPolicy::Allow;
-        }
+        details.validation.overlap = pert_ui::OverlapPolicy::Allow;
         details
     }
-    fn child_visible(&self, _: &str) -> bool {
-        self.presented
-    }
-    fn hit_test(&self, _: pert_ui::Point) -> bool {
-        self.presented
-    }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        self.timer_elapsed(cx)?;
-        let prefs = self.preferences.clone();
-        cx.defer(move |ui| {
-            let failed = prefs.window.borrow_mut().take_if(|open| {
-                matches!(open.presentation.status(), PresentationStatus::Failed(_))
-            });
-            if let Some(open) = failed {
-                prefs.warning(&format!(
-                    "Could not open Settings: {:?}",
-                    open.presentation.status()
-                ));
-                ui.unmount(&open.root)?;
-            }
-            Ok(())
-        })?;
-        Ok(())
+        if let DialogStatus::Finished(outcome) = self.dialog.status().get()? {
+            let prefs = self.preferences.clone();
+            prefs.audio.cancel();
+            cx.defer(move |ui| {
+                if let Some(open) = prefs.window.take() {
+                    ui.unmount(&open.root)?;
+                    if let Err(error) = open.restore_focus(ui) {
+                        prefs.warning(&format!("Could not restore editor focus: {error}"));
+                    }
+                    if let DialogOutcome::Failed(reason) = outcome {
+                        prefs.warning(&format!("Could not open Settings: {reason:?}"));
+                    }
+                }
+                Ok(())
+            })?;
+            return Ok(());
+        }
+        self.timer_elapsed(cx)
     }
     fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if let Some(open) = self.preferences.window.borrow().as_ref() {
@@ -227,23 +203,5 @@ impl Component for Window {
             }
         }
         cx.set_timer(std::time::Duration::from_millis(250))
-    }
-    fn receives_unfocused_keys(&self) -> bool {
-        true
-    }
-    fn keyboard_event(
-        &mut self,
-        cx: &mut EventContext,
-        event: KeyEvent,
-        _: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        if self.presented
-            && event.code == KeyCode::Escape
-            && event.transition == KeyTransition::Pressed
-        {
-            dismiss(cx)?;
-            return Ok(InputOutcome::Handled);
-        }
-        Ok(InputOutcome::Ignored)
     }
 }

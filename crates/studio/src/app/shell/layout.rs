@@ -86,12 +86,7 @@ impl Defaults {
     }
 }
 
-pub(in crate::app) fn menu(
-    nav: &Navigation,
-    prefs: &Rc<super::preferences::Preferences>,
-) -> Vec<MenuItem> {
-    let settings = prefs.clone();
-    let reset_settings = prefs.clone();
+pub(in crate::app) fn menu(nav: &Navigation) -> Vec<MenuItem> {
     let reset = nav.clone();
     let dock = nav.clone();
     vec![
@@ -100,14 +95,12 @@ pub(in crate::app) fn menu(
             "Return windows to workspace",
             move |cx| {
                 let nav = dock.clone();
-                let settings = settings.clone();
-                cx.defer(move |ui| nav.recover_windows(ui, settings.window_id()))?;
+                cx.defer(move |ui| nav.recover_windows(ui))?;
                 Ok(())
             },
         ),
         MenuItem::new("reset-layout", "Reset panels and splits", move |cx| {
             let nav = reset.clone();
-            let settings = reset_settings.clone();
             cx.defer(move |ui| {
                 let Some(root) = nav.root.borrow().clone() else {
                     return Ok(());
@@ -115,7 +108,7 @@ pub(in crate::app) fn menu(
                 if ui.children(&root).is_err() {
                     return Ok(());
                 }
-                if workspace_windows(ui, settings.window_id()).next().is_some() {
+                if workspace_windows(ui).next().is_some() {
                     return nav
                         .status
                         .set("Return windows to the workspace before resetting panels.".into());
@@ -136,21 +129,14 @@ pub(in crate::app) struct WindowFeedback {
     pub(in crate::app) requests: Requests,
     pub(in crate::app) status: Signal<String>,
 }
-fn workspace_windows(
-    ui: &Runtime,
-    settings: Option<pert_ui::NativeWindowId>,
-) -> impl Iterator<Item = pert_ui::NativeWindowId> {
+fn workspace_windows(ui: &Runtime) -> impl Iterator<Item = pert_ui::NativeWindowId> {
     let primary = ui.primary_window();
     ui.native_windows()
         .into_iter()
-        .filter(move |w| *w != primary && Some(w) != settings.as_ref())
+        .filter(move |w| *w != primary)
 }
 impl Navigation {
-    pub(in crate::app) fn recover_windows(
-        &self,
-        ui: &Runtime,
-        settings: Option<pert_ui::NativeWindowId>,
-    ) -> Result<(), RuntimeError> {
+    pub(in crate::app) fn recover_windows(&self, ui: &Runtime) -> Result<(), RuntimeError> {
         let Some(root) = self.root.borrow().clone() else {
             return Ok(());
         };
@@ -176,7 +162,7 @@ impl Navigation {
                 panels.push(window);
             }
         }
-        let windows = workspace_windows(ui, settings);
+        let windows = workspace_windows(ui);
         self.return_windows(windows, |window| {
             // Only a close can return a panel to an inactive Patch tab.
             if panels.contains(window) {

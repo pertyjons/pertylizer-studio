@@ -98,9 +98,9 @@ impl Commands {
             "Preferences…",
             CommandScope::Application,
             vec![KeyChord::primary(',')],
-            move |ui, context| {
+            move |ui, _| {
                 let active = active.clone();
-                data.open_window(ui, context, false, move || {
+                data.open_window(ui, false, move || {
                     active.borrow().upgrade().ok_or(RuntimeError::Unmounted)
                 })
             },
@@ -111,9 +111,9 @@ impl Commands {
             "Audio…",
             CommandScope::Application,
             vec![],
-            move |ui, context| {
+            move |ui, _| {
                 let active = active.clone();
-                data.open_window(ui, context, true, move || {
+                data.open_window(ui, true, move || {
                     active.borrow().upgrade().ok_or(RuntimeError::Unmounted)
                 })
             },
@@ -158,8 +158,8 @@ impl Commands {
             )?;
             let active = current.clone();
             let prefs = preferences.clone();
-            ui.command_enabled(&id, move |_, context| {
-                if prefs.is_settings(&context.window) {
+            ui.command_enabled(&id, move |_, _| {
+                if prefs.settings_open() {
                     return Ok(false);
                 }
                 active
@@ -200,8 +200,8 @@ impl Commands {
             ui.set_command_icon(&id, Some(icon.into()))?;
             let active = current.clone();
             let prefs = preferences.clone();
-            ui.command_enabled(&id, move |_, context| {
-                if prefs.is_settings(&context.window) {
+            ui.command_enabled(&id, move |_, _| {
+                if prefs.settings_open() {
                     return Ok(false);
                 }
                 let Some(session) = active.borrow().upgrade() else {
@@ -228,9 +228,7 @@ impl Commands {
         )?;
         ui.set_command_icon(&id, Some(pert_ui::Icon::Search.into()))?;
         let prefs = preferences.clone();
-        ui.command_enabled(&id, move |_, context| {
-            Ok(!prefs.is_settings(&context.window))
-        })?;
+        ui.command_enabled(&id, move |_, _| Ok(!prefs.settings_open()))?;
         items.push(("commands", id));
         let icons = crate::icons::Icons::register(ui)?;
         let mut previews = Vec::new();

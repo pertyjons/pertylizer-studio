@@ -81,7 +81,6 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Ok((workspace, preferences))
             })
             .on_close(|ui, (workspace, preferences), window| {
-                preferences.closing(ui, window);
                 if *window == ui.primary_window() {
                     if !workspace.can_quit().map_err(document::app_error)? {
                         return Ok(pert_ui::NativeCloseAction::KeepOpen);
@@ -146,7 +145,6 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
         Ok((host, workspace, preferences))
     })
     .on_close(|ui, (_, workspace, preferences), window| {
-        preferences.closing(ui, window);
         if *window == ui.primary_window() {
             if !workspace.can_quit().map_err(document::app_error)? {
                 return Ok(pert_ui::NativeCloseAction::KeepOpen);

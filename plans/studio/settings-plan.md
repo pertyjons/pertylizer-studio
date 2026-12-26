@@ -24,7 +24,8 @@ dependency changes are part of this plan.
 
 ## S1.1 — Prove the window lifecycle first
 
-Build one resizable, modeless native Settings window. Keep its identity,
+Use one centered Settings dialog inside Studio. This supersedes the original
+separate-window design. Use the same application modality as Fonts. Keep its identity,
 draft and last visited page with the application commands alongside
 [Preferences](../../crates/studio/src/app/shell/preferences.rs), outside
 the replaceable [document root](../../crates/studio/src/app/mount.rs).
@@ -35,17 +36,16 @@ takes modal precedence until dismissed. Use Reload fonts to resolve conflicts.
 Start with a working zoom control. Prove these interactions before adding
 the remaining controls.
 
-- **Preferences…** and Ctrl+, (Cmd+, on macOS) raise the same instance.
+- **Preferences…** and Ctrl+, (Cmd+, on macOS) open the same dialog.
   Opening from a detached editor returns focus there on dismissal if it
   still exists. Otherwise focus the current editor. Modified comma must
   never play a note. Preserve unmodified comma for musical entry.
-- Exclude Settings by identity from panel reset checks and **Return windows
-  to workspace**. Closing Settings never invokes project quit. Prove this
+- Settings never creates a native window or participates in panel recovery. Closing Settings never invokes project quit. Prove this
   with another detached editor open and with a project replacement.
 - Route text, local undo/redo and Escape to the innermost interaction first.
   Suppress Back, Forward, project undo/redo, palette, note entry, Delete and transport
   start shortcuts while Settings has focus. Keep Stop and Panic reachable,
-  including during a test. Preserve normal routing in other windows.
+  including during a test. Restore normal routing on dismissal.
 - If the pinned pert-ui cannot support that lifecycle, document the exact
   failed interaction per [Studio guidance](../../crates/studio/CLAUDE.md).
   Resolve it before building the rest of the window.
@@ -54,7 +54,7 @@ the remaining controls.
 
 Use one edited page at a time. **Apply** commits and stays open. **OK**
 commits and closes on success. **Restore defaults** only edits the draft.
-**Cancel**, Escape after dismissing inner controls, and window close discard
+**Cancel**, Escape after dismissing inner controls, and dialog dismissal discard
 unapplied changes. Previously applied changes remain. A request to change
 pages while dirty offers **Apply**, **Discard** and **Stay**. Failed Apply
 keeps the page open. This removes hidden drafts and partial multi-page saves.
@@ -71,8 +71,8 @@ Preserve appearance.json v1 and missing-font behavior. Distinguish saved,
 applied with a failed save, and unavailable storage. On write failure keep
 the live appearance, show **Retry save** and report that normal saves,
 including quit, may retry. The draft is clean. Keep OK open until the user
-acknowledges the warning. A second OK, Cancel, Escape or window close dismisses
-the warning and window without an immediate retry. With protected invalid preferences, leave the file
+acknowledges the warning. A second OK, Cancel, Escape or dialog dismissal dismisses
+the warning and dialog without an immediate retry. With protected invalid preferences, leave the file
 untouched and label changes session-only. Never report a failed write as saved.
 
 Add the page list, compact selector and searchable page and field names when
@@ -127,7 +127,7 @@ off cancels a probe. Panic always mutes audio.
 
 | State | Close Settings | Replace document | Quit application |
 |---|---|---|---|
-| Idle or editing | Discard draft | Keep window and draft, rebind status | Run normal project quit checks, discard draft only on confirmed exit |
+| Idle or editing | Discard draft | Keep dialog and draft, rebind status | Run normal project quit checks, discard draft only on confirmed exit |
 | Discovering | Invalidate result | Retain application discovery | Cancel and retire worker before exit |
 | Testing or validating | Cancel, mute, discard draft | Cancel probe, retain draft, defer replacement until retirement | After quit checks, cancel and retire before exit |
 | Saving | Defer close until outcome | Defer replacement until outcome | Wait for outcome before exit |
