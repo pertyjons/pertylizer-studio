@@ -44,7 +44,7 @@ pub(super) fn frame(painter: &mut Painter, size: Size) -> Result<(), DrawError> 
 }
 
 /// A polyline from the baseline and back, filled lightly beneath its stroke.
-pub(super) fn curve(
+pub(crate) fn curve(
     painter: &mut Painter,
     points: &[Point],
     baseline: f32,
@@ -67,7 +67,7 @@ pub(super) fn curve(
 }
 
 /// A handle: larger while hovered, outlined while dragged.
-pub(super) fn handle(
+pub(crate) fn handle(
     painter: &mut Painter,
     center: Point,
     color: Color,
@@ -126,7 +126,7 @@ pub(super) fn seconds(value: Seconds) -> String {
 }
 
 /// The nearest of `points` within reach of `at`.
-pub(super) fn nearest(points: &[Point], at: Point) -> Option<usize> {
+pub(crate) fn nearest(points: &[Point], at: Point) -> Option<usize> {
     points
         .iter()
         .enumerate()

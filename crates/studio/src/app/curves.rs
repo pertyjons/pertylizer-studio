@@ -1,0 +1,161 @@
+//! Automation curves: how a parameter changes over the song.
+//!
+//! [`lane`] is the document's side of a curve, [`targets`] names what a lane can
+//! change, [`shape`] follows the line between two points, [`editor`] draws and edits
+//! it, and [`view`] puts the editor and its tools in a panel.
+mod editor;
+mod lane;
+mod shape;
+mod targets;
+mod view;
+use super::{Session, SongOwner, objects::Browser, phrase::BAR};
+use crate::document::Error;
+use lane::{Knot, Lane, Owner};
+use pert_ui::prelude::*;
+use perty_project::{
+    authoring::{
+        operations::ProjectOperation as Op,
+        revision::{ProjectRevision, ProjectSnapshot},
+    },
+    document::ProjectCandidate,
+    identity::{AutomationLaneId, PlacementId, TrackId},
+    notes::TickSpan,
+    timeline::Placement,
+};
+pub(super) use view::{Host, KEY, window};
+
+/// The least height of the curve, its ruler and the overview.
+pub(super) const HEIGHT: f32 = crate::components::interval::HEADER + 72.;
+
+/// What an editor has selected, before the document says whose lanes that means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Subject {
+    /// The track that was chosen by itself. It comes first while it exists.
+    pub track: Option<TrackId>,
+    pub placement: Option<PlacementId>,
+}
+
+impl Subject {
+    fn owner(self, data: &ProjectCandidate) -> Option<Owner> {
+        self.track
+            .filter(|id| data.tracks.iter().any(|track| track.id() == *id))
+            .or_else(|| {
+                let placed = self.placement?;
+                data.placements
+                    .iter()
+                    .find_map(|placement| match placement {
+                        Placement::Pattern(p) if p.id == placed => Some(p.track),
+                        _ => None,
+                    })
+            })
+            .map(Owner::Track)
+    }
+}
+
+/// How the editor divides time.
+#[derive(Clone, Copy)]
+struct Sheet {
+    /// The time in one column.
+    unit: TickSpan,
+    /// Where the curve starts, beside the scale. It matches the editor above.
+    left: f32,
+    /// The columns that fit before zooming.
+    window: u32,
+    label: fn(u32) -> String,
+}
+
+const SONG: Sheet = Sheet {
+    unit: BAR,
+    left: super::arrangement::LEFT,
+    window: 4,
+    label: |column| format!("Bar {}", u64::from(column) + 1),
+};
+
+impl Sheet {
+    fn column(self, at: TickSpan) -> f64 {
+        at.as_u64() as f64 / self.unit.as_u64() as f64
+    }
+}
+
+/// What the tools and the curve share.
+#[derive(Clone)]
+struct Curves {
+    song: SongOwner,
+    revision: ReadSignal<ProjectRevision>,
+    subject: ReadSignal<Subject>,
+    /// The lane chosen last. Another owner shows its first lane instead.
+    lane: Signal<Option<AutomationLaneId>>,
+    /// The selected point, by its lane and time.
+    point: Signal<Option<(AutomationLaneId, TickSpan)>>,
+    snap: Signal<TickSpan>,
+    message: Signal<String>,
+}
+
+/// The lanes of the selected track.
+struct Shown {
+    owner: Owner,
+    lanes: Vec<Lane>,
+    current: Option<usize>,
+}
+
+impl Shown {
+    fn lane(&self) -> Option<&Lane> {
+        self.lanes.get(self.current?)
+    }
+}
+
+impl Curves {
+    fn new(ui: &Runtime, session: &Session, host: Host) -> Self {
+        let objects: &Browser = &session.nav.objects;
+        Self {
+            song: session.owner.clone(),
+            revision: objects.revision(),
+            subject: host.subject,
+            lane: ui.signal(None),
+            point: ui.signal(None),
+            snap: ui.signal(super::phrase::STEP),
+            message: host.message,
+        }
+    }
+
+    fn snapshot(&self) -> ProjectSnapshot {
+        self.song.borrow().core.snapshot()
+    }
+
+    fn shown(
+        snapshot: &ProjectSnapshot,
+        subject: Subject,
+        chosen: Option<AutomationLaneId>,
+    ) -> Option<Shown> {
+        let data = snapshot.document().data();
+        let owner = subject.owner(data)?;
+        let lanes = owner.lanes(data)?;
+        let current = lanes
+            .iter()
+            .position(|lane| Some(lane.id) == chosen)
+            .or((!lanes.is_empty()).then_some(0));
+        Some(Shown {
+            owner,
+            lanes,
+            current,
+        })
+    }
+
+    /// Applies one edit to the document that `revision` names, and reports a refusal.
+    fn save(
+        &self,
+        revision: ProjectRevision,
+        edit: impl FnOnce(&ProjectSnapshot) -> Result<Op, Error>,
+    ) -> Result<bool, RuntimeError> {
+        let snapshot = self.snapshot();
+        let result = if snapshot.revision() == revision {
+            edit(&snapshot).and_then(|op| self.song.borrow_mut().apply(op))
+        } else {
+            Err("Project changed. Try again".into())
+        };
+        let saved = result.is_ok();
+        self.message
+            .set(result.err().map_or_else(String::new, |e| e.to_string()))?;
+        Ok(saved)
+    }
+}

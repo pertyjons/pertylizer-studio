@@ -3,12 +3,15 @@
 //! [`field`] describes what a node exposes, [`plan`] decides where each field
 //! goes on a card, [`binding`] is the one path from a control to the document
 //! and back, and [`build`] turns the three into a card and its tree rows.
+mod address;
 mod binding;
 mod build;
 mod cell;
 mod editor;
 mod field;
 mod inspector;
+pub(crate) use address::{Addressable, addressable};
+pub(crate) use editor::graph as curve_plot;
 pub(crate) use inspector::ModuleContext;
 mod number;
 mod plan;

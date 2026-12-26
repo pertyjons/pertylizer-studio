@@ -183,7 +183,10 @@ fn instruments(
 
 pub(in crate::app) enum Editor {
     Patterns,
-    Arrangement { expanded: ReadSignal<bool> },
+    Arrangement {
+        roll: ReadSignal<bool>,
+        curves: ReadSignal<bool>,
+    },
 }
 
 impl Editor {
@@ -199,6 +202,7 @@ struct EditorSpace {
     child: Option<Element>,
     editor: Editor,
     roll_open: bool,
+    curves_open: bool,
     inspector: ReadSignal<bool>,
     inspecting: bool,
     transform: transform::Transform,
@@ -218,8 +222,13 @@ impl Component for EditorSpace {
             self.inspecting = inspecting;
             cx.request_layout();
         }
-        if let Editor::Arrangement { expanded } = &self.editor {
-            let open = cx.read(expanded)?;
+        if let Editor::Arrangement { roll, curves } = &self.editor {
+            let open = cx.read(curves)?;
+            if self.curves_open != open {
+                self.curves_open = open;
+                cx.request_layout();
+            }
+            let open = cx.read(roll)?;
             if self.roll_open != open {
                 if !open {
                     cx.notifier().request();
@@ -261,6 +270,12 @@ impl Component for EditorSpace {
                     // numeric note editor can add, and the divider.
                     height +=
                         2. * row + bar + gap + GRID_HEIGHT + cx.metric(MetricRole::ResizeWidth);
+                } else if self.curves_open {
+                    // Panel title, tools, the line below the curve, and the divider.
+                    height += 2. * row
+                        + bar
+                        + crate::app::curves::HEIGHT
+                        + cx.metric(MetricRole::ResizeWidth);
                 }
                 height
             }
@@ -286,6 +301,7 @@ pub(in crate::app) fn viewport(
             child: Some(content),
             editor,
             roll_open: false,
+            curves_open: false,
             inspector,
             inspecting: false,
             transform,

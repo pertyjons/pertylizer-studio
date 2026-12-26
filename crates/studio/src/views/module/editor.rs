@@ -7,7 +7,7 @@
 //! revision, and the dials and tree rows follow it.
 mod envelope;
 mod faders;
-mod graph;
+pub(crate) mod graph;
 pub(super) mod grid;
 mod mseg;
 mod native;

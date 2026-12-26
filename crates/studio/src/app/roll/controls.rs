@@ -35,6 +35,26 @@ fn editors(tracker: &Signal<bool>, prefix: &str) -> Result<Element, RuntimeError
     ))
 }
 
+/// The steps that an editor can snap to.
+pub(in crate::app) fn snaps() -> [pert_ui::Choice<TickSpan>; 13] {
+    [
+        (1, "1/1"),
+        (2, "1/2"),
+        (4, "1/4"),
+        (6, "1/4T"),
+        (8, "1/8"),
+        (12, "1/8T"),
+        (16, "1/16"),
+        (24, "1/16T"),
+        (32, "1/32"),
+        (48, "1/32T"),
+        (64, "1/64"),
+        (96, "1/64T"),
+        (3840, "Off"),
+    ]
+    .map(|(n, name)| pert_ui::Choice::new(TickSpan::new(phrase::BAR.as_u64() / n), name))
+}
+
 pub(super) fn tools(
     ui: &Runtime,
     session: &Session,
@@ -53,29 +73,13 @@ pub(super) fn tools(
     let wide = ui.signal(false);
     let velocities = ui.signal(false);
 
-    let choices = [
-        (1, "1/1"),
-        (2, "1/2"),
-        (4, "1/4"),
-        (6, "1/4T"),
-        (8, "1/8"),
-        (12, "1/8T"),
-        (16, "1/16"),
-        (24, "1/16T"),
-        (32, "1/32"),
-        (48, "1/32T"),
-        (64, "1/64"),
-        (96, "1/64T"),
-        (3840, "Off"),
-    ]
-    .map(|(n, name)| pert_ui::Choice::new(TickSpan::new(phrase::BAR.as_u64() / n), name));
     let tracker = tracker::Settings::new(ui, inspector.tracker.clone());
     let icons = &session.nav.icons;
     let tools = &icons.tools;
     let switch = |key: &str, value, icon: &pert_ui::IconGlyph, help: &'static str| {
         toolbar::toggle(&format!("{prefix}-{key}"), value, icon.clone(), help)
     };
-    let snapping = pert_ui::InlineSelect::new(ui, snap.clone(), choices)
+    let snapping = pert_ui::InlineSelect::new(ui, snap.clone(), snaps())
         .map_err(pert_ui::ApplicationError::new)?
         .label("Snap");
     let snapping = toolbar::explained(

@@ -1,4 +1,5 @@
 //! Exercise the actual editor after navigating, including its project writes.
+mod automation;
 mod editor_panels;
 mod tracker;
 use super::*;

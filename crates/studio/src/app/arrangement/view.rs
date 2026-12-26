@@ -2,7 +2,7 @@
 mod source;
 mod tools;
 use super::*;
-use crate::components::status;
+use crate::{app::curves, components::status};
 
 /// What the tools and the timeline both change.
 struct Shared {
@@ -31,8 +31,16 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let message = shared.message;
     let controller = &inspector.controller;
     let roll_key = "piano-roll-panel";
-    let expanded = controller.expanded_binding(ui, roll_key)?;
-    let editor = roll::panels::Editor::Arrangement { expanded };
+    let editor = roll::panels::Editor::Arrangement {
+        roll: controller.expanded_binding(ui, roll_key)?,
+        curves: controller.expanded_binding(ui, curves::KEY)?,
+    };
+    let host = curves::Host {
+        subject: inspector.subject(&session.nav.objects)?,
+        message: message.clone(),
+        follow: shared.follow.clone(),
+    };
+    let automation = curves::window(ui, session, controller, host)?;
     let panels = roll::panels::layout(
         ui,
         session,
@@ -62,7 +70,8 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         .expanded(true)
         .extent(Length::new(266.)?)
         .movable(false),
-    );
+    )
+    .window(automation);
     let hint = status::fixed(
         ui,
         "Click an empty bar to place the source pattern · Drag clips to move · Drag edges to resize · Ctrl+wheel to zoom",

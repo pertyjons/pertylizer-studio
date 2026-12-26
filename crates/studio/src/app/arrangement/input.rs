@@ -85,7 +85,7 @@ impl Timeline {
                 } else {
                     self.browser.clear_placement()?;
                 }
-                self.inspector.track(row.id)?;
+                self.inspector.track(&self.browser, row.id)?;
                 cx.invalidate(Invalidation::Paint);
                 return Ok(InputOutcome::Handled);
             } else {
@@ -94,7 +94,7 @@ impl Timeline {
             if self.page.as_ref().map(|p| p.revision)
                 == Some(self.owner.borrow().core.snapshot().revision())
             {
-                self.inspector.track(row.id)?;
+                self.inspector.track(&self.browser, row.id)?;
                 let op = Op::Track(perty_project::authoring::operations::TrackEdit::SetMix {
                     track: row.id,
                     mix,

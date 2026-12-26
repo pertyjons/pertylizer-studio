@@ -9,6 +9,7 @@ use drag::Drag;
 use geometry::{hit, note_box, step, tone_at};
 pub(super) use view::{editor, view};
 mod controls;
+pub(super) use controls::snaps;
 pub(super) mod inspector;
 pub(super) mod panels;
 mod properties;

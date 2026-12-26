@@ -2,19 +2,15 @@
 //! The renderer decides which of it plays.
 use crate::{
     document::Error,
-    views::{
-        module::{ModuleType, field, spec::script_parameters},
-        patch::PatchNames,
-    },
+    views::{module::addressable, patch::PatchNames},
 };
 use perty_project::{
-    authoring::{parameter_domains, revision::ProjectSnapshot},
+    authoring::revision::ProjectSnapshot,
     automation::{AbsoluteTarget, TargetOwner},
     document::{AudioTap, AudioTapOwner, TapPosition, Track},
-    graph::{GraphNode, NodeDefinition},
+    graph::GraphNode,
     identity::NodeId,
     mod_grid::{ModGridAudioTap, ModGridDefinition, ModGridTarget},
-    parameter_reference::ParameterSelector,
     timeline::{MixParameter, RelativeTarget},
     values::ParameterKey,
 };
@@ -145,29 +141,16 @@ impl Targets<'_> {
         let mut rows = Vec::new();
         for node in nodes {
             let owner = TargetOwner::Node(node.id);
-            let parameters = if let NodeDefinition::Script(script) = &node.definition {
-                script_parameters(script)?
-                    .into_iter()
-                    .map(|(id, label)| {
-                        let target = ModGridTarget::Absolute(AbsoluteTarget {
-                            owner: owner.clone(),
-                            parameter: ParameterSelector::Script(id),
-                        });
-                        self.choice(&format!("parameter-{}", id.as_u16()), &label, &target)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?
-            } else {
-                let kind = ModuleType::of(&node.definition)?;
-                parameter_domains::fields(kind.variant())
-                    .map(|domain| (domain.path, domain.path.trim_start_matches('/')))
-                    .filter(|(_, key)| !key.contains('/'))
-                    .map(|(path, key)| {
-                        let label = (kind.info.and_then(|info| info.field(path)))
-                            .map_or_else(|| field::caption(key), |text| text.text.label.to_owned());
-                        self.native(&owner, key, &label)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?
-            };
+            let parameters = addressable(&node.definition)?
+                .into_iter()
+                .map(|parameter| {
+                    let target = ModGridTarget::Absolute(AbsoluteTarget {
+                        owner: owner.clone(),
+                        parameter: parameter.selector,
+                    });
+                    self.choice(&parameter.key, &parameter.label, &target)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             if !parameters.is_empty() {
                 let key = format!("node-{}", node.id.as_u64());
                 rows.push(Group::named(key, names.module(node.id)?, parameters));

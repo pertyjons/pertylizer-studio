@@ -94,6 +94,11 @@ fn cases() -> Vec<(&'static str, Editor, Lab)> {
             Editor::Preview(Workspace::Arrangement),
             arranged,
         ),
+        (
+            "automation",
+            Editor::Preview(Workspace::Arrangement),
+            arranged,
+        ),
         ("patterns", Editor::Preview(Workspace::Patterns), arranged),
         ("mixer", Editor::Preview(Workspace::Mixer), arranged),
         ("note-grid", Editor::Preview(Workspace::Notes), notes),
@@ -118,8 +123,44 @@ fn prepare(views: &mut Views, name: &str, editor: Editor) -> TestResult {
             Driver::new(&mut views.ui).type_text("Filter")?;
             Driver::new(&mut views.ui).settle()?;
         }
+        "automation" => automated(views, editor)?,
         "mod-grid" => views.click(editor, "new-grid")?,
         _ => {}
+    }
+    Ok(())
+}
+
+/// Draws a volume lane below a placed clip.
+fn automated(views: &mut Views, editor: Editor) -> TestResult {
+    use crate::app::arrangement::{LEFT, TOP};
+    press(views, editor, "timeline", (LEFT + 12., TOP + 12.))?;
+    let tab = views.tab(editor)?;
+    let stripe = (views.ui.find_descendant(&tab, "stripe-bottom")?).ok_or("stripe")?;
+    views.ui.reveal(&stripe)?;
+    Driver::new(&mut views.ui).settle()?;
+    let mut driver = Driver::new(&mut views.ui);
+    let items = driver.semantics(&stripe)?.items;
+    let button = (items.into_iter()).find(|item| item.name.as_deref() == Some("Automation"));
+    let [x, y, w, h] = button.and_then(|item| item.bounds).ok_or("button")?;
+    driver.click_at(pert_ui::Rect::new(x, y, w, h)?.center())?;
+    driver.settle()?;
+    let menu = (views.ui.find_descendant(&tab, "add-lane")?).ok_or("add lane")?;
+    views.ui.reveal(&menu)?;
+    Driver::new(&mut views.ui).settle()?;
+    let mut driver = Driver::new(&mut views.ui);
+    let trigger = driver.exposed_part(&menu, "trigger")?;
+    driver.click(&trigger)?;
+    let sections = driver.exposed_part(&menu, "items")?;
+    driver.click_item(&sections, 0)?;
+    let track = driver.exposed_part(&menu, "submenu/track")?;
+    let choices = driver.exposed_part(&track, "items")?;
+    driver.click_item(&choices, 0)?;
+    driver.settle()?;
+    let curve = (views.ui.find_descendant(&tab, "automation-curve")?).ok_or("curve")?;
+    views.ui.reveal(&curve)?;
+    Driver::new(&mut views.ui).settle()?;
+    for (x, y) in [(20., -30.), (90., -50.), (170., -20.), (230., -60.)] {
+        press(views, editor, "automation-curve", (LEFT + x, y))?;
     }
     Ok(())
 }

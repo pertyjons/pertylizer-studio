@@ -103,7 +103,7 @@ impl Timeline {
                     self.message.set(error.to_string())?;
                     return Ok(false);
                 }
-                self.inspector.track(track)?;
+                self.inspector.track(&self.browser, track)?;
                 self.message.set(format!(
                     "Track {} now uses instrument {}",
                     track.as_u64(),

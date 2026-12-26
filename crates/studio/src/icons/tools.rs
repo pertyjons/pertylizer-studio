@@ -41,6 +41,7 @@ tools! {
     live_off = '\u{E0E4}',
     freeze = '\u{E0F8}',
     compare = '\u{E10A}',
+    automation = '\u{E06E}',
     span_start = '\u{E12C}',
     span_middle = '\u{E06F}',
     span_end = '\u{E12D}',

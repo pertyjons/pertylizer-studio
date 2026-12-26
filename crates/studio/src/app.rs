@@ -4,6 +4,7 @@ mod arrangement;
 #[cfg(target_os = "linux")]
 mod automation;
 mod context;
+mod curves;
 mod files;
 mod grids;
 mod inspector;

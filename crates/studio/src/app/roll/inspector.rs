@@ -6,7 +6,10 @@ mod references;
 pub(in crate::app) use notes::position;
 
 use super::*;
-use crate::{app::mixer::strips::StripId, components::toolbar};
+use crate::{
+    app::{curves::Subject, mixer::strips::StripId},
+    components::toolbar,
+};
 use crate::{
     components::panels::inspector::{Mode, mode_menu, page, titled, window},
     document::Error,
@@ -108,10 +111,38 @@ impl Inspector {
         Ok(())
     }
 
+    /// What the Arrangement edits: a track that was chosen since the last clip, or else
+    /// the selected clip.
+    pub(in crate::app) fn subject(
+        &self,
+        objects: &crate::app::shell::objects::Browser,
+    ) -> Result<ReadSignal<Subject>, RuntimeError> {
+        ReadSignal::combine(
+            (
+                &self.focus.read_only(),
+                &objects.track(),
+                &objects.placement()?,
+            ),
+            |(focus, track, placement)| Subject {
+                track: match focus {
+                    Some(Target::Strip(StripId::Track(id))) => track.filter(|track| track == id),
+                    _ => None,
+                },
+                placement: *placement,
+            },
+        )
+    }
+
     pub(in crate::app) fn clip(&self, id: PlacementId) -> Result<(), RuntimeError> {
         self.select(Target::Clip(id))
     }
-    pub(in crate::app) fn track(&self, id: TrackId) -> Result<(), RuntimeError> {
+    /// Shows a track, which the Arrangement then edits instead of the selected clip.
+    pub(in crate::app) fn track(
+        &self,
+        objects: &crate::app::shell::objects::Browser,
+        id: TrackId,
+    ) -> Result<(), RuntimeError> {
+        objects.choose_track(id)?;
         self.strip(StripId::Track(id))
     }
     pub(in crate::app) fn strip(&self, id: StripId) -> Result<(), RuntimeError> {

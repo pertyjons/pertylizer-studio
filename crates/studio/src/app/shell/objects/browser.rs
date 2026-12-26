@@ -9,6 +9,9 @@ pub(in crate::app) struct Browser {
     pub(super) owner: SongOwner,
     revision: Signal<perty_project::authoring::revision::ProjectRevision>,
     selections: Vec<(Workspace, Signal<Option<Item>>)>,
+    /// The track chosen by itself in the Arrangement. It gives way as soon as another
+    /// clip is selected, wherever that happens.
+    track: Signal<Option<TrackId>>,
 }
 
 impl Browser {
@@ -36,6 +39,7 @@ impl Browser {
             revision,
             jump: ui.signal(None),
             selections,
+            track: ui.signal(None),
         }
     }
     // Retain only the signals. The document owns this callback and may be
@@ -46,6 +50,7 @@ impl Browser {
     ) -> crate::document::SnapshotObserver {
         let revision = self.revision.clone();
         let selections = self.selections.clone();
+        let track = self.track.clone();
         Box::new(move |snapshot| {
             let mut failure = revision.set(snapshot.revision()).err();
             // The last message describes an earlier edit.
@@ -67,6 +72,9 @@ impl Browser {
                             })
                         });
                     let removed = item.is_none();
+                    if removed && *view == Workspace::Arrangement {
+                        track.set(None)?;
+                    }
                     signal.set(item)?;
                     if removed {
                         missing.push(current.target.label());
@@ -114,9 +122,23 @@ impl Browser {
             .map(|item| item.as_ref().and_then(|item| StripId::of(item.target)))
     }
     pub(in crate::app) fn clear_placement(&self) -> Result<(), RuntimeError> {
-        self.selection(Workspace::Arrangement)
-            .ok_or(RuntimeError::Unmounted)?
-            .set(None)
+        self.put(Workspace::Arrangement, None)
+    }
+    pub(in crate::app) fn track(&self) -> ReadSignal<Option<TrackId>> {
+        self.track.read_only()
+    }
+    pub(in crate::app) fn choose_track(&self, id: TrackId) -> Result<(), RuntimeError> {
+        self.track.set(Some(id))
+    }
+    /// Changes the selection of a view that has one.
+    fn put(&self, view: Workspace, item: Option<Item>) -> Result<(), RuntimeError> {
+        let selection = self.selection(view).ok_or(RuntimeError::Unmounted)?;
+        if view == Workspace::Arrangement
+            && selection.get()?.map(|item| item.target) != item.as_ref().map(|item| item.target)
+        {
+            self.track.set(None)?;
+        }
+        selection.set(item)
     }
     pub(in crate::app) fn placement(
         &self,
@@ -138,9 +160,7 @@ impl Browser {
                 .into_iter()
                 .find(|item| item.target == object)
         });
-        self.selection(view)
-            .ok_or(RuntimeError::Unmounted)?
-            .set(row)
+        self.put(view, row)
     }
     pub(super) fn items(&self, view: Workspace) -> Vec<Item> {
         inventory(self.owner.borrow().core.snapshot().document().data(), view)
@@ -157,8 +177,8 @@ impl Browser {
             return Ok(None);
         }
         let caption = item.as_ref().map(|i| i.caption.clone());
-        if let Some(selection) = self.selection(view) {
-            selection.set(item)?;
+        if self.selection(view).is_some() {
+            self.put(view, item)?;
         }
         Ok(caption)
     }

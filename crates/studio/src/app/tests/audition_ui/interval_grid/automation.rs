@@ -1,0 +1,398 @@
+//! Automation lanes, drawn by hand in their panel.
+use super::*;
+use pert_ui::InspectValue as Value;
+use perty_project::automation::{AutomationCurve, TrackAutomationLane};
+
+type Failure = Box<dyn std::error::Error>;
+
+/// Something in the tab that is open.
+fn part(lab: &Lab, tab: &str, key: &str) -> Result<WidgetId, Failure> {
+    let tab = lab.ui.find_descendant(&lab.root, tab)?.ok_or("tab")?;
+    (lab.ui.find_descendant(&tab, key)?).ok_or_else(|| format!("missing {key}").into())
+}
+
+/// Opens or closes a panel in the bottom stripe by its name.
+fn panel(lab: &mut Lab, tab: &str, name: &str) -> TestResult {
+    let stripe = part(lab, tab, "stripe-bottom")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let items = driver.semantics(&stripe)?.items;
+    let item = items
+        .into_iter()
+        .find(|item| item.name.as_deref() == Some(name));
+    let [x, y, w, h] = item.and_then(|item| item.bounds).ok_or("stripe button")?;
+    driver.click_at(pert_ui::Rect::new(x, y, w, h)?.center())?;
+    driver.settle()?;
+    Ok(())
+}
+
+/// Opens the menu that adds a lane, and gives the names of a section's rows.
+fn section(
+    lab: &mut Lab,
+    tab: &str,
+    (key, name): (&str, &str),
+) -> Result<(WidgetId, Vec<String>), Failure> {
+    let menu = part(lab, tab, "add-lane")?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let trigger = driver.exposed_part(&menu, "trigger")?;
+    driver.click(&trigger)?;
+    driver.settle()?;
+    let items = driver.exposed_part(&menu, "items")?;
+    let index = (driver.semantics(&items)?.items.iter())
+        .position(|item| item.name.as_deref() == Some(name))
+        .ok_or("section")?;
+    driver.click_item(&items, index)?;
+    driver.settle()?;
+    let level = driver.exposed_part(&menu, &format!("submenu/{key}"))?;
+    let items = driver.exposed_part(&level, "items")?;
+    let names = (driver.semantics(&items)?.items.into_iter())
+        .filter_map(|item| item.name)
+        .collect();
+    Ok((items, names))
+}
+
+fn add(lab: &mut Lab, tab: &str, at: (&str, &str), label: &str) -> TestResult {
+    let (items, names) = section(lab, tab, at)?;
+    let index = (names.iter().position(|name| name == label))
+        .ok_or_else(|| format!("{label} is not in {names:?}"))?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.click_item(&items, index)?;
+    driver.settle()?;
+    Ok(())
+}
+
+/// Chooses from a dropdown in the panel's toolbar.
+fn choose(lab: &mut Lab, tab: &str, key: &str, name: &str) -> TestResult {
+    let select = part(lab, tab, key)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let trigger = driver.exposed_part(&select, "control")?;
+    driver.click(&trigger)?;
+    driver.settle()?;
+    let items = driver.exposed_part(&select, "options")?;
+    let index = (driver.semantics(&items)?.items.iter())
+        .position(|item| item.name.as_deref() == Some(name))
+        .ok_or("choice")?;
+    driver.click_item(&items, index)?;
+    driver.settle()?;
+    Ok(())
+}
+
+/// A place on the curve, by its share of the visible time and by its value.
+fn at(lab: &Lab, tab: &str, left: f32, across: f32, value: f32) -> Result<Point, Failure> {
+    let curve = part(lab, tab, "automation-curve")?;
+    let r = lab.ui.bounds(&curve)?.ok_or("curve bounds")?;
+    let top = crate::components::interval::HEADER + 9.;
+    let height = r.height() - top - 9.;
+    Ok(Point::new(
+        r.x() + left + across * (r.width() - left),
+        r.y() + top + (1. - value) * height,
+    )?)
+}
+
+/// What the curve shows of each point under `field`.
+fn shown(lab: &Lab, tab: &str, field: &str) -> Result<Vec<Value>, Failure> {
+    let curve = part(lab, tab, "automation-curve")?;
+    let details = ui_pilot::inspect(&lab.ui, &curve)?.details;
+    let Some(Value::Object(state)) = details.properties.get("automation") else {
+        return Err("no curve".into());
+    };
+    let Some(Value::List(points)) = state.get("points") else {
+        return Err("no points".into());
+    };
+    Ok(points
+        .iter()
+        .filter_map(|point| match point {
+            Value::Object(point) => point.get(field).cloned(),
+            _ => None,
+        })
+        .collect())
+}
+
+const SONG: &str = "arrange";
+
+/// The lab with one clip on its first track and the panel open.
+fn arranged() -> Result<Lab, Failure> {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    let r = open(&mut lab, Workspace::Arrangement, "timeline")?;
+    Driver::new(&mut lab.ui).click_at(Point::new(
+        r.x() + arrangement::LEFT + 12.,
+        r.y() + arrangement::TOP + 12.,
+    )?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    panel(&mut lab, SONG, "Automation")?;
+    Ok(lab)
+}
+
+fn lanes(lab: &Lab, track: usize) -> Result<Vec<TrackAutomationLane>, Failure> {
+    match &lab.snapshot().document().data().tracks[track] {
+        perty_project::document::Track::Instrument(track) => Ok(track.automation.clone()),
+        perty_project::document::Track::Automation(_) => Err("instrument track".into()),
+    }
+}
+
+fn values(lane: &TrackAutomationLane) -> Vec<(u64, f32)> {
+    lane.points
+        .iter()
+        .map(|point| (point.at.as_u64(), point.value.as_normalized().as_f32()))
+        .collect()
+}
+
+#[test]
+fn a_drawn_volume_lane_is_heard_and_undone() -> TestResult {
+    let mut lab = arranged()?;
+    let plain = arranged_audio(&lab).map_err(app_error)?;
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    assert_eq!(lanes(&lab, 0)?.len(), 1);
+    let place = |lab: &Lab, x, v| at(lab, SONG, arrangement::LEFT, x, v);
+
+    // A click adds a point, and a press that moves places it in one edit.
+    let first = place(&lab, 0.001, 0.)?;
+    Driver::new(&mut lab.ui).click_at(first)?;
+    let before = lab.revision();
+    let (from, to) = (place(&lab, 0.25, 0.3)?, place(&lab, 0.5, 0.5)?);
+    Driver::new(&mut lab.ui).drag(from, to)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let drawn = values(&lanes(&lab, 0)?[0]);
+    assert_eq!(drawn.len(), 2, "{drawn:?}");
+    assert_eq!((drawn[0].0, drawn[1].0), (0, 2 * BAR.as_u64()));
+    assert!(
+        drawn[0].1 < 0.02 && (drawn[1].1 - 0.5).abs() < 0.02,
+        "{drawn:?}"
+    );
+    let faded = arranged_audio(&lab).map_err(app_error)?;
+    assert_ne!(plain, faded, "the lane is heard");
+
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_ne!(lab.revision(), before);
+    assert_eq!(
+        values(&lanes(&lab, 0)?[0]).len(),
+        1,
+        "one step undoes the drag"
+    );
+    Ok(())
+}
+
+#[test]
+fn points_are_moved_bent_and_removed() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("instrument", "Instrument"), "Pan")?;
+    let place = |lab: &Lab, x, v| at(lab, SONG, arrangement::LEFT, x, v);
+    for (x, v) in [(0.25, 0.), (0.5, 1.)] {
+        let at = place(&lab, x, v)?;
+        Driver::new(&mut lab.ui).click_at(at)?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    let bar = BAR.as_u64();
+    let state = |lab: &Lab| -> Result<_, Failure> { Ok(lanes(lab, 0)?.remove(0)) };
+    assert_eq!(values(&state(&lab)?), [(bar, 0.), (2 * bar, 1.)]);
+    assert_eq!(
+        shown(&lab, SONG, "value")?,
+        [Value::Text("100% L".into()), Value::Text("100% R".into())]
+    );
+
+    // Escape gives up a drag. A drag cannot pass the next point.
+    let (from, past) = (place(&lab, 0.25, 0.)?, place(&lab, 0.75, 0.5)?);
+    let before = lab.revision();
+    pointer(
+        &mut lab.ui,
+        from,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut lab.ui, past, PointerKind::Move)?;
+    Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    pointer(
+        &mut lab.ui,
+        past,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(lab.revision(), before);
+    Driver::new(&mut lab.ui).drag(from, past)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let moved = values(&state(&lab)?);
+    assert_eq!(moved[0].0, 2 * bar - STEP.as_u64());
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+
+    // The hollow handle in the middle bends the line.
+    let (middle, up) = (place(&lab, 0.375, 0.5)?, place(&lab, 0.375, 0.7)?);
+    Driver::new(&mut lab.ui).drag(middle, up)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let bent = state(&lab)?;
+    assert!(
+        matches!(bent.points[0].curve, AutomationCurve::Exponential(s) if s.as_i8() < 0),
+        "{bent:?}"
+    );
+
+    // The shape menu changes the selected point.
+    let first = place(&lab, 0.25, 0.)?;
+    Driver::new(&mut lab.ui).click_at(first)?;
+    Driver::new(&mut lab.ui).settle()?;
+    choose(&mut lab, SONG, "point-shape", "Smooth")?;
+    assert_eq!(state(&lab)?.points[0].curve, AutomationCurve::SCurve);
+
+    // The selected point follows the arrow keys, but not those that change view.
+    let last = place(&lab, 0.5, 1.)?;
+    Driver::new(&mut lab.ui).click_at(last)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let before = lab.revision();
+    let forward = pert_ui::KeyChord::navigate_forward();
+    Driver::new(&mut lab.ui).chord(forward, KeyCode::ArrowRight)?;
+    assert_eq!(lab.revision(), before);
+    Driver::new(&mut lab.ui).key(KeyCode::ArrowRight)?;
+    Driver::new(&mut lab.ui).key(KeyCode::ArrowDown)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let nudged = values(&state(&lab)?);
+    assert_eq!(nudged[1].0, 2 * bar + STEP.as_u64());
+    assert!((nudged[1].1 - 0.99).abs() < 1e-4);
+    assert_eq!(
+        shown(&lab, SONG, "selected")?,
+        [Value::Bool(false), Value::Bool(true)]
+    );
+    Driver::new(&mut lab.ui).key(KeyCode::Delete)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(state(&lab)?.points.len(), 1);
+    let first = place(&lab, 0.25, 0.)?;
+    pointer(
+        &mut lab.ui,
+        first,
+        PointerKind::Press(PointerButton::Secondary),
+    )?;
+    pointer(
+        &mut lab.ui,
+        first,
+        PointerKind::Release(PointerButton::Secondary),
+    )?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(state(&lab)?.points.is_empty());
+    let remove = part(&lab, SONG, "remove-lane")?;
+    Driver::new(&mut lab.ui).click(&remove)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(lanes(&lab, 0)?.is_empty());
+    Ok(())
+}
+
+/// A new point follows the pointer, not the place it was first snapped to.
+#[test]
+fn a_new_point_follows_the_pointer() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("track", "Track"), "Mute")?;
+    let place = |lab: &Lab, x, v| at(lab, SONG, arrangement::LEFT, x, v);
+    let step = 1. / 64.;
+    let (from, to) = (
+        place(&lab, 0.25 + 0.4 * step, 0.7)?,
+        place(&lab, 0.25 + 0.8 * step, 0.3)?,
+    );
+    Driver::new(&mut lab.ui).drag(from, to)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let bar = BAR.as_u64();
+    let sixteenth = STEP.as_u64();
+    assert_eq!(values(&lanes(&lab, 0)?[0]), [(bar + sixteenth, 0.)]);
+    // A switch that is already there turns over in the middle as well.
+    let (from, to) = (
+        place(&lab, 0.25 + step, 0.1)?,
+        place(&lab, 0.25 + step, 0.6)?,
+    );
+    Driver::new(&mut lab.ui).drag(from, to)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(values(&lanes(&lab, 0)?[0]), [(bar + sixteenth, 1.)]);
+    Ok(())
+}
+
+/// The panel follows the clip when something else than the timeline selects it.
+#[test]
+fn the_panel_follows_the_selected_clip() -> TestResult {
+    let mut lab = arranged()?;
+    let timeline = part(&lab, SONG, "timeline")?;
+    let r = lab.ui.bounds(&timeline)?.ok_or("timeline")?;
+    let row = ((r.height() - arrangement::TOP) / 4.).max(36.);
+    let y = r.y() + arrangement::TOP + 8.;
+    // A clip on the second track as well, and then the header of the first.
+    for at in [
+        Point::new(r.x() + arrangement::LEFT + 12., y + row)?,
+        Point::new(r.x() + 20., y)?,
+    ] {
+        Driver::new(&mut lab.ui).click_at(at)?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    assert_eq!((lanes(&lab, 0)?.len(), lanes(&lab, 1)?.len()), (1, 0));
+    let next = part(&lab, SONG, "next-object")?;
+    Driver::new(&mut lab.ui).click(&next)?;
+    Driver::new(&mut lab.ui).settle()?;
+    add(&mut lab, SONG, ("track", "Track"), "Pan")?;
+    assert_eq!((lanes(&lab, 0)?.len(), lanes(&lab, 1)?.len()), (1, 1));
+    // Muting a track chooses it beside the selected clip, until another clip is
+    // selected. Coming back to the first clip does not bring the track back.
+    let mute = Point::new(r.x() + arrangement::LEFT - 20., y)?;
+    Driver::new(&mut lab.ui).click_at(mute)?;
+    Driver::new(&mut lab.ui).settle()?;
+    add(&mut lab, SONG, ("track", "Track"), "Pan")?;
+    assert_eq!((lanes(&lab, 0)?.len(), lanes(&lab, 1)?.len()), (2, 1));
+    for key in ["next-object", "previous-object"] {
+        let step = part(&lab, SONG, key)?;
+        Driver::new(&mut lab.ui).click(&step)?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    add(&mut lab, SONG, ("track", "Track"), "Mute")?;
+    assert_eq!((lanes(&lab, 0)?.len(), lanes(&lab, 1)?.len()), (2, 2));
+    Ok(())
+}
+
+#[test]
+fn each_track_has_its_own_lanes() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("track", "Track"), "Mute")?;
+    // A switch takes no value in between, and holds until the next point.
+    let place = at(&lab, SONG, arrangement::LEFT, 0.25, 0.7)?;
+    Driver::new(&mut lab.ui).click_at(place)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let lane = lanes(&lab, 0)?.remove(0);
+    assert_eq!(values(&lane), [(BAR.as_u64(), 1.)]);
+    assert_eq!(lane.points[0].curve, AutomationCurve::Step);
+    let (_, names) = section(&mut lab, SONG, ("track", "Track"))?;
+    assert!(names.contains(&"Mute · has a lane".to_owned()), "{names:?}");
+    for _ in 0..2 {
+        Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+    }
+
+    // The second track has no clip, so the arrangement cannot play a lane there.
+    let timeline = part(&lab, SONG, "timeline")?;
+    let r = lab.ui.bounds(&timeline)?.ok_or("timeline")?;
+    let row = ((r.height() - arrangement::TOP) / 4.).max(36.);
+    Driver::new(&mut lab.ui).click_at(Point::new(
+        r.x() + 20.,
+        r.y() + arrangement::TOP + row + 8.,
+    )?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(shown(&lab, SONG, "value").is_err(), "no lane yet");
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    assert_eq!((lanes(&lab, 0)?.len(), lanes(&lab, 1)?.len()), (1, 1));
+    let note = |lab: &mut Lab| -> Result<Option<String>, Failure> {
+        let line = part(lab, SONG, "automation-note-line")?;
+        let Some(note) = lab.ui.find_descendant(&line, "automation-note")? else {
+            return Ok(None);
+        };
+        Ok(Driver::new(&mut lab.ui).semantics(&note)?.name)
+    };
+    assert_eq!(note(&mut lab)?, None, "an empty lane stops nothing");
+    let place = at(&lab, SONG, arrangement::LEFT, 0.25, 0.7)?;
+    Driver::new(&mut lab.ui).click_at(place)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let note = note(&mut lab)?.ok_or("warning")?;
+    assert!(note.contains("does not play in the arrangement"), "{note}");
+    Ok(())
+}
+
+/// Bars are drawn in 4/4, so another meter would put points in the wrong place.
+#[test]
+fn another_meter_has_no_curve_to_edit() -> TestResult {
+    let song = arrangement::lab().map_err(app_error)?;
+    let mut project = song.core.snapshot().document().candidate();
+    project.transport.default_meter.numerator = 3.try_into()?;
+    let mut lab = Lab::mount(Song::of(project).map_err(app_error)?)?;
+    open(&mut lab, Workspace::Arrangement, "timeline")?;
+    panel(&mut lab, SONG, "Automation")?;
+    let curve = part(&lab, SONG, "automation-curve")?;
+    let name = (Driver::new(&mut lab.ui).semantics(&curve)?.name).ok_or("name")?;
+    assert!(name.contains("4/4"), "{name}");
+    assert!(part(&lab, SONG, "add-lane").is_err());
+    Ok(())
+}
