@@ -119,3 +119,51 @@ fn note_grid_labs_render_parameter_and_cable_edits() -> TestResult {
     }
     Ok(())
 }
+
+/// Each track of the lab has its own instrument, and each Mod Grid changes the bar
+/// where its track plays.
+#[test]
+fn mod_grid_lab_plays_every_grid() -> TestResult {
+    let song = Song::mod_grid_lab().map_err(app_error)?;
+    let snap = song.core.snapshot();
+    let data = snap.document().data();
+    let used: std::collections::BTreeSet<_> = data
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            perty_project::document::Track::Instrument(track) => Some(track.instrument),
+            _ => None,
+        })
+        .collect();
+    assert_eq!((used.len(), data.instruments.len()), (4, 4));
+    assert_eq!(data.mod_grids.len(), 3);
+    for grid in &data.mod_grids {
+        let [track] = grid.data().assigned_tracks.as_slice() else {
+            return Err("Expected one track".into());
+        };
+        let start = data
+            .placements
+            .iter()
+            .find_map(|p| match p {
+                Placement::Pattern(p) if p.track == *track => Some(p.start),
+                _ => None,
+            })
+            .ok_or("Unplaced track")?;
+        let mut still = snap.document().candidate();
+        still
+            .mod_grids
+            .retain(|other| other.data().id != grid.data().id);
+        still
+            .editor
+            .layouts
+            .retain(|layout| layout.scope.graph() != Some(grid.data().id));
+        let still = Song::of(still).map_err(app_error)?;
+        let (moved, still) = (
+            audio(&song, start).map_err(app_error)?,
+            audio(&still, start).map_err(app_error)?,
+        );
+        let most = (moved.iter().zip(&still)).fold(0_f32, |most, (a, b)| most.max((a - b).abs()));
+        assert!(most > 1e-3, "{}: {most}", grid.data().name);
+    }
+    Ok(())
+}

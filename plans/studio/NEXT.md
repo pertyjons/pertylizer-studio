@@ -77,13 +77,18 @@ Done on 2026-12-25:
 - **Add module** offers Euclidean, Random Gates, Turing and Kinetic beside LFO, with the
   defaults that a patch gives them. A test renders each one from every output.
 
-Next, in this order:
+On 2026-12-26 `--mod-grid-lab` was added, with one instrument for each track. A
+[test](../../crates/studio/src/app/tests/grids/playback.rs) hears each of its three grids
+in the arrangement. In its window, browsing the grids, changing a macro with undo and
+redo, cutting a cable and drawing it again, switching to Global and following the link to
+the Mixer worked. A **This track** target in a global grid and a pattern loop were refused
+with their reason.
+Still listen to it, use physical input, and save and reopen in an ordinary window.
 
-1. Add a `--mod-grid-lab` with one instrument for each track, then try the view by hand.
-2. Offer the Envelope Follower under **Add module**. It plays, but only behind an
-   **Audio Tap**.
+Next, offer the Envelope Follower under **Add module**. It plays, but only behind an
+**Audio Tap**.
 
-Open questions, neither of which is part of the steps above:
+Open questions, neither of which is part of that step:
 
 - Tracks that share an instrument also share one mix stage, so a grid cannot move
   one of them. Chrome & Graph Teaching Demo is refused for this reason. Investigate

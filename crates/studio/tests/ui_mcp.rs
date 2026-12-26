@@ -14,12 +14,13 @@ use std::{
 
 type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-const LABS: [&str; 6] = [
+const LABS: [&str; 7] = [
     "--connection-lab",
     "--phrase-lab",
     "--tracker-lab",
     "--arrangement-lab",
     "--note-grid-lab",
+    "--mod-grid-lab",
     "--note-fx-lab",
 ];
 

@@ -245,13 +245,18 @@ and wide control rows horizontally to reach the remaining controls.
 
 ### Note Grid and Mod Grid
 
-Try the two detached playback labs from the workspace root. Both reuse the
+Try the three detached playback labs from the workspace root. They reuse the
 bundled arrangements with project seed 73. The original archives stay unchanged.
 
 - `cargo run --locked -- --note-grid-lab` opens Chrome & Graph Teaching Demo
   without its Mod Grids. They move single tracks that share one instrument,
   which cannot play. In Patterns choose **03 Ratchet pulse** (bar 5), follow the Note Grid
   link and change Ratchet count from 4 to 2.
+- `cargo run --locked -- --mod-grid-lab` opens the same demo with its three Mod Grids
+  and a separate copy of the instrument for each track, so that they play. In
+  **Mod Grid**, browse them with **Previous** and **Next**. They change the volume in
+  bars 3 and 4, the pan in bar 5 and the volume in bar 6. Change **Depth** on a
+  Target and play again to compare.
 - `cargo run --locked -- --note-fx-lab` opens Expression & Note-Processor Demo
   with the explicit seed needed for playback. Try **11. Chord + Arpeggiator**
   (bar 16). Disconnect Chord from Arpeggiator and compare the result.
