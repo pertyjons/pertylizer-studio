@@ -1,6 +1,7 @@
 //! How a lane reads, and whether the arrangement plays it. The lane can be one that
 //! Studio does not offer, such as for an instrument that its track no longer plays.
 use super::*;
+use perty_project::{graph::NodeDefinition, identity::NodeId};
 
 /// What is known of a lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,16 +50,28 @@ pub(in crate::app::curves) fn standing(
     })
 }
 
-pub(super) fn absolute(
+/// The parameters that a lane changes in the arrangement. A lane without points, or of
+/// a pattern that is not placed, changes none.
+pub(in crate::app::curves) fn reached(
     snapshot: &ProjectSnapshot,
-    reach: &Reach<'_>,
-    absolute: &AbsoluteTarget,
-) -> Result<(Scale, Option<Refusal>), Error> {
-    let listed = Target::Track(TrackLaneTarget::Absolute(absolute.clone()));
-    let data = snapshot.document().data();
-    let TargetOwner::Node(id) = absolute.owner else {
-        return Ok((mix_scale(&absolute.parameter), reach.ask(absolute)));
-    };
+    owner: Owner,
+    lane: &Lane,
+) -> Result<Vec<AbsoluteTarget>, Error> {
+    if lane.points.is_empty() {
+        return Ok(Vec::new());
+    }
+    match (&lane.target, owner) {
+        (Target::Track(TrackLaneTarget::Absolute(target)), _) => {
+            Ok(vec![plain(snapshot.document().data(), target.clone())?])
+        }
+        (Target::Pattern(target), Owner::Pattern(id)) => {
+            pattern::reached(snapshot, id, lane, target)
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn node(data: &ProjectCandidate, id: NodeId) -> Option<&GraphNode> {
     let instruments = data
         .instruments
         .iter()
@@ -66,7 +79,44 @@ pub(super) fn absolute(
     let effects = (data.returns.iter())
         .flat_map(|bus| &bus.effects.nodes)
         .chain(&data.master.effects.nodes);
-    let Some(node) = instruments.chain(effects).find(|node| node.id == id) else {
+    instruments.chain(effects).find(|node| node.id == id)
+}
+
+/// The target by the name that Studio shows. The renderer knows a trim and a delay's
+/// tone by an older name as well.
+pub(in crate::app::curves) fn plain(
+    data: &ProjectCandidate,
+    mut target: AbsoluteTarget,
+) -> Result<AbsoluteTarget, Error> {
+    let ParameterSelector::Native(key) = &target.parameter else {
+        return Ok(target);
+    };
+    let name = match (&target.owner, key.as_str()) {
+        (TargetOwner::Instance(_) | TargetOwner::Patch(_), "volume") => "trim",
+        (TargetOwner::Node(id), "tone")
+            if node(data, *id)
+                .is_some_and(|node| matches!(node.definition, NodeDefinition::Delay(_))) =>
+        {
+            "high_cut_position"
+        }
+        _ => return Ok(target),
+    };
+    target.parameter = ParameterKey::try_from(name.to_owned())?.into();
+    Ok(target)
+}
+
+pub(super) fn absolute(
+    snapshot: &ProjectSnapshot,
+    reach: &Reach<'_>,
+    target: &AbsoluteTarget,
+) -> Result<(Scale, Option<Refusal>), Error> {
+    let data = snapshot.document().data();
+    let absolute = &plain(data, target.clone())?;
+    let listed = Target::Track(TrackLaneTarget::Absolute(absolute.clone()));
+    let TargetOwner::Node(id) = absolute.owner else {
+        return Ok((mix_scale(&absolute.parameter), reach.ask(absolute)));
+    };
+    let Some(node) = node(data, id) else {
         return Ok((Scale::Percent, Some(Refusal::Silent)));
     };
     let choices = reach.module(node)?;

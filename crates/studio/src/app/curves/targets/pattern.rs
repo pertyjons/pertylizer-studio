@@ -1,10 +1,15 @@
 //! What a pattern's lane can change. The clips of the pattern decide what that is: each
 //! means the track that it lies on.
-use super::*;
-use perty_project::timeline::{
-    BindingUnavailable, ClipTargetResolution, PatternPlacement, Placement, RelativeTarget,
-    ResolvedClipTarget,
+use super::{standing::Standing, *};
+use perty_project::{
+    notes::ClipTick,
+    patterns::ClipLength,
+    timeline::{
+        BindingUnavailable, ClipTargetResolution, PatternPlacement, Placement, RelativeTarget,
+        ResolvedClipTarget,
+    },
 };
+use std::collections::BTreeSet;
 
 const NO_SLOTS: &str = "Studio cannot connect a pattern to modules yet. Automate them on the track";
 
@@ -124,6 +129,80 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<
     ])
 }
 
+/// Whether a clip gets as far as the lane's first point. The renderer leaves out the
+/// others. A repeated clip is never longer than its source at a time.
+pub(in crate::app::curves) fn hears(
+    placed: Option<TickSpan>,
+    length: ClipLength,
+    first: Option<ClipTick>,
+) -> bool {
+    let length = length.as_u64();
+    let span = placed.map_or(length, TickSpan::as_u64);
+    span > 0 && first.is_some_and(|first| first.as_u64() <= span.min(length))
+}
+
+/// What a lane changes when it is heard in a placement on `track`. Only a module or a
+/// bound target depends on the placement itself.
+pub(in crate::app::curves) fn meant(
+    snapshot: &ProjectSnapshot,
+    placement: PlacementId,
+    track: TrackId,
+    lane: AutomationLaneId,
+    target: &RelativeTarget,
+) -> Result<Option<AbsoluteTarget>, Error> {
+    let data = snapshot.document().data();
+    let meant = if by_track(target) {
+        aim(data, track, target)?
+    } else {
+        match snapshot.document().resolve_clip_target(placement, lane)? {
+            ClipTargetResolution::Resolved(resolved) => absolute_of(resolved)?,
+            ClipTargetResolution::Unavailable(_) => None,
+        }
+    };
+    meant
+        .map(|target| standing::plain(data, target))
+        .transpose()
+}
+
+/// Whether every placement on a track means the same.
+pub(in crate::app::curves) fn by_track(target: &RelativeTarget) -> bool {
+    !matches!(
+        target,
+        RelativeTarget::Node { .. } | RelativeTarget::ThisTarget(_)
+    )
+}
+
+/// What the lane changes, under every clip that plays it.
+pub(super) fn reached(
+    snapshot: &ProjectSnapshot,
+    id: PatternId,
+    lane: &Lane,
+    target: &RelativeTarget,
+) -> Result<Vec<AbsoluteTarget>, Error> {
+    let data = snapshot.document().data();
+    let pattern = (data.patterns.iter()).find(|pattern| pattern.id == id);
+    let length = pattern.ok_or("Pattern removed")?.length;
+    let first = lane
+        .points
+        .first()
+        .map(|point| ClipTick::new(point.at.as_u64()));
+    let mut asked = BTreeSet::new();
+    let mut targets = Vec::new();
+    for clip in clips(data, id) {
+        if !hears(clip.length_override, length, first)
+            || (by_track(target) && !asked.insert(clip.track))
+        {
+            continue;
+        }
+        if let Some(target) = meant(snapshot, clip.id, clip.track, lane.id, target)?
+            && !targets.contains(&target)
+        {
+            targets.push(target);
+        }
+    }
+    Ok(targets)
+}
+
 /// How a pattern's lane stands with every clip. The first one that refuses it stops the
 /// whole arrangement.
 pub(super) fn standing(
@@ -145,14 +224,19 @@ pub(super) fn standing(
     let length = (data.patterns.iter())
         .find(|pattern| pattern.id == id)
         .ok_or("Pattern removed")?
-        .length
-        .as_u64();
-    let first = lane.points.first().map(|point| point.at.as_u64());
+        .length;
+    let first = (lane.points.first()).map(|point| ClipTick::new(point.at.as_u64()));
+    let mut asked = BTreeSet::new();
     let reach = Reach::new(snapshot)?;
     let mut refused: Option<(Refusal, PlacementId)> = None;
     let mut placed = false;
     for clip in clips(data, id) {
         placed = true;
+        // A second clip on the same track has the same answer.
+        let heard = hears(clip.length_override, length, first);
+        if by_track(target) && (!heard || !asked.insert(clip.track)) {
+            continue;
+        }
         let refusal = match snapshot.document().resolve_clip_target(clip.id, lane.id)? {
             ClipTargetResolution::Resolved(resolved) => match absolute_of(resolved)? {
                 Some(target) => {
@@ -167,10 +251,6 @@ pub(super) fn standing(
             }
             ClipTargetResolution::Unavailable(_) => Some(Refusal::Unbound),
         };
-        // The renderer leaves out a clip that ends before the first point. A repeated
-        // clip is never longer than the pattern at a time.
-        let span = clip.length_override.map_or(length, TickSpan::as_u64);
-        let heard = span > 0 && first.is_some_and(|first| first <= span.min(length));
         // What surely stops the arrangement matters more than what may.
         let open = refused.is_none_or(|(known, _)| known == Refusal::Unknown);
         if let Some(refusal) = refusal.filter(|_| heard && open)

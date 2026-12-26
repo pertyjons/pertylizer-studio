@@ -1,5 +1,5 @@
 //! Lanes of a pattern, which mean something else on every track.
-use super::*;
+use super::{super::standing::Standing, *};
 use perty_core::{Gain, Semitones};
 use perty_project::{
     authoring::operations::{ClipSource, PlaceClip, TrackEdit, TrackTarget},

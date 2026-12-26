@@ -262,9 +262,9 @@ impl Component for EditorSpace {
         let row = cx.metric(MetricRole::ControlHeight);
         let gap = cx.metric(MetricRole::ItemGap);
         let bar = row + 2. * cx.metric(MetricRole::ControlPaddingY);
-        // Panel title, tools, the line below the curve, and the divider.
+        // Panel title, tools with their edges, the line below the curve, and the divider.
         let automation =
-            2. * row + bar + crate::app::curves::HEIGHT + cx.metric(MetricRole::ResizeWidth);
+            2. * row + bar + gap + crate::app::curves::HEIGHT + cx.metric(MetricRole::ResizeWidth);
         let height = match self.editor {
             // The tracker or the numeric note editor can add a row.
             Editor::Patterns { .. } => {

@@ -5,6 +5,7 @@
 //! it, and [`view`] puts the editor and its tools in a panel.
 mod editor;
 mod lane;
+mod notice;
 mod shape;
 mod targets;
 mod view;
@@ -22,6 +23,7 @@ use perty_project::{
     notes::TickSpan,
     timeline::Placement,
 };
+use std::{cell::RefCell, rc::Rc};
 pub(super) use view::{Host, KEY, window};
 
 /// The least height of the curve, its ruler and the overview.
@@ -109,7 +111,11 @@ struct Curves {
     point: Signal<Option<(AutomationLaneId, TickSpan)>>,
     snap: Signal<TickSpan>,
     message: Signal<String>,
+    /// The parameters offered last. The renderer looks through the whole song for them.
+    offered: Rc<RefCell<Option<Offered>>>,
 }
+
+type Offered = (ProjectRevision, Owner, Rc<Vec<targets::Section>>);
 
 /// The lanes of the selected track or pattern.
 struct Shown {
@@ -135,11 +141,27 @@ impl Curves {
             point: ui.signal(None),
             snap: ui.signal(super::phrase::STEP),
             message: host.message,
+            offered: Rc::default(),
         }
     }
 
     fn snapshot(&self) -> ProjectSnapshot {
         self.song.borrow().core.snapshot()
+    }
+
+    fn sections(
+        &self,
+        snapshot: &ProjectSnapshot,
+        owner: Owner,
+    ) -> Result<Rc<Vec<targets::Section>>, Error> {
+        if let Some((revision, from, sections)) = &*self.offered.borrow()
+            && (*revision, *from) == (snapshot.revision(), owner)
+        {
+            return Ok(sections.clone());
+        }
+        let sections = Rc::new(targets::sections(snapshot, owner)?);
+        *self.offered.borrow_mut() = Some((snapshot.revision(), owner, sections.clone()));
+        Ok(sections)
     }
 
     fn shown(

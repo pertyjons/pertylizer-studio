@@ -79,10 +79,10 @@ impl Editor {
         let Some(lane) = shown.lane() else {
             return Ok(Err(empty.to_owned()));
         };
-        let sections = targets::sections(&snapshot, shown.owner)?;
+        let sections = self.curves.sections(&snapshot, shown.owner)?;
         Ok(Ok(Plot {
             owner: shown.owner,
-            scale: targets::standing(&snapshot, shown.owner, lane)?.scale,
+            scale: targets::scale(&snapshot, shown.owner, &sections, lane)?,
             name: targets::name(&snapshot, shown.owner, &sections, &lane.target),
             lane: lane.clone(),
         }))

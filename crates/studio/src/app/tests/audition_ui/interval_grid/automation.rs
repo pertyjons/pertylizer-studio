@@ -470,3 +470,114 @@ fn a_pattern_says_what_it_cannot_change() -> TestResult {
     assert!(names[0].contains("Automate them on the track"), "{names:?}");
     Ok(())
 }
+
+/// Replaces what a field in the panel's toolbar holds.
+fn enter(lab: &mut Lab, tab: &str, key: &str, text: &str) -> TestResult {
+    let field = part(lab, tab, key)?;
+    let bar = part(lab, tab, "automation-bar")?;
+    lab.ui.reveal(&bar)?;
+    Driver::new(&mut lab.ui).settle()?;
+    // A narrow toolbar keeps the field in its overflow menu.
+    crate::app::tests::unfold(&mut lab.ui, &field)?;
+    lab.ui.reveal(&field)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.settle()?;
+    driver.click(&field)?;
+    driver.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
+    driver.type_text(text)?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
+    Ok(())
+}
+
+/// A point can be given its exact time and value.
+#[test]
+fn a_point_is_typed_in_place() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    for across in [0.25, 0.5] {
+        let place = at(&lab, SONG, arrangement::LEFT, across, 0.5)?;
+        Driver::new(&mut lab.ui).click_at(place)?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    let read = |lab: &Lab| Ok::<_, Failure>(values(&lanes(lab, 0)?[0]));
+    let bar = BAR.as_u64();
+    enter(&mut lab, SONG, "point-value", "12.5")?;
+    assert_eq!(read(&lab)?[1], (2 * bar, 0.125));
+    // The time can pass another point, and the same point stays selected.
+    enter(&mut lab, SONG, "point-time", "7")?;
+    assert_eq!(read(&lab)?[0], (7, 0.125));
+    enter(&mut lab, SONG, "point-value", "100")?;
+    assert_eq!(read(&lab)?[0], (7, 1.));
+    // The field shows tenths. Leaving it alone keeps the rest, typing them does not.
+    enter(&mut lab, SONG, "point-value", "49.96")?;
+    assert_eq!(read(&lab)?[0], (7, 0.4996));
+    let before = lab.revision();
+    let field = part(&lab, SONG, "point-value")?;
+    Driver::new(&mut lab.ui).click(&field)?;
+    Driver::new(&mut lab.ui).key(KeyCode::Enter)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(lab.revision(), before);
+    enter(&mut lab, SONG, "point-value", "50")?;
+    assert_eq!(read(&lab)?[0], (7, 0.5));
+    enter(&mut lab, SONG, "point-value", "100")?;
+    // Two points cannot share a time.
+    let before = lab.revision();
+    enter(&mut lab, SONG, "point-time", &bar.to_string())?;
+    assert_eq!(lab.revision(), before);
+    enter(&mut lab, SONG, "point-value", "100")?;
+    assert_eq!(lab.revision(), before);
+    Ok(())
+}
+
+/// A switch is set by the names of its two values.
+#[test]
+fn a_switch_is_set_by_name() -> TestResult {
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("track", "Track"), "Mute")?;
+    let place = at(&lab, SONG, arrangement::LEFT, 0.25, 0.1)?;
+    Driver::new(&mut lab.ui).click_at(place)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(values(&lanes(&lab, 0)?[0])[0].1, 0.);
+    choose(&mut lab, SONG, "point-switch", "Muted")?;
+    assert_eq!(values(&lanes(&lab, 0)?[0])[0].1, 1.);
+    Ok(())
+}
+
+/// The smallest window that Studio is made for still has room for a curve.
+#[test]
+fn a_small_window_keeps_the_curve_within_reach() -> TestResult {
+    for (tab, patterns) in [(SONG, false), (NOTES, true)] {
+        let mut lab = if patterns { patterned()? } else { arranged()? };
+        add(&mut lab, tab, ("track", "Track"), "Volume")?;
+        lab.ui.set_viewport(Viewport::new(900., 600., 1.)?)?;
+        lab.ui.ui_settings().set_zoom(pert_ui::UiZoom::new(1.25)?)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let curve = part(&lab, tab, "automation-curve")?;
+        lab.ui.reveal(&curve)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let height = lab.ui.bounds(&curve)?.ok_or("curve")?.height();
+        assert!(
+            height >= crate::app::curves::HEIGHT,
+            "{tab}: {height} of {}",
+            crate::app::curves::HEIGHT
+        );
+        let left = if patterns {
+            crate::app::roll::LEFT
+        } else {
+            arrangement::LEFT
+        };
+        let place = at(&lab, tab, left, 0.1, 0.5)?;
+        Driver::new(&mut lab.ui).click_at(place)?;
+        Driver::new(&mut lab.ui).settle()?;
+        // The fields have the longest text now, and still leave the curve its room.
+        enter(&mut lab, tab, "point-time", "480")?;
+        enter(&mut lab, tab, "point-value", "25")?;
+        let curve = part(&lab, tab, "automation-curve")?;
+        let height = lab.ui.bounds(&curve)?.ok_or("curve")?.height();
+        assert!(height >= crate::app::curves::HEIGHT, "{tab}: {height}");
+        let points = shown(&lab, tab, "value")?;
+        assert_eq!(points, [Value::Text("25%".to_owned())], "{tab}");
+    }
+    Ok(())
+}

@@ -6,6 +6,7 @@ use crate::views::{
     module::{Addressable, addressable},
     patch::PatchNames,
 };
+pub(super) use pattern::{by_track, hears, meant};
 use perty_project::{
     automation::{AbsoluteTarget, TargetOwner, TrackLaneTarget},
     document::{InstrumentInstance, InstrumentTrack, Track},
@@ -21,7 +22,7 @@ use perty_render::owned_patch::{
     ModGridReach, ModGridRefusal,
     jobs::{live_parameters::is_live_candidate, mod_grid_reach},
 };
-pub(super) use standing::{Standing, standing};
+pub(super) use standing::{plain, reached, standing};
 
 /// How a lane's values read. A module's own units stay with the renderer, so its
 /// parameters show how far they are through their range.
@@ -49,6 +50,25 @@ impl Scale {
             Self::Mute => "Heard".to_owned(),
             Self::Switch if value >= 0.5 => "On".to_owned(),
             Self::Switch => "Off".to_owned(),
+        }
+    }
+
+    /// The numbers that a value is typed as, with their unit. A switch has names.
+    pub fn range(self) -> Option<(f64, f64, &'static str)> {
+        match self {
+            Self::Percent => Some((0., 100., "%")),
+            Self::Pan => Some((-100., 100., "")),
+            Self::Pitch => Some((-48., 48., "st")),
+            Self::Mute | Self::Switch => None,
+        }
+    }
+
+    pub fn help(self) -> &'static str {
+        match self {
+            Self::Percent => "Value of the point, as a share of the parameter's range",
+            Self::Pan => "Value of the point. −100 is left and 100 is right",
+            Self::Pitch => "Value of the point, in semitones",
+            Self::Mute | Self::Switch => "Value from this point on",
         }
     }
 
@@ -337,6 +357,19 @@ pub(super) fn find<'a>(
         let choice = (section.choices.iter()).find(|choice| choice.target == *target)?;
         Some((section, choice))
     })
+}
+
+/// How the lane's values read.
+pub(super) fn scale(
+    snapshot: &ProjectSnapshot,
+    owner: Owner,
+    sections: &[Section],
+    lane: &Lane,
+) -> Result<Scale, Error> {
+    match find(sections, &lane.target) {
+        Some((_, choice)) => Ok(choice.scale),
+        None => Ok(standing(snapshot, owner, lane)?.scale),
+    }
 }
 
 /// The lane's parameter, with the module or mix that has it.

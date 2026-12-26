@@ -314,7 +314,7 @@ fn an_older_parameter_name_is_not_called_unplayable() -> Checked {
             parameter: ParameterKey::try_from("tone".to_owned())?.into(),
         });
         let told = told(&snapshot, owner, &older)?.1;
-        assert_eq!(told, Some(Refusal::Unknown));
+        assert_eq!(told, None);
         assert_eq!(refused(&mut song, vec![with_point(owner, &older)?])?, None);
         return Ok(());
     }
