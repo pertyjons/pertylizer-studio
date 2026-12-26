@@ -108,7 +108,7 @@ fn placement_round_trip() -> TestResult {
         ui.find_descendant(&arrangement, "next-object")?
     );
     ui.select_window(&ui.primary_window())?;
-    nav.recover_windows(&ui)?;
+    nav.recover_windows(&ui, None)?;
     let request = ui.take_presentation_requests()?.pop().ok_or("redock")?;
     assert!(matches!(request.action(),pert_ui::PresentationAction::Redock(id) if id==&window));
     ui.redock(&window)?;

@@ -30,10 +30,11 @@ pub(crate) fn mount_native(
     path: Option<PathBuf>,
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
     tracker: bool,
+    lab: bool,
 ) -> Result<Rc<preferences::Preferences>, RuntimeError> {
     let commands = commands::Commands::new(ui)?;
     let preferences = commands.preferences.clone();
-    preferences.load(ui);
+    preferences.load(ui, lab);
     mount_startup(ui, song, path, endpoint, tracker, commands)?;
     Ok(preferences)
 }
@@ -48,8 +49,7 @@ pub(crate) fn mount_automated(
 ) -> Result<(Automation, Rc<preferences::Preferences>), RuntimeError> {
     let commands = commands::Commands::new(ui)?;
     let preferences = commands.preferences.clone();
-    #[cfg(not(test))]
-    preferences.load(ui);
+    preferences.load(ui, true);
     mount_startup(ui, song, path, None, tracker, commands.clone())?;
     Ok((Automation::new(commands), preferences))
 }

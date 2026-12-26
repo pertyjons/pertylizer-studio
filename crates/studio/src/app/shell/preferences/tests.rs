@@ -106,3 +106,19 @@ fn appearance_file_rejects_unknown_missing_and_invalid_values_without_overwritin
     }
     Ok(())
 }
+
+#[test]
+fn labs_never_read_or_update_user_appearance() -> Result {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("appearance.json");
+    let ui = crate::test_runtime();
+    let prefs = Preferences::new(&ui, Console::new(&ui))?;
+    let bytes = serde_json::to_vec(&Settings::capture(&ui, Selection::default())?)?;
+    std::fs::write(&path, &bytes)?;
+    prefs.load_from(&ui, true, || Some(path.clone()));
+    assert!(prefs.file.borrow().is_none());
+    ui.ui_settings().set_zoom(UiZoom::new(1.25)?)?;
+    prefs.save(&ui)?;
+    assert_eq!(std::fs::read(path)?, bytes);
+    Ok(())
+}

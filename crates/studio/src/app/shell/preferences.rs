@@ -1,5 +1,6 @@
 //! Per-user appearance. Only the native app reads or writes the configuration.
 mod fonts;
+mod window;
 use crate::console::{Console, Source};
 use pert_ui::{Density, FontFamilyId, FontRole, ThemeMode, UiZoom, prelude::*};
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,7 @@ fn config_path() -> Option<PathBuf> {
 }
 
 pub(crate) struct Preferences {
+    window: RefCell<Option<window::Open>>,
     catalog: RefCell<fonts::Catalog>,
     selected: RefCell<Selection>,
     system_body: FontFamilyId,
@@ -96,6 +98,7 @@ pub(crate) struct Preferences {
 impl Preferences {
     pub(in crate::app) fn new(ui: &Runtime, console: Console) -> Result<Rc<Self>, RuntimeError> {
         Ok(Rc::new(Self {
+            window: RefCell::default(),
             catalog: RefCell::default(),
             selected: RefCell::default(),
             system_body: ui.fonts().default_font(FontRole::Body)?,
@@ -105,14 +108,21 @@ impl Preferences {
         }))
     }
 
-    fn warning(&self, message: &str) {
+    pub(super) fn warning(&self, message: &str) {
         self.console
             .record(Source::Settings, crate::console::Level::Warning, message);
         eprintln!("[studio] {message}");
     }
 
-    pub(in crate::app) fn load(&self, ui: &Runtime) {
-        let Some(path) = config_path() else {
+    pub(in crate::app) fn load(&self, ui: &Runtime, lab: bool) {
+        self.load_from(ui, lab, config_path);
+    }
+
+    fn load_from(&self, ui: &Runtime, lab: bool, path: impl FnOnce() -> Option<PathBuf>) {
+        if lab {
+            return;
+        }
+        let Some(path) = path() else {
             self.warning(
                 "No configuration directory. Appearance changes will last for this session.",
             );

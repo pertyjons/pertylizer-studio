@@ -81,6 +81,7 @@ pub(in crate::app) struct Commands {
     pub(in crate::app) icons: Rc<crate::icons::Icons>,
     pub(in crate::app) console: crate::console::Console,
     current: Rc<RefCell<Weak<Session>>>,
+    settings: CommandId,
     items: Vec<(&'static str, CommandId)>,
     previews: Vec<(&'static str, CommandId)>,
 }
@@ -89,6 +90,20 @@ impl Commands {
     pub(in crate::app) fn new(ui: &mut Runtime) -> Result<Self, RuntimeError> {
         let console = crate::console::Console::new(ui);
         let current = Rc::new(RefCell::new(Weak::<Session>::new()));
+        let preferences = super::preferences::Preferences::new(ui, console.clone())?;
+        let data = preferences.clone();
+        let active = current.clone();
+        let settings = ui.register_command(
+            "Preferences…",
+            CommandScope::Application,
+            vec![KeyChord::primary(',')],
+            move |ui, context| {
+                let active = active.clone();
+                data.open_window(ui, context, move || {
+                    active.borrow().upgrade().ok_or(RuntimeError::Unmounted)
+                })
+            },
+        )?;
         let mut items = Vec::new();
         for (key, name, chords, direction) in [
             ("undo", "Undo", vec![KeyChord::primary('z')], Undo),
@@ -128,7 +143,11 @@ impl Commands {
                 }),
             )?;
             let active = current.clone();
-            ui.command_enabled(&id, move |_, _| {
+            let prefs = preferences.clone();
+            ui.command_enabled(&id, move |_, context| {
+                if prefs.is_settings(&context.window) {
+                    return Ok(false);
+                }
                 active
                     .borrow()
                     .upgrade()
@@ -166,7 +185,11 @@ impl Commands {
             };
             ui.set_command_icon(&id, Some(icon.into()))?;
             let active = current.clone();
-            ui.command_enabled(&id, move |_, _| {
+            let prefs = preferences.clone();
+            ui.command_enabled(&id, move |_, context| {
+                if prefs.is_settings(&context.window) {
+                    return Ok(false);
+                }
                 let Some(session) = active.borrow().upgrade() else {
                     return Ok(false);
                 };
@@ -190,6 +213,10 @@ impl Commands {
             },
         )?;
         ui.set_command_icon(&id, Some(pert_ui::Icon::Search.into()))?;
+        let prefs = preferences.clone();
+        ui.command_enabled(&id, move |_, context| {
+            Ok(!prefs.is_settings(&context.window))
+        })?;
         items.push(("commands", id));
         let icons = crate::icons::Icons::register(ui)?;
         let mut previews = Vec::new();
@@ -206,7 +233,8 @@ impl Commands {
         }
         Ok(Self {
             icons,
-            preferences: crate::app::shell::preferences::Preferences::new(ui, console.clone())?,
+            preferences,
+            settings,
             console,
             current,
             items,
@@ -226,6 +254,23 @@ impl Commands {
         if let Some(previous) = self.current.replace(Rc::downgrade(session)).upgrade() {
             previous.audition.cancel_input();
         }
+    }
+
+    pub(super) fn settings_item(&self, ui: &Runtime) -> Result<MenuItem, RuntimeError> {
+        let prefs = self.preferences.clone();
+        MenuItem::command(ui, "preferences", &self.settings, move |cx, receipt| {
+            let prefs = prefs.clone();
+            cx.defer(move |_| {
+                if !matches!(
+                    receipt.status(),
+                    pert_ui::CommandStatus::Finished(Ok(pert_ui::CommandOutcome::Invoked))
+                ) {
+                    prefs.warning(&format!("Preferences unavailable: {:?}", receipt.status()));
+                }
+                Ok(())
+            })?;
+            Ok(())
+        })
     }
 
     pub(in crate::app) fn menu(&self, ui: &Runtime) -> Result<Vec<MenuItem>, RuntimeError> {

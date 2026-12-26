@@ -15,7 +15,9 @@ pub(in crate::app) fn pitch(
 ) -> Option<MidiNote> {
     use KeyCode::*;
     if event.transition != KeyTransition::Released
-        && (keyboard.modifiers().primary() || keyboard.modifiers().alt)
+        && (keyboard.modifiers().primary()
+            || keyboard.modifiers().alt
+            || (event.code == Comma && keyboard.modifiers() != Modifiers::default()))
     {
         return None;
     }

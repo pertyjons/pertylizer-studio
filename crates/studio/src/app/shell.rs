@@ -258,7 +258,11 @@ pub(super) fn build(
                 "View",
                 vec![
                     MenuItem::submenu("previews", "Workspace previews", commands.previews(ui)?),
-                    MenuItem::submenu("layout", "Layout", super::layout::menu(nav)),
+                    MenuItem::submenu(
+                        "layout",
+                        "Layout",
+                        super::layout::menu(nav, &commands.preferences),
+                    ),
                     keyboard_mode("dock", "Dock keyboard", pert_ui::ToolWindowMode::Docked),
                     keyboard_mode("float", "Float keyboard", pert_ui::ToolWindowMode::Floating),
                     keyboard_mode(
@@ -279,6 +283,7 @@ pub(super) fn build(
                 vec![
                     appearance::menu(ui, commands, fonts)?
                         .leading_icon(commands.icons.palette.clone()),
+                    commands.settings_item(ui)?,
                     MenuItem::new("audio", "Audio…", |_| Ok(())).disabled(),
                 ],
             ),

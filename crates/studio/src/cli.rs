@@ -76,10 +76,12 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(pert_ui::ApplicationError::from)?;
                 let endpoint = mcp.then(|| crate::mcp::Endpoint::start(ui)).transpose()?;
                 let workspace = song.core.workspace.clone();
-                let preferences = app::mount_native(ui, song, path.clone(), endpoint, tracker)?;
+                let preferences =
+                    app::mount_native(ui, song, path.clone(), endpoint, tracker, lab.is_some())?;
                 Ok((workspace, preferences))
             })
             .on_close(|ui, (workspace, preferences), window| {
+                preferences.closing(ui, window);
                 if *window == ui.primary_window() {
                     if !workspace.can_quit().map_err(document::app_error)? {
                         return Ok(pert_ui::NativeCloseAction::KeepOpen);
@@ -141,6 +143,7 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
         Ok((host, workspace, preferences))
     })
     .on_close(|ui, (_, workspace, preferences), window| {
+        preferences.closing(ui, window);
         if *window == ui.primary_window() {
             if !workspace.can_quit().map_err(document::app_error)? {
                 return Ok(pert_ui::NativeCloseAction::KeepOpen);

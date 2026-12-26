@@ -136,3 +136,35 @@ pub(super) fn menu(
         ],
     ))
 }
+
+pub(super) fn window_controls(
+    ui: &Runtime,
+    prefs: &std::rc::Rc<super::preferences::Preferences>,
+) -> Result<Element, RuntimeError> {
+    let action = |step: Zoom| {
+        let prefs = prefs.clone();
+        move |cx: &mut EventContext| {
+            let prefs = prefs.clone();
+            cx.defer(move |ui| {
+                let settings = ui.ui_settings();
+                settings.set_zoom(step.next(settings.zoom()?))?;
+                prefs.save(ui)
+            })?;
+            Ok(())
+        }
+    };
+    Ok(Row::new([
+        Label::new("Interface zoom").key("title"),
+        Button::new("Zoom out", action(Zoom::Out)).key("out"),
+        Label::new(
+            ui.ui_settings()
+                .zoom_binding()?
+                .map(|zoom| format!("{:.0}%", zoom.get() * 100.))?,
+        )
+        .key("percent"),
+        Button::new("Zoom in", action(Zoom::In)).key("in"),
+        Button::new("Reset", action(Zoom::Reset)).key("reset"),
+    ])
+    .gap(8)
+    .key("zoom"))
+}
