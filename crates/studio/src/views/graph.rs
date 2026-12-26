@@ -24,11 +24,12 @@ mod geometry;
 pub(super) use cards::land;
 mod gestures;
 mod overview;
-pub(crate) use overview::PatchAction;
+pub(crate) use overview::CanvasAction;
 mod paint;
+mod placement;
 mod positions;
 use gestures::Gesture;
-use positions::{CanvasLayout, Card, beside};
+use positions::{CanvasLayout, Card};
 pub(crate) use positions::{CanvasMemory, Origin};
 
 /// Selection is shared with the outline, including its nested field rows.
@@ -64,8 +65,12 @@ impl Endpoint {
 struct Node {
     category: Option<perty_project::authoring::presentation::Category>,
     id: NodeId,
+    home: Cell<Point>,
     position: Cell<Point>,
     size: Cell<Size>,
+    /// The size that the other cards keep clear of. Text metrics shift a little with
+    /// the view scale, which must not move any card.
+    room: Cell<Size>,
     ports: Vec<Port>,
 }
 
@@ -73,9 +78,38 @@ impl Node {
     fn card(&self) -> Card {
         Card {
             id: self.id,
+            home: self.home.get(),
             position: self.position.get(),
-            size: self.size.get(),
+            size: self.room.get(),
         }
+    }
+
+    fn put(&self, point: Point) {
+        self.home.set(point);
+        self.position.set(point);
+    }
+
+    /// Takes a measured size. Returns whether the card needs other room than before.
+    /// `rescaled` tells that only the view scale changed since the last measurement.
+    fn measured(&self, size: Size, rescaled: bool) -> bool {
+        let before = self.size.replace(size);
+        let room = self.room.get();
+        let differs = |a: Size, b: Size, share: f32| {
+            let far = |a: f32, b: f32| (a - b).abs() > 1. + share * b;
+            far(a.width(), b.width()) || far(a.height(), b.height())
+        };
+        let grown = if room == Size::ZERO {
+            true
+        } else if before == Size::ZERO {
+            // A rebuilt canvas may show the card at another scale than its room was measured.
+            differs(size, room, 0.05)
+        } else {
+            !rescaled && differs(size, before, 0.)
+        };
+        if grown {
+            self.room.set(size);
+        }
+        grown
     }
 }
 
@@ -139,13 +173,21 @@ pub(crate) struct GraphCanvas<A: Adapter> {
     selected: Option<NodeId>,
     follow: Option<crate::components::panels::inspector::Follow<NodeId>>,
     related: Vec<NodeId>,
-    view: ViewTransform,
+    view: Cell<ViewTransform>,
+    viewport: Cell<Size>,
+    /// The view as opened around cards without saved positions, until it is changed.
+    opened: Cell<Option<(ViewTransform, Size)>>,
     gesture: Gesture,
-    actions: Option<pert_ui::Signal<Option<PatchAction>>>,
+    actions: Option<pert_ui::Signal<Option<CanvasAction>>>,
     map_area: Cell<Option<Rect>>,
     unplaced: RefCell<Vec<NodeId>>,
     /// Cards to place once their size is known.
     added: RefCell<Vec<NodeId>>,
+    /// Cards that the canvas has not shown before. The view moves to them.
+    fresh: RefCell<Vec<NodeId>>,
+    /// Whether cards may be in the way of each other.
+    crowded: Cell<bool>,
+    measured_at: Cell<ViewScale>,
     title_height: Cell<f32>,
     title_actions_width: Cell<f32>,
 }
@@ -172,9 +214,11 @@ impl<A: Adapter> GraphCanvas<A> {
             nodes.push(Node {
                 category: frame.category,
                 id,
+                home: Cell::new(position),
                 position: Cell::new(position),
                 ports: frame.ports().to_vec(),
                 size: Cell::new(Size::ZERO),
+                room: Cell::new(Size::ZERO),
             });
             let frame = frame.select_on_focus(navigation.selection.clone(), selection_key(id));
             children.push(Element::new(card_key(id), frame));
@@ -192,12 +236,20 @@ impl<A: Adapter> GraphCanvas<A> {
             navigation: navigation.clone(),
             highlighted: Vec::new(),
             related: Vec::new(),
-            view: ViewTransform::new(ViewScale::new(INITIAL_SCALE)?, Point::new(0., 0.)?),
+            view: Cell::new(ViewTransform::new(
+                ViewScale::new(INITIAL_SCALE)?,
+                Point::new(0., 0.)?,
+            )),
+            viewport: Cell::new(Size::ZERO),
+            opened: Cell::default(),
             gesture: Gesture::Idle,
             actions: None,
             map_area: Cell::default(),
             unplaced: RefCell::new(unplaced),
             added: RefCell::default(),
+            fresh: RefCell::default(),
+            crowded: Cell::new(true),
+            measured_at: Cell::default(),
             title_height: Cell::new(TITLE_HEIGHT),
             title_actions_width: Cell::new(TITLE_ACTIONS_WIDTH),
         })
@@ -217,8 +269,8 @@ impl<A: Adapter> GraphCanvas<A> {
         &mut self,
         memory: CanvasMemory<A::Connection>,
     ) -> Result<(), GeometryError> {
-        if let Some(CanvasLayout { view, cards }) = &*memory.layout.borrow() {
-            self.view = *view;
+        if let Some(CanvasLayout { view, cards, .. }) = &*memory.layout.borrow() {
+            self.view.set(*view);
             self.nodes.sort_by_key(|n| {
                 cards
                     .iter()
@@ -227,9 +279,15 @@ impl<A: Adapter> GraphCanvas<A> {
             });
             for node in &self.nodes {
                 if let Some(card) = cards.iter().find(|card| card.id == node.id) {
+                    node.home.set(card.home);
                     node.position.set(card.position);
+                    node.room.set(card.size);
+                    if card.size == Size::ZERO {
+                        self.fresh.borrow_mut().push(node.id);
+                    }
                 } else {
                     self.added.borrow_mut().push(node.id);
+                    self.fresh.borrow_mut().push(node.id);
                 }
             }
             self.unplaced.borrow_mut().clear();
@@ -238,9 +296,19 @@ impl<A: Adapter> GraphCanvas<A> {
         Ok(())
     }
 
+    fn space(&self) -> placement::Viewport {
+        placement::Viewport {
+            size: self.viewport.get(),
+            map: self.map_area(),
+        }
+    }
+
     fn remember_session(&self) {
-        self.memory
-            .remember(self.view, self.nodes.iter().map(Node::card));
+        self.memory.remember(
+            self.view.get(),
+            self.space(),
+            self.nodes.iter().map(Node::card),
+        );
     }
 
     pub(crate) fn modules(&self) -> super::outline::Modules {
@@ -317,14 +385,26 @@ impl<A: Adapter> Component for GraphCanvas<A> {
         self.title_height.set(title_height(control_height));
         self.title_actions_width
             .set(title_actions_width(control_height));
+        let rescaled = self.measured_at.replace(self.view.get().scale()) != self.view.get().scale();
         for index in 0..cx.len() {
             let key = cx.measurement().key(index)?;
-            if let Some(node) = self.nodes.iter().find(|node| card_key(node.id) == key) {
-                node.size.set(cx.measure(index, Constraints::default())?);
+            if let Some(node) = self.nodes.iter().find(|node| card_key(node.id) == key)
+                && node.measured(cx.measure(index, Constraints::default())?, rescaled)
+            {
+                self.crowded.set(true);
             }
         }
+        self.viewport.set(size);
+        let scale = self.view.get().scale();
         self.place_missing_cards()?;
         self.place_added_cards()?;
+        self.place_fresh_cards()?;
+        self.separate_cards()?;
+        self.reveal_fresh_cards()?;
+        if self.view.get().scale() != scale {
+            // The runtime reads a scale before it arranges, so it needs another pass.
+            cx.request_update();
+        }
         self.remember_session();
         for index in 0..cx.len() {
             let key = cx.measurement().key(index)?;
@@ -359,7 +439,7 @@ impl<A: Adapter> Component for GraphCanvas<A> {
             KeyCode::Escape => self.cancel_input(cx),
             KeyCode::Home => {
                 self.cancel_input(cx);
-                self.view = ViewTransform::IDENTITY;
+                self.view.set(ViewTransform::IDENTITY);
             }
             _ => return Ok(InputOutcome::Ignored),
         }

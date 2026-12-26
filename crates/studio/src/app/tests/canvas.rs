@@ -52,6 +52,14 @@ fn add_from_context_menu(
     Ok((canvas, point))
 }
 
+/// The scale that a canvas opens at.
+const INITIAL: f32 = 0.68;
+
+/// Whether a card lies on the grid line closest to where it was put.
+fn snapped(shown: f32, wanted: f32, scale: f32) -> bool {
+    (shown - wanted).abs() <= 12. * scale + 0.01
+}
+
 #[test]
 fn background_menu_adds_an_effect_at_the_pointer() -> TestResult {
     let mut ui = crate::test_runtime();
@@ -70,7 +78,8 @@ fn background_menu_adds_an_effect_at_the_pointer() -> TestResult {
         .find_descendant(&canvas, &selected)?
         .ok_or("effect card")?;
     let card = ui.bounds(&card)?.ok_or("card bounds")?;
-    assert_eq!((card.x(), card.y()), (point.x(), point.y()));
+    assert!(snapped(card.x(), point.x(), INITIAL));
+    assert!(snapped(card.y(), point.y(), INITIAL));
     Ok(())
 }
 
@@ -264,11 +273,12 @@ fn module_drag_survives_detach_and_redock() -> TestResult {
     let oscillator = ui.find_descendant(&canvas, "node-42")?.ok_or("node-42")?;
     let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
     let start = Point::new(before.x() + 50.0, before.y() + 20.0)?;
-    let end = start.offset(60.0, 35.0)?;
+    // Away from the cards beside and below it.
+    let end = start.offset(-30.0, -12.0)?;
     Driver::new(&mut ui).drag(start, end)?;
     let moved = ui.bounds(&oscillator)?.ok_or("moved")?;
-    assert!((moved.x() - before.x() - 60.0).abs() < 0.01);
-    assert!((moved.y() - before.y() - 35.0).abs() < 0.01);
+    assert!(snapped(moved.x(), before.x() - 30., INITIAL));
+    assert!(snapped(moved.y(), before.y() - 12., INITIAL));
 
     let tabs = ui.find_descendant(&root, "views")?.ok_or("tabs")?;
     ui.reveal_child(&tabs, "mixer")?;
@@ -362,10 +372,10 @@ fn pan_and_zoom_preserve_content_coordinates() -> TestResult {
     let zoomed = ui.bounds(&oscillator)?.ok_or("zoomed")?;
     assert!((zoomed.width() - before.width() * 1.5).abs() < 0.01);
     let from = Point::new(zoomed.x() + 40.0, zoomed.y() + 20.0)?;
-    let to = from.offset(60.0, 0.)?;
+    let to = from.offset(-60.0, 0.)?;
     Driver::new(&mut ui).drag(from, to)?;
     let moved = ui.bounds(&oscillator)?.ok_or("moved")?;
-    assert!((moved.x() - zoomed.x() - 60.0).abs() < 0.01);
+    assert!(snapped(moved.x(), zoomed.x() - 60., 1.5));
     ui.command_key_input(CommandKeyInput::new(
         KeyCode::Home,
         KeyAction::Press,
@@ -378,7 +388,8 @@ fn pan_and_zoom_preserve_content_coordinates() -> TestResult {
     ))?;
     Driver::new(&mut ui).settle()?;
     let reset = ui.bounds(&oscillator)?.ok_or("reset")?;
-    assert!((reset.x() - before.x() - 40.0).abs() < 0.01);
+    let distance = (moved.x() - zoomed.x()) / 1.5;
+    assert!((reset.x() - before.x() - distance).abs() < 0.01);
     assert_eq!(reset.width(), before.width());
     assert!(ui.validation_report().issues.is_empty());
     Ok(())
@@ -428,11 +439,11 @@ fn overlapping_modules_drag_the_module_painted_on_top() -> TestResult {
             < heading(scene.commands(), filter_before).ok_or("filter heading")?
     );
     let overlap = Point::new(filter_before.x() + 30.0, filter_before.y() + 20.0)?;
-    let end = overlap.offset(30.0, 20.0)?;
+    let end = overlap.offset(0., -60.)?;
     Driver::new(&mut ui).drag(overlap, end)?;
     assert_eq!(ui.bounds(&oscillator)?, Some(oscillator_before));
     let filter_after = ui.bounds(&filter)?.ok_or("moved filter")?;
-    assert!((filter_after.x() - filter_before.x() - 30.0).abs() < 0.01);
+    assert!(snapped(filter_after.y(), filter_before.y() - 60., INITIAL));
     Ok(())
 }
 
@@ -753,5 +764,76 @@ fn parallel_monitor(on_cable: bool) -> TestResult {
     )?;
     assert_eq!(revision, owner.borrow().core.snapshot().revision());
     assert!(ui.find_descendant(&root, "patch-targets")?.is_some());
+    Ok(())
+}
+
+/// The bundled demo's saved columns are narrower than the cards.
+#[test]
+fn saved_cards_open_apart_and_make_room_when_one_unfolds() -> TestResult {
+    let song = crate::song::Song::mod_grid_lab().map_err(crate::document::app_error)?;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(1600., 1000., 1.)?)?;
+    let root = mount_workspace(&mut ui, song)?;
+    Driver::new(&mut ui).settle()?;
+    let views = ui.find_descendant(&root, "canvas")?.ok_or("canvas")?;
+    let canvas = ui.find_descendant(&views, "instrument-5")?.ok_or("patch")?;
+    let cards = |ui: &Runtime| -> Result<Vec<pert_ui::Rect>, Box<dyn std::error::Error>> {
+        (41..=45)
+            .map(|id| {
+                let card = ui.find_descendant(&canvas, &format!("node-{id}"))?;
+                Ok(ui.bounds(&card.ok_or("card")?)?.ok_or("bounds")?)
+            })
+            .collect()
+    };
+    // At least a cell of 24 points, less what text metrics vary by.
+    let apart = |cards: &[pert_ui::Rect], scale: f32| {
+        let gap = 21. * scale;
+        cards.iter().enumerate().all(|(at, a)| {
+            cards[..at].iter().all(|b| {
+                a.x() >= b.x() + b.width() + gap
+                    || b.x() >= a.x() + a.width() + gap
+                    || a.y() >= b.y() + b.height() + gap
+                    || b.y() >= a.y() + a.height() + gap
+            })
+        })
+    };
+    let opened = cards(&ui)?;
+    assert!(apart(&opened, INITIAL), "{opened:?}");
+
+    let oscillator = ui
+        .find_descendant(&canvas, "node-41")?
+        .ok_or("oscillator")?;
+    let mut unfolded = 0;
+    for index in 0..4 {
+        let Some(group) = ui.find_descendant(&oscillator, &format!("group-{index}"))? else {
+            continue;
+        };
+        let before = cards(&ui)?;
+        ui.focus(&group)?;
+        Driver::new(&mut ui).key(KeyCode::Enter)?;
+        Driver::new(&mut ui).settle()?;
+        let after = cards(&ui)?;
+        if after[0].height() > before[0].height() + 1. {
+            unfolded += 1;
+        }
+        assert!(apart(&after, INITIAL), "{after:?}");
+    }
+    assert!(unfolded > 0, "no section unfolded");
+
+    // Zooming changes text metrics but moves no card on the canvas.
+    let shown = cards(&ui)?;
+    for key in [
+        "patch-zoom-out",
+        "patch-zoom-out",
+        "patch-zoom-in",
+        "patch-zoom-in",
+    ] {
+        let button = ui.find_descendant(&root, key)?.ok_or("zoom")?;
+        Driver::new(&mut ui).click(&button)?;
+        Driver::new(&mut ui).settle()?;
+    }
+    for (now, then) in cards(&ui)?.iter().zip(&shown) {
+        assert!((now.x() - then.x()).abs() < 0.1 && (now.y() - then.y()).abs() < 0.1);
+    }
     Ok(())
 }

@@ -3,6 +3,7 @@ mod analyze;
 mod arrangement;
 #[cfg(target_os = "linux")]
 mod automation;
+mod canvas_tools;
 mod context;
 mod curves;
 mod files;

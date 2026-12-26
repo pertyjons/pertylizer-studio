@@ -38,7 +38,7 @@ pub(super) fn mount(
         )
         .map_err(pert_ui::ApplicationError::from)?;
         let actions = ui.signal(None);
-        canvas.patch_tools(actions.clone());
+        canvas.view_actions(actions.clone());
         let modules = Rc::new(std::cell::RefCell::new(canvas.modules()));
         mounted.editors.insert(
             key.clone(),

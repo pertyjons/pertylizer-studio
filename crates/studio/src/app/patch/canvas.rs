@@ -32,7 +32,7 @@ use perty_project::{
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 pub(in crate::app) struct InstrumentEditor {
-    pub actions: Signal<Option<crate::views::graph::PatchAction>>,
+    pub actions: Signal<Option<crate::views::graph::CanvasAction>>,
     pub song: Rc<RefCell<Song>>,
     pub id: InstrumentId,
     pub settings: crate::app::inspector::instrument::Settings,

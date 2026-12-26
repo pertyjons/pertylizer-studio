@@ -147,6 +147,8 @@ zoom, saved module positions and any pinned Inspector selection.
 
 ## Patch navigation
 
+The view buttons and the map below also work in Note Grid and Mod Grid.
+
 Right-click empty canvas space and choose **New → category → module**.
 The card appears at the pointer. **Add module** still searches all categories.
 
@@ -156,8 +158,9 @@ Wire **Signal monitor** into the voice patch with audio cables. **Oscilloscope**
 **Spectrum analyzer** and **Level meter** each go at the end of the channel's
 insert chain. They receive the channel signal in order without manual wiring.
 
-The upper-right controls zoom the active patch around the center of the
-view. **1:1** returns to 100% patch zoom. **Home** also resets the pan.
+The toolbar's magnifiers zoom around the center of the view. **Fit**, between them,
+shows all modules beside the map, at 100% or smaller. **1:1** returns to 100%.
+**Home** also resets the pan.
 The status bar controls the scale of the whole application independently.
 
 The lower-right map shows the modules, cables and visible region. Click
@@ -165,10 +168,19 @@ outside the highlighted rectangle to center the view there, or drag to
 pan. Escape cancels a drag. The map hides when the canvas is too short
 to fit both overlays. Pan and zoom leave project history unchanged.
 
-**Auto arrange** places the active instrument's modules in columns from
-source to destination and reframes the patch. It uses measured card sizes
-and preserves the insert order. Use Undo once to restore the previous
-positions. Save the project to keep the arrangement.
+**Auto arrange** places the modules in columns from source to destination and
+shows them all, like **Fit**. Modules without cables come after or below the others.
+It uses measured card sizes and preserves the insert order. Use Undo once to
+restore the previous positions. Save the project to keep the arrangement.
+
+Cards snap to the painted grid and keep at least one cell between them. A card dropped
+too close to another goes to the closest free place. When a card is larger than its
+place allows, for example with a section unfolded, the cards after and below it move
+aside and return when it shrinks. The project keeps their saved positions until you
+move a card or use **Auto arrange**.
+
+A module added without choosing a point takes the first free place in the view. If
+there is none, it goes to the right of all modules and the view moves to it.
 
 ## Patch Inspector
 
@@ -969,8 +981,7 @@ The imported document starts untitled. Its report records conversion changes
 and omissions and can be exported from the File menu. On Linux x86_64 the
 File menu also offers surviving autosaves after a restart. Module positions
 are saved with the project and can be undone. Small pointer movements during
-a title click leave the card in place. Modules can overlap and keep their
-relative positions when reopened. Pan and zoom remain local to Studio.
+a title click leave the card in place. Pan and zoom remain local to Studio.
 
 ### Let an MCP client operate a lab window on Linux
 

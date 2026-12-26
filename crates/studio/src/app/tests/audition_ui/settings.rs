@@ -437,7 +437,7 @@ fn dragged_modules_are_saved_undone_and_reopened_in_place() -> TestResult {
     assert_eq!(corners(&lab)?, opened);
     assert_eq!(lab.revision(), original.revision());
 
-    // Deliberately overlap the first card. Reopening must preserve the offset.
+    // Drop it on the first card. It goes beside it, and reopening must preserve that.
     let target = opened[0].offset(18., 12.)?;
     lab.drag_card(
         "node-43",
@@ -446,7 +446,13 @@ fn dragged_modules_are_saved_undone_and_reopened_in_place() -> TestResult {
     )?;
     let dragged = corners(&lab)?;
     assert!(near(dragged[0], opened[0]));
-    assert!(near(dragged[1], target));
+    let bounds = |key: &str| -> Result<pert_ui::Rect, Box<dyn std::error::Error>> {
+        let id = lab.ui.find_descendant(&lab.root, key)?.ok_or("card")?;
+        Ok(lab.ui.bounds(&id)?.ok_or("bounds")?)
+    };
+    let shared = bounds(cards[0])?.intersection(bounds(cards[1])?);
+    assert!(shared.width() == 0. || shared.height() == 0.);
+    assert!(!near(dragged[1], opened[1]));
     let modules = lab.instrument()?;
     let modules = modules.patch.graph.nodes.len() + modules.channel.inserts.nodes.len();
     assert_eq!(lab.saved()?, modules);

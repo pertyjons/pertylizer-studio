@@ -1,6 +1,7 @@
 //! Shared graph furniture and the selected module's live controls.
 use super::*;
 use crate::components::panels::{self, inspector};
+use crate::views::graph::CanvasAction;
 use inspector::{Follow, Mode};
 use pert_ui::{Dynamic, ListSelection, ListSource, SelectionMode, ToolWindowController};
 use perty_project::identity::NodeId;
@@ -12,6 +13,7 @@ pub(super) struct State {
     mode: Signal<Mode<NodeId>>,
     panels: ToolWindowController,
     follow: Follow<NodeId>,
+    pub(super) actions: Signal<Option<CanvasAction>>,
 }
 impl State {
     pub(super) fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
@@ -20,6 +22,7 @@ impl State {
             ui.signal(false),
             ui.signal(Mode::Follow),
             ToolWindowController::new(),
+            ui.signal(None),
         )
     }
 
@@ -34,6 +37,7 @@ impl State {
                 self.gate.clone(),
                 self.mode.clone(),
                 self.panels.clone(),
+                self.actions.clone(),
             )?;
         }
         Ok(())
@@ -44,6 +48,7 @@ impl State {
         gate: Signal<bool>,
         mode: Signal<Mode<NodeId>>,
         panels: ToolWindowController,
+        actions: Signal<Option<CanvasAction>>,
     ) -> Result<Self, RuntimeError> {
         let selection = ListSelection::new(ui, SelectionMode::Single);
         let active = selection
@@ -56,6 +61,7 @@ impl State {
             mode,
             panels,
             follow,
+            actions,
         })
     }
 }
@@ -145,6 +151,7 @@ impl Editors {
             canvas.restore_session(memory)?;
         }
         canvas.follow_inspector(state.follow.clone());
+        canvas.view_actions(state.actions.clone());
         let memory = canvas.session();
         let menu = self.palette(view, grid, &status, true)?;
         let feedback = status.clone();
