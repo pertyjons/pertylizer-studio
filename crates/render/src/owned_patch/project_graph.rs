@@ -35,8 +35,9 @@ fn add(a: RuntimeBytes, b: RuntimeBytes) -> Result<RuntimeBytes> {
 #[cfg(test)]
 mod tests;
 
-/// The actual whole-project compiler enters Core once, then resolves a bounded
-/// table of instrument-qualified note slots. No per-instrument plan is built.
+/// Observation must never cost a project its playback. If the plan does not fit with
+/// the Mod Grid signals, it is compiled without any of them. That depends on the
+/// project and the host alone, never on whether someone observes.
 pub(super) fn compile(
     snapshot: &ProjectSnapshot,
     requests: &[PlacementSourceRequest],
@@ -44,7 +45,24 @@ pub(super) fn compile(
     limits: &NativeLimits,
     policy: MixPolicy,
 ) -> Result<GraphProduct<NativeBindings<InstrumentId, NoteSlot>>> {
-    let raw = prepare(snapshot, requests, host, limits, policy)?;
+    let watched = mod_grids::signals(snapshot).next().is_some();
+    match compile_with(snapshot, requests, host, limits, policy, watched) {
+        Err(_) if watched => compile_with(snapshot, requests, host, limits, policy, false),
+        compiled => compiled,
+    }
+}
+
+/// The actual whole-project compiler enters Core once, then resolves a bounded
+/// table of instrument-qualified note slots. No per-instrument plan is built.
+fn compile_with(
+    snapshot: &ProjectSnapshot,
+    requests: &[PlacementSourceRequest],
+    host: HostProfile,
+    limits: &NativeLimits,
+    policy: MixPolicy,
+    watched: bool,
+) -> Result<GraphProduct<NativeBindings<InstrumentId, NoteSlot>>> {
+    let raw = prepare(snapshot, requests, host, limits, policy, watched)?;
     #[cfg(test)]
     core_storage::hooks::core_entry();
     let plan = compile_core(&raw.ir, &RenderConfig::new(host)).into_plan()?;

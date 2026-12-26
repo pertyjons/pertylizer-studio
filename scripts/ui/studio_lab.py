@@ -58,22 +58,32 @@ def _stop(process):
 
 
 class Lab:
-    def __init__(self, lab, *, visible=False, audio=False, size="1400x1000", studio=STUDIO):
+    """One lab window. Pass the name of a lab, or `project` to open a copy of a file.
+
+    The original project is only read. Its copy, and everything the lab saves, ends
+    with the lab.
+    """
+
+    def __init__(self, lab=None, *, project=None, visible=False, audio=False, size="1400x1000", studio=STUDIO):
         if not Path(studio).is_file():
             raise LabError(f"Build Studio first: {studio} is missing")
+        if (lab is None) == (project is None):
+            raise LabError("Give the name of a lab, or a project")
         self._id = 0
         self._desktop = self._studio = self._socket = None
         self._home = tempfile.TemporaryDirectory(prefix="studio-lab-")
         self.home = Path(self._home.name)
         try:
-            self._open(lab, visible, size, studio)
+            source = [f"--{lab.removeprefix('--')}"] if lab else [
+                "--project", str(Path(project).resolve())]
+            self._open(source, visible, size, studio)
             if not audio and self.find(key="audio-status")["value"]:
                 self.click(key="audio-status")
         except BaseException:
             self.close()
             raise
 
-    def _open(self, lab, visible, size, studio):
+    def _open(self, source, visible, size, studio):
         env = dict(os.environ, HOME=str(self.home), TMPDIR=str(self.home),
                    XDG_CACHE_HOME=str(self.home), XDG_CONFIG_HOME=str(self.home),
                    MESA_SHADER_CACHE_DISABLE="true")
@@ -82,7 +92,7 @@ class Lab:
             env.pop("DISPLAY", None)
         with open(self.home / "studio.log", "w", encoding="utf-8") as log:
             self._studio = subprocess.Popen(
-                [str(studio), "--mcp-ui", f"--{lab.removeprefix('--')}"],
+                [str(Path(studio).resolve()), "--mcp-ui", *source],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                 env=env, cwd=self.home, text=True, start_new_session=True)
         self._request("initialize", {
@@ -205,9 +215,18 @@ class Lab:
     def view(self, name):
         """Opens a view by its tab."""
         tabs = self.find(key="views", detail="full")
-        for row in tabs["items"]:
+        names = [row["name"] for row in tabs["items"]]
+        for at, row in enumerate(tabs["items"]):
             if row["name"] == name and "at" in row:
                 return self.send(tabs, {"do": "click", "at": row["at"]})
+        shown = [at for at, row in enumerate(tabs["items"]) if "at" in row]
+        if name in names and shown:
+            # Tabs outside a narrow window are reached with the keyboard.
+            wanted = names.index(name)
+            start = min(shown, key=lambda at: abs(at - wanted))
+            arrow = "ArrowRight" if wanted > start else "ArrowLeft"
+            return self.send(tabs, {"do": "click", "at": tabs["items"][start]["at"]},
+                             *[{"do": "key", "code": arrow}] * abs(wanted - start))
         raise LabError(f"No visible tab {name}: {[row['name'] for row in tabs['items']]}")
 
     def stripe(self, name):
@@ -219,11 +238,13 @@ class Lab:
         raise LabError(f"No tool window {name}")
 
     def choose(self, row_name, /, **trigger):
-        """Opens a menu by its button and picks the last row starting with `row_name`."""
-        self.click(**trigger)
-        menu = self.find(key="items", role="menu", detail="full")
+        """Opens a menu or list by its button and picks the row named `row_name`, or
+        else the last one starting with it."""
+        opened = self.click(**trigger)["focused"]
+        menu = self.find(within=opened["target"], role=opened["role"], detail="full")
         names = [row["name"] for row in menu["items"]]
-        rows = [at for at, row in enumerate(names) if row.startswith(row_name)]
+        rows = [at for at, row in enumerate(names) if row == row_name]
+        rows = rows or [at for at, row in enumerate(names) if row.startswith(row_name)]
         if not rows:
             self.key(menu, "Escape")
             raise LabError(f"No row {row_name}: {names}")
@@ -248,14 +269,17 @@ class Lab:
             time.sleep(0.05)
         return status
 
-    def render(self, first=1, bars=4, seconds=30):
+    def render(self, first=1, bars=4, source="Master", *, seconds=30):
         """Renders bars of the arrangement in Analyze and returns their measurements.
 
-        The same project gives the same samples, so two renders can be compared.
+        `source` is the start of a name in the Source menu: the whole mix, one channel
+        or return, or one Mod Grid signal. The same project gives the same samples, so
+        two renders can be compared.
         """
         self.view("Analyze")
         if not self.all(key="render-first-bar", role="text_input"):
             self.stripe("Render")
+        self.choose(source, key="render-source")
         for key, value in (("render-first-bar", first), ("render-bars", bars)):
             self.type(self.find(key=key, role="text_input"), str(value), enter=False)
         self.click(key="render-arrangement", role="button")
@@ -271,6 +295,57 @@ class Lab:
             if time.monotonic() > deadline:
                 raise LabError(f"No render within {seconds} s: {notice}")
             time.sleep(0.05)
+
+    def save(self, name="Project.ptz.zip"):
+        """Saves the project in the lab's own folder, which ends with the lab."""
+        self.choose("Save", key="title/file")
+        self.type(self.find(key="name", role="text_input"), name, enter=False)
+        self.click(key="accept", role="button")
+        for again in self.all(name="Replace", role="button"):
+            self.send(again, {"do": "click"})
+        return self.wait(f"/{name}.")
+
+    def open(self, name="Project.ptz.zip"):
+        """Opens a project that `save` wrote, and discards edits made since."""
+        self.choose("Open", key="title/file")
+        deadline = time.monotonic() + 5
+        while not (rows := [row for row in self.all(within=self.find(key="entries")["target"],
+                            key="name", role="label") if row["name"] == name]):
+            if time.monotonic() > deadline:
+                raise LabError(f"No project {name} in the lab's folder")
+            time.sleep(0.05)
+        self.send(rows[0], {"do": "click"})
+        self.click(key="accept", role="button")
+        deadline = time.monotonic() + 10
+        while self.all(key="accept", role="button"):
+            if time.monotonic() > deadline:
+                raise LabError(f"{name} did not open")
+            time.sleep(0.05)
+        status = self.status()
+        if "failed" in status:
+            raise LabError(status)
+
+    def check(self, *, advisories=False):
+        """What is wrong with the shown layout, such as overlaps and cut off controls."""
+        report = self.call("ui_check", advisories=advisories)
+        if not report["available"]:
+            raise LabError("This build has no layout checks. Use a debug build")
+        if report["truncated"]:
+            raise LabError(f"Too many issues to list: {report['issues'][:3]}")
+        return report["issues"]
+
+    def layout(self, *, advisories=False):
+        """Opens every view and returns its issues by the name of the view."""
+        names = [row["name"] for row in self.find(key="views", detail="full")["items"]]
+        found = {}
+        for name in names:
+            self.view(name)
+            found[name] = self.check(advisories=advisories)
+        return found
+
+    def playback(self):
+        """How long blocks take to render, and what the audio device lacked."""
+        return self.call("ui_playback")
 
     def pin(self):
         """Keeps the shown audio as capture A for `measure(compare=True)`."""
@@ -290,12 +365,22 @@ class Lab:
 
 def main():
     parser = argparse.ArgumentParser(description="List the controls of a Studio lab window.")
-    parser.add_argument("lab", help="for example note-grid-lab or tracker-lab")
+    parser.add_argument("lab", help="for example note-grid-lab, or a .ptz.zip file to copy")
     parser.add_argument("--view", help="tab to open first")
+    parser.add_argument("--check", action="store_true",
+                        help="check the layout of every view instead of listing controls")
     parser.add_argument("--shot", type=Path, help="PNG file to write")
     parser.add_argument("--visible", action="store_true", help="use the current desktop")
     options = parser.parse_args()
-    with Lab(options.lab, visible=options.visible) as lab:
+    source = {"project": options.lab} if options.lab.lower().endswith(".ptz.zip") else {"lab": options.lab}
+    with Lab(**source, visible=options.visible) as lab:
+        if options.check:
+            for view, issues in lab.layout(advisories=True).items():
+                print(f"{view}: {len(issues)} issues")
+                for issue in issues:
+                    keys = " ".join(control["key"] for control in issue["controls"])
+                    print(f"  {issue['code']} {keys}: {issue['message']}")
+            return
         if options.view:
             lab.view(options.view)
         for control in lab.all():

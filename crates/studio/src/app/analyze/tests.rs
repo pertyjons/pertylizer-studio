@@ -93,6 +93,28 @@ fn observed_channel_keeps_audio_and_marks_overflow() -> Result<(), Error> {
     assert_eq!(frozen.missed, FrameCount::ZERO);
     let view = plots::build(held, &Settings::default())?;
     assert_eq!(view.scenes.len(), 2);
+
+    // Silence after a sound is left out, but a control signal has the value 0.
+    let sound = feed.clip(true).ok_or("sound")?.samples.len();
+    let shown = feed.history.len();
+    feed.history
+        .iter_mut()
+        .skip(shown / 2)
+        .for_each(|frame| *frame = [0.; 2]);
+    assert!(feed.clip(true).ok_or("sound")?.samples.len() < sound);
+    feed.target = ObservationTarget::ModGridSignal {
+        node: perty_project::identity::NodeId::try_from(1)?,
+        output: perty_project::values::PortKey::try_from("out".to_owned())?,
+        track: None,
+    };
+    let control = feed.clip(true).ok_or("control")?;
+    assert_eq!(
+        control.samples.len(),
+        shown.min(feed.capacity.as_usize().ok_or("size")?)
+    );
+    assert_eq!(control.samples.last(), Some(&[0.; 2]));
+    feed.history.iter_mut().for_each(|frame| *frame = [0.; 2]);
+    assert_eq!(feed.clip(true).ok_or("zero")?.state, Phase::Held);
     measured.interrupt()?;
     plain.interrupt()?;
     Ok(())

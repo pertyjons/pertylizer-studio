@@ -230,6 +230,7 @@ impl ProjectGraphQuote {
         let output_count = sum(count, return_count, "project mix outputs")?;
         let mg = mod_grids::quote(input.snapshot)?;
         raw_nodes = sum(raw_nodes, mg.nodes, "mod grid raw nodes")?;
+        derived = sum(derived, mg.signals, "mod grid derived bindings")?;
         raw_edges = sum(
             raw_edges,
             sum(mg.edges, mg.modulations, "mod grid raw edges")?,
@@ -289,10 +290,16 @@ impl ProjectGraphQuote {
             )?;
         }
         if mg.nodes > 0 || mg.edges > 0 || mg.modulations > 0 {
-            shape.nodes =
-                IrStorageEntries::new(sum(shape.nodes.get(), mg.nodes, "project mod grid nodes")?);
-            shape.edges =
-                IrStorageEntries::new(sum(shape.edges.get(), mg.edges, "project mod grid edges")?);
+            shape.nodes = IrStorageEntries::new(sum(
+                shape.nodes.get(),
+                sum(mg.nodes, mg.watched.nodes, "project mod grid nodes")?,
+                "project mod grid nodes",
+            )?);
+            shape.edges = IrStorageEntries::new(sum(
+                shape.edges.get(),
+                sum(mg.edges, mg.watched.edges, "project mod grid edges")?,
+                "project mod grid edges",
+            )?);
             shape.modulations = IrStorageEntries::new(sum(
                 shape.modulations.get(),
                 mg.modulations,

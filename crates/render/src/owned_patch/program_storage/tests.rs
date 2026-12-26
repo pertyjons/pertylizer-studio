@@ -176,7 +176,8 @@ fn a_compiler_profile_different_from_the_actual_host_refuses_before_reservation_
                 &selected,
                 host,
                 &limits(),
-                MixPolicy::FloatHeadroom
+                MixPolicy::FloatHeadroom,
+                true
             ),
             Err(Fault::Tuning(
                 sampler_core_bridge::BridgeError::Unsupported("compiler PCM profile mismatch")

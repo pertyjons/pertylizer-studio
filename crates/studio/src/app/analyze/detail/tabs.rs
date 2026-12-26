@@ -16,6 +16,9 @@ struct Scene {
     interval: (f64, f64),
 }
 impl Component for Scene {
+    fn inspect(&self) -> pert_ui::ComponentDetails {
+        traces::details(&[&self.data])
+    }
     fn take_children(&mut self) -> Vec<Element> {
         Vec::new()
     }
@@ -176,18 +179,35 @@ impl Inspector {
         Tabs::new(tabs).selected("overview").key("analysis-tabs")
     }
 }
-/// Points along the bottom of the RMS plot, each with its own label.
-fn marked(name: &str, marks: &[(f64, String)]) -> Result<PlotSeries, Error> {
-    let points = marks.iter().map(|&(t, _)| [(t, LOW)]);
+/// Points along the bottom of the level plot, each with its own label.
+fn marked(name: &str, bottom: f64, marks: &[(f64, String)]) -> Result<PlotSeries, Error> {
+    let points = marks.iter().map(|&(t, _)| [(t, bottom)]);
     let mut series = PlotSeries::line_runs(PlotSeriesId::new(), points)?
         .style(PlotStyle::default().role(pert_ui::ColorRole::OnSurface))
         .label(name);
     for (t, text) in marks.iter().filter(|(_, text)| !text.is_empty()) {
-        series = series.annotate(PlotAnnotation::at(*t, LOW)?.label(text.clone()).value(""))?;
+        series = series.annotate(
+            PlotAnnotation::at(*t, bottom)?
+                .label(text.clone())
+                .value(""),
+        )?;
     }
     Ok(series)
 }
 impl Details {
+    /// The lowest and highest value on the level plot.
+    fn span(&self) -> (f64, f64) {
+        if self.readings.control.is_none() {
+            return (LOW, 0.);
+        }
+        let shown = self.envelope.iter().chain(&self.reference);
+        let (low, high) = shown.fold((0_f64, 1_f64), |(low, high), &(_, value)| {
+            (low.min(value), high.max(value))
+        });
+        // Most signals stay within 0 to 1 or −1 to 1.
+        (if low < 0. { low.min(-1.) } else { 0. }, high)
+    }
+
     pub(super) fn tab(
         &self,
         ui: &impl pert_ui::StateOwner,
@@ -229,13 +249,22 @@ impl Details {
             "time" => {
                 rows.push(scene("interval-wave", &self.wave));
                 let series = PlotSeries::line(PlotSeriesId::new(), self.envelope.iter().copied())?
-                    .label("RMS · dBFS");
+                    .label(if self.readings.control.is_some() {
+                        "Value"
+                    } else {
+                        "RMS · dBFS"
+                    });
                 let mut level = vec![series];
+                let (bottom, top) = self.span();
                 if !self.reference.is_empty() {
                     level.push(
                         PlotSeries::line(PlotSeriesId::new(), self.reference.iter().copied())?
                             .style(PlotStyle::default().role(pert_ui::ColorRole::Secondary))
-                            .label("RMS of A"),
+                            .label(if self.readings.control.is_some() {
+                                "Value of A"
+                            } else {
+                                "RMS of A"
+                            }),
                     );
                 }
                 let bars = (self.bars.len() <= 16).then_some(&self.bars);
@@ -245,11 +274,11 @@ impl Details {
                 let release = self.release.map(|t| (t, String::new()));
                 for (name, marks) in [("Bars", bars), ("Note off", Vec::from_iter(release))] {
                     if !marks.is_empty() {
-                        level.push(marked(name, &marks)?);
+                        level.push(marked(name, bottom, &marks)?);
                     }
                 }
                 rows.push(
-                    Plot::new(&link, PlotAxis::linear(LOW, 0.)?, level)?
+                    Plot::new(&link, PlotAxis::linear(bottom, top)?, level)?
                         .legend(true)
                         .key("envelope")
                         .with_grow(1),
@@ -259,11 +288,14 @@ impl Details {
                 }
                 rows.push(
                     pert_ui::Row::new([
-                        Label::new(format!(
-                            "{} · onsets {} · seconds · Ctrl + wheel to zoom",
-                            self.pitch,
-                            self.readings.onsets.len()
-                        ))
+                        Label::new(match &self.readings.control {
+                            Some(control) => control.text(),
+                            None => format!(
+                                "{} · onsets {} · seconds · Ctrl + wheel to zoom",
+                                self.pitch,
+                                self.readings.onsets.len()
+                            ),
+                        })
                         .key("pitch-readout"),
                         Label::new(readout.read_only()).key("time-cursor"),
                     ])
@@ -287,10 +319,14 @@ impl Details {
                     .key("stereo-plots")
                     .with_grow(1),
                 );
-                rows.push(Label::new(self.readings.stereo_text()).key("stereo-values"));
-                rows.push(Label::new(self.readings.levels_text()).key("level-values"));
-                rows.push(Label::new(self.readings.faults_text()).key("fault-values"));
-                rows.push(Label::new(self.readings.loudness_text(self.mono)).key("loudness"));
+                if let Some(control) = &self.readings.control {
+                    rows.push(Label::new(control.text()).key("control-values"));
+                } else {
+                    rows.push(Label::new(self.readings.stereo_text()).key("stereo-values"));
+                    rows.push(Label::new(self.readings.levels_text()).key("level-values"));
+                    rows.push(Label::new(self.readings.faults_text()).key("fault-values"));
+                    rows.push(Label::new(self.readings.loudness_text(self.mono)).key("loudness"));
+                }
             }
         }
         if !matches!(key, "stereo" | "time") {

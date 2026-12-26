@@ -42,13 +42,14 @@ pub(crate) fn mount_native(
 pub(crate) fn mount_automated(
     ui: &mut Runtime,
     song: crate::song::Song,
+    path: Option<PathBuf>,
     tracker: bool,
 ) -> Result<(Automation, Rc<preferences::Preferences>), RuntimeError> {
     let commands = commands::Commands::new(ui)?;
     let preferences = commands.preferences.clone();
     #[cfg(not(test))]
     preferences.load(ui);
-    mount_startup(ui, song, None, None, tracker, commands.clone())?;
+    mount_startup(ui, song, path, None, tracker, commands.clone())?;
     Ok((Automation::new(commands), preferences))
 }
 

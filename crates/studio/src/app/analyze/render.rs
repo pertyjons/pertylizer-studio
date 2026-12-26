@@ -170,12 +170,18 @@ impl Clip {
             "expected_hz":r.hz.as_f32(),"velocity":(r.request.velocity.as_unit().as_normalized().as_f32()*127.).round(),
             "requested_hold_frames":r.request.hold.as_u64(),"release_frame":r.request.release().as_u64(),"tail_frames":r.request.tail.as_u64()
         }));
-        Ok(serde_json::to_string_pretty(&serde_json::json!({
+        let mut export = serde_json::json!({
             "source":self.label,"sample_rate":self.rate.as_u32(),"frames":self.samples.len(),
             "note":note,"state":format!("{:?}",self.state),"lost_frames":self.missed.as_u64(),"truncated":self.truncated,
-            "peak_dbfs":levels.peak_db,"true_peak_dbtp":levels.true_peak_db,"clip_count":levels.clip_count,
             "measurements":measurements
-        }))?)
+        });
+        // Levels say nothing about a control signal.
+        if !self.control() {
+            export["peak_dbfs"] = serde_json::json!(levels.peak_db);
+            export["true_peak_dbtp"] = serde_json::json!(levels.true_peak_db);
+            export["clip_count"] = serde_json::json!(levels.clip_count);
+        }
+        Ok(serde_json::to_string_pretty(&export)?)
     }
     fn save(self: &Arc<Self>, path: &std::path::Path) -> Result<(), Error> {
         let ext = path
@@ -286,7 +292,7 @@ enum Job {
         Arc<AtomicBool>,
     ),
     Note(ProjectSnapshot, Request, Arc<AtomicBool>),
-    Bars(ProjectSnapshot, bars::Bars, Arc<AtomicBool>),
+    Bars(ProjectSnapshot, Box<bars::Bars>, Arc<AtomicBool>),
     Export(Arc<Clip>, std::path::PathBuf),
 }
 enum Done {

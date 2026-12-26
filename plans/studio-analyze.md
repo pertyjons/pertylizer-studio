@@ -220,12 +220,17 @@ New capabilities:
   readings and the comparison with A, and can save the audio as WAV.
 - [x] **Point out faults.** Jumps and offset stand beside clipped samples. A click
   that is smaller than four times the steps around it is not found.
-- [ ] **Render one track or channel.** Rendered bars are always the master. Other
-  channels can only be measured live, where two takes cannot be aligned.
+- [x] **Render one track or channel.** **Source** in Render chooses the master, a
+  channel, a return or a Mod Grid signal. Tracks that share an instrument share its
+  channel and cannot be separated.
 - [ ] **Render a note with a Mod Grid.** Render note is refused when a Mod Grid plays
   only in the arrangement.
-- [ ] **Read control signals.** Analyze shows audio only, so the output of an LFO or
-  a Mod Grid has to be judged by what it does to the sound.
+- [x] **Read control signals.** Every Mod Grid output can be rendered or followed
+  live, and is reported as values. Two cases have none: a lone Macro on the master
+  volume, which is compiled as a fixed gain, and a project that has no room for them
+  within the engine's limits.
+- [ ] **Read control signals inside a voice.** An LFO or envelope in a patch has no tap.
+  It would need one for each voice, declared by the compiler.
 
 ### Original review notes and further investigations
 

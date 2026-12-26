@@ -26,6 +26,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
             latch: false,
             release: AtomicBool::new(true),
             stop: AtomicBool::new(false),
+            load: Default::default(),
         })
     };
     let node = perty_project::identity::NodeId::try_from(43)?;
@@ -136,6 +137,7 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
         latch: false,
         release: AtomicBool::new(true),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     });
     let mut plan = Audition::prepare(
         &snapshot,
@@ -197,6 +199,7 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
         latch: false,
         release: AtomicBool::new(true),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     });
     let velocity = Some(NoteVelocity::new(UnitValue::MAX));
     // One more key than a chord can hold, and one that has already left.

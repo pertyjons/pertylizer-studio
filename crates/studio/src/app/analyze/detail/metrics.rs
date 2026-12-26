@@ -33,12 +33,13 @@ impl Selection {
         build_waveform_overview_scene(&mipmap, &spec, &mut wave);
         wave.title = format!("{:?} · {start:.3}–{end:.3} s", self.channel);
         let block = envelope_block(mono.len(), fs);
-        let envelope = envelope_of(&mono, block, start, fs);
+        let level = if clip.control() { mean } else { loudness };
+        let envelope = envelope_of(&mono, block, start, fs, level);
         let reference = match self.against.as_deref().filter(|a| self.aligned(a)) {
             Some(a) => {
                 let mono = a.mixed(self.channel)?;
                 let shared = mono.len().min(data.len());
-                envelope_of(&mono[..shared], block, start, fs)
+                envelope_of(&mono[..shared], block, start, fs, level)
             }
             None => Vec::new(),
         };
@@ -67,6 +68,10 @@ impl Selection {
         let difference = self.difference(&readings)?;
         let mut levels = VizScene::new("");
         build_level_meter_scene(&readings.level, &LevelMeterViewSpec::default(), &mut levels);
+        if readings.control.is_some() {
+            levels.title = "Control signal · no levels".into();
+            levels.primitives.clear();
+        }
         Ok(Details {
             waveform: (mipmap, spec),
             wave,
@@ -79,7 +84,11 @@ impl Selection {
             bars,
             interval: (start, end),
             release,
-            pitch: tone.pitch_text(),
+            pitch: if readings.control.is_some() {
+                "Control signal".into()
+            } else {
+                tone.pitch_text()
+            },
             bands: tone.bands_text(),
             readings,
             difference,
@@ -113,14 +122,25 @@ fn envelope_block(frames: usize, rate: f64) -> usize {
         .max(1)
 }
 
-fn envelope_of(mono: &[f32], block: usize, start: f64, rate: f64) -> Vec<(f64, f64)> {
+fn mean(part: &[f32]) -> f64 {
+    part.iter().map(|&x| f64::from(x)).sum::<f64>() / part.len() as f64
+}
+
+fn loudness(part: &[f32]) -> f64 {
+    let power = part.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>();
+    readings::decibels(power / part.len() as f64)
+}
+
+fn envelope_of(
+    mono: &[f32],
+    block: usize,
+    start: f64,
+    rate: f64,
+    value: fn(&[f32]) -> f64,
+) -> Vec<(f64, f64)> {
     mono.chunks(block)
         .enumerate()
-        .map(|(i, part)| {
-            let power = part.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>();
-            let level = readings::decibels(power / part.len() as f64);
-            (start + (i * block) as f64 / rate, level)
-        })
+        .map(|(i, part)| (start + (i * block) as f64 / rate, value(part)))
         .collect()
 }
 

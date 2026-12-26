@@ -60,7 +60,7 @@ impl Issued {
     }
 
     /// The text of a handle, without recording that the client has it.
-    fn handle(&self, component: &ComponentInspection) -> String {
+    pub(super) fn handle(&self, component: &ComponentInspection) -> String {
         format!("{}-{}", self.session, component.id)
     }
 
@@ -389,7 +389,7 @@ fn semantic_value(value: &SemanticValue) -> Value {
     }
 }
 
-fn plain(value: &InspectValue) -> Value {
+pub(super) fn plain(value: &InspectValue) -> Value {
     match value {
         InspectValue::Bool(on) => (*on).into(),
         InspectValue::Number(value) => number(*value),

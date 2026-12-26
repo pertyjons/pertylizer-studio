@@ -3,6 +3,7 @@
 mod capture;
 mod changes;
 mod levels;
+mod load;
 mod metronome;
 mod press;
 mod preview;
@@ -16,6 +17,8 @@ mod updates;
 pub(super) use capture::{Arm, Live, PASSES, handoff, parts};
 use changes::{arrangement_refusal, sounds_the_same};
 pub(super) use levels::Peaks;
+use load::Load;
+pub(crate) use load::PlaybackReading;
 use press::{Event, Press, Report, Request, Source};
 use preview::Draft;
 pub(super) use record::Kept;
@@ -127,6 +130,8 @@ impl Controller {
             metronome: Arc::default(),
             warning: console.status(ui, crate::console::Source::Audio),
             underrun: ui.signal(String::new()),
+            load: ui.signal(String::new()),
+            latest: RefCell::default(),
             underrun_missing: Cell::new(FrameCount::ZERO),
             underrun_detailed: Cell::new(false),
             last_underrun_log: Cell::new(None),

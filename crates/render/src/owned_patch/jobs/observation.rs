@@ -7,7 +7,7 @@
 use super::super::NativeProgram;
 use super::super::{
     DerivedNodeIdentity, DerivedNodeRole, GraphProduct, LogicalBusIdentity, LogicalChannelIdentity,
-    NativeBindings, namespace,
+    NativeBindings, mod_grids, namespace,
 };
 use perty_engine::{
     ir::{NodeId as CoreNode, PortId},
@@ -15,7 +15,9 @@ use perty_engine::{
     plan::{CompiledPlan, PlanId, TapSlot, VoiceInstanceIndex},
 };
 use perty_project::{
-    authoring::revision::ProjectSnapshot,
+    authoring::{
+        parameter_fields::grid::GridSource, presentation::node_title, revision::ProjectSnapshot,
+    },
     document::{InstrumentInstance, Track},
     graph::{GraphDefinition, NodeDefinition},
     identity::{BusId, ChannelId, InstrumentId, NodeId, ProjectNamespace, TrackId},
@@ -23,6 +25,7 @@ use perty_project::{
         LevelMeterDefinition, OscilloscopeDefinition, SignalMonitorDefinition,
         SpectrumAnalyzerDefinition,
     },
+    values::PortKey,
 };
 use std::collections::BTreeMap;
 
@@ -52,6 +55,13 @@ pub enum ObservationTarget {
     ReturnBus { bus: BusId },
     /// Post-fader / post-limiter master bus stereo output.
     MasterBus { bus: BusId },
+    /// Control signal leaving one output of a Mod Grid module. `track` names the track
+    /// whose copy of a track-scoped grid this is.
+    ModGridSignal {
+        node: NodeId,
+        output: PortKey,
+        track: Option<TrackId>,
+    },
 }
 
 /// Read-only authored presentation settings for an observer node (`ADR-0027` clause 2).
@@ -78,6 +88,42 @@ pub struct ObservationMap {
     namespace: Option<ProjectNamespace>,
     taps: BTreeMap<ObservationTarget, ResolvedTap>,
     intents: BTreeMap<NodeId, ObserverNodeIntent>,
+    titles: BTreeMap<ObservationTarget, String>,
+}
+
+/// The control signals that Mod Grids have in the compiled arrangement, with their names.
+pub fn mod_grid_signals(
+    snapshot: &ProjectSnapshot,
+) -> impl Iterator<Item = (ObservationTarget, String)> {
+    mod_grids::signals(snapshot).filter_map(|signal| described(snapshot, &signal))
+}
+
+fn described(
+    snapshot: &ProjectSnapshot,
+    signal: &mod_grids::ModGridSignal<'_>,
+) -> Option<(ObservationTarget, String)> {
+    let name = GridSource::Mod(&signal.node.config).short_name().ok()?;
+    let mut title = format!(
+        "{} · {} · {}",
+        signal.grid.name,
+        node_title(name, signal.node.id),
+        signal.output
+    );
+    if let Some(id) = signal.track {
+        let tracks = &snapshot.document().data().tracks;
+        let track = tracks.iter().find_map(|track| match track {
+            Track::Instrument(track) if track.id == id => Some(track.metadata.name.clone()),
+            _ => None,
+        });
+        let track = track.unwrap_or_else(|| format!("Track {}", id.as_u64()));
+        title = format!("{title} · {track}");
+    }
+    let target = ObservationTarget::ModGridSignal {
+        node: signal.node.id,
+        output: PortKey::try_from(signal.output.to_owned()).ok()?,
+        track: signal.track,
+    };
+    Some((target, title))
 }
 
 impl ObservationMap {
@@ -88,6 +134,7 @@ impl ObservationMap {
             namespace: None,
             taps: BTreeMap::new(),
             intents: BTreeMap::new(),
+            titles: BTreeMap::new(),
         }
     }
 
@@ -204,6 +251,24 @@ impl ObservationMap {
                 PortId::FIRST,
                 VoiceInstanceIndex::FIRST,
             );
+        }
+
+        // 4. Mod Grid outputs.
+        for signal in mod_grids::signals(snapshot) {
+            if let Ok(identity) =
+                mod_grids::signal_identity(snapshot, signal.node.id, signal.port, signal.track)
+                && let Some(&core_node) = derived.get(&identity)
+                && let Some((target, title)) = described(snapshot, &signal)
+            {
+                map.titles.insert(target.clone(), title);
+                map.insert_tap(
+                    plan,
+                    target,
+                    core_node,
+                    PortId::FIRST,
+                    VoiceInstanceIndex::FIRST,
+                );
+            }
         }
 
         map
@@ -324,6 +389,12 @@ impl ObservationMap {
         {
             self.taps.insert(target, ResolvedTap { slot, metadata });
         }
+    }
+
+    /// The name of a Mod Grid signal. Other targets have none.
+    #[must_use]
+    pub fn title(&self, target: &ObservationTarget) -> Option<&str> {
+        self.titles.get(target).map(String::as_str)
     }
 
     /// Compiled plan identity this map belongs to.

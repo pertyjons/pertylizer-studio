@@ -247,7 +247,7 @@ pub use pattern_jobs::{
 pub mod live_parameters;
 pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
 pub mod observation;
-pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent};
+pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent, mod_grid_signals};
 pub mod observation_hub;
 pub use observation_hub::{
     LiveObservationHub, MixerSubscriptionReport, ObservationHubError, PlanSyncReport,

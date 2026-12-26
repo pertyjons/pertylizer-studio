@@ -172,9 +172,16 @@ Linux. The invariants above apply except where this section says otherwise.
 
 ### Startup
 
-Accept exactly `--mcp-ui` and one lab flag, in either order. Refuse every other
-flag, a missing lab and another platform. Claim the inherited pipes before
+Accept exactly `--mcp-ui` and one project source, in either order: a lab flag, or
+`--project` with a `.ptz.zip` file. Refuse every other flag, a missing source and
+another platform. Claim the inherited pipes before
 creating a project, a workspace or a window. Only launch with a trusted client.
+
+With `--project`, read the original once and write a copy of at most 1 GiB to the
+session's project folder. Open the copy, so that a save goes there. The startup never
+writes to the original or locks it, and does not tell the window or the client where
+it is. A client can still find and open it through the file controls. Refuse an original in the directory of
+an earlier session before anything is removed.
 
 ### Lab profile
 
@@ -238,13 +245,17 @@ measured audio, 8 MiB per file, 16 megapixels per
 image and 5 seconds from request to reply. The reply holds the path, size and document
 revision before and after. If these differ, the image can show either.
 Remove the directory when the process exits normally. Remove directories left by
-dead processes of the same user at the next start.
+dead processes of the same user at the next start. A mark in the directory names the
+directory itself. Without it, whatever its name and files are, a directory stays.
 
 ### Measurements
 
 `ui_measure` reads the audio that Analyze shows: the inspected interval, or the
 latest capture while it is live. It changes neither the source nor the freeze.
-Without audio it answers `target_unavailable`. Take the interval on the UI
+Without audio it answers `target_unavailable`. The source can be a Mod Grid signal.
+Its reply has the lowest, highest, mean, first and last value, the repetition rate
+when it is regular, and a curve of values. It has no levels, loudness or pitch,
+which say nothing about a control signal. Take the interval on the UI
 thread and compute elsewhere.
 
 The reply has levels for left and right, clipped samples, jumps, offset, stereo
@@ -258,11 +269,30 @@ With `compare` the reply also has the levels of pinned capture A and the change
 from A to the shown audio. Without A it answers `target_unavailable`. Compare
 sample by sample, and step by step, only when both show the same bars of the
 arrangement at the same tempo, or the same rendered note. Otherwise `same_place`
-is null and the curve of changes is left out.
+is null and the curve of changes is left out. Between a control signal and audio
+there is no change to report, and A is described as what it is.
 
 A client can also request the audio. Write it as a 32-bit float stereo WAV under
 the rules and limits for captures. Samples never travel in a reply. Refuse audio
 that has a non-finite sample.
+
+### Playback load
+
+`ui_playback` reports the latest rendered playback, during it and after its end. That
+leaves out previews of samples and captures. It tells how long blocks took to render
+against the time they play, how many took longer, and how many frames the device
+lacked. A playback without a rendered block has no times. The thread that renders
+counts the blocks, and the device callback does no extra work. Missing frames are null
+without a device. Before the first playback it answers `target_unavailable`.
+
+### Layout check
+
+`ui_check` lists what the toolkit's development checks report for all mounted
+windows, plus controls that are partly cut off where no scrolling can show the rest.
+What is wholly out of sight inside something that scrolls is not judged. Advisories,
+such as small targets and shortened texts, are counted and listed on request. A
+release build has no checks and says so with `available`. The check covers only what
+is mounted. It does not judge what a control paints inside itself.
 
 ## Conformance tests
 
@@ -275,7 +305,7 @@ The snapshot host has no shared GUI owner, edits or recovery effects.
 | MCP-INV-001 | Refuse a second attachment during normal operation and while the first writer is stalled. In both cases let the GUI edit. Reject handles from the original session in a new process. Verify refusal on identity exhaustion. |
 | MCP-INV-002 | Exercise [direct and batch controls](../../plans/mcp/oscillator.md), guessed UI calls in a music-only host, revocation after admission and stale member rejection without history changes. |
 | MCP-INV-003 | Pipeline 33 requests and verify ordered resumption. With all slots occupied, test queued cancellation and peer hangup separately. Test a partial frame, a denial after resumption, stale pagination, stalled and trickling output, fixed expiry, parser bounds and no owner stall. |
-| Lab UI host | Verify absence of the tools in other modes and every refused flag combination. Exercise import, open and save in temporary directories, verify the input files stay intact and check clipboard isolation. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
+| Lab UI host | Verify that saving a copied project leaves its original unchanged. Give the layout check deliberate mistakes. Verify absence of the tools in other modes and every refused flag combination. Exercise import, open and save in temporary directories, verify the input files stay intact and check clipboard isolation. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
 | MCP-INV-004 | Test simultaneous cancellation and commit, disconnect before and after commit, a lost reply and operator reconciliation with older and newer recovery copies. |
 
 ## Unresolved questions

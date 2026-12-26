@@ -52,36 +52,34 @@ pub(super) fn lower_module_kind(
     Ok(kind)
 }
 
-pub(super) fn module_outlet(config: &ModGridConfig, port: &str) -> Option<(PortId, SignalDomain)> {
+/// The outputs of a grid module. Every one of them is a control signal.
+pub(super) fn module_outlets(config: &ModGridConfig) -> &'static [(&'static str, PortId)] {
+    const OUT: &[(&str, PortId)] = &[("out", PortId::FIRST)];
+    const EUCLIDEAN: &[(&str, PortId)] = &[("gate", PortId::FIRST), ("accent", PortId::new(1))];
+    const RANDOM: &[(&str, PortId)] = &[("gate", PortId::FIRST), ("cv", PortId::new(1))];
+    const TURING: &[(&str, PortId)] = &[("pitch", PortId::FIRST), ("gate", PortId::new(1))];
     match config {
         ModGridConfig::Macro { .. }
         | ModGridConfig::Transport { .. }
         | ModGridConfig::MidiCc { .. }
-        | ModGridConfig::AudioTap { .. } => {
-            (port == "out").then_some((PortId::FIRST, SignalDomain::Control))
-        }
-        ModGridConfig::Module { definition, .. } => match (definition.as_ref(), port) {
-            (NodeDefinition::Lfo(_), "out")
-            | (NodeDefinition::EnvelopeFollower(_), "out")
-            | (NodeDefinition::KineticModulator(_), "out") => {
-                Some((PortId::FIRST, SignalDomain::Control))
-            }
-            (NodeDefinition::Euclidean(_), "gate") | (NodeDefinition::RandomGates(_), "gate") => {
-                Some((PortId::FIRST, SignalDomain::Control))
-            }
-            (NodeDefinition::Euclidean(_), "accent") | (NodeDefinition::RandomGates(_), "cv") => {
-                Some((PortId::new(1), SignalDomain::Control))
-            }
-            (NodeDefinition::TuringMachine(_), "pitch") => {
-                Some((PortId::FIRST, SignalDomain::Control))
-            }
-            (NodeDefinition::TuringMachine(_), "gate") => {
-                Some((PortId::new(1), SignalDomain::Control))
-            }
-            _ => None,
+        | ModGridConfig::AudioTap { .. } => OUT,
+        ModGridConfig::Module { definition, .. } => match definition.as_ref() {
+            NodeDefinition::Lfo(_)
+            | NodeDefinition::EnvelopeFollower(_)
+            | NodeDefinition::KineticModulator(_) => OUT,
+            NodeDefinition::Euclidean(_) => EUCLIDEAN,
+            NodeDefinition::RandomGates(_) => RANDOM,
+            NodeDefinition::TuringMachine(_) => TURING,
+            _ => &[],
         },
-        ModGridConfig::Target { .. } => None,
+        ModGridConfig::Target { .. } => &[],
     }
+}
+
+pub(super) fn module_outlet(config: &ModGridConfig, port: &str) -> Option<(PortId, SignalDomain)> {
+    module_outlets(config)
+        .iter()
+        .find_map(|(name, id)| (*name == port).then_some((*id, SignalDomain::Control)))
 }
 
 pub(super) fn module_inlet(config: &ModGridConfig, port: &str) -> Option<(PortId, SignalDomain)> {

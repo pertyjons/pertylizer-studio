@@ -33,6 +33,7 @@ fn waiting_reports_keep_their_priority_and_survive_a_full_mailbox()
         latch: false,
         release: AtomicBool::new(false),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     });
     let mut ui = crate::test_runtime();
     let seen = Rc::new(RefCell::new(Vec::new()));

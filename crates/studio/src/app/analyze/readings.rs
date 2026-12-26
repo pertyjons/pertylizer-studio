@@ -44,6 +44,89 @@ pub(super) struct Readings {
     /// Isolated steps in the waveform, which are heard as clicks.
     pub(super) jumps: Vec<f64>,
     pub(super) invalid: usize,
+    /// What a control signal does. None for audio.
+    pub(super) control: Option<Control>,
+}
+
+/// The plain values of a control signal.
+pub(super) struct Control {
+    pub(super) low: f64,
+    pub(super) high: f64,
+    pub(super) mean: f64,
+    pub(super) first: f64,
+    pub(super) last: f64,
+    /// Repetitions a second, once there are two that take equally long.
+    pub(super) rate: Option<f64>,
+}
+
+/// Lowest, highest and mean value in blocks of equal length.
+pub(super) fn values(samples: &[[f32; 2]], block: usize) -> Vec<[f64; 3]> {
+    samples
+        .chunks(block.max(1))
+        .map(|part| {
+            let (low, high) = range(part);
+            [low, high, power(part, |l, _| l)]
+        })
+        .collect()
+}
+
+fn range(samples: &[[f32; 2]]) -> (f64, f64) {
+    let (low, high) = samples.iter().fold(
+        (f32::INFINITY, f32::NEG_INFINITY),
+        |(low, high), &[l, _]| (low.min(l), high.max(l)),
+    );
+    (low.into(), high.into())
+}
+
+impl Control {
+    pub(super) fn new(samples: &[[f32; 2]], rate: f64) -> Option<Self> {
+        let (&[first, _], &[last, _]) = (samples.first()?, samples.last()?);
+        let (low, high) = range(samples);
+        Some(Self {
+            low,
+            high,
+            mean: power(samples, |l, _| l),
+            first: first.into(),
+            last: last.into(),
+            rate: repetitions(samples, low, high).map(|frames| rate / frames),
+        })
+    }
+
+    pub(super) fn text(&self) -> String {
+        format!(
+            "Value {:.3} to {:.3} · mean {:.3} · starts at {:.3} · ends at {:.3}{}",
+            self.low,
+            self.high,
+            self.mean,
+            self.first,
+            self.last,
+            self.rate
+                .map_or_else(String::new, |rate| format!(" · {rate:.2} Hz"))
+        )
+    }
+}
+
+/// The mean number of frames between two rises through the middle, if they are regular.
+fn repetitions(samples: &[[f32; 2]], low: f64, high: f64) -> Option<f64> {
+    let (middle, margin) = ((low + high) / 2., (high - low) / 10.);
+    if margin <= 0. {
+        return None;
+    }
+    let mut rises = Vec::new();
+    // A signal that starts high has not been seen to rise.
+    let mut below = false;
+    for (at, &[value, _]) in samples.iter().enumerate() {
+        let value = f64::from(value);
+        if below && value > middle + margin {
+            rises.push(at);
+            below = false;
+        } else if value < middle - margin {
+            below = true;
+        }
+    }
+    let gaps: Vec<_> = rises.windows(2).map(|w| (w[1] - w[0]) as f64).collect();
+    let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+    (gaps.len() > 1 && gaps.iter().all(|gap| (gap - mean).abs() < mean / 50.)).then_some(mean)
 }
 
 pub(super) struct Stereo {
@@ -88,6 +171,9 @@ impl Readings {
             invalid: (samples.as_flattened().iter())
                 .filter(|value| !value.is_finite())
                 .count(),
+            control: (clip.control())
+                .then(|| Control::new(samples, rate))
+                .flatten(),
             level,
         })
     }
@@ -204,6 +290,8 @@ pub(super) struct Difference {
     pub(super) rms: [f64; 2],
     pub(super) peak: [f64; 2],
     pub(super) loudness: Option<f64>,
+    /// Whether B is a control signal. Levels say nothing if either is.
+    pub(super) control: bool,
     /// None unless both captures start at the same place in the same material.
     pub(super) aligned: Option<Aligned>,
 }
@@ -214,6 +302,8 @@ pub(super) struct Aligned {
     pub(super) identical: bool,
     /// RMS of the sample by sample difference.
     pub(super) residual: [f64; 2],
+    /// The largest difference between two samples, as a plain value.
+    pub(super) largest: f64,
 }
 
 impl Selection {
@@ -228,6 +318,9 @@ impl Selection {
     /// Whether both show the same place in the song, or the same rendered note.
     pub(super) fn aligned(&self, other: &Self) -> bool {
         if self.clip.rate != other.clip.rate || self.bounds.start != other.bounds.start {
+            return false;
+        }
+        if self.clip.control() != other.clip.control() {
             return false;
         }
         match (&self.clip.song, &other.clip.song) {
@@ -263,6 +356,8 @@ impl Selection {
             Some(Aligned {
                 seconds: shared as f64 / self.clip.rate.as_f64(),
                 identical: old == new,
+                largest: (rest.as_flattened().iter())
+                    .fold(0., |most: f64, value| most.max(f64::from(value.abs()))),
                 residual: [power(&rest, |l, _| l * l), power(&rest, |_, r| r * r)].map(decibels),
             })
         } else {
@@ -276,6 +371,7 @@ impl Selection {
             ),
             loudness: (readings.loudness[2].zip(a.loudness[2])).map(|(b, a)| f64::from(b - a)),
             a,
+            control: readings.control.is_some(),
             aligned,
         }))
     }
@@ -283,12 +379,19 @@ impl Selection {
 
 impl Difference {
     pub(super) fn text(&self) -> String {
+        if self.a.control.is_some() != self.control {
+            return "B − A · one is a control signal and the other is audio".into();
+        }
         let place = match &self.aligned {
             Some(aligned) if aligned.identical => return "B − A · identical".into(),
+            Some(aligned) if self.a.control.is_some() => {
+                return format!("B − A · largest change {:.3}", aligned.largest);
+            }
             Some(aligned) => format!(
                 "difference signal {:.1} / {:.1} dBFS",
                 aligned.residual[0], aligned.residual[1]
             ),
+            None if self.control => return "B − A · not the same bars".into(),
             None => "not the same bars or note".into(),
         };
         format!(

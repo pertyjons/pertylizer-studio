@@ -4,10 +4,12 @@
 //! images, and the UI thread alone reads or changes the interface. See the lab
 //! UI host in `docs/specs/spec-mcp-delivery.md`.
 mod capture;
+mod check;
 mod input;
 mod inspect;
 mod keys;
 mod owner;
+mod playback;
 mod request;
 mod server;
 

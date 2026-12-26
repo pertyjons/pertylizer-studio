@@ -6,6 +6,10 @@ pub(in super::super) struct ModGridQuote {
     pub(in super::super) nodes: usize,
     pub(in super::super) edges: usize,
     pub(in super::super) modulations: usize,
+    pub(in super::super) signals: usize,
+    /// What observing the signals adds. It is not part of the authored graph. With
+    /// nothing here, no signal is observed.
+    pub(in super::super) watched: signals::Storage,
     pub(in super::super) max_grid_nodes: usize,
     pub(in super::super) max_resolved_targets: usize,
     pub(in super::super) scratch_bytes: RuntimeBytes,
@@ -17,6 +21,8 @@ impl Default for ModGridQuote {
             nodes: 0,
             edges: 0,
             modulations: 0,
+            signals: 0,
+            watched: signals::storage(0),
             max_grid_nodes: 0,
             max_resolved_targets: 0,
             scratch_bytes: RuntimeBytes::new(0),
@@ -122,9 +128,18 @@ pub(in super::super) fn quote(snapshot: &ProjectSnapshot) -> Result<ModGridQuote
     let mut out = ModGridQuote::default();
     for grid in &data.mod_grids {
         let candidate = grid.data();
-        for assigned_track in invocations(grid) {
+        for (assigned_track, observed) in signals::runs(grid) {
             out.max_grid_nodes = out.max_grid_nodes.max(candidate.nodes.len());
             for node in &candidate.nodes {
+                let outlets = if observed {
+                    module_outlets(&node.config).len()
+                } else {
+                    0
+                };
+                out.signals = out
+                    .signals
+                    .checked_add(outlets)
+                    .ok_or(Fault::Overflow("mod grid signals"))?;
                 match &node.config {
                     ModGridConfig::Macro { .. } => {
                         out.nodes = out
@@ -205,6 +220,7 @@ pub(in super::super) fn quote(snapshot: &ProjectSnapshot) -> Result<ModGridQuote
             }
         }
     }
+    out.watched = signals::storage(out.signals);
     let local_nodes_bytes = source_storage::bytes::<LocalNode>(
         source_storage::SourceStorageEntries::new(out.max_grid_nodes),
         "mod grid local nodes",

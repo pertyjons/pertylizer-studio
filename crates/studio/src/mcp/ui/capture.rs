@@ -1,11 +1,11 @@
-//! Images and sounds in a private directory that ends with the session.
+//! Images, sounds and projects in a private directory that ends with the session.
 use super::{Code, Lease, Refusal, owner::Owner, request::Capture};
 use crate::document::Error;
 use pert_ui::{CaptureRequest, CaptureTarget, InspectionQuery, Pending, Runtime};
 use std::{
     fs::{File, OpenOptions, TryLockError},
-    io::Write,
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    io::{Read, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
@@ -23,6 +23,8 @@ const FILE: usize = 8 * 1024 * 1024;
 const PIXELS: u64 = 16_000_000;
 /// Names the file that marks a directory as this module's own.
 const MARK: &str = "session.lock";
+/// The folder of the projects a session opens and saves.
+const PROJECTS: &str = "projects";
 /// How long a capture may take, from the request to its reply.
 pub(super) const TIME: Duration = Duration::from_secs(5);
 
@@ -129,7 +131,7 @@ pub(crate) struct Images(Arc<Directory>);
 struct Directory {
     path: PathBuf,
     /// Held while the process lives, which tells a later start to keep it.
-    _lock: File,
+    lock: File,
     written: Mutex<u32>,
 }
 
@@ -138,7 +140,14 @@ impl Images {
         Self::create_in(&std::env::temp_dir())
     }
 
+    /// Whether a later start would remove what is at `path` as its own.
+    pub(crate) fn sweeps(path: &Path) -> bool {
+        path.ancestors().skip(1).any(|folder| own(folder).is_some())
+    }
+
     fn create_in(parent: &Path) -> Result<Self, Error> {
+        // Replies and the project folder need a path that does not depend on where Studio runs.
+        let parent = &std::path::absolute(parent)?;
         // A reply is JSON and can only name a path that is text.
         parent
             .to_str()
@@ -149,12 +158,13 @@ impl Images {
             .tempdir_in(parent)?;
         // Locked before it gets its name, so another start never sees it free.
         let starting = directory.path().join("starting");
-        let lock = OpenOptions::new()
+        let mut lock = OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
             .open(&starting)?;
         lock.try_lock()?;
+        lock.write_all(signature(directory.path())?.as_bytes())?;
         std::fs::rename(starting, directory.path().join(MARK))?;
         let path = directory.keep();
         let owner = std::fs::symlink_metadata(&path)?.uid();
@@ -163,9 +173,16 @@ impl Images {
         }
         Ok(Self(Arc::new(Directory {
             path,
-            _lock: lock,
+            lock,
             written: Mutex::new(0),
         })))
+    }
+
+    /// Makes the folder for the copy of a project. It ends with the session.
+    pub(crate) fn projects(&self) -> Result<PathBuf, Error> {
+        let folder = self.0.path.join(PROJECTS);
+        std::fs::DirBuilder::new().mode(0o700).create(&folder)?;
+        Ok(folder)
     }
 
     /// Refuses before the work when no file may be written.
@@ -196,6 +213,7 @@ impl Images {
         })?;
         let path = self.0.path.join(format!("{number:02}.{}", file.kind));
         let write = || {
+            self.owned()?;
             OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -249,14 +267,63 @@ impl Images {
 
     /// Removes a file that no reply names. Its number stays used.
     pub(super) fn discard(&self, file: &Path) {
-        if let Err(error) = std::fs::remove_file(file) {
+        if let Err(error) = self.owned().and_then(|()| std::fs::remove_file(file)) {
             eprintln!("Studio UI MCP: could not remove a file. {error}");
         }
     }
 
     pub(crate) fn remove(&self) -> Result<(), Error> {
+        self.owned()?;
         clear(&self.0.path)
     }
+
+    /// Fails if the directory is no longer the one this session made.
+    fn owned(&self) -> std::io::Result<()> {
+        let replaced = || std::io::Error::other("The session's directory was replaced");
+        let found = own(&self.0.path).ok_or_else(replaced)?.metadata()?;
+        // The directory of another session has a mark too.
+        let held = self.0.lock.metadata()?;
+        if (found.dev(), found.ino()) != (held.dev(), held.ino()) {
+            return Err(replaced());
+        }
+        Ok(())
+    }
+}
+
+/// What the mark of a directory says. No other directory has the same.
+fn signature(directory: &Path) -> std::io::Result<String> {
+    let found = std::fs::symlink_metadata(directory)?;
+    if !found.is_dir() {
+        return Err(std::io::ErrorKind::NotADirectory.into());
+    }
+    Ok(format!(
+        "pertylizer-studio lab {}:{}\n",
+        found.dev(),
+        found.ino()
+    ))
+}
+
+/// The mark of a directory that a lab session made. None for any other directory,
+/// whatever its name and files are.
+fn own(directory: &Path) -> Option<File> {
+    use rustix::fs::OFlags;
+    let expected = signature(directory).ok()?;
+    // Opening a pipe would otherwise wait for its writer.
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let mark = OpenOptions::new()
+        .read(true)
+        .custom_flags(flags.bits().cast_signed())
+        .open(directory.join(MARK))
+        .ok()?;
+    let found = mark.metadata().ok()?;
+    // A second name could belong to a user's file.
+    if !found.is_file() || found.nlink() != 1 {
+        return None;
+    }
+    let mut text = String::new();
+    let mut start = (&mark).take(expected.len() as u64 + 1);
+    start.read_to_string(&mut text).ok()?;
+    (text == expected).then_some(mark)
 }
 
 /// Removes directories whose process ended without doing so.
@@ -277,16 +344,16 @@ fn sweep(parent: &Path, owner: u32) -> Result<(), Error> {
         if !found.is_dir() || found.uid() != owner {
             continue;
         }
-        // Another program's directory has no such file.
-        let mark = OpenOptions::new()
-            .read(true)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed())
-            .open(entry.path().join(MARK));
-        let Ok(mark) = mark else {
+        let Some(mark) = own(&entry.path()) else {
             continue;
         };
         match mark.try_lock() {
-            Ok(()) => clear(&entry.path())?,
+            // One that cannot be removed does not keep the others.
+            Ok(()) => {
+                if let Err(error) = clear(&entry.path()) {
+                    eprintln!("Studio UI MCP: kept {}. {error}", entry.path().display());
+                }
+            }
             Err(TryLockError::WouldBlock) => {}
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
@@ -294,8 +361,10 @@ fn sweep(parent: &Path, owner: u32) -> Result<(), Error> {
     Ok(())
 }
 
-/// Removes only the files this module writes, then the empty directory.
+/// Removes only the files this module writes and the session's own projects,
+/// then the empty directory.
 fn clear(directory: &Path) -> Result<(), Error> {
+    clear_projects(&directory.join(PROJECTS))?;
     for number in 1..=IMAGES {
         for kind in KINDS {
             match std::fs::remove_file(directory.join(format!("{number:02}.{kind}"))) {
@@ -309,6 +378,29 @@ fn clear(directory: &Path) -> Result<(), Error> {
     // Last, so that a removal cut short is finished by a later start.
     std::fs::remove_file(directory.join(MARK))?;
     std::fs::remove_dir(directory)?;
+    Ok(())
+}
+
+/// Studio saves only files here. Anything else came from someone else and stays.
+fn clear_projects(folder: &Path) -> Result<(), Error> {
+    let found = match std::fs::symlink_metadata(folder) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        found => found?,
+    };
+    if !found.is_dir() {
+        return Err("The project folder was replaced".into());
+    }
+    let entries: Vec<_> = std::fs::read_dir(folder)?.collect::<Result<_, _>>()?;
+    for entry in &entries {
+        if entry.file_type()?.is_dir() {
+            return Err("The project folder has a folder in it".into());
+        }
+    }
+    for entry in entries {
+        // Removes a link itself, never what it leads to.
+        std::fs::remove_file(entry.path())?;
+    }
+    std::fs::remove_dir(folder)?;
     Ok(())
 }
 

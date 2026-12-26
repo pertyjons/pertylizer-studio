@@ -328,6 +328,7 @@ fn render(
     );
     let mut reported_silence = false;
     let mut deadline = Instant::now();
+    let mut told = deadline;
 
     loop {
         if press.stopped() || ui.is_closed() {
@@ -367,7 +368,9 @@ fn render(
         press
             .controls
             .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
+        let began = Instant::now();
         plan.render(&mut buffer)?;
+        press.load.record(began.elapsed(), period);
         if press.stopped() {
             drop(device);
             retire(plan);
@@ -426,6 +429,14 @@ fn render(
                 retire(plan);
                 return Ok(None);
             }
+        }
+        if told.elapsed() >= Duration::from_millis(250) {
+            told = Instant::now();
+            // The next one says the same if the UI is busy.
+            let _delivered = ui.send(Report {
+                press: press.clone(),
+                event: Event::Sounding,
+            });
         }
         let signal = buffer.iter().any(|sample| *sample != 0.);
         signal_seen |= signal;

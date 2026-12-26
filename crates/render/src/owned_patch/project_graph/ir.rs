@@ -85,12 +85,14 @@ fn relocated_map(
 }
 
 /// Builds one IR only. No Core compilation, renderer, minter or source execution.
+/// `watched` adds the observation points of Mod Grids. They change no audio.
 pub(crate) fn prepare(
     snapshot: &ProjectSnapshot,
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
+    watched: bool,
 ) -> Result<ProjectGraphIr> {
     check_pcm_profile(host, limits)?;
     if host.capabilities().channel_layout() != ChannelLayout::Stereo {
@@ -671,9 +673,16 @@ pub(crate) fn prepare(
         &mut next,
         snapshot,
         &authored,
-        &derived,
+        &mut derived,
         &mut modulations,
-        quote.mod_grids,
+        mod_grids::ModGridQuote {
+            watched: if watched {
+                quote.mod_grids.watched
+            } else {
+                mod_grids::ModGridQuote::default().watched
+            },
+            ..quote.mod_grids
+        },
     )?;
     let mut producers = source_storage::reserve(entries(1), "project compiled producer")?;
     source_storage::push(

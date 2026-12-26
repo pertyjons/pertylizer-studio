@@ -9,6 +9,7 @@
 mod hub;
 mod level;
 mod observation;
+mod offline;
 mod plan_changes;
 mod scenes;
 mod signal;

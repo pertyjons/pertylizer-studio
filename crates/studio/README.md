@@ -382,12 +382,17 @@ FFT windows. Spectrum averages power across the interval and shows peak hold.
 
 **Render** in Analyze also renders bars of the arrangement without playing them.
 Choose the first bar and the number of bars, at most 120 seconds, and press
-**Render bars**. To compare before and after an edit, press **Pin A**, edit, and
+**Render bars**. **Source** chooses the whole mix, one channel or return, or one Mod
+Grid signal. A signal is shown as values instead of levels and cannot be played. To compare before and after an edit, press **Pin A**, edit, and
 render the same bars again. **Time** shows the level of A behind B, the change in
 level and how loud the difference between them is. **Stereo & Levels** lists
 clipped samples, a constant offset and *jumps*: isolated steps in the waveform
 that are heard as clicks. The pitch comes from the loudest tenth of a second. For
 a chord it can be a common lower note.
+
+**Playback** at the right edge of Analyze shows how long each block of audio takes to
+render, compared with how long it plays. *Too slow* counts blocks that took longer
+than that, and *Missing* the frames that the audio device had to go without.
 
 The [Analyze plan](../../plans/studio-analyze.md) tracks remaining sources and tools.
 
@@ -1075,7 +1080,7 @@ a title click leave the card in place. Pan and zoom remain local to Studio.
 
 `--mcp-ui` opens a Studio window that an MCP client can inspect, operate and
 photograph. Use it to try the interface or to check a change in the real
-window. It needs exactly one lab flag and refuses every other flag. The client
+window. It needs one lab flag, or `--project FILE.ptz.zip`, and refuses every other flag. The client
 starts Studio itself:
 
 ```json
@@ -1090,11 +1095,16 @@ starts Studio itself:
 | `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
 | `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
 | `ui_capture` | Saves a PNG and returns its path. |
-| `ui_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. |
+| `ui_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. A Mod Grid signal gives values instead of levels. |
+| `ui_playback` | Tells how long the latest playback took to render, how many blocks were too slow and how many frames the audio device lacked. |
+| `ui_check` | Lists controls that overlap, are cut off or cannot be clicked, without a picture. Set `advisories` to also list small targets and shortened texts. Needs a debug build. |
 
 Keys are named by their position on a US keyboard. To act as another layout,
 also give the character the key types. On a Swedish keyboard, the key right of
 0 is `{"do":"key","code":"Minus","base":"+","logical":"+"}`.
+
+With `--project` the lab opens a copy in a temporary folder. **Save** changes the copy,
+which is gone when you close the window. To keep it, save it in another folder.
 
 **Start UI MCP only with a trusted client.** The client can use the same
 file controls as a person at the window, including opening and saving projects,
@@ -1111,6 +1121,9 @@ what the view shows. It needs `mutter` and `dbus-run-session`.
 Analyze works there without audio output. Start **Play arrangement**, choose
 **Freeze** and capture its tabs to see the last four seconds of the master. Call
 `ui_measure`, or `lab.measure()` in the script, to get them as numbers.
+
+`python3 -B scripts/ui/studio_lab.py song.ptz.zip --check` opens every view of a copy
+of your project and lists what is wrong with the layout.
 
 To measure what an edit does to the sound, render the same bars before and after:
 

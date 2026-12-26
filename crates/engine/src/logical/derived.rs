@@ -124,6 +124,12 @@ pub enum DerivedNodeRole {
     MasterMonitor {
         owner: LogicalBusIdentity,
     },
+    /// The observation point of one Mod Grid output, for each track the grid runs on.
+    ModGridSignal {
+        owner: super::LogicalNodeIdentity,
+        output: crate::ir::PortId,
+        track: Option<LogicalTrackIdentity>,
+    },
 }
 impl DerivedNodeRole {
     pub const fn namespace(self) -> ProjectNamespace {
@@ -138,6 +144,7 @@ impl DerivedNodeRole {
             Self::TrackPerformanceMix { owner } | Self::TrackSend { owner, .. } => {
                 owner.namespace()
             }
+            Self::ModGridSignal { owner, .. } => owner.namespace(),
             Self::ChannelMix { owner } | Self::ChannelLimiter { owner } => owner.namespace(),
             Self::ReturnInputSum { owner }
             | Self::ReturnMix { owner }
@@ -172,6 +179,15 @@ impl DerivedNodeIdentity {
         if target.is_some_and(|namespace| namespace != role.namespace()) {
             return Err(DerivedIdentityError::CrossNamespaceSend);
         }
+        if let DerivedNodeRole::ModGridSignal {
+            owner,
+            track: Some(track),
+            ..
+        } = role
+            && track.namespace() != owner.namespace()
+        {
+            return Err(DerivedIdentityError::CrossNamespaceTrack);
+        }
         Ok(Self(role))
     }
     pub const fn role(self) -> DerivedNodeRole {
@@ -185,4 +201,6 @@ impl DerivedNodeIdentity {
 pub enum DerivedIdentityError {
     #[error("derived send owner and target must belong to the same project namespace")]
     CrossNamespaceSend,
+    #[error("a Mod Grid signal and its track must belong to the same project namespace")]
+    CrossNamespaceTrack,
 }

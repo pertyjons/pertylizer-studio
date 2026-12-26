@@ -23,6 +23,11 @@ impl Automation {
         self.0.session()?.audition.analyze.interval()
     }
 
+    /// Render times of the latest playback, if there was any.
+    pub(crate) fn playback(&self) -> Result<Option<super::PlaybackReading>, RuntimeError> {
+        Ok(self.0.session()?.audition.playback())
+    }
+
     /// Stops audition and playback.
     pub(crate) fn stop(&self) -> Result<(), RuntimeError> {
         self.0.session()?.audition.stop()

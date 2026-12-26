@@ -91,6 +91,7 @@ impl Rig {
             latch,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),
+            load: Default::default(),
         });
         controller.state.current.replace(Some(press.clone()));
         Ok(Self {

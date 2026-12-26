@@ -62,7 +62,7 @@ use perty_project::{
         ProjectColor, VoiceLimit,
     },
 };
-use perty_render::owned_patch::jobs::ArrangementPreview;
+use perty_render::owned_patch::jobs::{ArrangementPreview, ObservationTarget};
 use std::io::Cursor;
 
 fn decode_subtractive() -> (perty_project::document::ProjectCandidate, CanonicalAssets) {

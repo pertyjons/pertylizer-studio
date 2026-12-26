@@ -184,14 +184,23 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
     } else {
         status
     };
-    let details = format!(
-        "{:?} · {:?} · Peak {:.1} / {:.1} dBFS · RMS {:.1} / {:.1} dBFS · {reference}",
-        settings.position,
-        channel,
-        reading.peak_db[0],
-        reading.peak_db[1],
-        reading.rms_db[0],
-        reading.rms_db[1]
+    let shown = settings.range.clone().unwrap_or(0..clip.samples.len());
+    let control = (clip.samples.get(shown))
+        .filter(|_| clip.control())
+        .and_then(|samples| readings::Control::new(samples, rate.as_f64()));
+    let details = control.map_or_else(
+        || {
+            format!(
+                "{:?} · {:?} · Peak {:.1} / {:.1} dBFS · RMS {:.1} / {:.1} dBFS · {reference}",
+                settings.position,
+                channel,
+                reading.peak_db[0],
+                reading.peak_db[1],
+                reading.rms_db[0],
+                reading.rms_db[1]
+            )
+        },
+        |control| format!("{} · {reference}", control.text()),
     );
     Ok(View {
         status_target: None,

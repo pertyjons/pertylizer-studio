@@ -31,7 +31,7 @@ impl Lab {
     fn open(song: crate::song::Song, tracker: bool) -> Checked<Self> {
         let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
-        let (app, _) = crate::app::mount_automated(&mut ui, song, tracker)?;
+        let (app, _) = crate::app::mount_automated(&mut ui, song, None, tracker)?;
         ui.flush_windows(ui.now())?;
         let lease = Lease::new();
         let (sender, timer) = channel();

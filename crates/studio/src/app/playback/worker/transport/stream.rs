@@ -155,6 +155,7 @@ impl Stream<'_> {
             clock.discontinuity();
         }
         self.underruns.record_render(elapsed);
+        self.press.load.record(elapsed, self.period);
         match progress.replacement {
             Some(ReplacementStatus::Installed) => self.install()?,
             Some(ReplacementStatus::Refused) => {

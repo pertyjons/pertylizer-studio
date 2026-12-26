@@ -106,3 +106,36 @@ fn only_the_same_bars_are_compared_by_sample() -> Result<(), Error> {
     assert!(!aligned.identical && (aligned.residual[0] + 18.06).abs() < 0.05);
     Ok(())
 }
+
+#[test]
+fn a_control_signal_is_read_as_values() -> Result<(), Error> {
+    let read = |value: fn(f32) -> f32| {
+        let samples = (0..96_000_u32).map(|i| [value(i as f32 / 48_000.); 2]);
+        let mut chosen = selection(samples.collect(), None);
+        let clip = Arc::get_mut(&mut chosen.clip).ok_or("shared")?;
+        clip.source = Some(SourceId {
+            capture: None,
+            target: ObservationTarget::ModGridSignal {
+                node: perty_project::identity::NodeId::try_from(1)?,
+                output: perty_project::values::PortKey::try_from("out".to_owned())?,
+                track: None,
+            },
+            key: None,
+        });
+        Readings::new(&chosen)?
+            .control
+            .ok_or_else(|| Error::from("no values"))
+    };
+    let sine = read(|t| (t * 2.5 * std::f32::consts::TAU).sin())?;
+    assert!((sine.low + 1.).abs() < 1e-3 && (sine.high - 1.).abs() < 1e-3);
+    assert!(sine.mean.abs() < 1e-3 && sine.first == 0.);
+    assert!((sine.rate.ok_or("rate")? - 2.5).abs() < 0.01);
+    assert!(sine.text().ends_with(" · 2.50 Hz"), "{}", sine.text());
+    // Neither a constant nor one rise repeats.
+    assert_eq!(read(|_| 0.5)?.rate, None);
+    let ramp = read(|t| t / 2.)?;
+    assert_eq!((ramp.rate, ramp.first), (None, 0.));
+    assert!((ramp.last - 1.).abs() < 1e-3);
+    assert!(Readings::new(&selection(tone(1.), None))?.control.is_none());
+    Ok(())
+}

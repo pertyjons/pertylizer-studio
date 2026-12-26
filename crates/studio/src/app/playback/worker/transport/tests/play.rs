@@ -85,6 +85,7 @@ fn press(snapshot: &ProjectSnapshot, repeat: bool, output: Option<Arc<Gate>>) ->
         latch: false,
         release: AtomicBool::new(false),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     })
 }
 

@@ -1,7 +1,7 @@
 //! The readings as JSON, for the export and for a client that cannot see the plots.
 use super::*;
 use detail::{Selection, metrics};
-use readings::{Difference, FLOOR, Readings};
+use readings::{Control, Difference, FLOOR, Readings};
 use serde_json::{Value, json};
 
 /// The most steps in a level curve. Two curves fit in one MCP reply.
@@ -68,6 +68,21 @@ impl Interval {
     }
 }
 
+fn fine(value: f64) -> f64 {
+    (value * 10_000.).round() / 10_000.
+}
+
+fn values(control: &Control) -> Value {
+    json!({
+        "low": fine(control.low),
+        "high": fine(control.high),
+        "mean": fine(control.mean),
+        "first": fine(control.first),
+        "last": fine(control.last),
+        "repeats_hz": control.rate.map(short),
+    })
+}
+
 fn short(value: f64) -> f64 {
     (value * 100.).round() / 100.
 }
@@ -80,16 +95,10 @@ fn listed(times: &[f64]) -> Value {
 }
 
 impl Selection {
-    pub(super) fn report(&self, steps: usize, compare: bool) -> Result<Value, Error> {
-        let samples = self.samples()?;
+    /// What was captured, and where.
+    fn heading(&self) -> Value {
         let clip = &self.clip;
         let rate = clip.rate.as_f64();
-        let readings = Readings::new(self)?;
-        let (tone, _) = metrics::spectral(&self.mixed(self.channel)?, clip.rate)?;
-
-        let block = samples.len().div_ceil(steps.clamp(1, STEPS));
-        let curve = readings::curve(samples, block);
-        let side = |side: usize| -> Vec<f64> { curve.iter().map(|at| short(at[side])).collect() };
         let song = clip.song.as_ref().map(|song| {
             let starts: Vec<_> = (song.first..)
                 .zip(&song.starts)
@@ -99,7 +108,7 @@ impl Selection {
                 .collect();
             json!({"bar_and_seconds": starts})
         });
-        let mut report = json!({
+        json!({
             "source": clip.label.chars().take(200).collect::<String>(),
             "state": format!("{:?}", clip.state).to_lowercase(),
             "sample_rate": clip.rate.as_u32(),
@@ -107,6 +116,69 @@ impl Selection {
             "song": song,
             "lost_frames": clip.missed.as_u64(),
             "earlier_audio_dropped": clip.truncated,
+        })
+    }
+
+    /// Plain values, because levels in dB say nothing about a control signal.
+    fn control_report(
+        &self,
+        control: &Control,
+        readings: &Readings,
+        block: usize,
+        compare: bool,
+    ) -> Result<Value, Error> {
+        let samples = self.samples()?;
+        let mut report = self.heading();
+        let curve = readings::values(samples, block);
+        let column = |at: usize| -> Vec<f64> { curve.iter().map(|v| fine(v[at])).collect() };
+        merge(
+            &mut report,
+            json!({
+                "seconds": readings.seconds,
+                "invalid_samples": readings.invalid,
+                "control": values(control),
+                "curve": {
+                    "step_seconds": block as f64 / self.clip.rate.as_f64(),
+                    "low": column(0),
+                    "high": column(1),
+                    "mean": column(2),
+                },
+            }),
+        );
+        if compare
+            && let Some(against) = &self.against
+            && let Some(difference) = self.difference(readings)?
+        {
+            let mut a = json!({
+                "source": against.clip.label.chars().take(200).collect::<String>(),
+            });
+            a["control"] = difference.a.control.as_ref().map_or(Value::Null, values);
+            report["reference"] = a;
+            report["change_from_reference"] = json!({
+                "same_place": difference.aligned.as_ref().map(|aligned| json!({
+                    "seconds": aligned.seconds,
+                    "identical": aligned.identical,
+                    "largest_change": fine(aligned.largest),
+                })),
+            });
+        }
+        Ok(report)
+    }
+
+    pub(super) fn report(&self, steps: usize, compare: bool) -> Result<Value, Error> {
+        let samples = self.samples()?;
+        let clip = &self.clip;
+        let rate = clip.rate.as_f64();
+        let readings = Readings::new(self)?;
+        let block = samples.len().div_ceil(steps.clamp(1, STEPS));
+        let curve = readings::curve(samples, block);
+        let side = |side: usize| -> Vec<f64> { curve.iter().map(|at| short(at[side])).collect() };
+        if let Some(control) = &readings.control {
+            return self.control_report(control, &readings, block, compare);
+        }
+        let (tone, _) = metrics::spectral(&self.mixed(self.channel)?, clip.rate)?;
+        let mut report = self.heading();
+        let audio = json!({
             "onsets": listed(&readings.onsets),
             "tone": {
                 "channel": format!("{:?}", self.channel).to_lowercase(),
@@ -128,11 +200,20 @@ impl Selection {
                 "right_rms_dbfs": side(1),
             },
         });
+        merge(&mut report, audio);
         merge(&mut report, levels(&readings));
         if compare
             && let Some(against) = &self.against
             && let Some(difference) = self.difference(&readings)?
         {
+            if let Some(control) = &difference.a.control {
+                report["reference"] = json!({
+                    "source": against.clip.label.chars().take(200).collect::<String>(),
+                    "control": values(control),
+                });
+                report["change_from_reference"] = json!({"same_place": null});
+                return Ok(report);
+            }
             let (old, _) = metrics::spectral(&against.mixed(against.channel)?, clip.rate)?;
             let mut change = compared(&difference);
             if against.channel == self.channel && against.clip.rate == clip.rate {

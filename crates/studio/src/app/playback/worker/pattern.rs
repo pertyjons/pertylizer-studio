@@ -52,7 +52,9 @@ pub(super) fn pattern(
                 cursor.arm(arm, &mut plan, sequence.id());
             }
             let first = plan.clock().rendered_frames();
+            let began = Instant::now();
             cursor.render(sequence, &mut plan, &mut buffer)?;
+            press.load.record(began.elapsed(), period);
             let counting = cursor
                 .recording
                 .as_ref()

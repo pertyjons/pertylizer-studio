@@ -60,6 +60,7 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
     let bus = LogicalBusIdentity::new(ns(), 6).unwrap();
     let target = LogicalBusIdentity::new(ns(), 7).unwrap();
     let master = LogicalBusIdentity::new(ns(), 8).unwrap();
+    let node = LogicalNodeIdentity::new(ns(), 9).unwrap();
     let roles = [
         DerivedNodeRole::GraphOutput { owner: graph },
         DerivedNodeRole::PatchOutputTrim { owner: patch },
@@ -81,6 +82,21 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
         DerivedNodeRole::MasterFader { owner: master },
         DerivedNodeRole::MasterLimiter { owner: master },
         DerivedNodeRole::MasterMonitor { owner: master },
+        DerivedNodeRole::ModGridSignal {
+            owner: node,
+            output: PortId::FIRST,
+            track: None,
+        },
+        DerivedNodeRole::ModGridSignal {
+            owner: node,
+            output: PortId::new(1),
+            track: None,
+        },
+        DerivedNodeRole::ModGridSignal {
+            owner: node,
+            output: PortId::FIRST,
+            track: Some(track),
+        },
     ];
     let identities: std::collections::BTreeSet<_> = roles
         .into_iter()
@@ -120,6 +136,15 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
             Err(DerivedIdentityError::CrossNamespaceSend)
         );
     }
+    let elsewhere = LogicalTrackIdentity::new(ProjectNamespace::from_bytes([18; 16]), 4).unwrap();
+    assert_eq!(
+        DerivedNodeIdentity::new(DerivedNodeRole::ModGridSignal {
+            owner: node,
+            output: PortId::FIRST,
+            track: Some(elsewhere),
+        }),
+        Err(DerivedIdentityError::CrossNamespaceTrack)
+    );
 }
 #[test]
 fn derived_census_and_authored_mapping_refuse_aliases_before_admission() {

@@ -966,6 +966,10 @@ storage assigned to compiled signal lifetimes.
     clause 6's reader is real: a tapped region is live to the end of the quantum. The
     subscription over the tap is `HOST-INV-023`'s and waits for its consumer.
 
+    Lowering puts a monitor behind every output of the Mod Grids that run in the plan. If the plan is then refused, it
+    is lowered once more without any of them, so that observation never refuses a project.
+    The outcome depends on the project and the host, never on a subscriber.
+
 23. **SOUND-INV-023 — One modulation law per parameter, composed in the slot.**
     [ADR-0007](../decisions/ADR-0007-parameter-modulation-laws.md) decides the set and this
     states what implementation must do. A declaration names exactly one law for each

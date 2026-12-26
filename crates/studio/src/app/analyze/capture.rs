@@ -59,14 +59,14 @@ pub(super) struct Feed {
     hub: LiveObservationHub,
     pub(super) lost: Option<String>,
     route: transport::Route,
-    target: ObservationTarget,
+    pub(super) target: ObservationTarget,
     pub(super) status_target: Option<ObservationTarget>,
     selection: Option<Arc<ObservationTarget>>,
     timing: Arc<Timing>,
     key: Option<(perty_core::MidiNote, ChannelId)>,
     received: FrameCount,
-    capacity: FrameCount,
-    history: VecDeque<[f32; 2]>,
+    pub(super) capacity: FrameCount,
+    pub(super) history: VecDeque<[f32; 2]>,
     missed: FrameCount,
     silence: FrameCount,
     truncated: bool,
@@ -301,7 +301,10 @@ impl Feed {
         }
         let start = end.saturating_sub(self.capacity.as_usize()?);
         let mut samples: Vec<_> = self.history.range(start..end).copied().collect();
+        // The silence after a sound is no part of it. A control signal has the value 0.
+        let control = is_control(&self.target);
         if complete
+            && !control
             && let Some(last) = samples
                 .iter()
                 .rposition(|s| s.iter().any(|x| x.abs() > 1e-6))
@@ -310,7 +313,7 @@ impl Feed {
         }
         let state = if self.timing.limited.load(Ordering::Acquire) {
             Phase::Limited
-        } else if complete && samples.iter().flatten().all(|v| v.abs() <= 1e-6) {
+        } else if complete && !control && samples.iter().flatten().all(|v| v.abs() <= 1e-6) {
             Phase::Silent
         } else if complete {
             Phase::Held

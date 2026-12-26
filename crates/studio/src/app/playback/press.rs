@@ -43,6 +43,7 @@ pub(super) struct Press {
     pub(super) latch: bool,
     pub(super) release: AtomicBool,
     pub(super) stop: AtomicBool,
+    pub(super) load: Load,
 }
 
 impl Press {
@@ -97,6 +98,8 @@ pub(super) struct Report {
 }
 
 pub(super) enum Event {
+    /// A key still sounds. Nothing else changes while it is held.
+    Sounding,
     SamplePosition(Vec<(SampleId, SampleFrame)>),
     Position(SongTick, Peaks),
     PatternPosition(PatternId, LoopPassIndex, ClipTick),

@@ -2,7 +2,7 @@
 use super::{
     Code, Lease, Refusal, Reply, capture,
     owner::Command,
-    request::{Capture, Input, Inspect, Measure},
+    request::{Capture, Check, Input, Inspect, Measure, Playback},
 };
 use crate::app::STEPS;
 use pert_ui::{UiSender, WaitError};
@@ -193,6 +193,22 @@ impl Server {
     fn ui_measure(&self, Parameters(request): Parameters<Measure>) -> CallToolResult {
         result(self.measure(&request))
     }
+
+    #[tool(
+        description = "Check the shown layout without a picture. Lists controls that overlap, leave their parent, are cut off by a fixed size or have no area to click, and shortcuts that conflict. It covers what is mounted now, so open each view, tool window and dialog first. available is false in a release build, which has no checks. Set advisories to also list small targets, shortened texts and controls without a role.",
+        annotations(read_only_hint = true)
+    )]
+    fn ui_check(&self, Parameters(request): Parameters<Check>) -> CallToolResult {
+        result(self.ask(|reply| Command::Check(request, reply)))
+    }
+
+    #[tool(
+        description = "Tell how long the latest playback took to render, block by block, while it plays or after it ended. Percent compares with block_ms, the time a block plays. blocks_too_slow counts blocks that took longer than that, which a queue can hide. missing_frames counts what the audio device lacked, and is null in a muted session. percent_99_of_100 is null above 200.",
+        annotations(read_only_hint = true)
+    )]
+    fn ui_playback(&self, Parameters(_): Parameters<Playback>) -> CallToolResult {
+        result(self.ask(Command::Playback))
+    }
 }
 
 #[tool_handler(router = self.tools)]
@@ -210,6 +226,8 @@ impl ServerHandler for Server {
             "ui_inspect" => Inspect::deserialize(&arguments).err(),
             "ui_capture" => Capture::deserialize(&arguments).err(),
             "ui_measure" => Measure::deserialize(&arguments).err(),
+            "ui_check" => Check::deserialize(&arguments).err(),
+            "ui_playback" => Playback::deserialize(&arguments).err(),
             _ => None,
         };
         if let Some(error) = unreadable {

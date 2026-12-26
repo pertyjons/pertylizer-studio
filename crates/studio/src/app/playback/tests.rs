@@ -63,6 +63,7 @@ fn retriggers_check_output_identity_and_count_only_new_underruns()
         latch: false,
         release: AtomicBool::new(false),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     };
     let first = make(Some(gate.clone()));
     gate.start(output::Generation::FIRST);
@@ -121,6 +122,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
         latch: false,
         release: AtomicBool::new(false),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     });
     controller.state.current.replace(Some(press.clone()));
     controller.state.receive(Report {
@@ -197,6 +199,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
         latch: false,
         release: AtomicBool::new(false),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     };
     assert_eq!(next.missed(), FrameCount::ZERO);
     Ok(())
@@ -223,6 +226,7 @@ fn repeated_cutoff_values_require_a_fresh_receipt() -> Result<(), Box<dyn std::e
         latch: false,
         release: AtomicBool::new(false),
         stop: AtomicBool::new(false),
+        load: Default::default(),
     });
     state.current.replace(Some(press.clone()));
     for phase in [live_edit::Phase::Preview, live_edit::Phase::Restored] {

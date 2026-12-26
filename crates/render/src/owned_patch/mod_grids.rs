@@ -3,9 +3,10 @@ mod modules;
 mod quote;
 mod reach;
 mod refusal;
+mod signals;
 mod targets;
 use super::*;
-use modules::{lower_module_kind, module_inlet, module_outlet};
+use modules::{lower_module_kind, module_inlet, module_outlet, module_outlets};
 use perty_engine::{
     controller::ControllerKind,
     ir::{
@@ -31,6 +32,7 @@ pub(super) use quote::{ModGridQuote, quote};
 pub use reach::{MixChannel, ModGridReach, mod_grid_channels};
 pub use refusal::ModGridRefusal;
 use refusal::{LowerError, Lowered};
+pub(super) use signals::{ModGridSignal, identity as signal_identity, signals};
 use targets::{
     ResolvedTargetEntry, ResolvedTargetList, find_authored_node, node_mod_spec, resolve_audio_tap,
     resolve_mod_target, unknown_parameter,
@@ -227,7 +229,7 @@ pub(super) fn emit(
     next: &mut u32,
     snapshot: &ProjectSnapshot,
     authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &mut NativeBindings<DerivedNodeIdentity, CoreNode>,
     modulations: &mut Vec<NativeModulationIdentity>,
     mg_quote: ModGridQuote,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
@@ -249,7 +251,8 @@ pub(super) fn emit(
     )?;
     for grid in &data.mod_grids {
         let candidate = grid.data();
-        for assigned_track in invocations(grid) {
+        for (assigned_track, first) in signals::runs(grid) {
+            let observed = mg_quote.watched.nodes > 0 && first;
             local_nodes.clear();
             delayed.clear();
             for node in &candidate.nodes {
@@ -333,6 +336,10 @@ pub(super) fn emit(
                         );
                 } else {
                     builder = builder.node(core_id, kind, ExecutionScope::Global);
+                }
+                for (_, port) in module_outlets(&node.config).iter().filter(|_| observed) {
+                    let signal = signals::identity(snapshot, node.id, *port, assigned_track)?;
+                    builder = signals::watch(builder, next, (core_id, *port), signal, derived)?;
                 }
                 source_storage::push(
                     &mut local_nodes,

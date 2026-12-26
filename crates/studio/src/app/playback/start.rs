@@ -223,6 +223,7 @@ impl Controller {
             latch: !looping && state.hold.get()?,
             release: AtomicBool::new(false),
             stop: AtomicBool::new(false),
+            load: Default::default(),
         });
         let mut accepted = false;
         let running_snapshot = snapshot.clone();
@@ -252,7 +253,13 @@ impl Controller {
                 })?;
                 state.running_snapshot.replace(Some(running_snapshot));
                 state.pending_committed.borrow_mut().clear();
-                let previous = state.current.replace(Some(press));
+                let previous = {
+                    // Samples and captures play back what is already rendered.
+                    if !matches!(press.source, Source::Sample(_) | Source::Capture(_)) {
+                        state.latest.replace(Some(press.clone()));
+                    }
+                    state.current.replace(Some(press))
+                };
                 state.previous.set(
                     previous
                         .filter(|old| old.missed() != FrameCount::ZERO)

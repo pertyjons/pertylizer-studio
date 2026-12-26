@@ -66,6 +66,7 @@ fn name(map: &ObservationMap, target: &ObservationTarget) -> Option<String> {
                 }
             ))
         }
+        ObservationTarget::ModGridSignal { .. } => map.title(target).map(str::to_owned),
         _ => taps::probe_name(map, target),
     }
 }

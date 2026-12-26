@@ -16,6 +16,7 @@ impl State {
             | Event::ArrangementLiveRejected(_)
             | Event::ArrangementWarning(_)
             | Event::Underrun(_)
+            | Event::Sounding
             | Event::Applied
             | Event::Recording(_)
             | Event::SamplePosition(_)

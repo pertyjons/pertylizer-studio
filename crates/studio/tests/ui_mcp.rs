@@ -37,7 +37,9 @@ fn every_other_flag_combination_is_refused_before_a_window() -> Checked {
         vec!["--tracker-lab", "--phrase-lab"],
         vec!["--tracker-lab", "--mcp"],
         vec!["--tracker-lab", "--project", bait],
-        vec!["--project", bait],
+        vec!["--project"],
+        vec!["--project", bait, bait],
+        vec!["--project", bait, "--mcp"],
         vec!["--mcp"],
         vec!["--mcp-read", "--project", bait],
         vec!["--mcp-read"],
@@ -71,7 +73,12 @@ fn every_other_flag_combination_is_refused_before_a_window() -> Checked {
 
 #[test]
 fn a_lab_needs_a_launcher_with_pipes() -> Checked {
-    for args in [["--mcp-ui", "--tracker-lab"], ["--tracker-lab", "--mcp-ui"]] {
+    for args in [
+        vec!["--mcp-ui", "--tracker-lab"],
+        vec!["--tracker-lab", "--mcp-ui"],
+        vec!["--mcp-ui", "--project", "/nonexistent/bait.ptz.zip"],
+        vec!["--project", "/nonexistent/bait.ptz.zip", "--mcp-ui"],
+    ] {
         let output = studio().args(args).stdin(Stdio::null()).output()?;
         let text = String::from_utf8(output.stderr)?;
         assert!(
@@ -94,6 +101,10 @@ impl Window {
     /// Starts Studio in a home, cache, configuration and working directory of
     /// its own, each holding a file that must stay as it is.
     fn open(lab: &str) -> Checked<Self> {
+        Self::launch(&[lab])
+    }
+
+    fn launch(source: &[&str]) -> Checked<Self> {
         let home = tempfile::tempdir()?;
         for name in ["home", "cache", "config", "work", "tmp"] {
             let directory = home.path().join(name);
@@ -105,7 +116,8 @@ impl Window {
         }
         let at = |name: &str| home.path().join(name);
         let mut child = studio()
-            .args(["--mcp-ui", lab])
+            .arg("--mcp-ui")
+            .args(source)
             .current_dir(at("work"))
             .env("HOME", at("home"))
             .env("XDG_CACHE_HOME", at("cache"))
@@ -198,6 +210,13 @@ impl Window {
         self.input(&control["target"], json!([{"do":"click","at":at}]))
     }
 
+    fn status(&mut self) -> Checked<String> {
+        // The status bar comes before the labels that share its key.
+        let found = self.accept("ui_inspect", json!({"key":"status","role":"label"}))?;
+        let shown = found["controls"][0]["name"].as_str();
+        Ok(shown.ok_or("status")?.to_owned())
+    }
+
     /// Every file below the private directories, with its content.
     fn files(&self) -> Checked<BTreeMap<PathBuf, Vec<u8>>> {
         fn walk(at: &Path, found: &mut BTreeMap<PathBuf, Vec<u8>>) -> std::io::Result<()> {
@@ -232,7 +251,7 @@ impl Drop for Window {
 
 #[test]
 #[ignore = "opens a window"]
-fn only_the_four_tools_exist() -> Checked {
+fn only_the_six_tools_exist() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let list = window.request("tools/list", json!({}))?;
     let mut names: Vec<_> = list["tools"]
@@ -244,7 +263,14 @@ fn only_the_four_tools_exist() -> Checked {
     names.sort_unstable();
     assert_eq!(
         names,
-        ["ui_capture", "ui_input", "ui_inspect", "ui_measure"]
+        [
+            "ui_capture",
+            "ui_check",
+            "ui_input",
+            "ui_inspect",
+            "ui_measure",
+            "ui_playback"
+        ]
     );
     Ok(())
 }
@@ -306,6 +332,68 @@ fn a_measurement_needs_audio_and_valid_steps() -> Checked {
         assert!(!accepted && body["code"] == code, "{body}");
     }
     assert_eq!(window.files()?, before);
+    Ok(())
+}
+
+#[test]
+#[ignore = "opens a window"]
+fn playback_and_layout_are_reported() -> Checked {
+    let mut window = Window::open("--mod-grid-lab")?;
+    let (accepted, body) = window.call("ui_playback", json!({}))?;
+    assert!(!accepted && body["code"] == "target_unavailable", "{body}");
+    let layout = window.accept("ui_check", json!({"advisories":true}))?;
+    assert_eq!(layout["available"], true);
+    assert_eq!(layout["errors"], 0, "{layout}");
+    let audio = window.find(json!({"key":"audio-status"}))?;
+    if audio["value"] == true {
+        window.click(json!({"key":"audio-status"}))?;
+    }
+    window.click(json!({"key":"play"}))?;
+    let start = Instant::now();
+    loop {
+        let playback = window.accept("ui_playback", json!({}))?;
+        if let Some(blocks) = playback["render"]["blocks"].as_u64()
+            && blocks > 100
+        {
+            assert_eq!(playback["playing"], true);
+            assert!(playback["missing_frames"].is_null(), "{playback}");
+            return Ok(());
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "{playback}");
+    }
+}
+
+#[test]
+#[ignore = "opens a window"]
+fn a_project_is_opened_as_a_copy() -> Checked {
+    let original = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/examples/native-projects/Escape from Stockholm.ptz.zip"
+    );
+    let before = std::fs::read(original)?;
+    let mut window = Window::launch(&["--project", original])?;
+    // The file dialog names the folder a save would go to.
+    window.click(json!({"key":"title/file"}))?;
+    window.row(
+        json!({"key":"items","role":"menu","detail":"full"}),
+        "Save…",
+    )?;
+    let browser = window.find(json!({"key":"browser","role":"group"}))?;
+    let folder = browser["value"].as_str().ok_or("folder")?.to_owned();
+    assert!(folder.starts_with(window.home.path().join("tmp").to_str().ok_or("path")?));
+    let copy = std::path::Path::new(&folder).join("Escape from Stockholm.ptz.zip");
+    let copied = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&copy)?);
+    window.click(json!({"key":"accept","role":"button"}))?;
+    window.click(json!({"name":"Replace","role":"button"}))?;
+    let start = Instant::now();
+    while !window.status()?.contains("/Escape from Stockholm.ptz.zip.") {
+        assert!(start.elapsed() < Duration::from_secs(20), "not saved");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // A save puts a new file in place of the copy.
+    let saved = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&copy)?);
+    assert_ne!(saved, copied);
+    assert_eq!(std::fs::read(original)?, before);
     Ok(())
 }
 

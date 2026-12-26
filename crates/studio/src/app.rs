@@ -35,6 +35,7 @@ pub(crate) use mount::{capture, mount_native};
 #[cfg(test)]
 pub(crate) use mount::{mount, mount_document, mount_tracker_lab, mount_workspace};
 pub(crate) use phrase::lab as tracker_lab;
+pub(crate) use playback::PlaybackReading;
 
 use mount::{Retained, mount_with_commands};
 use patch::canvas;

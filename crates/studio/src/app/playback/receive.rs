@@ -32,6 +32,7 @@ impl State {
             };
             return self.finish(&press, message);
         }
+        self.show_load(&press)?;
         match event {
             Event::PatternPosition(id, pass, at) => {
                 self.surface_live_underrun(&press)?;
@@ -45,6 +46,7 @@ impl State {
             }
             Event::Underrun(underrun) => self.record_live_underrun(underrun, true),
             Event::Applied => self.applied(&press),
+            Event::Sounding => Ok(()),
             event => match press.source.patch() {
                 Some((instrument, _)) => self.note(&press, instrument, event),
                 None => self.arrangement(&press, event),

@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::Session;
 use crate::components::{panels, toolbar};
-use pert_ui::{ScrollArea, TextField, component::EventContext};
+use pert_ui::{Choice, ScrollArea, Select, TextField, component::EventContext};
 
 fn field(
     ui: &Runtime,
@@ -17,7 +17,41 @@ fn field(
 }
 
 impl Editor {
+    /// A menu of what "Render bars" can capture, kept up to date with the project.
+    fn bars_source(&self, session: &Session, source: &Signal<super::bars::Source>) -> Element {
+        let owner = session.owner.clone();
+        let source = source.clone();
+        Dynamic::new(self.revision.read_only(), move |ui, _| {
+            let mut options = vec![Choice::new(None, "Master")];
+            let mut known = source.get().is_ok_and(|chosen| chosen.is_none());
+            for (target, name) in super::bars::sources(&owner.borrow().core.snapshot()) {
+                known |= source
+                    .get()
+                    .is_ok_and(|chosen| chosen.as_ref() == Some(&target));
+                options.push(Choice::new(Some(target), name));
+            }
+            // A removed source stays chosen, so that no other one is rendered instead.
+            match source.get() {
+                Ok(chosen) if !known => options.push(Choice::new(chosen, "Removed source")),
+                Ok(_) => {}
+                Err(e) => return Label::new(e.to_string()).key("error"),
+            }
+            match Select::new(ui, source.clone(), options) {
+                Ok(select) => toolbar::explained(
+                    "render-source",
+                    select,
+                    "Render the whole mix, one channel or return, or one Mod Grid signal",
+                ),
+                Err(e) => Label::new(e.to_string()).key("error"),
+            }
+        })
+        .key("render-source-choice")
+    }
+
     fn bars_rows(&self, ui: &Runtime, session: &Session, rows: &mut Vec<Element>) {
+        let source = ui.signal(None);
+        rows.push(Label::new("Source").key("render-source-title"));
+        rows.push(self.bars_source(session, &source));
         let first = field(ui, rows, "render-first-bar", "From bar", "1");
         let count = field(ui, rows, "render-bars", "Bars", "4");
         let owner = session.owner.clone();
@@ -32,14 +66,19 @@ impl Editor {
                     return Ok(());
                 };
                 let rate = player.analysis_rate();
-                let bars = match super::bars::Bars::parse(&first.get()?, &count.get()?, rate) {
+                let bars = match super::bars::Bars::parse(
+                    &first.get()?,
+                    &count.get()?,
+                    source.get()?,
+                    rate,
+                ) {
                     Ok(bars) => bars,
                     Err(e) => return message.set(e.to_string()),
                 };
                 let token = Arc::new(AtomicBool::new(false));
                 let snapshot = owner.borrow().core.snapshot();
                 if tx
-                    .try_send(Job::Bars(snapshot, bars, token.clone()))
+                    .try_send(Job::Bars(snapshot, Box::new(bars), token.clone()))
                     .is_err()
                 {
                     return message.set("Capture queue busy".into());
@@ -186,6 +225,9 @@ impl Editor {
                     let Some(player) = playback.upgrade() else {
                         return Ok(());
                     };
+                    if clip.control() {
+                        return message.set("A control signal has no sound to play".into());
+                    }
                     if !player.audio().get()? {
                         return message.set("Enable audio output".into());
                     }

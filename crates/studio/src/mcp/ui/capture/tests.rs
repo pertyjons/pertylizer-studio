@@ -40,7 +40,7 @@ fn a_start_removes_only_abandoned_directories() -> Result<(), Error> {
     let abandoned = parent.path().join(format!("{PREFIX}gone"));
     std::fs::create_dir(&abandoned)?;
     std::fs::write(abandoned.join("01.png"), "old")?;
-    std::fs::write(abandoned.join(MARK), "")?;
+    std::fs::write(abandoned.join(MARK), signature(&abandoned)?)?;
     let unrelated = parent.path().join(format!("{PREFIX}backup"));
     std::fs::create_dir(&unrelated)?;
     std::fs::write(unrelated.join("01.png"), "kept")?;
@@ -48,8 +48,45 @@ fn a_start_removes_only_abandoned_directories() -> Result<(), Error> {
     std::fs::create_dir(&other)?;
     std::fs::write(other.join("01.png"), "kept")?;
     std::os::unix::fs::symlink(&other, parent.path().join(format!("{PREFIX}link")))?;
+    let left = parent.path().join(format!("{PREFIX}lab"));
+    std::fs::create_dir_all(left.join(PROJECTS))?;
+    std::fs::write(left.join(PROJECTS).join("song.ptz.zip"), "old")?;
+    std::fs::write(left.join(MARK), signature(&left)?)?;
+    // The lab makes no folders, so this one is someone else's.
+    let foreign = parent.path().join(format!("{PREFIX}foreign"));
+    std::fs::create_dir_all(foreign.join(PROJECTS).join("mine"))?;
+    std::fs::write(foreign.join(PROJECTS).join("song.ptz.zip"), "kept")?;
+    std::fs::write(foreign.join(MARK), signature(&foreign)?)?;
+    let led = parent.path().join(format!("{PREFIX}led"));
+    std::fs::create_dir(&led)?;
+    std::os::unix::fs::symlink(&other, led.join(PROJECTS))?;
+    std::fs::write(led.join(MARK), signature(&led)?)?;
+    // The same names in a directory that no lab made.
+    let alike = parent.path().join(format!("{PREFIX}alike"));
+    std::fs::create_dir_all(alike.join(PROJECTS))?;
+    std::fs::write(alike.join(PROJECTS).join("song.ptz.zip"), "kept")?;
+    std::fs::write(alike.join(MARK), "")?;
+    // A start neither waits for a pipe nor locks a file that has another name.
+    let pipe = parent.path().join(format!("{PREFIX}pipe"));
+    std::fs::create_dir(&pipe)?;
+    let kind = rustix::fs::FileType::Fifo;
+    let mode = rustix::fs::Mode::RUSR;
+    rustix::fs::mknodat(rustix::fs::CWD, pipe.join(MARK), kind, mode, 0)?;
+    let twin = parent.path().join(format!("{PREFIX}twin"));
+    std::fs::create_dir(&twin)?;
+    std::fs::write(other.join("mark"), signature(&twin)?)?;
+    std::fs::hard_link(other.join("mark"), twin.join(MARK))?;
     let next = Images::create_in(parent.path())?;
-    assert!(!abandoned.exists());
+    assert!(!abandoned.exists() && !left.exists());
+    assert!(pipe.exists() && twin.exists());
+    assert_eq!(
+        std::fs::read(alike.join(PROJECTS).join("song.ptz.zip"))?,
+        b"kept"
+    );
+    assert_eq!(
+        std::fs::read(foreign.join(PROJECTS).join("song.ptz.zip"))?,
+        b"kept"
+    );
     assert!(live.0.path.exists() && next.0.path.exists());
     for kept in [other, unrelated] {
         assert_eq!(std::fs::read(kept.join("01.png"))?, b"kept");
@@ -95,5 +132,45 @@ fn a_directory_that_json_cannot_name_is_refused() -> Result<(), Error> {
     std::fs::create_dir(&odd)?;
     assert!(Images::create_in(&odd).is_err());
     assert_eq!(std::fs::read_dir(&odd)?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_project_that_a_start_would_remove_is_recognized() -> Result<(), Error> {
+    let parent = tempfile::tempdir()?;
+    let images = Images::create_in(parent.path())?;
+    assert!(Images::sweeps(&images.projects()?.join("song.ptz.zip")));
+    assert!(!Images::sweeps(&parent.path().join("song.ptz.zip")));
+    let named = parent.path().join(format!("{PREFIX}demo.ptz.zip"));
+    assert!(!Images::sweeps(&named), "only a name");
+    images.remove()
+}
+
+#[test]
+fn a_replaced_directory_is_neither_written_nor_removed() -> Result<(), Error> {
+    let parent = tempfile::tempdir()?;
+    let images = Images::create_in(parent.path())?;
+    let path = images.0.path.clone();
+    let other = parent.path().join("other");
+    std::fs::create_dir_all(other.join(PROJECTS))?;
+    std::fs::write(other.join(PROJECTS).join("song.ptz.zip"), "kept")?;
+    std::fs::write(other.join("01.png"), "kept")?;
+    std::fs::rename(&path, parent.path().join("moved"))?;
+    std::os::unix::fs::symlink(&other, &path)?;
+    let sound = Encoded::sound(vec![1]).map_err(|_| "sound")?;
+    assert!(images.write(&sound).is_err() && images.remove().is_err());
+    images.discard(&path.join("01.png"));
+    assert_eq!(std::fs::read_dir(&other)?.count(), 2);
+    assert_eq!(
+        std::fs::read(other.join(PROJECTS).join("song.ptz.zip"))?,
+        b"kept"
+    );
+
+    // Nor when it is the directory of another session.
+    let live = Images::create_in(parent.path())?;
+    std::fs::remove_file(&path)?;
+    std::fs::rename(&live.0.path, &path)?;
+    assert!(images.write(&sound).is_err() && images.remove().is_err());
+    assert!(path.join(MARK).exists());
     Ok(())
 }

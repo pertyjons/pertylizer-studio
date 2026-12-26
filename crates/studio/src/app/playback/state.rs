@@ -31,6 +31,10 @@ pub(super) struct State {
     pub(super) metronome: Arc<AtomicBool>,
     pub(super) warning: crate::console::Status,
     pub(super) underrun: Signal<String>,
+    /// Render times of the latest playback.
+    pub(super) load: Signal<String>,
+    /// Kept after its end, for those times only.
+    pub(super) latest: RefCell<Option<Arc<Press>>>,
     pub(super) underrun_missing: Cell<FrameCount>,
     pub(super) underrun_detailed: Cell<bool>,
     pub(super) last_underrun_log: Cell<Option<(std::time::Instant, FrameCount)>>,
@@ -184,6 +188,9 @@ impl State {
     pub(super) fn finish_cancel(&self, preserve_toggle: bool) -> Result<(), RuntimeError> {
         if let Some((press, message)) = self.cancelled.take() {
             self.end_controls()?;
+            if !matches!(press.source, Source::Sample(_) | Source::Capture(_)) {
+                self.show_load(&press)?;
+            }
             if !preserve_toggle && press.latch && !press.released() {
                 self.hold.set(false)?;
             }

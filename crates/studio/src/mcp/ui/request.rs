@@ -146,6 +146,19 @@ pub(super) struct Capture {
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct Check {
+    /// Also list advisories, such as targets smaller than 12 pixels.
+    #[serde(default)]
+    pub advisories: bool,
+}
+
+/// Takes no arguments.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Playback {}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Measure {
     /// Steps in the level curve, from 1 to 200. The default is 100.
     pub steps: Option<usize>,

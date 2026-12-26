@@ -98,22 +98,45 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(target_os = "linux")]
 fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::host::HostIntegration;
-    let [first, second] = args else {
-        return Err(AUTOMATE.into());
+    // Two labs, or two `--mcp-ui`, name no project source.
+    let source = match args {
+        [flag, source @ ..] | [source @ .., flag] if flag == "--mcp-ui" => source,
+        _ => return Err(AUTOMATE.into()),
     };
-    let lab = if first == "--mcp-ui" { second } else { first };
-    // Two `--mcp-ui` name no lab, and neither do two labs reach this mode.
-    let create = lab_source(lab).ok_or(AUTOMATE)?;
-    let tracker = lab == "--tracker-lab";
+    let (create, project) = match source {
+        [lab] => (Some(lab_source(lab).ok_or(AUTOMATE)?), None),
+        [flag, project] if flag == "--project" => (None, Some(Path::new(project))),
+        _ => return Err(AUTOMATE.into()),
+    };
+    let tracker = args.iter().any(|arg| arg == "--tracker-lab");
     let boxed = |error: document::Error| error as Box<dyn std::error::Error>;
     let pipes = mcp::ui::Pipes::claim().map_err(boxed)?;
+    // Before the start that removes what earlier sessions left.
+    if let Some(original) = project
+        && mcp::ui::Images::sweeps(&std::fs::canonicalize(original)?)
+    {
+        return Err("The project is in the folder of an earlier lab session, which is removed at the next start. Copy it to another folder first".into());
+    }
     let images = mcp::ui::Images::create().map_err(boxed)?;
+    let prepare = |original| copy_project(original, &images.projects()?);
+    let copy = match project.map(prepare).transpose() {
+        Ok(copy) => copy,
+        Err(error) => {
+            images.remove().map_err(boxed)?;
+            return Err(boxed(error));
+        }
+    };
     let (mut pipes, shared) = (Some(pipes), images.clone());
     let outcome = App::new("Pertylizer Studio · Lab", move |ui| {
         ui.set_clipboard(crate::isolation::LabClipboard::default())?;
-        let song = create().map_err(pert_ui::ApplicationError::from)?;
+        let song = match (&copy, create) {
+            (Some(copy), _) => song::Song::open_native(copy),
+            (None, Some(create)) => create(),
+            (None, None) => Err(AUTOMATE.into()),
+        };
+        let song = song.map_err(pert_ui::ApplicationError::from)?;
         let workspace = song.core.workspace.clone();
-        let (app, preferences) = app::mount_automated(ui, song, tracker)?;
+        let (app, preferences) = app::mount_automated(ui, song, copy.clone(), tracker)?;
         let pipes = pipes.take().ok_or(pert_ui::RuntimeError::Closed)?;
         let host = mcp::ui::Host::start(ui, app, pipes, shared.clone())?;
         Ok((host, workspace, preferences))
@@ -141,7 +164,39 @@ fn automate(_: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error>> 
 }
 
 #[cfg(target_os = "linux")]
-const AUTOMATE: &str = "Usage: pertylizer-studio --mcp-ui --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --mod-grid-lab | --note-fx-lab";
+const AUTOMATE: &str = "Usage: pertylizer-studio --mcp-ui --connection-lab | --phrase-lab | --tracker-lab | --arrangement-lab | --note-grid-lab | --mod-grid-lab | --note-fx-lab | --project FILE.ptz.zip";
+
+/// Copies a project into the session's directory. The lab opens the copy, so that a
+/// save goes there, and is not told where the original is.
+#[cfg(target_os = "linux")]
+fn copy_project(original: &Path, folder: &Path) -> Result<PathBuf, document::Error> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let name = original
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| name.to_ascii_lowercase().ends_with(".ptz.zip"))
+        .ok_or("The project to copy must be a .ptz.zip file")?;
+    // The user may name a link, but opening a pipe would wait for its writer.
+    let mut source = perty_files::native_project::open_regular(&std::fs::canonicalize(original)?)?;
+    // The temporary directory is often in memory.
+    let limit: u64 = 1024 * 1024 * 1024;
+    let large = || document::Error::from(format!("The project is larger than {limit} bytes"));
+    if source.metadata()?.len() > limit {
+        return Err(large());
+    }
+    let copy = folder.join(name);
+    let mut target = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&copy)?;
+    std::io::copy(&mut source.by_ref().take(limit), &mut target)?;
+    // It can have grown since.
+    if source.read(&mut [0])? != 0 {
+        return Err(large());
+    }
+    Ok(copy)
+}
 
 fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, document::Error>> {
     match arg.to_str() {
@@ -219,3 +274,6 @@ pub(crate) fn render_file(
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
+
+#[cfg(test)]
+mod tests;

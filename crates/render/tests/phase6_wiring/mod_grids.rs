@@ -202,6 +202,37 @@ fn slice4_general_mod_grids() {
         "Track-scope Mod Grid negative volume macro must attenuate RMS"
     );
 
+    // Each output of a grid can be rendered by itself, before its depth is applied.
+    let signal = |node, track| {
+        let target = ObservationTarget::ModGridSignal {
+            node,
+            output: port("out"),
+            track,
+        };
+        ArrangementPreview::prepare_at(&multi_snap, DeviceSampleRate::DVD_QUALITY, &target, || {
+            false
+        })
+        .map(Option::unwrap)
+    };
+    let lfo = signal(lfo_node, None).unwrap();
+    assert_eq!(lfo.stereo().len(), multi_audio.stereo().len());
+    // The output is one quantum behind the signals.
+    let quantum = 64;
+    let period = 48_000 / 4;
+    let start = quantum + period / 4;
+    let peak = lfo.stereo()[start][0];
+    assert!(
+        (peak - 1.).abs() < 0.01,
+        "a sine LFO peaks at 1, got {peak}"
+    );
+    let trough = lfo.stereo()[start + period / 2][0];
+    assert!((trough + 1.).abs() < 0.01, "and falls to -1, got {trough}");
+    assert!((lfo.stereo()[start + period][0] - peak).abs() < 1e-3);
+    let trim = signal(macro_node, Some(track0_id)).unwrap();
+    assert!(trim.stereo().iter().all(|frame| *frame == [0.5; 2]));
+    // A track-scoped grid has no copy without a track.
+    assert!(signal(macro_node, None).is_err());
+
     // 3. AudioTap -> same channel volume (PreviousQuantum feedback-free self-ducking).
     let mut tap_cand = base_cand.clone();
     let auth = AllocationAuthority::open(tap_cand.allocation.clone());
@@ -323,4 +354,90 @@ fn slice4_general_mod_grids() {
         ArrangementPreview::prepare(&bad_snap, DeviceSampleRate::DVD_QUALITY, || false).is_err(),
         "ThisTrackPitch Mod Grid target must refuse explicitly"
     );
+}
+
+/// A project at a limit of its own plays as before, only without signals to observe.
+#[test]
+fn observation_never_refuses_a_project() {
+    let (base, assets) = decode_subtractive();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(16));
+    let port = |name: &str| PortKey::try_from(name.to_owned()).unwrap();
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let lfo = LfoDefinition {
+        waveform: LfoWaveform::Sine,
+        rate: ModulationRate::try_from(perty_core::Hertz::new(4.0).unwrap()).unwrap(),
+        depth: UnitValue::try_from(1.0).unwrap(),
+        phase: PhaseCycle::try_from(0.0_f32).unwrap(),
+        tempo_sync: false,
+        sync_division: AuthoredBeatDivision::try_from(1.0_f32).unwrap(),
+        retrigger: false,
+    };
+    // An output may have 64 cables, and a project 4096 nodes of its own.
+    for (macros, cables, observed) in [(1, 63, true), (1, 64, false), (1025, 0, true)] {
+        let mut candidate = base.clone();
+        let auth = AllocationAuthority::open(candidate.allocation.clone());
+        let mut batch = auth.begin();
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+        for _ in 0..macros {
+            nodes.push(ModGridNode {
+                id: batch.allocate().unwrap(),
+                description: String::new(),
+                config: ModGridConfig::Macro {
+                    name: "M".into(),
+                    value: UnitValue::try_from(0.5).unwrap(),
+                },
+            });
+        }
+        let source = nodes[0].id;
+        for _ in 0..cables {
+            let id = batch.allocate().unwrap();
+            nodes.push(ModGridNode {
+                id,
+                description: String::new(),
+                config: ModGridConfig::Module {
+                    definition: Box::new(NodeDefinition::Lfo(lfo.clone())),
+                    seed: None,
+                },
+            });
+            edges.push(ModGridEdge {
+                id: batch.allocate().unwrap(),
+                from: GraphEndpoint {
+                    node: source,
+                    port: port("out"),
+                },
+                to: GraphEndpoint {
+                    node: id,
+                    port: port("rate_cv"),
+                },
+            });
+        }
+        let grid = ModGridCandidate {
+            version: ModGridVersion,
+            id: batch.allocate().unwrap(),
+            name: "Full".into(),
+            description: String::new(),
+            color: None,
+            scope: ModGridScope::Global,
+            assigned_tracks: vec![],
+            nodes,
+            edges,
+        };
+        candidate.allocation = batch.candidate_snapshot(&auth).unwrap();
+        candidate
+            .mod_grids
+            .push(ModGridDefinition::try_from(grid).unwrap());
+        let snapshot = registry.open(candidate, assets.clone()).unwrap().snapshot();
+        assert!(
+            ArrangementPreview::prepare(&snapshot, rate, || false).is_ok(),
+            "{macros} macros with {cables} cables play"
+        );
+        let target = ObservationTarget::ModGridSignal {
+            node: source,
+            output: port("out"),
+            track: None,
+        };
+        let signal = ArrangementPreview::prepare_at(&snapshot, rate, &target, || false);
+        assert_eq!(signal.is_ok(), observed, "{macros} macros, {cables} cables");
+    }
 }

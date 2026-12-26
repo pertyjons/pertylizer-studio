@@ -45,6 +45,18 @@ in the same payload class as captures: same private directory, same count, same
 size limit, never in a reply. It can compare the audio with the capture pinned as
 A. The tool exists only in this host.
 
+### Second amendment, 2026-12-26
+
+The maintainer approved three extensions, so that an agent can verify its own changes
+without a person at the window.
+
+1. The lab can start from a copy of a user's project. The process reads the original
+   once, before the window opens. Saves go to the copy, which ends with the session.
+2. `ui_playback` reports render times and missing audio frames.
+3. `ui_check` reports layout faults.
+
+A copy exposes the project's contents to the client.
+
 ### File access amendment, 2026-12-26
 
 The maintainer approved removing the lab file restriction for UI automation.
@@ -74,7 +86,7 @@ answer describes the last completed layout. A misdirected press can only have
 effects the lab profile allows.
 
 Reject the host if a tool appears in another mode, if the system clipboard
-becomes reachable, if an aborted gesture edits the project, or if a disconnected
+becomes reachable, if saving a copied project changes its original, if an aborted gesture edits the project, or if a disconnected
 client's request takes effect. Decide again before admitting another platform
 or an effect outside the profile.
 

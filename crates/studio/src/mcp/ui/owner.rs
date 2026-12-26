@@ -2,7 +2,7 @@
 use super::{
     Code, Lease, Refusal, Reply, capture, input,
     inspect::{self, Issued},
-    request::{Capture, Input, Inspect},
+    request::{Capture, Check, Input, Inspect},
 };
 use crate::app::Automation;
 use pert_ui::{KeyCode, Runtime, RuntimeError, SendError, host::HostIntegration};
@@ -24,6 +24,10 @@ pub(super) enum Command {
     Capture(Capture, Instant, SyncSender<Result<capture::Shot, Refusal>>),
     /// Takes the audio that Analyze shows, for another thread to measure.
     Interval(SyncSender<Result<crate::app::Interval, Refusal>>),
+    /// Reads how long the latest playback took to render.
+    Playback(SyncSender<Reply>),
+    /// Reads what the development checks found in the shown layout.
+    Check(Check, SyncSender<Reply>),
     /// Wakes the owner after the lease was revoked.
     Disconnect,
     /// Reads the document revision after an image was taken.
@@ -122,6 +126,19 @@ impl Owner {
                     })
                 });
                 answer(&reply, shown);
+            }
+            Command::Check(request, reply) => {
+                answer(&reply, super::check::run(self, ui, &request));
+            }
+            Command::Playback(reply) => {
+                let read = self.connected().and_then(|()| {
+                    let latest = self.app.playback()?;
+                    latest.map(super::playback::describe).ok_or_else(|| {
+                        let message = "Nothing has played. Start playback first";
+                        Refusal::new(Code::TargetUnavailable, message)
+                    })
+                });
+                answer(&reply, read);
             }
             Command::Revision(reply) => {
                 answer(

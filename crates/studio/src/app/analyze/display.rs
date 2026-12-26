@@ -63,13 +63,16 @@ impl Editor {
         }
     }
 
-    /// The sources of the patch's probes, or those of the mixer.
+    /// The sources of the patch's probes and the Mod Grids, or those of the mixer.
     fn tap_list(&self, frame: &ReadSignal<Frame>, probes: bool) -> Result<Element, RuntimeError> {
         let pick = self.picker();
         let notice = self.message.clone();
         let list = Dynamic::new(frame.map(|f| f.0.targets.clone())?, move |_, targets| {
             let mut rows = Vec::new();
-            for (target, name) in targets.iter().filter(|(t, _)| is_probe(t) == probes) {
+            for (target, name) in targets
+                .iter()
+                .filter(|(t, _)| (is_probe(t) || is_control(t)) == probes)
+            {
                 let target = target.clone();
                 let key = format!("tap-{target:?}");
                 let notice = notice.clone();
@@ -390,6 +393,24 @@ impl Editor {
                 )
                 .icon(icons.module("level_meter"))
                 .edge(pert_ui::ToolEdge::Right),
+            )
+            .window(
+                ToolWindow::new(
+                    "playback-tool",
+                    "Playback",
+                    crate::components::panels::form(vec![
+                        Label::new(session.audition.load().map(|text| {
+                            if text.is_empty() {
+                                "Play something to see how long it takes to render".to_owned()
+                            } else {
+                                text.clone()
+                            }
+                        })?)
+                        .key("render-times"),
+                    ]),
+                )
+                .icon(icons.tools.live.clone())
+                .edge(pert_ui::ToolEdge::Right),
             );
         // The readings are the view's resting status.
         let hint = frame.map(|f| {
@@ -424,6 +445,11 @@ impl Component for Graph {
         self.current = cx.read(&self.frame)?;
         self.show = cx.read(&self.compare)?;
         Ok(())
+    }
+    fn inspect(&self) -> pert_ui::ComponentDetails {
+        let shown = self.current.0.scenes.iter().enumerate();
+        let shown = shown.filter(|(at, _)| self.single.is_none_or(|only| only == *at));
+        traces::details(&shown.map(|(_, scene)| scene).collect::<Vec<_>>())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(500., 360.)?)

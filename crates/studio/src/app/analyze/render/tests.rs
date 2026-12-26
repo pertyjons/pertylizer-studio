@@ -72,7 +72,7 @@ fn rendered_bars_repeat_exactly_and_continue_each_other() -> Result<(), Error> {
     let snapshot = song.core.snapshot();
     let rate = DeviceSampleRate::DVD_QUALITY;
     let render = |first: &str, count: &str| {
-        bars::Bars::parse(first, count, rate)?.render(&snapshot, &AtomicBool::new(false))
+        bars::Bars::parse(first, count, None, rate)?.render(&snapshot, &AtomicBool::new(false))
     };
     let both = render("1", "2")?;
     assert_eq!(both.samples, render("1", "2")?.samples);
@@ -84,13 +84,110 @@ fn rendered_bars_repeat_exactly_and_continue_each_other() -> Result<(), Error> {
     assert!(second.label.contains("bars 2–2"));
     assert!(render("9999", "1").is_err());
     for (first, count) in [("0", "1"), ("1", "0"), ("x", "1")] {
-        assert!(bars::Bars::parse(first, count, rate).is_err());
+        assert!(bars::Bars::parse(first, count, None, rate).is_err());
     }
     let cancelled = AtomicBool::new(true);
     assert!(
-        bars::Bars::parse("1", "1", rate)?
+        bars::Bars::parse("1", "1", None, rate)?
             .render(&snapshot, &cancelled)
             .is_err()
     );
+    Ok(())
+}
+
+fn report(clip: &Arc<Clip>, against: &Arc<Clip>) -> Result<serde_json::Value, Error> {
+    let whole = |clip: &Arc<Clip>, against| super::detail::Selection {
+        clip: clip.clone(),
+        channel: Channel::Mid,
+        bounds: 0..clip.samples.len(),
+        against,
+    };
+    whole(clip, Some(Arc::new(whole(against, None)))).report(50, true)
+}
+
+#[test]
+fn an_instrument_that_is_not_placed_is_no_source() -> Result<(), Error> {
+    let song = crate::song::Song::mod_grid_lab().map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let channels = |snapshot: &ProjectSnapshot| {
+        let sources = bars::sources(snapshot).into_iter();
+        sources
+            .filter(|(target, _)| matches!(target, ObservationTarget::InstrumentChannel { .. }))
+            .count()
+    };
+    assert_eq!(
+        channels(&snapshot),
+        snapshot.document().data().instruments.len()
+    );
+    let mut data = snapshot.document().data().clone();
+    let id = data.instruments[0].id;
+    assert!(bars::placed(&data, id));
+    data.placements.clear();
+    assert!(!bars::placed(&data, id));
+    Ok(())
+}
+
+#[test]
+fn one_signal_of_the_arrangement_renders_by_itself() -> Result<(), Error> {
+    let song = crate::song::Song::mod_grid_lab().map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let render = |source: Option<ObservationTarget>| {
+        bars::Bars::parse("5", "2", source, rate)?.render(&snapshot, &AtomicBool::new(false))
+    };
+    let sources = bars::sources(&snapshot);
+    let output = render(None)?;
+    let mut heard = 0;
+    for (target, name) in &sources {
+        let clip = render(Some(target.clone()))?;
+        assert_eq!(clip.samples.len(), output.samples.len(), "{name}");
+        assert!(clip.label.contains(name.as_str()));
+        assert_eq!(clip.song, output.song);
+        let report = self::report(&clip, &output)?;
+        if is_control(target) {
+            assert!(report["tone"].is_null() && report["lufs"].is_null());
+            assert_eq!(
+                report["curve"]["mean"].as_array().map(Vec::len),
+                Some(50),
+                "{name}"
+            );
+            // The output is sound and has no values to compare with.
+            assert!(report["change_from_reference"]["same_place"].is_null());
+            let turned = self::report(&output, &clip)?;
+            assert!(turned["reference"]["control"].is_object(), "{name}");
+            assert!(turned["reference"]["rms_dbfs"].is_null());
+            let change = turned["change_from_reference"].as_object();
+            assert_eq!(change.map(serde_json::Map::len), Some(1), "{name}");
+            let export: serde_json::Value = serde_json::from_str(&clip.json()?)?;
+            assert!(export["peak_dbfs"].is_null());
+        } else {
+            assert!(report["control"].is_null());
+            heard += usize::from(clip.samples.iter().flatten().any(|v| v.abs() > 0.01));
+        }
+    }
+    assert!(heard > 1, "the lab plays more than one channel");
+
+    let (lfo, name) = (sources.iter())
+        .find(|(target, name)| is_control(target) && name.contains(" · LFO · "))
+        .ok_or("LFO")?;
+    let clip = render(Some(lfo.clone()))?;
+    let values = report(&clip, &render(Some(lfo.clone()))?)?;
+    assert_eq!(
+        values["change_from_reference"]["same_place"]["identical"],
+        true
+    );
+    let control = &values["control"];
+    let of = |key: &str| control[key].as_f64().unwrap_or(f64::NAN);
+    assert!(
+        of("low") >= -1. && of("high") <= 1. && of("high") - of("low") > 0.5,
+        "{name}: {control}"
+    );
+
+    let gone = ObservationTarget::ModGridSignal {
+        node: perty_project::identity::NodeId::try_from(9999)?,
+        output: perty_project::values::PortKey::try_from("out".to_owned())?,
+        track: None,
+    };
+    assert!(render(Some(gone)).is_err());
     Ok(())
 }

@@ -1,4 +1,5 @@
 //! Build a bounded stereo WAV request at the requested device rate.
+mod tap;
 use super::*;
 use perty_core::DeviceSampleRate;
 use perty_engine::{
@@ -232,6 +233,26 @@ impl ArrangementPreview {
         rate: DeviceSampleRate,
         cancelled: impl Fn() -> bool,
     ) -> std::result::Result<Option<Self>, JobError> {
+        Self::render(snapshot, rate, None, cancelled)
+    }
+
+    /// Captures one signal of the arrangement instead of its output, in step with
+    /// [`Self::prepare`]. A mono signal fills both sides.
+    pub fn prepare_at(
+        snapshot: &ProjectSnapshot,
+        rate: DeviceSampleRate,
+        target: &ObservationTarget,
+        cancelled: impl Fn() -> bool,
+    ) -> std::result::Result<Option<Self>, JobError> {
+        Self::render(snapshot, rate, Some(target), cancelled)
+    }
+
+    fn render(
+        snapshot: &ProjectSnapshot,
+        rate: DeviceSampleRate,
+        target: Option<&ObservationTarget>,
+        cancelled: impl Fn() -> bool,
+    ) -> std::result::Result<Option<Self>, JobError> {
         let end = arrangement_end(snapshot)?;
         let (host, options) = request(snapshot, rate, end)?;
         let frames = options.shape.frames().as_u64();
@@ -246,7 +267,7 @@ impl ArrangementPreview {
             return Ok(None);
         }
         let program = compile(snapshot, &placements, host, options.limits, options.mix)
-            .map_err(preparation)?;
+            .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
         if program.dispositions().len() > options.qualifications.get() {
             return Err(JobError::Limit("native result qualifications"));
         }
@@ -255,6 +276,9 @@ impl ArrangementPreview {
         }
         let clock = sources::tempo(snapshot, host, options.limits.clock).map_err(preparation)?;
         let (_control, mut audio) = start_exact(&program, host, options.transfers)?;
+        let mut tap = target
+            .map(|target| tap::Tap::prepare(snapshot, &program, &host, target))
+            .transpose()?;
         let mut samples = Vec::new();
         samples.try_reserve_exact(count).map_err(preparation)?;
         let mut buffer = [0.; 512];
@@ -263,7 +287,10 @@ impl ArrangementPreview {
                 return Ok(None);
             }
             let n = (count - samples.len()).min(buffer.len());
-            render_block(&mut audio, &mut buffer[..n])?;
+            match &mut tap {
+                Some(tap) => tap.render(&mut audio, &mut buffer[..n])?,
+                None => render_block(&mut audio, &mut buffer[..n])?,
+            }
             samples.extend_from_slice(&buffer[..n]);
         }
         Ok(Some(Self {

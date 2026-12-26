@@ -11,6 +11,7 @@ pub(super) mod monitor;
 mod plots;
 mod readings;
 mod render;
+mod traces;
 pub(super) use render::Excerpt;
 #[cfg(test)]
 pub(super) mod tests;
@@ -243,6 +244,17 @@ fn is_probe(target: &ObservationTarget) -> bool {
             | ObservationTarget::ObserverNode { .. }
             | ObservationTarget::InstrumentVoiceOutput { .. }
     )
+}
+
+/// Whether a target is a control signal, whose values are not heard.
+fn is_control(target: &ObservationTarget) -> bool {
+    matches!(target, ObservationTarget::ModGridSignal { .. })
+}
+
+impl Clip {
+    fn control(&self) -> bool {
+        self.source.as_ref().is_some_and(|s| is_control(&s.target))
+    }
 }
 
 impl Worker {
