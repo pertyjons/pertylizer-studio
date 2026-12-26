@@ -359,8 +359,8 @@ a format change and needs approval.
   `8c29b7a6`), while topology, module, cable, and note edits still require
   recompiling/restarting playback. Wiring state-preserving plan replacement
   with crossfaded reload into Studio remains open.
-- **Audio settings and render budgets.** Settings → Audio is not yet
-  connected. Exposing user-configurable buffer/latency targets and Core V2
+- **Render budgets.** [Settings → Audio](settings-plan.md) controls Linux
+  output device, sample rate and period. Exposing Core V2
   admission budgets (such as voice and `max_observation_taps` limits) remains
   open alongside the existing adaptive render-ahead and CPU advisory.
 - **Note Inspector follow-ups and pattern preview.** Per-note `legato`,
@@ -370,7 +370,7 @@ a format change and needs approval.
   editing, `Make unique` for existing placements, and articulated pattern
   preview (`Bar::read` still requires plain notes) remain open. See
   [inspector-plan.md](inspector-plan.md).
-- **Not connected.** Settings → Audio, Help → About and
+- **Not connected.** Help → About and
   the module kebab menu's settings. The [workspace plan](workspace-plan.md)
   distinguishes layout previews from connected workflows.
 - **Per-field acceptance.** Steps 4 and 5 of the parameter consistency plan

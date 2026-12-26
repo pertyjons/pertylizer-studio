@@ -22,6 +22,8 @@ pub(super) struct Frame {
 
 #[derive(Default)]
 pub(super) struct Gate {
+    pub(super) request: super::settings::Output,
+    pub(super) details: std::sync::Mutex<String>,
     active: AtomicU64,
     period: AtomicU64,
     malformed: AtomicBool,
@@ -36,6 +38,12 @@ pub(super) struct Gate {
 }
 
 impl Gate {
+    pub fn requested(request: super::settings::Output) -> Self {
+        Self {
+            request,
+            ..Self::default()
+        }
+    }
     pub fn mute(&self) {
         self.active.store(0, Ordering::Release);
     }

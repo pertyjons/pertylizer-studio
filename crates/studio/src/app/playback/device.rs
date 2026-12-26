@@ -27,6 +27,51 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::settings::{Endpoint, Output, Period, Rate};
+fn resolve(endpoint: Endpoint) -> Result<cpal::Device, JobError> {
+    let host = cpal::default_host();
+    if host.id().name() != "ALSA" {
+        return Err(error("Unsupported audio backend"));
+    }
+    match endpoint {
+        Endpoint::System => host
+            .default_output_device()
+            .ok_or_else(|| error("No default device")),
+        Endpoint::PipeWire => {
+            let mut matches = host
+                .output_devices()
+                .map_err(error)?
+                .filter(|d| d.id().is_ok_and(|id| id.to_string() == "alsa:pipewire"));
+            let selected = matches
+                .next()
+                .ok_or_else(|| error("PipeWire unavailable"))?;
+            if matches.next().is_some() {
+                return Err(error("Ambiguous PipeWire identity"));
+            }
+            Ok(selected)
+        }
+    }
+}
+pub(super) fn discover(endpoint: Endpoint) -> Result<Vec<Output>, JobError> {
+    let ranges = resolve(endpoint)?
+        .supported_output_configs()
+        .map_err(error)?
+        .collect::<Vec<_>>();
+    let mut list = Vec::new();
+    for rate in Rate::ALL {
+        for period in Period::ALL {
+            let output = Output {
+                endpoint,
+                rate,
+                period,
+            };
+            if negotiate::choices(&ranges, output).is_ok() {
+                list.push(output)
+            }
+        }
+    }
+    Ok(list)
+}
 pub(super) fn available() -> bool {
     !BUSY.load(Ordering::Acquire) && shutdown_warning().is_none()
 }
@@ -40,6 +85,7 @@ const CAPACITY: FrameCount = FrameCount::new(8192);
 const REQUESTED_PERIOD: FrameCount = FrameCount::new(256);
 const MAX_PERIOD: FrameCount = FrameCount::new(2048);
 const MIN_AHEAD: FrameCount = FrameCount::new(768);
+const STALL: Duration = Duration::from_millis(500);
 const FAULTS: EventCount = EventCount::measured(256);
 const HEALTHY_STEP_DOWN_BLOCKS: u32 = 64;
 const MAX_AHEAD_PERIODS: u64 = 8;
@@ -58,7 +104,7 @@ pub(super) fn shutdown_warning() -> Option<&'static str> {
     QUARANTINED.load(Ordering::Acquire).then_some(DISABLED)
 }
 
-fn error(reason: impl std::fmt::Display) -> JobError {
+pub(super) fn error(reason: impl std::fmt::Display) -> JobError {
     JobError::Preparation(format!("Audio output: {reason}"))
 }
 
@@ -102,6 +148,7 @@ pub(super) struct Device {
     pub rate: DeviceSampleRate,
     render_ahead: RenderAheadPolicy,
     playing: bool,
+    progress: Option<(FrameCount, Instant)>,
     _lease: Lease,
 }
 
@@ -118,13 +165,8 @@ impl Device {
         }
         let lease = Lease::acquire(gate.clone())?;
         gate.rewind();
-        let host = cpal::default_host();
-        if host.id().name() != "ALSA" {
-            return Err(error("Unsupported audio backend"));
-        }
-        let device = host
-            .default_output_device()
-            .ok_or_else(|| error("No default device"))?;
+        gate.details.lock().map_err(|_| JobError::State)?.clear();
+        let device = resolve(gate.request.endpoint)?;
         let ranges = device
             .supported_output_configs()
             .map_err(error)?
@@ -174,6 +216,7 @@ impl Device {
             rate,
             render_ahead: RenderAheadPolicy::for_period(REQUESTED_PERIOD)?,
             playing: false,
+            progress: None,
             _lease: lease,
         };
         let period = output
@@ -183,7 +226,27 @@ impl Device {
             .buffer_size()
             .map_err(error)?;
         output.render_ahead = RenderAheadPolicy::for_period(FrameCount::new(u64::from(period)))?;
-        gate.admit(FrameCount::new(u64::from(period)));
+        let estimate = FrameCount::new(u64::from(period));
+        if gate
+            .request
+            .period
+            .value()
+            .is_some_and(|wanted| wanted != estimate)
+        {
+            return Err(error(format!(
+                "Device reported {period} frames. Choose Auto or a matching period."
+            )));
+        }
+        *gate.details.lock().map_err(|_| JobError::State)? = format!(
+            "{} · #{} · {} Hz · period {period} frames ({:.2} ms)",
+            device
+                .id()
+                .map_or_else(|_| "Unknown device".into(), |id| id.to_string()),
+            output._lease.connection.as_u64(),
+            rate.as_u32(),
+            f64::from(period) * 1000. / rate.as_f64()
+        );
+        gate.admit(estimate);
         Ok(output)
     }
 
@@ -201,6 +264,7 @@ impl Device {
             rate: DeviceSampleRate::DVD_QUALITY,
             render_ahead: RenderAheadPolicy::for_period(REQUESTED_PERIOD)?,
             playing: false,
+            progress: None,
             _lease: lease,
         })
     }
@@ -208,10 +272,11 @@ impl Device {
     pub(super) fn description(&self) -> String {
         let frames = self.gate.observed().as_u64();
         format!(
-            "Connection {} · {} Hz · {frames} frames · {:.2} ms · {} missing",
-            self._lease.connection.as_u64(),
-            self.rate.as_u32(),
-            frames as f64 * 1000. / self.rate.as_f64(),
+            "{} · callback {frames} frames · {} missing",
+            self.gate
+                .details
+                .lock()
+                .map_or_else(|_| "Unknown output".to_owned(), |s| s.clone()),
             self.gate.missing().as_u64()
         )
     }
@@ -224,6 +289,17 @@ impl Device {
             remember_failure(&self.gate, &mut self.errors);
             let reason = self.gate.reason().unwrap_or("Device failed");
             return Err(playback_error(reason));
+        }
+        if self.playing && !self.gate.cancelled() {
+            let consumed = self.gate.consumed();
+            match self.progress {
+                Some((last, since)) if last == consumed => {
+                    if since.elapsed() >= STALL {
+                        return Err(self.timeout());
+                    }
+                }
+                _ => self.progress = Some((consumed, Instant::now())),
+            }
         }
         Ok(())
     }
@@ -323,7 +399,7 @@ impl Device {
         } else {
             startup
         };
-        let timeout = Instant::now() + Duration::from_millis(500);
+        let timeout = Instant::now() + STALL;
         while self.producer.occupied_len() >= threshold && !self.gate.cancelled() {
             self.healthy()?;
             if Instant::now() >= timeout {

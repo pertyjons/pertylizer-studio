@@ -210,15 +210,27 @@ impl Controller {
             return Ok(false);
         }
         let snapshot = self.state.snapshot.borrow().clone();
-        let output = state.audio.get()?.then(|| {
-            state
-                .current
-                .borrow()
-                .as_ref()
-                .filter(|_| !replacing_preview)
-                .and_then(|old| old.output.clone())
-                .unwrap_or_default()
-        });
+        let output = if state.audio.get()? {
+            let Some(request) = self.coordinator.storage.borrow().applied else {
+                state.status.error(
+                    "Output blocked. Open Settings → Audio to recover audio.json.".to_owned(),
+                )?;
+                return Ok(false);
+            };
+            Some(
+                state
+                    .current
+                    .borrow()
+                    .as_ref()
+                    .filter(|_| !replacing_preview)
+                    .and_then(|old| old.output.clone())
+                    .unwrap_or_else(|| {
+                        std::sync::Arc::new(super::output::Gate::requested(request))
+                    }),
+            )
+        } else {
+            None
+        };
         let label = source.label();
         let preparing = match source.patch() {
             Some((instrument, _)) => {

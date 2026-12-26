@@ -283,8 +283,8 @@ pub(super) fn build(
                 vec![
                     appearance::menu(ui, commands, fonts)?
                         .leading_icon(commands.icons.palette.clone()),
-                    commands.settings_item(ui)?,
-                    MenuItem::new("audio", "Audio…", |_| Ok(())).disabled(),
+                    commands.settings_item(ui, false)?,
+                    commands.settings_item(ui, true)?,
                 ],
             ),
             MenuItem::submenu(

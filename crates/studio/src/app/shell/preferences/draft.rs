@@ -72,6 +72,13 @@ impl Draft {
             }),
         }))
     }
+    pub(super) fn dirty(&self) -> Result<bool, RuntimeError> {
+        Ok(self.read()? != *self.base.borrow())
+    }
+    pub(super) fn discard(&self, ui: &Runtime, prefs: &Preferences) -> Result<(), RuntimeError> {
+        self.reload(prefs.values(ui)?)?;
+        self.message.set(String::new())
+    }
     fn read(&self) -> Result<Values, RuntimeError> {
         Ok(Values {
             zoom: self.zoom.get()?,
@@ -175,6 +182,13 @@ impl Draft {
 }
 
 impl Preferences {
+    fn retry_save(&self, ui: &Runtime) -> Result<(), RuntimeError> {
+        self.save(ui)?;
+        if !self.save_failed.get() {
+            self.advance(ui)?;
+        }
+        Ok(())
+    }
     fn set_appearance(&self, ui: &Runtime, value: &Values) -> Result<(), RuntimeError> {
         ui.ui_settings().set_zoom(value.zoom)?;
         ui.theme().set_mode(value.theme)?;
@@ -249,9 +263,15 @@ impl Draft {
                         return Ok(());
                     }
                     if !close && draft.retry.get()? && draft.read()? == prefs.values(ui)? {
-                        return prefs.save(ui);
+                        return prefs.retry_save(ui);
                     }
-                    if draft.apply(ui, &prefs)? && close {
+                    if !draft.apply(ui, &prefs)? {
+                        return Ok(());
+                    }
+                    if !close {
+                        return prefs.advance(ui);
+                    }
+                    if close {
                         // Failed native requests are reported by the host.
                         let _receipt = ui.request_close(&id)?;
                     }
@@ -285,7 +305,7 @@ impl Draft {
             .key("reload"),
             Button::new("Retry save", move |cx| {
                 let retry = retry.clone();
-                cx.defer(move |ui| retry.save(ui))?;
+                cx.defer(move |ui| retry.retry_save(ui))?;
                 Ok(())
             })
             .enabled(self.retry.read_only())

@@ -1,6 +1,6 @@
 # Studio Settings implementation plan
 
-Proposed · 2026-12-26 · No implementation started
+Implementation on `studio/settings` · 2026-12-26 · [Linux evidence](settings-alsa.md)
 
 This is the proposed sequence after the [design review](settings-review.md).
 The [reviewed draft](settings-spec.md) remains the original review target.

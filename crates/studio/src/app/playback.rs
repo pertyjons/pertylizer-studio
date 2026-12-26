@@ -1,6 +1,7 @@
 //! Document-owned audition. Each accepted gesture has a unique shared allocation.
 //! Release and cancellation never need another slot in the command queue.
 mod coordinator;
+pub(in crate::app) mod settings;
 pub(crate) use coordinator::Coordinator;
 mod capture;
 mod changes;

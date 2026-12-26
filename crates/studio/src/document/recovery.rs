@@ -10,7 +10,7 @@ impl Workspace {
         self.files.borrow().recovery_policy() == RecoveryPolicy::Enabled
     }
 
-    fn selected(&self) -> Result<RecoveryId, Error> {
+    pub(crate) fn selected(&self) -> Result<RecoveryId, Error> {
         self.offer
             .borrow()
             .clone()

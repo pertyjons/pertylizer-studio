@@ -82,6 +82,7 @@ pub(in crate::app) struct Commands {
     pub(in crate::app) console: crate::console::Console,
     current: Rc<RefCell<Weak<Session>>>,
     settings: CommandId,
+    audio: CommandId,
     items: Vec<(&'static str, CommandId)>,
     previews: Vec<(&'static str, CommandId)>,
 }
@@ -99,7 +100,20 @@ impl Commands {
             vec![KeyChord::primary(',')],
             move |ui, context| {
                 let active = active.clone();
-                data.open_window(ui, context, move || {
+                data.open_window(ui, context, false, move || {
+                    active.borrow().upgrade().ok_or(RuntimeError::Unmounted)
+                })
+            },
+        )?;
+        let data = preferences.clone();
+        let active = current.clone();
+        let audio = ui.register_command(
+            "Audio…",
+            CommandScope::Application,
+            vec![],
+            move |ui, context| {
+                let active = active.clone();
+                data.open_window(ui, context, true, move || {
                     active.borrow().upgrade().ok_or(RuntimeError::Unmounted)
                 })
             },
@@ -235,6 +249,7 @@ impl Commands {
             icons,
             preferences,
             settings,
+            audio,
             console,
             current,
             items,
@@ -256,21 +271,30 @@ impl Commands {
         }
     }
 
-    pub(super) fn settings_item(&self, ui: &Runtime) -> Result<MenuItem, RuntimeError> {
+    pub(super) fn settings_item(
+        &self,
+        ui: &Runtime,
+        audio: bool,
+    ) -> Result<MenuItem, RuntimeError> {
         let prefs = self.preferences.clone();
-        MenuItem::command(ui, "preferences", &self.settings, move |cx, receipt| {
-            let prefs = prefs.clone();
-            cx.defer(move |_| {
-                if !matches!(
-                    receipt.status(),
-                    pert_ui::CommandStatus::Finished(Ok(pert_ui::CommandOutcome::Invoked))
-                ) {
-                    prefs.warning(&format!("Preferences unavailable: {:?}", receipt.status()));
-                }
+        MenuItem::command(
+            ui,
+            if audio { "audio" } else { "preferences" },
+            if audio { &self.audio } else { &self.settings },
+            move |cx, receipt| {
+                let prefs = prefs.clone();
+                cx.defer(move |_| {
+                    if !matches!(
+                        receipt.status(),
+                        pert_ui::CommandStatus::Finished(Ok(pert_ui::CommandOutcome::Invoked))
+                    ) {
+                        prefs.warning(&format!("Preferences unavailable: {:?}", receipt.status()));
+                    }
+                    Ok(())
+                })?;
                 Ok(())
-            })?;
-            Ok(())
-        })
+            },
+        )
     }
 
     pub(in crate::app) fn menu(&self, ui: &Runtime) -> Result<Vec<MenuItem>, RuntimeError> {

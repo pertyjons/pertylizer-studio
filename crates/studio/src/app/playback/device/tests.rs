@@ -22,6 +22,7 @@ fn queued_retrigger_retains_the_first_backend_error_after_retirement() -> Result
             rate: DeviceSampleRate::DVD_QUALITY,
             render_ahead: RenderAheadPolicy::for_period(REQUESTED_PERIOD)?,
             playing: true,
+            progress: None,
             _lease: lease,
         };
         for message in ["device removed", "late shutdown error"] {
@@ -542,5 +543,46 @@ fn settings_endpoint_periods() -> Result<(), JobError> {
         default_opened |= id == "alsa:default";
     }
     assert!(default_opened, "Missing ALSA default");
+    Ok(())
+}
+
+#[test]
+fn explicit_output_never_falls_back() -> Result<(), JobError> {
+    let range = SupportedStreamConfigRange::new(
+        2,
+        44100,
+        48000,
+        cpal::SupportedBufferSize::Range { min: 128, max: 512 },
+        SampleFormat::F32,
+    );
+    let output = Output {
+        rate: Rate::Hz44100,
+        period: Period::Frames128,
+        ..Output::default()
+    };
+    let options = negotiate::choices(&[range], output)?;
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].sample_rate, 44100);
+    assert_eq!(options[0].buffer_size, cpal::BufferSize::Fixed(128));
+    assert!(
+        negotiate::choices(
+            &[range],
+            Output {
+                rate: Rate::Hz96000,
+                ..output
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        negotiate::choices(
+            &[range],
+            Output {
+                period: Period::Frames64,
+                ..output
+            }
+        )
+        .is_err()
+    );
     Ok(())
 }

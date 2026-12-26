@@ -337,6 +337,39 @@ fn settings_window_survives_replacement_and_stays_out_of_layout_recovery() -> Te
     ui.select_window(&id)?;
     ui.set_viewport(Viewport::new(620., 420., 1.)?)?;
     Driver::new(&mut ui).settle()?;
+    let click = |ui: &mut Runtime, key: &str| -> TestResult {
+        let target = ui
+            .find_descendant(&view, key)?
+            .ok_or_else(|| format!("Missing {key}"))?;
+        Driver::new(ui).click(&target)?;
+        Ok(())
+    };
+    click(&mut ui, "in")?;
+    click(&mut ui, "show-audio")?;
+    click(&mut ui, "stay")?;
+    click(&mut ui, "show-audio")?;
+    click(&mut ui, "discard")?;
+    for (width, height) in [(900., 600.), (1280., 820.)] {
+        for zoom in [1., 1.25] {
+            ui.ui_settings().set_zoom(pert_ui::UiZoom::new(zoom)?)?;
+            ui.set_viewport(Viewport::new(width, height, 1.)?)?;
+            Driver::new(&mut ui).settle()?;
+            assert!(
+                ui.find_descendant(&view, "device")?
+                    .ok_or("device")?
+                    .is_visible()
+            );
+            assert!(
+                ui.validation_report().issues.is_empty(),
+                "{:?}",
+                ui.validation_report().issues
+            );
+        }
+    }
+    ui.ui_settings().set_zoom(pert_ui::UiZoom::default())?;
+    click(&mut ui, "show-appearance")?;
+    ui.set_viewport(Viewport::new(620., 420., 1.)?)?;
+    Driver::new(&mut ui).settle()?;
     let zoom = ui.find_descendant(&view, "in")?.ok_or("zoom")?;
     let before = ui.ui_settings().zoom()?;
     Driver::new(&mut ui).click(&zoom)?;

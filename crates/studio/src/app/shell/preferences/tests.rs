@@ -115,7 +115,11 @@ fn labs_never_read_or_update_user_appearance() -> Result {
     let prefs = Preferences::new(&ui, Console::new(&ui))?;
     let bytes = serde_json::to_vec(&Settings::capture(&ui, Selection::default())?)?;
     std::fs::write(&path, &bytes)?;
+    let audio = path.with_file_name("audio.json");
+    std::fs::write(&audio, b"sentinel")?;
     prefs.load_from(&ui, true, || Some(path.clone()));
+    assert!(prefs.audio.storage.borrow().path.is_none());
+    assert_eq!(std::fs::read(audio)?, b"sentinel");
     assert!(prefs.file.borrow().is_none());
     ui.ui_settings().set_zoom(UiZoom::new(1.25)?)?;
     prefs.save(&ui)?;

@@ -8,10 +8,11 @@ use pert_ui::{
 
 pub(super) struct Open {
     pub(super) draft: Rc<draft::Draft>,
-    root: WidgetId,
+    pub(super) audio: Rc<audio::Page>,
+    pub(super) root: WidgetId,
     presentation: PresentationReceipt,
     origin: Option<WidgetId>,
-    session: Box<dyn Fn() -> Result<Rc<Session>, RuntimeError>>,
+    pub(super) session: Box<dyn Fn() -> Result<Rc<Session>, RuntimeError>>,
 }
 
 impl Open {
@@ -66,6 +67,7 @@ impl Preferences {
         self: &Rc<Self>,
         ui: &mut Runtime,
         context: &CommandContext,
+        audio: bool,
         session: impl Fn() -> Result<Rc<Session>, RuntimeError> + Clone + 'static,
     ) -> Result<(), RuntimeError> {
         let origin = context.focused.clone().or_else(|| context.target.clone());
@@ -87,6 +89,9 @@ impl Preferences {
             }
         };
         if let Some(root) = existing {
+            if audio {
+                self.navigate(ui, true, None)?;
+            }
             let result = ui.reveal(&root)?;
             if let Some(request) = result.activation() {
                 session()?
@@ -101,36 +106,9 @@ impl Preferences {
             .close_policy(DetachedClosePolicy::RemoveView);
         let receipt = ui.signal(None);
         let current = session.clone();
-        let test = session.clone();
-        let stop = session.clone();
         let draft = draft::Draft::new(ui, self)?;
-        let body = pert_ui::RegionLayout::new()
-            .fixed()
-            .top(
-                Column::new([
-                    Row::new([
-                        Label::new("Appearance")
-                            .style(pert_ui::TextStyle::Heading)
-                            .key("heading"),
-                        Button::new("Test sound", move |cx| {
-                            let player = test()?.audition.clone();
-                            cx.defer(move |ui| player.test_output(ui))?;
-                            Ok(())
-                        })
-                        .key("test-audio"),
-                        Button::new("Stop", move |_| stop()?.audition.output_changed()).key("stop"),
-                        Button::new("Panic", move |_| session()?.audition.stop()).key("panic"),
-                    ])
-                    .gap(12)
-                    .key("controls"),
-                    Label::new(self.audio.message.read_only()).key("audio-operation"),
-                ])
-                .gap(6)
-                .key("header"),
-            )
-            .center(draft.page(ui, self)?)
-            .bottom(draft.actions(self)?)
-            .key("settings-page");
+        let audio = audio::Page::new(ui, self, audio || self.last_audio.get());
+        let body = audio.layout(ui, self, &draft, session)?;
         let root = ui.mount_tree(Element::new(
             "settings-window",
             Window {
@@ -150,6 +128,7 @@ impl Preferences {
         receipt.set(Some(presentation.clone()))?;
         self.window.replace(Some(Open {
             draft,
+            audio,
             root,
             presentation,
             origin,
@@ -192,6 +171,7 @@ impl Component for Window {
                 PresentationStatus::Failed(_) => cx.notifier().request(),
                 PresentationStatus::Presented(_) if !self.presented => {
                     self.presented = true;
+                    cx.notifier().request();
                     cx.request_layout();
                 }
                 _ => {}
@@ -215,6 +195,7 @@ impl Component for Window {
         self.presented
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.timer_elapsed(cx)?;
         let prefs = self.preferences.clone();
         cx.defer(move |ui| {
             let failed = prefs.window.borrow_mut().take_if(|open| {
@@ -230,6 +211,22 @@ impl Component for Window {
             Ok(())
         })?;
         Ok(())
+    }
+    fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(open) = self.preferences.window.borrow().as_ref() {
+            open.audio
+                .update(&self.preferences, &(open.session)()?.audition)?;
+            if let Some(key) = open.audio.take_focus() {
+                let root = open.root.clone();
+                cx.defer(move |ui| {
+                    if let Some(id) = ui.find_descendant(&root, key)? {
+                        let _outcome = ui.reveal_and_focus(&id)?;
+                    }
+                    Ok(())
+                })?;
+            }
+        }
+        cx.set_timer(std::time::Duration::from_millis(250))
     }
     fn receives_unfocused_keys(&self) -> bool {
         true

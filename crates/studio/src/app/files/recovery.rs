@@ -72,6 +72,7 @@ pub(in crate::app) fn menu(
             let status = status.clone();
             let endpoint = endpoint.clone();
             let audio = registry.preferences.audio.clone();
+            let selected = workspace.selected();
             let current = owner.clone();
             let expected = owner.borrow().core.snapshot().revision();
             cx.defer(move |ui| {
@@ -80,6 +81,12 @@ pub(in crate::app) fn menu(
                         if current.borrow().core.snapshot().revision() != expected {
                             return Err(
                                 "The project changed while recovery was waiting for audio.".into(),
+                            );
+                        }
+                        if workspace.selected()? != selected? {
+                            return Err(
+                                "The selected recovery file changed while waiting for audio."
+                                    .into(),
                             );
                         }
                         let (document, warning) = workspace.recover(&close.id, mode)?;

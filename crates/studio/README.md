@@ -533,6 +533,22 @@ with your draft, **Reload** reads the current appearance. After a failed save,
 **Retry save** writes the applied settings again. Bundled labs and automated
 windows keep their preferences in memory.
 
+Choose **Settings → Audio…** to select Linux playback output. Search finds
+controls on either page. Apply or discard edits before changing pages.
+**System default** follows ALSA on each open. **PipeWire** requires a unique
+`alsa:pipewire` device. Enable the headphones switch and stop playback before
+checking devices. **Refresh devices** lists advertised combinations. **Test
+sound** plays a quiet half-second tone and leaves the draft unchanged.
+**Apply** runs an independent silent check before saving the request in
+`audio.json` beside `appearance.json`. The next Play uses that choice.
+A fixed period must match the reported size. Use Auto if it differs.
+
+**Use for session** validates without writing. An unreadable or malformed
+audio file blocks device playback until you recover it or choose session
+settings. Retry reading after repair. Replacing readable invalid preferences
+requires confirmation and creates a separate backup. Stop or Panic cancels
+a test. A driver that has not released output can delay quit or project open.
+
 Open **Settings → Appearance → Fonts…** and click either font name to
 search installed families. The interface and monospace samples update
 independently. **Apply** updates Studio. **Cancel** or Escape discards the

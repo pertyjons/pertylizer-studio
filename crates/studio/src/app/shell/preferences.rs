@@ -1,4 +1,5 @@
 //! Per-user appearance. Only the native app reads or writes the configuration.
+mod audio;
 mod draft;
 mod fonts;
 mod window;
@@ -95,6 +96,7 @@ enum Saved {
 
 pub(crate) struct Preferences {
     pub(crate) audio: Rc<crate::app::playback::Coordinator>,
+    last_audio: std::cell::Cell<bool>,
     window: RefCell<Option<window::Open>>,
     catalog: RefCell<fonts::Catalog>,
     selected: RefCell<Selection>,
@@ -109,6 +111,7 @@ impl Preferences {
     pub(in crate::app) fn new(ui: &Runtime, console: Console) -> Result<Rc<Self>, RuntimeError> {
         Ok(Rc::new(Self {
             audio: crate::app::playback::Coordinator::new(ui, console.clone()),
+            last_audio: Default::default(),
             window: RefCell::default(),
             catalog: RefCell::default(),
             selected: RefCell::default(),
@@ -140,6 +143,12 @@ impl Preferences {
             );
             return;
         };
+        let (storage, warning) =
+            crate::app::playback::settings::Storage::load(Some(path.with_file_name("audio.json")));
+        self.audio.storage.replace(storage);
+        if let Some(warning) = warning {
+            self.warning(&warning);
+        }
         if let Err(error) = self.restore(ui, &path) {
             self.warning(&format!(
                 "Cannot load {}. Leaving it unchanged. Appearance changes will last for this session. {error}",
