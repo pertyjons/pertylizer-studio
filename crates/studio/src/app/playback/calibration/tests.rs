@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod mixer;
 use super::super::settings::Endpoint;
 use super::*;
 

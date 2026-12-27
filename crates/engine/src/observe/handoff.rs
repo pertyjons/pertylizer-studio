@@ -94,8 +94,8 @@ fn prepare_rows(
     generation: ObservationGeneration,
     plan: PlanId,
     source: impl ExactSizeIterator<Item = ObservationRow>,
-    old: &CompiledPlan,
-    new: &CompiledPlan,
+    (old, new): (&CompiledPlan, &CompiledPlan),
+    retire_local: bool,
     allowance: PreparedBytes,
 ) -> Result<ObservationHandoff, ObservationHandoffError> {
     if plan != old.id() {
@@ -126,7 +126,11 @@ fn prepare_rows(
             let (node, port, instance) = old
                 .tap_address_of(slot)
                 .ok_or(ObservationHandoffError::Geometry)?;
-            let destination = new.resolve_tap_instance(node, port, instance);
+            let destination = if retire_local {
+                None
+            } else {
+                new.resolve_tap_instance(node, port, instance)
+            };
             let destination_metadata = if let Some(tap) = destination {
                 let new_meta = new
                     .tap_metadata(tap)
@@ -202,6 +206,27 @@ impl ObservationSubscriptions {
         new: &CompiledPlan,
         allowance: PreparedBytes,
     ) -> Result<ObservationHandoff, ObservationHandoffError> {
+        self.local_handoff(old, new, allowance, false)
+    }
+
+    /// Retire local rings at installation when the host will subscribe afresh.
+    /// Cross-thread telemetry keeps its separately staged authored mapping.
+    pub fn prepare_retiring_handoff(
+        &self,
+        old: &CompiledPlan,
+        new: &CompiledPlan,
+        allowance: PreparedBytes,
+    ) -> Result<ObservationHandoff, ObservationHandoffError> {
+        self.local_handoff(old, new, allowance, true)
+    }
+
+    fn local_handoff(
+        &self,
+        old: &CompiledPlan,
+        new: &CompiledPlan,
+        allowance: PreparedBytes,
+        retire: bool,
+    ) -> Result<ObservationHandoff, ObservationHandoffError> {
         prepare_rows(
             self.id,
             self.generation,
@@ -214,8 +239,8 @@ impl ObservationSubscriptions {
                     channels: subscription.channels,
                     capacity_frames: subscription.capacity_frames,
                 }),
-            old,
-            new,
+            (old, new),
+            retire,
             allowance,
         )
     }
@@ -235,8 +260,8 @@ impl ObservationConfiguration {
             self.generation,
             self.plan,
             self.rows.iter().copied(),
-            old,
-            new,
+            (old, new),
+            false,
             allowance,
         )
     }

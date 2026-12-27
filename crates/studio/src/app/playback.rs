@@ -1,5 +1,6 @@
 //! Document-owned audition. Each accepted gesture has a unique shared allocation.
 //! Release and cancellation never need another slot in the command queue.
+use perty_render::owned_patch::jobs::arrangement_playback::MixerLevels;
 pub(in crate::app) mod calibration;
 mod coordinator;
 pub(in crate::app) use coordinator::Operation;
@@ -134,6 +135,7 @@ impl Controller {
             sample_head: ui.signal(Vec::new()),
             preview_loop: ui.signal(None),
             position: ui.signal(None),
+            meters: ui.signal(None),
             peaks: ui.signal(Peaks::default()),
             loop_at: ui.signal(None),
             audio: coordinator.enabled.clone(),
@@ -282,11 +284,16 @@ impl Controller {
     }
     pub(super) fn seek_song(&self, at: SongTick) -> Result<bool, RuntimeError> {
         if let Some(press) = self.state.current.borrow().as_ref()
-            && let Source::Arrangement { seek, .. } = &press.source
+            && let Source::Arrangement { seek, updates, .. } = &press.source
         {
-            *seek.lock().map_err(|_| {
+            let mut slot = seek.lock().map_err(|_| {
                 pert_ui::ApplicationError::new(std::io::Error::other("Playback seek unavailable"))
-            })? = Some(at);
+            })?;
+            *slot = Some(at);
+            updates.advance_seek();
+            drop(slot);
+            self.state.meters.set(None)?;
+            self.state.peaks.set(Peaks::default())?;
             return Ok(true);
         }
         Ok(false)
@@ -306,6 +313,9 @@ impl Controller {
             return Ok(true);
         }
         Ok(false)
+    }
+    pub(super) fn meters(&self) -> ReadSignal<Option<Arc<MixerLevels>>> {
+        self.state.meters.read_only()
     }
     pub(super) fn peaks(&self) -> ReadSignal<Peaks> {
         self.state.peaks.read_only()

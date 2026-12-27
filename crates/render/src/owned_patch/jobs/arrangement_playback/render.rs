@@ -64,6 +64,7 @@ impl ArrangementPlayback {
                     .saturating_sub(self.audio_frames_pulled);
                 if carry > 0 {
                     let carry_usize = usize::try_from(carry).map_err(|_| JobError::State)?;
+                    self.discard_meters(carry_usize);
                     let mut discard = [0.0f32; QUANTUM_FRAMES as usize * 2];
                     let block = AudioBlockMut::new(
                         &mut discard[..carry_usize * 2],
@@ -99,13 +100,15 @@ impl ArrangementPlayback {
             }
 
             // Render either through an active running replacement or the ordinary audio owner.
+            let fading = self.pending_replacement.as_ref().is_some_and(|p| p.fading);
             let chunk_frames = if let Some(pending) = self.pending_replacement.as_mut() {
                 if !pending.fading {
                     match self.audio.frames_until_running_boundary(&pending.candidate) {
                         Ok(wait) if wait.as_u64() > 0 => {
                             let step = usize::try_from(wait.as_u64())
                                 .unwrap_or(remaining)
-                                .min(remaining);
+                                .min(remaining)
+                                .min(QUANTUM_FRAMES as usize);
                             let slice = &mut samples[offset * 2..(offset + step) * 2];
                             let block = AudioBlockMut::new(slice, step, ChannelLayout::Stereo)
                                 .map_err(rendering)?;
@@ -224,7 +227,11 @@ impl ArrangementPlayback {
                         discarded_fade =
                             u64::try_from(discard_frames).map_err(|_| JobError::State)?;
                     }
-                    if pending.candidate.outcome().is_some() {
+                    let completed = pending.candidate.outcome().is_some();
+                    if emit_step > 0 {
+                        self.meter_chunk(&samples[offset * 2..(offset + emit_step) * 2], true);
+                    }
+                    if completed {
                         let pending = self.pending_replacement.take().ok_or(JobError::State)?;
                         replacement_event = Some(self.finish_replacement(pending)?);
                     }
@@ -253,6 +260,7 @@ impl ArrangementPlayback {
                         // taking the jump so we never emit samples past the exclusive song end.
                         let discard_usize =
                             usize::try_from(jump_left).map_err(|_| JobError::State)?;
+                        self.discard_meters(discard_usize);
                         let mut discard = [0.0f32; QUANTUM_FRAMES as usize * 2];
                         let block = AudioBlockMut::new(
                             &mut discard[..discard_usize * 2],
@@ -268,6 +276,7 @@ impl ArrangementPlayback {
                             .checked_add(jump_left)
                             .ok_or(JobError::Limit("playback frames"))?;
                         self.drain_completed()?;
+                        self.clear_mixer_levels();
                         self.active_origin_output = jump_output;
                         self.active_start_frame = jump_frame;
                         self.pending_jump = None;
@@ -290,6 +299,9 @@ impl ArrangementPlayback {
                 step
             };
 
+            if chunk_frames > 0 && !fading {
+                self.meter_chunk(&samples[offset * 2..(offset + chunk_frames) * 2], fading);
+            }
             offset += chunk_frames;
             self.audio_frames_pulled = self
                 .audio_frames_pulled
@@ -300,6 +312,7 @@ impl ArrangementPlayback {
             if let Some((jump_output, jump_frame)) = self.pending_jump
                 && self.audio_frames_pulled >= jump_output
             {
+                self.clear_mixer_levels();
                 self.active_origin_output = jump_output;
                 self.active_start_frame = jump_frame;
                 self.pending_jump = None;

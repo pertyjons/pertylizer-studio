@@ -20,6 +20,7 @@ impl State {
             | Event::Applied
             | Event::Recording(_)
             | Event::SamplePosition(_)
+            | Event::Meters(..)
             | Event::Position(..)
             | Event::PatternPosition(..) => return Ok(()),
             Event::Bar(revision, warning) => {

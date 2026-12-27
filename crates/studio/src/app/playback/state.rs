@@ -15,6 +15,7 @@ pub(super) struct State {
     pub(super) preview_loop: Signal<Option<(SampleId, SampleRegion)>>,
     pub(super) sample_head: Signal<Vec<(SampleId, SampleFrame)>>,
     pub(super) position: Signal<Option<SongTick>>,
+    pub(super) meters: Signal<Option<Arc<MixerLevels>>>,
     pub(super) peaks: Signal<Peaks>,
     pub(super) loop_at: Signal<Option<(PatternId, LoopPassIndex, ClipTick)>>,
     pub(super) status: crate::console::Status,
@@ -160,6 +161,7 @@ impl State {
         self.sample_head.set(Vec::new())?;
         self.preview_loop.set(None)?;
         self.position.set(None)?;
+        self.meters.set(None)?;
         self.peaks.set(Peaks::default())?;
         self.loop_at.set(None)?;
         self.rejected.borrow_mut().clear();

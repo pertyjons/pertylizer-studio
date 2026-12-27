@@ -44,6 +44,14 @@ impl State {
                 self.loop_at.set(Some((id, pass, at)))
             }
             Event::Recording(live) => self.recording.set(Some(Rc::new(live))),
+            Event::Meters(generation, levels) => {
+                if let Source::Arrangement { updates, .. } = &press.source
+                    && generation == updates.seek_generation()
+                {
+                    self.meters.set(Some(levels))?;
+                }
+                Ok(())
+            }
             Event::Position(at, peaks) => {
                 self.peaks.set(peaks)?;
                 self.surface_live_underrun(&press)?;

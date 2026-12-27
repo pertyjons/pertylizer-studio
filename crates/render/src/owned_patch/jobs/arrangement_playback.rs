@@ -1,5 +1,7 @@
 //! Real-time streaming arrangement playback with live parameter updates and
 //! seamless Q-frame crossfade replacement on structural edits.
+mod meters;
+pub use meters::{MeterInterval, MeterReading, MixerLevels, StereoPeak};
 mod parameters;
 mod position;
 mod program;
@@ -94,6 +96,7 @@ pub struct ArrangementPlayback {
     transfers: SessionTransferLimits,
     params: LiveParameterTable,
     observation: ObservationMap,
+    meters: Option<meters::Meters>,
     observers: Option<ObservationSubscriptions>,
     param_warning: Option<String>,
     version: Option<UpdateVersion>,
@@ -168,6 +171,7 @@ impl ArrangementPlayback {
             transfers,
             params,
             observation,
+            meters: None,
             observers: None,
             param_warning,
             version: None,
@@ -232,7 +236,7 @@ impl ArrangementPlayback {
         &mut self,
         slot_capacity: TapCount,
     ) -> Result<TelemetryConsumer, JobError> {
-        if self.pending_replacement.is_some() {
+        if self.meters.is_some() || self.pending_replacement.is_some() {
             return Err(preparation(
                 "Cannot enable telemetry while a plan replacement is in flight",
             ));

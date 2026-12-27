@@ -43,6 +43,7 @@ pub(super) fn strip(
     bound: &Strip,
     title_size: Size,
     selected: bool,
+    meter: Element,
 ) -> Element {
     let id = h.id;
     let noun = id.noun();
@@ -110,6 +111,7 @@ pub(super) fn strip(
             Label::new("Pan").style(TextStyle::Caption).key("pan-title"),
         ],
         vec![
+            meter,
             volume(&bound.volume),
             Label::new(if h.muted { "Muted" } else { "Volume" })
                 .style(TextStyle::Caption)

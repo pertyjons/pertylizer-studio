@@ -1,7 +1,11 @@
 //! Hands the latest arrangement to the compiler thread.
 use super::*;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::app) struct SeekGeneration(u64);
+
 pub(in crate::app) struct ArrangementUpdates {
+    seek_generation: std::sync::atomic::AtomicU64,
     pub(super) pending: std::sync::Mutex<Option<ProjectSnapshot>>,
     pub(super) latest_ordinal: std::sync::atomic::AtomicU64,
     pub(super) wake: std::sync::Condvar,
@@ -10,10 +14,19 @@ pub(in crate::app) struct ArrangementUpdates {
 impl ArrangementUpdates {
     pub(super) fn new(initial: ProjectRevision) -> Self {
         Self {
+            seek_generation: Default::default(),
             pending: std::sync::Mutex::new(None),
             latest_ordinal: std::sync::atomic::AtomicU64::new(initial.ordinal().as_u64()),
             wake: std::sync::Condvar::new(),
         }
+    }
+
+    pub(super) fn advance_seek(&self) {
+        self.seek_generation.fetch_add(1, Ordering::Release);
+    }
+
+    pub(in crate::app) fn seek_generation(&self) -> SeekGeneration {
+        SeekGeneration(self.seek_generation.load(Ordering::Acquire))
     }
 
     pub(super) fn push(&self, snapshot: ProjectSnapshot) -> Result<(), &'static str> {

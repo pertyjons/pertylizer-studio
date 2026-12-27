@@ -31,7 +31,10 @@ fn wet(kind: &str) -> Result<Factory, Error> {
     })
 }
 
-pub(super) fn draft(snapshot: &ProjectSnapshot, effect: Option<(&str, &str)>) -> Result<Op, Error> {
+pub(in crate::app) fn draft(
+    snapshot: &ProjectSnapshot,
+    effect: Option<(&str, &str)>,
+) -> Result<Op, Error> {
     let title = effect.map_or("Return", |(_, name)| name);
     let taken = |name: &str| {
         (snapshot.document().data().returns.iter()).any(|bus| bus.metadata.name == name)

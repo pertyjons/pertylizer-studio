@@ -1500,3 +1500,11 @@ cargo test --locked
 Headless interaction tests exercise real pointer input, cancellation, tab changes
 and retained module layout across simulated detach/redock. The capture command
 uses the same mounted tree as the native application.
+
+### Arrangement meters
+
+Open Mixer during arrangement playback. L and R show post-fader sample
+peaks in dBFS. OVER means the peak exceeded unity. Shared lists the IDs
+of tracks heard through one instrument channel. A missing rendered channel
+has no reading, while a silent channel shows −∞. Analyze uses its own
+capture queue and can remain frozen while Mixer follows playback.

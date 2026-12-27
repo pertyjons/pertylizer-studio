@@ -341,6 +341,7 @@ fn a_structural_edit_is_installed_and_a_superseded_one_is_not() -> TestResult {
         updates.push(newest.clone())?;
     }
     let installed = stage.wait(0, updated_to(&newest))?;
+    stage.wait(installed, |event| matches!(event, Event::Meters(_,levels) if levels.unavailable.is_none() && !levels.sources.is_empty()))?;
     // Playback goes on from the new plan.
     stage.wait(installed, |event| position(event).is_some())?;
     assert!(!stage.seen.borrow().iter().any(updated_to(&superseded)));

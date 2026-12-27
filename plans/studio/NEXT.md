@@ -206,6 +206,9 @@ Keep the listening checks above open alongside view development.
 
 ## Mixer backlog
 
+[Mixer 2.0](mixer-2.md) M1 adds arrangement strip meters. Check the
+paired device performance runs separately from deterministic PCM tests.
+
 After the first working views, measure individual track signals for their
 meters and try the [Arrangement Mini Mixer](workspace-plan.md#patterns-and-arrangement-panels).
 

@@ -33,6 +33,7 @@ impl ArrangementPlayback {
             .map_err(|(_, error)| rendering(error))?;
         let jump_output = at.as_u64() + u64::from(QUANTUM_FRAMES);
         if self.audio_frames_pulled >= jump_output {
+            self.clear_mixer_levels();
             self.active_origin_output = jump_output;
             self.active_start_frame = frame;
             self.pending_jump = None;

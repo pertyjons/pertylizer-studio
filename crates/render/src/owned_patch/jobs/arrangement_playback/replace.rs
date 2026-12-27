@@ -28,6 +28,7 @@ pub enum ReplaceCompiledAttempt {
 
 pub(super) struct PendingReplacement {
     pub(super) candidate: Box<PreparedPlanReplacement>,
+    meters: Option<Result<(meters::Meters, ObservationSubscriptions), JobError>>,
     pub(super) fading: bool,
     pub(super) fade_remaining: usize,
     pub(super) fade_musical_pos: u64,
@@ -186,7 +187,7 @@ impl ArrangementPlayback {
         }
 
         if let Some(observers) = self.observers.as_mut() {
-            let mut admission = ObservationAdmission::from(observers.prepare_handoff(
+            let mut admission = ObservationAdmission::from(observers.prepare_retiring_handoff(
                 &self.plan,
                 &next_plan,
                 OBSERVATION_HANDOFF_BUDGET,
@@ -220,6 +221,10 @@ impl ArrangementPlayback {
         self.version = planned_version;
         self.pending_replacement = Some(PendingReplacement {
             candidate,
+            meters: self
+                .meters
+                .as_ref()
+                .map(|_| meters::Meters::prepare(&self.host, &next_plan, &new_observation)),
             fading: false,
             fade_remaining: 0,
             fade_musical_pos: 0,
@@ -241,6 +246,7 @@ impl ArrangementPlayback {
         pending: PendingReplacement,
     ) -> Result<ReplacementStatus, JobError> {
         let PendingReplacement {
+            meters,
             candidate,
             plan,
             clock,
@@ -268,6 +274,9 @@ impl ArrangementPlayback {
                 self.end_frame = end_frame;
                 self.params = params;
                 self.observation = observation;
+                if let Some(prepared) = meters {
+                    self.install_meters(prepared);
+                }
                 self.param_warning = param_warning;
                 self.active_overrides = active_overrides;
                 if let PlaybackState::Playing(anchor) = snapshot.playback {

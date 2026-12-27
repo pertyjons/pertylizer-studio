@@ -17,6 +17,8 @@ pub(super) struct Stream<'a> {
     pub(super) clock: Clock,
     pub(super) observation: Option<AnalysisClock>,
     pub(super) underruns: UnderrunMonitor,
+    pub(super) generation: SeekGeneration,
+    pub(super) next_meter: Instant,
     pub(super) period: Duration,
 }
 
@@ -61,6 +63,20 @@ impl Stream<'_> {
             self.clock.advance(heard);
             if !self.notify() {
                 break;
+            }
+            let now = Instant::now();
+            if now >= self.next_meter || self.clock.ended() {
+                self.clock.stage_meter(self.playback);
+                self.next_meter = now + Duration::from_millis(50);
+            }
+            if self.notifications.updated.is_none()
+                && let Some(event) = self.clock.meter(heard, self.generation)
+            {
+                match self.ui.send(self.report(event)) {
+                    Ok(()) => self.clock.clear_meter(),
+                    Err(SendError::Full(_)) => {} // Retry the same window.
+                    Err(SendError::Closed(_)) => break,
+                }
             }
             if self.finish(heard)?.is_break() || self.report_position().is_break() {
                 break;
@@ -126,10 +142,23 @@ impl Stream<'_> {
     }
 
     fn take_seek(&mut self) -> Result<(), JobError> {
-        if let Some(target) = try_take(self.seek)?
+        let request = match self.seek.try_lock() {
+            Ok(mut slot) => slot
+                .take()
+                .map(|tick| (tick, self.updates.seek_generation())),
+            Err(TryLockError::WouldBlock) => None,
+            Err(TryLockError::Poisoned(_)) => return Err(JobError::Poisoned),
+        };
+        if let Some((_, generation)) = request {
+            self.generation = generation;
+            self.clock.clear_meter();
+            self.playback.clear_mixer_levels();
+        }
+        if let Some((target, _)) = request
             && target < self.playback.end_tick()
         {
             self.playback.seek(target)?;
+            self.next_meter = Instant::now();
             // A seek can take effect synchronously, even at the same output
             // origin as a wrap. Deferred jumps also reset when render applies them.
             if let Some(clock) = &self.observation {
@@ -182,6 +211,8 @@ impl Stream<'_> {
 
     /// Carries live edits over to the plan that has just been faded in.
     fn install(&mut self) -> Result<(), JobError> {
+        self.clock.clear_meter();
+        self.next_meter = Instant::now();
         let Some(snapshot) = self.replacement.installed() else {
             return Ok(());
         };

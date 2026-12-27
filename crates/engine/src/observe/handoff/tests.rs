@@ -365,3 +365,22 @@ fn bounded_read_preserves_the_unread_tail_and_charges_actual_storage() {
     store.end();
     assert!(!store.is_pristine());
 }
+
+#[test]
+fn retiring_local_rings_ignores_reused_addresses() {
+    let old = plan(false, true, ChannelLayout::Mono);
+    let new = plan(true, true, ChannelLayout::Mono);
+    let mut store = ObservationSubscriptions::prepare(&profile(ChannelLayout::Mono), &old).unwrap();
+    let handle = store
+        .subscribe(&old, old.resolve_tap(TAP, PortId::FIRST).unwrap())
+        .unwrap();
+    let normal = store.prepare_handoff(&old, &new, BUDGET).unwrap();
+    assert_eq!(
+        normal.rows[0].destination,
+        new.resolve_tap(TAP, PortId::FIRST)
+    );
+    assert!(normal.rows[0].destination.is_some());
+    let retiring = store.prepare_retiring_handoff(&old, &new, BUDGET).unwrap();
+    store.handoff(&retiring).unwrap();
+    assert!(store.read(handle, &mut [0.; Q]).unwrap().ended);
+}

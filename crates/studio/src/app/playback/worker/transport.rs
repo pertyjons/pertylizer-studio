@@ -14,6 +14,7 @@ mod stream;
 mod underrun;
 use super::super::{
     ActiveUnderrun, ArrangementUpdates, Peaks, RenderBudgetTenths, UnderrunReport, device::BLOCK,
+    updates::SeekGeneration,
 };
 use super::{Device, Event, Press, Report, Source, live_edit, send};
 use crate::app::analyze::{Clock as AnalysisClock, Replacement as AnalysisPlan};
@@ -69,6 +70,7 @@ pub(super) fn play(
     }
     let mut playback = ArrangementPlayback::prepare(snapshot, rate)?;
     let observation = analysis.transport(&mut playback, rate, "Arrangement");
+    playback.enable_meters()?;
     let observing = observation.is_some();
     let period = Duration::from_secs_f64(
         f64::from(u32::try_from(BLOCK).map_err(|_| JobError::State)?) / rate.as_f64(),
@@ -107,6 +109,8 @@ pub(super) fn play(
         let now = Instant::now();
         Stream {
             observation,
+            next_meter: now,
+            generation: SeekGeneration::default(),
             press,
             ui,
             repeat,

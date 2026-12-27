@@ -22,6 +22,9 @@ pub(super) struct Clock {
     blocks: VecDeque<Block>,
     /// The loudest levels heard since the last delivered report.
     peaks: Option<Peaks>,
+    /// End of the sampled window in submitted device frames. Accumulation
+    /// continues in the renderer while the device or mailbox catches up.
+    pending_meter: Option<(usize, Arc<crate::app::playback::MixerLevels>)>,
 }
 
 fn after_block(frames: usize) -> Result<usize, JobError> {
@@ -40,7 +43,26 @@ impl Clock {
             end: None,
             blocks: VecDeque::new(),
             peaks: None,
+            pending_meter: None,
         }
+    }
+
+    pub(super) fn stage_meter(&mut self, player: &mut ArrangementPlayback) {
+        if self.pending_meter.is_none()
+            && let Some(levels) = player.mixer_levels()
+        {
+            self.pending_meter = Some((self.end.unwrap_or(self.submitted), Arc::new(levels)));
+            player.clear_mixer_levels();
+        }
+    }
+
+    pub(super) fn meter(&self, heard: usize, generation: SeekGeneration) -> Option<Event> {
+        let (end, levels) = self.pending_meter.as_ref()?;
+        (*end <= heard).then(|| Event::Meters(generation, levels.clone()))
+    }
+
+    pub(super) fn clear_meter(&mut self) {
+        self.pending_meter = None;
     }
 
     /// Whether the last block of the arrangement has been rendered.

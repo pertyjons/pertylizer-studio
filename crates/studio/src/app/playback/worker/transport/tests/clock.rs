@@ -121,3 +121,34 @@ fn analysis_queue_excludes_padding_during_device_drain() -> TestResult {
     assert_eq!(clock.queued_audio(clock.heard(0))?, FrameCount::ZERO);
     Ok(())
 }
+
+#[test]
+fn meter_waits_for_the_device_and_retains_an_undelivered_window()
+-> Result<(), crate::document::Error> {
+    let snapshot = super::play::arranged()?.core.snapshot();
+    let mut player = ArrangementPlayback::prepare(&snapshot, DeviceSampleRate::DVD_QUALITY)?;
+    player.enable_meters()?;
+    let mut clock = Clock::new(Instant::now(), PERIOD);
+    let mut block = [0.; BLOCK * 2];
+    let progress = player.render(&mut block, false)?;
+    clock.submit(Some(progress.position), &block)?;
+    clock.stage_meter(&mut player);
+    let generation = SeekGeneration::default();
+    assert!(clock.meter(BLOCK - 1, generation).is_none());
+    for _ in 0..2 {
+        assert!(
+            matches!(clock.meter(BLOCK,generation),Some(Event::Meters(_,levels)) if levels.intervals[0].range.end.as_usize()==Some(BLOCK))
+        );
+    }
+    clock.clear_meter();
+    clock.end_with_next_block()?;
+    let next = player.render(&mut block, false)?;
+    clock.submit(Some(next.position), &block)?;
+    clock.submit(None, &level(0.))?;
+    clock.stage_meter(&mut player);
+    assert!(clock.meter(BLOCK * 2, generation).is_some());
+    clock.clear_meter();
+    assert!(clock.meter(BLOCK, generation).is_none());
+    player.stop()?;
+    Ok(())
+}

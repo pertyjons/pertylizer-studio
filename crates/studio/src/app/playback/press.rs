@@ -110,6 +110,7 @@ pub(super) enum Event {
     /// A key still sounds. Nothing else changes while it is held.
     Sounding,
     SamplePosition(Vec<(SampleId, SampleFrame)>),
+    Meters(updates::SeekGeneration, Arc<MixerLevels>),
     Position(SongTick, Peaks),
     PatternPosition(PatternId, LoopPassIndex, ClipTick),
     /// A key played over the loop, at the position that was playing.

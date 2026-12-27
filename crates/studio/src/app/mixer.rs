@@ -1,8 +1,9 @@
 //! Track and return mixes, upstream of the project master and WAV export.
 mod binding;
 mod channel;
+mod meters;
 mod panels;
-mod returns;
+pub(in crate::app) mod returns;
 pub(super) mod strips;
 use super::{Session, SongOwner, preview::Workspace, workspace::Editor};
 use crate::components::{status, toolbar};
@@ -45,6 +46,7 @@ struct Header {
     id: StripId,
     name: String,
     muted: bool,
+    unbound: bool,
     solo: bool,
 }
 
@@ -154,6 +156,7 @@ impl Mixer {
                 id,
                 name: id.metadata(s).map_err(app_error)?.name.clone(),
                 muted: mix.mute,
+                unbound: matches!(id, StripId::Track(t) if track(s,t).is_ok_and(|t|t.instrument.is_none())),
                 solo: solo
                     .as_ref()
                     .is_some_and(|state| StripId::Track(state.active) == id),
@@ -248,13 +251,20 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         },
     )?;
     let status = status::line("mix-status", &message, &hint)?;
+    let levels = session.audition.meters();
     let peaks = session.audition.peaks().map(|p| p.dbfs())?;
     let mut meters = Vec::new();
     for (index, side) in ["L", "R"].into_iter().enumerate() {
         let reading = peaks.map(move |p| {
             p[index].map_or_else(
                 || format!("{side}  −∞"),
-                |db| format!("{side}  {:.1}", db.as_f32()),
+                |db| {
+                    format!(
+                        "{side}  {:.1}{}",
+                        db.as_f32(),
+                        if db.as_f32() > 0. { " OVER" } else { "" }
+                    )
+                },
             )
         })?;
         let bar = peaks.map(move |p| {
@@ -280,7 +290,15 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             let Some(bound) = strips.get(&id) else {
                 continue;
             };
-            let strip = strip(&owner, &bank, h, bound, title_size, *selected == Some(id));
+            let strip = strip(
+                &owner,
+                &bank,
+                h,
+                bound,
+                title_size,
+                *selected == Some(id),
+                meters::display(levels.clone(), id, h.unbound),
+            );
             let strip = panels::Selecting::new(strip, &objects, &bank.status, id);
             row.push(Element::new(format!("select-{}", id.number()), strip));
         }

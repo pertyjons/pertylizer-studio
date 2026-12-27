@@ -14,6 +14,7 @@ impl State {
                 ))
             }
             Event::ArrangementUpdated(installed, targets, warning) => {
+                self.meters.set(None)?;
                 self.arrangement_updated(press, installed, targets, warning)
             }
             Event::ArrangementLiveRejected(_revision) => self.arrangement_live_rejected(press),
