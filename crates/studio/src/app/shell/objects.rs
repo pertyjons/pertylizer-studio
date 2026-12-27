@@ -25,6 +25,7 @@ pub(in crate::app) enum Object {
     Modulation(GraphId, Option<TrackId>),
     Track(TrackId),
     Return(BusId),
+    Master,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,7 +48,7 @@ impl Object {
             Self::Pattern(_) => Workspace::Patterns,
             Self::UnboundGrid(_) | Self::NoteFx(..) => Workspace::Notes,
             Self::Modulation(..) => Workspace::Modulation,
-            Self::Track(_) | Self::Return(_) => Workspace::Mixer,
+            Self::Track(_) | Self::Return(_) | Self::Master => Workspace::Mixer,
         }
     }
     pub(in crate::app) fn label(self) -> String {
@@ -55,6 +56,7 @@ impl Object {
             Self::Placement(id) => format!("Placement {}", id.as_u64()),
             Self::Pattern(id) => format!("Pattern {}", id.as_u64()),
             Self::Track(id) => format!("Track {}", id.as_u64()),
+            Self::Master => "Master".to_owned(),
             Self::Return(id) => format!("Return {}", id.as_u64()),
             Self::UnboundGrid(id) => format!("Note Grid {}", id.as_u64()),
             Self::NoteFx(pattern, note, graph) => format!(
@@ -155,7 +157,7 @@ impl Navigation {
                 };
                 item.target
             }
-            Object::Return(_) => {
+            Object::Return(_) | Object::Master => {
                 return self
                     .status
                     .set("Select a track to open its Mod Grid.".into());

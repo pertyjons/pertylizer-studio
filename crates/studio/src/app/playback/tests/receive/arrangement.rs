@@ -204,7 +204,7 @@ fn a_refused_live_edit_compiles_the_latest_project() -> TestResult {
     rig.send(Event::ArrangementLiveRejected(before.revision()))?;
     assert_eq!(
         state.warning.get()?,
-        "Edit pending · Playback update queue unavailable"
+        "Edit pending · Previous mix continues · Playback update queue unavailable"
     );
     Ok(())
 }
@@ -222,7 +222,7 @@ fn a_refused_live_edit_only_warns_when_the_project_cannot_be_arranged() -> TestR
         assert_eq!(rig.state().live.get()?, "");
         assert_eq!(
             rig.state().warning.get()?,
-            "Edit pending · Live parameter update rejected"
+            "Edit pending · Previous mix continues · Live parameter update rejected"
         );
     }
     Ok(())
@@ -235,7 +235,7 @@ fn warnings_keep_playing_and_ends_stop() -> TestResult {
         (Event::Finished, "Arrangement finished"),
         (
             Event::Failed("no route".into()),
-            "Cannot play arrangement · no route",
+            "Cannot play arrangement · Playback stopped · no route",
         ),
     ] {
         let rig = Rig::new(&snapshot, source(&snapshot), false)?;
@@ -243,14 +243,20 @@ fn warnings_keep_playing_and_ends_stop() -> TestResult {
         rig.state().live.set("Updating arrangement".into())?;
         rig.send(Event::ArrangementWarning("Edit pending · no route".into()))?;
         assert_eq!(rig.state().live.get()?, "");
-        assert_eq!(rig.state().warning.get()?, "Edit pending · no route");
+        assert_eq!(
+            rig.state().warning.get()?,
+            "Previous mix continues · Edit pending · no route"
+        );
         // Reports for notes do not concern the arrangement.
         rig.send(Event::Silent)?;
         rig.send(Event::TailLimit)?;
         rig.send(Event::Released(true))?;
         rig.send(Event::Bar(snapshot.revision(), Some("Bar".into())))?;
         assert!(!rig.ended()?);
-        assert_eq!(rig.state().warning.get()?, "Edit pending · no route");
+        assert_eq!(
+            rig.state().warning.get()?,
+            "Previous mix continues · Edit pending · no route"
+        );
         assert_eq!(rig.state().status.get()?, "Before");
         rig.send(event)?;
         assert!(rig.ended()?);

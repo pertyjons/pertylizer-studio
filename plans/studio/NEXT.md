@@ -209,14 +209,9 @@ Keep the listening checks above open alongside view development.
 [Mixer 2.0](mixer-2.md) M1 adds arrangement strip meters. Check the
 paired device performance runs separately from deterministic PCM tests.
 
-After the first working views, measure individual track signals for their
-meters and try the [Arrangement Mini Mixer](workspace-plan.md#patterns-and-arrangement-panels).
-
-The Mixer has a track list and the shared track inspector since 2026-12-25.
-Returns have strips, and the inspector adds and removes sends to them. Still
-missing: editing the effects of a return, a dial for the send level, inserts on
-tracks and master, a master page in the inspector, and the Mod Grids that change
-a track.
+M2 adds send knobs and a Master inspector page. M3 brings the same
+bindings to Arrangement. Return effect editing, inserts on tracks and
+master and an overview of the Mod Grids affecting a track remain open.
 
 ## UI foundation
 

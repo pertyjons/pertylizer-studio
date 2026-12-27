@@ -24,6 +24,9 @@ pub(super) fn around(
         Follow {
             child: Some(strips),
             previous: selected.get()?,
+            master: objects.master_selected()?,
+            was_master: objects.master_selected()?.get()?,
+            reveal_master: false,
             selected,
             inspector: inspector.clone(),
             headers: session.mixer.headers.read_only(),
@@ -118,6 +121,9 @@ struct Follow {
     child: Option<Element>,
     selected: ReadSignal<Option<StripId>>,
     previous: Option<StripId>,
+    master: ReadSignal<bool>,
+    was_master: bool,
+    reveal_master: bool,
     inspector: Inspector,
     headers: ReadSignal<Vec<Header>>,
     pending: Option<StripId>,
@@ -134,12 +140,28 @@ impl Component for Follow {
             self.previous = selected;
             self.pending = selected;
         }
-        if self.pending.is_some() {
+        let master = cx.read(&self.master)?;
+        if self.was_master != master {
+            self.was_master = master;
+            self.reveal_master = master;
+        }
+        if self.pending.is_some() || self.reveal_master {
             cx.notifier().request();
         }
         Ok(())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if std::mem::take(&mut self.reveal_master) {
+            self.inspector.master()?;
+            let mix = cx.id().clone();
+            cx.defer(move |ui| {
+                if let Some(strip) = ui.find_descendant(&mix, "select-master")? {
+                    let _shown = ui.reveal(&strip)?;
+                }
+                Ok(())
+            })?;
+            return Ok(());
+        }
         // A new return is selected before its strip exists.
         let headers = self.headers.get()?;
         let Some(id) = (self.pending).filter(|id| headers.iter().any(|h| h.id == *id)) else {
@@ -165,6 +187,16 @@ pub(super) struct Selecting {
 }
 
 impl Selecting {
+    pub fn master(child: Element, objects: &Browser) -> Self {
+        let objects = objects.clone();
+        Self {
+            child: Some(child),
+            select: Box::new(move || {
+                objects.select(crate::app::objects::Object::Master)?;
+                Ok(())
+            }),
+        }
+    }
     pub fn new(child: Element, objects: &Browser, status: &Signal<String>, id: StripId) -> Self {
         let (objects, status) = (objects.clone(), status.clone());
         Self {

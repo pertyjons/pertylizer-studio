@@ -103,6 +103,28 @@ impl StripId {
         }
     }
 
+    pub(in crate::app) fn shared_warning(
+        self,
+        s: &ProjectSnapshot,
+    ) -> Result<Option<String>, Error> {
+        let Self::Track(id) = self else {
+            return Ok(None);
+        };
+        let Some(instrument) = track(s, id)?.instrument else {
+            return Ok(None);
+        };
+        let members: Vec<_> = tracks(s)
+            .filter(|t| t.instrument == Some(instrument))
+            .map(|t| format!("{} (#{})", t.metadata.name, t.id.as_u64()))
+            .collect();
+        Ok((members.len() > 1).then(|| {
+            format!(
+                "Send level is shared by {}. Individual changes are unavailable.",
+                members.join(", ")
+            )
+        }))
+    }
+
     /// The sends in one form. A return always sends after its fader.
     pub fn sends(self, s: &ProjectSnapshot) -> Result<Vec<TrackSendBinding>, Error> {
         Ok(match self {

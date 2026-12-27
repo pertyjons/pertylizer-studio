@@ -29,6 +29,7 @@ enum Target {
     Notes(PatternId, BTreeSet<NoteId>),
     Clip(PlacementId),
     Strip(StripId),
+    Master,
 }
 
 #[derive(Clone)]
@@ -145,6 +146,9 @@ impl Inspector {
         objects.choose_track(id)?;
         self.strip(StripId::Track(id))
     }
+    pub(in crate::app) fn master(&self) -> Result<(), RuntimeError> {
+        self.select(Target::Master)
+    }
     pub(in crate::app) fn strip(&self, id: StripId) -> Result<(), RuntimeError> {
         self.select(Target::Strip(id))
     }
@@ -203,13 +207,24 @@ impl Inspector {
         message: &Signal<String>,
     ) -> Result<ToolWindow, RuntimeError> {
         let shown = ReadSignal::combine(
-            (&self.mode.read_only(), &session.nav.objects.strip()?),
-            |(mode, strip)| match mode {
+            (
+                &self.mode.read_only(),
+                &session.nav.objects.strip()?,
+                &session.nav.objects.master_selected()?,
+            ),
+            |(mode, strip, master)| match mode {
                 Mode::Pinned(id) => Some(id.clone()),
+                _ if *master => Some(Target::Master),
                 _ => strip.map(Target::Strip),
             },
         )?;
-        self.showing(ui, session, message, shown, "Select a track or a return.")
+        self.showing(
+            ui,
+            session,
+            message,
+            shown,
+            "Select a track, return or master.",
+        )
     }
 
     fn showing(
@@ -231,6 +246,8 @@ impl Inspector {
         let owner = session.owner.clone();
         let inspector = self.clone();
         let message = message.clone();
+        let mixer = session.mixer.clone();
+        let levels = session.audition.meters();
         let body = Dynamic::new(source, move |cx, state| {
             let Some((target, revision)) = state else {
                 return crate::components::panels::inspector::empty(empty);
@@ -246,7 +263,8 @@ impl Inspector {
             let result = match target {
                 Target::Pattern(id) => form.pattern(cx, &snapshot, *id),
                 Target::Clip(id) => form.clip(cx, &snapshot, *id),
-                Target::Strip(id) => form.strip(cx, &snapshot, *id),
+                Target::Strip(id) => form.strip(cx, &snapshot, *id, &mixer),
+                Target::Master => Ok(mixer.master_page(levels.clone())),
                 Target::Notes(id, notes) => form.notes(cx, &snapshot, *id, notes),
             };
             result.unwrap_or_else(|e| Label::new(e.to_string()).key("unavailable"))

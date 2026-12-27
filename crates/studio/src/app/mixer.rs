@@ -4,6 +4,8 @@ mod channel;
 mod meters;
 mod panels;
 pub(in crate::app) mod returns;
+mod send;
+use send::{Route, SendControl};
 pub(super) mod strips;
 use super::{Session, SongOwner, preview::Workspace, workspace::Editor};
 use crate::components::{status, toolbar};
@@ -52,6 +54,8 @@ struct Header {
 
 pub(super) struct Mixer {
     master: Binding,
+    sends: RefCell<BTreeMap<Route, SendControl>>,
+    send_revision: Signal<perty_project::authoring::revision::ProjectRevision>,
     strips: RefCell<BTreeMap<StripId, Strip>>,
     headers: Signal<Vec<Header>>,
     status: Signal<String>,
@@ -87,6 +91,8 @@ impl Mixer {
         };
         let bank = Rc::new(Self {
             master,
+            sends: RefCell::default(),
+            send_revision: ui.signal(snapshot.revision()),
             strips: RefCell::default(),
             headers: ui.signal(Vec::new()),
             status,
@@ -116,6 +122,16 @@ impl Mixer {
             }
         }
         drop(strips);
+        let routes = send::routes(&snapshot)?;
+        let mut sends = self.sends.borrow_mut();
+        sends.retain(|route, _| routes.contains_key(route));
+        for (route, level) in routes {
+            if let std::collections::btree_map::Entry::Vacant(slot) = sends.entry(route) {
+                slot.insert(SendControl::new(ui, owner, route, level, &self.status)?);
+            }
+        }
+        drop(sends);
+        self.send_revision.set(snapshot.revision())?;
         self.follow(&snapshot)?;
         Ok(())
     }
@@ -125,7 +141,19 @@ impl Mixer {
         self.master
             .follow(Field::Master(master.id, master.volume))?;
         let strips = self.strips.borrow();
-        if strips.len() != all(s).count() || all(s).any(|id| !strips.contains_key(&id)) {
+        let routes = send::routes(s).map_err(app_error)?;
+        let controls = self.sends.borrow();
+        for (route, control) in controls.iter() {
+            if let Some(level) = routes.get(route) {
+                control.follow(s.revision(), *level)?;
+            } else {
+                control.retire()?;
+            }
+        }
+        if controls.keys().ne(routes.keys())
+            || strips.len() != all(s).count()
+            || all(s).any(|id| !strips.contains_key(&id))
+        {
             // Creating new parameter hosts needs a writable runtime after publication.
             if !self.queued.replace(true) {
                 self.refresh.sender().send(()).map_err(|e| {
@@ -279,10 +307,14 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let icons = session.nav.icons.clone();
     let feedback = bank.status.clone();
     let source = ReadSignal::combine(
-        (&bank.headers.read_only(), &nav.objects.strip()?),
-        |(headers, selected)| (headers.clone(), *selected),
+        (
+            &bank.headers.read_only(),
+            &nav.objects.strip()?,
+            &nav.objects.master_selected()?,
+        ),
+        |(headers, selected, master)| (headers.clone(), *selected, *master),
     )?;
-    let channels = Dynamic::new(source, move |_, (headers, selected)| {
+    let channels = Dynamic::new(source, move |_, (headers, selected, master_selected)| {
         let strips = bank.strips.borrow();
         let mut row = Vec::new();
         for h in headers {
@@ -325,7 +357,11 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
             volume(&bank.master),
             Label::new("Gain").style(TextStyle::Caption).key("gain"),
         ];
-        row.push(channel(master, fader, false, "master"));
+        let master = channel(master, fader, *master_selected, "master");
+        row.push(Element::new(
+            "select-master",
+            panels::Selecting::master(master, &objects),
+        ));
         Row::new(row).align(Align::Stretch).gap(6).key("strips")
     });
     let body = ScrollArea::new(channels.key("channels"))

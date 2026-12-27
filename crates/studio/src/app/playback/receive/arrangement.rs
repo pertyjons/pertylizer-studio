@@ -21,7 +21,8 @@ impl State {
             Event::ArrangementWarning(reason) => {
                 eprintln!("[studio] arrangement warning: {reason}");
                 self.live.set(String::new())?;
-                self.warning.set(reason)
+                self.warning
+                    .set(format!("Previous mix continues · {reason}"))
             }
             Event::Finished => self.finish(press, Level::Info, "Arrangement finished".to_owned()),
             Event::Failed(reason) => {
@@ -29,7 +30,7 @@ impl State {
                 self.finish(
                     press,
                     Level::Error,
-                    format!("Cannot play arrangement · {reason}"),
+                    format!("Cannot play arrangement · Playback stopped · {reason}"),
                 )
             }
             _ => Ok(()),
@@ -105,12 +106,14 @@ impl State {
             && crate::app::arrangement::regular_meter(&latest)
         {
             if let Err(reason) = updates.push(latest) {
-                return self.warning.set(format!("Edit pending · {reason}"));
+                return self
+                    .warning
+                    .set(format!("Edit pending · Previous mix continues · {reason}"));
             }
             return self.live.set("Updating arrangement".into());
         }
         self.warning
-            .set("Edit pending · Live parameter update rejected".into())
+            .set("Edit pending · Previous mix continues · Live parameter update rejected".into())
     }
 
     /// Stops waiting for a committed edit that the renderer will not confirm.

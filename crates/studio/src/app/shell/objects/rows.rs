@@ -109,6 +109,9 @@ pub(super) fn rows_for(
                     );
                 }
             }
+            if only.is_none_or(|id| id == Object::Master) {
+                push(Object::Master, Object::Master.label());
+            }
         }
         Workspace::Modulation => {
             for grid in &data.mod_grids {

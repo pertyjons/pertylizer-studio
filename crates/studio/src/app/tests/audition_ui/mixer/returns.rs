@@ -45,7 +45,11 @@ fn difference(a: &[u8], b: &[u8]) -> f32 {
 
 #[test]
 fn a_track_sends_to_a_new_return_until_the_return_is_removed() -> TestResult {
-    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    let dir = tempfile::tempdir()?;
+    let mut lab = Lab::mount_at(
+        arrangement::lab().map_err(app_error)?,
+        Some(dir.path().join("mix.ptz.zip")),
+    )?;
     lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
     place(&mut lab, 0.5)?;
     let dry = arranged_audio(&lab).map_err(app_error)?;
@@ -76,6 +80,36 @@ fn a_track_sends_to_a_new_return_until_the_return_is_removed() -> TestResult {
     let sends = track.sends(&lab.snapshot()).map_err(app_error)?;
     assert_eq!(sends.len(), 1);
     assert!(sends[0].target == bus.id && sends[0].enabled && !sends[0].pre_fader);
+    let address = format!("send-{}", bus.id.as_u64());
+    interrupted_drag(&mut lab, track, &address)?;
+    let before = lab.snapshot();
+    drag(&mut lab, &address, "send-level", true)?;
+    drag(&mut lab, &address, "send-level", false)?;
+    let changed = lab.snapshot();
+    assert!(
+        track.sends(&changed).map_err(app_error)?[0]
+            .level
+            .as_normalized()
+            .as_f32()
+            < 0.5
+    );
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(before.document().data(), lab.snapshot().document().data());
+    lab.history(pert_ui::KeyChord::primary('z').shifted())?;
+    assert_eq!(changed.document().data(), lab.snapshot().document().data());
+    press(&mut lab, "select-master")?;
+    let _master = within_mix(&lab, "master-inspector")?;
+    pick(&mut lab, "inspector-mode", 2)?;
+    press(&mut lab, &format!("mixer-{}", track.key()))?;
+    let _pinned = within_mix(&lab, "master-inspector")?;
+    pick(&mut lab, "inspector-mode", 1)?;
+    Driver::new(&mut lab.ui).click_at(Point::new(bounds.x() + 12., bounds.y() + 12.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    press(&mut lab, "select-master")?;
+    let _auto = within_mix(&lab, "master-inspector")?;
+    pick(&mut lab, "inspector-mode", 0)?;
+    press(&mut lab, &format!("mixer-{}", track.key()))?;
+    page(&mut lab, "routing")?;
     let wet = arranged_audio(&lab).map_err(app_error)?;
     assert!(difference(&dry, &wet) > 1e-3, "the reverb is heard");
     let _keyboard_still_plays = lab.audio()?;
@@ -122,5 +156,56 @@ fn a_track_sends_to_a_new_return_until_the_return_is_removed() -> TestResult {
     lab.history(pert_ui::KeyChord::primary('z'))?;
     assert_eq!(sending.document().data(), lab.snapshot().document().data());
     let _back = within_mix(&lab, &strip.key())?;
+    drag(&mut lab, "master", "volume", false)?;
+    let saved = lab.snapshot();
+    let pcm = arranged_audio(&lab).map_err(app_error)?;
+    crate::test_files::save_and_reopen(&mut lab.ui, &lab.root).map_err(app_error)?;
+    lab.session = lab.commands.session()?;
+    lab.root = lab.session.nav.root.borrow().clone().ok_or("new root")?;
+    assert_ne!(saved.revision().instance(), lab.revision().instance());
+    assert_eq!(saved.document(), lab.snapshot().document());
+    assert!(samples(&pcm).eq(samples(&arranged_audio(&lab).map_err(app_error)?)));
+    Ok(())
+}
+
+fn interrupted_drag(lab: &mut Lab, track: StripId, address: &str) -> TestResult {
+    for replace in [false, true] {
+        let control = within(&lab.ui, &lab.root, address, "send-level")?.ok_or("send")?;
+        let start = lab.ui.bounds(&control)?.ok_or("send bounds")?.center();
+        let end = start.offset(0., 25.)?;
+        pointer(
+            &mut lab.ui,
+            start,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut lab.ui, end, PointerKind::Move)?;
+        let mut rows = track.sends(&lab.snapshot()).map_err(app_error)?;
+        let owner = lab.session.owner.clone();
+        if replace {
+            owner
+                .borrow_mut()
+                .apply(track.set_sends(vec![]))
+                .map_err(app_error)?;
+        } else {
+            rows[0].pre_fader = true;
+        }
+        owner
+            .borrow_mut()
+            .apply(track.set_sends(rows))
+            .map_err(app_error)?;
+        let changed = lab.revision();
+        Driver::new(&mut lab.ui).settle()?;
+        pointer(
+            &mut lab.ui,
+            end,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert_eq!(changed, lab.revision());
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        if replace {
+            lab.history(pert_ui::KeyChord::primary('z'))?;
+        }
+    }
     Ok(())
 }

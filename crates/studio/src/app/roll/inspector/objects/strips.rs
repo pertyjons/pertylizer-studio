@@ -15,6 +15,7 @@ impl Form {
         ui: &impl StateOwner,
         s: &ProjectSnapshot,
         id: StripId,
+        mixer: &std::rc::Rc<crate::app::mixer::Mixer>,
     ) -> Result<Element, Error> {
         let data = s.document().data();
         let metadata = id.metadata(s)?;
@@ -26,7 +27,7 @@ impl Form {
         }
         tabs.insert(0, page("general", "General", vec![grid(general)]));
         tabs.insert(1, page("mix", "Mix", vec![self.mix(ui, id.mix(s)?, id)]));
-        tabs.push(page("routing", "Routing", self.sends(ui, s, id)?));
+        tabs.push(page("routing", "Routing", self.sends(ui, s, id, mixer)?));
         let kind = if matches!(id, StripId::Track(_)) {
             "Track"
         } else {

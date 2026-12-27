@@ -14,6 +14,23 @@ use perty_project::{
 use perty_render::owned_patch::jobs::ObservationTarget;
 
 fn fixture() -> Result<ProjectSnapshot, Error> {
+    routed(Some(("reverb", "Room")), 0.5, true)
+}
+
+fn routed(
+    effect: Option<(&str, &str)>,
+    level: f32,
+    enabled: bool,
+) -> Result<ProjectSnapshot, Error> {
+    with_tracks(effect, level, enabled, false)
+}
+
+fn with_tracks(
+    effect: Option<(&str, &str)>,
+    level: f32,
+    enabled: bool,
+    shared: bool,
+) -> Result<ProjectSnapshot, Error> {
     let mut song = crate::app::arrangement_lab()?;
     let s = song.core.snapshot();
     let data = s.document().data();
@@ -31,18 +48,30 @@ fn fixture() -> Result<ProjectSnapshot, Error> {
             node_bindings: Vec::new(),
         }))?;
     }
-    song.apply(returns::draft(
-        &song.core.snapshot(),
-        Some(("reverb", "Room")),
-    )?)?;
+    song.apply(returns::draft(&song.core.snapshot(), effect)?)?;
     let target = song.core.snapshot().document().data().returns[0].id;
     let strip = StripId::Track(data.tracks[0].id());
     song.apply(strip.set_sends(vec![TrackSendBinding {
         target,
-        level: UnitValue::try_from(0.5)?,
+        level: UnitValue::try_from(level)?,
         pre_fader: false,
-        enabled: true,
+        enabled,
     }]))?;
+    if shared {
+        let perty_project::document::Track::Instrument(first) = &data.tracks[0] else {
+            return Err("track".into());
+        };
+        let second = data.tracks[1].id();
+        let other = StripId::Track(second);
+        song.apply(other.set_sends(strip.sends(&song.core.snapshot())?))?;
+        song.apply(other.set_mix(first.mix.clone()))?;
+        song.apply(ProjectOperation::Track(
+            perty_project::authoring::operations::TrackEdit::BindInstrument {
+                track: second,
+                instrument: first.instrument,
+            },
+        ))?;
+    }
     Ok(song.core.snapshot())
 }
 
@@ -172,4 +201,58 @@ fn trial(
         "{settings} pair={pair} meters={enabled} p99={p99:?} budget={period:?} refreshes={refreshes} lost={lost} gaps={gaps}"
     );
     Ok(admitted && lost == 0 && gaps == 0 && p99 < period)
+}
+
+#[test]
+fn linear_send_changes_only_the_return() -> Result<(), Error> {
+    let peaks = |level, enabled| -> Result<_, Error> {
+        let s = routed(None, level, enabled)?;
+        let mut player =
+            ArrangementPlayback::prepare(&s, perty_core::DeviceSampleRate::DVD_QUALITY)?;
+        player.enable_meters()?;
+        for _ in 0..100 {
+            let _progress = player.render(&mut [0.; BLOCK * 2], true)?;
+        }
+        let levels = player.mixer_levels().ok_or("no readings")?;
+        let read = |target| {
+            levels
+                .sources
+                .iter()
+                .find(|(t, _)| **t == target)
+                .and_then(|(_, r)| r.peak.sides()[0])
+                .map(|v| v.as_f32())
+                .ok_or("no signal data")
+        };
+        let track = read(ObservationTarget::TrackChannel {
+            track: s.document().data().tracks[0].id(),
+        })?;
+        let wet = read(ObservationTarget::ReturnBus {
+            bus: s.document().data().returns[0].id,
+        })?;
+        player.stop()?;
+        Ok((track, wet))
+    };
+    let (source, full) = peaks(1., true)?;
+    let (same, half) = peaks(0.5, true)?;
+    assert_eq!(source, same);
+    assert!((20. * (half / full).log10() + 6.02).abs() < 0.1);
+    assert_eq!(peaks(1., false)?, (source, 0.));
+    Ok(())
+}
+
+#[test]
+fn shared_send_is_not_a_live_target_even_for_the_first_track() -> Result<(), Error> {
+    use perty_render::owned_patch::jobs::LiveParameterTarget;
+    for shared in [false, true] {
+        let s = with_tracks(None, 0.5, true, shared)?;
+        let player = ArrangementPlayback::prepare(&s, perty_core::DeviceSampleRate::DVD_QUALITY)?;
+        assert_eq!(
+            player
+                .live_targets()
+                .any(|t| matches!(t, LiveParameterTarget::TrackSend { .. })),
+            !shared
+        );
+        player.stop()?;
+    }
+    Ok(())
 }

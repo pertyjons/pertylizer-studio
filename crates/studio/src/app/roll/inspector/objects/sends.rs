@@ -13,6 +13,7 @@ impl Form {
         ui: &impl StateOwner,
         s: &ProjectSnapshot,
         id: StripId,
+        mixer: &std::rc::Rc<crate::app::mixer::Mixer>,
     ) -> Result<Vec<Element>, Error> {
         let data = s.document().data();
         let sends = id.sends(s)?;
@@ -44,8 +45,23 @@ impl Form {
             }
         }
         routing.push(self.add_send(ui, s, id)?);
+        let warning = id.shared_warning(s)?;
+        if let Some(reason) = &warning
+            && !sends.is_empty()
+        {
+            routing.push(
+                Label::new(reason.clone())
+                    .overflow(pert_ui::TextOverflow::Wrap)
+                    .key("shared-send"),
+            );
+        }
         for send in &sends {
-            routing.push(self.send(ui, id, send, &bus(data, send.target)?.metadata.name));
+            let level = if warning.is_some() {
+                Label::new(send.level.as_normalized().as_f32().to_string()).key("shared-level")
+            } else {
+                mixer.send_knob(id, send.target)
+            };
+            routing.push(self.send(ui, id, send, &bus(data, send.target)?.metadata.name, level));
         }
         Ok(routing)
     }
@@ -95,6 +111,7 @@ impl Form {
         id: StripId,
         send: &TrackSendBinding,
         name: &str,
+        level: Element,
     ) -> Element {
         let target = send.target;
         let form = self.clone();
@@ -116,14 +133,14 @@ impl Form {
         let title = Label::new(name.to_owned()).overflow(pert_ui::TextOverflow::Ellipsis);
         let mut rows = vec![
             Property::new("return", "Return", title.key("value")),
-            self.text(
-                ui,
-                "level",
-                "Level (0–1)",
-                send.level.as_normalized().as_f32().to_string(),
-                move |s, v| {
-                    let level = UnitValue::try_from(v.trim().parse::<f32>()?)?;
-                    change(s, id, target, |send| send.level = level)
+            Property::new("level", "Level (0–1)", level),
+            info(
+                "tap",
+                "Tap",
+                if send.pre_fader {
+                    "Pre-fader"
+                } else {
+                    "Post-fader"
                 },
             ),
             self.toggle(

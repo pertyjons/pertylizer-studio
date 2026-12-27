@@ -181,6 +181,11 @@ impl LiveParameterTable {
                         }
                     }
                 }
+                // The compiled witness represents every member of the shared
+                // channel. A per-track send edit would bypass route validation.
+                if shared_tracks {
+                    continue;
+                }
                 for send in &t.sends {
                     let Ok(bus_owner) = LogicalBusIdentity::new(ns, send.target.as_u64()) else {
                         continue;

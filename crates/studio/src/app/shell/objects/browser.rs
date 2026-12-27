@@ -115,6 +115,15 @@ impl Browser {
                 _ => None,
             })
     }
+    pub(in crate::app) fn master_selected(&self) -> Result<ReadSignal<bool>, RuntimeError> {
+        self.selection(Workspace::Mixer)
+            .ok_or(RuntimeError::Unmounted)?
+            .map(|item| {
+                item.as_ref()
+                    .is_some_and(|item| item.target == Object::Master)
+            })
+    }
+
     /// The strip selected in the Mixer. An automation track has none.
     pub(in crate::app) fn strip(&self) -> Result<ReadSignal<Option<StripId>>, RuntimeError> {
         self.selection(Workspace::Mixer)

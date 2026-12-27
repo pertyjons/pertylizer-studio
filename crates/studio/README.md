@@ -1065,13 +1065,19 @@ a highlighted border and scrolls into view. Open **Inspector** on the right to
 edit the track's name, instrument, color, exact volume and pan, and existing
 sends. It is the same track inspector as in Arrangement.
 
+Select **Master** to inspect stereo peaks and change the same gain as on
+the master strip. Unpin the inspector to follow the selected strip.
+
 ### Returns and sends
 
 **Add return** creates a return with a reverb, a delay or no effect. It gets a
 strip between the tracks and the master, with mute, pan and volume but no solo.
 Its effect passes only the wet sound. To send a track to it, select the track and
 choose **Inspector → Routing → Add send**. A send starts at half level.
-**Enabled** and **Level** change it, and the bin removes it. **Pre-fader** takes
+Drag **Level** and release to commit one edit. Escape cancels it. Any
+intervening document edit also cancels the drag. Shared channels list the
+tracks that prevent individual level edits. **Enabled** switches the send
+on or off and the bin removes it. **Pre-fader** takes
 the sound before the fader of the instrument's channel. The volume, pan and mute
 of the track always come first, so the notes of a
 muted track are not sent either way.
