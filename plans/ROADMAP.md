@@ -43,8 +43,12 @@ Tracker extensions (T6–T9).
 For each view, exercise the interaction from its Studio entry point with real
 project data or live application state. Add missing Application operations
 as part of each view. Verify undo, redo and save/reopen for project edits.
-An example display alone leaves the view open. Defer advanced controls, individual
-Mixer track meters and the Arrangement Mini Mixer until the views are usable.
+An example display alone leaves the view open. Defer advanced controls until the views are usable.
+
+[Mixer 2.0](studio/mixer-2.md) is the next proposed workstream. Its draft
+brings individual channel meters and the Arrangement Mini Mixer forward
+while verification of the other views continues. This does not close their
+outstanding checks.
 
 ## Musical demonstrations
 
