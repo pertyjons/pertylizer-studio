@@ -1,6 +1,6 @@
 # Mixer 2.0
 
-Draft Studio feature specification against main at `231bb4f`. This is a
+Studio feature specification against main at `231bb4f`. This is a
 delivery plan under the existing contracts. It grants no approval to change
 project storage, wire protocols, shipping dependencies or unsafe code.
 
@@ -172,3 +172,27 @@ Independent mixing for tracks sharing an instrument, new routing semantics,
 insert and return effect editors, new automation targets, MIDI and device
 calibration are outside this delivery. If an existing contract prevents a
 milestone, document the failing case and seek a decision before changing it.
+
+## Verification record
+
+On 2026-12-27 the Studio UI MCP lab ran Mod Grid Lab from bar 1 into
+bar 2 at 120 BPM with audio output disabled, at 1280 × 820 and 900 × 600.
+Collapse Keyboard and Note history, open Mixer and play. Capture the initial
+strips, scroll right and down to Master and capture again. Open Arrangement
+without stopping. Scroll its outer viewport to the bottom stripe, open Mini
+Mixer, capture the first strips and scroll to Master for the fourth capture.
+All eight checks returned no layout errors. Local captures are in
+`target/mixer-review/{mixer,master,mini,mini-master}-<size>.png`.
+
+Mounted tests cover editing a send, Escape, interrupting a drag, undo,
+redo, pinning Master, opening Patch, switching editors and restoring the
+same track IDs in reversed order. File tests compare rendered samples
+before and after reopening a project. Separate raw recordings match the
+meter maxima for both channels of two instruments and a wet return at
+48 and 96 kHz. These are digital checks. Physical listening remains open.
+
+In a separate 900 × 600 run during playback, selecting track 13 in Mini
+Mixer changed the visible timeline rows from 10–11 to 12–13. Returning to
+Mixer brought strip 13 fully into the horizontal viewport (scroll offset
+changed from 0 to 262 logical pixels). The mounted test checks that clip
+and track selection in Arrangement survive a Mini Mixer edit.

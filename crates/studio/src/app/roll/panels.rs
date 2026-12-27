@@ -187,6 +187,7 @@ pub(in crate::app) enum Editor {
     },
     Arrangement {
         roll: ReadSignal<bool>,
+        mini: ReadSignal<bool>,
         curves: ReadSignal<bool>,
     },
 }
@@ -204,6 +205,7 @@ struct EditorSpace {
     child: Option<Element>,
     editor: Editor,
     roll_open: bool,
+    mini_open: bool,
     curves_open: bool,
     inspector: ReadSignal<bool>,
     inspecting: bool,
@@ -230,7 +232,12 @@ impl Component for EditorSpace {
             self.curves_open = open;
             cx.request_layout();
         }
-        if let Editor::Arrangement { roll, .. } = &self.editor {
+        if let Editor::Arrangement { roll, mini, .. } = &self.editor {
+            let opened = cx.read(mini)?;
+            if self.mini_open != opened {
+                self.mini_open = opened;
+                cx.request_layout();
+            }
             let open = cx.read(roll)?;
             if self.roll_open != open {
                 if !open {
@@ -285,6 +292,8 @@ impl Component for EditorSpace {
                         2. * row + bar + gap + GRID_HEIGHT + cx.metric(MetricRole::ResizeWidth);
                 } else if self.curves_open {
                     height += automation;
+                } else if self.mini_open {
+                    height += crate::app::mixer::mini::HEIGHT;
                 }
                 height
             }
@@ -310,6 +319,7 @@ pub(in crate::app) fn viewport(
             child: Some(content),
             editor,
             roll_open: false,
+            mini_open: false,
             curves_open: false,
             inspector,
             inspecting: false,

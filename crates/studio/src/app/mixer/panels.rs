@@ -187,6 +187,25 @@ pub(super) struct Selecting {
 }
 
 impl Selecting {
+    pub fn mini(
+        child: Element,
+        objects: &Browser,
+        status: &Signal<String>,
+        id: StripId,
+        reveal: &Signal<Option<TrackId>>,
+    ) -> Self {
+        let (objects, status, reveal) = (objects.clone(), status.clone(), reveal.clone());
+        Self {
+            child: Some(child),
+            select: Box::new(move || {
+                select(&objects, &status, id)?;
+                if let StripId::Track(track) = id {
+                    reveal.set(Some(track))?;
+                }
+                Ok(())
+            }),
+        }
+    }
     pub fn master(child: Element, objects: &Browser) -> Self {
         let objects = objects.clone();
         Self {
@@ -238,4 +257,24 @@ impl Component for Selecting {
         }
         Ok(())
     }
+}
+
+/// Both-axis scrolling uses the child's minimum width when placing it.
+/// Reserve the complete strip row so its last channel remains inside that box.
+struct StripRow;
+
+impl Component for StripRow {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        let row = cx.measure(0, Constraints::new(None, None)?)?;
+        Ok(SizeLimits::at_least(Size::new(row.width(), 0.)?))
+    }
+}
+
+pub(super) fn scroll(content: Element, key: &str) -> Element {
+    let row = StripRow.key("strip-row").children([content]);
+    ScrollArea::new(row).axes(ScrollAxes::Both).key(key)
 }

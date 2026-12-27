@@ -75,25 +75,36 @@ fn canvas(projection: &Rc<canvas::Palette>, views: InstrumentViews) -> Element {
     .key("patch-menu-host")
 }
 
-fn instrument_tree(projection: &canvas::Palette) -> Result<Tree, RuntimeError> {
-    let roster = &projection.roster;
-    let (choices, inventory) = (roster.context.clone(), roster.items.clone());
-    let status = projection.action_status.clone();
-    let selection = projection.selection.clone();
-    let requests = projection.navigation.clone();
-    let browser = projection.browser.clone();
+fn instrument_tree(projection: &Rc<canvas::Palette>) -> Result<Tree, RuntimeError> {
+    let palette = projection.clone();
     Ok(
-        Tree::new(&roster.tree, MetricRole::ControlHeight)?.on_selection_change(
-            move |_, change| {
-                let active = change.active.as_deref();
-                choices.choose(active)?;
-                status.set(String::new())?;
-                selection.clear()?;
-                requests.trace.set(None)?;
-                requests.locate.set(None)?;
-                let source = modules_of(&inventory.borrow(), active);
-                browser.set(source)
-            },
+        Tree::new(&projection.roster.tree, MetricRole::ControlHeight)?.on_selection_change(
+            move |_, change| palette.follow_instrument(change.active.as_deref()),
         ),
     )
+}
+
+impl canvas::Palette {
+    pub(in crate::app) fn open_instrument(
+        &self,
+        id: perty_project::identity::InstrumentId,
+    ) -> Result<bool, RuntimeError> {
+        let key = Instruments::key(id);
+        if !self.instruments.contains_key(&key) {
+            return Ok(false);
+        }
+        self.roster.tree.selection().set_active(Some(key.clone()))?;
+        self.follow_instrument(Some(&key))?;
+        Ok(true)
+    }
+
+    fn follow_instrument(&self, active: Option<&str>) -> Result<(), RuntimeError> {
+        self.roster.context.choose(active)?;
+        self.action_status.set(String::new())?;
+        self.selection.clear()?;
+        self.navigation.trace.set(None)?;
+        self.navigation.locate.set(None)?;
+        self.browser
+            .set(modules_of(&self.roster.items.borrow(), active))
+    }
 }

@@ -50,6 +50,14 @@ impl Timeline {
                 }
             }
         }
+        if let Some(track) = cx.read(&self.reveal_track.read_only())? {
+            let snapshot = self.owner.borrow().core.snapshot();
+            if let Some(row) = edit::tracks(&snapshot).position(|t| t.id == track) {
+                self.grid.scroll_row(row)?;
+                cx.request_layout();
+            }
+            cx.notifier().request();
+        }
         let offset = cx.read(&self.offset)?;
         // Playhead updates leave clip geometry, selection and note previews intact.
         let page = Page {

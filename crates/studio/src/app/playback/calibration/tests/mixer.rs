@@ -256,3 +256,67 @@ fn shared_send_is_not_a_live_target_even_for_the_first_track() -> Result<(), Err
     }
     Ok(())
 }
+
+#[test]
+fn all_metered_strips_match_their_separate_raw_recordings() -> Result<(), Error> {
+    let s = fixture()?;
+    for rate in [
+        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::DeviceSampleRate::STUDIO_QUALITY,
+    ] {
+        let mut measured = ArrangementPlayback::prepare(&s, rate)?;
+        measured.enable_meters()?;
+        let mut output = vec![0.; BLOCK * 2 * 100];
+        for block in output.as_chunks_mut::<{ BLOCK * 2 }>().0 {
+            let _progress = measured.render(block, false)?;
+        }
+        let levels = measured.mixer_levels().ok_or("levels")?;
+        assert_eq!(levels.unavailable, None);
+        let data = s.document().data();
+        for target in &[
+            ObservationTarget::TrackChannel {
+                track: data.tracks[0].id(),
+            },
+            ObservationTarget::TrackChannel {
+                track: data.tracks[1].id(),
+            },
+            ObservationTarget::ReturnBus {
+                bus: data.returns[0].id,
+            },
+        ] {
+            let reading = levels.sources.get(target).ok_or("missing meter source")?;
+            let mut reference = ArrangementPlayback::prepare(&s, rate)?;
+            let slot = reference.observation().resolve(target).ok_or("tap")?;
+            let mut raw = reference.enable_telemetry(TapCount::limit(2)?)?;
+            let handle = raw.subscribe(reference.plan(), slot, Decimation::Raw)?;
+            // The first output quantum is silence while the renderer fills its carry.
+            let mut captured = vec![0.; 128];
+            for block in output.as_chunks::<{ BLOCK * 2 }>().0 {
+                let mut pcm = [0.; BLOCK * 2];
+                let _progress = reference.render(&mut pcm, false)?;
+                assert_eq!(*block, pcm);
+                let mut samples = [0.; BLOCK * 2];
+                let report = raw.read(handle, &mut samples).ok_or("tap unavailable")?;
+                assert_eq!(report.dropped, FrameCount::ZERO);
+                captured
+                    .extend_from_slice(&samples[..2 * report.frames.as_usize().ok_or("length")?]);
+            }
+            for (side, peak) in reading.peak.sides().iter().enumerate() {
+                let maximum = captured[..output.len()]
+                    .iter()
+                    .skip(side)
+                    .step_by(2)
+                    .map(|v| v.abs())
+                    .fold(0., f32::max);
+                assert_eq!(
+                    peak.ok_or("peak")?.as_f32().to_bits(),
+                    maximum.to_bits(),
+                    "{target:?} side {side}"
+                );
+            }
+            reference.stop()?;
+        }
+        measured.stop()?;
+    }
+    Ok(())
+}

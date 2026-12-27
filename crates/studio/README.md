@@ -1068,6 +1068,19 @@ sends. It is the same track inspector as in Arrangement.
 Select **Master** to inspect stereo peaks and change the same gain as on
 the master strip. Unpin the inspector to follow the selected strip.
 
+### Mini Mixer in Arrangement
+
+Open **Mini Mixer** in the bottom stripe beside Piano Roll and Automation.
+If the stripe is below the window, scroll down over the edge of Arrangement
+or collapse Keyboard and Note history. Scroll sideways inside the panel
+to reach returns and Master. Scroll down inside a strip for additional sends.
+
+The two mixers share selection, controls and playback meters. Selecting a
+track here scrolls the timeline to it and keeps your clip selection. **Patch**
+opens the instrument on that track. Use **M** to mute and **S** to solo.
+Drag a send knob to change its level or press Escape to cancel. Open the full
+Mixer for routing changes and the Master inspector.
+
 ### Returns and sends
 
 **Add return** creates a return with a reverb, a delay or no effect. It gets a

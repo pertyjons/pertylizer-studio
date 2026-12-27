@@ -209,8 +209,13 @@ Keep the listening checks above open alongside view development.
 [Mixer 2.0](mixer-2.md) M1 adds arrangement strip meters. Check the
 paired device performance runs separately from deterministic PCM tests.
 
-M2 adds send knobs and a Master inspector page. M3 brings the same
-bindings to Arrangement. Return effect editing, inserts on tracks and
+M2 adds send knobs and a Master inspector page. M3 shares the controls
+with [Mini Mixer](../../crates/studio/README.md#mini-mixer-in-arrangement).
+Run the Studio binary test filter `mixer` for gestures, interruption,
+file reopening, reordered meter identities and raw PCM comparisons.
+See the [walkthrough](mixer-2.md#verification-record) for window checks.
+
+Return effect editing, inserts on tracks and
 master and an overview of the Mod Grids affecting a track remain open.
 
 ## UI foundation

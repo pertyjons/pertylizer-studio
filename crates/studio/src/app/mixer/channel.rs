@@ -46,6 +46,41 @@ pub(super) fn strip(
     meter: Element,
 ) -> Element {
     let id = h.id;
+    channel(
+        vec![
+            Label::new(id.object().label())
+                .style(TextStyle::Caption)
+                .key("number"),
+            Container::new(
+                Row::new([Label::new(h.name.clone())
+                    .overflow(pert_ui::TextOverflow::Ellipsis)
+                    .key("name")])
+                .justify(pert_ui::Justify::Center)
+                .key("title-row"),
+            )
+            .preferred_size(title_size)
+            .key("title"),
+            switches(owner, bank, h, ""),
+            Knob::new(bound.pan.parameter.clone())
+                .arc_origin(ArcOrigin::Default)
+                .show_value(true)
+                .key("pan"),
+            Label::new("Pan").style(TextStyle::Caption).key("pan-title"),
+        ],
+        vec![
+            meter,
+            volume(&bound.volume),
+            Label::new(if h.muted { "Muted" } else { "Volume" })
+                .style(TextStyle::Caption)
+                .key("volume-title"),
+        ],
+        selected,
+        &id.key(),
+    )
+}
+
+pub(super) fn switches(owner: &SongOwner, bank: &Rc<Mixer>, h: &Header, prefix: &str) -> Element {
+    let id = h.id;
     let noun = id.noun();
     let mut buttons = Vec::new();
     for (key, letter, on, help) in [
@@ -86,38 +121,8 @@ pub(super) fn strip(
                     .set(result.err().map_or_else(String::new, |e| e.to_string()))
             })
             .glyph(letter)
-            .key(format!("{key}-{}", id.number())),
+            .key(format!("{prefix}{key}-{}", id.number())),
         );
     }
-    channel(
-        vec![
-            Label::new(id.object().label())
-                .style(TextStyle::Caption)
-                .key("number"),
-            Container::new(
-                Row::new([Label::new(h.name.clone())
-                    .overflow(pert_ui::TextOverflow::Ellipsis)
-                    .key("name")])
-                .justify(pert_ui::Justify::Center)
-                .key("title-row"),
-            )
-            .preferred_size(title_size)
-            .key("title"),
-            Row::new(buttons).gap(4).key("switches"),
-            Knob::new(bound.pan.parameter.clone())
-                .arc_origin(ArcOrigin::Default)
-                .show_value(true)
-                .key("pan"),
-            Label::new("Pan").style(TextStyle::Caption).key("pan-title"),
-        ],
-        vec![
-            meter,
-            volume(&bound.volume),
-            Label::new(if h.muted { "Muted" } else { "Volume" })
-                .style(TextStyle::Caption)
-                .key("volume-title"),
-        ],
-        selected,
-        &id.key(),
-    )
+    Row::new(buttons).gap(4).key("switches")
 }

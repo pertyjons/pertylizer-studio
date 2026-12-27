@@ -118,6 +118,7 @@ struct Timeline {
     drop_preview: drop::Preview,
     columns: u32,
     offset: ReadSignal<usize>,
+    reveal_track: Signal<Option<TrackId>>,
     grid: IntervalGrid,
     page: Option<Page>,
     rows: Vec<RowData>,
@@ -210,6 +211,9 @@ impl Component for Timeline {
         Ok(())
     }
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        if self.reveal_track.get()?.is_some() {
+            self.reveal_track.set(None)?;
+        }
         if let Some(id) = self.browser.jump.get()? {
             self.follow.set(false)?;
             self.patterns.set(false)?;

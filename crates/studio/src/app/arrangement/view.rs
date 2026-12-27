@@ -10,6 +10,7 @@ struct Shared {
     copy: Signal<bool>,
     start: Signal<i32>,
     offset: Signal<usize>,
+    reveal_track: Signal<Option<TrackId>>,
     follow: Signal<bool>,
     patterns: Signal<bool>,
 }
@@ -20,6 +21,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         copy: ui.signal(false),
         start: ui.signal(0),
         offset: ui.signal(0),
+        reveal_track: ui.signal(None),
         follow: ui.signal(false),
         patterns: ui.signal(false),
     };
@@ -31,7 +33,11 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let message = shared.message;
     let controller = &inspector.controller;
     let roll_key = "piano-roll-panel";
+    let mini = controller.expanded_binding(ui, crate::app::mixer::mini::KEY)?;
+    let mixer =
+        crate::app::mixer::mini::window(session, mini.clone(), shared.reveal_track.clone())?;
     let editor = roll::panels::Editor::Arrangement {
+        mini,
         roll: controller.expanded_binding(ui, roll_key)?,
         curves: controller.expanded_binding(ui, curves::KEY)?,
     };
@@ -72,7 +78,8 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         .extent(Length::new(266.)?)
         .movable(false),
     )
-    .window(automation);
+    .window(automation)
+    .window(mixer);
     let hint = status::fixed(
         ui,
         "Click an empty bar to place the source pattern · Drag clips to move · Drag edges to resize · Ctrl+wheel to zoom",
@@ -142,6 +149,7 @@ fn timeline(
         playhead: None,
         start: shared.start.read_only(),
         offset: shared.offset.read_only(),
+        reveal_track: shared.reveal_track.clone(),
         grid,
         nav: nav.clone(),
         clicks: pert_ui::ClickCounter::new(),

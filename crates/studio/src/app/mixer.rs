@@ -2,6 +2,7 @@
 mod binding;
 mod channel;
 mod meters;
+pub(in crate::app) mod mini;
 mod panels;
 pub(in crate::app) mod returns;
 mod send;
@@ -364,9 +365,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         ));
         Row::new(row).align(Align::Stretch).gap(6).key("strips")
     });
-    let body = ScrollArea::new(channels.key("channels"))
-        .axes(ScrollAxes::Both)
-        .key("mix-scroll");
+    let body = panels::scroll(channels.key("channels"), "mix-scroll");
     let body = panels::around(ui, session, &feedback, body)?;
     Ok(RegionLayout::new()
         .fixed()
