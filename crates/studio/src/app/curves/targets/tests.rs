@@ -46,13 +46,13 @@ fn refused(song: &mut Song, ops: Vec<Op>) -> Checked<Option<String>> {
 }
 
 /// An edit that gives the owner a lane with one point.
-fn with_point(owner: Owner, target: &Target) -> Checked<Op> {
+fn with_point(data: &ProjectCandidate, owner: Owner, target: &Target) -> Checked<Op> {
     let point = Knot {
         at: TickSpan::new(0),
         value: UnitValue::try_from(0.5)?,
         curve: AutomationCurve::Linear,
     };
-    owner.create_with(target.clone(), &[point])
+    owner.create_with(data, target.clone(), &[point])
 }
 
 fn absolute(target: AbsoluteTarget) -> Target {
@@ -101,7 +101,7 @@ fn agrees(song: &mut Song) -> Checked<BTreeSet<&'static str>> {
         let mut playing = Vec::new();
         for section in sections(&snapshot, owner)? {
             for choice in section.choices {
-                let op = with_point(owner, &choice.target)?;
+                let op = with_point(snapshot.document().data(), owner, &choice.target)?;
                 let Some(refusal) = choice.refusal else {
                     playing.push(op);
                     continue;
@@ -181,7 +181,7 @@ fn a_parameter_that_is_not_offered_does_not_play() -> Checked {
                     {
                         continue;
                     }
-                    let op = with_point(owner, &target)?;
+                    let op = with_point(snapshot.document().data(), owner, &target)?;
                     let error = refused(&mut song, vec![op])?.ok_or(parameter.path)?;
                     assert_eq!(told(&snapshot, owner, &target)?.1, Some(Refusal::Fixed));
                     assert!(
@@ -232,7 +232,10 @@ fn an_empty_lane_never_stops_the_arrangement() -> Checked {
         .find(|choice| choice.refusal == Some(Refusal::Shared))
         .ok_or("shared")?;
     assert_eq!(
-        refused(&mut song, vec![owner.create(shared.target.clone())?])?,
+        refused(
+            &mut song,
+            vec![owner.create(snapshot.document().data(), shared.target.clone())?]
+        )?,
         None
     );
     Ok(())
@@ -277,7 +280,7 @@ fn a_lane_for_an_instrument_that_no_longer_plays_is_refused() -> Checked {
     for choice in old {
         let told = told(&snapshot, owner, &choice.target)?;
         assert_eq!(told, (choice.scale, Some(Refusal::Silent)));
-        let op = with_point(owner, &choice.target)?;
+        let op = with_point(snapshot.document().data(), owner, &choice.target)?;
         let error = refused(&mut song, vec![op])?.ok_or("refused")?;
         assert!(
             error.contains(diagnostic(Refusal::Silent, &choice.target)?),
@@ -315,7 +318,13 @@ fn an_older_parameter_name_is_not_called_unplayable() -> Checked {
         });
         let told = told(&snapshot, owner, &older)?.1;
         assert_eq!(told, None);
-        assert_eq!(refused(&mut song, vec![with_point(owner, &older)?])?, None);
+        assert_eq!(
+            refused(
+                &mut song,
+                vec![with_point(snapshot.document().data(), owner, &older)?]
+            )?,
+            None
+        );
         return Ok(());
     }
     Err("no delay plays".into())

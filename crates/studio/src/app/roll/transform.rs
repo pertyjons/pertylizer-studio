@@ -27,6 +27,8 @@ pub(super) struct Draft {
 pub(in crate::app) struct Transform {
     pub(super) open: ReadSignal<bool>,
     selection: Signal<Selection>,
+    /// The selected notes are of several patterns, which cannot be transformed together.
+    pub(super) several: Signal<bool>,
     pub(super) draft: Signal<Option<Rc<Draft>>>,
     status: Signal<String>,
 }
@@ -36,6 +38,7 @@ impl Transform {
         Self {
             open,
             selection,
+            several: ui.signal(false),
             draft: ui.signal(None),
             status: ui.signal(String::new()),
         }
@@ -144,16 +147,20 @@ impl Transform {
                 })?
             }
         };
-        let summary =
-            ReadSignal::combine(
-                (&self.selection.read_only(), &ready),
-                |(s, ready)| match s {
-                    Some((pattern, ids)) if *ready => {
-                        format!("P{} · {} selected · all uses", pattern.as_u64(), ids.len())
-                    }
-                    _ => "Select notes in the Piano Roll".into(),
-                },
-            )?;
+        let summary = ReadSignal::combine(
+            (
+                &self.selection.read_only(),
+                &ready,
+                &self.several.read_only(),
+            ),
+            |(s, ready, several)| match s {
+                Some((pattern, ids)) if *ready => {
+                    format!("P{} · {} selected · all uses", pattern.as_u64(), ids.len())
+                }
+                _ if *several => "Select notes of one pattern at a time".into(),
+                _ => "Select notes in the Piano Roll".into(),
+            },
+        )?;
         let form = Dynamic::new(tool.read_only(), move |cx, &tool| {
             state
                 .form(cx, tool, &owner, &poly, &selected, &ready)
@@ -316,6 +323,20 @@ impl Transform {
 }
 
 impl Draft {
+    /// Whether it was made for these notes as they are now.
+    pub(super) fn fits(
+        &self,
+        revision: ProjectRevision,
+        poly: bool,
+        ids: &BTreeSet<NoteId>,
+    ) -> bool {
+        self.revision == revision && self.poly == poly && *self.ids == *ids
+    }
+
+    pub(super) fn pattern(&self) -> PatternId {
+        self.pattern
+    }
+
     pub(super) fn render(&self, bar: &mut Bar, originals: &mut Vec<Tone>) {
         for (id, tone) in &mut bar.notes {
             if let Some(next) = self.changes.get(id) {
@@ -339,11 +360,7 @@ impl Roll {
         let open = cx.read(&state.open)?;
         let draft = cx.read(&state.draft.read_only())?;
         if draft.as_ref().is_some_and(|d| {
-            !open
-                || d.revision != revision
-                || Some(d.pattern) != selected
-                || d.poly != poly
-                || *d.ids != self.marked
+            !open || Some(d.pattern) != selected || !d.fits(revision, poly, &self.marked)
         }) {
             cx.notifier().request();
             return Ok(None);

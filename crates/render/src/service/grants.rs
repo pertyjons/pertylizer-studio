@@ -10,8 +10,8 @@
 use super::ServiceError;
 use perty_project::{
     authoring::operations::{
-        AffectedReference, CommittedChange, DeleteEntity, MusicalEdit, OperationOrigin,
-        ProjectOperation,
+        AffectedReference, AutomationEdit, CommittedChange, DeleteEntity, MusicalEdit,
+        OperationOrigin, ProjectOperation,
     },
     identity::EntityKind,
 };
@@ -168,6 +168,9 @@ impl ServiceGrants {
                     "asset transfer and sample asset mutation are disabled under MCP-INV-003",
                 ))
             }
+            ProjectOperation::AddNoteInLane { .. } => {
+                Self::require(self.effects.edit_notes && self.effects.edit_editor)
+            }
             ProjectOperation::AddNote { .. }
             | ProjectOperation::SetNotePitch { .. }
             | ProjectOperation::CommitNotes(_)
@@ -191,12 +194,20 @@ impl ServiceGrants {
             ProjectOperation::Grid(_) | ProjectOperation::SetGridField { .. } => {
                 Self::require(self.effects.edit_grids)
             }
+            // These change the pattern as well as its placements and lanes.
+            ProjectOperation::Automation(
+                AutomationEdit::CreateSlot(_) | AutomationEdit::DeleteSlot { .. },
+            ) => Self::require(
+                self.effects.edit_arrangement
+                    && (self.effects.edit_patterns || self.effects.edit_notes),
+            ),
             ProjectOperation::PlaceClip(_)
             | ProjectOperation::Automation(_)
             | ProjectOperation::Musical(MusicalEdit::SetPlacement { .. })
             | ProjectOperation::Delete(
                 DeleteEntity::Placement(_) | DeleteEntity::AutomationLane { .. },
             ) => Self::require(self.effects.edit_arrangement),
+            ProjectOperation::SetProjectSeed(_) => self.check_seed(),
             ProjectOperation::ResetSong(_) => Self::require(
                 self.effects.edit_arrangement
                     && self.effects.edit_patterns
@@ -254,6 +265,12 @@ impl ServiceGrants {
         }
     }
 
+    /// The seed decides how notes, Note Grids and Scripts play by chance.
+    fn check_seed(self) -> Result<(), ServiceError> {
+        let effects = self.effects;
+        Self::require(effects.edit_notes && effects.edit_grids && effects.edit_instruments)
+    }
+
     /// Authorize undoing or redoing a specific committed history entry (`MCP-INV-002`):
     /// - A session may only undo/redo `OperationOrigin::External` commits, never the local
     ///   GUI operator's own edits.
@@ -269,6 +286,7 @@ impl ServiceGrants {
             match affected {
                 AffectedReference::ProjectEditor => Self::require(self.effects.edit_editor)?,
                 AffectedReference::Song => Self::require(self.effects.edit_arrangement)?,
+                AffectedReference::Seed => self.check_seed()?,
                 AffectedReference::Entity(entity) => match entity.kind() {
                     EntityKind::Sample => {
                         return Err(ServiceError::UnsupportedOperation(
@@ -282,14 +300,12 @@ impl ServiceGrants {
                     EntityKind::Placement
                     | EntityKind::Clip
                     | EntityKind::AutomationLane
+                    | EntityKind::NodeBindingSlot
                     | EntityKind::Section => Self::require(self.effects.edit_arrangement)?,
                     EntityKind::Track | EntityKind::Channel | EntityKind::Bus => {
                         Self::require(self.effects.edit_tracks)?;
                     }
-                    EntityKind::Graph
-                    | EntityKind::Mapping
-                    | EntityKind::KeyboardMapping
-                    | EntityKind::NodeBindingSlot => {
+                    EntityKind::Graph | EntityKind::Mapping | EntityKind::KeyboardMapping => {
                         Self::require(self.effects.edit_grids || self.effects.edit_instruments)?;
                     }
                     EntityKind::Instrument

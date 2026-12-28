@@ -1,5 +1,6 @@
 //! Each workspace follows its own selection. Pinned targets keep IDs only.
 mod list;
+mod note_fx;
 mod notes;
 mod objects;
 mod references;
@@ -30,6 +31,8 @@ use std::rc::Rc;
 enum Target {
     Pattern(PatternId),
     Notes(PatternId, BTreeSet<NoteId>),
+    /// Notes of this many patterns, which the inspector does not change.
+    Several(usize),
     Clip(PlacementId),
     Strip(StripId),
     Master,
@@ -43,14 +46,29 @@ pub(in crate::app) struct Inspector {
     pub(super) tracker: Signal<bool>,
     pub(super) poly: Signal<bool>,
     pub(super) snap: Signal<TickSpan>,
+    /// Whether the timeline selects the clip that plays.
+    pub(in crate::app) follow_clips: Signal<bool>,
+    /// The clips that the timeline has selected.
+    pub(in crate::app) clips: Signal<BTreeSet<PlacementId>>,
     pub(in crate::app) transform: transform::Transform,
+    /// The page of the note inspector, and how often another part of the editor chose it.
+    page: Rc<std::cell::Cell<&'static str>>,
+    pages: Signal<u32>,
     mode: Signal<Mode<Target>>,
     focus: Signal<Option<Target>>,
 }
 
 impl Inspector {
     pub(in crate::app) fn new(ui: &Runtime, tracker: Signal<bool>) -> Result<Self, RuntimeError> {
-        let controller = ToolWindowController::new();
+        Self::with(ui, tracker, ToolWindowController::new())
+    }
+
+    /// With panels that another view can open.
+    pub(super) fn with(
+        ui: &Runtime,
+        tracker: Signal<bool>,
+        controller: ToolWindowController,
+    ) -> Result<Self, RuntimeError> {
         let selection = ui.signal(None);
         Ok(Self {
             transform: transform::Transform::new(
@@ -64,9 +82,55 @@ impl Inspector {
             tracker,
             poly: ui.signal(true),
             snap: ui.signal(STEP),
+            follow_clips: ui.signal(false),
+            clips: ui.signal(BTreeSet::new()),
+            page: Rc::new(std::cell::Cell::new("general")),
+            pages: ui.signal(0),
             mode: ui.signal(Mode::Follow),
             focus: ui.signal(None),
         })
+    }
+
+    /// Opens a page of the note inspector. False if it is pinned to something else.
+    pub(super) fn page(&self, key: &'static str) -> Result<bool, RuntimeError> {
+        if let Mode::Pinned(target) = self.mode.get()?
+            && self.focus.get()?.as_ref() != Some(&target)
+        {
+            return Ok(false);
+        }
+        self.page.set(key);
+        self.pages.set(self.pages.get()?.wrapping_add(1))?;
+        self.controller.expand("inspector")?;
+        Ok(true)
+    }
+
+    /// Notes of several patterns are selected. Tracker changes them, but not the panels.
+    pub(super) fn several(&self, patterns: usize) -> Result<(), RuntimeError> {
+        self.mark(None, &BTreeSet::new())?;
+        self.transform.several.set(true)?;
+        self.select(Target::Several(patterns))
+    }
+
+    /// Some of the selected notes are gone. The rest stay, and so does another subject.
+    pub(super) fn keep(
+        &self,
+        pattern: PatternId,
+        ids: &BTreeSet<NoteId>,
+    ) -> Result<(), RuntimeError> {
+        self.mark(Some(pattern), ids)?;
+        if matches!(self.focus.get()?, Some(Target::Notes(id, _)) if id == pattern) {
+            self.focus.set(Some(Target::Notes(pattern, ids.clone())))?;
+        }
+        Ok(())
+    }
+
+    /// No notes are selected. Another subject stays, without opening a collapsed panel.
+    pub(super) fn unmark(&self) -> Result<(), RuntimeError> {
+        self.mark(None, &BTreeSet::new())?;
+        if let Some(Target::Notes(..) | Target::Several(_)) = self.focus.get()? {
+            self.focus.set(None)?;
+        }
+        Ok(())
     }
 
     pub(in crate::app) fn details_open(
@@ -94,6 +158,7 @@ impl Inspector {
         pattern: Option<PatternId>,
         ids: &BTreeSet<NoteId>,
     ) -> Result<(), RuntimeError> {
+        self.transform.several.set(false)?;
         let next = pattern
             .filter(|_| !ids.is_empty())
             .map(|p| (p, std::rc::Rc::new(ids.clone())));
@@ -192,7 +257,7 @@ impl Inspector {
                 }
                 match focus {
                     Some(Target::Notes(id, _)) if Some(*id) == *pattern => focus.clone(),
-                    Some(Target::Strip(_)) => focus.clone(),
+                    Some(Target::Strip(_) | Target::Several(_)) => focus.clone(),
                     Some(Target::Clip(_)) if placement.is_some() => placement.map(Target::Clip),
                     _ => pattern.map(Target::Pattern),
                 }
@@ -248,6 +313,9 @@ impl Inspector {
             &shown,
             &objects.revision(),
         )?;
+        let source = ReadSignal::combine((&source, &self.pages.read_only()), |(shown, pages)| {
+            (shown.clone(), *pages)
+        })?;
         let owner = session.owner.clone();
         let inspector = self.clone();
         let message = message.clone();
@@ -258,7 +326,7 @@ impl Inspector {
             nav: session.nav.clone(),
             home,
         };
-        let body = Dynamic::new(source, move |cx, state| {
+        let body = Dynamic::new(source, move |cx, (state, _)| {
             let Some((target, revision)) = state else {
                 return crate::components::panels::inspector::empty(empty);
             };
@@ -271,11 +339,16 @@ impl Inspector {
                 objects: objects.clone(),
             };
             let result = match target {
-                Target::Pattern(id) => form.pattern(cx, &snapshot, *id),
+                Target::Pattern(id) => form.pattern(cx, &snapshot, *id, &desk),
                 Target::Clip(id) => form.clip(cx, &snapshot, *id),
                 Target::Strip(id) => form.strip(cx, &snapshot, *id, &desk),
                 Target::Master => form.master(cx, &snapshot, &desk),
-                Target::Notes(id, notes) => form.notes(cx, &snapshot, *id, notes),
+                Target::Several(count) => {
+                    return crate::components::panels::inspector::empty(&format!(
+                        "Notes of {count} patterns are selected. Select notes of one pattern to change them here."
+                    ));
+                }
+                Target::Notes(id, notes) => form.notes(cx, &snapshot, *id, notes, &desk),
             };
             result.unwrap_or_else(|e| Label::new(e.to_string()).key("unavailable"))
         });
@@ -296,7 +369,7 @@ struct Form {
     objects: crate::app::shell::objects::Browser,
 }
 
-/// What the pages of a strip need beside the form.
+/// What some pages need beside the form.
 struct Desk {
     mixer: Rc<crate::app::mixer::Mixer>,
     levels: ReadSignal<Option<Rc<crate::app::playback::MeterWindow>>>,
@@ -310,13 +383,24 @@ type Edits = Result<Vec<Op>, Error>;
 
 impl Form {
     fn save(&self, edit: impl FnOnce(&ProjectSnapshot) -> Edits) -> Result<bool, RuntimeError> {
+        self.commit(edit, |ops| {
+            self.owner.borrow_mut().apply_all(AtomicEdit::new(ops))
+        })
+    }
+
+    /// Makes the edit with `apply`, unless there is nothing to do. False if it was refused.
+    fn commit(
+        &self,
+        edit: impl FnOnce(&ProjectSnapshot) -> Edits,
+        apply: impl FnOnce(Vec<Op>) -> Result<(), Error>,
+    ) -> Result<bool, RuntimeError> {
         let snapshot = self.owner.borrow().core.snapshot();
         let result = if snapshot.revision() == self.revision {
             edit(&snapshot).and_then(|ops| {
                 if ops.is_empty() {
                     return Ok(());
                 }
-                self.owner.borrow_mut().apply_all(AtomicEdit::new(ops))
+                apply(ops)
             })
         } else {
             Err("Project changed. Edit the current value again".into())
@@ -341,15 +425,29 @@ impl Form {
         initial: String,
         edit: impl Fn(&ProjectSnapshot, &str) -> Edits + 'static,
     ) -> Property {
+        self.text_then(ui, key, label, initial, edit, |_| Ok(()))
+    }
+
+    /// The same, with something to tell or do when the text was accepted.
+    fn text_then(
+        &self,
+        ui: &impl StateOwner,
+        key: &'static str,
+        label: &'static str,
+        initial: String,
+        edit: impl Fn(&ProjectSnapshot, &str) -> Edits + 'static,
+        then: impl Fn(&Self) -> Result<(), RuntimeError> + 'static,
+    ) -> Property {
         let signal = ui.signal(initial.clone());
         let form = self.clone();
         let field = TextField::new(signal.clone())
             .normalize(Ok)
             .on_save(move |_, value| {
-                if !form.save(|s| edit(s, value))? {
-                    signal.set(initial.clone())?;
+                if form.save(|s| edit(s, value))? {
+                    then(&form)
+                } else {
+                    signal.set(initial.clone())
                 }
-                Ok(())
             });
         Property::new(key, label, field.key(format!("music-{key}")))
     }

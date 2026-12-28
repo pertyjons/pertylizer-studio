@@ -446,14 +446,7 @@ impl crate::document::ProjectDocument {
                                 BindingUnavailable::UnassignedNodeSlot(*slot),
                             ));
                         };
-                        if !instrument
-                            .patch
-                            .graph
-                            .nodes
-                            .iter()
-                            .chain(&instrument.channel.inserts.nodes)
-                            .any(|candidate| candidate.id == node)
-                        {
+                        if !instrument.has_module(node) {
                             return Ok(ClipTargetResolution::Unavailable(
                                 BindingUnavailable::DifferentSourceOwner {
                                     node,

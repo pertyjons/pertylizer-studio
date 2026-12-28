@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0112`.
+Next free identifier: `ADR-0114`.
 
 ## Status vocabulary
 
@@ -162,6 +162,8 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0109 | Local MCP delivery and client lifetime | Accepted | 10E | [ADR](ADR-0109-local-mcp-delivery.md) | One opt-in local client per process under the MCP specification |
 | ADR-0110 | Lab UI automation over local MCP | Accepted | 10E | [ADR](ADR-0110-lab-ui-automation.md) | Amends ADR-0109 for the lab-only `--mcp-ui` host: fixed lab profile, bounded captures, declared truncation |
 | ADR-0111 | Global LFOs through running resets | Accepted | 10D | [ADR](ADR-0111-global-lfos-through-running-resets.md) | Amends ADR-0009 and ADR-0082: global LFO state crosses a running reset between pairs the caller names |
+| ADR-0112 | Setting the project seed | Accepted | 10D | [ADR](ADR-0112-setting-the-project-seed.md) | One undoable edit sets the seed; Studio adds it with the first use that needs one; a loop takes it as a change of notes |
+| ADR-0113 | Node slots of patterns | Accepted | 10D | [ADR](ADR-0113-node-slots-of-patterns.md) | A slot is made with its first lane and a binding for every placement, bound per placement, and removed when no lane uses it |
 
 ### Reversible decisions
 

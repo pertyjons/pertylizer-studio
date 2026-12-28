@@ -274,8 +274,9 @@ bundled arrangements with project seed 73. The original archives stay unchanged.
   (bar 16). Disconnect Chord from Arpeggiator and compare the result.
 
 Use **Play arrangement** in the top toolbar. Stop and restart to compare
-edits. Patterns shows the source notes. Its **Loop** button only previews
-plain notes and directs you to Arrangement for Note Grid processing.
+edits. Patterns shows the source notes. Its **Loop** button plays them through their
+Note Grids, and follows as you edit, bind or unbind a grid. If a module cannot
+play, the status bar names it with the reason, and the loop goes on as before.
 A clip bounds its processed notes: an echo that would start at or after the
 clip's end is not played.
 
@@ -291,6 +292,10 @@ graph affect every binding.
 In Note Grid, connect **Notes** to **Notes**. Choose **Output** to select
 the last processor. **Source** passes the original notes through unchanged.
 Use **Patterns** to bind an unassigned pattern or unbind the current grid.
+The Inspector in Patterns and Arrangement also has **Note Grid**, on **General** for
+a pattern and on **Expression** for the selected notes. Choose a grid that exists,
+or **None**, and use **Open** to edit it. The grid of a note comes before the grid of
+its pattern, which may also make notes without regard to those it is given.
 A value output can drive a control input. Enable **Gate cables** for a new
 gate connection. The [module inventory](../../plans/studio/note-grid.md) describes the editors
 and playback limits.
@@ -750,13 +755,17 @@ length must still contain every note.
 Loop uses the keyboard instrument at startup and project tempo from song tick zero.
 The grid edits patterns up to 4096 bars, also those with automation.
 Editing and independent copies preserve per-note performance values. A pattern
-with automation or node slots cannot be copied independently. With node slots it
+with automation, node slots or Note Grids, its own or those of its notes, cannot be
+copied independently. With node slots it
 cannot be placed from the list either, only as a linked copy of a clip that is
 already in the song.
-Loop preview requires plain notes with explicit positive lengths, and a pattern
-without note graphs, automation or node slots. Velocity zero is silent. Notes may overlap at one
+Loop plays note expression, ornaments, automatic lengths and Note Grids as the
+arrangement does. It needs a pattern without automation or node slots.
+A note with an automatic length lasts to the end of the loop.
+If a change cannot be played, the loop goes on with the notes from before it, and
+the status bar tells why. Velocity zero is silent. Notes may overlap at one
 pitch. A note that lasts past the end of the pattern is cut there. An empty
-pattern loops in silence.
+pattern loops in silence, unless its Note Grid makes notes of its own.
 The worker preserves gate timing across repeated keys and reports short
 retrigger gaps. Changing pattern length requires restarting playback. Stop the loop before starting another preview. Replacing
 the project or applying unrelated edits stops the loop.
@@ -778,16 +787,28 @@ until you switch back to a following mode.
   such as 1.2.000 or use ticks. Length accepts ticks or a fraction of a
   whole note such as 1/8. A quarter note is 960 ticks. Shift-select notes
   to set a common value in one undo step. A dash indicates mixed values.
-- **Expression** lets you edit per-note **Legato**, **Glide** (mode,
-  semitone offset or source pitch, time in ms, continuous or stepped
-  interpolation), and **Vibrato** (waveform, rate in Hz, depth in semitones,
-  fade-in in ms) across single or multi-note selections in one undo step,
-  while preserving other expression fields and ornaments. Arrangement
-  playback auditions these articulations natively; legato ignores gate
-  shaping, and pattern preview still requires plain notes. **Ornament** and
-  remaining expression fields (accent, gate, ghost, probability, note graph)
-  remain read-only. If a pattern cannot be represented in the grid, its
-  General note fields are read-only too.
+- **Note Grid** on a pattern's **General** page and on **Expression** for notes
+  [chooses, opens or removes a grid](#note-grid-and-mod-grid).
+- **Expression** sets how one or several notes are played, in one undo step.
+  Loop and arrangement playback let you hear it. A switch marked as mixed is on
+  for some of the notes. Turn it on to give the others the usual value.
+  - **Legato** joins the note to the one before. **Glide** slides into it, and
+    **Vibrato** varies its pitch.
+  - **Accent** and **Ghost** multiply the velocity, up to the highest one. A
+    ghost note has 40 %, so an accent of 200 % on it gives 80 %.
+  - **Gate** makes the note sound for a part of its length. It does not change
+    legato notes and automatic lengths.
+  - **Probability** plays the note in some passes only. The choice is the same
+    each time you play. A loop chooses in another way than the arrangement.
+- **Ornament** repeats the note with quick grace notes. **Hits** counts the note
+  itself, up to 64. 0 and 1 give the plain note. **Spacing** is the ticks between two
+  hits, **Pitch offset** moves the grace notes in whole semitones and **Grace length**
+  is their part of the time to the next hit. **Timing** and **Dynamics** make the hits
+  faster or slower, and louder or softer. **Placement** puts the grace notes before or
+  after the note. The Piano Roll draws them as outlines. Hits that come before the
+  pattern starts are not heard, and have a mark at its left edge.
+- If a pattern cannot be represented in the grid, its General note fields are
+  read-only.
 - Click a clip to inspect its source, track, timing, repeat, transpose,
   gain and references. Enter a positive length in ticks or Auto to follow
   the source pattern. **Make unique** is unavailable for existing placements.
@@ -845,18 +866,93 @@ that editor. Edits to a linked source affect all its placements.
    for exact values. Use Inspector and Note List for additional fields.
    The bracket keys move an existing note's voice hint, including during Loop.
    Voices do not route audio. Conflicting hints are resolved for display.
-6. Drag the right scrollbar or click and drag the highlighted viewport in
+   **Cmd**, the last column of a voice, shows how the note is played. Compact hides it.
+
+   | Letter | Command | Value |
+   |---|---|---|
+   | A | Accent | Percent, 125 at first |
+   | G | Gate | Percent, 50 at first |
+   | P | Probability | Percent, 50 at first |
+   | H | Ghost | |
+   | L | Legato | |
+   | S | Slide (glide) | |
+   | V | Vibrato | |
+   | O | Ornament | |
+
+   For A, G and P, type the letter, a decimal percentage and Enter. Enter without a
+   number uses the first value, or keeps the one the note has. H, L, S, V and O switch at
+   once: off when every selected note has the command, otherwise on. A cell shows one
+   command and how many more there are, such as `A125+2`. Left and Right go
+   through them. Minus and plus change a level by 1 %, and Delete clears only the
+   command shown. Enter opens the command's page in the Inspector.
+
+   Ctrl+C copies the active column of the selected notes and Ctrl+V pastes it in the
+   same column of other notes, in one undo step. One copied value goes to every selected
+   note. Several keep their distances in rows and voices from the first selected
+   cell. **Cmd** copies every command of a note. The rest of each note
+   stays as it is.
+
+   In the note column whole notes are copied. Where a row is empty they become new notes, in
+   the voice and row where you paste, and where there is a note only its pitch changes. So
+   to double voice 1 in voice 2, select its notes, press Ctrl+C, go to the first row of voice 2 and
+   press Ctrl+V. Where a voice is still sounding, the new note is shown in the next free voice.
+6. The pattern's automation lanes are columns left of the first voice. Go there with Left,
+   or click. A point is bright, a value that the line passes on its way is dim, and rows before
+   the first point are empty. Compact hides the lanes.
+   Type a decimal number on the scale of the Automation panel, and Enter. It changes the
+   row's point, or adds one at the start of the row. Plus and minus move a point by 1% of the
+   range. Where values can be negative, as in Pan, the first minus is a sign and more of them move
+   the point. A switch takes 0 or 1 at once.
+   With Shift, these and Delete work on several rows of one lane.
+   Ctrl+C and Ctrl+V copy rows of a lane to others. Every row that is pasted over is
+   replaced, also by an empty one.
+   A row with several points shows how many, and must be edited with shorter **Rows** or in the
+   panel. Enter opens the lane in the panel in Patterns. A point on the very end of
+   the pattern shows only there.
+7. Drag the right scrollbar or click and drag the highlighted viewport in
    the lower-right **Map** to navigate the pattern without moving the edit
-   cursor. The map shows voices across and time down. Toggle **Map** to
-   uncover cells beneath it. Manual scrolling turns off Follow.
-7. Use **Loop** for supported patterns and **Follow** to scroll with
+   cursor. The map shows lanes and voices across and time down. The view
+   scrolls so that the map does not cover the column with the cursor, if there is room. Toggle **Map** to
+   uncover other cells. Manual scrolling turns off Follow.
+8. Use **Loop** for supported patterns and **Follow** to scroll with
    playback. Cursor navigation turns Follow off. Step entry uses the edit
    cursor even while looping. To keep what you play in time, see the next section.
+
+### Every track at once
+
+In **Arrangement**, open Tracker and turn on **All tracks**. The rows are song time, and each
+instrument track has a column with its clips and then its voices. Clips on a track that
+overlap get columns of their own. A clip shows its name where it starts, and its
+transpose, and ↻ with a number where it repeats. Notes are shown as they are written, before
+the transpose. A clip that is cut short or repeats in part shows only what is heard.
+
+Go between columns with Left and Right, and to the next column with clips with Tab. Enter selects
+the clip at the cursor, as a click in the timeline does. A cell such as `2×` has several notes
+in one row, and `17+` is a very short pattern that repeats many times in it. Choose shorter
+**Rows** to see them. `?` marks a pattern that is too long to show. **Follow** scrolls with the arrangement.
+Turn off **All tracks** to go back to the selected clip's pattern. There is no **Map** here, and
+automation lanes are shown only for one pattern.
+
+Notes are changed with the same keys as in one pattern: type in a column, `+`/`-`, Delete,
+`[`/`]` for the voice, and Ctrl+C and Ctrl+V for a column. Hold Shift with the arrows or a click
+to select a block over rows and tracks. All its patterns change together, as one undo.
+
+- A clip plays the notes of its pattern, so a change is heard in every clip that shares it, and a
+  selected note is marked in all of them.
+- A row and an offset are times in the song. When two clips in the block would give the same note
+  different times, nothing changes and Studio says so. Select the note in one of them.
+- A cell with several notes is not changed. Choose shorter **Rows** first.
+- **Inspector** and **Transform** work with notes of one pattern at a time.
+  Notes selected in **Note List** are marked here too. Move the cursor to select with the keys again.
+- With **Step record**, played keys write only when the cursor is in the one selected clip. Press
+  Enter to select the one at the cursor. Elsewhere the keys only sound.
 
 ### Record over a loop
 
 1. Choose a pattern and an instrument in Patterns. Click **Record** in the transport.
    The loop starts if needed, and the Record panel opens. The pattern may be empty.
+   Its notes need explicit lengths, without expression, ornaments or Note Grids, so that a take
+   sounds the same before and after **Apply**.
 2. Play when **Count-in** ends, at the next start of the loop after at least three
    beats. The count-in always clicks. **Metronome** clicks on every beat of any
    pattern loop. Turn off Count-in to record at once.
@@ -989,7 +1085,7 @@ editor always shows the source before placement processing.
 
 Placement requires constant 4/4. The editor refuses occupied destinations
 and independent copies of patterns with automation, node slots, editor lane
-assignments or per-note graph references. Use a linked placement to share the original
+assignments or Note Grids, bound to the pattern or to notes. Use a linked placement to share the original
 pattern and its graphs explicitly.
 The Project row can navigate placements independently of the source.
 
@@ -1012,7 +1108,8 @@ its curve comes back wherever the pattern is placed.
 1. Choose a parameter under **Add lane**. A track offers its own mix, and the mix,
    trims, modules and effects of its instrument. Only parameters that can change
    during playback are listed. A pattern offers the mix of the track that it lies on,
-   and the mix and trims of the instrument. **Lane** switches between lanes.
+   and the mix, trims, modules and effects of every instrument that plays it.
+   **Lane** switches between lanes.
 2. Click the curve to add a point and drag it to its place. Drag a hollow handle
    to bend the line. Right-click removes a point. A drag stops at the points beside
    it. It is one undo step, and Escape cancels it. **Snap** applies to time only.
@@ -1024,6 +1121,12 @@ its curve comes back wherever the pattern is placed.
    keeps its shapes, and a switch can then change between two points.
 4. Play the arrangement to hear the lane. It ends with the last clip, also when
    there are points after that.
+
+**Points** copies all points of the lane, and replaces those of another lane with them,
+also between Arrangement and Patterns. Times, values and shapes stay as they are. A
+switch only takes points from another switch, and a pattern refuses points after its
+end. **Remove all points** keeps the lane. A lane that gets other points is one undo step.
+Copying does not change the project.
 
 With the curve in focus, Left and Right move the selected point to the previous or
 next snap position, as far as the points beside it allow. Up and Down change its value
@@ -1041,14 +1144,21 @@ The line below the curve says what is worth knowing about the lane:
 - New points in a pattern stay within its length. Points that end up after a shortened
   pattern's end are kept, but are not reached.
 
+A pattern reaches a module through a slot, and each clip binds the slot to a module of
+its own instrument. The first lane for a module makes the slot, and it goes with the last
+one. A new or moved clip takes the module that the pattern's other clips with the same
+instrument have. Without one, or if they differ, the arrangement cannot play, and the status bar names the
+clip. Choose a module on the clip's **Automation** page in the Inspector. **Unbound** leaves
+the slot open. A clip that is moved without finding a module keeps the old one, so moving it back
+restores it.
+
 A parameter keeps its last value after a lane or clip ends. A module with a lane
 cannot be deleted before the lane.
 
 Not available yet:
 
 - Module values show how far they are through their range, not Hz or seconds.
-- Module lanes and track pitch cannot be added to a pattern. The menu says so. A
-  module lane that a project already has can be edited.
+- Track pitch cannot be automated. The menu says so.
 - **Loop pattern** cannot play a pattern with lanes, even empty ones.
 - The timeline needs a constant 4/4 meter, and so does its automation.
 - Lanes of the project, such as for returns and the master, automation tracks and
@@ -1203,7 +1313,7 @@ starts Studio itself:
 | Tool | Use |
 |---|---|
 | `ui_activity` | Read live Console history, newest first, even when hidden, paused or filtered. Pass `{}` to start a snapshot and `{"offset": N}` with the returned `next_offset` to continue. |
-| `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, held chord and visible notes, and `timeline` the Arrangement's visible tracks and clips. |
+| `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, automation lanes, held chord and visible notes, `song-tracker` the rows of every track, and `timeline` the Arrangement's visible tracks and clips. |
 | `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
 | `ui_capture` | Saves a PNG and returns its path. |
 | `ui_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. A Mod Grid signal gives values instead of levels. |

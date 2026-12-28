@@ -167,6 +167,36 @@ pub enum AutomationEdit {
         lane: AutomationLaneId,
         draft: AutomationLaneDraft,
     },
+    /// Add a node slot to a pattern together with its first lane.
+    CreateSlot(NodeSlotDraft),
+    /// Choose the module that one clip of a pattern gives a slot. `None` unbinds it.
+    BindSlot {
+        placement: PlacementId,
+        slot: NodeBindingSlotId,
+        node: Option<NodeId>,
+    },
+    /// Remove a slot and what every clip binds to it. The same edit has to delete or
+    /// retarget the lanes that use it.
+    DeleteSlot {
+        pattern: PatternId,
+        slot: NodeBindingSlotId,
+    },
+}
+/// What one placement of a pattern gives a new slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SlotBinding {
+    pub placement: PlacementId,
+    pub node: Option<NodeId>,
+}
+/// A new node slot, whose identity comes with the result. `bindings` names every
+/// placement of the pattern once, so none is left unbound without saying so.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeSlotDraft {
+    pub pattern: PatternId,
+    pub name: String,
+    pub bindings: Vec<SlotBinding>,
+    pub parameter: ParameterSelector,
+    pub points: Vec<ClipPoint>,
 }
 
 /// Ordinary deletion removes owned content only. It never silently cleans up

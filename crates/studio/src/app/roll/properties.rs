@@ -17,7 +17,7 @@ pub(super) enum Field {
     Length,
     Velocity,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum NoteValue {
     Pitch(MidiNote),
     Start(ClipTick),
@@ -81,6 +81,7 @@ pub(super) fn panel(
     session: &Session,
     selected: &ReadSignal<Option<PatternId>>,
     options: &controls::Options,
+    song: &ReadSignal<bool>,
     message: &Signal<String>,
     prefix: &str,
 ) -> Result<Element, RuntimeError> {
@@ -92,8 +93,9 @@ pub(super) fn panel(
             selected,
             &options.note.read_only(),
             &session.nav.objects.revision(),
+            song,
         ),
-        |(show, id, note, rev)| show.then_some((*id, *note, *rev)),
+        |(show, id, note, rev, song)| (*show && !*song).then_some((*id, *note, *rev)),
     )?;
     let poly = options.poly.clone();
     let name = prefix.to_owned();

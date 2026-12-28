@@ -74,13 +74,15 @@ impl Editors {
             length: pattern.length,
             note_graph: (!bound).then_some(graph),
         };
+        let change = ProjectOperation::Musical(MusicalEdit::SetPatternProperties {
+            pattern: PatternTarget::Existing(id),
+            properties,
+        });
+        let seed = (!bound).then(|| crate::app::seed::missing(&snapshot));
         self.commit(
             ui,
             Workspace::Notes,
-            ProjectOperation::Musical(MusicalEdit::SetPatternProperties {
-                pattern: PatternTarget::Existing(id),
-                properties,
-            }),
+            seed.flatten().into_iter().chain([change]).collect(),
             (!bound).then_some(Object::NoteFx(id, None, graph)),
         )
     }

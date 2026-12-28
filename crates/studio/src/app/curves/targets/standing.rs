@@ -1,7 +1,7 @@
 //! How a lane reads, and whether the arrangement plays it. The lane can be one that
 //! Studio does not offer, such as for an instrument that its track no longer plays.
 use super::*;
-use perty_project::{graph::NodeDefinition, identity::NodeId};
+use perty_project::graph::NodeDefinition;
 
 /// What is known of a lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +71,7 @@ pub(in crate::app::curves) fn reached(
     }
 }
 
-fn node(data: &ProjectCandidate, id: NodeId) -> Option<&GraphNode> {
+pub(super) fn node(data: &ProjectCandidate, id: NodeId) -> Option<&GraphNode> {
     let instruments = data
         .instruments
         .iter()
@@ -82,26 +82,50 @@ fn node(data: &ProjectCandidate, id: NodeId) -> Option<&GraphNode> {
     instruments.chain(effects).find(|node| node.id == id)
 }
 
-/// The target by the name that Studio shows. The renderer knows a trim and a delay's
-/// tone by an older name as well.
+/// A module's parameter by the name that Studio shows. The renderer knows the tone of a
+/// delay by an older name as well.
+pub(in crate::app::curves) fn current(
+    definition: &NodeDefinition,
+    parameter: &ParameterSelector,
+) -> Result<ParameterSelector, Error> {
+    Ok(match (definition, parameter) {
+        (NodeDefinition::Delay(_), ParameterSelector::Native(key)) if key.as_str() == "tone" => {
+            ParameterKey::try_from("high_cut_position".to_owned())?.into()
+        }
+        _ => parameter.clone(),
+    })
+}
+
+/// Whether a module has the parameter and can change it during playback. A module that
+/// is not connected can still have it.
+pub(in crate::app::curves) fn supports(
+    definition: &NodeDefinition,
+    parameter: &ParameterSelector,
+) -> Result<bool, Error> {
+    let parameter = current(definition, parameter)?;
+    Ok(addressable(definition)?
+        .iter()
+        .any(|known| known.selector == parameter && is_live_candidate(definition, &known.path)))
+}
+
+/// The target by the name that Studio shows. A trim has an older name too.
 pub(in crate::app::curves) fn plain(
     data: &ProjectCandidate,
     mut target: AbsoluteTarget,
 ) -> Result<AbsoluteTarget, Error> {
-    let ParameterSelector::Native(key) = &target.parameter else {
-        return Ok(target);
-    };
-    let name = match (&target.owner, key.as_str()) {
-        (TargetOwner::Instance(_) | TargetOwner::Patch(_), "volume") => "trim",
-        (TargetOwner::Node(id), "tone")
-            if node(data, *id)
-                .is_some_and(|node| matches!(node.definition, NodeDefinition::Delay(_))) =>
+    match (&target.owner, &target.parameter) {
+        (TargetOwner::Instance(_) | TargetOwner::Patch(_), ParameterSelector::Native(key))
+            if key.as_str() == "volume" =>
         {
-            "high_cut_position"
+            target.parameter = ParameterKey::try_from("trim".to_owned())?.into();
         }
-        _ => return Ok(target),
-    };
-    target.parameter = ParameterKey::try_from(name.to_owned())?.into();
+        (TargetOwner::Node(id), parameter) => {
+            if let Some(node) = node(data, *id) {
+                target.parameter = current(&node.definition, parameter)?;
+            }
+        }
+        _ => {}
+    }
     Ok(target)
 }
 

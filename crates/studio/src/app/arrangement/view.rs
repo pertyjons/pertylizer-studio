@@ -16,6 +16,7 @@ struct Shared {
 }
 
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
+    let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
     let shared = Shared {
         message: ui.signal(String::new()),
         copy: ui.signal(false),
@@ -23,11 +24,10 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         offset: ui.signal(0),
         reveal_track: ui.signal(None),
         follow: ui.signal(false),
-        patterns: ui.signal(false),
+        patterns: inspector.follow_clips.clone(),
     };
     let grid = IntervalGrid::default();
     let source = session.nav.objects.pattern()?;
-    let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
     let header = tools::header(ui, session, &shared, grid.observer(), &source, &inspector)?;
     let timeline = timeline(ui, session, &shared, grid, &source, &inspector)?;
     let message = shared.message;
@@ -44,6 +44,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let host = curves::Host {
         subject: inspector.subject(&session.nav.objects)?,
         message: message.clone(),
+        lane: ui.signal(None),
         follow: shared.follow.clone(),
         sheet: curves::SONG,
     };
@@ -155,6 +156,7 @@ fn timeline(
         clicks: pert_ui::ClickCounter::new(),
 
         marked: BTreeSet::new(),
+        shared: BTreeSet::new(),
         tip: pert_ui::DragTooltip::new(ui),
         drag: None,
         drop_preview: drop::Preview::Idle,

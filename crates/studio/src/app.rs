@@ -19,6 +19,7 @@ mod preview;
 mod record;
 mod roll;
 mod samples;
+mod seed;
 mod session;
 mod shell;
 #[cfg(test)]

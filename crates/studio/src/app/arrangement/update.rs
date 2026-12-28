@@ -143,19 +143,11 @@ impl Timeline {
             }
             cells.sort_by_key(|c| c.placement.start);
             let [r, g, b, _] = t.metadata.color.as_rgba();
-            let name = t
-                .instrument
-                .and_then(|id| data.instruments.iter().find(|i| i.id == id))
-                .filter(|i| i.name != t.metadata.name)
-                .map_or_else(
-                    || t.metadata.name.clone(),
-                    |i| format!("{} · {}", i.name, t.metadata.name),
-                );
             self.rows.push(RowData {
                 instrument: t.instrument,
                 id: t.id,
                 mix: t.mix.clone(),
-                name: format!("T{}  {name}", t.id.as_u64()),
+                name: edit::track_name(&snapshot, t),
                 color: Color::from_srgb8(r, g, b, 255),
                 cells,
             });

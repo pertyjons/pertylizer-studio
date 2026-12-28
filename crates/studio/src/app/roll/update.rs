@@ -22,7 +22,9 @@ impl Roll {
         let hex = cx.read(&self.options.tracker.hex.read_only())?;
         self.tracker.hex = hex;
         let show_map = cx.read_paint(&self.options.tracker.map.read_only())?;
-        self.tracker.show_map = show_map;
+        if std::mem::replace(&mut self.tracker.show_map, show_map) != show_map {
+            self.tracker.reveal_column();
+        }
         self.grid.corner_map = show_map;
         let switched = self.tracker.enabled != tracker;
         self.tracker.enabled = tracker;
@@ -103,6 +105,7 @@ impl Roll {
             .ok_or("Choose a pattern or use Patterns → New bar")
             .and_then(|id| Bar::grid(&self.owner.borrow().core.snapshot(), id));
         self.ghosts.clear();
+        self.hits = Default::default();
         self.originals.clear();
         if let Ok(bar) = &mut self.bar {
             bar.poly |= poly;
@@ -136,6 +139,13 @@ impl Roll {
             if let Some(draft) = &draft {
                 draft.render(bar, &mut self.originals);
             }
+            for &(id, tone) in bar.notes.iter().filter(|_| !tracker) {
+                if let Ok(note) = bar.note(id)
+                    && let Some(ornament) = &note.ornament
+                {
+                    self.hits.add(ornament, tone, bar.length);
+                }
+            }
             if tracker {
                 self.tracker
                     .refresh(bar, spacing, changed_pattern, switched, &self.marked);
@@ -144,7 +154,10 @@ impl Roll {
                 || bar
                     .notes
                     .iter()
-                    .any(|(_, t)| !(LOW..=HIGH).contains(&t.pitch));
+                    .map(|(_, tone)| tone.pitch)
+                    .chain(self.hits.heard.iter().map(|tone| tone.pitch))
+                    .chain(self.hits.early.iter().copied())
+                    .any(|pitch| !(LOW..=HIGH).contains(&pitch));
             let high = if full {
                 MidiNote::new(127).map_err(pert_ui::ApplicationError::new)?
             } else {
@@ -171,6 +184,12 @@ impl Roll {
                     high.as_u8().saturating_sub(pitch.as_u8()).saturating_sub(6),
                 )));
             }
+        }
+        if !tracker || self.bar.is_err() {
+            self.tracker.drop_lane();
+        }
+        if self.tracker.lane_news() {
+            cx.notifier().request();
         }
         cx.request_layout();
         if cancel || self.bar.is_err() {

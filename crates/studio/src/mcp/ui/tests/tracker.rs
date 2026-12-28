@@ -12,7 +12,10 @@ fn inspection_reads_cells_and_changes_nothing() -> Checked {
         state["cells"][0],
         json!({"row":4,"voice":1,"note":"A3","velocity":83,"length":720,"offset":0})
     );
-    assert_eq!(state["voices"][0]["fields_x"], json!([76, 124, 164, 229]));
+    assert_eq!(
+        state["voices"][0]["fields_x"],
+        json!([76, 124, 164, 229, 286])
+    );
     assert_eq!(lab.ui.inspect(), before);
     assert_eq!(lab.revision()?, revision);
     Ok(())

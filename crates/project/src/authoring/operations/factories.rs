@@ -421,17 +421,18 @@ pub(super) fn add_note(
     pattern: PatternId,
     draft: NoteDraft,
     effects: &mut FactoryEffects<'_>,
-) -> Result<(), EditError> {
+) -> Result<NoteId, EditError> {
     let note = create_note(base, batch, draft, effects)?;
     let pattern = candidate
         .patterns
         .iter_mut()
         .find(|p| p.id == pattern)
         .ok_or(EditError::Missing(EntityIdentity::of(pattern)))?;
-    pattern.note_order.push(note.id);
+    let id = note.id;
+    pattern.note_order.push(id);
     pattern.notes.push(note);
     effects.touched.insert(EditedEntity::Pattern(pattern.id));
-    Ok(())
+    Ok(id)
 }
 
 /// Existing structural identities survive; every replacement child is minted anew.

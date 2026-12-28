@@ -142,6 +142,17 @@ pub(super) fn apply(
     let (existing, draft) = match edit {
         AutomationEdit::Create(draft) => (None, draft),
         AutomationEdit::Update { lane, draft } => (Some(lane), draft),
+        AutomationEdit::CreateSlot(draft) => {
+            return node_slots::create(candidate, base, batch, draft, created, touched);
+        }
+        AutomationEdit::BindSlot {
+            placement,
+            slot,
+            node,
+        } => return node_slots::bind(candidate, base, placement, slot, node, touched),
+        AutomationEdit::DeleteSlot { pattern, slot } => {
+            return node_slots::delete(candidate, base, pattern, slot, touched);
+        }
     };
     let selected_owner = owner(candidate, base, &draft, tracks)?;
     let id = if let Some(id) = existing {

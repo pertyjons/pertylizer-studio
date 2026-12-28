@@ -2,15 +2,6 @@
 use super::*;
 use crate::components::toolbar;
 
-fn default_vibrato() -> Result<Vibrato, Error> {
-    Ok(Vibrato {
-        depth: PitchOffset::try_from(Semitones::new(0.5)?)?,
-        rate: ModulationRate::try_from(Hertz::new(5.5)?)?,
-        delay: NoteTime::try_from(Milliseconds::new(100.0)?)?,
-        shape: VibratoShape::Sine,
-    })
-}
-
 impl Form {
     pub(super) fn push_vibrato_rows(
         &self,
@@ -20,12 +11,8 @@ impl Form {
         notes: &[&Note],
         rows: &mut Vec<Property>,
     ) -> Result<(), Error> {
-        let all_vibrato = notes
-            .iter()
-            .all(|n| n.expression.as_ref().is_some_and(|e| e.vibrato.is_some()));
-        let any_vibrato = notes
-            .iter()
-            .any(|n| n.expression.as_ref().is_some_and(|e| e.vibrato.is_some()));
+        let all_vibrato = notes.iter().all(|n| articulation::vibrato(n).is_some());
+        let any_vibrato = notes.iter().any(|n| articulation::vibrato(n).is_some());
         let vibrato_label = if any_vibrato && !all_vibrato {
             "Vibrato (mixed)"
         } else {
@@ -39,16 +26,8 @@ impl Form {
             vibrato_label,
             all_vibrato,
             move |s, enabled| {
-                articulation_edits(s, pattern, &vib_ids, |draft| {
-                    if enabled {
-                        let expr = ensure_expression(draft);
-                        if expr.vibrato.is_none() {
-                            expr.vibrato = Some(default_vibrato()?);
-                        }
-                    } else if let Some(expr) = draft.expression.as_mut() {
-                        expr.vibrato = None;
-                    }
-                    Ok(())
+                articulation::edits(s, pattern, &vib_ids, |_, draft| {
+                    articulation::switch_vibrato(draft, enabled)
                 })
             },
         ));
@@ -58,12 +37,7 @@ impl Form {
         }
 
         let shape_initial = if all_vibrato {
-            common_opt(notes, |n| {
-                n.expression
-                    .as_ref()
-                    .and_then(|e| e.vibrato.as_ref())
-                    .map(|v| v.shape)
-            })
+            common_opt(notes, |n| articulation::vibrato(n).map(|v| v.shape))
         } else {
             None
         };
@@ -88,13 +62,8 @@ impl Form {
                     return Ok(());
                 };
                 if !shape_form.save(|s| {
-                    articulation_edits(s, pattern, &shape_ids, |draft| {
-                        let expr = ensure_expression(draft);
-                        let vib = match expr.vibrato.as_mut() {
-                            Some(existing) => existing,
-                            None => expr.vibrato.insert(default_vibrato()?),
-                        };
-                        vib.shape = shape;
+                    articulation::edits(s, pattern, &shape_ids, |_, draft| {
+                        articulation::vibrato_of(draft)?.shape = shape;
                         Ok(())
                     })
                 })? {
@@ -109,60 +78,42 @@ impl Form {
         ));
 
         let rate_initial = common(notes, |n| {
-            n.expression
-                .as_ref()
-                .and_then(|e| e.vibrato.as_ref())
+            articulation::vibrato(n)
                 .map_or_else(|| "—".into(), |v| v.rate.as_hertz().as_f32().to_string())
         });
         let rate_ids = ids.clone();
         rows.push(
             self.text(ui, "rate", "Rate (Hz)", rate_initial, move |s, value| {
                 let rate = parse_vibrato_rate(value)?;
-                articulation_edits(s, pattern, &rate_ids, |draft| {
-                    let expr = ensure_expression(draft);
-                    let vib = match expr.vibrato.as_mut() {
-                        Some(existing) => existing,
-                        None => expr.vibrato.insert(default_vibrato()?),
-                    };
-                    vib.rate = rate;
+                articulation::edits(s, pattern, &rate_ids, |_, draft| {
+                    articulation::vibrato_of(draft)?.rate = rate;
                     Ok(())
                 })
             }),
         );
 
         let depth_initial = common(notes, |n| {
-            n.expression
-                .as_ref()
-                .and_then(|e| e.vibrato.as_ref())
-                .map_or_else(
-                    || "—".into(),
-                    |v| v.depth.as_semitones().as_f32().to_string(),
-                )
+            articulation::vibrato(n).map_or_else(
+                || "—".into(),
+                |v| v.depth.as_semitones().as_f32().to_string(),
+            )
         });
         let depth_ids = ids.clone();
         rows.push(
             self.text(ui, "depth", "Depth (st)", depth_initial, move |s, value| {
                 let depth = parse_vibrato_depth(value)?;
-                articulation_edits(s, pattern, &depth_ids, |draft| {
-                    let expr = ensure_expression(draft);
-                    let vib = match expr.vibrato.as_mut() {
-                        Some(existing) => existing,
-                        None => expr.vibrato.insert(default_vibrato()?),
-                    };
-                    vib.depth = depth;
+                articulation::edits(s, pattern, &depth_ids, |_, draft| {
+                    articulation::vibrato_of(draft)?.depth = depth;
                     Ok(())
                 })
             }),
         );
 
         let delay_initial = common(notes, |n| {
-            n.expression
-                .as_ref()
-                .and_then(|e| e.vibrato.as_ref())
-                .map_or_else(
-                    || "—".into(),
-                    |v| v.delay.as_milliseconds().as_f32().to_string(),
-                )
+            articulation::vibrato(n).map_or_else(
+                || "—".into(),
+                |v| v.delay.as_milliseconds().as_f32().to_string(),
+            )
         });
         let delay_ids = ids.clone();
         rows.push(self.text(
@@ -172,13 +123,8 @@ impl Form {
             delay_initial,
             move |s, value| {
                 let delay = parse_note_time_ms(value, MAX_VIBRATO_FADE_SECONDS)?;
-                articulation_edits(s, pattern, &delay_ids, |draft| {
-                    let expr = ensure_expression(draft);
-                    let vib = match expr.vibrato.as_mut() {
-                        Some(existing) => existing,
-                        None => expr.vibrato.insert(default_vibrato()?),
-                    };
-                    vib.delay = delay;
+                articulation::edits(s, pattern, &delay_ids, |_, draft| {
+                    articulation::vibrato_of(draft)?.delay = delay;
                     Ok(())
                 })
             },

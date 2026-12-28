@@ -50,7 +50,8 @@ pub use replacement::SongReset;
 mod samples;
 pub use edits::{
     AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, ConnectionPreview, DeleteEntity,
-    GraphConnection, GraphEdit, InstrumentEdit, InstrumentProperty, RoutingEdit, TrackEdit,
+    GraphConnection, GraphEdit, InstrumentEdit, InstrumentProperty, NodeSlotDraft, RoutingEdit,
+    SlotBinding, TrackEdit,
 };
 pub use fork::ForkInstrument;
 pub use preparation::{OperationReservation, PreparedOperation, ReservedOperation};
@@ -326,6 +327,7 @@ impl ApplicationCore {
             .iter()
             .filter(|entity| entity.removed(&candidate))
             .filter_map(|entity| entity.entity())
+            .chain(edits::removed_slots(before.document().data(), &candidate))
             .collect();
         let prepared = self
             .owner

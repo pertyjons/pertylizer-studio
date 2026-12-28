@@ -24,7 +24,6 @@ pub(super) fn pattern(
     };
     let mut metronome = Metronome::new(plan.clock())?;
     let mut cursor = Cursor::new(snapshot);
-    cursor.warnings.schedule(plan.diagnostics());
     let prepared = Event::Prepared(
         rate,
         plan.live_targets().cloned().collect(),
@@ -121,20 +120,15 @@ pub(super) fn pattern(
                     break;
                 }
             }
-            let revision = plan.snapshot_revision();
-            if announced != Some(revision) || !cursor.warnings.is_empty() {
+            let standing = cursor.standing(&plan);
+            if announced.as_ref() != Some(&standing) || cursor.has_news() {
                 // Every status replaces the previous text. Include persistent limits
                 // when a transient monitor warning arrives on the same revision.
-                cursor.warnings.schedule(plan.diagnostics());
-                let warnings = match (plan.parameter_warning(), cursor.warnings.summary()) {
-                    (Some(parameter), Some(message)) => Some(format!("{parameter} · {message}")),
-                    (Some(parameter), None) => Some(parameter.to_owned()),
-                    (None, message) => message,
-                };
-                match ui.send(report(Event::Bar(revision, warnings))) {
+                let event = cursor.event(&standing);
+                match ui.send(report(event)) {
                     Ok(()) => {
-                        announced = Some(revision);
-                        cursor.warnings = Default::default();
+                        announced = Some(standing);
+                        cursor.told();
                     }
                     Err(SendError::Full(_)) => {} // Retry with accumulated warnings on the next block.
                     Err(SendError::Closed(_)) => break,

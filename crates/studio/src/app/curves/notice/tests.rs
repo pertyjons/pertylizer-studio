@@ -36,7 +36,8 @@ fn knot() -> Knot {
 }
 
 fn add(song: &mut Song, owner: Owner, target: Target) -> Checked {
-    song.apply(owner.create_with(target, &[knot()])?)?;
+    let snapshot = song.core.snapshot();
+    song.apply(owner.create_with(snapshot.document().data(), target, &[knot()])?)?;
     Ok(())
 }
 
@@ -227,7 +228,9 @@ fn points_after_the_end_of_a_pattern_are_explained() -> Checked {
     };
     let end = BAR.as_u64();
     let pan = RelativeTarget::ThisTrackPerformanceMix(MixParameter::Pan);
-    song.apply(owner.create_with(Target::Pattern(pan), &[at(end), at(end + 1)])?)?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    song.apply(owner.create_with(data, Target::Pattern(pan), &[at(end), at(end + 1)])?)?;
     assert!(said(&song, owner, 0)?.starts_with("Points after the end"));
     let snapshot = song.core.snapshot();
     let lane = owner

@@ -1,7 +1,8 @@
 //! Browser drops use the same timeline coordinates and document edits as clicks.
 use super::roll::panels::source::{Item, Transfer};
 use super::*;
-use perty_project::{authoring::operations::TrackEdit, identity::InstrumentId};
+use crate::app::curves::bindings;
+use perty_project::{authoring::operations::AtomicEdit, identity::InstrumentId};
 
 // Even a forbidden drop must keep the timeline still under the pointer.
 #[derive(Clone, Copy, PartialEq)]
@@ -95,20 +96,24 @@ impl Timeline {
                 self.inspector.clip(id)?;
             }
             Target::Header(track, id) => {
-                let op = Op::Track(TrackEdit::BindInstrument {
-                    track,
-                    instrument: Some(id),
-                });
-                if let Err(error) = self.owner.borrow_mut().apply(op) {
+                let ops =
+                    bindings::instrumented(&self.owner.borrow().core.snapshot(), track, Some(id));
+                let applied = self.owner.borrow_mut().apply_all(AtomicEdit::new(ops));
+                if let Err(error) = applied {
                     self.message.set(error.to_string())?;
                     return Ok(false);
                 }
                 self.inspector.track(&self.browser, track)?;
-                self.message.set(format!(
-                    "Track {} now uses instrument {}",
-                    track.as_u64(),
-                    id.as_u64()
-                ))?;
+                let missing = self.missing(|clip| clip.track == track);
+                self.message.set(if missing.is_empty() {
+                    format!(
+                        "Track {} now uses instrument {}",
+                        track.as_u64(),
+                        id.as_u64()
+                    )
+                } else {
+                    missing
+                })?;
             }
         }
         Ok(true)

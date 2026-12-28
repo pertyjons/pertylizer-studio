@@ -140,6 +140,12 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
         state.live.get()?,
         format!("Loop · Pattern {id} · revision {ordinal}")
     );
+    // A refused bar keeps the earlier notes, unless a newer one is on its way.
+    rig.send(Event::BarRefused(before.revision(), "Old".into()))?;
+    assert_eq!(state.warning.get()?, "");
+    rig.send(Event::BarRefused(latest, "Too high".into()))?;
+    assert_eq!(state.warning.get()?, "Too high");
+    assert!(state.live.get()?.contains("before the last change"));
     use perty_project::notes::{ClipTick, TickSpan};
     let mut heard = sequence::Heard {
         key: MidiNote::A4,

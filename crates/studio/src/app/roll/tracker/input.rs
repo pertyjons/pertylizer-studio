@@ -1,7 +1,11 @@
 //! Tracker-specific step entry and recording. See `keyboard/input.rs` for
 //! the shared key layout and audition gestures used by Samples and Tracker.
-mod numeric;
+mod copy;
+mod entry;
+mod lanes;
 mod pointer;
+use super::commands::Code;
+use super::entry::Entry;
 use super::*;
 use perty_project::authoring::operations::EditorEdit;
 use properties::NoteValue;
@@ -78,6 +82,15 @@ impl Roll {
         Ok(())
     }
 
+    /// The notes that an edit changes: all that are marked, wherever that was done.
+    fn edited(&self) -> BTreeSet<NoteId> {
+        if self.marked.is_empty() {
+            self.tracker.range_ids()
+        } else {
+            self.marked.clone()
+        }
+    }
+
     fn cursor_changed(&mut self) -> Result<(), RuntimeError> {
         self.tracker.digits.clear();
         self.options.follow.set(false)?;
@@ -87,57 +100,6 @@ impl Roll {
         self.marked = self.tracker.range_ids();
         self.publish_selection()
     }
-    fn change_field(&self, delta: i64, reset: bool) -> Result<(), RuntimeError> {
-        let length = self.options.tracker.length.get()?;
-        self.write_field(|n| {
-            let value = match self.tracker.field {
-                0 => properties::Field::Pitch
-                    .parse_integer(i64::from(n.pitch.as_u8()) + delta)
-                    .ok(),
-                1 if reset => Some(NoteValue::Velocity(NoteVelocity::new(UnitValue::MAX))),
-                1 => {
-                    let level =
-                        (n.velocity.as_unit().as_normalized().as_f32() * 127.).round() as i64;
-                    properties::Field::Velocity
-                        .parse_integer(level + delta)
-                        .ok()
-                }
-                2 if reset => Some(NoteValue::Length(length)),
-                2 => n
-                    .duration
-                    .unwrap_or(self.snap)
-                    .as_u64()
-                    .checked_add_signed(delta)
-                    .filter(|n| *n > 0)
-                    .map(|v| NoteValue::Length(TickSpan::new(v))),
-                _ if reset => Some(NoteValue::Start(anchor(n.start, self.tracker.spacing))),
-                _ => n
-                    .start
-                    .as_u64()
-                    .checked_add_signed(delta)
-                    .map(|v| NoteValue::Start(ClipTick::new(v))),
-            };
-            value.ok_or_else(|| "Outside the note range".into())
-        })
-    }
-
-    fn write_field(
-        &self,
-        field: impl Fn(&perty_project::notes::Note) -> Result<NoteValue, crate::document::Error>,
-    ) -> Result<(), RuntimeError> {
-        let Ok(bar) = &self.bar else {
-            return Ok(());
-        };
-        let ids = self.tracker.range_ids();
-        if ids.is_empty() {
-            return Ok(());
-        }
-        match properties::changes_by(&bar.source, bar.id, &ids, field, bar.poly) {
-            Ok(ops) => self.batch(ops),
-            Err(e) => self.message.set(e.to_string()),
-        }
-    }
-
     fn move_voice(&self, forward: bool) -> Result<(), RuntimeError> {
         let Some(note) = self.tracker.current() else {
             return Ok(());
@@ -173,14 +135,19 @@ impl Roll {
             .filter_map(|(voice, notes)| (!notes.is_empty()).then_some(voice));
         let next = match direction {
             pert_ui::FocusDirection::Backward => occupied.rfind(|&v| v < t.voice),
+            // The voices come after the lanes.
+            pert_ui::FocusDirection::Forward if t.lane().is_some() => occupied.next(),
             pert_ui::FocusDirection::Forward => occupied.find(|&v| v > t.voice),
         };
+        let next =
+            next.filter(|_| t.lane().is_none() || direction == pert_ui::FocusDirection::Forward);
         let Some(next) = next else {
             return Ok(InputOutcome::Ignored);
         };
         t.origin = None;
         t.voice = next;
-        t.reveal();
+        self.leave_lane()?;
+        self.tracker.reveal();
         self.cursor_changed()?;
         cx.invalidate(Invalidation::Paint);
         Ok(InputOutcome::Handled)
@@ -205,12 +172,39 @@ impl Roll {
             return Ok(done);
         }
         let last = self.tracker.count(bar) - 1;
+        if self.tracker.lane().is_some() && self.tracker.pending.is_none() {
+            return self.lane_key(cx, event, k, last);
+        }
         if self.tracker.field != 0
             && self.tracker.pending.is_none()
             && !k.modifiers().primary()
             && !k.modifiers().alt
-            && self.numeric_key(event)?
+            && if self.tracker.field == COMMAND {
+                self.command_key(event, k.control_key(event))?
+            } else {
+                self.numeric_key(event)?
+            }
         {
+            cx.invalidate(Invalidation::Paint);
+            return Ok(done);
+        }
+        if k.modifiers().primary()
+            && !k.modifiers().shift
+            && !k.modifiers().alt
+            && self.tracker.pending.is_none()
+            && event.transition == KeyTransition::Pressed
+        {
+            match k.control_key(event) {
+                KeyC => self.copy_column()?,
+                KeyV => self.paste_column()?,
+                key => {
+                    if key == KeyA {
+                        self.tracker.origin = None;
+                    }
+                    return Ok(None);
+                }
+            }
+            self.tracker.digits.clear();
             cx.invalidate(Invalidation::Paint);
             return Ok(done);
         }
@@ -238,12 +232,23 @@ impl Roll {
         if k.modifiers().primary() {
             return Ok(None);
         }
+        let codes = Entry::codes(self);
         let t = &mut self.tracker;
+        // Left and right go through the commands of the note before they leave the column.
+        if t.field == COMMAND
+            && !k.modifiers().shift
+            && matches!(key, ArrowLeft | ArrowRight)
+            && commands::turn(&mut t.chosen, &codes, key == ArrowRight)
+        {
+            t.digits.clear();
+            cx.invalidate(Invalidation::Paint);
+            return Ok(done);
+        }
         let row = (t.cursor.as_u64() / t.spacing.as_u64()) as usize;
 
         let max = t.max_voice();
         let previous = (anchor(t.cursor, t.spacing), t.voice);
-        let fields = if t.compact_voice(t.voice) { 1 } else { 4 };
+        let fields = if t.compact_voice(t.voice) { 1 } else { FIELDS };
         match key {
             ArrowUp => t.cursor = t.tick(row.saturating_sub(1)),
             ArrowDown => t.cursor = t.tick((row + 1).min(last)),
@@ -255,7 +260,12 @@ impl Roll {
             ArrowRight if t.field + 1 < fields => t.field += 1,
             ArrowLeft if t.voice > 0 => {
                 t.voice -= 1;
-                t.field = if t.compact_voice(t.voice) { 0 } else { 3 };
+                t.field = if t.compact_voice(t.voice) { 0 } else { COMMAND };
+            }
+            ArrowLeft if t.lane_count() > 0 => {
+                let lane = t.lane_count() - 1;
+                self.enter_lane(cx, lane)?;
+                return Ok(done);
             }
             ArrowRight if t.voice < max => {
                 t.voice += 1;
@@ -279,8 +289,20 @@ impl Roll {
                 }
             }
             Enter => {
+                let page = (t.field == COMMAND)
+                    .then(|| t.command(&codes).map_or("expression", Code::page));
                 self.cursor_changed()?;
-                self.options.inspect.set(true)?;
+                if let Some(page) = page {
+                    if self.marked.is_empty() {
+                        self.message
+                            .set("Select a note to see how it is played".into())?;
+                    } else if !self.inspector.page(page)? {
+                        self.message
+                            .set("The Inspector is pinned to something else".into())?;
+                    }
+                } else {
+                    self.options.inspect.set(true)?;
+                }
                 return Ok(done);
             }
             BracketLeft | BracketRight => {
@@ -292,11 +314,19 @@ impl Roll {
             Equal | Minus | Delete if key != Delete || t.field > 0 => {
                 t.digits.clear();
                 cx.invalidate(Invalidation::Paint);
-                self.change_field(if key == Minus { -1 } else { 1 }, key == Delete)?;
+                if t.field == COMMAND {
+                    let step = if key == Minus { -1. } else { 1. };
+                    self.change_command((key != Delete).then_some(step))?;
+                } else {
+                    self.change_field(if key == Minus { -1 } else { 1 }, key == Delete)?;
+                }
                 return Ok(done);
             }
-            Delete if !t.range_ids().is_empty() => {
-                self.cursor_changed()?;
+            Delete if !self.edited().is_empty() => {
+                // All that are marked, as for other edits. The caller deletes them.
+                self.tracker.digits.clear();
+                self.marked = self.edited();
+                self.publish_selection()?;
                 return Ok(None);
             }
             _ => return Ok(Some(InputOutcome::Ignored)),

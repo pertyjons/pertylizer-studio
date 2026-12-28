@@ -139,7 +139,7 @@ impl Lab {
         let bar = phrase::Bar::read(&snapshot, pattern)?;
         let (note, mut tone) = bar.notes[0];
         tone.pitch = MidiNote::new(tone.pitch.as_u8() - 1)?;
-        let draft = bar.replacement(note, tone)?;
+        let draft = bar.replacement(note, tone).map_err(app_error)?;
         song.apply(Op::Musical(MusicalEdit::ReplaceNote {
             pattern: PatternTarget::Existing(pattern),
             note,

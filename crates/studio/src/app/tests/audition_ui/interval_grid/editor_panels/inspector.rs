@@ -135,7 +135,7 @@ fn inspector_preserves_advanced_notes_in_both_editors() -> TestResult {
         )?)?;
         Driver::new(&mut lab.ui).settle()?;
         let before = lab.snapshot();
-        assert!(Bar::read(&before, before.document().data().patterns[0].id).is_err());
+        assert!(Bar::read(&before, before.document().data().patterns[0].id).is_ok());
         let mut expected = before.document().candidate();
         enter(&mut lab, "music-note-name", "D4")?;
         expected.patterns[0].notes[0].pitch = perty_core::MidiNote::new(62)?;
@@ -147,8 +147,9 @@ fn inspector_preserves_advanced_notes_in_both_editors() -> TestResult {
         tab(&mut lab, "expression")?;
         reveal(&mut lab, "glide")?;
         tab(&mut lab, "ornament")?;
+        lab.click("music-ornament")?;
         compact(&mut lab)?;
-        reveal(&mut lab, "spacing")?;
+        reveal(&mut lab, "placement")?;
     }
     Ok(())
 }
@@ -559,6 +560,13 @@ fn inspector_multi_note_articulation_is_atomic_and_undoable() -> TestResult {
         .document()
         .candidate();
     data.patterns[0].notes[0].legato = true;
+    data.patterns[0].notes[0].expression = Some(perty_project::notes::NoteExpression {
+        vibrato: None,
+        accent: None,
+        gate: None,
+        ghost: false,
+        probability: Some(perty_project::sampling::UnitValue::try_from(0.3)?),
+    });
     let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
     open(&mut lab, Workspace::Patterns, "note-editor")?;
     stripe(&mut lab, "patterns-panels", "stripe-right")?;
@@ -602,5 +610,131 @@ fn inspector_multi_note_articulation_is_atomic_and_undoable() -> TestResult {
         let glide = note.glide.as_ref().ok_or("expected glide on both notes")?;
         assert_eq!(glide.time.as_milliseconds().as_f32(), 80.0);
     }
+
+    // A level that only one of them has is shown as mixed, and a typed one goes to both.
+    let level = |lab: &Lab, i: usize| {
+        lab.snapshot().document().data().patterns[0].notes[i]
+            .expression
+            .as_ref()
+            .and_then(|e| e.probability)
+            .map(|v| v.as_normalized().as_f32())
+    };
+    let before = lab.snapshot();
+    assert_eq!((level(&lab, 0), level(&lab, 1)), (Some(0.3), None));
+    let shown = |lab: &mut Lab, key: &str| -> Result<String, Box<dyn std::error::Error>> {
+        let id = lab.ui.find_descendant(&lab.root, key)?.ok_or("field")?;
+        Ok(format!("{:?}", Driver::new(&mut lab.ui).semantics(&id)?))
+    };
+    assert!(shown(&mut lab, "music-chance-level")?.contains('—'));
+    lab.click("music-chance")?;
+    assert_eq!((level(&lab, 0), level(&lab, 1)), (Some(0.3), Some(0.5)));
+    lab.ui.focus(&roll)?;
+    lab.history(KeyChord::primary('z'))?;
+    enter(&mut lab, "music-chance-level", "25")?;
+    assert_eq!((level(&lab, 0), level(&lab, 1)), (Some(0.25), Some(0.25)));
+    let typed = lab.revision();
+    for wrong in ["101", "-1", "often"] {
+        enter(&mut lab, "music-chance-level", wrong)?;
+        assert_eq!(lab.revision(), typed);
+    }
+    let edited = lab.snapshot();
+    lab.ui.focus(&roll)?;
+    lab.history(KeyChord::primary('z'))?;
+    assert_eq!(lab.snapshot().document(), before.document());
+    lab.history(KeyChord::primary('z').shifted())?;
+    assert_eq!(lab.snapshot().document(), edited.document());
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("expression.ptz.zip");
+    let saved = lab.session.owner.borrow().save_native(&path);
+    assert!(matches!(
+        saved.map_err(app_error)?,
+        crate::song::SaveOutcome::Durable
+    ));
+    let reopened = Song::open_native(&path).map_err(app_error)?;
+    assert_eq!(reopened.core.snapshot().document(), edited.document());
+
+    lab.click("music-ghost")?;
+    lab.click("music-accent")?;
+    lab.click("music-gate")?;
+    for note in &lab.snapshot().document().data().patterns[0].notes[..2] {
+        let expression = note.expression.as_ref().ok_or("expression")?;
+        assert!(expression.ghost);
+        assert_eq!(expression.accent.map(|v| v.as_gain().as_f32()), Some(1.25));
+        assert_eq!(
+            expression.gate.map(|v| v.as_normalized().as_f32()),
+            Some(0.5)
+        );
+    }
+    enter(&mut lab, "music-accent-level", "150")?;
+    let typed = lab.revision();
+    enter(&mut lab, "music-gate-level", "150")?;
+    assert_eq!(lab.revision(), typed);
+    Ok(())
+}
+
+#[test]
+fn inspector_edits_every_part_of_an_ornament() -> TestResult {
+    use perty_project::notes::{Ornament, OrnamentDynamics, OrnamentPlacement, OrnamentSpacing};
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    stripe(&mut lab, "patterns-panels", "stripe-right")?;
+    let roll = lab.ui.find_descendant(&lab.root, "note-editor")?;
+    let roll = roll.ok_or("roll")?;
+    lab.ui.focus(&roll)?;
+    Driver::new(&mut lab.ui).chord(KeyChord::primary('a'), KeyCode::KeyA)?;
+    tab(&mut lab, "ornament")?;
+    let before = lab.snapshot();
+    let ornaments = |lab: &Lab| -> Vec<Option<Ornament>> {
+        let snapshot = lab.snapshot();
+        let notes = &snapshot.document().data().patterns[0].notes;
+        notes.iter().map(|n| n.ornament.clone()).collect()
+    };
+    lab.click("music-ornament")?;
+    assert!(ornaments(&lab).iter().all(Option::is_some));
+    enter(&mut lab, "music-hits", "5")?;
+    enter(&mut lab, "music-spacing", "0")?;
+    enter(&mut lab, "music-offset", "-2")?;
+    enter(&mut lab, "music-grace-gate", "35")?;
+    let typed = lab.revision();
+    for (field, wrong) in [
+        ("music-hits", "65"),
+        ("music-spacing", "-1"),
+        ("music-offset", "0.5"),
+        ("music-offset", "100"),
+        ("music-grace-gate", "101"),
+    ] {
+        enter(&mut lab, field, wrong)?;
+        assert_eq!(lab.revision(), typed, "{field} {wrong}");
+    }
+    for (field, index) in [
+        ("music-spacing-curve", 1),
+        ("music-dynamics", 2),
+        ("music-placement", 0),
+    ] {
+        reveal(&mut lab, field)?;
+        let select = lab.ui.find_descendant(&lab.root, field)?.ok_or(field)?;
+        let mut driver = Driver::new(&mut lab.ui);
+        let control = driver.exposed_part(&select, "control")?;
+        let options = driver.exposed_part(&select, "options")?;
+        driver.click(&control)?;
+        driver.click_item(&options, index)?;
+    }
+    for ornament in ornaments(&lab) {
+        let ornament = ornament.ok_or("ornament")?;
+        assert_eq!((ornament.count.as_u32(), ornament.spacing.as_u64()), (5, 0));
+        assert_eq!(ornament.pitch_offset.as_semitones().as_f32(), -2.);
+        assert_eq!(ornament.grace_gate.as_normalized().as_f32(), 0.35);
+        assert_eq!(ornament.spacing_curve, OrnamentSpacing::Accelerate);
+        assert_eq!(ornament.dynamics, OrnamentDynamics::Decrescendo);
+        assert_eq!(ornament.placement, OrnamentPlacement::LeadIn);
+    }
+    // The first note starts with the pattern, so its four grace notes are not heard.
+    let early = lab.ui.find_descendant(&lab.root, "early")?;
+    assert!(early.is_some());
+    lab.ui.focus(&roll)?;
+    for _ in 0..8 {
+        lab.history(KeyChord::primary('z'))?;
+    }
+    assert_eq!(lab.snapshot().document(), before.document());
     Ok(())
 }

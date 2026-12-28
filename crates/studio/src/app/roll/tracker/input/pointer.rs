@@ -51,10 +51,13 @@ impl Roll {
                 }
             }
             PointerKind::Press(PointerButton::Primary) => {
-                let column = t.visible().find(|(_, x, w)| at.x() >= *x && at.x() < x + w);
-                if at.x() >= GUTTER && column.is_none() {
+                let slot = t.slots().find(|(_, x, w)| at.x() >= *x && at.x() < x + w);
+                if at.x() >= GUTTER && slot.is_none() {
                     return Ok(InputOutcome::Handled);
                 }
+                let lanes = t.lane_count();
+                let lane = slot.map(|(slot, ..)| slot).filter(|slot| *slot < lanes);
+                let column = slot.and_then(|(slot, x, w)| Some((slot.checked_sub(lanes)?, x, w)));
                 if at.y() < ROW {
                     if let Some((v, _, _)) = column
                         && !t.compact
@@ -76,18 +79,26 @@ impl Roll {
                 if offset >= t.rows.get() || row >= t.count(bar) {
                     return Ok(InputOutcome::Handled);
                 }
-                t.origin = cx
-                    .modifiers()
-                    .shift
-                    .then_some(t.origin.unwrap_or((anchor(t.cursor, t.spacing), t.voice)));
+                // A range stays in the voices or in one lane.
+                let same = lane.is_some() || column.is_some();
+                let extend = cx.modifiers().shift && (!same || lane == t.lane());
+                t.origin =
+                    extend.then_some(t.origin.unwrap_or((anchor(t.cursor, t.spacing), t.voice)));
                 t.cursor = t.tick(row);
+                if let Some(lane) = lane {
+                    self.enter_lane(cx, lane)?;
+                    return Ok(InputOutcome::Handled);
+                }
                 if let Some((v, x, _)) = column {
                     t.voice = v;
                     t.field = (1..paint::OFFSETS.len())
                         .take_while(|&i| t.field_x(v, i) <= at.x() - x)
                         .count();
+                    self.leave_lane()?;
                 }
+                self.tracker.automation.stepping = false;
                 self.cursor_changed()?;
+                self.tell_lane()?;
             }
             _ => return Ok(InputOutcome::Ignored),
         }

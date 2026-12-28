@@ -1,6 +1,9 @@
 //! The tools for the selected point: its exact place, its shape, and removal.
 use super::*;
-use crate::app::curves::{shape, targets::Scale};
+use crate::app::curves::{
+    shape,
+    targets::{Scale, digits, through},
+};
 use pert_ui::{
     InlineDecimal, InlineInteger, InlineReadout, NumberFormat, NumberInputError, Signal,
 };
@@ -15,16 +18,6 @@ pub(super) struct Selected<'a> {
     pub scale: Scale,
     /// The last time that can be typed.
     pub end: TickSpan,
-}
-
-/// How far a value is through its range, in the precision that points hold.
-fn through(value: f64, (low, high): (f64, f64)) -> f32 {
-    ((value - low) / (high - low)) as f32
-}
-
-fn digits(text: String) -> String {
-    let zero = (text.trim_start_matches('-').trim_matches(['0', '.'])).is_empty();
-    if zero { "0".to_owned() } else { text }
 }
 
 /// Text that gives the same point when it is typed again. Single precision has the

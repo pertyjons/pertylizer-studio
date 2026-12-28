@@ -1,0 +1,251 @@
+//! The same lanes as columns in the Tracker.
+use super::*;
+use perty_project::{
+    authoring::operations::{AutomationEdit, AutomationLaneDraft, ProjectOperation as Op},
+    timeline::{ClipLane, MixParameter, RelativeTarget},
+};
+
+const EDITORS: [(Workspace, &str); 2] = [
+    (Workspace::Patterns, "note-editor"),
+    (Workspace::Arrangement, "embedded-roll"),
+];
+
+fn keys(lab: &mut Lab, codes: &[KeyCode]) -> TestResult {
+    let mut driver = Driver::new(&mut lab.ui);
+    for code in codes {
+        driver.key(*code)?;
+        driver.settle()?;
+    }
+    Ok(())
+}
+
+fn primary(lab: &mut Lab, key: char, code: KeyCode) -> TestResult {
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.chord(pert_ui::KeyChord::primary(key), code)?;
+    driver.settle()?;
+    Ok(())
+}
+
+fn lane(lab: &Lab) -> ClipLane {
+    lab.snapshot().document().data().patterns[0].automation[0].clone()
+}
+
+fn read(lab: &Lab) -> Vec<(u64, f32)> {
+    let points = lane(lab).points.into_iter();
+    points
+        .map(|point| (point.at.as_u64(), point.value.as_normalized().as_f32()))
+        .collect()
+}
+
+/// One entry of what the Tracker says about itself.
+fn told(lab: &Lab, editor: &WidgetId, name: &str) -> Result<Value, Failure> {
+    let details = crate::app::tests::ui_pilot::inspect(&lab.ui, editor)?.details;
+    let Some(Value::Object(tracker)) = details.properties.get("tracker") else {
+        return Err("tracker".into());
+    };
+    Ok(tracker.get(name).ok_or("entry")?.clone())
+}
+
+/// A pattern with a lane for Pan, in the Tracker of `editor`, with the cursor in the lane.
+fn in_lane((view, key): (Workspace, &str)) -> Result<(Lab, WidgetId), Failure> {
+    let mut song = arrangement::lab().map_err(app_error)?;
+    let pattern = song.core.snapshot().document().data().patterns[0].id;
+    let draft = AutomationLaneDraft::Pattern {
+        pattern,
+        target: RelativeTarget::ThisTrackPerformanceMix(MixParameter::Pan),
+        points: Vec::new(),
+    };
+    song.apply(Op::Automation(AutomationEdit::Create(draft)))
+        .map_err(app_error)?;
+    let mut lab = Lab::mount(song)?;
+    open(&mut lab, view, key)?;
+    lab.edit_as(key, "Tracker")?;
+    let node = lab.ui.find_descendant(&lab.root, key)?.ok_or("tracker")?;
+    lab.ui.focus(&node)?;
+    keys(&mut lab, &[KeyCode::Home, KeyCode::ArrowLeft])?;
+    Ok((lab, node))
+}
+
+#[test]
+fn values_are_typed_stepped_and_removed_in_rows() -> TestResult {
+    for editor in EDITORS {
+        use KeyCode::*;
+        let (mut lab, node) = in_lane(editor)?;
+        let start = lab.snapshot();
+        let notes = start.document().data().patterns[0].notes.clone();
+        // The first minus is a sign, and nothing is written before Enter.
+        keys(&mut lab, &[Minus, Digit5, Digit0])?;
+        assert_eq!(told(&lab, &node, "typed")?, Value::Text("-50".into()));
+        assert_eq!(lab.revision(), start.revision());
+        keys(&mut lab, &[Enter, ArrowDown, ArrowDown])?;
+        keys(&mut lab, &[Digit5, Digit2, Period, Digit0, Enter])?;
+        let Value::Number(step) = told(&lab, &node, "ticks_per_row")? else {
+            return Err("row length".into());
+        };
+        let step = step as u64;
+        assert_eq!(read(&lab), [(0, 0.25), (2 * step, 0.76)]);
+        assert_eq!(told(&lab, &node, "typed")?, Value::Text(String::new()));
+        let Value::List(columns) = told(&lab, &node, "lanes")? else {
+            return Err("lanes".into());
+        };
+        let Some(Value::Object(column)) = columns.first() else {
+            return Err("lane".into());
+        };
+        assert_eq!(column["name"], Value::Text("Track → Pan".into()));
+        let Value::List(cells) = &column["cells"] else {
+            return Err("cells".into());
+        };
+        let Value::Object(between) = &cells[1] else {
+            return Err("cell".into());
+        };
+        assert_eq!(between["between"], Value::Text("1".into()));
+
+        // Letters do not reach the keyboard, and a wrong value stays to be corrected.
+        let typed = lab.revision();
+        keys(&mut lab, &[KeyZ, KeyA, Digit1, Digit0, Digit1, Enter])?;
+        assert_eq!(told(&lab, &node, "typed")?, Value::Text("101".into()));
+        assert_eq!(lab.revision(), typed);
+        keys(&mut lab, &[Escape, Equal])?;
+        assert!((read(&lab)[1].1 - 0.77).abs() < 1e-5);
+
+        // Two rows go on below, and Delete empties a selection.
+        keys(&mut lab, &[Home])?;
+        for _ in 0..2 {
+            let chord = pert_ui::KeyChord::named(ArrowDown).shifted();
+            Driver::new(&mut lab.ui).chord(chord, ArrowDown)?;
+        }
+        primary(&mut lab, 'c', KeyC)?;
+        keys(&mut lab, &[ArrowDown])?;
+        primary(&mut lab, 'v', KeyV)?;
+        let times: Vec<_> = read(&lab).iter().map(|point| point.0).collect();
+        assert_eq!(times, [0, 2 * step, 3 * step, 5 * step]);
+        keys(&mut lab, &[Home])?;
+        let chord = pert_ui::KeyChord::named(End).shifted();
+        Driver::new(&mut lab.ui).chord(chord, End)?;
+        keys(&mut lab, &[Delete])?;
+        assert!(read(&lab).is_empty());
+        let after = lab.snapshot().document().data().patterns[0].notes.clone();
+        assert_eq!(after, notes);
+        for _ in 0..5 {
+            lab.history(pert_ui::KeyChord::primary('z'))?;
+        }
+        assert_eq!(lab.snapshot().document(), start.document());
+    }
+    Ok(())
+}
+
+/// Pan has a sign, but minus also goes down, one step for each key.
+#[test]
+fn minus_goes_on_down_once_a_point_moves() -> TestResult {
+    use KeyCode::*;
+    let (mut lab, node) = in_lane(EDITORS[0])?;
+    keys(&mut lab, &[Digit5, Digit0, Enter, Minus])?;
+    assert_eq!(told(&lab, &node, "typed")?, Value::Text("-".into()));
+    keys(&mut lab, &[Minus, Minus, Minus])?;
+    assert!((read(&lab)[0].1 - 0.72).abs() < 1e-5, "{:?}", read(&lab));
+    keys(&mut lab, &[Equal, Minus])?;
+    assert!((read(&lab)[0].1 - 0.72).abs() < 1e-5);
+    keys(&mut lab, &[Escape, Minus, Digit5, Enter])?;
+    assert_eq!(read(&lab), [(0, 0.475)]);
+    // Without a point there is nothing to move, so minus is a sign again.
+    keys(&mut lab, &[Delete, Equal, Minus])?;
+    assert_eq!(told(&lab, &node, "typed")?, Value::Text("-".into()));
+    Ok(())
+}
+
+/// A range that began in a bar that is gone cannot write past the end, and the line about
+/// the lane goes with the Tracker.
+#[test]
+fn a_shorter_pattern_and_the_piano_roll_let_go_of_the_lane() -> TestResult {
+    use KeyCode::*;
+    let (mut lab, node) = in_lane(EDITORS[0])?;
+    lab.click("note-editor-extend")?;
+    lab.ui.focus(&node)?;
+    keys(&mut lab, &[End])?;
+    let chord = pert_ui::KeyChord::named(Home).shifted();
+    Driver::new(&mut lab.ui).chord(chord, Home)?;
+    lab.click("note-editor-shorten")?;
+    lab.ui.focus(&node)?;
+    keys(&mut lab, &[Digit5, Enter])?;
+    assert_eq!(read(&lab), [(0, 0.525)]);
+    lab.edit_as("note-editor", "Piano Roll")?;
+    let line = status_of(&mut lab, NOTES, "roll-help")?;
+    assert!(!line.contains("Track → Pan"), "{line}");
+    Ok(())
+}
+
+/// The cursor stays in the voices when its lane comes back.
+#[test]
+fn a_lane_that_goes_does_not_take_the_cursor_back() -> TestResult {
+    let (mut lab, node) = in_lane(EDITORS[0])?;
+    let field = |lab: &Lab| -> Result<Value, Failure> {
+        let Value::Object(cursor) = told(lab, &node, "cursor")? else {
+            return Err("cursor".into());
+        };
+        Ok(cursor["field"].clone())
+    };
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(told(&lab, &node, "lanes")?, Value::List(Vec::new()));
+    assert_eq!(field(&lab)?, Value::Text("note".into()));
+    let line = status_of(&mut lab, NOTES, "roll-help")?;
+    assert!(!line.contains("Track → Pan"), "{line}");
+    lab.history(pert_ui::KeyChord::primary('y'))?;
+    assert_eq!(lane(&lab).points, []);
+    assert_eq!(field(&lab)?, Value::Text("note".into()));
+    Ok(())
+}
+
+/// The curve is in Patterns, wherever the Tracker is.
+#[test]
+fn enter_opens_the_lane_as_a_curve() -> TestResult {
+    for editor in EDITORS {
+        let (mut lab, _) = in_lane(editor)?;
+        let panels = lab.session.pattern_panels.clone();
+        let open = panels.expanded_binding(&lab.ui, crate::app::curves::KEY)?;
+        assert!(!open.get()?);
+        // The editor can be gone when the key comes up.
+        lab.ui.key_input(KeyCode::Enter, KeyAction::Press)?;
+        Driver::new(&mut lab.ui).settle()?;
+        lab.ui.key_input(KeyCode::Enter, KeyAction::Release)?;
+        let curve = part(&lab, NOTES, "automation-curve")?;
+        assert!(open.get()? && lab.ui.bounds(&curve)?.is_some());
+        let id = lane(&lab).id;
+        assert_eq!(lab.session.pattern_lane.get()?, Some(id));
+        let view = lab.session.nav.objects.current(Workspace::Patterns)?;
+        assert!(matches!(view, Some(Object::Pattern(_))));
+    }
+    Ok(())
+}
+
+/// The cursor goes between lanes and voices, and Compact leaves only the voices.
+#[test]
+fn lanes_and_voices_share_the_row() -> TestResult {
+    use KeyCode::*;
+    let (mut lab, node) = in_lane(EDITORS[0])?;
+    let cursor = |lab: &Lab, name: &str| -> Result<Value, Failure> {
+        let Value::Object(cursor) = told(lab, &node, "cursor")? else {
+            return Err("cursor".into());
+        };
+        Ok(cursor[name].clone())
+    };
+    let field = |name: &str| Value::Text(name.to_owned());
+    assert_eq!(cursor(&lab, "field")?, field("automation"));
+    let line = status_of(&mut lab, NOTES, "roll-help")?;
+    assert!(line.starts_with("Track → Pan · Type -100 to 100"), "{line}");
+    keys(&mut lab, &[ArrowRight])?;
+    assert_eq!(cursor(&lab, "field")?, field("note"));
+    keys(&mut lab, &[ArrowLeft, Tab])?;
+    assert_eq!(cursor(&lab, "field")?, field("note"));
+
+    // A click on a cell goes there too.
+    let r = lab.ui.bounds(&node)?.ok_or("bounds")?;
+    let cell = Point::new(r.x() + 100., r.y() + 23. * 3.5)?;
+    Driver::new(&mut lab.ui).click_at(cell)?;
+    assert_eq!(cursor(&lab, "field")?, field("automation"));
+    assert_eq!(cursor(&lab, "row")?, Value::Number(2.));
+    lab.click("compact")?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(cursor(&lab, "field")?, field("note"));
+    assert_eq!(told(&lab, &node, "lanes")?, Value::List(Vec::new()));
+    Ok(())
+}

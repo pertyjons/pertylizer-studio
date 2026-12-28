@@ -19,7 +19,11 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let owner = session.owner.clone();
     let navigation = nav.clone();
     let feedback = message.clone();
-    let inspector = inspector::Inspector::new(ui, session.pattern_tracker.clone())?;
+    let inspector = inspector::Inspector::with(
+        ui,
+        session.pattern_tracker.clone(),
+        session.pattern_panels.clone(),
+    )?;
     let next = inspector.clone();
     let icons = &nav.icons;
     let help = "Create an empty one-bar pattern";
@@ -128,7 +132,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     )?;
     let hint = inspector.tracker.read_only().map(|tracker| {
         if *tracker {
-            "Z S X D C … play · Tab changes voice · Backslash cycles starts · Shift selects a range · Enter applies · Esc cancels".to_owned()
+            "Z S X D C … play · Tab changes voice · Backslash cycles starts · Shift selects a range · Ctrl+C and Ctrl+V copy a column · Enter applies · Automation is left of the voices · Cmd: A accent, G gate, P probability, H ghost, L legato, S slide, V vibrato, O ornament".to_owned()
         } else {
             "Shift+click or drag to select · Arrows to move · Drag edges to resize · Right-click to remove · Ctrl+wheel to zoom · Home to reset".to_owned()
         }
@@ -140,6 +144,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let host = curves::Host {
         subject: (session.nav.objects.pattern()?).map(|id| Subject::Pattern(*id))?,
         message: message.clone(),
+        lane: session.pattern_lane.clone(),
         follow: surface.follow,
         sheet: curves::PATTERN,
     };
@@ -211,10 +216,19 @@ fn surface(
     let follow = options.follow.clone();
     let icons = session.nav.icons.clone();
     let prefix = key.to_owned();
+    // The numbers of a pattern's note have no place beside the whole song.
+    let shown = ReadSignal::combine(
+        (
+            &options.tracker.enabled.read_only(),
+            &options.tracker.song.read_only(),
+        ),
+        |(tracker, song)| *tracker && *song,
+    )?;
+    let arranging = key == "embedded-roll";
     let entry = pert_ui::Dynamic::new(settings.enabled.read_only(), move |cx, enabled| {
         if *enabled {
             settings
-                .tools(cx, &icons, &prefix)
+                .tools(cx, &icons, &prefix, arranging)
                 .unwrap_or_else(|e| Label::new(e.to_string()).key("error"))
         } else {
             Row::new(Vec::<Element>::new()).key("closed")
@@ -224,19 +238,37 @@ fn surface(
         bar.build(ui, &format!("{key}-bar"))?,
         entry.key("entry"),
         panels::toolbar(
-            properties::panel(session, &selected, &options, &message, key)?,
+            properties::panel(session, &selected, &options, &shown, &message, key)?,
             "note-actions",
         ),
     ])
     .gap(0)
     .align(pert_ui::Align::Stretch)
     .key(format!("{key}-tools"));
+    let song = if arranging {
+        Some(tracker::SongTracker::new(
+            session,
+            inspector.clone(),
+            options.tracker.clone(),
+            follow.clone(),
+            message.clone(),
+        )?)
+    } else {
+        None
+    };
+    let panels = inspector.clone();
+    let visits = options.tracker.visits.clone();
     let grid = ScrollArea::new(Element::new(
         key,
         Roll {
             inspector,
             cache: None,
             tracker: tracker::Tracker::default(),
+            panel: tracker::LanePanel {
+                nav: session.nav.clone(),
+                tools: session.pattern_panels.clone(),
+                lane: session.pattern_lane.clone(),
+            },
             tip: pert_ui::DragTooltip::new(ui),
             playhead: None,
             take: Vec::new(),
@@ -247,6 +279,7 @@ fn surface(
             lane: false,
             level: None,
             ghosts: vec![],
+            hits: Default::default(),
             originals: vec![],
             center: std::cell::Cell::new(None),
             owner: session.owner.clone(),
@@ -264,6 +297,23 @@ fn surface(
         },
     ))
     .key(format!("{key}-viewport"));
+    let grid = match song {
+        None => grid,
+        Some(song) => Element::new(
+            "roll-or-song",
+            tracker::Switch {
+                pattern: Some(grid),
+                song: Some(
+                    ScrollArea::new(Element::new("song-tracker", song)).key("song-viewport"),
+                ),
+                shown,
+                song_shown: false,
+                inspector: panels,
+                visits,
+                seen: 0,
+            },
+        ),
+    };
     Ok(Surface {
         header,
         grid,

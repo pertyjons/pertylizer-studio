@@ -167,6 +167,7 @@ pub(in crate::authoring::operations) fn changed(
         EditedEntity::Song => {
             old.metadata.name != new.metadata.name || old.transport != new.transport
         }
+        EditedEntity::Seed => old.seed != new.seed,
         EditedEntity::ProjectEditor => {
             old.editor.focused_instrument != new.editor.focused_instrument
                 || old.editor.row_grid != new.editor.row_grid
@@ -250,11 +251,7 @@ pub(in crate::authoring::operations) fn changed(
                         .iter()
                         .map(|n| n.id)
                         .eq(b.notes.iter().map(|n| n.id))
-                    || !a
-                        .node_slots
-                        .iter()
-                        .map(|s| s.id)
-                        .eq(b.node_slots.iter().map(|s| s.id))
+                    || a.node_slots != b.node_slots
                     || !a
                         .automation
                         .iter()
@@ -269,11 +266,7 @@ pub(in crate::authoring::operations) fn changed(
                 a.name != b.name
                     || a.description != b.description
                     || a.length != b.length
-                    || !a
-                        .node_slots
-                        .iter()
-                        .map(|s| s.id)
-                        .eq(b.node_slots.iter().map(|s| s.id))
+                    || a.node_slots != b.node_slots
                     || !a
                         .lanes
                         .iter()
@@ -326,7 +319,7 @@ pub(in crate::authoring::operations) fn present(
     data: &ProjectCandidate,
 ) -> bool {
     match entity {
-        EditedEntity::ProjectEditor | EditedEntity::Song => true,
+        EditedEntity::ProjectEditor | EditedEntity::Song | EditedEntity::Seed => true,
         EditedEntity::Group(id) => group(data, id).is_some(),
         EditedEntity::Layout(id) => data.editor.layouts.iter().any(|l| l.id == id),
         EditedEntity::Sample(id) => data.sampling.samples().iter().any(|s| s.id() == id),
@@ -476,6 +469,7 @@ pub(in crate::authoring::operations) fn compile_impact(
             }
         }
         EditedEntity::Song
+        | EditedEntity::Seed
         | EditedEntity::Placement(_)
         | EditedEntity::Graph(_)
         | EditedEntity::Edge(_)

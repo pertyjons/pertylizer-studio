@@ -2,11 +2,14 @@
 use super::*;
 use perty_project::{
     authoring::operations::{
-        AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, DeleteEntity, TrackTarget,
+        AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, DeleteEntity, NodeSlotDraft,
+        SlotBinding, TrackTarget,
     },
     automation::{AutomationCurve, AutomationPoint, SongTick, TrackLaneTarget},
     document::Track,
+    identity::{InstrumentId, NodeId},
     notes::ClipTick,
+    parameter_reference::ParameterSelector,
     sampling::UnitValue,
     timeline::{ClipPoint, RelativeTarget},
 };
@@ -24,6 +27,18 @@ pub(super) enum Owner {
 pub(super) enum Target {
     Track(TrackLaneTarget),
     Pattern(RelativeTarget),
+    /// A module that the pattern reaches through a slot of its own, once there is one.
+    Module(NewSlot),
+}
+
+/// A node slot that comes with the lane that needs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct NewSlot {
+    pub name: String,
+    pub node: NodeId,
+    /// The clips that play it bind the module. Others stay unbound.
+    pub instrument: InstrumentId,
+    pub parameter: ParameterSelector,
 }
 
 /// A point of the curve. The name keeps it apart from a place on the screen.
@@ -100,26 +115,43 @@ impl Owner {
             (Self::Pattern(pattern), Target::Pattern(target)) => Ok(AutomationLaneDraft::Pattern {
                 pattern,
                 target,
-                points: points
-                    .iter()
-                    .map(|point| ClipPoint {
-                        at: ClipTick::new(point.at.as_u64()),
-                        value: point.value,
-                        curve: point.curve,
-                    })
-                    .collect(),
+                points: clip_points(points),
             }),
             _ => Err("The lane belongs to another editor".into()),
         }
     }
 
-    pub fn create(self, target: Target) -> Result<Op, Error> {
-        self.create_with(target, &[])
+    pub fn create(self, data: &ProjectCandidate, target: Target) -> Result<Op, Error> {
+        self.create_with(data, target, &[])
     }
 
-    pub fn create_with(self, target: Target, points: &[Knot]) -> Result<Op, Error> {
-        let draft = self.draft(target, points)?;
-        Ok(Op::Automation(AutomationEdit::Create(draft)))
+    pub fn create_with(
+        self,
+        data: &ProjectCandidate,
+        target: Target,
+        points: &[Knot],
+    ) -> Result<Op, Error> {
+        let edit = match (self, target) {
+            (Self::Pattern(pattern), Target::Module(slot)) => {
+                let bindings = bindings::clips(data, pattern).map(|clip| {
+                    let plays = bindings::instrument(data, clip.track)
+                        .is_some_and(|instrument| instrument.id == slot.instrument);
+                    SlotBinding {
+                        placement: clip.id,
+                        node: plays.then_some(slot.node),
+                    }
+                });
+                AutomationEdit::CreateSlot(NodeSlotDraft {
+                    pattern,
+                    bindings: bindings.collect(),
+                    name: slot.name,
+                    parameter: slot.parameter,
+                    points: clip_points(points),
+                })
+            }
+            (_, target) => AutomationEdit::Create(self.draft(target, points)?),
+        };
+        Ok(Op::Automation(edit))
     }
 
     pub fn update(self, lane: &Lane, points: &[Knot]) -> Result<Op, Error> {
@@ -129,12 +161,50 @@ impl Owner {
         }))
     }
 
-    pub fn remove(self, lane: AutomationLaneId) -> Op {
+    /// Removes a lane, and its node slot if no other lane uses that.
+    pub fn remove(self, data: &ProjectCandidate, lane: AutomationLaneId) -> Vec<Op> {
         let owner = match self {
             Self::Track(track) => AutomationLaneOwner::Track(track),
             Self::Pattern(pattern) => AutomationLaneOwner::Pattern(pattern),
         };
-        Op::Delete(DeleteEntity::AutomationLane { owner, lane })
+        let mut ops = vec![Op::Delete(DeleteEntity::AutomationLane { owner, lane })];
+        if let Self::Pattern(id) = self
+            && let Some(source) = data.patterns.iter().find(|entry| entry.id == id)
+        {
+            let slot = |target: &RelativeTarget| match target {
+                RelativeTarget::Node { slot, .. } => Some(*slot),
+                _ => None,
+            };
+            let lanes = &source.automation;
+            let own =
+                (lanes.iter().find(|entry| entry.id == lane)).and_then(|entry| slot(&entry.target));
+            let shared = (lanes.iter()).any(|entry| entry.id != lane && slot(&entry.target) == own);
+            if let Some(slot) = own.filter(|_| !shared) {
+                let pattern = id;
+                ops.push(Op::Automation(AutomationEdit::DeleteSlot { pattern, slot }));
+            }
+        }
+        ops
+    }
+}
+
+fn clip_points(points: &[Knot]) -> Vec<ClipPoint> {
+    let points = points.iter().map(|point| ClipPoint {
+        at: ClipTick::new(point.at.as_u64()),
+        value: point.value,
+        curve: point.curve,
+    });
+    points.collect()
+}
+
+/// How the line goes on from a new point that comes after `before`. It holds on a
+/// switch, and where the line held already.
+pub(super) fn shape_after(before: &[Knot], stepped: bool) -> AutomationCurve {
+    let held = (before.last()).is_some_and(|point| point.curve == AutomationCurve::Step);
+    if stepped || held {
+        AutomationCurve::Step
+    } else {
+        AutomationCurve::Linear
     }
 }
 

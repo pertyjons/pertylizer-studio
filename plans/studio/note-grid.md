@@ -53,8 +53,8 @@ the actual configuration. Presentation order has no project identity.
 |---|---|---|
 | Module discovery | Add module offers all twelve Note Grid presets. Cards and Inspector share metadata and ports. | Add browsing by category and tags. |
 | Parameter binding | The project tree and canvas share field bindings. Cards include presets, editable offsets, Step LFO drawing and saved Script diagnostics. | Extend diagnostics to unsaved drafts. |
-| Graph edits | Create grids, add or remove nodes, draw or disconnect cables, move cards, choose an output and bind patterns. | Add graph management and per-note binding controls. |
-| Playback | Finite material preparation has tests for all twelve kinds under specific capabilities. | Check additional chains and live structural edits during playback. |
+| Graph edits | Create grids, add or remove nodes, draw or disconnect cables, move cards, choose an output and bind patterns. | Add graph management. The [Inspector](../../crates/studio/src/app/roll/inspector/note_fx.rs) binds patterns and notes. |
+| Playback | Finite material preparation has tests for all twelve kinds under specific capabilities. | Check additional chains. [Loop tests](../../crates/studio/src/app/playback/sequence/tests/note_grid.rs) cover live edits. |
 
 ## Shared parameter contract
 
@@ -144,7 +144,7 @@ transport. Live replacement and physical audio output are separate checks.
 On 2026-12-25 each note processor was added to a bound graph in `--note-grid-lab`,
 chosen as **Output** and played, without audio output. A refusal starts with the
 module's card and grid, and a Script error gives the line, column and compiler
-message. [note_refusal.rs](../../crates/render/src/owned_patch/jobs/note_refusal.rs)
+message. [grid_refusal.rs](../../crates/render/src/owned_patch/jobs/grid_refusal.rs)
 owns these texts for arrangements, pattern loops and WAV export.
 The [timeline tests](../../crates/studio/src/app/tests/grids/written_out/timeline.rs)
 compare Euclidean, Step LFO, Note LFO, Note Envelope, Script, Arpeggiator, Delay,

@@ -3,7 +3,9 @@ use super::*;
 use pert_ui::InspectValue as Value;
 use perty_project::automation::{AutomationCurve, TrackAutomationLane};
 
-type Failure = Box<dyn std::error::Error>;
+mod rows;
+
+pub(super) type Failure = Box<dyn std::error::Error>;
 
 /// Something in the tab that is open.
 fn part(lab: &Lab, tab: &str, key: &str) -> Result<WidgetId, Failure> {
@@ -13,7 +15,11 @@ fn part(lab: &Lab, tab: &str, key: &str) -> Result<WidgetId, Failure> {
 
 /// Opens or closes a panel in the bottom stripe by its name.
 fn panel(lab: &mut Lab, tab: &str, name: &str) -> TestResult {
-    let stripe = part(lab, tab, "stripe-bottom")?;
+    panel_in(lab, tab, "stripe-bottom", name)
+}
+
+fn panel_in(lab: &mut Lab, tab: &str, stripe: &str, name: &str) -> TestResult {
+    let stripe = part(lab, tab, stripe)?;
     let mut driver = Driver::new(&mut lab.ui);
     let items = driver.semantics(&stripe)?.items;
     let item = items
@@ -107,7 +113,7 @@ fn shown(lab: &Lab, tab: &str, field: &str) -> Result<Vec<Value>, Failure> {
         .collect())
 }
 
-const SONG: &str = "arrange";
+pub(super) const SONG: &str = "arrange";
 
 /// The lab with one clip on its first track and the panel open.
 fn arranged() -> Result<Lab, Failure> {
@@ -411,8 +417,13 @@ fn patterned() -> Result<Lab, Failure> {
 }
 
 fn status(lab: &mut Lab, tab: &str) -> Result<String, Failure> {
-    let line = part(lab, tab, "automation-note-line")?;
-    let help = lab.ui.find_descendant(&line, "automation-note")?;
+    status_of(lab, tab, "automation-note")
+}
+
+/// What a status line says, also when that is only its hint.
+pub(super) fn status_of(lab: &mut Lab, tab: &str, key: &str) -> Result<String, Failure> {
+    let line = part(lab, tab, &format!("{key}-line"))?;
+    let help = lab.ui.find_descendant(&line, key)?;
     let label = match help {
         Some(label) => label,
         None => lab.ui.find_descendant(&line, "hint")?.ok_or("status")?,
@@ -465,9 +476,76 @@ fn a_pattern_says_what_it_cannot_change() -> TestResult {
     );
     Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
     Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
-    let (_, names) = section(&mut lab, NOTES, ("modules", "Modules"))?;
-    assert_eq!(names.len(), 1, "{names:?}");
-    assert!(names[0].contains("Automate them on the track"), "{names:?}");
+    Ok(())
+}
+
+/// A lane for a module comes with a slot, and goes with it.
+#[test]
+fn a_pattern_lane_changes_a_module() -> TestResult {
+    let mut lab = patterned()?;
+    let plain = arranged_audio(&lab).map_err(app_error)?;
+    let pattern = |lab: &Lab| lab.snapshot().document().data().patterns[0].clone();
+    let before = pattern(&lab);
+    let filter = {
+        let snapshot = lab.snapshot();
+        let nodes = &snapshot.document().data().instruments[0].patch.graph.nodes;
+        let filter = (nodes.iter())
+            .find(|node| {
+                matches!(
+                    node.definition,
+                    perty_project::graph::NodeDefinition::Filter(_)
+                )
+            })
+            .ok_or("filter")?;
+        format!("node-{}", filter.id.as_u64())
+    };
+    add(&mut lab, NOTES, (&filter, "Filter 1"), "Cutoff")?;
+    let place = at(&lab, NOTES, crate::app::roll::LEFT, 0.002, 0.1)?;
+    Driver::new(&mut lab.ui).click_at(place)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let after = pattern(&lab);
+    assert_eq!(
+        (after.node_slots.len(), after.automation[0].points.len()),
+        (1, 1)
+    );
+    assert_eq!(after.notes, before.notes);
+    assert_ne!(arranged_audio(&lab).map_err(app_error)?, plain);
+
+    points(&mut lab, NOTES, "Remove all points")?;
+    let cleared = pattern(&lab);
+    assert_eq!(cleared.node_slots, after.node_slots);
+    assert!(cleared.automation[0].points.is_empty());
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(pattern(&lab), after);
+
+    // The clip can open the slot, which stops the arrangement, and bind it again.
+    let bound = |lab: &Lab| {
+        let snapshot = lab.snapshot();
+        let placement = &snapshot.document().data().placements[0];
+        placement.bindings()[0].node
+    };
+    let first = bound(&lab);
+    assert!(first.is_some());
+    open(&mut lab, Workspace::Arrangement, "timeline")?;
+    panel_in(&mut lab, SONG, "stripe-right", "Inspector")?;
+    let pages = part(&lab, SONG, "music-tabs")?;
+    lab.ui.reveal_child(&pages, "automation")?;
+    Driver::new(&mut lab.ui).settle()?;
+    let slot = format!("music-slot-{}", after.node_slots[0].id.as_u64());
+    choose(&mut lab, SONG, &slot, "Unbound")?;
+    assert_eq!(bound(&lab), None);
+    let line = status_of(&mut lab, SONG, "placement-status")?;
+    assert!(line.contains("has no module for Filter 1"), "{line}");
+    choose(&mut lab, SONG, &slot, "Filter 1")?;
+    assert_eq!(bound(&lab), first);
+    let line = part(&lab, SONG, "placement-status-line")?;
+    assert!(lab.ui.find_descendant(&line, "placement-status")?.is_none());
+
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    let remove = part(&lab, NOTES, "remove-lane")?;
+    Driver::new(&mut lab.ui).click(&remove)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert_eq!(pattern(&lab), before);
     Ok(())
 }
 
@@ -586,6 +664,14 @@ fn a_small_window_keeps_the_curve_within_reach() -> TestResult {
         assert!(height >= crate::app::curves::HEIGHT, "{tab}: {height}");
         let points = shown(&lab, tab, "value")?;
         assert_eq!(points, [Value::Text("25%".to_owned())], "{tab}");
+        // The menu opens from the part of the toolbar that is folded away.
+        self::points(&mut lab, tab, "Copy all points")?;
+        let line = if patterns {
+            "roll-help"
+        } else {
+            "placement-status"
+        };
+        assert_eq!(status_of(&mut lab, tab, line)?, "Copied 1 point");
         let snapshot = lab.snapshot();
         let data = snapshot.document().data();
         let times: Vec<_> = if patterns {
@@ -602,5 +688,98 @@ fn a_small_window_keeps_the_curve_within_reach() -> TestResult {
         };
         assert_eq!(times, [480], "{tab}");
     }
+    Ok(())
+}
+
+/// Picks an entry of the menu for all points of the lane.
+fn points(lab: &mut Lab, tab: &str, name: &str) -> TestResult {
+    let menu = part(lab, tab, "lane-points")?;
+    crate::app::tests::unfold(&mut lab.ui, &menu)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    let trigger = driver.exposed_part(&menu, "trigger")?;
+    driver.click(&trigger)?;
+    driver.settle()?;
+    let items = driver.exposed_part(&menu, "items")?;
+    let index = (driver.semantics(&items)?.items.iter())
+        .position(|item| item.name.as_deref() == Some(name))
+        .ok_or("entry")?;
+    driver.click_item(&items, index)?;
+    driver.settle()?;
+    Ok(())
+}
+
+/// A curve goes from a track to a pattern, whose panel shares what was copied.
+#[test]
+fn all_points_of_a_lane_are_copied_to_another() -> TestResult {
+    const PASTE: &str = "Replace all with copied points";
+    let mut lab = arranged()?;
+    add(&mut lab, SONG, ("track", "Track"), "Volume")?;
+    let length = BAR.as_u64();
+    for (at_tick, value) in [(0., 0.2), (0.125, 0.8)] {
+        let place = at(&lab, SONG, arrangement::LEFT, at_tick, value)?;
+        Driver::new(&mut lab.ui).click_at(place)?;
+        Driver::new(&mut lab.ui).settle()?;
+    }
+    let from = lanes(&lab, 0)?[0].clone();
+    assert_eq!(from.points.len(), 2);
+    let revision = lab.revision();
+    points(&mut lab, SONG, "Copy all points")?;
+    points(&mut lab, SONG, PASTE)?;
+    assert_eq!(lab.revision(), revision);
+
+    // A switch cannot hold them.
+    add(&mut lab, SONG, ("track", "Track"), "Mute")?;
+    let revision = lab.revision();
+    points(&mut lab, SONG, PASTE)?;
+    assert_eq!(lab.revision(), revision);
+    let line = status_of(&mut lab, SONG, "placement-status")?;
+    assert!(line.contains("switch"), "{line}");
+
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    panel(&mut lab, NOTES, "Automation")?;
+    let curve = part(&lab, NOTES, "automation-curve")?;
+    lab.ui.reveal(&curve)?;
+    Driver::new(&mut lab.ui).settle()?;
+    add(&mut lab, NOTES, ("track", "Track"), "Pan")?;
+    let lane = |lab: &Lab| {
+        let snapshot = lab.snapshot();
+        snapshot.document().data().patterns[0].automation[0].clone()
+    };
+    // What the lane had goes away.
+    let place = at(&lab, NOTES, crate::app::roll::LEFT, 0.6, 0.4)?;
+    Driver::new(&mut lab.ui).click_at(place)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let own = lane(&lab);
+    assert_eq!(own.points.len(), 1);
+    points(&mut lab, NOTES, PASTE)?;
+    let pasted = lane(&lab);
+    let read: Vec<_> = (pasted.points.iter())
+        .map(|point| (point.at.as_u64(), point.value, point.curve))
+        .collect();
+    let copied: Vec<_> = (from.points.iter())
+        .map(|point| (point.at.as_u64(), point.value, point.curve))
+        .collect();
+    assert_eq!(read, copied);
+    assert!(read[1].0 <= length);
+    points(&mut lab, NOTES, "Remove all points")?;
+    assert!(lane(&lab).points.is_empty());
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(lane(&lab), pasted);
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(lane(&lab), own);
+
+    // A song goes on after the pattern does.
+    open(&mut lab, Workspace::Arrangement, "timeline")?;
+    choose(&mut lab, SONG, "automation-lane", "Track → Volume")?;
+    let place = at(&lab, SONG, arrangement::LEFT, 0.9, 0.5)?;
+    Driver::new(&mut lab.ui).click_at(place)?;
+    Driver::new(&mut lab.ui).settle()?;
+    points(&mut lab, SONG, "Copy all points")?;
+    open(&mut lab, Workspace::Patterns, "note-editor")?;
+    let revision = lab.revision();
+    points(&mut lab, NOTES, PASTE)?;
+    assert_eq!(lab.revision(), revision);
+    let line = status_of(&mut lab, NOTES, "roll-help")?;
+    assert!(line.contains("end of the pattern"), "{line}");
     Ok(())
 }

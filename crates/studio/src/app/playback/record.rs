@@ -63,6 +63,7 @@ impl Controller {
 
     /// Clears what was shown while recording. The finished take replaces it.
     pub(in crate::app) fn recorded(&self) -> Result<(), RuntimeError> {
+        let _no_loop = self.with_loop(Sequence::recorded);
         self.state.recording.set(None)?;
         self.state.take.set(Take::default())
     }

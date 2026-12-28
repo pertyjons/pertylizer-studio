@@ -24,12 +24,12 @@ fn with_lane(
     target: &Target,
     point: Knot,
 ) -> Checked<(Standing, Option<String>)> {
-    song.apply(owner.create_with(target.clone(), &[point])?)?;
+    let before = song.core.snapshot();
+    song.apply(owner.create_with(before.document().data(), target.clone(), &[point])?)?;
     let snapshot = song.core.snapshot();
     let lanes = owner.lanes(snapshot.document().data()).ok_or("lanes")?;
-    let lane = (lanes.iter())
-        .find(|lane| lane.target == *target)
-        .ok_or("lane")?;
+    // A new slot gives the lane another target than was asked for.
+    let lane = lanes.last().ok_or("lane")?;
     let standing = standing(&snapshot, owner, lane)?;
     let reason = inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY).err();
     let revision = snapshot.revision().expected();

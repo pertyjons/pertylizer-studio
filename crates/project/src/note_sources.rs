@@ -1,7 +1,11 @@
 //! Off-thread authored source preparation, before graph execution or window selection.
 //! Hidden notes and negative lead-ins remain available to note-scope processing.
 
+mod ornament;
 mod storage;
+use ornament::Figure;
+pub(crate) use ornament::gated_gap;
+pub use ornament::{OrnamentError, OrnamentHit};
 pub(crate) use storage::SelectedNoteIds;
 pub use storage::{NoteSourceStorageBytes, NoteSourceStorageQuote};
 use storage::{RankedSource, push, ranked, reserve};
@@ -349,25 +353,25 @@ fn expand_ornament(
     ornament: &Ornament,
     out: &mut Vec<RankedSource>,
 ) -> Result<(), NoteSourceError> {
-    let arithmetic = || NoteSourceError::Arithmetic { note };
-    let count = ornament.count.as_u32();
-    let spacing = ornament.spacing.as_u64().max(1);
-    let span = u64::from(count - 1)
-        .checked_mul(spacing)
-        .ok_or_else(arithmetic)?;
-    let onsets = ornament_onsets(ornament.spacing_curve, count, span)?;
-    let start = source.onset.get()
-        - if ornament.placement == OrnamentPlacement::LeadIn {
-            i128::from(span)
-        } else {
-            0
-        };
-    for (index, offset) in onsets.as_slice().iter().copied().enumerate() {
-        let ordinal = u32::try_from(index).map_err(|_| arithmetic())?;
-        let main = match ornament.placement {
-            OrnamentPlacement::LeadIn => ordinal + 1 == count,
-            OrnamentPlacement::OnBeat => ordinal == 0,
-        };
+    let main = OrnamentHit {
+        onset: source.onset,
+        duration: source.duration,
+        pitch: source.pitch,
+        velocity: source.velocity,
+        main: true,
+    };
+    let refused = |error| match error {
+        OrnamentError::Count { requested, maximum } => NoteSourceError::OrnamentCapacity {
+            note,
+            requested,
+            maximum,
+        },
+        OrnamentError::Pitch => NoteSourceError::GracePitch { note },
+        OrnamentError::Arithmetic => NoteSourceError::Arithmetic { note },
+    };
+    let figure = Figure::new(ornament, main).map_err(refused)?;
+    for ordinal in 0..figure.count() {
+        let played = figure.hit(ordinal).map_err(refused)?;
         let mut hit = source.clone();
         hit.occurrence = document
             .append_note_emission(
@@ -377,21 +381,11 @@ fn expand_ornament(
                 },
             )
             .map_err(|cause| NoteSourceError::Occurrence { note, cause })?;
-        hit.onset = LocalNoteTick::new(start + i128::from(offset));
-        hit.velocity = ornament_velocity(source.velocity, ornament.dynamics, ordinal, count)
-            .ok_or_else(arithmetic)?;
-        if !main {
-            hit.pitch =
-                grace_pitch(source.pitch, ornament).ok_or(NoteSourceError::GracePitch { note })?;
-            let gap = onsets
-                .as_slice()
-                .get(index + 1)
-                .map_or(spacing, |next| next - offset);
-            hit.duration = Some(TickSpan::new(
-                gated_gap(gap, ornament.grace_gate)
-                    .ok_or_else(arithmetic)?
-                    .max(1),
-            ));
+        hit.onset = played.onset;
+        hit.velocity = played.velocity;
+        hit.pitch = played.pitch;
+        hit.duration = played.duration;
+        if !played.main {
             hit.legato = false;
             hit.glide = None;
             hit.expression = None;
@@ -401,99 +395,8 @@ fn expand_ornament(
     Ok(())
 }
 
-// The policy is 64, representable on every supported target.
-const ONSET_CAPACITY: usize = MAX_SOURCE_ORNAMENT_HITS.as_u32() as usize;
-struct OrnamentOnsets {
-    values: [u64; ONSET_CAPACITY],
-    len: usize,
-}
-impl OrnamentOnsets {
-    fn as_slice(&self) -> &[u64] {
-        &self.values[..self.len]
-    }
-}
-/// Exact rational rounding followed by strict monotonic endpoint-preserving
-/// spacing. Products fit u128: span <= u64::MAX and count <= 64.
-fn ornament_onsets(
-    curve: OrnamentSpacing,
-    count: u32,
-    span: u64,
-) -> Result<OrnamentOnsets, NoteSourceError> {
-    let len = usize::try_from(count).map_err(|_| NoteSourceError::CountOverflow)?;
-    if !(2..=ONSET_CAPACITY).contains(&len) || span < u64::from(count - 1) {
-        return Err(NoteSourceError::CountOverflow);
-    }
-    let d = u128::from(count - 1);
-    let mut out = OrnamentOnsets {
-        values: [0; ONSET_CAPACITY],
-        len,
-    };
-    let mut previous = None;
-    for k in 0..count {
-        let k128 = u128::from(k);
-        let (numerator, denominator) = match curve {
-            OrnamentSpacing::Even => (k128, d),
-            OrnamentSpacing::Accelerate => (2 * k128 * d - k128 * k128, d * d),
-            OrnamentSpacing::Decelerate => (k128 * k128, d * d),
-        };
-        let product = u128::from(span) * numerator;
-        let rounded = (product + denominator / 2) / denominator;
-        let rounded = u64::try_from(rounded).map_err(|_| NoteSourceError::CountOverflow)?;
-        let lower = previous.map_or(0, |p| p + 1);
-        let upper = span - u64::from(count - 1 - k);
-        let onset = rounded.clamp(lower, upper);
-        let index = usize::try_from(k).map_err(|_| NoteSourceError::CountOverflow)?;
-        *out.values
-            .get_mut(index)
-            .ok_or(NoteSourceError::CountOverflow)? = onset;
-        previous = Some(onset);
-    }
-    Ok(out)
-}
-
-/// Exact floor of gap * binary32 gate. Very small subnormal gates have a shift
-/// >= 128, whose exact product floor is zero (the product has at most 88 bits).
-pub(crate) fn gated_gap(gap: u64, gate: UnitValue) -> Option<u64> {
-    let bits = gate.as_normalized().as_f32().to_bits();
-    let exponent = (bits >> 23) & 255;
-    let fraction = bits & 0x7f_ffff;
-    let (mantissa, shift) = if exponent == 0 {
-        (fraction, 149)
-    } else {
-        (fraction | 0x80_0000, 150 - exponent)
-    };
-    let product = u128::from(gap) * u128::from(mantissa);
-    u64::try_from(product.checked_shr(shift).unwrap_or(0)).ok()
-}
-
-fn ornament_velocity(
-    source: NoteVelocity,
-    dynamics: OrnamentDynamics,
-    k: u32,
-    count: u32,
-) -> Option<NoteVelocity> {
-    let t = f32::from(u8::try_from(k).ok()?) / f32::from(u8::try_from(count - 1).ok()?);
-    let factor = match dynamics {
-        OrnamentDynamics::Flat => 1.0,
-        OrnamentDynamics::Crescendo => 0.35 + (1.0 - 0.35) * t,
-        OrnamentDynamics::Decrescendo => 1.0 - (1.0 - 0.35) * t,
-    };
-    UnitValue::try_from(source.as_unit().as_normalized().as_f32() * factor)
-        .ok()
-        .map(NoteVelocity::new)
-}
-
-#[allow(clippy::cast_possible_truncation)] // Rounded value is integral and checked within [-127, 127].
-fn grace_pitch(source: MidiNote, ornament: &Ornament) -> Option<MidiNote> {
-    let offset = libm::roundf(ornament.pitch_offset.as_semitones().as_f32());
-    if !(-127.0..=127.0).contains(&offset) {
-        return None;
-    }
-    let midi = i16::from(source.as_u8()) + offset as i16;
-    let midi = u8::try_from(midi).ok()?;
-    MidiNote::new(midi).ok()
-}
-
+#[cfg(test)]
+use ornament::ornament_onsets;
 #[cfg(test)]
 mod original;
 

@@ -23,7 +23,7 @@ fn viewport_respects_pattern_and_voice_edges() -> Result<(), crate::document::Er
     assert_eq!(t.leftmost() + 4, 256);
     t.width.set(100.);
     assert!(t.field_x(0, 3) < 100.);
-    assert_eq!(t.field_x(0, 4), 100.);
+    assert_eq!(t.field_x(0, FIELDS), 100.);
     Ok(())
 }
 

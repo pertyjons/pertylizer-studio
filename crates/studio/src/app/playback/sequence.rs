@@ -7,17 +7,22 @@ use perty_project::notes::{ClipTick, NoteVelocity};
 use perty_project::{
     authoring::{
         jobs::JobError,
+        presentation::{node_title, note_grid},
         revision::{ProjectRevision, ProjectSnapshot},
     },
     identity::PatternId,
+    note_grid::NoteGridConfig,
+    note_script::NoteScriptDiagnostic,
 };
 use perty_render::owned_patch::jobs::{
-    MonitorDispatchOutcome, OverlayNote, OverlayTakeId, PatternLoopPlayback, PatternUpdateOutcome,
-    RenderDeadlineCheck,
+    MonitorDispatchOutcome, OverlayNote, OverlayTakeId, PatternLoopPlayback,
+    PatternPlaybackDiagnostic, PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck,
 };
+use perty_script::span::LineCol;
 mod input;
 pub(super) use input::{Heard, Played};
 use std::{
+    borrow::Cow,
     collections::BTreeSet,
     sync::{
         Arc, Mutex,
@@ -33,6 +38,8 @@ struct Next {
     bar: Arc<Bar>,
     revision: ProjectRevision,
     layer: Option<Layer>,
+    /// This revision contains the notes that the layer had.
+    applied: bool,
 }
 
 /// A request to record that the worker has not taken yet.
@@ -54,6 +61,8 @@ pub(super) struct Sequence {
     settling: AtomicBool,
     arm: Mutex<Waiting>,
     disarm: AtomicBool,
+    /// From the request to record until the take has ended.
+    taking: AtomicBool,
     pub click: Arc<AtomicBool>,
 }
 impl Sequence {
@@ -72,10 +81,12 @@ impl Sequence {
                 bar: Arc::new(bar),
                 revision,
                 layer,
+                applied: false,
             }),
             settling: AtomicBool::new(false),
             arm: Mutex::default(),
             disarm: AtomicBool::new(false),
+            taking: AtomicBool::new(false),
             click,
         }
     }
@@ -83,6 +94,7 @@ impl Sequence {
     /// Asks the worker to record. The request waits until the loop sounds.
     pub fn arm(&self, arm: Arm) -> Result<(), JobError> {
         self.disarm.store(false, Ordering::Release);
+        self.taking.store(true, Ordering::Release);
         let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
         if let Some(reason) = waiting.closed {
             drop(waiting);
@@ -91,6 +103,10 @@ impl Sequence {
             waiting.arm = Some(Box::new(arm));
         }
         Ok(())
+    }
+    /// The take has ended, so the pattern can have any notes again.
+    pub fn recorded(&self) {
+        self.taking.store(false, Ordering::Release);
     }
     /// Ends the recording. The loop plays on. A request that still waits is
     /// withdrawn, because the worker may never take it.
@@ -127,7 +143,9 @@ impl Sequence {
     }
 
     pub fn layer(&self, layer: Option<Layer>) -> Result<(), JobError> {
-        self.next.lock().map_err(|_| JobError::Poisoned)?.layer = layer;
+        let mut next = self.next.lock().map_err(|_| JobError::Poisoned)?;
+        next.applied &= layer.is_none();
+        next.layer = layer;
         Ok(())
     }
     /// Whether the next note update replaces the layer, so no note sounds twice.
@@ -146,7 +164,8 @@ impl Sequence {
         Ok(self.next.lock().map_err(|_| JobError::Poisoned)?.revision != revision)
     }
 
-    // Accept note edits, lane hints and new note identities. Keep graph and transport changes out.
+    // Accept note edits, Note Grid edits, lane hints and new identities. Keep instrument and
+    // transport changes out.
     pub fn update(
         &self,
         before: &ProjectSnapshot,
@@ -161,9 +180,24 @@ impl Sequence {
         {
             return Err("Document or assets changed");
         }
-        let bar = Bar::read(after, self.id)?;
+        let bar = if self.taking.load(Ordering::Acquire) {
+            Bar::recordable(after, self.id)?
+        } else {
+            Bar::read(after, self.id)?
+        };
         let mut prior = before.document().candidate();
         let data = after.document().data();
+        // Which Note Grids other patterns use does not concern this loop.
+        for (old, new) in prior.patterns.iter_mut().zip(&data.patterns) {
+            if old.id == new.id && old.id != self.id {
+                old.note_graph = new.note_graph;
+                for (old, new) in old.notes.iter_mut().zip(&new.notes) {
+                    if old.id == new.id {
+                        old.note_graph = new.note_graph;
+                    }
+                }
+            }
+        }
         let Some(old) = prior.patterns.iter_mut().find(|p| p.id == self.id) else {
             return Err("Playing pattern missing");
         };
@@ -176,7 +210,11 @@ impl Sequence {
         prior.editor.clone_from(&data.editor);
         old.notes.clone_from(&new.notes);
         old.note_order.clone_from(&new.note_order);
+        old.note_graph = new.note_graph;
         prior.allocation.clone_from(&data.allocation);
+        prior.seed = data.seed;
+        // Core leaves the notes alone when the pattern does not use the changed grid.
+        prior.note_graphs.clone_from(&data.note_graphs);
         if &prior != data {
             return Err("Project changed outside the playing notes");
         }
@@ -185,7 +223,11 @@ impl Sequence {
         };
         next.bar = Arc::new(bar);
         next.revision = after.revision();
-        if self.settling.swap(false, Ordering::AcqRel) {
+        // It stays until the worker has seen it, also when more changes come before that.
+        let settled = self.settling.swap(false, Ordering::AcqRel);
+        next.applied |= settled;
+        // The layer sounds beside plain notes only, so it leaves with the first other one.
+        if settled || Bar::recordable(after, self.id).is_err() {
             next.layer = None;
         }
         Ok(())
@@ -263,21 +305,34 @@ impl Sequence {
     }
 }
 
-// Finite labels bound memory even when the UI mailbox stays full. Coalesce
+/// Distinct reasons that wait for delivery. Labels are finite, and reasons are not.
+const WARNING_CAPACITY: usize = 64;
+
+// The limit bounds memory even when the UI mailbox stays full. Coalesce
 // repeated warnings without letting a new snapshot erase an undelivered one.
-#[derive(Default)]
-pub(super) struct Warnings(BTreeSet<&'static str>);
+#[derive(Clone, Default)]
+pub(super) struct Warnings(BTreeSet<Cow<'static, str>>);
 impl Warnings {
+    fn insert(&mut self, warning: impl Into<Cow<'static, str>>) {
+        if self.0.len() < WARNING_CAPACITY {
+            self.0.insert(warning.into());
+        }
+    }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
     pub fn schedule(
         &mut self,
-        diagnostics: &[perty_render::owned_patch::jobs::PatternPlaybackDiagnostic],
+        diagnostics: &[PatternPlaybackDiagnostic],
+        snapshot: &ProjectSnapshot,
     ) {
-        use perty_render::owned_patch::jobs::PatternPlaybackDiagnostic::*;
+        use PatternPlaybackDiagnostic::*;
         for problem in diagnostics {
-            self.0.insert(match problem {
+            self.insert(match problem {
+                PassPreparationFailed { message, .. } => {
+                    self.insert(format!("The notes are silent in this pass · {message}"));
+                    continue;
+                }
                 SilentVelocity { .. } => "Zero velocity is silent",
                 ZeroDuration { .. } | CollapsedToZeroFrames { .. } => "Note shorter than one frame",
                 ImplicitDurationUntilLoopEnd { .. } => "Automatic length ends at loop boundary",
@@ -289,25 +344,83 @@ impl Warnings {
                 OverhangClippedAtLoopEnd { .. } => "Playback ends at loop boundary",
                 RetriggerWithinQuantum { .. } => "Repeated key within one engine quantum",
                 NoteStreamRejected { .. } => "Note lies outside stream boundary",
-                ScriptDiagnostic(_) | ScriptRejections { .. } => "Note Grid script diagnostic",
-                PassPreparationFailed { .. } => "Loop pass preparation failed",
+                ScriptDiagnostic(found) => {
+                    self.insert(script(snapshot, found));
+                    continue;
+                }
+                ScriptRejections { count } => {
+                    let notes = if count.get() == 1 { "note" } else { "notes" };
+                    self.insert(format!("Note Grid Scripts removed {} {notes}", count.get()));
+                    continue;
+                }
                 InvalidArticulation { .. } => "Invalid note articulation",
             });
         }
     }
     pub fn summary(&self) -> Option<String> {
-        (!self.0.is_empty()).then(|| self.0.iter().copied().collect::<Vec<_>>().join(" · "))
+        (!self.0.is_empty()).then(|| {
+            self.0
+                .iter()
+                .map(AsRef::as_ref)
+                .collect::<Vec<&str>>()
+                .join(" · ")
+        })
     }
+}
+
+/// What the compiler says about a Script, and where.
+fn script(snapshot: &ProjectSnapshot, found: &NoteScriptDiagnostic) -> String {
+    let text = &found.diagnostic.message;
+    let grids = &snapshot.document().data().note_graphs;
+    let place = grids
+        .iter()
+        .find(|grid| grid.id == found.graph)
+        .and_then(|grid| {
+            let node = grid.nodes.iter().find(|node| node.id == found.node)?;
+            let NoteGridConfig::Script { source } = &node.config else {
+                return None;
+            };
+            let title = node_title(note_grid::module(&node.config)?.short_name, node.id);
+            let at = LineCol::resolve(source, found.diagnostic.span.start);
+            Some(format!(
+                "{title} in {} · line {}, column {}",
+                grid.name, at.line, at.col
+            ))
+        });
+    let place = place.unwrap_or_else(|| "Note Grid Script".into());
+    format!("{place}: {text}")
+}
+
+/// A revision that the loop could not take over, and why.
+struct Refused {
+    revision: ProjectRevision,
+    reason: String,
+}
+
+/// What the reports about a loop depend on. A change calls for a new report.
+#[derive(Clone, PartialEq)]
+pub(super) struct Standing {
+    pub installed: ProjectRevision,
+    pub refused: Option<ProjectRevision>,
+    /// Why the notes are silent in this pass.
+    silent: Option<String>,
+    /// What these notes and this instrument call for as they are now.
+    notes: Option<String>,
 }
 
 pub(super) struct Cursor {
     installed: ProjectSnapshot,
+    refused: Option<Refused>,
     pub sought: bool,
-    pub warnings: Warnings,
+    warnings: Warnings,
     keys: input::Placement,
     /// Keys that are down, whether or not they have a place in the loop.
     down: BTreeSet<MidiNote>,
     layer: Option<Layer>,
+    /// The next notes take the place of the layer.
+    adopting: bool,
+    /// Why a pass was silent, until it has been told.
+    failed: BTreeSet<String>,
     pub recording: Option<Active>,
 }
 
@@ -315,12 +428,69 @@ impl Cursor {
     pub fn new(snapshot: &ProjectSnapshot) -> Self {
         Self {
             installed: snapshot.clone(),
+            refused: None,
             sought: false,
             warnings: Warnings::default(),
             keys: input::Placement::default(),
             down: BTreeSet::new(),
             layer: None,
+            adopting: false,
+            failed: BTreeSet::new(),
             recording: None,
+        }
+    }
+
+    pub fn standing(&self, plan: &PatternLoopPlayback) -> Standing {
+        use PatternPlaybackDiagnostic::PassPreparationFailed;
+        let problems = plan.diagnostics();
+        let mut notes = Warnings::default();
+        if let Some(parameter) = plan.parameter_warning() {
+            notes.insert(parameter.to_owned());
+        }
+        notes.schedule(problems, &self.installed);
+        Standing {
+            installed: plan.snapshot_revision(),
+            refused: self.refused.as_ref().map(|refused| refused.revision),
+            silent: problems.iter().find_map(|problem| match problem {
+                PassPreparationFailed { message, .. } => Some(message.clone()),
+                _ => None,
+            }),
+            notes: notes.summary(),
+        }
+    }
+
+    /// Whether something waits to be told that does not show in the standing.
+    pub fn has_news(&self) -> bool {
+        !self.warnings.is_empty() || !self.failed.is_empty()
+    }
+
+    /// The last report was delivered.
+    pub fn told(&mut self) {
+        self.warnings = Warnings::default();
+        self.failed.clear();
+    }
+
+    /// The report of the loop as it stands, with every warning that waits.
+    pub fn event(&self, standing: &Standing) -> super::press::Event {
+        let refused = self.refused.as_ref();
+        // While the notes are still silent, the standing gives the reason.
+        let told = |message: &&String| standing.silent.as_ref() != Some(*message);
+        let failed: Vec<_> = self.failed.iter().filter(told).cloned().collect();
+        let failed = (!failed.is_empty())
+            .then(|| format!("The notes were silent in one pass · {}", failed.join(" · ")));
+        let parts = [
+            refused.map(|refused| refused.reason.clone()),
+            standing.notes.clone(),
+            failed,
+            self.warnings.summary(),
+        ];
+        let parts: Vec<_> = parts.into_iter().flatten().collect();
+        let text = parts.join(" · ");
+        match refused {
+            Some(refused) => super::press::Event::BarRefused(refused.revision, text),
+            None => {
+                super::press::Event::Bar(standing.installed, (!text.is_empty()).then_some(text))
+            }
         }
     }
 
@@ -358,7 +528,7 @@ impl Cursor {
         };
         if let Some(MonitorDispatchOutcome::Refused(reason)) = result {
             use perty_render::owned_patch::jobs::MonitorRefusalReason::*;
-            self.warnings.0.insert(match reason {
+            self.warnings.insert(match reason {
                 KeyOutsideInstrumentRange(_) | TransposedKeyOutOfRange(_) => {
                     "Monitor key outside instrument range"
                 }
@@ -388,8 +558,8 @@ impl Cursor {
             let id = OverlayTakeId::try_new(1)?;
             match &next {
                 Some(notes) => {
-                    let report = plan.set_take_overlay(id, notes.to_vec())?;
-                    self.warnings.schedule(&report.diagnostics);
+                    // Its diagnostics are those of the plan, which the standing reads.
+                    let _report = plan.set_take_overlay(id, notes.to_vec())?;
                 }
                 None => plan.clear_take_overlay(id)?,
             }
@@ -421,6 +591,46 @@ impl Cursor {
         Ok(plan.clock().audible_position()?.map(|p| p.tick()))
     }
 
+    /// Moves the loop to the notes of `after`, or leaves it as it is and says why.
+    fn take_over(
+        &mut self,
+        plan: &mut PatternLoopPlayback,
+        after: &ProjectSnapshot,
+        withdrawn: bool,
+    ) -> Result<PatternUpdateReport, JobError> {
+        let id = OverlayTakeId::try_new(1)?;
+        let update = if self.adopting {
+            // The applied notes replace the layer in one step, so what sounds goes on.
+            plan.commit_overlay_revision(&self.installed, after, id)?
+        } else {
+            if withdrawn {
+                self.set_layer(plan, None)?;
+            }
+            plan.apply_sequencer_update(&self.installed, after)?
+        };
+        match update.outcome {
+            // Left to the caller, which has to end this program.
+            PatternUpdateOutcome::RequiresRecompile { .. } => {}
+            _ => {
+                if std::mem::take(&mut self.adopting) {
+                    self.layer = None;
+                }
+            }
+        }
+        Ok(update)
+    }
+
+    /// Keeps the reason of a pass that failed, until it has been told.
+    fn passes(&mut self, problems: &[PatternPlaybackDiagnostic]) {
+        for problem in problems {
+            if let PatternPlaybackDiagnostic::PassPreparationFailed { message, .. } = problem
+                && self.failed.len() < WARNING_CAPACITY
+            {
+                self.failed.insert(message.clone());
+            }
+        }
+    }
+
     pub fn render(
         &mut self,
         source: &Sequence,
@@ -431,35 +641,49 @@ impl Cursor {
             bar,
             revision,
             layer,
-        } = source.next.lock().map_err(|_| JobError::Poisoned)?.clone();
-        if self.installed.revision() != revision {
+            applied,
+        } = {
+            let mut next = source.next.lock().map_err(|_| JobError::Poisoned)?;
+            let taken = next.clone();
+            next.applied = false;
+            taken
+        };
+        self.adopting = (self.adopting || applied) && self.layer.is_some() && layer.is_none();
+        let tried = self.refused.as_ref().map(|refused| refused.revision);
+        if self.installed.revision() != revision && tried != Some(revision) {
             // Controller::changed stops playback on structural edits. Live instrument
             // edits travel independently through controls.submit on this same worker.
-            let update = if self.layer.is_some() && layer.is_none() {
-                // The applied notes replace the layer in one step.
-                let id = OverlayTakeId::try_new(1)?;
-                let update = plan.commit_overlay_revision(&self.installed, &bar.source, id)?;
-                self.layer = None;
-                update
-            } else {
-                plan.apply_sequencer_update(&self.installed, &bar.source)?
-            };
-            if let PatternUpdateOutcome::RequiresRecompile { reason } = update.outcome {
-                return Err(JobError::Limit(reason));
-            }
-            self.installed = bar.source.clone();
-            self.warnings.schedule(&update.diagnostics);
-            if update
-                .deadlines
-                .iter()
-                .any(|d| matches!(d, RenderDeadlineCheck::MissedCurrentPass { .. }))
-            {
-                self.warnings
-                    .0
-                    .insert("Attack already rendered · scheduled for next pass");
+            match self.take_over(plan, &bar.source, layer.is_none()) {
+                Ok(update) => {
+                    if let PatternUpdateOutcome::RequiresRecompile { reason } = update.outcome {
+                        return Err(JobError::Limit(reason));
+                    }
+                    self.installed = bar.source.clone();
+                    self.refused = None;
+                    if update
+                        .deadlines
+                        .iter()
+                        .any(|d| matches!(d, RenderDeadlineCheck::MissedCurrentPass { .. }))
+                    {
+                        self.warnings
+                            .insert("Attack already rendered · scheduled for next pass");
+                    }
+                }
+                // Core prepares the notes before it changes anything. The loop goes on with
+                // the notes it has, and tries again when the project changes.
+                Err(error) if plan.snapshot_revision() == self.installed.revision() => {
+                    self.refused = Some(Refused {
+                        revision,
+                        reason: error.to_string(),
+                    });
+                }
+                Err(error) => return Err(error),
             }
         }
-        self.set_layer(plan, layer)?;
+        // A refused Apply is tried again with the next change, and the layer sounds until then.
+        if !self.adopting {
+            self.set_layer(plan, layer)?;
+        }
         self.sought = false;
         // A take needs an unbroken loop, so a move while recording is dropped.
         if let Some(tick) = source.seek.lock().map_err(|_| JobError::Poisoned)?.take()
@@ -487,16 +711,16 @@ impl Cursor {
                 active.lost_input();
             }
             self.warnings
-                .0
                 .insert("Monitor input full · released all keys");
         }
         for event in input.events {
             self.key(plan, &event)?;
         }
         let progress = plan.render(samples)?;
+        self.passes(&progress.pass_diagnostics);
         for problem in progress.event_diagnostics {
             use perty_render::owned_patch::jobs::LoopEventReason::*;
-            self.warnings.0.insert(match problem.reason {
+            self.warnings.insert(match problem.reason {
                 EngineRefused(_) => "Loop event refused by engine",
                 UnsupportedMidi => "Unsupported MIDI event",
                 UnmatchedRelease => "Unmatched loop key release",

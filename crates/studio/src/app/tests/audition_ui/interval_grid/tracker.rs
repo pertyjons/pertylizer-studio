@@ -1,5 +1,6 @@
 //! Exercise both presentations against the mounted document and real history.
 use super::*;
+mod song;
 
 #[test]
 fn tracker_step_chord_and_roll_share_one_undo() -> TestResult {
@@ -446,7 +447,7 @@ fn tracker_margin_and_rapid_edits_keep_focus() -> TestResult {
     let r = lab.ui.bounds(&node)?.ok_or("bounds")?;
     lab.ui.focus(&node)?;
     Driver::new(&mut lab.ui).key(KeyCode::Home)?;
-    let margin = 76. + ((r.width() - 76.) / 222.).floor() * 222.;
+    let margin = 76. + ((r.width() - 76.) / 286.).floor() * 286.;
     assert!(margin + 18. < r.width());
     Driver::new(&mut lab.ui).click_at(Point::new(r.x() + margin + 2., r.y() + 34.)?)?;
     for _ in 0..2 {
@@ -612,4 +613,322 @@ fn a_chord_outside_a_loop_is_held_until_its_last_key() -> TestResult {
     lab.ui.key_input(KeyCode::KeyB, KeyAction::Release)?;
     assert!(lab.session.audition.held().is_none());
     Ok(())
+}
+
+const EDITORS: [(Workspace, &str); 2] = [
+    (Workspace::Patterns, "note-editor"),
+    (Workspace::Arrangement, "embedded-roll"),
+];
+
+/// Opens the Tracker of the first pattern in `lab`, with the cursor on its first note.
+fn on_first_note(
+    lab: &mut Lab,
+    (view, key): (Workspace, &str),
+) -> Result<pert_ui::WidgetId, Box<dyn std::error::Error>> {
+    open(lab, view, key)?;
+    lab.edit_as(key, "Tracker")?;
+    let node = lab.ui.find_descendant(&lab.root, key)?;
+    let node = node.ok_or("tracker")?;
+    lab.ui.focus(&node)?;
+    keys(lab, &[KeyCode::Home])?;
+    Ok(node)
+}
+
+fn keys(lab: &mut Lab, codes: &[KeyCode]) -> TestResult {
+    let mut driver = Driver::new(&mut lab.ui);
+    for code in codes {
+        driver.key(*code)?;
+    }
+    driver.settle()?;
+    Ok(())
+}
+
+fn with_shift(lab: &mut Lab, code: KeyCode) -> TestResult {
+    Driver::new(&mut lab.ui).chord(pert_ui::KeyChord::named(code).shifted(), code)?;
+    Ok(())
+}
+
+fn notes(lab: &Lab) -> Vec<perty_project::notes::Note> {
+    lab.snapshot().document().data().patterns[0].notes.clone()
+}
+
+#[test]
+fn tracker_commands_are_typed_chosen_and_cleared_one_at_a_time() -> TestResult {
+    EDITORS
+        .into_iter()
+        .try_for_each(check_commands_are_typed_chosen_and_cleared_one_at_a_time)
+}
+
+fn check_commands_are_typed_chosen_and_cleared_one_at_a_time(
+    editor: (Workspace, &str),
+) -> TestResult {
+    use KeyCode::*;
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    let node = on_first_note(&mut lab, editor)?;
+    let start = lab.snapshot();
+    keys(&mut lab, &[ArrowRight; 4])?;
+    // A is a command here and neither a pitch nor a hexadecimal digit. It waits for Enter.
+    keys(&mut lab, &[KeyA, Digit1, Digit5, Digit0])?;
+    assert_eq!(lab.revision(), start.revision());
+    keys(&mut lab, &[Enter])?;
+    let accent = |n: &perty_project::notes::Note| {
+        let level = n.expression.as_ref()?.accent?;
+        Some(level.as_gain().as_f32())
+    };
+    assert_eq!(accent(&notes(&lab)[0]), Some(1.5));
+    keys(&mut lab, &[KeyH, KeyL, KeyS, KeyV])?;
+    // Delete takes back what was typed, and not the command that the note has.
+    let typed = lab.revision();
+    keys(&mut lab, &[KeyP, Digit5, Delete])?;
+    assert_eq!(lab.revision(), typed);
+    // Without a number, a level gets its usual value.
+    keys(&mut lab, &[KeyG, Enter])?;
+    let full = notes(&lab)[0].clone();
+    let expression = full.expression.as_ref().ok_or("expression")?;
+    assert!(full.legato && full.glide.is_some());
+    assert!(expression.ghost && expression.vibrato.is_some() && expression.gate.is_some());
+    assert_eq!(
+        notes(&lab)[1..],
+        start.document().data().patterns[0].notes[1..]
+    );
+
+    // The cursor is on G. Right goes to H, and Delete takes only that one.
+    keys(&mut lab, &[ArrowRight, Delete])?;
+    let mut expected = full.clone();
+    expected.expression.as_mut().ok_or("expression")?.ghost = false;
+    assert_eq!(notes(&lab)[0], expected);
+    // That leaves the cursor on L, two to the right of A, whose level moves by one percent.
+    keys(&mut lab, &[ArrowLeft, ArrowLeft, Equal])?;
+    assert_eq!(accent(&notes(&lab)[0]), Some(1.51));
+    let edited = lab.revision();
+    keys(&mut lab, &[Digit9, Backspace, Digit8, Escape])?;
+    keys(&mut lab, &[KeyP, Digit1, Digit0, Digit1, Enter])?;
+    assert_eq!(lab.revision(), edited, "101 % is refused");
+    keys(&mut lab, &[Backspace, Enter])?;
+    let chance = notes(&lab)[0]
+        .expression
+        .as_ref()
+        .and_then(|e| e.probability);
+    assert_eq!(chance.map(|v| v.as_normalized().as_f32()), Some(0.1));
+    for _ in 0..9 {
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+    }
+    assert_eq!(lab.snapshot().document(), start.document());
+
+    // Enter shows the command in the Inspector, on the page that has it.
+    lab.ui.focus(&node)?;
+    keys(&mut lab, &[Enter])?;
+    let shown = |lab: &mut Lab, key: &str| -> Result<bool, Box<dyn std::error::Error>> {
+        let field = lab.ui.find_descendant(&lab.root, key)?;
+        Ok(field.is_some_and(|id| lab.ui.bounds(&id).is_ok_and(|b| b.is_some())))
+    };
+    assert!(shown(&mut lab, "music-accent")?);
+    lab.ui.focus(&node)?;
+    keys(&mut lab, &[KeyO, Enter])?;
+    assert!(notes(&lab)[0].ornament.is_some());
+    assert!(shown(&mut lab, "music-ornament")? && !shown(&mut lab, "music-accent")?);
+    Ok(())
+}
+
+#[test]
+fn tracker_commands_apply_to_a_range_in_one_step() -> TestResult {
+    EDITORS
+        .into_iter()
+        .try_for_each(check_commands_apply_to_a_range_in_one_step)
+}
+
+fn check_commands_apply_to_a_range_in_one_step(editor: (Workspace, &str)) -> TestResult {
+    use KeyCode::*;
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    on_first_note(&mut lab, editor)?;
+    let start = lab.snapshot();
+    keys(&mut lab, &[ArrowRight; 4])?;
+    keys(&mut lab, &[KeyL])?;
+    let one = lab.snapshot();
+    with_shift(&mut lab, End)?;
+    // One of them has it already, so L gives it to the rest before it takes it from all.
+    for on in [true, false] {
+        keys(&mut lab, &[KeyL])?;
+        assert!(notes(&lab).iter().all(|n| n.legato == on));
+    }
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(lab.snapshot().document(), one.document());
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(lab.snapshot().document(), start.document());
+    Ok(())
+}
+
+#[test]
+fn tracker_copies_one_column_to_other_notes() -> TestResult {
+    EDITORS
+        .into_iter()
+        .try_for_each(check_copies_one_column_to_other_notes)
+}
+
+fn check_copies_one_column_to_other_notes(editor: (Workspace, &str)) -> TestResult {
+    use KeyCode::*;
+    let copy = |lab: &mut Lab| -> TestResult {
+        Driver::new(&mut lab.ui).chord(pert_ui::KeyChord::primary('c'), KeyC)?;
+        Ok(())
+    };
+    let paste = |lab: &mut Lab| -> TestResult {
+        Driver::new(&mut lab.ui).chord(pert_ui::KeyChord::primary('v'), KeyV)?;
+        Driver::new(&mut lab.ui).settle()?;
+        Ok(())
+    };
+    let level = |n: &perty_project::notes::Note| {
+        (n.velocity.as_unit().as_normalized().as_f32() * 127.).round()
+    };
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    on_first_note(&mut lab, editor)?;
+    let start = lab.snapshot();
+    let count = notes(&lab).len();
+    // One velocity fills the range, in one step, and nothing else changes.
+    keys(&mut lab, &[ArrowRight, Digit3, Digit1, Enter])?;
+    copy(&mut lab)?;
+    with_shift(&mut lab, End)?;
+    paste(&mut lab)?;
+    let mut expected = start.document().data().patterns[0].notes.clone();
+    let velocity = notes(&lab)[0].velocity;
+    expected.iter_mut().for_each(|n| n.velocity = velocity);
+    assert_eq!(notes(&lab), expected);
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+
+    // Notes that Ctrl+A marks are all changed.
+    Driver::new(&mut lab.ui).chord(pert_ui::KeyChord::primary('a'), KeyA)?;
+    paste(&mut lab)?;
+    assert_eq!(notes(&lab), expected);
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+
+    // Several keep their distance. The first two go to the second and the third.
+    // The Tracker has a row for every 120 ticks here.
+    let row = |lab: &Lab, i: usize| notes(lab)[i].start.as_u64() / 120;
+    let gap = usize::try_from(row(&lab, 1) - row(&lab, 0))?;
+    keys(&mut lab, &[Home])?;
+    keys(&mut lab, &vec![ArrowDown; gap])?;
+    keys(&mut lab, &[Digit4, Digit0, Enter, Home])?;
+    for _ in 0..gap {
+        with_shift(&mut lab, ArrowDown)?;
+    }
+    let before: Vec<_> = notes(&lab).iter().map(level).collect();
+    assert_eq!(before[..3], [49., 64., 127.]);
+    copy(&mut lab)?;
+    keys(&mut lab, &[ArrowDown, ArrowUp])?;
+    paste(&mut lab)?;
+    let after: Vec<_> = notes(&lab).iter().map(level).collect();
+    assert_eq!(after[0], before[0]);
+    assert_eq!(after[1..3], before[..2]);
+    assert_eq!(after[3..count], before[3..count]);
+
+    // The copied column goes to the same column only.
+    let revision = lab.revision();
+    keys(&mut lab, &[ArrowRight])?;
+    paste(&mut lab)?;
+    assert_eq!(lab.revision(), revision);
+
+    // The command column takes everything about how the note is played.
+    keys(
+        &mut lab,
+        &[Home, ArrowRight, ArrowRight, KeyS, KeyP, Digit5, Enter],
+    )?;
+    copy(&mut lab)?;
+    with_shift(&mut lab, End)?;
+    paste(&mut lab)?;
+    let all = notes(&lab);
+    assert!(all[0].glide.is_some() && all[0].expression.is_some());
+    assert!(
+        all.iter()
+            .all(|n| n.glide == all[0].glide && n.expression == all[0].expression)
+    );
+    assert_eq!(all.iter().map(level).collect::<Vec<_>>(), after);
+    Ok(())
+}
+
+#[test]
+fn a_pitch_that_a_glide_cannot_reach_is_refused_for_the_whole_paste() -> TestResult {
+    use KeyCode::*;
+    // From C0 the glide would be longer than the engine plays. From C4 it is not.
+    for (editor, from, refused) in [
+        (EDITORS[0], 12, true),
+        (EDITORS[1], 12, true),
+        (EDITORS[0], 60, false),
+    ] {
+        let song = arrangement::lab().map_err(app_error)?;
+        let mut data = song.core.snapshot().document().candidate();
+        let notes = &mut data.patterns[0].notes;
+        notes[0].pitch = perty_core::MidiNote::new(120)?;
+        notes[2].glide = Some(perty_project::notes::NoteGlide {
+            from: perty_project::notes::GlideFrom::Pitch(perty_core::MidiNote::new(from)?),
+            time: perty_project::values::NoteTime::try_from(perty_core::Milliseconds::new(50.)?)?,
+            interpolation: perty_project::notes::GlideInterpolation::Continuous,
+        });
+        let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
+        on_first_note(&mut lab, editor)?;
+        let revision = lab.revision();
+        for (letter, code) in [('c', KeyC), ('a', KeyA), ('v', KeyV)] {
+            Driver::new(&mut lab.ui).chord(pert_ui::KeyChord::primary(letter), code)?;
+        }
+        assert_eq!(lab.revision() == revision, refused);
+    }
+    Ok(())
+}
+
+#[test]
+fn copied_notes_become_new_notes_in_another_voice() -> TestResult {
+    EDITORS.into_iter().try_for_each(|editor| {
+        use KeyCode::*;
+        let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+        on_first_note(&mut lab, editor)?;
+        let start = notes(&lab);
+        let last = usize::try_from(start[2].start.as_u64() / 120)?;
+        for _ in 0..last {
+            with_shift(&mut lab, ArrowDown)?;
+        }
+        Driver::new(&mut lab.ui).chord(pert_ui::KeyChord::primary('c'), KeyC)?;
+        // To the first row of the second voice, beside the originals.
+        keys(&mut lab, &[Home])?;
+        keys(&mut lab, &[ArrowRight; 5])?;
+        let before = lab.revision();
+        Driver::new(&mut lab.ui).chord(pert_ui::KeyChord::primary('v'), KeyV)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let after = notes(&lab);
+        assert_eq!(after.len(), start.len() + 3);
+        assert_eq!(after[..start.len()], start);
+        let snapshot = lab.snapshot();
+        let lanes = &snapshot.document().data().editor.note_lanes;
+        for (new, old) in after[start.len()..].iter().zip(&start) {
+            let mut same = old.clone();
+            same.id = new.id;
+            assert_eq!(*new, same);
+            let lane = lanes.iter().find(|lane| lane.note == new.id);
+            assert_eq!(lane.ok_or("lane")?.lane.as_u8(), 1);
+        }
+        assert_ne!(lab.revision(), before);
+        // The new notes are selected, and Delete removes them with their voices.
+        keys(&mut lab, &[Delete])?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert_eq!(notes(&lab), start);
+        assert!(
+            lab.snapshot()
+                .document()
+                .data()
+                .editor
+                .note_lanes
+                .is_empty()
+        );
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        assert_eq!(notes(&lab), after);
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        assert_eq!(notes(&lab), start);
+        assert!(
+            lab.snapshot()
+                .document()
+                .data()
+                .editor
+                .note_lanes
+                .is_empty()
+        );
+        Ok(())
+    })
 }

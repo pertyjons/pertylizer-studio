@@ -7,6 +7,8 @@ use crate::{
         Oversampling, PatchMetadata, ReturnSend, StealingStrategy,
     },
     graph::{GraphDefinition, GraphEndpoint},
+    identity::NodeBindingSlotId,
+    parameter_reference::ParameterSelector,
     sampling::{KeyRange, UnitValue},
     timeline::{ClipPoint, RelativeTarget},
     tuning::TuningSelection,
@@ -20,6 +22,8 @@ pub use vocabulary::*;
 
 mod automation;
 mod instruments;
+mod node_slots;
+pub(super) use node_slots::{all as all_slots, removed as removed_slots};
 mod probes;
 mod routing;
 

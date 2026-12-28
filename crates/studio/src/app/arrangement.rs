@@ -17,10 +17,12 @@ use super::{
     workspace::Editor,
 };
 use crate::components::interval::IntervalGrid;
-pub(super) use drag::replace;
+pub(super) use drag::relocated;
 pub(crate) use edit::lab;
-pub(super) use edit::regular_meter;
+#[cfg(test)]
+pub(super) use edit::place_link;
 use edit::{Mode, Slot};
+pub(super) use edit::{regular_meter, track_name, tracks};
 use pert_ui::{RegionLayout, component::*, prelude::*};
 use perty_project::{
     authoring::{
@@ -137,6 +139,8 @@ struct Timeline {
     clicks: pert_ui::ClickCounter,
 
     marked: BTreeSet<PlacementId>,
+    /// The selected clips that other editors were told of, or told the timeline.
+    shared: BTreeSet<PlacementId>,
     tip: pert_ui::DragTooltip,
     drag: Option<drag::Drag>,
     drop_preview: drop::Preview,
@@ -206,9 +210,26 @@ impl Timeline {
         self.message.set(if copied {
             "Independent copy placed. Click the new clip to edit its notes".into()
         } else {
-            String::new()
+            self.missing(|clip| clip.id == id)
         })?;
         Ok(true)
+    }
+
+    /// What the chosen clips lack, so that the arrangement cannot play.
+    fn missing(&self, chosen: impl Fn(&PatternPlacement) -> bool) -> String {
+        let snapshot = self.owner.borrow().core.snapshot();
+        super::curves::bindings::missing(&snapshot, chosen)
+    }
+}
+
+impl Timeline {
+    /// Tells other editors which clips are selected.
+    fn share(&mut self) -> Result<(), RuntimeError> {
+        if self.marked != self.shared {
+            self.shared.clone_from(&self.marked);
+            self.inspector.clips.set(self.marked.clone())?;
+        }
+        Ok(())
     }
 }
 
@@ -244,10 +265,19 @@ impl Component for Timeline {
             self.inspector.clip(id)?;
             self.browser.jump.set(None)?;
         }
-        Ok(())
+        self.share()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.follow_inputs(cx)
+        let clips = cx.read_paint(&self.inspector.clips.read_only())?;
+        if clips != self.shared {
+            self.marked.clone_from(&clips);
+            self.shared = clips;
+        }
+        self.follow_inputs(cx)?;
+        if self.marked != self.shared {
+            cx.notifier().request();
+        }
+        Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(560., 210.)?)
@@ -362,21 +392,27 @@ impl Component for Timeline {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        self.timeline_key(cx, event, keyboard)
+        let outcome = self.timeline_key(cx, event, keyboard)?;
+        self.share()?;
+        Ok(outcome)
     }
     fn pointer_input(
         &mut self,
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        self.pointer_gesture(cx, event)
+        let outcome = self.pointer_gesture(cx, event)?;
+        self.share()?;
+        Ok(outcome)
     }
     fn drag_event(
         &mut self,
         cx: &mut EventContext,
         event: &DragEvent<'_>,
     ) -> Result<DropResponse, RuntimeError> {
-        self.browser_drag(cx, event)
+        let outcome = self.browser_drag(cx, event)?;
+        self.share()?;
+        Ok(outcome)
     }
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
         if let drop::Preview::Target(rect) = self.drop_preview {

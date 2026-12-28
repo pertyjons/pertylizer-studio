@@ -43,6 +43,7 @@ impl Roll {
             self.paint_divisions(p, g)?;
             self.paint_ghosts(p, g)?;
             self.paint_notes(p, g, bar)?;
+            self.paint_hits(p, g)?;
             self.paint_take(p, g)?;
             self.paint_marks(p, g)?;
             Ok(())
@@ -165,6 +166,34 @@ impl Roll {
                     ink.scale_alpha(0.20)?,
                 );
             }
+        }
+        Ok(())
+    }
+
+    /// The grace notes of ornaments as outlines over the notes, without what Note Grids make of them. A bar
+    /// at the start marks hits that come before the pattern and are not heard.
+    fn paint_hits(&self, p: &mut Painter, g: Geometry) -> Result<(), DrawError> {
+        // A drag shows where the notes go. Their hits follow when it is done.
+        if self.drag.is_some() {
+            return Ok(());
+        }
+        // Seen on the background and on notes, also on selected ones.
+        let color = p.color(ColorRole::OnSurface);
+        for hit in self.hits.heard.iter().filter(|hit| self.shows(hit.pitch)) {
+            let area = note_box(g, *hit, self.high)?;
+            let area = Rect::new(area.x(), area.y(), area.width().max(4.), area.height())?;
+            p.draw_shape(
+                area.inset(Length::from(1)),
+                Shape::rounded(Length::new(2.)?),
+                ShapeStyle::fill(color.scale_alpha(0.12)?).with_border(Length::from(1), color),
+            )?;
+        }
+        for pitch in self.hits.early.iter().filter(|p| self.shows(**p)) {
+            let y = g.y(self.high.as_u8() - pitch.as_u8());
+            p.fill_rect(
+                Rect::new(g.x(0.), y + 1., 3., (g.height - 2.).max(1.))?,
+                p.color(ColorRole::Warning),
+            );
         }
         Ok(())
     }

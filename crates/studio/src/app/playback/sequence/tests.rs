@@ -1,3 +1,6 @@
+mod expression;
+mod note_grid;
+use super::super::press::Event;
 use super::*;
 use crate::{
     app::phrase::{self, Tone},

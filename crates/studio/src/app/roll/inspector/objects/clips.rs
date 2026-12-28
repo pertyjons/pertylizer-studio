@@ -58,7 +58,7 @@ fn clip_edit(
         }
         check_space(data, &p, span(data, &p)?)?;
     }
-    Ok(vec![crate::app::arrangement::replace(&p)])
+    Ok(crate::app::arrangement::relocated(data, &p))
 }
 
 impl Form {
@@ -86,15 +86,16 @@ impl Form {
             }),
         )?
         .on_change(move |_, v| {
-            if !form.save(|s| {
+            if form.save(|s| {
                 clip_edit(s, id, |p| {
                     p.track = *v;
                     Ok(())
                 })
             })? {
-                choice.set(initial)?;
+                form.missing(|clip| clip.id == id)
+            } else {
+                choice.set(initial)
             }
-            Ok(())
         });
         let form = self.clone();
         let general = grid([
@@ -129,7 +130,7 @@ impl Form {
                     })
                 },
             ),
-            self.text(
+            self.text_then(
                 ui,
                 "clip-length",
                 "Length (ticks)",
@@ -145,6 +146,8 @@ impl Form {
                         Ok(())
                     })
                 },
+                // A longer clip can reach automation that it did not play.
+                move |form| form.missing(|clip| clip.id == id),
             ),
             info("effective", "Effective ticks", span(data, p)?.as_u64()),
         ]);
@@ -187,17 +190,27 @@ impl Form {
                 },
             ),
         ]);
+        let shared = pattern(data, source)?;
+        let carries = !shared.automation.is_empty() || !shared.node_slots.is_empty();
         let mut links = vec![
-            Label::new(format!("{} node bindings", p.node_bindings.len())).key("bindings"),
-            Label::new("Make unique unavailable · use Independent copy when placing a new clip.")
-                .key("unique"),
+            Label::new(if carries {
+                "Make unique unavailable · a pattern with automation can only be linked."
+            } else {
+                "Make unique unavailable · use Independent copy when placing a new clip."
+            })
+            .key("unique"),
         ];
         links.extend(self.usage(data, source));
-        let tabs = Tabs::new([
-            page("general", "General", vec![general]),
-            page("playback", "Playback", vec![playback]),
-            page("links", "References", links),
-        ]);
+        let slots = self.slots(ui, data, p)?;
+        let tabs = Tabs::new(
+            [
+                page("general", "General", vec![general]),
+                page("playback", "Playback", vec![playback]),
+            ]
+            .into_iter()
+            .chain(slots.map(|slots| page("automation", "Automation", vec![slots])))
+            .chain([page("links", "References", links)]),
+        );
         Ok(titled(
             format!("Clip · {name}"),
             tabs.key("music-tabs"),

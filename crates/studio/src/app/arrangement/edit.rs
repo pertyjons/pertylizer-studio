@@ -1,6 +1,9 @@
 //! Placement edits use native references. Independent copies are created and
 //! placed in one transaction so undo never leaves an orphan pattern.
-use super::super::phrase::{self, BAR, Bar, Tone};
+use super::super::{
+    curves::bindings,
+    phrase::{self, BAR, Bar, Tone},
+};
 use crate::{document::Error, song::Song};
 use perty_core::{Gain, MidiNote, Semitones};
 use perty_project::{
@@ -48,7 +51,19 @@ pub(super) fn add_track(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<
     }))
 }
 
-pub(super) fn tracks(s: &ProjectSnapshot) -> impl Iterator<Item = &InstrumentTrack> {
+/// The number of a track, its instrument, and its own name if that is another.
+pub(in crate::app) fn track_name(s: &ProjectSnapshot, t: &InstrumentTrack) -> String {
+    let name = (t.instrument)
+        .and_then(|id| s.document().data().instruments.iter().find(|i| i.id == id))
+        .filter(|i| i.name != t.metadata.name)
+        .map_or_else(
+            || t.metadata.name.clone(),
+            |i| format!("{} · {}", i.name, t.metadata.name),
+        );
+    format!("T{}  {name}", t.id.as_u64())
+}
+
+pub(in crate::app) fn tracks(s: &ProjectSnapshot) -> impl Iterator<Item = &InstrumentTrack> {
     s.document().data().tracks.iter().filter_map(|t| match t {
         Track::Instrument(i) if i.instrument.is_some() => Some(i),
         _ => None,
@@ -143,6 +158,17 @@ pub(super) fn place(
         Occupancy::Clip(id) => Ok(id),
         _ => Err("Placement committed but could not be located".into()),
     }
+}
+
+/// Places a linked clip as the timeline does.
+#[cfg(test)]
+pub(in crate::app) fn place_link(
+    song: &mut Song,
+    track: TrackId,
+    start: SongTick,
+    pattern: PatternId,
+) -> Result<PlacementId, Error> {
+    place(song, Slot { track, start }, pattern, Mode::Link)
 }
 
 /// Use only the bundled voice as a template. V2 assigns all new identities.
@@ -281,6 +307,14 @@ fn append_clip(
     original: Option<&PatternPlacement>,
     ops: &mut Vec<Op>,
 ) -> Result<(), Error> {
+    let node_bindings = match mode {
+        Mode::Link => {
+            let data = before.document().data();
+            bindings::placed(data, pattern, slot.track, original)?
+        }
+        // An independent copy has no slots.
+        Mode::Copy => Vec::new(),
+    };
     let transpose = original.map_or(Transpose::try_from(Semitones::ZERO)?, |p| p.transpose);
     let gain = original.map_or(LinearGain::try_from(Gain::UNITY)?, |p| p.gain);
     let source = match mode {
@@ -345,7 +379,7 @@ fn append_clip(
         start: slot.start,
         length_override: original.and_then(|p| p.length_override),
         loop_mode: original.map_or(LoopMode::Clip, |p| p.loop_mode),
-        node_bindings: original.map_or_else(Vec::new, |p| p.node_bindings.clone()),
+        node_bindings,
     }));
     Ok(())
 }

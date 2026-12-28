@@ -21,6 +21,21 @@ and Arrangement. Voice folding, Backslash, hexadecimal entry, Delete and
 cancelling a chord with Escape or lost focus were tried in Patterns, seek and
 Follow in Arrangement. In [Tracker Lab](../../crates/studio/README.md#tracker), still check
 physical input, narrow windows and the sound of keys played over a loop.
+
+On 2026-12-28 every command code, column copy, ornaments, Note Grid binding, undo,
+and save and reopen worked in hidden windows of 1000 × 700 and 1400 × 1000, without audio
+output. The view scrolls to keep the minimap away from the column with the cursor. In an editor
+that fits a single voice it still covers **Cmd**.
+
+On 2026-12-28 lanes as columns and **All tracks** worked in hidden windows of 1000 × 700 up to
+1600 × 1300, without audio output: typing, a block over rows, column copy, step entry in the
+selected clip, Delete, a Transform preview, undo, playback and going back to one pattern. Still check
+them by hand and with sound, and:
+
+- **All tracks** shows no automation lanes and no minimap.
+- With a panel open beside it, **Rows**, **Hex** and **Compact** are in the overflow menu.
+- A lane whose slot is unbound in a clip stops the whole arrangement. Studio says which clip.
+
 Run `cargo test -p pertylizer-studio --bin pertylizer-studio document::tests::loop_take::`
 for the mounted exact-source rehearsal, and with `app::record::` or
 `app::playback::capture::` for recording in Studio.
@@ -380,12 +395,11 @@ a format change and needs approval.
   output device, sample rate and period. Exposing Core V2
   admission budgets (such as voice and `max_observation_taps` limits) remains
   open alongside the existing adaptive render-ahead and CPU advisory.
-- **Note Inspector follow-ups and pattern preview.** Per-note `legato`,
-  `glide`, and `vibrato` are editable in Note Inspector and auditioned
-  natively in arrangement playback (`71302519`). Remaining read-only
-  expression fields (`accent`, `gate`, `ghost`, `probability`), `ornament`
-  editing, `Make unique` for existing placements, and articulated pattern
-  preview (`Bar::read` still requires plain notes) remain open. See
+- **Note Inspector follow-ups.** Every note expression and ornament is editable in Note
+  Inspector, and Note Grids are bound there. Pattern loops play expression, ornaments,
+  automatic lengths and Note Grids as the arrangement does. Record still needs plain notes. See the
+  [T6–T7 delivery](tracker-plan.md#t6t7-delivery). `Make unique` for existing
+  placements remains open. See
   [inspector-plan.md](inspector-plan.md).
 - **Not connected.** Help → About and
   the module kebab menu's settings. The [workspace plan](workspace-plan.md)
@@ -425,8 +439,8 @@ for pert-ui findings, including the UI tooling plan exception.
 
 Track and pattern lanes have a curve editor in Arrangement and Patterns. See
 [Automate a parameter](../../crates/studio/README.md#automate-a-parameter) for use and
-limits. It was built in Studio alone, so what the other crates lack is explained in
-the panel instead.
+limits. What the other crates lack is explained in the panel. Module lanes of patterns use
+the node slots of [ADR-0113](../../docs/decisions/ADR-0113-node-slots-of-patterns.md).
 
 - [Agreement tests](../../crates/studio/src/app/curves/targets/tests.rs) compare every
   offered or refused target with a compiled song, for tracks and for patterns.
@@ -438,10 +452,9 @@ Still to try by hand: listening during playback, physical input, and save and re
 Needs work outside Studio, each to be discussed first:
 
 1. Public native units for a normalized value, so a cutoff can read in Hz.
-2. An operation that creates node slots, so a pattern can automate modules.
-3. Loop preview of patterns with lanes.
-4. Pitch automation in the renderer.
-5. Operations that create and remove automation clips.
+2. Loop preview of patterns with lanes.
+3. Pitch automation in the renderer.
+4. Operations that create and remove automation clips.
 
 Within Studio: lanes of the project for returns and the master, automation tracks, the
 lanes of existing automation clips, selecting several points, and one zoom for the

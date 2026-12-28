@@ -1,7 +1,11 @@
 //! Clip gestures propose edits locally. Release publishes one native transaction.
 use super::*;
+use crate::app::curves::bindings;
 use crate::{components::interval::Geometry, document::Error};
-use perty_project::authoring::operations::{AtomicEdit, MusicalEdit};
+use perty_project::{
+    authoring::operations::{AtomicEdit, MusicalEdit},
+    document::ProjectCandidate,
+};
 
 pub(super) struct Drag {
     pub pointer: Point,
@@ -25,6 +29,15 @@ pub(in crate::app) fn replace(p: &PatternPlacement) -> Op {
         transpose: p.transpose,
         gain: p.gain,
     })
+}
+
+/// The clip as `p` has it. On a track with another instrument, its automation goes to the
+/// modules that the pattern's clips there have.
+pub(in crate::app) fn relocated(data: &ProjectCandidate, p: &PatternPlacement) -> Vec<Op> {
+    let mut ops = vec![replace(p)];
+    let to = bindings::instrument(data, p.track).map(|instrument| instrument.id);
+    ops.extend(bindings::moved(data, p, to));
+    ops
 }
 
 pub(super) fn adjust(owner: &SongOwner, id: PlacementId, action: &str) -> Result<(), Error> {
@@ -160,7 +173,7 @@ impl Timeline {
                 }
                 edit::append(&snapshot, p, mode, &mut ops)?;
             } else {
-                ops.push(replace(p));
+                ops.extend(relocated(snapshot.document().data(), p));
             }
         }
         if ops.is_empty() || (d.copy.is_some() && destination.is_none()) {

@@ -1,7 +1,10 @@
 //! Properties of an instrument track or a return.
 use super::{modulators, *};
 use crate::{
-    app::mixer::{chain::ChainId, effects, strips::StripId},
+    app::{
+        curves::bindings,
+        mixer::{chain::ChainId, effects, strips::StripId},
+    },
     components::toolbar,
 };
 use perty_project::document::{TrackMetadata, TrackPerformanceMix};
@@ -144,15 +147,11 @@ impl Form {
                 .map(|i| pert_ui::Choice::new(Some(i.id), i.name.clone())),
         )?
         .on_change(move |_, v| {
-            if !form.save(|_| {
-                Ok(vec![Op::Track(TrackEdit::BindInstrument {
-                    track: id,
-                    instrument: *v,
-                })])
-            })? {
-                choice.set(initial)?;
+            if form.save(|s| Ok(bindings::instrumented(s, id, *v)))? {
+                form.missing(|clip| clip.track == id)
+            } else {
+                choice.set(initial)
             }
-            Ok(())
         });
         Ok(Property::new(
             "instrument",

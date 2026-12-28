@@ -356,7 +356,7 @@ impl Roll {
                                         ..*tone
                                     },
                                 )
-                                .map_err(|e| crate::document::app_error(e.into()))?,
+                                .map_err(crate::document::app_error)?,
                         }))?;
                         self.publish_selection()?;
                     }

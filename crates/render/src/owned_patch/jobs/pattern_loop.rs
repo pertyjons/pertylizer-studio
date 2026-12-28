@@ -27,7 +27,9 @@ mod schedule;
 mod transport;
 mod update;
 use classify::{InstrumentUpdates, classify_update, pattern_is_pass_varying};
-pub use classify::{PatternUpdateClassification, classify_pattern_update};
+pub use classify::{
+    PatternUpdateClassification, classify_pattern_update, instrument_compiles_seed,
+};
 pub use clock::LoopClock;
 use parameters::next_param_version;
 use pending::PendingPatternReplacement;

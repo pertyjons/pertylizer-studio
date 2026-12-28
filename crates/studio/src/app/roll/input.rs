@@ -122,10 +122,7 @@ impl Roll {
                     tone_at(grid, point, self.high, TickSpan::new(1)).and_then(|raw| hit(bar, raw));
                 if button == PointerButton::Secondary {
                     if let Some((note, _)) = original {
-                        self.apply(Op::Delete(DeleteEntity::Note {
-                            pattern: bar.id,
-                            note,
-                        }))?;
+                        self.batch(selection::deletions(&bar.source, [(bar.id, note)]))?;
                     }
                     return Ok(InputOutcome::Handled);
                 }
@@ -226,17 +223,8 @@ impl Roll {
                 i64::try_from(self.snap.as_u64()).map_err(pert_ui::ApplicationError::new)?;
             match key {
                 KeyCode::Delete => {
-                    self.batch(
-                        self.marked
-                            .iter()
-                            .map(|note| {
-                                Op::Delete(DeleteEntity::Note {
-                                    pattern: bar.id,
-                                    note: *note,
-                                })
-                            })
-                            .collect(),
-                    )?;
+                    let notes = self.marked.iter().map(|note| (bar.id, *note));
+                    self.batch(selection::deletions(&bar.source, notes))?;
                     if self.message.get()?.is_empty() {
                         self.marked.clear();
                     }

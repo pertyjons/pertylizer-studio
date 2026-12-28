@@ -140,6 +140,8 @@ pub(super) enum Event {
     /// Why a key of a chord is silent while the others play.
     KeyRefused(String),
     Bar(ProjectRevision, Option<String>),
+    /// The loop cannot play this revision and goes on with an earlier one, for this reason.
+    BarRefused(ProjectRevision, String),
     Applied,
     Prepared(
         perty_core::DeviceSampleRate,

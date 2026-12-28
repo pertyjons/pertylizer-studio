@@ -1,4 +1,5 @@
 //! One pattern editor for Piano Roll and Tracker. Gestures stay local until release.
+pub(super) mod articulation;
 mod drag;
 mod geometry;
 mod input;
@@ -67,6 +68,7 @@ struct Inputs {
 }
 struct Roll {
     tracker: tracker::Tracker,
+    panel: tracker::LanePanel,
     inspector: inspector::Inspector,
     tip: pert_ui::DragTooltip,
     playhead: Option<ClipTick>,
@@ -80,6 +82,8 @@ struct Roll {
     lane: bool,
     level: Option<(NoteId, NoteVelocity, Geometry, ProjectRevision)>,
     ghosts: Vec<Tone>,
+    /// The grace notes of ornaments, which are only drawn.
+    hits: articulation::ornament::Hits,
     originals: Vec<Tone>,
     center: std::cell::Cell<Option<usize>>,
     owner: SongOwner,
@@ -152,13 +156,14 @@ impl Roll {
                     - i64::try_from(old.start.as_u64()).map_err(pert_ui::ApplicationError::new)?,
                 i16::from(tone.pitch.as_u8()) - i16::from(old.pitch.as_u8()),
             ),
-            Some((note, _)) => self.apply(Op::Musical(MusicalEdit::ReplaceNote {
-                pattern,
-                note,
-                draft: bar
-                    .replacement(note, tone)
-                    .map_err(|e| crate::document::app_error(e.into()))?,
-            })),
+            Some((note, _)) => match bar.replacement(note, tone) {
+                Ok(draft) => self.apply(Op::Musical(MusicalEdit::ReplaceNote {
+                    pattern,
+                    note,
+                    draft,
+                })),
+                Err(error) => self.message.set(error.to_string()),
+            },
             None => self.insert(&[tone], drag.pattern, drag.revision),
         }
     }
@@ -286,6 +291,7 @@ impl Component for Roll {
     }
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
         self.publish_single_note()?;
+        self.tell_lane_news()?;
         self.sync_transform()
     }
     fn tab_navigation(

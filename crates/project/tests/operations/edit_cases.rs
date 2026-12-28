@@ -16,12 +16,14 @@ use factories::*;
 mod forks;
 mod graphs;
 use graphs::*;
+mod node_slots;
 mod notes;
 mod recorded_notes;
 mod replacement;
 mod routing;
 use routing::*;
 mod scripts;
+mod seed;
 mod tracks;
 
 fn key(value: &str) -> ParameterKey {

@@ -21,16 +21,25 @@ impl Timeline {
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
                 self.tip.finish(cx);
                 cx.release_pointer();
+                let known: BTreeSet<_> = {
+                    let before = self.owner.borrow().core.snapshot();
+                    let placements = &before.document().data().placements;
+                    placements.iter().map(Placement::id).collect()
+                };
                 match self.commit_drag(&drag) {
                     Err(error) => self.message.set(error.to_string())?,
                     Ok(None) => {
-                        self.message.set(String::new())?;
+                        self.message
+                            .set(self.missing(|clip| self.marked.contains(&clip.id)))?;
                         self.inspector.clip(drag.held)?;
                     }
                     Ok(Some((id, pattern))) => {
                         if self.select_placement(id, Some(pattern), false)? {
                             self.marked = BTreeSet::from([id]);
                             self.inspector.clip(id)?;
+                            // Every copy can lack a module, not only the held one.
+                            self.message
+                                .set(self.missing(|clip| !known.contains(&clip.id)))?;
                         }
                     }
                 }

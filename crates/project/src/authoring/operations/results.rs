@@ -45,6 +45,8 @@ pub enum AffectedReference {
     Entity(EntityIdentity),
     ProjectEditor,
     Song,
+    /// The project seed, which notes, Note Grids and Scripts share.
+    Seed,
 }
 
 /// Stable structural paths; never display names or inferred persistent identity.

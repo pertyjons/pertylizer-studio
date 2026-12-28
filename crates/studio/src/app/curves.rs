@@ -3,19 +3,23 @@
 //! [`lane`] is the document's side of a curve, [`targets`] names what a lane can
 //! change, [`shape`] follows the line between two points, [`editor`] draws and edits
 //! it, and [`view`] puts the editor and its tools in a panel.
+pub(super) mod bindings;
+mod clipboard;
 mod editor;
 mod lane;
 mod notice;
+mod rows;
 mod shape;
 mod targets;
 mod view;
 use super::{Session, SongOwner, objects::Browser, phrase::BAR};
 use crate::{components::interval::FollowAnchor, document::Error};
+pub(super) use clipboard::Copied;
 use lane::{Knot, Lane, Owner, Target};
 use pert_ui::prelude::*;
 use perty_project::{
     authoring::{
-        operations::ProjectOperation as Op,
+        operations::{AtomicEdit, ProjectOperation as Op},
         revision::{ProjectRevision, ProjectSnapshot},
     },
     document::ProjectCandidate,
@@ -23,6 +27,7 @@ use perty_project::{
     notes::TickSpan,
     timeline::Placement,
 };
+pub(super) use rows::{Cell, CopiedRows, RowLane, Rows, rows};
 use std::{cell::RefCell, rc::Rc};
 pub(super) use view::{Host, KEY, window};
 
@@ -113,6 +118,8 @@ struct Curves {
     /// The selected point, by its lane and time.
     point: Signal<Option<(AutomationLaneId, TickSpan)>>,
     snap: Signal<TickSpan>,
+    /// The points copied last, in any of the panels.
+    copied: Signal<Option<Copied>>,
     message: Signal<String>,
     /// The parameters offered last. The renderer looks through the whole song for them.
     offered: Rc<RefCell<Option<Offered>>>,
@@ -140,9 +147,10 @@ impl Curves {
             song: session.owner.clone(),
             revision: objects.revision(),
             subject: host.subject,
-            lane: ui.signal(None),
+            lane: host.lane,
             point: ui.signal(None),
             snap: ui.signal(super::phrase::STEP),
+            copied: session.copied_lane.clone(),
             message: host.message,
             offered: Rc::default(),
         }
@@ -192,9 +200,21 @@ impl Curves {
         revision: ProjectRevision,
         edit: impl FnOnce(&ProjectSnapshot) -> Result<Op, Error>,
     ) -> Result<bool, RuntimeError> {
+        self.save_all(revision, |snapshot| Ok(vec![edit(snapshot)?]))
+    }
+
+    /// The same for several edits that are undone together.
+    fn save_all(
+        &self,
+        revision: ProjectRevision,
+        edit: impl FnOnce(&ProjectSnapshot) -> Result<Vec<Op>, Error>,
+    ) -> Result<bool, RuntimeError> {
         let snapshot = self.snapshot();
         let result = if snapshot.revision() == revision {
-            edit(&snapshot).and_then(|op| self.song.borrow_mut().apply(op))
+            edit(&snapshot).and_then(|ops| {
+                let mut song = self.song.borrow_mut();
+                song.apply_all(AtomicEdit::new(ops))
+            })
         } else {
             Err("Project changed. Try again".into())
         };

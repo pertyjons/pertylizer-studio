@@ -1,4 +1,4 @@
-//! Grid notes retain authored details. Pattern preview only accepts plain notes.
+//! Grid notes retain authored details. A loop plays them, and recording needs plain notes.
 use perty_core::MidiNote;
 use perty_project::{
     authoring::{
@@ -126,21 +126,12 @@ pub(super) struct Bar {
     pub source: ProjectSnapshot,
 }
 impl Bar {
+    /// The pattern as a loop plays it, with every expression, ornament, automatic length and
+    /// Note Grid.
     pub fn read(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Self, &'static str> {
         let pattern = Self::pattern(snapshot, id)?;
-        if pattern.note_graph.is_some() || pattern.notes.iter().any(|n| n.note_graph.is_some()) {
-            return Err("Use Arrangement playback to hear Note Grid processing");
-        }
         if !pattern.automation.is_empty() || !pattern.node_slots.is_empty() {
             return Err("Pattern preview cannot play automation or node slots");
-        }
-        if pattern.notes.iter().any(|n| {
-            n.legato || n.glide.is_some() || n.expression.is_some() || n.ornament.is_some()
-        }) {
-            return Err("Pattern preview requires plain notes. Advanced notes are preserved");
-        }
-        if pattern.notes.iter().any(|n| n.duration.is_none()) {
-            return Err("Explicit note lengths required");
         }
         let bar = Self::grid(snapshot, id)?;
         // Recorded notes may overlap at one pitch, or last past the end, where the
@@ -154,14 +145,34 @@ impl Bar {
         }
         Ok(bar)
     }
+    /// The pattern as a take is recorded over it.
+    ///
+    /// A take sounds beside the notes until it is applied, and among them after that.
+    /// Only plain notes sound the same in both cases.
+    pub fn recordable(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Self, &'static str> {
+        let bar = Self::read(snapshot, id)?;
+        let pattern = Self::pattern(snapshot, id)?;
+        if pattern.note_graph.is_some() || pattern.notes.iter().any(|n| n.note_graph.is_some()) {
+            return Err("Recording needs a pattern without Note Grids");
+        }
+        if pattern.notes.iter().any(|n| {
+            n.duration.is_none()
+                || n.legato
+                || n.glide.is_some()
+                || n.expression.is_some()
+                || n.ornament.is_some()
+        }) {
+            return Err(
+                "Recording needs a pattern without note expression, ornaments and automatic lengths",
+            );
+        }
+        Ok(bar)
+    }
     fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<&Pattern, &'static str> {
-        snapshot
-            .document()
-            .data()
-            .patterns
-            .iter()
-            .find(|p| p.id == id)
-            .ok_or("Pattern removed")
+        // Snapshots hold the patterns in the order of their identities.
+        let patterns = &snapshot.document().data().patterns;
+        let at = patterns.binary_search_by_key(&id, |p| p.id);
+        (at.ok().and_then(|at| patterns.get(at))).ok_or("Pattern removed")
     }
     pub fn note(&self, id: NoteId) -> Result<&Note, &'static str> {
         let p = Self::pattern(&self.source, self.id)?;
@@ -173,8 +184,14 @@ impl Bar {
             .ok_or("Note removed")
     }
 
-    pub fn replacement(&self, id: NoteId, tone: Tone) -> Result<NoteDraft, &'static str> {
+    /// The note as `tone` changes it. Refuses a pitch that the rest of the note cannot have.
+    pub fn replacement(&self, id: NoteId, tone: Tone) -> Result<NoteDraft, crate::document::Error> {
         let old = self.note(id)?;
+        if tone.pitch != old.pitch {
+            use super::roll::articulation::{glide, ornament};
+            glide::check(&self.source, self.id, tone.pitch, old.glide.as_ref())?;
+            ornament::check(old.ornament.as_ref(), tone)?;
+        }
         let mut draft = note_draft(old);
         draft.start = tone.start;
         draft.pitch = tone.pitch;

@@ -486,3 +486,177 @@ fn hot_edit_after_loop_wrap_reports_only_newly_added_onsets_not_existing_notes()
     ));
     player.interrupt().unwrap();
 }
+
+/// The first seed arrives while a loop plays. Notes take it in the running pass, and a
+/// Script needs a new program, because it was compiled with the old one.
+#[test]
+fn a_new_project_seed_reaches_the_notes_and_not_a_running_script() {
+    use perty_project::{
+        authoring::operations::{GraphTarget, NativeNodeFactory, NodeDraft},
+        scripts::ScriptDomain,
+    };
+    for script in [false, true] {
+        let (mut service, pattern, instrument) = if script {
+            open_seeded_subtractive_service(120.0, 960, 1)
+        } else {
+            open_subtractive_service(120.0, 960)
+        };
+        let rate = DeviceSampleRate::DVD_QUALITY;
+        let mut edit = |operations: Vec<ProjectOperation>| {
+            let revision = service.read().snapshot().revision().expected();
+            let reply = service
+                .execute(revision, AtomicEdit::new(operations))
+                .unwrap();
+            assert_eq!(reply.operation().effect(), OperationEffect::Complete);
+            service.read().snapshot().clone()
+        };
+        let mut chance = note_draft(480, 240, 64, 0.85);
+        chance.expression = Some(NoteExpression {
+            vibrato: None,
+            accent: None,
+            gate: None,
+            ghost: false,
+            probability: Some(UnitValue::MAX),
+        });
+        let note = |draft| ProjectOperation::AddNote {
+            pattern: PatternTarget::Existing(pattern),
+            draft,
+        };
+        let mut before = edit(vec![note(note_draft(0, 240, 60, 0.85))]);
+        if script {
+            let graph = before.document().data().instruments[0].patch.graph.id;
+            before = edit(vec![ProjectOperation::AddNode {
+                graph: GraphTarget::Existing(graph),
+                draft: NodeDraft {
+                    description: String::new(),
+                    factory: NativeNodeFactory::Script {
+                        domain: ScriptDomain::Control,
+                        source: "out = 0.5".to_owned().into(),
+                        reserve_names: Vec::new(),
+                    },
+                },
+            }]);
+        }
+        let mut player =
+            PatternLoopPlayback::prepare_pattern(&before, pattern, instrument, rate).unwrap();
+        let mut pcm = vec![0.0; 2048];
+        let _progress = player.render(&mut pcm).unwrap();
+        let at = player.clock().rendered_frames();
+
+        let after = edit(vec![
+            ProjectOperation::SetProjectSeed(ProjectSeed::new(2)),
+            note(chance),
+        ]);
+        let report = player.apply_snapshot_update(&before, &after).unwrap();
+        if script {
+            assert!(matches!(
+                report.outcome,
+                PatternUpdateOutcome::RequiresRecompile { .. }
+            ));
+            assert_eq!(player.snapshot_revision(), before.revision());
+        } else {
+            assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
+            assert_eq!(player.snapshot_revision(), after.revision());
+            assert_eq!(player.clock().rendered_frames(), at);
+        }
+        player.interrupt().unwrap();
+    }
+}
+
+/// A seed on its own changes which passes play, and does so in the running pass.
+#[test]
+fn a_new_seed_alone_changes_the_draws_of_a_running_loop() {
+    let (mut service, pattern, instrument) = open_seeded_subtractive_service(120.0, 960, 1);
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut edit = |operation| {
+        let revision = service.read().snapshot().revision().expected();
+        let reply = service
+            .execute(revision, AtomicEdit::single(operation))
+            .unwrap();
+        assert_eq!(reply.operation().effect(), OperationEffect::Complete);
+        service.read().snapshot().clone()
+    };
+    let mut chance = note_draft(240, 240, 64, 0.85);
+    chance.expression = Some(NoteExpression {
+        vibrato: None,
+        accent: None,
+        gate: None,
+        ghost: false,
+        probability: Some(UnitValue::try_from(0.5).unwrap()),
+    });
+    let before = edit(ProjectOperation::AddNote {
+        pattern: PatternTarget::Existing(pattern),
+        draft: chance,
+    });
+    let after = edit(ProjectOperation::SetProjectSeed(ProjectSeed::new(2)));
+    // One pass is 24,000 frames, and the note sounds in its middle.
+    let passes = |player: &mut PatternLoopPlayback, rendered: usize| {
+        let mut pcm = vec![0.0; 48_000 * 24 - rendered * 2];
+        let _progress = player.render(&mut pcm).unwrap();
+        (0..24)
+            .map(|pass| {
+                let at = pass * 48_000 + 16_000 - rendered * 2;
+                pcm[at..at + 4_000].iter().any(|sample| sample.abs() > 1e-3)
+            })
+            .collect::<Vec<_>>()
+    };
+    let prepare = |snapshot| {
+        PatternLoopPlayback::prepare_pattern(snapshot, pattern, instrument, rate).unwrap()
+    };
+    let old = passes(&mut prepare(&before), 0);
+    let new = passes(&mut prepare(&after), 0);
+    assert_ne!(old, new);
+    let mut player = prepare(&before);
+    let _progress = player.render(&mut [0.0; 2048]).unwrap();
+    let report = player.apply_sequencer_update(&before, &after).unwrap();
+    assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
+    assert_eq!(passes(&mut player, 1024), new);
+}
+
+/// The master volume travels by the live lane too, so notes edited after it, or a take
+/// applied after it, still reach the running loop.
+#[test]
+fn a_live_master_volume_does_not_stop_later_notes() {
+    use perty_project::authoring::operations::RoutingEdit;
+    let (mut service, pattern, instrument) = open_subtractive_service(120.0, 960);
+    let mut edit = |operation| {
+        let revision = service.read().snapshot().revision().expected();
+        let reply = service
+            .execute(revision, AtomicEdit::single(operation))
+            .unwrap();
+        assert_eq!(reply.operation().effect(), OperationEffect::Complete);
+        service.read().snapshot().clone()
+    };
+    let before = edit(ProjectOperation::AddNote {
+        pattern: PatternTarget::Existing(pattern),
+        draft: note_draft(0, 240, 60, 0.85),
+    });
+    let bus = before.document().data().master.id;
+    let _volume = edit(ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
+        master: bus,
+        volume: LinearGain::try_from(perty_core::Gain::new(0.5).unwrap()).unwrap(),
+    }));
+    let after = edit(ProjectOperation::AddNote {
+        pattern: PatternTarget::Existing(pattern),
+        draft: note_draft(480, 240, 64, 0.85),
+    });
+    let prepare = || {
+        let rate = DeviceSampleRate::DVD_QUALITY;
+        PatternLoopPlayback::prepare_pattern(&before, pattern, instrument, rate).unwrap()
+    };
+    let mut player = prepare();
+    let report = player.apply_sequencer_update(&before, &after).unwrap();
+    assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
+    let mut player = prepare();
+    let take = OverlayTakeId::try_new(1).unwrap();
+    let report = player
+        .commit_overlay_revision(&before, &after, take)
+        .unwrap();
+    assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
+    // Without the live lane, the new volume needs a new program.
+    let report = prepare().apply_snapshot_update(&before, &after).unwrap();
+    assert!(matches!(
+        report.outcome,
+        PatternUpdateOutcome::RequiresRecompile { .. }
+    ));
+}

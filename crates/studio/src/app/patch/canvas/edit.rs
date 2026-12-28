@@ -216,6 +216,10 @@ impl Palette {
             }];
             let added = spot.map(|spot| (GraphTarget::Existing(graph), spot));
             edits.extend(placement(&editor.memory, data, instance, added)?);
+            // A Script does not compile without the seed.
+            if kind == "script" {
+                edits.extend(crate::app::seed::missing(&initial));
+            }
             let edit = if let Edit::Monitor(source) = action {
                 edits.push(monitor::branch(GraphTarget::Existing(graph), source)?);
                 let edit = AtomicEdit::new(edits);

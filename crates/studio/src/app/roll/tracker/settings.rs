@@ -1,6 +1,6 @@
 //! Tracker display settings and tools.
 use super::*;
-use crate::components::toolbar;
+use crate::{app::curves, components::toolbar};
 
 #[derive(Clone)]
 pub(in crate::app::roll) struct Settings {
@@ -14,6 +14,12 @@ pub(in crate::app::roll) struct Settings {
     pub compact: Signal<bool>,
     pub hex: Signal<bool>,
     pub map: Signal<bool>,
+    /// Every track of the arrangement instead of one pattern.
+    pub song: Signal<bool>,
+    /// How often the song has been left for a pattern. It then forgets its selection.
+    pub(in crate::app::roll) visits: Signal<u32>,
+    pub(super) copied: std::rc::Rc<std::cell::RefCell<Option<copied::Copied>>>,
+    pub(super) copied_rows: std::rc::Rc<std::cell::RefCell<Option<curves::CopiedRows>>>,
 }
 
 impl Settings {
@@ -29,6 +35,10 @@ impl Settings {
             compact: ui.signal(false),
             hex: ui.signal(true),
             map: ui.signal(true),
+            song: ui.signal(false),
+            visits: ui.signal(0),
+            copied: Default::default(),
+            copied_rows: Default::default(),
         }
     }
     /// Whether keys are written into the pattern at the cursor.
@@ -40,6 +50,7 @@ impl Settings {
         ui: &impl pert_ui::StateOwner,
         icons: &crate::icons::Icons,
         prefix: &str,
+        arranging: bool,
     ) -> Result<Element, RuntimeError> {
         use pert_ui::{Choice, InlineSelect, Toggle};
         let lengths = || {
@@ -69,7 +80,15 @@ impl Settings {
                 toolbar::explained(key, select.label(label), help)
             };
         let icons = &icons.tools;
+        let tracks = arranging.then(|| {
+            toolbar::explained(
+                &format!("{prefix}-all-tracks"),
+                Toggle::new(self.song.clone(), "All tracks"),
+                "Show the notes of every track as the arrangement plays them",
+            )
+        });
         toolbar::Tools::default()
+            .group(tracks)
             .group([
                 toolbar::toggle(
                     &format!("{prefix}-step-record"),
@@ -132,7 +151,7 @@ impl Settings {
                 toolbar::explained(
                     "compact",
                     Toggle::new(self.compact.clone(), "Compact"),
-                    "Show only notes, without velocity and length, to fit more voices",
+                    "Show only notes, without their other columns and lanes, to fit more voices",
                 ),
             ])
             .build(ui, "tracker-actions")

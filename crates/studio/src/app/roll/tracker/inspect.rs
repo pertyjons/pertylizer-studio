@@ -3,7 +3,7 @@ use super::*;
 use crate::components::inspection::{number, object};
 use pert_ui::InspectValue as Value;
 
-const FIELDS: [&str; 4] = ["note", "velocity", "length", "offset"];
+const NAMES: [&str; FIELDS] = ["note", "velocity", "length", "offset", "command"];
 
 impl Roll {
     pub(in crate::app::roll) fn inspect_tracker(&self, bar: &Bar) -> Value {
@@ -20,11 +20,23 @@ impl Roll {
                     ("voice", number(t.voice + 1)),
                     (
                         "field",
-                        Value::Text(FIELDS.get(t.field).copied().unwrap_or("note").into()),
+                        Value::Text(if t.lane().is_some() {
+                            "automation".into()
+                        } else {
+                            NAMES.get(t.field).copied().unwrap_or("note").into()
+                        }),
+                    ),
+                    (
+                        "lane",
+                        t.lane().map_or(Value::Bool(false), |lane| number(lane + 1)),
                     ),
                 ]),
             ),
             ("typed", Value::Text(t.digits.clone())),
+            (
+                "command",
+                Value::Text(self.command_text(bar).unwrap_or_default()),
+            ),
             ("ticks_per_row", number(t.spacing.as_u64())),
             ("rows", number(t.count(bar))),
             ("first_row", number(top)),
@@ -32,6 +44,7 @@ impl Roll {
             ("row_height", Value::Number(f64::from(ROW))),
             ("first_row_y", Value::Number(f64::from(ROW))),
             ("voices", self.inspect_voices()),
+            ("lanes", self.inspect_lanes(top, rows)),
             ("selected_notes", number(self.marked.len())),
             (
                 "held_chord",
@@ -47,11 +60,18 @@ impl Roll {
         ])
     }
 
+    /// The command that the cursor is on.
+    fn command_text(&self, bar: &Bar) -> Option<String> {
+        let note = bar.note(self.tracker.current()?).ok()?;
+        let code = self.tracker.command(&commands::Code::of(note))?;
+        Some(code.text(note))
+    }
+
     /// Visible columns with the left edge of each field.
     fn inspect_voices(&self) -> Value {
         let t = &self.tracker;
         let columns = t.visible().map(|(voice, x, width)| {
-            let fields = if t.compact_voice(voice) { 1 } else { 4 };
+            let fields = if t.compact_voice(voice) { 1 } else { FIELDS };
             let edges = (0..fields).map(|f| Value::Number(f64::from(x + t.field_x(voice, f))));
             object([
                 ("voice", number(voice + 1)),
@@ -85,6 +105,11 @@ impl Roll {
                     ("length", number(tone.length.as_u64())),
                     ("offset", number(tone.start.as_u64() - at.as_u64())),
                 ];
+                let commands = commands::Code::of(note).into_iter();
+                let commands: Vec<_> = commands.map(|c| Value::Text(c.text(note))).collect();
+                if !commands.is_empty() {
+                    cell.push(("commands", Value::List(commands)));
+                }
                 if note.duration.is_none() {
                     cell.push(("automatic_length", Value::Bool(true)));
                 }

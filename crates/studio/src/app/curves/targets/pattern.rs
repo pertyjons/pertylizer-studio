@@ -1,27 +1,23 @@
 //! What a pattern's lane can change. The clips of the pattern decide what that is: each
 //! means the track that it lies on.
-use super::{standing::Standing, *};
+use super::{
+    super::bindings::{clips, instrument},
+    standing::Standing,
+    *,
+};
 use perty_project::{
-    identity::NodeId,
+    identity::NodeBindingSlotId,
     notes::ClipTick,
     patterns::ClipLength,
     timeline::{
-        BindingUnavailable, ClipTargetResolution, NodeBinding, PatternPlacement, Placement,
-        RelativeTarget, ResolvedClipTarget,
+        BindingUnavailable, ClipTargetResolution, NodeBinding, RelativeTarget, ResolvedClipTarget,
     },
 };
 use std::collections::BTreeSet;
 
-const NO_SLOTS: &str = "Studio cannot connect a pattern to modules yet. Automate them on the track";
+mod modules;
 
-fn clips(data: &ProjectCandidate, id: PatternId) -> impl Iterator<Item = &PatternPlacement> {
-    data.placements
-        .iter()
-        .filter_map(move |placement| match placement {
-            Placement::Pattern(clip) if clip.pattern == id => Some(clip),
-            _ => None,
-        })
-}
+const UNPLACED: &str = "Place the pattern on a track to automate the modules of its instrument";
 
 fn mix_key(parameter: MixParameter) -> Option<&'static str> {
     MIX.iter()
@@ -42,11 +38,7 @@ fn aim(
     track: TrackId,
     target: &RelativeTarget,
 ) -> Result<Option<AbsoluteTarget>, Error> {
-    let instrument = instrument_tracks(data)
-        .find(|entry| entry.id == track)
-        .and_then(|track| track.instrument)
-        .and_then(|id| data.instruments.iter().find(|entry| entry.id == id));
-    let Some(instrument) = instrument else {
+    let Some(instrument) = instrument(data, track) else {
         return Ok(None);
     };
     let mixed = |owner, parameter| mix_key(parameter).map(|key| native(owner, key)).transpose();
@@ -70,9 +62,9 @@ fn aim(
 /// A track's mix and an instrument's, which every track with an instrument has.
 pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<Section>, Error> {
     let data = snapshot.document().data();
-    if !data.patterns.iter().any(|pattern| pattern.id == id) {
-        return Err("Pattern removed".into());
-    }
+    let pattern = (data.patterns.iter())
+        .find(|pattern| pattern.id == id)
+        .ok_or("Pattern removed")?;
     let reach = Reach::new(snapshot)?;
     let choice = |key: &str, label: &str, target: RelativeTarget, scale| -> Result<_, Error> {
         let mut refusal = None;
@@ -106,7 +98,7 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<
         scale: Scale::Pitch,
         refusal: Some(Refusal::Pitch),
     });
-    let mut instrument = mix(RelativeTarget::ThisSourceChannelMix)?;
+    let mut whole = mix(RelativeTarget::ThisSourceChannelMix)?;
     for (key, label, target) in [
         ("trim", "Trim", RelativeTarget::ThisSourceInstanceTrim),
         (
@@ -115,7 +107,7 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<
             RelativeTarget::ThisSourcePatchTrim,
         ),
     ] {
-        instrument.push(choice(key, label, target, Scale::Percent)?);
+        whole.push(choice(key, label, target, Scale::Percent)?);
     }
     let section = |key: &str, label: &str, choices, note| Section {
         key: key.to_owned(),
@@ -123,11 +115,16 @@ pub(super) fn sections(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<
         choices,
         note,
     };
-    Ok(vec![
+    let mut sections = vec![
         section("track", "Track", track, None),
-        section("instrument", "Instrument", instrument, None),
-        section("modules", "Modules", Vec::new(), Some(NO_SLOTS)),
-    ])
+        section("instrument", "Instrument", whole, None),
+    ];
+    let modules = modules::sections(snapshot, &reach, pattern)?;
+    if modules.is_empty() {
+        sections.push(section("modules", "Modules", Vec::new(), Some(UNPLACED)));
+    }
+    sections.extend(modules);
+    Ok(sections)
 }
 
 /// Whether a clip gets as far as the lane's first point. The renderer leaves out the
@@ -221,6 +218,10 @@ pub(super) fn standing(
         _ => None,
     };
     let data = snapshot.document().data();
+    let unresolved = match target {
+        RelativeTarget::Node { slot, parameter } => known(data, id, *slot, parameter),
+        _ => None,
+    };
     let length = (data.patterns.iter())
         .find(|pattern| pattern.id == id)
         .ok_or("Pattern removed")?
@@ -259,7 +260,10 @@ pub(super) fn standing(
         }
     }
     Ok(Standing {
-        scale: scale.unwrap_or(Scale::Percent),
+        scale: scale.unwrap_or(match unresolved {
+            Some(known) if known.switch => Scale::Switch,
+            _ => Scale::Percent,
+        }),
         refusal: if placed {
             refused.map(|(refusal, _)| refusal)
         } else {
@@ -292,7 +296,37 @@ fn absolute_of(resolved: ResolvedClipTarget) -> Result<Option<AbsoluteTarget>, E
     }
 }
 
-/// A lane from elsewhere can change a module through one of the pattern's slots.
+/// What a slot's parameter is. Any clip that binds the slot knows. While none does, the
+/// modules that the pattern could mean must agree about it.
+fn known(
+    data: &ProjectCandidate,
+    id: PatternId,
+    slot: NodeBindingSlotId,
+    parameter: &ParameterSelector,
+) -> Option<Addressable> {
+    let read = |node: &GraphNode| {
+        let parameter = standing::current(&node.definition, parameter).ok()?;
+        let known = addressable(&node.definition).ok()?;
+        known.into_iter().find(|known| known.selector == parameter)
+    };
+    let bound = clips(data, id).filter_map(|clip| {
+        let bindings = &clip.node_bindings;
+        let bound = bindings.iter().find(|binding| binding.slot == slot)?;
+        standing::node(data, bound.node?)
+    });
+    bound.into_iter().find_map(read).or_else(|| {
+        let mut all = clips(data, id)
+            .filter_map(|clip| instrument(data, clip.track))
+            .flat_map(|entry| [&entry.patch.graph, &entry.channel.inserts])
+            .flat_map(|graph| &graph.nodes)
+            .filter_map(read);
+        let first = all.next()?;
+        all.all(|other| (&other.label, other.switch) == (&first.label, first.switch))
+            .then_some(first)
+    })
+}
+
+/// The name of a lane that changes a module through one of the pattern's slots.
 pub(super) fn slot_name(
     snapshot: &ProjectSnapshot,
     owner: Owner,
@@ -305,10 +339,11 @@ pub(super) fn slot_name(
     };
     let data = snapshot.document().data();
     let pattern = data.patterns.iter().find(|pattern| pattern.id == id)?;
-    let slot = pattern.node_slots.iter().find(|entry| entry.id == *slot)?;
-    let parameter = match parameter {
+    let entry = pattern.node_slots.iter().find(|entry| entry.id == *slot)?;
+    let label = known(data, id, *slot, parameter).map(|known| known.label);
+    let label = label.unwrap_or_else(|| match parameter {
         ParameterSelector::Native(key) => key.as_str().to_owned(),
         ParameterSelector::Script(id) => format!("Parameter {}", id.as_u16()),
-    };
-    Some(format!("{} → {parameter}", slot.name))
+    });
+    Some(format!("{} → {label}", entry.name))
 }

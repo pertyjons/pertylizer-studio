@@ -1,11 +1,13 @@
 mod expression;
 mod glide;
+mod ornament;
 mod parse;
 mod vibrato;
 use super::super::properties::{Field, NoteValue, changes};
 use super::*;
+use crate::app::roll::articulation::{self, Percent, Shade};
 use crate::components::toolbar;
-use expression::{articulation_edits, ensure_expression, ornament};
+use expression::switch_label;
 pub(in crate::app) use parse::position;
 pub(super) use parse::{length, parse_note, parse_position};
 use parse::{parse_glide_source, parse_note_time_ms, parse_vibrato_depth, parse_vibrato_rate};
@@ -17,12 +19,7 @@ use perty_engine::articulation::{
 use perty_project::{
     authoring::operations::NoteDraft,
     automation::SongTick,
-    document::Track,
-    notes::{
-        GlideFrom, GlideInterpolation, Note, NoteExpression, NoteGlide, Vibrato, VibratoShape,
-    },
-    timeline::Placement,
-    tuning::{TuningDefinition, TuningSelection},
+    notes::{GlideFrom, GlideInterpolation, Note, VibratoShape},
     values::{ModulationRate, NoteTime, PitchOffset},
 };
 
@@ -58,6 +55,7 @@ impl Form {
         s: &ProjectSnapshot,
         id: PatternId,
         ids: &BTreeSet<NoteId>,
+        desk: &Desk,
     ) -> Result<Element, Error> {
         let p = s
             .document()
@@ -192,14 +190,32 @@ impl Form {
             page(
                 "expression",
                 "Expression",
-                self.expression(ui, id, ids, &notes)?,
+                self.expression(ui, (s, desk), id, ids, &notes)?,
             ),
-            page("ornament", "Ornament", ornament(&notes)),
-        ]);
+            page("ornament", "Ornament", self.ornament(ui, id, ids, &notes)?),
+        ])
+        .selected(self.inspector.page.get())
+        .on_select({
+            let current = self.inspector.page.clone();
+            move |_, change| {
+                for key in ["general", "expression", "ornament"] {
+                    if change.selected.as_deref() == Some(key) {
+                        current.set(key);
+                    }
+                }
+                Ok(())
+            }
+        });
         Ok(titled(
             title,
             tabs.key("music-tabs"),
-            format!("note-inspector-{}-{}", id.as_u64(), first.id.as_u64()),
+            // A page that was asked for shows in a new strip, since a strip keeps its own.
+            format!(
+                "note-inspector-{}-{}-{}",
+                id.as_u64(),
+                first.id.as_u64(),
+                self.inspector.pages.get()?
+            ),
         ))
     }
 }

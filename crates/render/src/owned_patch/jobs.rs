@@ -274,6 +274,7 @@ pub use pattern_loop::{
     PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic,
     PatternReplaceCompiledAttempt, PatternUpdateClassification, PatternUpdateOutcome,
     PatternUpdateReport, PreparedPatternLoopProgram, RenderDeadlineCheck, classify_pattern_update,
+    instrument_compiles_seed,
 };
 
 #[cfg(test)]

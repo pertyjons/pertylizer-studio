@@ -148,7 +148,7 @@ impl Recorder {
             return Err("Another pattern is looping. Stop it first".into());
         }
         let base = self.owner.borrow().core.snapshot();
-        let bar = phrase::Bar::read(&base, pattern)?;
+        let bar = phrase::Bar::recordable(&base, pattern)?;
         let arm = LoopNoteArmContext {
             pattern,
             source: SourceInterval::new(SongTick::new(0), SongTick::new(bar.length.as_u64()))?,
@@ -337,9 +337,14 @@ impl Recorder {
                 } else if changed {
                     text.push_str(" · The project has changed since");
                 }
-                self.outcome.set(text)?;
                 parts.extend(preview.inserted_notes.iter().map(part));
-                if self.listen.get()? && preview.mode == NoteCommitMode::Overdub {
+                let listen = self.listen.get()? && preview.mode == NoteCommitMode::Overdub;
+                let plain = phrase::Bar::recordable(base, take.arm.pattern).map(|_| ());
+                if listen && let Err(reason) = plain {
+                    text.push_str(&format!(" · Cannot be heard before Apply. {reason}"));
+                }
+                self.outcome.set(text)?;
+                if listen && plain.is_ok() {
                     let notes = preview.inserted_notes.iter().map(|note| OverlayNote {
                         start: note.draft.start,
                         duration: note.draft.duration,

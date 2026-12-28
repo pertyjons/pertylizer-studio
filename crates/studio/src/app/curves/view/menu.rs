@@ -44,6 +44,8 @@ impl Curves {
             (Refusal::Shared, false, Vec::new()),
             (Refusal::Pitch, false, Vec::new()),
             (Refusal::Silent, true, Vec::new()),
+            // Its clips can be given a module afterwards.
+            (Refusal::Unbound, true, Vec::new()),
         ];
         for choice in &section.choices {
             let used = shown.lanes.iter().any(|lane| lane.target == choice.target);
@@ -88,7 +90,9 @@ impl Curves {
         MenuItem::new(&choice.key, label, move |_| {
             let before = curves.snapshot();
             let known = owner.lanes(before.document().data()).unwrap_or_default();
-            if !curves.save(revision, |_| owner.create(target.clone()))? {
+            if !curves.save(revision, |s| {
+                owner.create(s.document().data(), target.clone())
+            })? {
                 return Ok(());
             }
             let after = curves.snapshot();

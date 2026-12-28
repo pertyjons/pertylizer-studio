@@ -145,6 +145,14 @@ pub struct InstrumentInstance {
 }
 
 impl InstrumentInstance {
+    /// Whether `node` is a module of the voice or one of the insert effects.
+    #[must_use]
+    pub fn has_module(&self, node: crate::identity::NodeId) -> bool {
+        (self.patch.graph.nodes.iter())
+            .chain(&self.channel.inserts.nodes)
+            .any(|entry| entry.id == node)
+    }
+
     /// Does not walk project-only entities; emitted references may name them
     /// and still require resolution in the enclosing admission context.
     pub(crate) fn walk(&self, walk: &mut DocumentWalk) {

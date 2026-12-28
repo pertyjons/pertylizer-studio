@@ -6,6 +6,9 @@ All engine, V2, file format and dependency work stays outside this worktree.
 
 ## Studio scope
 
+This was the scope on 2026-12-20. Since then the Inspector edits every performance value and
+binds Note Grids, and pattern loops play both. See the [T6–T7 delivery](tracker-plan.md#t6t7-delivery).
+
 - Both editors use the [shared panel](../../crates/studio/src/app/roll/inspector.rs) with the
   Patch Inspector mode menu, title and pages. Track, clip and pattern
   controls live in [objects](../../crates/studio/src/app/roll/inspector/objects.rs). The
@@ -35,13 +38,10 @@ All engine, V2, file format and dependency work stays outside this worktree.
 Per-note `legato`, `glide`, and `vibrato` are now implemented end-to-end in
 `synth_engine_v2`, [NativeIntent::prepare](../../crates/render/src/owned_patch/sources.rs),
 and Studio Note Inspector (`71302519`), and auditioned natively in arrangement
-playback. Remaining open items:
+playback. Since 2026-12-28 [pattern loops](../../crates/studio/src/app/playback/sequence.rs)
+play all of them too, and only Record needs plain notes. The Inspector edits every
+expression and ornament field and binds Note Grids. Remaining open items:
 
-- Unlock editing for `accent`, `gate`, `ghost`, `probability`, and `ornament`
-  in Note Inspector (currently displayed read-only while preserved across edits).
-- Decide whether [pattern preview](../../crates/studio/src/app/playback/sequence.rs) (`Bar::read`)
-  should support articulated notes or stay plain-only while arrangement playback
-  remains the native audition path.
 - Add an operation-boundary `Make unique` action for existing placements
   (copying owned references and retargeting without breaking placement identity).
 

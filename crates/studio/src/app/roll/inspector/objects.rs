@@ -1,13 +1,14 @@
 mod clips;
 pub(super) mod modulators;
 mod sends;
+mod slots;
 mod strips;
 use super::*;
 use crate::components::toolbar;
 use clips::check_space;
 use perty_core::{Gain, Semitones};
 use perty_project::{
-    authoring::operations::{PatternProperties, TrackEdit},
+    authoring::operations::PatternProperties,
     automation::SongTick,
     document::{InstrumentTrack, ProjectCandidate, Track},
     patterns::{ClipLength, Pattern},
@@ -104,10 +105,11 @@ impl Form {
         ui: &impl StateOwner,
         s: &ProjectSnapshot,
         id: PatternId,
+        desk: &Desk,
     ) -> Result<Element, Error> {
         let data = s.document().data();
         let p = pattern(data, id)?;
-        let general = grid([
+        let mut general = vec![
             self.text(ui, "pattern-name", "Name", p.name.clone(), move |s, v| {
                 pattern_edit(s, id, |p| {
                     p.name = v.to_owned();
@@ -158,20 +160,25 @@ impl Form {
                 "Placements",
                 clips(data).filter(|c| c.pattern == id).count(),
             ),
-            info(
-                "graph",
-                "Note graph",
-                p.note_graph.map_or_else(
-                    || "None".to_owned(),
-                    |id| {
-                        let graph = data.note_graphs.iter().find(|g| g.id == id);
-                        graph.map_or_else(|| format!("Graph {}", id.as_u64()), |g| g.name.clone())
-                    },
-                ),
-            ),
             info("slots", "Node slots", p.node_slots.len()),
             info("automation", "Automation lanes", p.automation.len()),
-        ]);
+        ];
+        let bound = note_fx::Bound {
+            graph: Some(p.note_graph),
+            pattern: id,
+            note: None,
+        };
+        let help = "Process all notes of the pattern, in the loop and in the arrangement";
+        general.extend(self.note_fx(ui, s, desk, &bound, help, move |s, graph| {
+            let mut ops = pattern_edit(s, id, |p| {
+                p.note_graph = graph;
+                Ok(())
+            })?;
+            if graph.is_some() {
+                ops.extend(crate::app::seed::missing(s));
+            }
+            Ok(ops)
+        })?);
         let mut notes = Vec::new();
         let by_id: std::collections::BTreeMap<_, _> = p.notes.iter().map(|n| (n.id, n)).collect();
         for note in &p.note_order {
@@ -191,7 +198,7 @@ impl Form {
             notes.push(Label::new("No notes").key("empty"));
         }
         let tabs = Tabs::new([
-            page("general", "General", vec![general]),
+            page("general", "General", vec![grid(general)]),
             page("notes", "Notes", notes),
             page("usage", "Usage", self.usage(data, id)),
         ]);

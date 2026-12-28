@@ -363,3 +363,86 @@ fn ornament_dynamics_and_fractional_grace_offsets_have_declared_source_laws() {
         }
     }
 }
+
+#[test]
+fn authored_hits_are_the_ones_that_playback_prepares() {
+    use perty_project::{
+        note_sources::{MAX_SOURCE_ORNAMENT_HITS, OrnamentError},
+        occurrence::NoteOrigin,
+    };
+    let (document, assets, placement) = occurrence_fixture();
+    let id = document.data().patterns[0].notes[0].id;
+    for spacing_curve in [
+        OrnamentSpacing::Even,
+        OrnamentSpacing::Accelerate,
+        OrnamentSpacing::Decelerate,
+    ] {
+        for dynamics in [
+            OrnamentDynamics::Flat,
+            OrnamentDynamics::Crescendo,
+            OrnamentDynamics::Decrescendo,
+        ] {
+            for mark in [OrnamentPlacement::LeadIn, OrnamentPlacement::OnBeat] {
+                for count in [0, 1, 2, 7, 64] {
+                    let mut candidate = document.candidate();
+                    let note = &mut candidate.patterns[0].notes[0];
+                    note.ornament = Some(Ornament {
+                        count: OrnamentHitCount::new(count),
+                        spacing: TickSpan::new(30),
+                        spacing_curve,
+                        dynamics,
+                        placement: mark,
+                        ..source_ornament()
+                    });
+                    let ornament = note.ornament.clone().unwrap();
+                    let hits = ornament
+                        .hits(note.start, note.duration, note.pitch, note.velocity)
+                        .unwrap();
+                    assert_eq!(hits.iter().filter(|hit| hit.is_main()).count(), 1);
+                    let document = candidate.validate(&assets).unwrap();
+                    let sources = prepare_sources(&document, placement, 100).unwrap();
+                    let prepared: Vec<_> = sources
+                        .ornamented()
+                        .iter()
+                        .filter(|n| n.occurrence().origin() == NoteOrigin::Authored(id))
+                        .map(|n| (n.onset(), n.duration(), n.pitch(), n.velocity()))
+                        .collect();
+                    let hits: Vec<_> = hits
+                        .iter()
+                        .map(|n| (n.onset(), n.duration(), n.pitch(), n.velocity()))
+                        .collect();
+                    assert_eq!(hits, prepared);
+                }
+            }
+        }
+    }
+    let note = &document.data().patterns[0].notes[0];
+    let hits =
+        |ornament: Ornament, pitch| ornament.hits(note.start, note.duration, pitch, note.velocity);
+    let many = Ornament {
+        count: OrnamentHitCount::new(65),
+        ..source_ornament()
+    };
+    assert_eq!(
+        hits(many, note.pitch),
+        Err(OrnamentError::Count {
+            requested: OrnamentHitCount::new(65),
+            maximum: MAX_SOURCE_ORNAMENT_HITS,
+        })
+    );
+    let high = Ornament {
+        pitch_offset: PitchOffset::try_from(perty_core::Semitones::new(12.).unwrap()).unwrap(),
+        ..source_ornament()
+    };
+    assert!(hits(high.clone(), MidiNote::new(115).unwrap()).is_ok());
+    assert_eq!(
+        hits(high, MidiNote::new(116).unwrap()),
+        Err(OrnamentError::Pitch)
+    );
+    let long = Ornament {
+        spacing: TickSpan::new(u64::MAX),
+        count: OrnamentHitCount::new(3),
+        ..source_ornament()
+    };
+    assert_eq!(hits(long, note.pitch), Err(OrnamentError::Arithmetic));
+}

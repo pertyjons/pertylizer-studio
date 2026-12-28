@@ -470,3 +470,193 @@ fn mcp_inv_002_route_effect_separation_nested_classification_asset_refusal_revoc
         Err(ServiceError::Denied(_))
     ));
 }
+
+/// Setting the seed needs the grants of all that it changes, and so does taking it back.
+#[test]
+fn the_project_seed_needs_the_same_grants_in_history_as_in_an_edit() {
+    use perty_project::values::ProjectSeed;
+    let effects = EffectGrants {
+        edit_notes: true,
+        edit_grids: true,
+        edit_instruments: true,
+        undo_redo: true,
+        ..EffectGrants::NONE
+    };
+    let attempt = |granted: EffectGrants, history: EffectGrants| {
+        let (service, _, _) = open_reference_service();
+        let limits = HostDeliveryLimits {
+            custody: HeadlessCustodyMode::QualifiedMutable,
+            ..HostDeliveryLimits::default()
+        };
+        let mut host = LocalServiceHost::try_new(service, limits).unwrap();
+        let grants = |effects| ServiceGrants {
+            routes: RouteGrants {
+                direct_edit: true,
+                ..RouteGrants::READ_ONLY
+            },
+            effects,
+        };
+        let session = host.attach(grants(granted)).unwrap();
+        let send = |host: &mut LocalServiceHost<()>, request| {
+            let _ = host.submit(session, request).unwrap();
+            host.dispatch_next().unwrap();
+            deliver_next(host, session, 0).outcome
+        };
+        let expected = host.owner().read().snapshot().revision().expected();
+        let set = send(
+            &mut host,
+            ServiceRequest::ExecuteEdit {
+                expected,
+                operation: ProjectOperation::SetProjectSeed(ProjectSeed::new(4711)),
+            },
+        );
+        if let Err(error) = set {
+            assert!(matches!(error, ServiceError::Denied(_)));
+            return None;
+        }
+        host.revoke_grants(grants(history)).unwrap();
+        let expected = host.owner().read().snapshot().revision().expected();
+        Some(send(&mut host, ServiceRequest::Undo { expected }).is_ok())
+    };
+    assert_eq!(attempt(effects, effects), Some(true));
+    for missing in [
+        EffectGrants {
+            edit_notes: false,
+            ..effects
+        },
+        EffectGrants {
+            edit_grids: false,
+            ..effects
+        },
+        EffectGrants {
+            edit_instruments: false,
+            ..effects
+        },
+    ] {
+        assert_eq!(attempt(missing, missing), None);
+        assert_eq!(attempt(effects, missing), Some(false));
+    }
+}
+
+#[test]
+fn a_node_slot_needs_the_same_grants_in_history_as_in_an_edit() {
+    use perty_project::{
+        authoring::operations::{AutomationEdit, NodeSlotDraft, SlotBinding},
+        timeline::Placement,
+        values::ParameterKey,
+    };
+    let effects = EffectGrants {
+        edit_arrangement: true,
+        edit_patterns: true,
+        undo_redo: true,
+        ..EffectGrants::NONE
+    };
+    let attempt = |granted: EffectGrants, history: EffectGrants| {
+        let (service, pattern, _) = open_reference_service();
+        let limits = HostDeliveryLimits {
+            custody: HeadlessCustodyMode::QualifiedMutable,
+            ..HostDeliveryLimits::default()
+        };
+        let mut host = LocalServiceHost::try_new(service, limits).unwrap();
+        let grants = |effects| ServiceGrants {
+            routes: RouteGrants {
+                direct_edit: true,
+                ..RouteGrants::READ_ONLY
+            },
+            effects,
+        };
+        let session = host.attach(grants(granted)).unwrap();
+        let send = |host: &mut LocalServiceHost<()>, request| {
+            let _ = host.submit(session, request).unwrap();
+            host.dispatch_next().unwrap();
+            deliver_next(host, session, 0).outcome
+        };
+        let snapshot = host.owner().read().snapshot().clone();
+        let bindings = (snapshot.document().data().placements.iter())
+            .filter(|p| matches!(p, Placement::Pattern(p) if p.pattern == pattern))
+            .map(|p| SlotBinding {
+                placement: p.id(),
+                node: None,
+            })
+            .collect();
+        let draft = NodeSlotDraft {
+            pattern,
+            name: "Filter".into(),
+            bindings,
+            parameter: ParameterKey::try_from("cutoff".to_owned()).unwrap().into(),
+            points: Vec::new(),
+        };
+        let created = send(
+            &mut host,
+            ServiceRequest::ExecuteEdit {
+                expected: snapshot.revision().expected(),
+                operation: ProjectOperation::Automation(AutomationEdit::CreateSlot(draft)),
+            },
+        );
+        if let Err(error) = created {
+            assert!(matches!(error, ServiceError::Denied(_)));
+            return None;
+        }
+        host.revoke_grants(grants(history)).unwrap();
+        let expected = host.owner().read().snapshot().revision().expected();
+        let undone = send(&mut host, ServiceRequest::Undo { expected });
+        assert!(matches!(undone, Ok(_) | Err(ServiceError::Denied(_))));
+        Some(undone.is_ok())
+    };
+    assert_eq!(attempt(effects, effects), Some(true));
+    let by_notes = EffectGrants {
+        edit_patterns: false,
+        edit_notes: true,
+        ..effects
+    };
+    assert_eq!(attempt(by_notes, by_notes), Some(true));
+    for missing in [
+        EffectGrants {
+            edit_arrangement: false,
+            ..effects
+        },
+        EffectGrants {
+            edit_patterns: false,
+            ..effects
+        },
+    ] {
+        assert_eq!(attempt(missing, missing), None);
+        assert_eq!(attempt(effects, missing), Some(false));
+    }
+}
+
+#[test]
+fn a_note_with_a_voice_needs_the_grants_of_both() {
+    let mut allowed = Vec::new();
+    for (edit_notes, edit_editor) in [(true, false), (false, true), (true, true)] {
+        let (service, pattern, _) = open_reference_service();
+        let limits = HostDeliveryLimits {
+            custody: HeadlessCustodyMode::QualifiedMutable,
+            ..HostDeliveryLimits::default()
+        };
+        let mut host = LocalServiceHost::try_new(service, limits).unwrap();
+        let mut grants = full_test_grants();
+        grants.effects.edit_notes = edit_notes;
+        grants.effects.edit_editor = edit_editor;
+        let session = host.attach(grants).unwrap();
+        let expected = host.owner().read().snapshot().revision().expected();
+        let ProjectOperation::AddNote { pattern, draft } = note_op(pattern, 0, 60) else {
+            panic!("expected a note");
+        };
+        let lane = perty_project::editor::VoiceLaneIndex::new(1);
+        let operation = ProjectOperation::AddNoteInLane {
+            pattern,
+            draft,
+            lane,
+        };
+        let request = ServiceRequest::ExecuteEdit {
+            expected,
+            operation,
+        };
+        let outcome = host.submit(session, request).unwrap();
+        assert!(matches!(outcome, SubmitOutcome::Admitted { .. }));
+        host.dispatch_next().unwrap();
+        allowed.push(deliver_next(&mut host, session, 0).outcome.is_ok());
+    }
+    assert_eq!(allowed, [false, false, true]);
+}

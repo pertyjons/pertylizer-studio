@@ -36,9 +36,9 @@ in existing editors.
 | 8, first version | Settings | Inspect and change audio device, MIDI and application settings. MIDI input is not connected yet. |
 | 9, first version | Activity Log | Inspect and filter actual events, warnings and errors. |
 
-Tracker covered the shared editor and step entry (T1–T3), then shared loop
-playback and live recording (T4–T5). Follow the view order before the later
-Tracker extensions (T6–T9).
+[Tracker](studio/tracker-plan.md) is built (T1–T9): the shared editor and step entry, loop
+playback and live recording, note expression and commands, automation lanes, and every
+track of the arrangement at once.
 
 For each view, exercise the interaction from its Studio entry point with real
 project data or live application state. Add missing Application operations

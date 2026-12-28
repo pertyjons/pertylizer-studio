@@ -194,6 +194,7 @@ impl PatternLoopPlayback {
     /// Atomically remove a temporary take overlay AND adopt the committed revision's pattern
     /// notes at the exact same producer frontier, preventing double playback or cut tails
     /// when a committed take replaces its preview overlay. Transactional on error.
+    /// Instrument edits come through the live lane, as for [`Self::apply_sequencer_update`].
     pub fn commit_overlay_revision(
         &mut self,
         before: &ProjectSnapshot,
@@ -210,7 +211,13 @@ impl PatternLoopPlayback {
                 "Base snapshot revision does not match active pattern loop revision",
             ));
         }
-        match classify_pattern_update(before, after, self.pattern, self.instrument) {
+        match classify_update(
+            before,
+            after,
+            self.pattern,
+            self.instrument,
+            InstrumentUpdates::LiveLane,
+        ) {
             PatternUpdateClassification::RequiresRecompile { reason } => Ok(PatternUpdateReport {
                 outcome: PatternUpdateOutcome::RequiresRecompile { reason },
                 deadlines: Vec::new(),

@@ -244,3 +244,48 @@ fn placement_retiming_preserves_identity_and_refuses_overflow() {
     assert_eq!(q.start, SongTick::new(3840));
     assert_eq!(q.loop_mode, LoopMode::Repeat);
 }
+
+#[test]
+fn a_note_is_added_with_its_voice_in_one_edit() {
+    let (candidate, assets, _, _) = fixture();
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(candidate, assets)
+        .unwrap();
+    let mut core = ApplicationCore::new(owner, limits()).unwrap();
+    let before = core.snapshot();
+    let pattern = &before.document().data().patterns[0];
+    let source = &pattern.notes[0];
+    let lane = perty_project::editor::VoiceLaneIndex::new(3);
+    let added = core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::single(ProjectOperation::AddNoteInLane {
+                pattern: PatternTarget::Existing(pattern.id),
+                draft: NoteDraft {
+                    start: source.start,
+                    duration: source.duration,
+                    pitch: source.pitch,
+                    velocity: source.velocity,
+                    legato: false,
+                    glide: None,
+                    expression: None,
+                    ornament: None,
+                    note_graph: None,
+                },
+                lane,
+            }),
+        )
+        .unwrap();
+    assert!(added.diagnostics().is_empty());
+    let after = core.snapshot();
+    let data = after.document().data();
+    let note = *data.patterns[0].note_order.last().unwrap();
+    assert_ne!(Some(&note), pattern.note_order.last());
+    let given = data.editor.note_lanes.iter().find(|l| l.note == note);
+    assert_eq!(given.unwrap().lane, lane);
+    // The new note is the only change of the pattern.
+    let mut rest = data.patterns[0].clone();
+    rest.notes.retain(|n| n.id != note);
+    rest.note_order.retain(|id| *id != note);
+    assert_eq!(rest, *pattern);
+}

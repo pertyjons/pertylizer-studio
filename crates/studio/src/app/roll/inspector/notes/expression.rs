@@ -1,191 +1,150 @@
-//! Articulation, expression and ornament rows.
+//! Articulation and expression rows.
 use super::*;
 
-fn normalize_expression(expression: &mut Option<NoteExpression>) {
-    if let Some(expr) = expression.as_ref()
-        && expr.vibrato.is_none()
-        && expr.accent.is_none()
-        && expr.gate.is_none()
-        && !expr.ghost
-        && expr.probability.is_none()
-    {
-        *expression = None;
-    }
+/// "Accent", or "Accent (mixed)" when only some of the notes have one.
+pub(super) fn switch_label(
+    notes: &[&Note],
+    name: &'static str,
+    mixed: &'static str,
+    has: impl Fn(&Note) -> bool,
+) -> (&'static str, bool) {
+    let count = notes.iter().filter(|n| has(n)).count();
+    let all = count == notes.len();
+    (if count == 0 || all { name } else { mixed }, all)
 }
 
-pub(super) fn ensure_expression(draft: &mut NoteDraft) -> &mut NoteExpression {
-    draft.expression.get_or_insert(NoteExpression {
-        vibrato: None,
-        accent: None,
-        gate: None,
-        ghost: false,
-        probability: None,
-    })
+struct Level {
+    shade: Shade,
+    key: &'static str,
+    name: &'static str,
+    mixed: &'static str,
+    tip: &'static str,
+    value_key: &'static str,
+    value: &'static str,
 }
 
-pub(super) fn articulation_edits(
-    snapshot: &ProjectSnapshot,
-    pattern: PatternId,
-    ids: &BTreeSet<NoteId>,
-    change: impl Fn(&mut NoteDraft) -> Result<(), Error>,
-) -> Edits {
-    let p = snapshot
-        .document()
-        .data()
-        .patterns
-        .iter()
-        .find(|p| p.id == pattern)
-        .ok_or("Pattern removed")?;
-    let selected: Vec<_> = p.notes.iter().filter(|n| ids.contains(&n.id)).collect();
-    if selected.len() != ids.len() {
-        return Err("Note selection changed".into());
-    }
-    let mut ops = Vec::new();
-    for old in selected {
-        let original = phrase::note_draft(old);
-        let mut next = original.clone();
-        change(&mut next)?;
-        normalize_expression(&mut next.expression);
-        if next != original {
-            ops.push(Op::Musical(MusicalEdit::ReplaceNote {
-                pattern: PatternTarget::Existing(pattern),
-                note: old.id,
-                draft: next,
-            }));
-        }
-    }
-    Ok(ops)
-}
+const LEVELS: [Level; 3] = [
+    Level {
+        shade: Shade::Accent,
+        key: "accent",
+        name: "Accent",
+        mixed: "Accent (mixed)",
+        tip: "Multiply the velocity of the note. The result stops at the highest velocity",
+        value_key: "accent-level",
+        value: "Accent level (%)",
+    },
+    Level {
+        shade: Shade::Gate,
+        key: "gate",
+        name: "Gate",
+        mixed: "Gate (mixed)",
+        tip: "Sound for a part of the note's length. Legato notes and automatic lengths are not changed",
+        value_key: "gate-level",
+        value: "Gate length (%)",
+    },
+    Level {
+        shade: Shade::Probability,
+        key: "chance",
+        name: "Probability",
+        mixed: "Probability (mixed)",
+        tip: "Play the note in some passes only. The choice is the same each time you play",
+        value_key: "chance-level",
+        value: "Probability (%)",
+    },
+];
 
 impl Form {
     pub(super) fn expression(
         &self,
         ui: &impl StateOwner,
+        (s, desk): (&ProjectSnapshot, &Desk),
         pattern: PatternId,
         ids: &BTreeSet<NoteId>,
         notes: &[&Note],
     ) -> Result<Vec<Element>, Error> {
         let mut rows = Vec::new();
-
-        let all_legato = notes.iter().all(|n| n.legato);
-        let any_legato = notes.iter().any(|n| n.legato);
-        let legato_label = if any_legato && !all_legato {
-            "Legato (mixed)"
-        } else {
-            "Legato"
-        };
-        let legato_ids = ids.clone();
+        let (label, all) = switch_label(notes, "Legato", "Legato (mixed)", |n| n.legato);
+        let selected = ids.clone();
         rows.push(self.toggle(
             ui,
             "legato",
             "Join the note to the one before without a new attack",
-            legato_label,
-            all_legato,
-            move |s, enabled| {
-                articulation_edits(s, pattern, &legato_ids, |draft| {
-                    draft.legato = enabled;
+            label,
+            all,
+            move |s, on| {
+                articulation::edits(s, pattern, &selected, |_, draft| {
+                    draft.legato = on;
                     Ok(())
                 })
             },
         ));
-
+        for level in &LEVELS {
+            self.push_level(ui, pattern, ids, notes, level, &mut rows);
+        }
+        let (label, all) = switch_label(notes, "Ghost", "Ghost (mixed)", articulation::is_ghost);
+        let selected = ids.clone();
+        rows.push(self.toggle(
+            ui,
+            "ghost",
+            "Play the note softly. Multiplies the velocity by 40 %, together with the accent",
+            label,
+            all,
+            move |s, on| {
+                articulation::edits(s, pattern, &selected, |_, draft| {
+                    articulation::set_ghost(draft, on);
+                    Ok(())
+                })
+            },
+        ));
         self.push_glide_rows(ui, pattern, ids, notes, &mut rows)?;
         self.push_vibrato_rows(ui, pattern, ids, notes, &mut rows)?;
-        rows.extend(readonly_expression_rows(notes));
-
-        Ok(vec![
-            Label::new(
-                "Arrangement playback supports per-note legato, glide and vibrato. Legato ignores gate shaping; pattern preview requires plain notes.",
-            )
-            .key("support"),
-            grid(rows),
-        ])
+        let first = notes.first().ok_or("Note removed")?;
+        let same = notes.iter().all(|n| n.note_graph == first.note_graph);
+        let bound = note_fx::Bound {
+            graph: same.then_some(first.note_graph),
+            pattern,
+            note: Some(first.id),
+        };
+        let selected = ids.clone();
+        let help = "Process these notes before the Note Grid of the pattern";
+        rows.extend(self.note_fx(ui, s, desk, &bound, help, move |s, graph| {
+            articulation::edits(s, pattern, &selected, |_, draft| {
+                draft.note_graph = graph;
+                Ok(())
+            })
+        })?);
+        Ok(vec![grid(rows)])
     }
-}
 
-fn readonly_expression_rows(notes: &[&Note]) -> [Property; 5] {
-    [
-        info(
-            "accent",
-            "Accent",
-            common(notes, |n| {
-                n.expression
-                    .as_ref()
-                    .and_then(|e| e.accent)
-                    .map_or_else(|| "None".into(), |g| g.as_gain().as_f32().to_string())
+    /// A switch and, when some of the notes have the value, a field for it.
+    fn push_level(
+        &self,
+        ui: &impl StateOwner,
+        pattern: PatternId,
+        ids: &BTreeSet<NoteId>,
+        notes: &[&Note],
+        level: &Level,
+        rows: &mut Vec<Property>,
+    ) {
+        let shade = level.shade;
+        let has = |n: &Note| shade.read(n).is_some();
+        let (label, all) = switch_label(notes, level.name, level.mixed, has);
+        let selected = ids.clone();
+        rows.push(
+            self.toggle(ui, level.key, level.tip, label, all, move |s, on| {
+                shade.switch(s, pattern, &selected, on)
             }),
-        ),
-        info(
-            "gate",
-            "Gate",
-            common(notes, |n| {
-                n.expression
-                    .as_ref()
-                    .and_then(|e| e.gate)
-                    .map_or_else(|| "None".into(), |g| g.as_normalized().as_f32().to_string())
-            }),
-        ),
-        info(
-            "ghost",
-            "Ghost",
-            common(notes, |n| {
-                let ghost = n.expression.as_ref().is_some_and(|e| e.ghost);
-                if ghost { "Yes" } else { "No" }.into()
-            }),
-        ),
-        info(
-            "chance",
-            "Probability",
-            common(notes, |n| {
-                n.expression
-                    .as_ref()
-                    .and_then(|e| e.probability)
-                    .map_or_else(|| "None".into(), |g| g.as_normalized().as_f32().to_string())
-            }),
-        ),
-        info(
-            "graph",
-            "Note graph",
-            common(notes, |n| {
-                n.note_graph
-                    .map_or_else(|| "None".into(), |g| g.as_u64().to_string())
-            }),
-        ),
-    ]
-}
-
-pub(super) fn ornament(notes: &[&Note]) -> Vec<Element> {
-    let rows = [
-        ("count", "Hits"),
-        ("spacing", "Spacing (ticks)"),
-        ("curve", "Spacing curve"),
-        ("dynamics", "Dynamics"),
-        ("placement", "Placement"),
-        ("offset", "Pitch offset"),
-        ("gate", "Grace gate"),
-    ]
-    .map(|(key, label)| {
-        info(
-            key,
-            label,
-            common(notes, |n| {
-                n.ornament.as_ref().map_or_else(
-                    || "None".into(),
-                    |o| match key {
-                        "count" => o.count.as_u32().to_string(),
-                        "spacing" => o.spacing.as_u64().to_string(),
-                        "curve" => format!("{:?}", o.spacing_curve),
-                        "dynamics" => format!("{:?}", o.dynamics),
-                        "placement" => format!("{:?}", o.placement),
-                        "offset" => format!("{} st", o.pitch_offset.as_semitones().as_f32()),
-                        _ => o.grace_gate.as_normalized().as_f32().to_string(),
-                    },
-                )
-            }),
-        )
-    });
-    vec![
-        Label::new("Read only · Pattern preview requires plain notes.").key("support"),
-        grid(rows),
-    ]
+        );
+        if notes.iter().any(|n| has(n)) {
+            let shown = common(notes, |n| {
+                shade.read(n).map_or_else(|| "—".into(), |v| v.to_string())
+            });
+            let selected = ids.clone();
+            rows.push(
+                self.text(ui, level.value_key, level.value, shown, move |s, text| {
+                    shade.set(s, pattern, &selected, Some(Percent::parse(text)?))
+                }),
+            );
+        }
+    }
 }

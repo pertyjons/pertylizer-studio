@@ -171,6 +171,11 @@ pub(super) fn apply_operation(
             editing::script_values(candidate, graph, node, values, touched)?;
             Ok(None)
         }
+        ProjectOperation::SetProjectSeed(seed) => {
+            candidate.seed = Some(seed);
+            touched.insert(EditedEntity::Seed);
+            Ok(None)
+        }
         ProjectOperation::ResetSong(reset) => {
             replacement::reset_song(candidate, reset, touched);
             Ok(None)
@@ -241,7 +246,7 @@ pub(super) fn apply_operation(
         }
         ProjectOperation::AddNote { pattern, draft } => {
             let pattern = factories.pattern(base, pattern)?;
-            factories::add_note(
+            let _note = factories::add_note(
                 candidate,
                 base,
                 batch,
@@ -253,6 +258,28 @@ pub(super) fn apply_operation(
                     samples,
                 },
             )?;
+            Ok(None)
+        }
+        ProjectOperation::AddNoteInLane {
+            pattern,
+            draft,
+            lane,
+        } => {
+            let pattern = factories.pattern(base, pattern)?;
+            let note = factories::add_note(
+                candidate,
+                base,
+                batch,
+                pattern,
+                draft,
+                &mut factories::FactoryEffects {
+                    created,
+                    touched,
+                    samples,
+                },
+            )?;
+            (candidate.editor.note_lanes).push(crate::editor::NoteLaneIntent { note, lane });
+            touched.insert(EditedEntity::ProjectEditor);
             Ok(None)
         }
         ProjectOperation::SetScriptSource {
@@ -435,7 +462,15 @@ pub(super) fn apply_operation(
                     ClipSource::Automation(clip)
                 }
             };
+            let slots = if draft.node_bindings.is_empty() {
+                BTreeSet::new()
+            } else {
+                edits::all_slots(base.data())
+            };
             for binding in &draft.node_bindings {
+                if !slots.contains(&binding.slot) {
+                    return Err(EditError::Missing(EntityIdentity::of(binding.slot)));
+                }
                 if let Some(node) = binding.node
                     && !base.data().dsp_nodes().any(|n| n.id == node)
                 {

@@ -11,7 +11,8 @@ use crate::{
         ProjectClockPoint, ProjectClockSeconds, SignedSongTick,
     },
     occurrence::{LocalNoteTick, PlacementPass},
-    timeline::{LoopMode, Placement},
+    patterns::ClipLength,
+    timeline::{LoopMode, PatternPlacement, Placement},
     transport::TempoBpm,
 };
 
@@ -180,6 +181,46 @@ impl PreparedPlacementNoteClock {
     }
 }
 
+impl PatternPlacement {
+    /// One pass of this placement, whose pattern is `length` long. Use it to read many
+    /// passes without looking the placement up for each. The rules are those of
+    /// [`ProjectDocument::placement_clock_binding`].
+    pub fn clock_binding(
+        &self,
+        length: ClipLength,
+        pass: PlacementPass,
+    ) -> Result<PlacementClockBinding, PlacementNoteClockError> {
+        let placement = self.id;
+        let period = length.as_u64();
+        let effective = self
+            .length_override
+            .map_or(period, crate::notes::TickSpan::as_u64);
+        let unoccupied = || PlacementNoteClockError::Unoccupied { placement, pass };
+        if self.loop_mode == LoopMode::Clip && pass.get() != 0 {
+            return Err(unoccupied());
+        }
+        // Both factors are u64: their full product fits u128. Compare before
+        // narrowing, so an enormous requested pass never wraps into this clip.
+        let offset = u128::from(pass.get()) * u128::from(period);
+        if offset >= u128::from(effective) {
+            return Err(unoccupied());
+        }
+        let offset = u64::try_from(offset).map_err(|_| unoccupied())?;
+        let origin = self
+            .start
+            .as_u64()
+            .checked_add(offset)
+            .ok_or(PlacementNoteClockError::Origin { placement, pass })?;
+        let local_end = period.min(effective - offset);
+        Ok(PlacementClockBinding {
+            placement,
+            pass,
+            origin: SignedSongTick::new(i128::from(origin)),
+            local_end: LocalNoteTick::new(i128::from(local_end)),
+        })
+    }
+}
+
 impl ProjectDocument {
     /// Clip plays once; Repeat wraps at the source period until the placement
     /// ends. Zero-length and out-of-range passes refuse before clock allocation.
@@ -201,33 +242,7 @@ impl ProjectDocument {
             .iter()
             .find(|p| p.id == placed.pattern)
             .ok_or(PlacementNoteClockError::Placement { placement })?;
-        let period = pattern.length.as_u64();
-        let effective = placed
-            .length_override
-            .map_or(period, crate::notes::TickSpan::as_u64);
-        let unoccupied = || PlacementNoteClockError::Unoccupied { placement, pass };
-        if placed.loop_mode == LoopMode::Clip && pass.get() != 0 {
-            return Err(unoccupied());
-        }
-        // Both factors are u64: their full product fits u128. Compare before
-        // narrowing, so an enormous requested pass never wraps into this clip.
-        let offset = u128::from(pass.get()) * u128::from(period);
-        if offset >= u128::from(effective) {
-            return Err(unoccupied());
-        }
-        let offset = u64::try_from(offset).map_err(|_| unoccupied())?;
-        let origin = placed
-            .start
-            .as_u64()
-            .checked_add(offset)
-            .ok_or(PlacementNoteClockError::Origin { placement, pass })?;
-        let local_end = period.min(effective - offset);
-        Ok(PlacementClockBinding {
-            placement,
-            pass,
-            origin: SignedSongTick::new(i128::from(origin)),
-            local_end: LocalNoteTick::new(i128::from(local_end)),
-        })
+        placed.clock_binding(pattern.length, pass)
     }
 
     pub fn placement_note_clock_storage_quote(

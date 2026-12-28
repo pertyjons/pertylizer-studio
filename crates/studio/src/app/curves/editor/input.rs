@@ -1,6 +1,6 @@
 //! Pointer and keyboard gestures on the curve.
 use super::*;
-use crate::app::curves::lane::{between, snapped};
+use crate::app::curves::lane::{between, shape_after, snapped};
 
 impl Editor {
     pub(super) fn pointer_gesture(
@@ -97,9 +97,7 @@ impl Editor {
                     // Another point has that time already.
                     Ok(index) => (Handle::Knot(index), false),
                     Err(index) => {
-                        let before = index.checked_sub(1).and_then(|before| points.get(before));
-                        let holds = plot.scale.stepped()
-                            || before.is_some_and(|point| point.curve == AutomationCurve::Step);
+                        let curve = shape_after(&points[..index], plot.scale.stepped());
                         let value = (plot.scale.value(Self::level(g, at.y())))
                             .map_err(pert_ui::ApplicationError::from)?;
                         points.insert(
@@ -107,11 +105,7 @@ impl Editor {
                             Knot {
                                 at: time,
                                 value,
-                                curve: if holds {
-                                    AutomationCurve::Step
-                                } else {
-                                    AutomationCurve::Linear
-                                },
+                                curve,
                             },
                         );
                         (Handle::Knot(index), true)

@@ -119,7 +119,15 @@ impl Controller {
                 }
             }
         } else if let Source::Pattern(instrument, _, sequence) = &press.source {
-            match sequence.update(&before, snapshot) {
+            let seed = |s: &ProjectSnapshot| s.document().data().seed;
+            let next = if seed(&before) != seed(snapshot)
+                && perty_render::owned_patch::jobs::instrument_compiles_seed(snapshot, *instrument)
+            {
+                Err("The project seed changed for a Script")
+            } else {
+                sequence.update(&before, snapshot)
+            };
+            match next {
                 Ok(()) => {
                     return self.state.live.set(format!(
                         "Loop · Pattern {} · updating playback",

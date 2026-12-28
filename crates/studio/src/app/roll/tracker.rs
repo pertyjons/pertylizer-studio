@@ -1,9 +1,16 @@
 //! A vertical viewport over the same editor. The index points into one revision of the shared projection.
+mod automation;
+mod cells;
+mod commands;
+mod copied;
+mod entry;
 mod settings;
+mod song;
 mod voices;
 use super::*;
 use perty_project::editor::VoiceLaneIndex;
 pub(super) use settings::Settings;
+pub(super) use song::{SongTracker, Switch};
 use std::collections::BTreeMap;
 use voices::Voices;
 mod input;
@@ -11,11 +18,15 @@ mod inspect;
 mod navigation;
 mod paint;
 mod take;
+pub(super) use automation::Panel as LanePanel;
 pub(super) use take::TakeCells;
 
 const ROW: f32 = 23.;
 const GUTTER: f32 = 76.;
-const VOICE: f32 = 222.;
+const VOICE: f32 = 286.;
+/// The columns of a voice that is not folded, and the last of them.
+const FIELDS: usize = 5;
+const COMMAND: usize = 4;
 
 fn anchor(tick: ClipTick, spacing: TickSpan) -> ClipTick {
     ClipTick::new(tick.as_u64() / spacing.as_u64() * spacing.as_u64())
@@ -30,6 +41,7 @@ pub(super) struct Tracker {
     pub enabled: bool,
     spacing: TickSpan,
     lanes: Voices,
+    automation: automation::Columns,
     cursor: ClipTick,
     voice: usize,
     field: usize,
@@ -46,6 +58,8 @@ pub(super) struct Tracker {
     pub show_map: bool,
     nav: navigation::Navigation,
     digits: String,
+    /// The command that was last chosen or typed.
+    chosen: Option<commands::Code>,
     pub(super) pending: Option<input::Chord>,
 }
 impl Default for Tracker {
@@ -54,6 +68,7 @@ impl Default for Tracker {
             enabled: false,
             spacing: STEP,
             lanes: Voices::default(),
+            automation: automation::Columns::default(),
             cursor: ClipTick::new(0),
             voice: 0,
             field: 0,
@@ -69,6 +84,7 @@ impl Default for Tracker {
             show_map: true,
             nav: navigation::Navigation::default(),
             digits: String::new(),
+            chosen: None,
             pending: None,
         }
     }
@@ -96,6 +112,7 @@ impl Tracker {
             .len()
             .max(self.voice + 1)
             .max(self.columns.get())
+            + self.lane_count()
     }
     fn available(&self) -> f32 {
         self.nav.size.get().map_or_else(
@@ -105,12 +122,13 @@ impl Tracker {
     }
     // Count backwards so folding an earlier voice never pushes a visible
     // target off screen or leaves a blank strip at the right scroll limit.
+    // The overview must not cover it either.
     fn aligned_left(&self, end: usize) -> usize {
-        let mut room = self.available();
+        let mut room = self.available() - self.map_cover();
         let count = (0..end)
             .rev()
-            .take_while(|&v| {
-                room -= self.voice_width(v);
+            .take_while(|&slot| {
+                room -= self.slot_width(slot);
                 room >= -0.01
             })
             .count();
@@ -132,14 +150,9 @@ impl Tracker {
             self.width.get()
         }
     }
+    /// The voices in view, with their left edges and widths.
     fn visible(&self) -> impl Iterator<Item = (usize, f32, f32)> + '_ {
-        let end = GUTTER + self.available();
-        (self.leftmost()..=self.max_voice()).scan(GUTTER, move |x, v| {
-            let w = self.voice_width(v);
-            let start = *x;
-            *x += w;
-            (*x <= end + 0.01).then_some((v, start, w))
-        })
+        (self.slots()).filter_map(|(slot, x, w)| Some((slot.checked_sub(self.lane_count())?, x, w)))
     }
     fn field_x(&self, voice: usize, field: usize) -> f32 {
         if field == 0 {
@@ -170,9 +183,12 @@ impl Tracker {
         self.first = self
             .first
             .clamp((row + 1).saturating_sub(self.rows.get()), row);
-        self.left = self
-            .leftmost()
-            .clamp(self.aligned_left(self.voice + 1), self.voice);
+        self.reveal_column();
+    }
+    /// Scrolls sideways to the cursor. The overview does not cover it if there is room.
+    pub fn reveal_column(&mut self) {
+        let slot = self.lane().unwrap_or(self.lane_count() + self.voice);
+        self.left = self.leftmost().clamp(self.aligned_left(slot + 1), slot);
     }
     pub fn select(&mut self, bar: &Bar, marked: &BTreeSet<NoteId>) {
         self.origin = None;
@@ -183,6 +199,7 @@ impl Tracker {
         {
             self.cursor = tick;
             self.voice = v;
+            self.automation.cursor = None;
         }
         self.reveal();
     }
@@ -193,6 +210,9 @@ impl Tracker {
         ClipTick::new(row as u64 * self.spacing.as_u64())
     }
     fn range_ids(&self) -> BTreeSet<NoteId> {
+        if self.lane().is_some() {
+            return BTreeSet::new();
+        }
         if self.origin.is_none() {
             return self.current().into_iter().collect();
         }
@@ -210,6 +230,9 @@ impl Tracker {
             .collect()
     }
     fn current(&self) -> Option<NoteId> {
+        if self.lane().is_some() {
+            return None;
+        }
         self.lanes
             .columns
             .get(self.voice)?
@@ -237,6 +260,12 @@ impl Tracker {
         let zoom = self.spacing != spacing;
         self.spacing = spacing;
         self.lanes = Voices::build(bar, spacing);
+        self.automation.read(bar);
+        if changed || (self.automation.cursor.is_some() && self.lane().is_none()) {
+            // The lane is gone or hidden, and does not take the cursor back later.
+            self.automation.cursor = None;
+            self.origin = None;
+        }
         if changed {
             self.folded.clear();
             self.first = 0;
@@ -260,8 +289,20 @@ impl Tracker {
         }
         // Never reinterpret an old rectangle against different notes after a move,
         // undo, or spacing change.
-        if self.origin.is_some() && (zoom || &self.range_ids() != marked) {
+        // One that began past a new end has rows that are gone.
+        let gone = |(at, _): (ClipTick, usize)| at.as_u64() >= bar.length.as_u64();
+        if self.origin.is_some_and(gone)
+            || self.origin.is_some() && (zoom || &self.range_ids() != marked)
+        {
             self.origin = None;
+        }
+        let lanes = self.lane_count();
+        if std::mem::replace(&mut self.automation.placed, lanes) != lanes {
+            // Other columns are left of the cursor now, and Compact has another width.
+            if let Some(size) = self.nav.size.get() {
+                self.resize(size, self.nav.metrics.get());
+            }
+            self.reveal_column();
         }
         self.first = self.top(bar);
         self.left = self.leftmost();

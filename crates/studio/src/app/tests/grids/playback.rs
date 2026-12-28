@@ -73,11 +73,7 @@ fn note_grid_labs_render_parameter_and_cable_edits() -> TestResult {
             Bar::grid(&snap, pattern.id)?.notes.len(),
             pattern.notes.len()
         );
-        assert!(
-            Bar::read(&snap, pattern.id)
-                .unwrap_err()
-                .contains("Arrangement")
-        );
+        assert!(Bar::read(&snap, pattern.id).is_ok());
         let original = audio(&song, start).map_err(app_error)?;
         song.write_module_field(snap.revision().expected(), node, path, value)
             .map_err(app_error)?;

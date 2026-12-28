@@ -1,6 +1,6 @@
 # Tracker and the shared pattern editor
 
-**Status:** T1–T5 are done, 2026-12-25. T6–T9 have not started. Physical input checks and
+**Status:** T1–T5 are done, 2026-12-25, and [T6–T7](#t6t7-delivery) and [T8–T9](#t8t9-delivery) 2026-12-28. Physical input checks and
 listening on hardware remain open.
 Try [Tracker Lab](../../crates/studio/README.md#tracker). See the [Studio queue](../ROADMAP.md#selected-studio-work).
 Baseline 4a9ef2f2, 2026-12-21. Follow the [view priorities](../ROADMAP.md#view-priorities)
@@ -54,7 +54,7 @@ The Studio worker uses Core PatternLoopPlayback. It accounts for frames still
 queued at the device and applies eligible updates during a pass. Monitor input
 is bounded and independent of Step Record. The device-free worker uses a
 simulated drain. Physical input alignment remains unqualified. Pattern preview
-continues to refuse advanced note fields and reports unsupported edits.
+refused advanced note fields until the [T6–T7 delivery](#t6t7-delivery).
 
 Core `preview_overdub` layers selected complete passes through the same
 `preview_loop_commit` projection used for commit. Replace cannot use an additive
@@ -298,6 +298,94 @@ claiming physical timing. T5 completes the recording milestone.
   time. Resolve repeated linked sources before applying block edits so one
   note cannot be edited twice. Keep MIDI input channels, voice columns and
   instrument routing independent. Start with one armed target.
+
+#### T6–T7 delivery
+
+Started 2026-12-28, in this order:
+
+1. **Hear expression in the loop.** Done. [Tests](../../crates/studio/src/app/playback/sequence/tests/expression.rs)
+   compare each value with the plain notes that it stands for, and pitch and legato
+   with the arrangement. The loop rounds velocity to 127 steps. A refused change
+   leaves the loop on the notes it had. Record keeps to plain notes, because a take
+   sounds beside the notes until it is applied and among them afterwards.
+2. **Project seed.** Done. Binding a Note Grid sets the seed that it and probability need, in the
+   same undo step ([ADR-0112](../../docs/decisions/ADR-0112-setting-the-project-seed.md)).
+3. **Edit expression.** Done. The Inspector sets accent, gate, ghost and probability
+   through [actions that Tracker shares](../../crates/studio/src/app/roll/articulation.rs).
+4. **Tracker commands.** Done. The [command column](../../crates/studio/src/app/roll/tracker/commands.rs)
+   uses the same actions as the Inspector, and Ctrl+C and Ctrl+V
+   [copy one column](../../crates/studio/src/app/roll/tracker/input/copy.rs) across a block.
+5. **Ornaments.** Done. The Inspector edits every field and Tracker has a code for them.
+   Core gives editors [the hits that playback prepares](../../crates/project/src/note_sources/ornament.rs),
+   which Piano Roll draws before any Note Grid. An ornament that cannot play is
+   refused, also when a later edit moves the note.
+6. **Note FX.** Done. The Inspector [binds, opens and unbinds](../../crates/studio/src/app/roll/inspector/note_fx.rs)
+   existing Note Grids for a pattern and for notes. Creating a grid is a separate step in Note Grid.
+   The loop plays them and [follows each edit](../../crates/studio/src/app/playback/sequence/tests/note_grid.rs)
+   without starting over. A module that cannot play is named with its reason.
+
+#### T8–T9 delivery
+
+Done 2026-12-28. Each step was reviewed, checked and committed by itself. The saved format
+did not change: slots, bindings and lanes are already in it.
+
+1. **Module lanes in Core.** Operations add a named node slot to a pattern, bind a slot in
+   one placement, and remove a slot. Adding takes the first lane and one binding for
+   every placement, all or nothing. A slot that a lane still uses, seen from the final
+   candidate, cannot be removed. Removing a slot removes its binding from
+   every placement. Unbinding is always allowed. A bound module must belong to the
+   instrument of the placement's track. `PlaceClip` keeps its present rule. The audit compares whole slot
+   records and still protects those of automation clips. MCP needs the same grants to undo the edit as to
+   make it. An ADR records this.
+2. **Module lanes in Studio.** **Add lane** lists modules by instrument, for the instruments
+   on which the pattern is placed. An unplaced pattern shows why there are none.
+   - The slot is the identity, not the module. A slot is reused when every placement on
+     that instrument binds it to the module. The lowest identity wins. Otherwise a new
+     slot binds the module on that instrument and nothing elsewhere.
+   - Removing the last lane of a slot removes the slot in the same undo step.
+   - New clips, linked copies, moves and instrument changes follow one rule. A binding is kept
+     while its module belongs to the instrument. Otherwise it is taken from the
+     pattern's other placements on that instrument if they agree. If not, a new clip is unbound,
+     and an existing one keeps the foreign module, so that moving it back restores it. Names and
+     positions are never matched. The status line tells when a clip stops the arrangement.
+   - The clip Inspector chooses a module or **Unbound** for each slot, and shows a foreign one.
+3. **Lane actions.** The Automation panels share one clipboard. Copy changes no project.
+   Paste replaces the points of a lane, and Clear removes them but keeps the lane and its slot. Each is
+   one undo step when something changes. Time, value and shape are kept, but a switch lane
+   only takes points from a switch lane. Points after a pattern's end are refused.
+4. **Lanes in Tracker.** Columns left of the voices scroll with them. A point is bright, a value
+   between points is dim, and rows before the first point are blank.
+   - Values are typed as decimals on the scale of the panel. `-` first in an empty entry is a sign on
+     Pan. Otherwise + and − step a point. A switch takes 0 or 1.
+   - An entry on a row without a point adds one at the start of the row, with the shape that
+     the panel would choose. An existing point keeps its exact time and shape.
+   - A row with several points shows how many and refuses a change of value. Zoom the
+     rows or press Enter for the panel. Delete on it is refused in the same way.
+   - Ctrl+C and Ctrl+V copy rows of one lane. Every covered row is replaced, also by an
+     empty one, and offsets within the row are kept. Offsets that do not fit are refused.
+   - Enter opens the lane in Patterns' panel, also from Arrangement, whose own panel
+     shows track lanes.
+5. **Several tracks, read.** In Arrangement, Tracker can show all instrument tracks on song time. Columns
+   are grouped by track. Clips follow each other in one group, and only clips that overlap
+   get groups of their own. The start of a clip shows its name and transpose. Passes and their
+   ends come from `ProjectDocument::placement_clock_binding`, so partial repeats and shortened clips
+   show what is heard. Only visible passes are read. An occurrence is a placement, a pass and
+   a note, and is kept apart from the note.
+6. **Several tracks, edit.** The selection is a set of patterns and notes, and all occurrences of a
+   note are marked. Inspector and Transform ask for notes of one pattern when there are more.
+   - A block is resolved for every occurrence, then grouped by note. Equal changes become
+     one, and different ones for the same note refuse the whole edit. The edit is one undo
+     step over all patterns, with at most one seed.
+   - Values are those of the source. An edit of time goes through the clip's start, and
+     cannot leave the pattern.
+   - Voice moves use the voice of the clip, not the column on screen.
+   - The armed target is one selected clip. A key records where the cursor is inside that
+     clip, and into its shared pattern, which the view says. Elsewhere it only sounds. Pattern,
+     placement and revision are held until release. Loop recording stays in the pattern view.
+
+Not included: playing lanes in a pattern loop, pitch automation in the renderer, and lanes of
+the project, automation tracks and automation clips. Those need their own decisions, see
+[Automation](NEXT.md#automation).
 
 Route any new Core decisions through PROCESS (`pertylizer@3363410e:plans/v2/PROCESS.md`).
 Obtain specific approval before any change to protected contracts or formats.

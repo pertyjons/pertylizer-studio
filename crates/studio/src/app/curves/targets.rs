@@ -6,12 +6,13 @@ use crate::views::{
     module::{Addressable, addressable},
     patch::PatchNames,
 };
+use lane::NewSlot;
 pub(super) use pattern::{hears, meant, module};
 use perty_project::{
     automation::{AbsoluteTarget, TargetOwner, TrackLaneTarget},
     document::{InstrumentInstance, InstrumentTrack, Track},
     graph::GraphNode,
-    identity::GraphId,
+    identity::{GraphId, NodeId},
     mod_grid::{ModGridCandidate, ModGridDefinition, ModGridScope, ModGridTarget, ModGridVersion},
     parameter_reference::ParameterSelector,
     sampling::UnitValue,
@@ -22,7 +23,7 @@ use perty_render::owned_patch::{
     ModGridReach, ModGridRefusal,
     jobs::{live_parameters::is_live_candidate, mod_grid_reach},
 };
-pub(super) use standing::{plain, reached, standing};
+pub(super) use standing::{plain, reached, standing, supports};
 
 /// How a lane's values read. A module's own units stay with the renderer, so its
 /// parameters show how far they are through their range.
@@ -87,6 +88,17 @@ impl Scale {
     }
 }
 
+/// How far a value is through its range, in the precision that points hold.
+pub(super) fn through(value: f64, (low, high): (f64, f64)) -> f32 {
+    ((value - low) / (high - low)) as f32
+}
+
+/// The digits of a number, without the sign of a zero.
+pub(super) fn digits(text: String) -> String {
+    let zero = (text.trim_start_matches('-').trim_matches(['0', '.'])).is_empty();
+    if zero { "0".to_owned() } else { text }
+}
+
 /// What a track, a channel and a return bus can change in their mix.
 const MIX: [(MixParameter, &str, &str, Scale); 3] = [
     (MixParameter::Volume, "volume", "Volume", Scale::Percent),
@@ -138,7 +150,7 @@ impl Refusal {
             Self::Fixed => "This parameter cannot change while the song plays",
             Self::Unknown => "Studio does not know this parameter. The arrangement may refuse it",
             Self::Pitch => "The arrangement cannot play pitch automation yet",
-            Self::Unbound => "A clip of this pattern has no module for it",
+            Self::Unbound => "A clip of this pattern has no module for it. Its Inspector sets one",
             Self::Unplaced => "No clip plays this pattern, so the lane is not heard",
         }
     }
@@ -302,7 +314,7 @@ fn instrument_sections(
     reach: &Reach<'_>,
     instrument: &InstrumentInstance,
 ) -> Result<Vec<Section>, Error> {
-    let (graph, channel) = (&instrument.patch.graph, &instrument.channel);
+    let channel = &instrument.channel;
     let mut whole = reach.mix(&TargetOwner::Channel(channel.id))?;
     for (key, label, owner) in [
         ("trim", "Trim", TargetOwner::Instance(instrument.id)),
@@ -322,19 +334,41 @@ fn instrument_sections(
         choices: whole,
         note: None,
     }];
-    let inserts: Vec<_> = (channel.insert_order.iter())
+    sections.extend(
+        module_sections(reach, instrument)?
+            .into_iter()
+            .map(|(_, s)| s),
+    );
+    Ok(sections)
+}
+
+/// The insert effects in the order that they play, which also numbers their names.
+pub(super) fn inserts(instrument: &InstrumentInstance) -> Vec<&GraphNode> {
+    let channel = &instrument.channel;
+    (channel.insert_order.iter())
         .filter_map(|id| channel.inserts.nodes.iter().find(|node| node.id == *id))
-        .collect();
+        .collect()
+}
+
+/// The modules and effects of an instrument that have something to change.
+fn module_sections(
+    reach: &Reach<'_>,
+    instrument: &InstrumentInstance,
+) -> Result<Vec<(NodeId, Section)>, Error> {
+    let graph = &instrument.patch.graph;
+    let mut sections = Vec::new();
+    let inserts = inserts(instrument);
     let names = PatchNames::for_patch(graph, inserts.iter().copied())?;
     for node in graph.nodes.iter().chain(inserts) {
         let choices = reach.module(node)?;
         if !choices.is_empty() {
-            sections.push(Section {
+            let section = Section {
                 key: format!("node-{}", node.id.as_u64()),
                 label: names.module(node.id)?.to_owned(),
                 choices,
                 note: None,
-            });
+            };
+            sections.push((node.id, section));
         }
     }
     Ok(sections)
@@ -379,10 +413,14 @@ pub(super) fn name(
     sections: &[Section],
     target: &Target,
 ) -> String {
-    if let Some((section, choice)) = find(sections, target) {
-        return format!("{} → {}", section.label, choice.label);
+    // A slot can mean another module in every clip, so it has a name of its own.
+    if let Some(name) = pattern::slot_name(snapshot, owner, target) {
+        return name;
     }
-    pattern::slot_name(snapshot, owner, target).unwrap_or_else(|| "Unlisted parameter".to_owned())
+    find(sections, target).map_or_else(
+        || "Unlisted parameter".to_owned(),
+        |(section, choice)| format!("{} → {}", section.label, choice.label),
+    )
 }
 
 #[cfg(test)]

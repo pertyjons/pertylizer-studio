@@ -42,6 +42,22 @@ impl State {
                     revision.ordinal().as_u64()
                 ));
             }
+            Event::BarRefused(revision, reason) => {
+                let Source::Pattern(_, _, sequence) = &press.source else {
+                    return Ok(());
+                };
+                // A newer revision is on its way and tells its own result.
+                if sequence
+                    .pending(revision)
+                    .map_err(pert_ui::ApplicationError::new)?
+                {
+                    return Ok(());
+                }
+                self.warning.set(reason)?;
+                return self.live.set(format!(
+                    "Loop · {note} · playing the notes from before the last change"
+                ));
+            }
             Event::Heard(played) => {
                 if played.held.is_none() {
                     let recent = super::super::super::keyboard::Recent {

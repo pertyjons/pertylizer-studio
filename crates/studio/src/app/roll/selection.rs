@@ -1,6 +1,76 @@
 //! Proposals hold stable note IDs until release. Validate the resulting bar as a whole.
 use super::*;
-use perty_project::authoring::operations::AtomicEdit;
+use perty_project::authoring::operations::{AtomicEdit, EditorEdit, NoteDraft};
+
+/// Adds notes to the pattern as one edit. Checks them against it and each other.
+pub(super) fn additions(bar: &Bar, tones: &[Tone]) -> Result<Vec<Op>, &'static str> {
+    let mut ops = Vec::new();
+    for (i, &tone) in tones.iter().enumerate() {
+        bar.check(tone, None)?;
+        if tones[..i].iter().any(|other| {
+            (!bar.poly || other.pitch == tone.pitch)
+                && other.start < tone.end()
+                && tone.start < other.end()
+        }) {
+            return Err("Enable Poly for chords. Overlaps at the same pitch are unavailable");
+        }
+        ops.push(Op::AddNote {
+            pattern: PatternTarget::Existing(bar.id),
+            draft: tone.draft(),
+        });
+    }
+    Ok(ops)
+}
+
+/// Deletes notes with their Tracker voices. Core refuses to delete a note that has one.
+pub(super) fn deletions(
+    snapshot: &perty_project::authoring::revision::ProjectSnapshot,
+    notes: impl IntoIterator<Item = (PatternId, NoteId)>,
+) -> Vec<Op> {
+    let lanes = &snapshot.document().data().editor.note_lanes;
+    let mut ops = Vec::new();
+    for (pattern, note) in notes {
+        ops.push(Op::Delete(DeleteEntity::Note { pattern, note }));
+        if lanes.iter().any(|lane| lane.note == note) {
+            ops.push(Op::Editor(EditorEdit::SetNoteLane { note, lane: None }));
+        }
+    }
+    ops
+}
+
+/// Adds notes to the pattern in voices of Tracker, as they were copied. A copy may sound
+/// together with its original at the same pitch, as in a recorded take.
+pub(super) fn copies(
+    bar: &Bar,
+    notes: &[(NoteDraft, usize)],
+) -> Result<Vec<Op>, crate::document::Error> {
+    let tones = notes.iter().map(|(draft, _)| Tone {
+        start: draft.start,
+        length: draft.duration.unwrap_or(TickSpan::new(1)),
+        pitch: draft.pitch,
+        velocity: draft.velocity,
+    });
+    let tones: Vec<_> = tones.collect();
+    let mut ops = Vec::new();
+    for (i, ((draft, voice), tone)) in notes.iter().zip(&tones).enumerate() {
+        if tone.end().as_u64() > bar.length.as_u64() {
+            return Err("The notes do not fit before the end of the pattern".into());
+        }
+        let mut others = bar.notes.iter().map(|(_, other)| other).chain(&tones[..i]);
+        if !bar.poly && others.any(|other| other.start < tone.end() && tone.start < other.end()) {
+            return Err("Enable Poly for notes that sound together".into());
+        }
+        // The pattern can be transposed otherwise than the one it was copied from.
+        articulation::glide::check(&bar.source, bar.id, draft.pitch, draft.glide.as_ref())?;
+        let lane = u8::try_from(*voice).map_err(|_| "Outside the stored voice range")?;
+        ops.push(Op::AddNoteInLane {
+            pattern: PatternTarget::Existing(bar.id),
+            draft: draft.clone(),
+            lane: perty_project::editor::VoiceLaneIndex::new(lane),
+        });
+    }
+    Ok(ops)
+}
 
 impl Roll {
     pub(super) fn batch(&self, ops: Vec<Op>) -> Result<(), RuntimeError> {
@@ -26,12 +96,14 @@ impl Roll {
                 return self.message.set(message.into());
             }
             candidate.notes.push((note, tone));
+            let draft = match bar.replacement(note, tone) {
+                Ok(draft) => draft,
+                Err(error) => return self.message.set(error.to_string()),
+            };
             edits.push(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern: PatternTarget::Existing(bar.id),
                 note,
-                draft: bar
-                    .replacement(note, tone)
-                    .map_err(|e| crate::document::app_error(e.into()))?,
+                draft,
             }));
         }
         self.batch(edits)
@@ -76,26 +148,10 @@ impl Roll {
                 .message
                 .set("Pattern changed during entry. Try again".into());
         }
-        let mut ops = Vec::new();
-        for (i, &tone) in tones.iter().enumerate() {
-            if let Err(reason) = bar.check(tone, None) {
-                return self.message.set(reason.into());
-            }
-            if tones[..i].iter().any(|other| {
-                (!bar.poly || other.pitch == tone.pitch)
-                    && other.start < tone.end()
-                    && tone.start < other.end()
-            }) {
-                return self.message.set(
-                    "Enable Poly for chords. Overlaps at the same pitch are unavailable".into(),
-                );
-            }
-            ops.push(Op::AddNote {
-                pattern: PatternTarget::Existing(pattern),
-                draft: tone.draft(),
-            });
+        match additions(bar, tones) {
+            Ok(ops) => self.batch(ops)?,
+            Err(reason) => return self.message.set(reason.into()),
         }
-        self.batch(ops)?;
         if self.message.get()?.is_empty() {
             let snapshot = self.owner.borrow().core.snapshot();
             let Some(after) = snapshot

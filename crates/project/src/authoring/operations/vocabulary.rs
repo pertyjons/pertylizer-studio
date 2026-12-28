@@ -125,6 +125,10 @@ pub enum ProjectOperation {
         instrument: InstrumentId,
         draft: Box<PatchDraft>,
     },
+    /// Set the seed of note probability, Note Grid processing and Scripts. Notes and
+    /// Scripts that play by chance then play another way. It cannot be taken away
+    /// again, except by undoing the edit that set the first one.
+    SetProjectSeed(crate::values::ProjectSeed),
     /// First operation of a song replacement transaction; append factories and placements
     /// in the same AtomicEdit. Instruments and sample assets remain project-owned.
     ResetSong(SongReset),
@@ -136,6 +140,13 @@ pub enum ProjectOperation {
     AddNote {
         pattern: PatternTarget,
         draft: NoteDraft,
+    },
+    /// Adds a note and gives it a Tracker voice, which `SetNoteLane` can only give to a
+    /// note that is there already.
+    AddNoteInLane {
+        pattern: PatternTarget,
+        draft: NoteDraft,
+        lane: crate::editor::VoiceLaneIndex,
     },
     SetScriptSource {
         graph: GraphTarget,

@@ -39,6 +39,22 @@ struct Map {
 }
 
 impl Tracker {
+    /// What the overview and its margin take from the right side.
+    pub(super) fn map_cover(&self) -> f32 {
+        self.map_corner().map_or(0., |(size, _)| size.width() + 8.)
+    }
+
+    /// The size and place of the overview, if it is shown and has room.
+    fn map_corner(&self) -> Option<(Size, (f32, f32))> {
+        let size = self.nav.size.get().filter(|_| self.show_map)?;
+        let w = (size.width() * 0.16).clamp(54., 104.);
+        let h = ((size.height() - ROW) * 0.46).clamp(44., 164.);
+        let x = size.width() - self.nav.metrics.get().lane() - w - 8.;
+        let y = size.height() - h - 8.;
+        let map = Size::new(w, h).ok()?;
+        (x >= GUTTER && y >= ROW).then_some((map, (x, y)))
+    }
+
     fn scrollbar(&self, bar: &Bar) -> Result<Option<ScrollbarGeometry>, pert_ui::GeometryError> {
         let Some(size) = self.nav.size.get() else {
             return Ok(None);
@@ -56,20 +72,16 @@ impl Tracker {
     }
 
     fn map(&self, bar: &Bar) -> Result<Option<Map>, pert_ui::GeometryError> {
-        let Some(size) = self.nav.size.get().filter(|_| self.show_map) else {
+        let Some((size, (x, y))) = self.map_corner() else {
             return Ok(None);
         };
-        let w = (size.width() * 0.16).clamp(54., 104.);
-        let h = ((size.height() - ROW) * 0.46).clamp(44., 164.);
-        let x = size.width() - self.nav.metrics.get().lane() - w - 8.;
-        let y = size.height() - h - 8.;
-        if x < GUTTER || y < ROW {
-            return Ok(None);
-        }
+        let (w, h) = (size.width(), size.height());
         let area = Rect::new(x, y, w, h)?;
         let rows = self.count(bar);
         let voices = self.extent();
-        let view_width = (w * self.visible().count() as f32 / voices as f32).clamp(3., w);
+        // The columns after the last scroll position, so that the window has room to travel.
+        let seen = voices - self.max_left().min(voices);
+        let view_width = (w * seen as f32 / voices as f32).clamp(3., w);
         let view_height = (h * self.rows.get() as f32 / rows as f32).clamp(3., h);
         let place = |first: usize, limit: usize, travel: f32| {
             travel * first.min(limit) as f32 / limit.max(1) as f32
@@ -209,7 +221,9 @@ impl Roll {
             area.y() + area.height() * (tick.as_u64() as f64 / bar.length.as_u64() as f64) as f32
         };
         p.with_clip(area, |p| -> Result<(), DrawError> {
+            self.paint_lane_map(p, area, lane, bar)?;
             for (voice, notes) in t.lanes.columns.iter().enumerate() {
+                let voice = voice + t.lane_count();
                 for &(id, index) in notes.values() {
                     if let Some((_, tone)) = bar.notes.get(index) {
                         let color = if self.marked.contains(&id) {
