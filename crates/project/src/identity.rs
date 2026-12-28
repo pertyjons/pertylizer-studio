@@ -112,6 +112,39 @@ pub enum EntityKind {
     NodeBindingSlot,
 }
 
+impl EntityKind {
+    /// The kind in words, for messages.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::ScriptState => "Script state",
+            Self::Patch => "Patch",
+            Self::Instrument => "Instrument",
+            Self::Node => "Node",
+            Self::Edge => "Cable",
+            Self::Track => "Track",
+            Self::Placement => "Placement",
+            Self::Pattern => "Pattern",
+            Self::Clip => "Clip",
+            Self::AutomationLane => "Automation lane",
+            Self::Channel => "Channel",
+            Self::Bus => "Bus",
+            Self::Sample => "Sample",
+            Self::SampleMap => "Sample map",
+            Self::SampleZone => "Sample zone",
+            Self::Graph => "Graph",
+            Self::Mapping => "Mapping",
+            Self::KeyboardMapping => "Keyboard mapping",
+            Self::EditorLayout => "Editor layout",
+            Self::Group => "Group",
+            Self::Tuning => "Tuning",
+            Self::Section => "Section",
+            Self::Note => "Note",
+            Self::NodeBindingSlot => "Node binding slot",
+        }
+    }
+}
+
 mod sealed {
     pub trait Sealed {}
 }

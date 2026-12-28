@@ -181,6 +181,7 @@ fn structured(
                 draft.save(Value::String(text.to_owned()))
             })
             .key("macro-name"))
+            .map(|entry| crate::components::panels::named("Macro name", entry))
         }
         Widget::Rate => rate(ui, token, target, true),
         Widget::Intervals | Widget::Offsets | Widget::Steps => {

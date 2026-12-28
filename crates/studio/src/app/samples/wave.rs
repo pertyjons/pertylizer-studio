@@ -132,7 +132,7 @@ impl Editor {
             self.selection_group(&state, settings, shape)?,
             self.process_group(&state)?,
             loop_group,
-            controls::group("defaults", "defaults", defaults_rows),
+            controls::group("defaults", "Defaults", defaults_rows),
         ];
         let grid = Grid::new(
             [

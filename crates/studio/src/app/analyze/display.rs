@@ -73,20 +73,24 @@ impl Editor {
                 .iter()
                 .filter(|(t, _)| (is_probe(t) || is_control(t)) == probes)
             {
-                let target = target.clone();
+                let source = target.clone();
                 let key = format!("tap-{target:?}");
                 let notice = notice.clone();
                 let pick = pick.clone();
                 rows.push(toolbar::explained(
                     &key,
                     Button::new(name.clone(), move |_| {
-                        notice.set(if pick(target.clone())? {
+                        notice.set(if pick(source.clone())? {
                             String::new()
                         } else {
                             "Cannot switch source".into()
                         })
                     }),
-                    format!("Analyze {name}"),
+                    if is_probe(target) || is_control(target) {
+                        format!("Analyze {name}")
+                    } else {
+                        format!("Analyze {name} after its fader")
+                    },
                 ));
             }
             if rows.is_empty() {

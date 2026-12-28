@@ -352,6 +352,22 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
     let initial = feed.clip(false).ok_or("armed channel")?;
     assert_eq!(initial.source.as_ref().unwrap().target, selected);
     let choices = feed.targets();
+    // Sources carry the project's names, not its numbers.
+    for instrument in &snapshot.document().data().instruments {
+        let channel = instrument.channel.id;
+        let target = ObservationTarget::InstrumentChannel { channel };
+        if let Some((_, name)) = choices.iter().find(|(t, _)| *t == target) {
+            let expected = format!("Channel · {}", instrument.name);
+            assert!(name.starts_with(&expected), "{name}");
+        }
+        let voice = choices.iter().find(|(t, _)| {
+            matches!(t, ObservationTarget::InstrumentVoiceOutput { instrument: id, .. }
+                if *id == instrument.id)
+        });
+        if let Some((_, name)) = voice {
+            assert!(name.starts_with(&instrument.name), "{name}");
+        }
+    }
     assert!(
         choices
             .iter()

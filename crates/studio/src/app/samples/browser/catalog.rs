@@ -141,12 +141,17 @@ impl Entries {
                 pert_ui::Track::fixed(106.into()),
             ],
             [
-                TextField::new(self.query.clone())
-                    .placeholder(hint)
-                    .key(format!("{prefix}-search")),
+                named(
+                    hint,
+                    TextField::new(self.query.clone())
+                        .placeholder(hint)
+                        .key(format!("{prefix}-search")),
+                ),
                 toolbar::explained(
                     &format!("{prefix}-sort"),
-                    sort,
+                    pert_ui::Field::new(sort.key("choice"))
+                        .label("Sort order")
+                        .hide_label(),
                     "Sort the list without changing the project",
                 ),
             ],

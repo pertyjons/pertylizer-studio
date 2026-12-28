@@ -289,3 +289,13 @@ fn deep_owned_closure_reaches_every_descendant_and_excludes_other_roots() {
     );
     assert!(!closure.contains(NodeId::try_from(20_001).unwrap()));
 }
+
+#[test]
+fn an_identity_reads_as_words_in_messages() {
+    let node = EntityIdentity::of(NodeId::try_from(42).unwrap());
+    assert_eq!(node.to_string(), "Node 42");
+    assert_eq!(
+        perty_project::identity::EntityKind::AutomationLane.name(),
+        "Automation lane"
+    );
+}

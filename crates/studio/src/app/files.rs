@@ -18,6 +18,7 @@ enum Action {
     #[default]
     Open,
     Save,
+    Import,
     Portable,
     Render,
     Package(Selection),
@@ -147,9 +148,24 @@ impl Files {
                     let song = self.owner.borrow();
                     let result = perty_render::owned_patch::jobs::arrangement_end(&song.core.snapshot()).map_err(crate::document::Error::from).and_then(|end| song.core.render_wav(&path, expected, perty_core::DeviceSampleRate::DVD_QUALITY,end));
                     match result {
-                        Ok(_) => self.status.set("WAV job started. Inspect it in File → Show WAV job status.".into()),
+                        Ok(_) => self.status.set("WAV job started. Inspect it in File → WAV export job → Show status.".into()),
                         Err(error) => self.status.error(format!("WAV export failed: {error}")),
                     }?;
+                } else if action == Action::Import {
+                    let expected = self.replacing.take();
+                    if Some(self.owner.borrow().core.snapshot().revision()) != expected {
+                        return self.status.error("The project changed while the dialog was open. Choose the file again.".into());
+                    }
+                    let session = session.clone();
+                    let status = self.status.clone();
+                    cx.defer(move |ui| {
+                        if let Err(error) = session.samples.import_file(ui, &path) {
+                            return status.error(format!("Import failed: {error}"));
+                        }
+                        status.set(format!("Imported {}", path.display()))?;
+                        let samples = workspace::Editor::Preview(preview::Workspace::Samples);
+                        session.nav.show(ui, samples, workspace::Visit::Open)
+                    })?;
                 } else if action == Action::Save {
                     match self.owner.borrow().save_native(&path) {
                         Ok(publication) => {

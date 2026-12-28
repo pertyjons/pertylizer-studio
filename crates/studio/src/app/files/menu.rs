@@ -9,6 +9,7 @@ impl Files {
         let items = vec![
             ("open", "Open…", Action::Open),
             ("save", "Save…", Action::Save),
+            ("import-sample", "Import WAV sample…", Action::Import),
             (
                 "render",
                 "Export arrangement as WAV (48 kHz)…",
@@ -35,7 +36,11 @@ impl Files {
                 package_items,
             ));
         }
-        menu.extend(self.render_items());
+        menu.push(MenuItem::submenu(
+            "render-job",
+            "WAV export job",
+            self.render_items(),
+        ));
         Ok(menu)
     }
 
@@ -98,10 +103,11 @@ impl Files {
             if !save {
                 let current = owner.borrow().core.snapshot().revision();
                 replacing.set(Some(current));
-                if owner
-                    .borrow()
-                    .has_unsaved_changes()
-                    .map_err(pert_ui::ApplicationError::from)?
+                if action == Action::Open
+                    && owner
+                        .borrow()
+                        .has_unsaved_changes()
+                        .map_err(pert_ui::ApplicationError::from)?
                 {
                     request = request.accept_label("Discard edits and open");
                 }
@@ -140,13 +146,10 @@ impl Files {
     fn render_items(&self) -> Vec<MenuItem> {
         let mut menu = Vec::new();
         for (key, label) in [
-            ("render-status", "Show WAV job status"),
-            ("render-cancel", "Cancel WAV job"),
-            (
-                "render-resolve",
-                "Confirm removed WAV temporaries and acknowledge unknown publication",
-            ),
-            ("render-forget", "Acknowledge and release WAV job"),
+            ("render-status", "Show status"),
+            ("render-cancel", "Cancel"),
+            ("render-resolve", "Confirm that leftover files are removed"),
+            ("render-forget", "Release finished job"),
         ] {
             let workspace = self.owner.borrow().core.workspace.clone();
             let status = self.status.clone();
@@ -170,7 +173,7 @@ impl Files {
 impl Action {
     /// Whether the dialog asks for a new file instead of an existing one.
     fn saves(self) -> bool {
-        !matches!(self, Self::Open)
+        !matches!(self, Self::Open | Self::Import)
     }
 
     /// The dialog's title and the files it shows.
@@ -184,6 +187,10 @@ impl Action {
             Self::Open => (
                 "Open project and replace the current document",
                 pert_ui::FileFilter::new("project", "Pertylizer projects", ["ptz.zip"]),
+            ),
+            Self::Import => (
+                "Import a WAV file as a sample",
+                pert_ui::FileFilter::new("wav", "WAV audio", ["wav"]),
             ),
             Self::Package(_) => (
                 "Export a portable package",
@@ -210,6 +217,7 @@ impl Action {
             Self::Render => Some("Render.wav"),
             Self::Package(_) => Some("Package.zip"),
             Self::Portable => Some("Portable copy.ptz.zip"),
+            Self::Import => None,
             Self::Open | Self::Save => path.and_then(|p| p.file_name()).and_then(|p| p.to_str()),
         }
     }

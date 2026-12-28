@@ -316,9 +316,9 @@ fn state(
             m.ui.find_descendant(&m.root, "cycle-source")?
                 .ok_or("Missing LFO source")?;
         let expected = if native == true {
-            "Authored cycle: Div"
+            "Speed set by Div"
         } else {
-            "Authored cycle: Rate"
+            "Speed set by Rate"
         };
         if Driver::new(&mut m.ui)
             .semantics(&cycle)

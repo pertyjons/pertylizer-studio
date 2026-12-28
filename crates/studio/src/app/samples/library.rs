@@ -11,7 +11,10 @@ impl Editor {
         let path = ui.signal(String::new());
         vec![
             Label::new("WAV file path").key("path-label"),
-            TextField::new(path.clone()).key("wav-path"),
+            named(
+                "WAV file path",
+                TextField::new(path.clone()).key("wav-path"),
+            ),
             self.button(
                 "import-wav",
                 "Import WAV",
@@ -25,6 +28,15 @@ impl Editor {
                 |e, _| e.import(tone()?),
             ),
         ]
+    }
+    /// Imports the file and shows the new sample, for commands outside this view.
+    pub(in crate::app) fn import_file(
+        self: &Rc<Self>,
+        ui: &mut Runtime,
+        path: &std::path::Path,
+    ) -> Result<(), Error> {
+        self.import(wav(path)?)?;
+        self.refresh(ui)
     }
     pub(super) fn import(&self, op: ProjectOperation) -> Result<(), Error> {
         self.check_draft()?;

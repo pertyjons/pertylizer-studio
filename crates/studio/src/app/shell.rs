@@ -292,7 +292,12 @@ pub(super) fn build(
                             )])
                             .collect::<Vec<_>>(),
                     ),
-                    MenuItem::new("about", "About Pertylizer Studio", |_| Ok(())).disabled(),
+                    MenuItem::new(
+                        "about",
+                        concat!("Pertylizer Studio ", env!("CARGO_PKG_VERSION")),
+                        |_| Ok(()),
+                    )
+                    .disabled(),
                 ],
             ),
         ],

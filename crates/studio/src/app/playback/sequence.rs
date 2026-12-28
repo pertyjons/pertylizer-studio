@@ -35,6 +35,15 @@ struct Next {
     layer: Option<Layer>,
 }
 
+/// A request to record that the worker has not taken yet.
+#[derive(Default)]
+struct Waiting {
+    /// Boxed, so that a loop is not much larger than the other gestures.
+    arm: Option<Box<Arm>>,
+    /// Why no request can be taken any more, once the worker has let go of the loop.
+    closed: Option<&'static str>,
+}
+
 pub(super) struct Sequence {
     id: PatternId,
     monitor: Keys,
@@ -43,7 +52,7 @@ pub(super) struct Sequence {
     next: Mutex<Next>,
     /// The next revision contains the notes of the layer.
     settling: AtomicBool,
-    arm: Mutex<Option<Arm>>,
+    arm: Mutex<Waiting>,
     disarm: AtomicBool,
     pub click: Arc<AtomicBool>,
 }
@@ -74,15 +83,44 @@ impl Sequence {
     /// Asks the worker to record. The request waits until the loop sounds.
     pub fn arm(&self, arm: Arm) -> Result<(), JobError> {
         self.disarm.store(false, Ordering::Release);
-        *self.arm.lock().map_err(|_| JobError::Poisoned)? = Some(arm);
+        let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
+        if let Some(reason) = waiting.closed {
+            drop(waiting);
+            arm.handoff.refuse(reason);
+        } else {
+            waiting.arm = Some(Box::new(arm));
+        }
         Ok(())
     }
-    /// Ends the recording. The loop plays on.
+    /// Ends the recording. The loop plays on. A request that still waits is
+    /// withdrawn, because the worker may never take it.
     pub fn disarm(&self) {
         self.disarm.store(true, Ordering::Release);
+        self.withdraw("Recording cancelled before the loop started", false);
+    }
+    /// The worker lets go of the loop, so a waiting request ends with `reason`.
+    pub fn close(&self, reason: &'static str) {
+        self.withdraw(reason, true);
+    }
+    fn withdraw(&self, reason: &'static str, close: bool) {
+        let mut waiting = (self.arm.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        if close {
+            waiting.closed = Some(reason);
+        }
+        let arm = waiting.arm.take();
+        drop(waiting);
+        if let Some(arm) = arm {
+            arm.handoff.refuse(reason);
+        }
     }
     pub fn take_arm(&self) -> Result<Option<Arm>, JobError> {
-        Ok(self.arm.lock().map_err(|_| JobError::Poisoned)?.take())
+        Ok(self
+            .arm
+            .lock()
+            .map_err(|_| JobError::Poisoned)?
+            .arm
+            .take()
+            .map(|arm| *arm))
     }
     pub fn take_disarm(&self) -> bool {
         self.disarm.swap(false, Ordering::AcqRel)

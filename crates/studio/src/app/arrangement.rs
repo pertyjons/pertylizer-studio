@@ -66,12 +66,36 @@ impl RowData {
 }
 struct Clip {
     placement: PatternPlacement,
+    name: String,
     length: TickSpan,
     bar: Option<std::rc::Rc<Bar>>,
     shared: bool,
-    modified: bool,
 }
 impl Clip {
+    /// The pattern, then only what differs from a plain, unshared clip.
+    fn label(&self) -> String {
+        let p = &self.placement;
+        let mut label = format!("P{} · {}", p.pattern.as_u64(), self.name);
+        if self.shared {
+            label.push_str(" · linked");
+        }
+        match p.loop_mode {
+            LoopMode::Clip => {}
+            LoopMode::Repeat => label.push_str(" · repeat"),
+        }
+        let transpose = p.transpose.as_semitones();
+        if transpose != perty_core::Semitones::ZERO {
+            label.push_str(&format!(" · {:+} st", transpose.as_f32()));
+        }
+        let gain = p.gain.as_gain();
+        if gain != perty_core::Gain::UNITY {
+            label.push_str(&format!(" · {:.2}×", gain.as_f32()));
+        }
+        if self.bar.is_none() {
+            label.push_str(" · view only");
+        }
+        label
+    }
     fn active(&self, at: TickSpan) -> bool {
         at.as_u64()
             .checked_sub(self.placement.start.as_u64())
@@ -369,3 +393,6 @@ impl Component for Timeline {
         self.paint_timeline(p)
     }
 }
+
+#[cfg(test)]
+mod tests;

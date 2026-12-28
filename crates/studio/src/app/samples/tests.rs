@@ -108,6 +108,57 @@ fn stereo() -> Result<CanonicalAsset, Error> {
     )?)
 }
 
+/// The File menu imports from outside Samples, which has already drawn its lists.
+#[test]
+fn a_file_imported_from_the_menu_shows_in_the_list() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::app::{
+        commands, mount_with_commands,
+        preview::Workspace,
+        workspace::{Editor, Visit},
+    };
+    use pert_ui::testing::{Driver, Viewport};
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("pulse.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut wav = hound::WavWriter::create(&path, spec)?;
+    for value in [0_i16, 9000, -9000, 0] {
+        wav.write_sample(value)?;
+    }
+    wav.finalize()?;
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
+    let commands = commands::Commands::new(&mut ui)?;
+    let song = crate::song::Song::phrase_lab().map_err(app_error)?;
+    let root = mount_with_commands(
+        &mut ui,
+        Rc::new(std::cell::RefCell::new(song)),
+        None,
+        None,
+        "import".into(),
+        commands.clone(),
+        None,
+    )?;
+    Driver::new(&mut ui).settle()?;
+    let session = commands.session()?;
+    let samples = session.samples.clone();
+    let view = Editor::Preview(Workspace::Samples);
+    session.nav.show(&mut ui, view, Visit::Open)?;
+    Driver::new(&mut ui).settle()?;
+    samples.import_file(&mut ui, &path).map_err(app_error)?;
+    Driver::new(&mut ui).settle()?;
+    let list = ui.find_descendant(&root, "sample-list")?.ok_or("list")?;
+    let items = Driver::new(&mut ui).semantics(&list)?.items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].name.as_deref(), Some("pulse"));
+    assert!(samples.import_file(&mut ui, dir.path()).is_err());
+    Ok(())
+}
+
 #[test]
 fn drag_crop_search_and_set_zone_gain_in_studio() -> Result<(), Box<dyn std::error::Error>> {
     use crate::app::{

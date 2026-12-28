@@ -203,7 +203,9 @@ impl Part {
                 Tooltip::new(select(&choice.parameter, caption), self.help.clone())
                     .key("choice-help")
             }
-            Control::Reference(token, kind) => editor::grid::row(*kind, token, &self.target, false),
+            Control::Reference(token, kind) => {
+                editor::grid::row(*kind, &self.label, token, &self.target, false)
+            }
         }
     }
 
@@ -274,7 +276,9 @@ impl Part {
                 }
             }
             Control::Switch(_) => self.compact(""),
-            Control::Reference(token, kind) => editor::grid::row(*kind, token, &self.target, true),
+            Control::Reference(token, kind) => {
+                editor::grid::row(*kind, &self.label, token, &self.target, true)
+            }
         }
     }
 

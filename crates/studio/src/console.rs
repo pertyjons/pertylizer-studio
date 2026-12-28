@@ -65,10 +65,11 @@ impl Console {
         let activity = activity::Activity::new(ui, &history)?;
         let shown = activity.shown;
         let text = gutter::Gutter::new(shown.clone())?;
-        let body = pert_ui::RegionLayout::new()
-            .fixed()
-            .top(activity.filters)
-            .center(ScrollArea::new(text.key("console-gutter")).key("console-scroll"));
+        // A region keeps a minimum height, so hidden filters would leave an empty band.
+        let lines = ScrollArea::new(text.key("console-gutter")).key("console-scroll");
+        let body = Column::new([activity.filters, lines.with_grow(1)])
+            .gap(0)
+            .align(pert_ui::Align::Stretch);
         let resume = frozen.clone();
         let clear = self.history.clone();
         let paused = frozen.map(Option::is_some)?;

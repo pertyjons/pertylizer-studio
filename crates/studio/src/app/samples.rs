@@ -19,7 +19,7 @@ mod tests;
 mod wave;
 
 use super::{SongOwner, playback};
-use crate::components::{status, toolbar};
+use crate::components::{panels::named, status, toolbar};
 use crate::document::{Error, app_error};
 pub(super) use audio::Preview;
 use pert_ui::{

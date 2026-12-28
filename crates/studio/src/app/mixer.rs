@@ -352,7 +352,10 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
                     .style(TextStyle::Caption)
                     .key(format!("peak-{side}")),
             );
-            master.push(ProgressBar::bound(bar.clone()).key(format!("level-{side}")));
+            master.push(crate::components::panels::named(
+                &format!("Peak level {side}"),
+                ProgressBar::bound(bar.clone()).key(format!("level-{side}")),
+            ));
         }
         let fader = vec![
             volume(&bank.master),

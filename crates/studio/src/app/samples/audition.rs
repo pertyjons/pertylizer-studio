@@ -193,7 +193,7 @@ impl Editor {
             (&cursor.velocity, "test-velocity", "Audition velocity · 0–1"),
         ] {
             rows.push(Label::new(label).key(format!("{key}-title")));
-            rows.push(TextField::new(signal.clone()).key(key));
+            rows.push(named(label, TextField::new(signal.clone()).key(key)));
         }
         Ok(cursor)
     }

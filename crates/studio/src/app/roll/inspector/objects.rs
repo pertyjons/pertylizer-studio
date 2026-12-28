@@ -160,8 +160,13 @@ impl Form {
             info(
                 "graph",
                 "Note graph",
-                p.note_graph
-                    .map_or_else(|| "None".into(), |g| g.as_u64().to_string()),
+                p.note_graph.map_or_else(
+                    || "None".to_owned(),
+                    |id| {
+                        let graph = data.note_graphs.iter().find(|g| g.id == id);
+                        graph.map_or_else(|| format!("Graph {}", id.as_u64()), |g| g.name.clone())
+                    },
+                ),
             ),
             info("slots", "Node slots", p.node_slots.len()),
             info("automation", "Automation lanes", p.automation.len()),

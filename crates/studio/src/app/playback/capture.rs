@@ -98,7 +98,7 @@ pub(in crate::app) fn handoff(
 }
 
 impl Handoff {
-    fn refuse(mut self, reason: impl std::fmt::Display) {
+    pub(super) fn refuse(mut self, reason: impl std::fmt::Display) {
         self.reason = reason.to_string();
     }
 

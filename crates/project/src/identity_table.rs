@@ -38,6 +38,13 @@ impl EntityIdentity {
     }
 }
 
+/// The entity as a message names it, `Node 42`.
+impl std::fmt::Display for EntityIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.kind.name(), self.ordinal.as_u64())
+    }
+}
+
 /// An entity has one owner; document-owned entities are traversal roots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityOwner {

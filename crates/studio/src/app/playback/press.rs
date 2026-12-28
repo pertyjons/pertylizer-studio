@@ -28,6 +28,13 @@ impl Source {
         }
     }
 
+    /// The worker lets go of the gesture, so a recording that still waits ends.
+    pub(super) fn close(&self, reason: &'static str) {
+        if let Self::Pattern(_, _, sequence) = self {
+            sequence.close(reason);
+        }
+    }
+
     pub(super) fn label(&self) -> String {
         match self {
             Self::Key(_, note) | Self::MapKey(_, note, _) => {

@@ -32,12 +32,15 @@ impl Lab {
             project.patterns[0].notes.clear();
             project.patterns[0].note_order.clear();
         }
+        Self::of(Song::of(project).map_err(app_error)?)
+    }
+    fn of(song: Song) -> Result<Self, Box<dyn std::error::Error>> {
         let mut ui = crate::test_runtime();
         ui.set_viewport(Viewport::new(1600., 1000., 1.)?)?;
         let commands = commands::Commands::new(&mut ui)?;
         let root = mount_with_commands(
             &mut ui,
-            Rc::new(RefCell::new(Song::of(project).map_err(app_error)?)),
+            Rc::new(RefCell::new(song)),
             None,
             None,
             "test".into(),
@@ -203,6 +206,24 @@ fn a_take_survives_a_conflicting_edit() -> TestResult {
     let message = lab.session.recorder.message.get()?;
     assert_eq!(lab.notes(), before + 2, "{message}");
     lab.undo()?;
+    assert_eq!(lab.notes(), before);
+    Ok(())
+}
+
+/// A Mod Grid keeps this pattern from looping on its own.
+#[test]
+fn recording_ends_when_the_loop_cannot_start() -> TestResult {
+    let mut lab = Lab::of(Song::mod_grid_lab().map_err(app_error)?)?;
+    let before = lab.notes();
+    for _ in 0..2 {
+        lab.click("record")?;
+        lab.until("ready again", |lab| lab.phase() == Phase::Ready)?;
+        assert!(!lab.session.recorder.lit.get()?);
+        assert_eq!(
+            lab.session.recorder.message.get()?,
+            "The loop could not start, so nothing was recorded"
+        );
+    }
     assert_eq!(lab.notes(), before);
     Ok(())
 }

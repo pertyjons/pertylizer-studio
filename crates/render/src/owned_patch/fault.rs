@@ -97,12 +97,12 @@ pub enum Fault {
         name: &'static str,
         limit: BindingEntries,
     },
-    #[error("{owner:?}.{field} is not qualified by this development compiler")]
+    #[error("{owner} cannot be played yet · {field}")]
     Unsupported {
         owner: EntityIdentity,
         field: &'static str,
     },
-    #[error("project {namespace:?}.{field} is not qualified by this development compiler")]
+    #[error("The project cannot be played yet · {field}")]
     Project {
         namespace: ProjectNamespace,
         field: &'static str,

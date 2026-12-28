@@ -191,13 +191,8 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
     let details = control.map_or_else(
         || {
             format!(
-                "{:?} · {:?} · Peak {:.1} / {:.1} dBFS · RMS {:.1} / {:.1} dBFS · {reference}",
-                settings.position,
-                channel,
-                reading.peak_db[0],
-                reading.peak_db[1],
-                reading.rms_db[0],
-                reading.rms_db[1]
+                "Peak L {:.1} · R {:.1} dBFS · RMS L {:.1} · R {:.1} dBFS · {reference}",
+                reading.peak_db[0], reading.peak_db[1], reading.rms_db[0], reading.rms_db[1]
             )
         },
         |control| format!("{} · {reference}", control.text()),

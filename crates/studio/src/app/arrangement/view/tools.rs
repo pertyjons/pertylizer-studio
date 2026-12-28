@@ -113,7 +113,12 @@ fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError
             }
             let count = edit::tracks(&snapshot).count();
             page.set(count / usize::from(ROWS) * usize::from(ROWS))?;
-            feedback.set(format!("Added track for instrument {}", id.as_u64()))
+            let data = snapshot.document().data();
+            let name = data.instruments.iter().find(|i| i.id == id);
+            feedback.set(name.map_or_else(
+                || "Added track".to_owned(),
+                |i| format!("Added track for {}", i.name),
+            ))
         },
     ))
 }

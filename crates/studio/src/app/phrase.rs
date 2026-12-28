@@ -63,12 +63,16 @@ pub(super) fn playing(
         .map(|(_, tick)| tick)
 }
 
-/// The ruler over a pattern. Its columns are sixteenths, `width` wide.
+/// The ruler over a pattern. Its columns are sixteenths, `width` wide. Bars
+/// and beats read as in every other position: 1, 1.2, 1.3, 1.4, 2.
 pub(super) fn beat(column: u32, width: f32) -> String {
-    if column.is_multiple_of(4) {
-        (column / 4 + 1).to_string()
+    let (bar, beat, sixteenth) = (column / 16 + 1, column / 4 % 4 + 1, column % 4 + 1);
+    if column.is_multiple_of(16) {
+        bar.to_string()
+    } else if column.is_multiple_of(4) {
+        format!("{bar}.{beat}")
     } else if width >= 46. {
-        format!("{}.{}", column / 4 + 1, column % 4 + 1)
+        format!("{bar}.{beat}.{sixteenth}")
     } else {
         String::new()
     }
@@ -319,3 +323,6 @@ pub(crate) fn lab() -> Result<crate::song::Song, crate::document::Error> {
         perty_project::editor::EditorTicksPerRow::try_from(STEP.as_u64())?;
     Song::of(project)
 }
+
+#[cfg(test)]
+mod tests;

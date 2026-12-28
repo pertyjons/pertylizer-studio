@@ -12,7 +12,10 @@ fn field(
 ) -> Signal<String> {
     let signal = ui.signal(value.to_owned());
     rows.push(Label::new(label.to_owned()).key(format!("{key}-title")));
-    rows.push(TextField::new(signal.clone()).key(key.to_owned()));
+    rows.push(panels::named(
+        label,
+        TextField::new(signal.clone()).key(key.to_owned()),
+    ));
     signal
 }
 

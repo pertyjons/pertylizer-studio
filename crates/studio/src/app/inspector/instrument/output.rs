@@ -23,7 +23,7 @@ impl Output {
                 ui,
                 e,
                 i,
-                control("volume", UNIT, 1.0),
+                control("Volume", UNIT, 1.0),
                 |i| i.channel.mix.volume.as_normalized().as_f32(),
                 |_, i, v| {
                     let volume = UnitValue::try_from(v)?;
@@ -38,7 +38,7 @@ impl Output {
                 ui,
                 e,
                 i,
-                control("pan", BIPOLAR, 0.0),
+                control("Pan", BIPOLAR, 0.0),
                 |i| i.channel.mix.pan.as_f32(),
                 |_, i, v| {
                     let pan = Pan::try_from(v)?;
@@ -60,7 +60,7 @@ impl Output {
                 ui,
                 e,
                 i,
-                control("trim", TRIM, 1.0),
+                control("Trim", TRIM, 1.0),
                 |i| i.trim.as_gain().as_f32(),
                 |_, i, v| {
                     Ok(Op::Routing(RoutingEdit::SetInstanceTrim {
@@ -76,7 +76,7 @@ impl Output {
                 ui,
                 e,
                 i,
-                control("patch-trim", TRIM, 1.0),
+                control("Patch trim", TRIM, 1.0),
                 |i| i.patch.output_trim.as_gain().as_f32(),
                 |_, i, v| {
                     Ok(Op::Routing(RoutingEdit::SetPatchTrim {

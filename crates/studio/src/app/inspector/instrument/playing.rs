@@ -23,7 +23,7 @@ impl Playing {
                 ui,
                 e,
                 i,
-                control("transpose", TRANSPOSE, 0.0),
+                control("Transpose", TRANSPOSE, 0.0),
                 |i| i.performance.transpose.as_semitones().as_f32(),
                 |_, i, v| {
                     let transpose = Transpose::try_from(Semitones::new(v)?)?;
@@ -34,7 +34,7 @@ impl Playing {
                 ui,
                 e,
                 i,
-                control("lowest-key", KEYS, 0),
+                control("Lowest key", KEYS, 0),
                 |i| i64::from(i.performance.key_range.low().as_u8()),
                 |_, i, v| {
                     let range = KeyRange::new(key(v)?, i.performance.key_range.high())
@@ -46,7 +46,7 @@ impl Playing {
                 ui,
                 e,
                 i,
-                control("highest-key", KEYS, 127),
+                control("Highest key", KEYS, 127),
                 |i| i64::from(i.performance.key_range.high().as_u8()),
                 |_, i, v| {
                     let range = KeyRange::new(i.performance.key_range.low(), key(v)?)
@@ -65,7 +65,7 @@ impl Playing {
                 ui,
                 e,
                 i,
-                control("velocity-amp", UNIT, 1.0),
+                control("Velocity to volume", UNIT, 1.0),
                 |i| {
                     let amount = i.performance.velocity_amp_sensitivity;
                     amount.as_normalized().as_f32()
@@ -76,7 +76,7 @@ impl Playing {
                 ui,
                 e,
                 i,
-                control("velocity-filter", UNIT, 0.0),
+                control("Velocity to filter", UNIT, 0.0),
                 |i| {
                     let amount = i.performance.velocity_filter_sensitivity;
                     amount.as_normalized().as_f32()
@@ -97,7 +97,7 @@ impl Playing {
                 ui,
                 e,
                 i,
-                control("preview-octave", PREVIEW_OCTAVE, 0),
+                control("Preview octave", PREVIEW_OCTAVE, 0),
                 |i| i64::from(i.performance.preview_octave.as_i32()),
                 |_, i, v| {
                     let octave = PreviewOctave::new(i32::try_from(v)?);

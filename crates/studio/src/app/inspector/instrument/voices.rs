@@ -36,7 +36,7 @@ impl Voices {
                 ui,
                 e,
                 i,
-                control("voices", MAX_VOICES, 8),
+                control("Voices", MAX_VOICES, 8),
                 |i| i64::from(i.performance.max_voices.as_u32()),
                 |_, i, v| {
                     let voices = VoiceLimit::try_from(u32::try_from(v)?)?;
@@ -47,7 +47,7 @@ impl Voices {
                 ui,
                 e,
                 i,
-                control("detune", UNISON_DETUNE, 0.0),
+                control("Unison detune", UNISON_DETUNE, 0.0),
                 |i| i.performance.unison_detune.as_cents().as_f32(),
                 |_, i, v| {
                     let detune = AuthoredCents::try_from(Cents::new(v)?)?;
@@ -58,7 +58,7 @@ impl Voices {
                 ui,
                 e,
                 i,
-                control("spread", UNIT, 0.0),
+                control("Unison spread", UNIT, 0.0),
                 |i| i.performance.unison_spread.as_normalized().as_f32(),
                 |_, i, v| Ok(set(i, P::UnisonSpread(UnitValue::try_from(v)?))),
             )?,
@@ -76,7 +76,7 @@ impl Voices {
                 ui,
                 e,
                 i,
-                control("glide", GLIDE, 0.0),
+                control("Glide time", GLIDE, 0.0),
                 |i| {
                     let glide = i.performance.glide_override;
                     glide.map_or(0.0, |glide| glide.as_seconds().as_f32())

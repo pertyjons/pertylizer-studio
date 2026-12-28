@@ -165,6 +165,9 @@ pub(super) fn tools(
             } else {
                 p.length.as_u64().checked_sub(phrase::BAR.as_u64())
             };
+            if !add && p.length.as_u64() <= phrase::BAR.as_u64() {
+                return feedback.set("A pattern is at least one bar long".into());
+            }
             let Some(next) = length.filter(|n| *n > 0 && *n <= 4096 * phrase::BAR.as_u64()) else {
                 return feedback.set("Pattern length outside the editor range".into());
             };

@@ -1,5 +1,6 @@
 //! An editable copy of the active appearance. Only Apply writes to the runtime.
 use super::{fonts::Sample, *};
+use crate::components::panels::named;
 use pert_ui::{Choice, ScrollArea, SegmentedControl, Tooltip};
 
 #[derive(Clone, PartialEq)]
@@ -235,9 +236,17 @@ impl Draft {
         .key("zoom");
         let body = Column::new([
             Label::new("Theme").key("theme-title"),
-            Tooltip::new(theme.key("mode"), "Choose a light or dark interface").key("theme"),
+            Tooltip::new(
+                named("Theme", theme.key("mode")),
+                "Choose a light or dark interface",
+            )
+            .key("theme"),
             Label::new("Control density").key("density-title"),
-            Tooltip::new(spacing.key("spacing"), "Set spacing and control sizes").key("density"),
+            Tooltip::new(
+                named("Control density", spacing.key("spacing")),
+                "Set spacing and control sizes",
+            )
+            .key("density"),
             zoom,
             prefs.selector(ui, FontRole::Body, &self.body)?,
             prefs.selector(ui, FontRole::Monospace, &self.mono)?,

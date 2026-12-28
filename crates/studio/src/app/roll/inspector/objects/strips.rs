@@ -137,7 +137,7 @@ impl Form {
                 ui,
                 "volume",
                 "Volume (0–1)",
-                mix.volume.as_normalized().as_f32().to_string(),
+                shown(mix.volume.as_normalized().as_f32()),
                 move |s, v| {
                     let mut mix = id.mix(s)?.clone();
                     mix.volume = UnitValue::try_from(v.trim().parse::<f32>()?)?;
@@ -148,7 +148,7 @@ impl Form {
                 ui,
                 "pan",
                 "Pan (−1 to 1)",
-                mix.pan.as_f32().to_string(),
+                shown(mix.pan.as_f32()),
                 move |s, v| {
                     let mut mix = id.mix(s)?.clone();
                     mix.pan = Pan::try_from(v.trim().parse::<f32>()?)?;
@@ -169,6 +169,12 @@ impl Form {
             ),
         ])
     }
+}
+
+/// A mix value without the digits that single precision adds, 0.02 rather
+/// than 0.01999998.
+fn shown(value: f32) -> String {
+    ((f64::from(value) * 10_000.).round() / 10_000.).to_string()
 }
 
 /// The effects in the order the sound passes them.

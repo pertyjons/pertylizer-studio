@@ -63,6 +63,18 @@ pub fn control_script(script: &ScriptDefinition) -> Vec<GridPort> {
     }
     ports
 }
+/// The shown name of a Note Grid control input.
+fn control_name(key: &'static str) -> &'static str {
+    match key {
+        "threshold" => "Threshold",
+        "in1" => "In 1",
+        "in2" => "In 2",
+        "in3" => "In 3",
+        "in4" => "In 4",
+        _ => key,
+    }
+}
+
 pub fn grid(source: GridSource<'_>) -> Vec<GridPort> {
     use PortDirection::{Input, Output};
     let mut ports = Vec::new();
@@ -97,7 +109,7 @@ pub fn grid(source: GridSource<'_>) -> Vec<GridPort> {
             for &key in c.control_inputs() {
                 add(
                     key,
-                    key,
+                    control_name(key),
                     Input,
                     Signal::Value,
                     "Receive a value or gate.",

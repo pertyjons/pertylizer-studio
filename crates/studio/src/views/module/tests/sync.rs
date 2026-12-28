@@ -249,9 +249,9 @@ fn authored_text_reaches_the_card_the_tree_and_the_dropdown() -> Result<(), Erro
             .as_bool()
             .ok_or("tempo sync")?;
         let expected = if synced {
-            "Authored cycle: Div"
+            "Speed set by Div"
         } else {
-            "Authored cycle: Rate"
+            "Speed set by Rate"
         };
         let mut driver = Driver::new(&mut mounted.ui);
         assert_eq!(

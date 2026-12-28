@@ -9,7 +9,10 @@ pub(super) fn field(
 ) -> Signal<String> {
     let signal = ui.signal(value.to_string());
     rows.push(Label::new(label.to_owned()).key(format!("{key}-title")));
-    rows.push(TextField::new(signal.clone()).key(key.to_owned()));
+    rows.push(named(
+        label,
+        TextField::new(signal.clone()).key(key.to_owned()),
+    ));
     signal
 }
 pub(super) fn key(value: &Signal<String>) -> Result<MidiNote, Error> {
@@ -297,8 +300,10 @@ impl Editor {
                 e.ensure_current(z)?;
                 let region = range.read()?;
                 let settings = SampleZoneSettings::new(
-                    KeyRange::new(key(&low)?, key(&high)?)?,
-                    VelocityRange::new(velocity(&soft)?, velocity(&loud)?)?,
+                    KeyRange::new(key(&low)?, key(&high)?)
+                        .map_err(|_| "The low key is above the high key")?,
+                    VelocityRange::new(velocity(&soft)?, velocity(&loud)?)
+                        .map_err(|_| "The low velocity is above the high velocity")?,
                     key(&root)?,
                     ZoneFineTune::try_from(perty_core::Cents::new(tune.get()?.parse()?)?)?,
                     region,

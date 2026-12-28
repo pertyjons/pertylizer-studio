@@ -68,6 +68,7 @@ pub(super) fn run(
     while let Some(request) = next.take().or_else(|| incoming.recv().ok()) {
         let press = request.press;
         if press.stopped() {
+            press.source.close("Playback stopped before recording");
             if let Some(Tail { plan, device, .. }) = tail.take() {
                 drop(device);
                 retire(plan);
@@ -247,6 +248,11 @@ pub(super) fn run(
                 });
             render(&press, prepared, device, &incoming, &ui, clock)
         }));
+        press.source.close(if press.stopped() {
+            "Playback stopped before recording"
+        } else {
+            "The loop could not start, so nothing was recorded"
+        });
         match result {
             Ok(Ok(Some((command, tail_plan)))) => {
                 next = Some(command);

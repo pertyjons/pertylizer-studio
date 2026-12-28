@@ -214,7 +214,7 @@ pub(in crate::views) fn panel(
         {
             let source = bound.parameter.snapshot().map(|state| {
                 let field = if state.base { "Div" } else { "Rate" };
-                format!("Authored cycle: {field}")
+                format!("Speed set by {field}")
             })?;
             content.push(
                 Label::new(source)

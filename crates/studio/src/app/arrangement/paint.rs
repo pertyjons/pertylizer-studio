@@ -50,7 +50,7 @@ impl Timeline {
                 p.with_clip(
                     Rect::new(6., y, LEFT - 38., h)?,
                     |p| -> Result<(), DrawError> {
-                        p.text(&row.name, None, pert_ui::TextStyle::Caption)?.paint(
+                        crate::components::ellipsis(p, &row.name, LEFT - 41.)?.paint(
                             p,
                             Point::new(9., y + 4.)?,
                             ink,
@@ -115,27 +115,8 @@ impl Timeline {
                             Rect::new(x + 1., y + 1., 3., h - 2.)?,
                             if selected { ink } else { accent },
                         );
-                        let label = format!(
-                            "P{} · {}{}{}",
-                            c.placement.pattern.as_u64(),
-                            if c.shared { "linked" } else { "unique" },
-                            if c.modified {
-                                format!(
-                                    " · {:?} · {:+} st · {:.2}×",
-                                    c.placement.loop_mode,
-                                    c.placement.transpose.as_semitones().as_f32(),
-                                    c.placement.gain.as_gain().as_f32()
-                                )
-                            } else {
-                                String::new()
-                            },
-                            if c.bar.is_none() { " · view only" } else { "" }
-                        );
-                        p.text(&label, None, pert_ui::TextStyle::Caption)?.paint(
-                            p,
-                            Point::new(x.max(LEFT) + 7., y + 2.)?,
-                            ink,
-                        )?;
+                        p.text(&c.label(), None, pert_ui::TextStyle::Caption)?
+                            .paint(p, Point::new(x.max(LEFT) + 7., y + 2.)?, ink)?;
                         if let Some(bar) = &c.bar {
                             for (_, n) in &bar.notes {
                                 let left = x + bars(n.start.as_u64()) as f32 * g.width();

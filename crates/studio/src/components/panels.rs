@@ -27,6 +27,16 @@ pub(crate) fn form(rows: Vec<Element>) -> Element {
     pert_ui::Container::new(rows).padding(INSET).key("inset")
 }
 
+/// Names a control for inspection and assistive technology when its visible
+/// label is drawn elsewhere.
+pub(crate) fn named(label: &str, control: Element) -> Element {
+    let key = format!("{}-field", control.key());
+    pert_ui::Field::new(control)
+        .label(label.to_owned())
+        .hide_label()
+        .key(key)
+}
+
 /// The width of the lists at the left edge of every editor.
 pub(crate) const BROWSER_WIDTH: u16 = 224;
 

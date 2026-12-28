@@ -129,21 +129,16 @@ impl Timeline {
                     continue;
                 };
                 self.columns = self.columns.max(last.saturating_add(12));
-                let modified = p.transpose.as_semitones() != perty_core::Semitones::ZERO
-                    || p.gain.as_gain() != perty_core::Gain::UNITY
-                    || p.loop_mode != LoopMode::Clip
-                    || p.length_override.is_some()
-                    || !p.node_bindings.is_empty();
                 let bar = previews
                     .entry(p.pattern)
                     .or_insert_with(|| Bar::grid(&snapshot, p.pattern).ok().map(std::rc::Rc::new))
                     .clone();
                 cells.push(Clip {
                     placement: p.clone(),
+                    name: pattern.name.clone(),
                     length,
                     bar,
                     shared: refs.get(&p.pattern).is_some_and(|n| *n > 1),
-                    modified,
                 });
             }
             cells.sort_by_key(|c| c.placement.start);

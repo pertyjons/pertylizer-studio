@@ -52,10 +52,11 @@ pub(super) fn strip(
                 .style(TextStyle::Caption)
                 .key("number"),
             Container::new(
-                Row::new([Label::new(h.name.clone())
+                // A column bounds the label's width, so a long name ends in an ellipsis.
+                Column::new([Label::new(h.name.clone())
                     .overflow(pert_ui::TextOverflow::Ellipsis)
                     .key("name")])
-                .justify(pert_ui::Justify::Center)
+                .align(Align::Center)
                 .key("title-row"),
             )
             .preferred_size(title_size)

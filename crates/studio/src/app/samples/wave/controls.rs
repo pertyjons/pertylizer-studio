@@ -20,7 +20,7 @@ pub(super) fn line(
         [Track::fixed(78.into()), Track::weighted(1.)?],
         [
             Label::new(label).key(format!("{key}-title")),
-            TextField::new(value).key(key.to_owned()),
+            named(label, TextField::new(value).key(key.to_owned())),
         ],
     )?
     .align(Align::Stretch)
@@ -115,7 +115,7 @@ impl Editor {
         })?;
         Ok(group(
             "selection-group",
-            "selection",
+            "Selection",
             vec![
                 Label::new(length)
                     .style(TextStyle::Caption)
@@ -160,7 +160,7 @@ impl Editor {
         .key("operations");
         Ok(group(
             "process-group",
-            "process",
+            "Process",
             vec![
                 hint("process-title", "Creates a new sample and map."),
                 actions,
@@ -196,9 +196,15 @@ impl Editor {
                 ],
                 [
                     Label::new("Start").key("start-title"),
-                    TextField::new(fields.bounds.start.clone()).key("start"),
+                    named(
+                        "Loop start",
+                        TextField::new(fields.bounds.start.clone()).key("start"),
+                    ),
                     Label::new("End").key("end-title"),
-                    TextField::new(fields.bounds.end.clone()).key("end"),
+                    named(
+                        "Loop end",
+                        TextField::new(fields.bounds.end.clone()).key("end"),
+                    ),
                 ],
             )?
             .gap(4)
@@ -253,7 +259,7 @@ impl Editor {
                 .align(Align::Stretch)
                 .key("loop-actions"),
         );
-        Ok((group("loop-group", "loop", rows), fields))
+        Ok((group("loop-group", "Loop", rows), fields))
     }
 }
 

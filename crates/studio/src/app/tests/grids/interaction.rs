@@ -97,7 +97,7 @@ fn gate_drag_and_inspector_survive_history_and_live_edits() -> TestResult {
         let route = routes.first().ok_or("gate route")?;
         assert_eq!((route.from, route.to), (from, to));
         assert!(
-            route.label.ends_with(" · Gate threshold"),
+            route.label.ends_with(" · Gate Threshold"),
             "{}",
             route.label
         );

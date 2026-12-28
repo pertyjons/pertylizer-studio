@@ -250,7 +250,7 @@ impl Page {
         let stop = owner.clone();
         let reset = self.clone();
         let data = prefs.clone();
-        let output = pert_ui::InlineToggle::new(owner.enabled.clone(), "Audio output")
+        let output = pert_ui::Toggle::new(owner.enabled.clone(), "Audio output")
             .on_change(move |_, _| {
                 if let Some(open) = data.window.borrow().as_ref() {
                     (open.session)()?.audition.output_changed()?;

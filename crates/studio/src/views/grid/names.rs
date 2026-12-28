@@ -12,23 +12,39 @@ pub(crate) struct Route {
     pub to: NodeId,
     pub label: String,
 }
-pub(crate) struct Names(BTreeMap<NodeId, String>);
+/// The module titles, and what their cards call each socket.
+pub(crate) struct Names {
+    titles: BTreeMap<NodeId, String>,
+    sockets: BTreeMap<NodeId, Vec<Socket>>,
+}
 impl Names {
     pub fn new(grid: Grid<'_>) -> Result<Self, Error> {
-        grid.nodes()
-            .into_iter()
-            .map(|(id, source)| Ok((id, title(id, source)?)))
-            .collect::<Result<_, _>>()
-            .map(Self)
+        let mut names = Self {
+            titles: BTreeMap::new(),
+            sockets: BTreeMap::new(),
+        };
+        for (id, source) in grid.nodes() {
+            names.titles.insert(id, title(id, source)?);
+            let sockets = ModuleSpec::grid(id, source)?.kind.sockets()?;
+            names.sockets.insert(id, sockets);
+        }
+        Ok(names)
     }
     pub fn into_nodes(self) -> impl Iterator<Item = (NodeId, String)> {
-        self.0.into_iter()
+        self.titles.into_iter()
     }
     pub fn node(&self, id: NodeId) -> Result<&str, Error> {
-        self.0
+        self.titles
             .get(&id)
             .map(String::as_str)
             .ok_or_else(|| "Unknown grid module".into())
+    }
+    /// A socket's name on its card, or its key when the type does not declare it.
+    fn socket<'a>(&self, id: NodeId, direction: PortDirection, key: &'a str) -> &'a str {
+        (self.sockets.get(&id).into_iter().flatten())
+            .find(|socket| socket.port.direction == direction && socket.name == key)
+            .and_then(|socket| socket.text)
+            .map_or(key, |text| text.short_name)
     }
     pub fn routes(&self, grid: Grid<'_>) -> Result<Vec<Route>, Error> {
         match grid {
@@ -43,7 +59,9 @@ impl Names {
                     };
                     let input = match &e.input {
                         NoteInput::Notes => "",
-                        NoteInput::Control(key) => key.as_str(),
+                        NoteInput::Control(key) => {
+                            self.socket(e.to, PortDirection::Input, key.as_str())
+                        }
                     };
                     Ok(Route {
                         edge: e.id,
@@ -70,9 +88,9 @@ impl Names {
                         label: format!(
                             "{} {} → {} {}",
                             self.node(e.from.node)?,
-                            e.from.port.as_str(),
+                            self.socket(e.from.node, PortDirection::Output, e.from.port.as_str()),
                             self.node(e.to.node)?,
-                            e.to.port.as_str()
+                            self.socket(e.to.node, PortDirection::Input, e.to.port.as_str())
                         ),
                     })
                 })

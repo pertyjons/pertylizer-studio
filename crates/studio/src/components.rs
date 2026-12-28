@@ -18,6 +18,36 @@ pub(crate) fn dial_diameter(density: pert_ui::Density) -> f32 {
     }
 }
 
+/// One caption line that ends in an ellipsis when it is wider than `width`.
+/// The painter has no fitted text, so this measures shorter and shorter starts.
+pub(crate) fn ellipsis(
+    p: &pert_ui::component::Painter,
+    text: &str,
+    width: f32,
+) -> Result<pert_ui::TextLayout, pert_ui::DrawError> {
+    let style = pert_ui::TextStyle::Caption;
+    let whole = p.text(text, None, style)?;
+    if whole.size().width() <= width {
+        return Ok(whole);
+    }
+    let cuts: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    // The longest start that fits lies between `fits` and `over`.
+    let (mut fits, mut over) = (0, cuts.len());
+    let short = |count: usize| {
+        let end = cuts.get(count).copied().unwrap_or(text.len());
+        p.text(&format!("{}…", text[..end].trim_end()), None, style)
+    };
+    while over - fits > 1 {
+        let middle = usize::midpoint(fits, over);
+        if short(middle)?.size().width() <= width {
+            fits = middle;
+        } else {
+            over = middle;
+        }
+    }
+    short(fits)
+}
+
 /// Shared lower-right overview bounds in logical pixels.
 pub(crate) fn corner_area(body: pert_ui::Rect) -> Result<pert_ui::Rect, pert_ui::GeometryError> {
     let width = (body.width() * 0.22).clamp(96., 200.);

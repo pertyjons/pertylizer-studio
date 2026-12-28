@@ -31,10 +31,11 @@ pub(super) fn rows_for(
                 push(
                     Object::Pattern(p.id),
                     format!(
-                        "Pattern {} · {} · {} notes",
+                        "Pattern {} · {} · {} {}",
                         p.id.as_u64(),
                         p.name,
-                        p.notes.len()
+                        p.notes.len(),
+                        if p.notes.len() == 1 { "note" } else { "notes" }
                     ),
                 );
             }

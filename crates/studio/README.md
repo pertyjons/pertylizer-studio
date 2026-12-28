@@ -355,8 +355,8 @@ Open **Analyze** and play a key to monitor its channel. Release to hold the last
 Use **Freeze** to retain the current interval, **Live** to resume and **Pin A**
 to compare against another note. Use **B − A** for spectral differences.
 Open Analyze before starting a pattern or arrangement. **Mixer taps** lists
-available post-fader channels, returns and master. Shared track IDs identify
-one channel. Detach Scope, Spectrum or Levels to keep monitoring while editing.
+available channels, returns and master after their faders. A channel that
+several tracks share lists those tracks. Detach Scope, Spectrum or Levels to keep monitoring while editing.
 Right-click a connected voice audio output or cable in Patch Editor to
 add a parallel Signal monitor. Choose **Live** and play a note. **Freeze**
 holds the same clip in both views. **Open in Analyze** on an existing
@@ -401,7 +401,8 @@ The [Analyze plan](../../plans/studio-analyze.md) tracks remaining sources and t
 Open **Samples**. The two left panels work like the Patch Editor browsers.
 Choose a sample to open **Waveform** or a map to open **Sample Map Editor**.
 Switch between them with the center tabs. Click **Import** in the toolbar
-to open the panel and enter a local WAV file path. **Import WAV**
+to open the panel and enter a local WAV file path, or choose the file with
+**File → Import WAV sample…** from any view, which then opens Samples. **Import WAV**
 accepts 16-bit or 24-bit PCM and 32-bit float WAV files up to 16 MiB. Each
 import creates a project sample and a separate one-zone map. **Add test tone**
 creates a one-second A4 without a file. Neither action changes the instrument.
@@ -701,7 +702,8 @@ Selected notes are highlighted and the vertical line follows playback.
 Toggle **Map** to edit notes underneath. The top overview still controls time.
 
 During a drag, the floating readout shows the proposed start, exclusive
-end and duration. Positions use bar.beat.tick with bars and beats starting
+end and duration. The ruler counts bars and beats, 1.2 for the second beat of
+bar 1. Positions use bar.beat.tick with bars and beats starting
 at one. A note shows pitch and velocity. A clip shows the pattern, target
 track and playback mode. Release to commit or press Escape to cancel.
 
@@ -1164,10 +1166,7 @@ cargo run --locked -- --capture preview.png
 ```
 
 Open an existing native archive with `--project FILE.ptz.zip`. The File menu opens
-and saves native archives including edits to the bundled example. To import a V1
-project, choose Import V1 in the File menu or start with `--import-v1 FILE`.
-The imported document starts untitled. Its report records conversion changes
-and omissions and can be exported from the File menu. On Linux x86_64 the
+and saves native archives including edits to the bundled example. On Linux x86_64 the
 File menu also offers surviving autosaves after a restart. Module positions
 are saved with the project and can be undone. Small pointer movements during
 a title click leave the card in place. Pan and zoom remain local to Studio.
@@ -1490,8 +1489,7 @@ may be applied, and the panel says the Script will not run until it does.
 **Revert** reads the Script from the project again.
 
 Run `cargo run --locked -- --connection-lab` from this directory
-for a smaller starting patch. Use File → Save to write a native project archive. File → Import V1 project
-opens a new unsaved document and retains its conversion report. File → Export
+for a smaller starting patch. Use File → Save to write a native project archive. File → Export
 preset or template writes the selected instrument or module group with its
 declared audio assets.
 
@@ -1504,7 +1502,8 @@ cargo run --locked -- --render-wav ../../corpus/v2-reference/native-projects/sub
 ```
 
 Choose a new output file. A project with unsupported arrangement features
-remains available for editing and Studio reports the render refusal.
+remains available for editing and Studio reports the render refusal. **File →
+WAV export job** shows the state of the export, cancels it and releases it when it is done.
 
 ## Verification
 

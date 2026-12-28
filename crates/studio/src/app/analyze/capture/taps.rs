@@ -9,11 +9,13 @@ pub(super) fn probe_name(map: &ObservationMap, target: &ObservationTarget) -> Op
         ObservationTarget::InstrumentVoiceOutput {
             instrument,
             instance,
-        } => format!(
-            "Instrument {} · voice {}",
-            instrument.as_u64(),
-            instance.as_usize() + 1
-        ),
+        } => {
+            let source = map.instrument_name(instrument).map_or_else(
+                || format!("Instrument {}", instrument.as_u64()),
+                str::to_owned,
+            );
+            format!("{source} · voice {}", instance.as_usize() + 1)
+        }
         ObservationTarget::VoiceObserverNode { node, instance }
             if matches!(
                 map.observer_intent(node),

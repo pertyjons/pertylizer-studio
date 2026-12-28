@@ -39,32 +39,24 @@ pub(super) struct Route {
 
 fn name(map: &ObservationMap, target: &ObservationTarget) -> Option<String> {
     match target {
-        ObservationTarget::MasterBus { bus } => {
-            Some(format!("Master {} · post-fader", bus.as_u64()))
-        }
-        ObservationTarget::ReturnBus { bus } => {
-            Some(format!("Return {} · post-fader", bus.as_u64()))
-        }
-        ObservationTarget::InstrumentChannel { channel } => {
+        ObservationTarget::MasterBus { .. } => Some("Master".to_owned()),
+        ObservationTarget::ReturnBus { .. } => Some(format!("Return · {}", map.title(target)?)),
+        ObservationTarget::InstrumentChannel { .. } => {
             let slot = map.resolve(target)?;
             let tracks = map
                 .targets()
                 .filter_map(|(t, s)| match t {
-                    ObservationTarget::TrackChannel { track } if s == slot => {
-                        Some(track.as_u64().to_string())
-                    }
+                    ObservationTarget::TrackChannel { .. } if s == slot => map.title(t),
                     _ => None,
                 })
                 .collect::<Vec<_>>();
-            Some(format!(
-                "Channel {} · post-fader{}",
-                channel.as_u64(),
-                if tracks.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · tracks {}", tracks.join(", "))
-                }
-            ))
+            let name = map.title(target)?;
+            // One track plays through its own channel. Several share it.
+            Some(if tracks.len() > 1 {
+                format!("Channel · {name} · tracks {}", tracks.join(", "))
+            } else {
+                format!("Channel · {name}")
+            })
         }
         ObservationTarget::ModGridSignal { .. } => map.title(target).map(str::to_owned),
         _ => taps::probe_name(map, target),

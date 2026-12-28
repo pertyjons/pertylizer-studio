@@ -89,6 +89,7 @@ pub struct ObservationMap {
     taps: BTreeMap<ObservationTarget, ResolvedTap>,
     intents: BTreeMap<NodeId, ObserverNodeIntent>,
     titles: BTreeMap<ObservationTarget, String>,
+    sources: BTreeMap<InstrumentId, String>,
 }
 
 /// The control signals that Mod Grids have in the compiled arrangement, with their names.
@@ -135,6 +136,7 @@ impl ObservationMap {
             taps: BTreeMap::new(),
             intents: BTreeMap::new(),
             titles: BTreeMap::new(),
+            sources: BTreeMap::new(),
         }
     }
 
@@ -173,6 +175,9 @@ impl ObservationMap {
     ) -> Self {
         let mut map = Self::empty(plan.id());
         let data = snapshot.document().data();
+        map.sources = (data.instruments.iter())
+            .map(|instrument| (instrument.id, instrument.name.clone()))
+            .collect();
         map.namespace = Some(data.allocation.namespace());
         let ns = namespace(snapshot);
 
@@ -183,6 +188,12 @@ impl ObservationMap {
             }
             map.collect_graph_observers(&inst.patch.graph, plan, authored, Some(inst.id));
             map.collect_graph_observers(&inst.channel.inserts, plan, authored, None);
+            map.titles.insert(
+                ObservationTarget::InstrumentChannel {
+                    channel: inst.channel.id,
+                },
+                inst.name.clone(),
+            );
 
             // Channel mix tap (stereo).
             if let Ok(ch_owner) = LogicalChannelIdentity::new(ns, inst.channel.id.as_u64())
@@ -204,6 +215,10 @@ impl ObservationMap {
                     if let Track::Instrument(it) = track
                         && it.instrument == Some(inst.id)
                     {
+                        map.titles.insert(
+                            ObservationTarget::TrackChannel { track: it.id },
+                            it.metadata.name.clone(),
+                        );
                         map.insert_tap(
                             plan,
                             ObservationTarget::TrackChannel { track: it.id },
@@ -218,6 +233,10 @@ impl ObservationMap {
 
         // 2. Return bus mix taps and return effect observers.
         for bus in &data.returns {
+            map.titles.insert(
+                ObservationTarget::ReturnBus { bus: bus.id },
+                bus.metadata.name.clone(),
+            );
             map.collect_graph_observers(&bus.effects, plan, authored, None);
             if let Ok(bus_owner) = LogicalBusIdentity::new(ns, bus.id.as_u64())
                 && let Ok(identity) =
@@ -391,10 +410,17 @@ impl ObservationMap {
         }
     }
 
-    /// The name of a Mod Grid signal. Other targets have none.
+    /// The project's name for a return, channel, track or Mod Grid signal. Other
+    /// targets have none.
     #[must_use]
     pub fn title(&self, target: &ObservationTarget) -> Option<&str> {
         self.titles.get(target).map(String::as_str)
+    }
+
+    /// The project's name for an instrument.
+    #[must_use]
+    pub fn instrument_name(&self, instrument: InstrumentId) -> Option<&str> {
+        self.sources.get(&instrument).map(String::as_str)
     }
 
     /// Compiled plan identity this map belongs to.
