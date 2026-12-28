@@ -1,5 +1,9 @@
 # Mixer 2.0
 
+**Status:** Completed 2026-12-28. M1–M3 are on `main`. The
+[verification record](#verification-record) holds the measured results. Physical
+listening was not done and is tracked in the [Mixer backlog](NEXT.md#mixer-backlog).
+
 Studio feature specification against main at `231bb4f`. This is a
 delivery plan under the existing contracts. It grants no approval to change
 project storage, wire protocols, shipping dependencies or unsafe code.
@@ -189,7 +193,7 @@ redo, pinning Master, opening Patch, switching editors and restoring the
 same track IDs in reversed order. File tests compare rendered samples
 before and after reopening a project. Separate raw recordings match the
 meter maxima for both channels of two instruments and a wet return at
-48 and 96 kHz. These are digital checks. Physical listening remains open.
+48 and 96 kHz. These are digital checks.
 
 In a separate 900 × 600 run during playback, selecting track 13 in Mini
 Mixer changed the visible timeline rows from 10–11 to 12–13. Returning to
@@ -314,4 +318,5 @@ that comparison. In a running renderer a halved track send lowers only its
 return, by 6.02 dB. In Studio a return send and a tap position need a new plan,
 and the status follows them.
 
-Physical listening remains open.
+Physical listening was not part of these checks. It is tracked in the
+[Mixer backlog](NEXT.md#mixer-backlog).

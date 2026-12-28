@@ -45,9 +45,9 @@ project data or live application state. Add missing Application operations
 as part of each view. Verify undo, redo and save/reopen for project edits.
 An example display alone leaves the view open. Defer advanced controls until the views are usable.
 
-[Mixer 2.0](studio/mixer-2.md) M1–M3 are delivered: channel meters, send
-editing and the Arrangement Mini Mixer. Physical listening remains open.
-[Mixer backlog](studio/NEXT.md#mixer-backlog) lists what remains there.
+[Mixer 2.0](studio/mixer-2.md) is completed: channel meters, send editing and
+the Arrangement Mini Mixer. The [Mixer backlog](studio/NEXT.md#mixer-backlog)
+holds the listening checks and further mixer work.
 A first version does not close the outstanding checks of its view.
 
 ## Musical demonstrations

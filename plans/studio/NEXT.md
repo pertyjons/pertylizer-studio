@@ -206,11 +206,19 @@ Keep the listening checks above open alongside view development.
 
 ## Mixer backlog
 
-[Mixer 2.0](mixer-2.md) M1 adds arrangement strip meters. The
+[Mixer 2.0](mixer-2.md) is completed since 2026-12-28. M1 adds arrangement strip
+meters. The
 [paired performance trials](mixer-2.md#paired-performance-trials--2026-12-28)
 passed on 2026-12-28 through a virtual output. The
 [faults found in review](mixer-2.md#faults-found-in-review-and-repaired--2026-12-28)
-are repaired. Listen on hardware.
+are repaired.
+
+Still to be checked by ear on hardware, with a song playing:
+
+- Edit, mute and undo during playback. The sound must match the project after each.
+- Compare the strip and master meters with what is heard, also on a loud passage.
+- Mute a track while a Mod Grid LFO moves another. The LFO must not start over.
+- Change the effects of a track, a return and the master from the inspector.
 
 M2 adds send knobs and a Master inspector page. M3 shares the controls
 with [Mini Mixer](../../crates/studio/README.md#mini-mixer-in-arrangement).
