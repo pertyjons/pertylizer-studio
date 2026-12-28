@@ -1,4 +1,5 @@
 mod mini;
+mod readings;
 mod returns;
 use super::*;
 use crate::app::{
@@ -58,15 +59,11 @@ fn mixer_gestures_history_and_export() -> TestResult {
     lab.wait("Playing arrangement")?;
     show(&mut lab, Workspace::Mixer)?;
     let deadline = Instant::now() + Duration::from_secs(5);
-    while lab
-        .session
-        .audition
-        .peaks()
-        .get()?
-        .dbfs()
-        .iter()
-        .any(Option::is_none)
-    {
+    let levels = lab.session.audition.meters();
+    while !levels.get()?.is_some_and(|window| {
+        let master = window.levels().master;
+        (master.sides().iter()).all(|side| side.is_some_and(|peak| peak.as_f32() > 0.))
+    }) {
         assert!(Instant::now() < deadline, "no stereo signal");
         std::thread::sleep(Duration::from_millis(10));
         Driver::new(&mut lab.ui).settle()?;
@@ -86,7 +83,7 @@ fn mixer_gestures_history_and_export() -> TestResult {
     drag(&mut lab, &strip, "pan", false)?;
     drag(&mut lab, "master", "volume", false)?;
     lab.click("stop")?;
-    assert_eq!(lab.session.audition.peaks().get()?.dbfs(), [None, None]);
+    assert!(levels.get()?.is_none());
     lab.click(&format!("mute-{id}"))?;
     let muted = arranged_audio(&lab).map_err(app_error)?;
     assert!(samples(&muted).all(|s| s == 0.));

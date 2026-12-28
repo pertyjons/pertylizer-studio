@@ -2,14 +2,14 @@
 use super::*;
 use perty_project::document::ReturnBus;
 
-fn within_mix(lab: &Lab, key: &str) -> Result<WidgetId, Box<dyn std::error::Error>> {
+pub(super) fn within_mix(lab: &Lab, key: &str) -> Result<WidgetId, Box<dyn std::error::Error>> {
     // The inspector has a page called "mix" as well, so start from the editor's tab.
     let views = (lab.ui.find_descendant(&lab.root, "views")?).ok_or("views")?;
     let mix = lab.ui.find(&views, &["mixer"])?.ok_or("mixer")?;
     (lab.ui.find_descendant(&mix, key)?).ok_or_else(|| format!("missing {key}").into())
 }
 
-fn press(lab: &mut Lab, key: &str) -> TestResult {
+pub(super) fn press(lab: &mut Lab, key: &str) -> TestResult {
     let id = within_mix(lab, key)?;
     let mut driver = Driver::new(&mut lab.ui);
     driver.click(&id)?;
@@ -28,7 +28,16 @@ fn pick(lab: &mut Lab, menu: &str, index: usize) -> TestResult {
     Ok(())
 }
 
-fn page(lab: &mut Lab, key: &str) -> TestResult {
+/// Opens or closes the inspector by its edge button.
+pub(super) fn inspector(lab: &mut Lab) -> TestResult {
+    let stripe = within_mix(lab, "stripe-right")?;
+    let bounds = lab.ui.bounds(&stripe)?.ok_or("stripe bounds")?;
+    Driver::new(&mut lab.ui).click_at(Point::new(bounds.x() + 12., bounds.y() + 12.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    Ok(())
+}
+
+pub(super) fn page(lab: &mut Lab, key: &str) -> TestResult {
     let tabs = within_mix(lab, "music-tabs")?;
     lab.ui.reveal_child(&tabs, key)?;
     Driver::new(&mut lab.ui).settle()?;
@@ -207,5 +216,89 @@ fn interrupted_drag(lab: &mut Lab, track: StripId, address: &str) -> TestResult 
             lab.history(pert_ui::KeyChord::primary('z'))?;
         }
     }
+    Ok(())
+}
+
+/// The send level of a track changes the running mix at once. Other changes to a
+/// send need a new plan, and the status says when it plays.
+#[test]
+fn sends_edited_during_playback_say_when_they_are_heard() -> TestResult {
+    use crate::app::mixer::returns::draft;
+    use perty_project::{document::TrackSendBinding, sampling::UnitValue};
+    let mut setup = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    place(&mut setup, 0.5)?;
+    let candidate = setup.snapshot().document().candidate();
+    let mut song = Song::of(candidate).map_err(app_error)?;
+    let track = StripId::Track(song.core.snapshot().document().data().tracks[0].id());
+    for _ in 0..2 {
+        let add = draft(&song.core.snapshot(), None).map_err(app_error)?;
+        song.apply(add).map_err(app_error)?;
+    }
+    let buses = song.core.snapshot().document().data().returns.clone();
+    let (first, second) = (StripId::Return(buses[0].id), buses[1].id);
+    for (from, target) in [(track, buses[0].id), (first, second)] {
+        let send = TrackSendBinding {
+            target,
+            enabled: true,
+            pre_fader: false,
+            level: UnitValue::try_from(0.5)?,
+        };
+        song.apply(from.set_sends(vec![send])).map_err(app_error)?;
+    }
+    let mut lab = Lab::mount(song)?;
+    lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
+    show(&mut lab, Workspace::Arrangement)?;
+    super::mini::toggle(&mut lab)?;
+    lab.click("loop-song")?;
+    lab.click("play")?;
+    lab.wait("Playing arrangement")?;
+    for (from, target) in [(track, buses[0].id), (first, second)] {
+        let level = |lab: &Lab| -> Result<f32, Box<dyn std::error::Error>> {
+            let sends = from.sends(&lab.snapshot()).map_err(app_error)?;
+            Ok(sends[0].level.as_normalized().as_f32())
+        };
+        let before = level(&lab)?;
+        let address = format!("mini-send-{}", target.as_u64());
+        let knob = within(&lab.ui, &lab.root, &address, "send-level")?.ok_or("send")?;
+        let _shown = lab.ui.reveal(&knob)?;
+        Driver::new(&mut lab.ui).settle()?;
+        drag(&mut lab, &address, "send-level", false)?;
+        assert!(level(&lab)? < before);
+        // Only the send of a track has a live target.
+        if from == track {
+            lab.wait("applied")?;
+        } else {
+            let ordinal = lab.revision().ordinal().as_u64();
+            lab.wait(&format!("Arrangement · revision {ordinal}"))?;
+        }
+        assert!(lab.session.audition.playing_arrangement());
+    }
+    let mut sends = track.sends(&lab.snapshot()).map_err(app_error)?;
+    sends[0].pre_fader = true;
+    let owner = lab.session.owner.clone();
+    owner
+        .borrow_mut()
+        .apply(track.set_sends(sends))
+        .map_err(app_error)?;
+    lab.wait("Updating arrangement")?;
+    let ordinal = lab.revision().ordinal().as_u64();
+    lab.wait(&format!("Arrangement · revision {ordinal}"))?;
+    assert!(lab.session.audition.playing_arrangement());
+    lab.click("stop")?;
+    Ok(())
+}
+
+#[test]
+fn follow_changes_the_subject_of_a_closed_inspector_without_opening_it() -> TestResult {
+    let mut lab = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
+    show(&mut lab, Workspace::Mixer)?;
+    let open = |lab: &Lab| -> Result<bool, Box<dyn std::error::Error>> {
+        Ok(within_mix(lab, "master-inspector").is_ok())
+    };
+    press(&mut lab, "select-master")?;
+    assert!(!open(&lab)?, "following does not open the inspector");
+    inspector(&mut lab)?;
+    assert!(open(&lab)?, "it had followed the selection while closed");
     Ok(())
 }

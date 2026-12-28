@@ -8,7 +8,6 @@ struct Block {
     /// The number of submitted frames up to and including this block.
     end: usize,
     position: SongTick,
-    peaks: Peaks,
 }
 
 pub(super) struct Clock {
@@ -20,8 +19,6 @@ pub(super) struct Clock {
     /// The number of submitted frames that holds the whole arrangement.
     end: Option<usize>,
     blocks: VecDeque<Block>,
-    /// The loudest levels heard since the last delivered report.
-    peaks: Option<Peaks>,
     /// End of the sampled window in submitted device frames. Accumulation
     /// continues in the renderer while the device or mailbox catches up.
     pending_meter: Option<(usize, Arc<crate::app::playback::MixerLevels>)>,
@@ -42,17 +39,27 @@ impl Clock {
             submitted: 0,
             end: None,
             blocks: VecDeque::new(),
-            peaks: None,
             pending_meter: None,
         }
     }
 
     pub(super) fn stage_meter(&mut self, player: &mut ArrangementPlayback) {
-        if self.pending_meter.is_none()
-            && let Some(levels) = player.mixer_levels()
-        {
-            self.pending_meter = Some((self.end.unwrap_or(self.submitted), Arc::new(levels)));
-            player.clear_mixer_levels();
+        // A window waits for the device and the mailbox. Only the last one joins
+        // it, since nothing asks for another after the end.
+        if self.pending_meter.is_some() && !self.ended() {
+            return;
+        }
+        let Some(levels) = player.mixer_levels() else {
+            return;
+        };
+        player.clear_mixer_levels();
+        let end = self.end.unwrap_or(self.submitted);
+        match &mut self.pending_meter {
+            Some((heard_at, waiting)) => {
+                Arc::make_mut(waiting).append(&levels);
+                *heard_at = end;
+            }
+            None => self.pending_meter = Some((end, Arc::new(levels))),
         }
     }
 
@@ -63,6 +70,13 @@ impl Clock {
 
     pub(super) fn clear_meter(&mut self) {
         self.pending_meter = None;
+    }
+
+    /// Keeps the master of a waiting window whose plan has been replaced.
+    pub(super) fn retire_meter(&mut self) {
+        if let Some((_, levels)) = &mut self.pending_meter {
+            Arc::make_mut(levels).retire_sources();
+        }
     }
 
     /// Whether the last block of the arrangement has been rendered.
@@ -77,17 +91,12 @@ impl Clock {
     }
 
     /// Counts a block. Silence after the end has no position.
-    pub(super) fn submit(
-        &mut self,
-        position: Option<SongTick>,
-        pcm: &[f32; BLOCK * 2],
-    ) -> Result<(), JobError> {
+    pub(super) fn submit(&mut self, position: Option<SongTick>) -> Result<(), JobError> {
         self.submitted = after_block(self.submitted)?;
         if let Some(position) = position {
             self.blocks.push_back(Block {
                 end: self.submitted,
                 position,
-                peaks: Peaks::measure(pcm.as_chunks::<2>().0)?,
             });
         }
         Ok(())
@@ -113,13 +122,11 @@ impl Clock {
         self.submitted
     }
 
-    /// Leaves the block being heard first and collects the peaks of those before it.
+    /// Leaves the block being heard first.
     /// Between device advances the front block is still playing.
     pub(super) fn advance(&mut self, heard: usize) {
         while self.blocks.len() > 1 && self.blocks.front().is_some_and(|block| block.end <= heard) {
-            if let Some(block) = self.blocks.pop_front() {
-                self.peaks.get_or_insert_default().include(block.peaks);
-            }
+            self.blocks.pop_front();
         }
     }
 
@@ -140,20 +147,16 @@ impl Clock {
         self.next_report = now;
     }
 
-    /// The position and levels to show, when a report is due.
-    pub(super) fn due(&self, now: Instant) -> Option<(SongTick, Peaks)> {
+    /// The position to show, when a report is due.
+    pub(super) fn due(&self, now: Instant) -> Option<SongTick> {
         if self.ended() || now < self.next_report {
             return None;
         }
-        let block = self.blocks.front()?;
-        Some((block.position, self.peaks.unwrap_or(block.peaks)))
+        self.blocks.front().map(|block| block.position)
     }
 
-    /// Starts the next interval. Undelivered levels stay for the next report.
-    pub(super) fn reported(&mut self, delivered: bool, now: Instant) {
-        if delivered {
-            self.peaks = None;
-        }
+    /// Starts the next interval, whether or not the report was delivered.
+    pub(super) fn reported(&mut self, now: Instant) {
         self.next_report = now + REPORT_INTERVAL;
     }
 }

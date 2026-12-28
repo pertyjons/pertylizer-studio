@@ -2,16 +2,6 @@ mod receive;
 use super::*;
 
 #[test]
-fn mixer_peaks_validate_samples_and_hold_stereo_maxima() {
-    let mut peaks = Peaks::measure(&[[-1., 0.], [0.5, 0.]]).unwrap();
-    assert_eq!(peaks.dbfs(), [Some(Decibels::new(0.).unwrap()), None]);
-    peaks.include(Peaks::measure(&[[0., -1.]]).unwrap());
-    assert_eq!(peaks.dbfs(), [Some(Decibels::new(0.).unwrap()); 2]);
-    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        assert!(Peaks::measure(&[[0., value]]).is_err());
-    }
-}
-#[test]
 fn arrangement_refusals_precede_output_setup() -> Result<(), Box<dyn std::error::Error>> {
     use perty_project::{
         identity::{ClipId, PlacementId, TrackId},
@@ -144,7 +134,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
     // Ordinary position ticks immediately surface missing frames without stopping playback.
     controller.state.receive(Report {
         press: press.clone(),
-        event: Event::Position(SongTick::new(960), Peaks::default()),
+        event: Event::Position(SongTick::new(960)),
     })?;
     let pos_status = controller.status().get()?;
     assert!(pos_status.contains("Audio underrun"), "{pos_status}");

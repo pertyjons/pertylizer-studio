@@ -1,4 +1,5 @@
 //! A compiled project's way to the renderer, without a renderer.
+use super::super::replacement::Refusal;
 use super::{play::arranged, play::waveform, *};
 use crate::document::Error;
 
@@ -71,6 +72,28 @@ fn a_busy_renderer_gets_the_same_plan_again() -> TestResult {
 }
 
 #[test]
+fn a_project_that_plays_is_not_installed_again() -> TestResult {
+    let edit = edited()?;
+    let mut replacement = Replacement::new(&edit.before);
+    replacement.arrive(compiled(&edit.before), &edit.updates);
+    assert_eq!(replacement.submit(&edit.updates, unexpected), None);
+    replacement.arrive(compiled(&edit.first), &edit.updates);
+    assert_eq!(replacement.submit(&edit.updates, queue), None);
+    // The second copy arrives while the first is fading in, or after it.
+    replacement.arrive(compiled(&edit.first), &edit.updates);
+    assert!(replacement.installed().is_some());
+    assert_eq!(replacement.submit(&edit.updates, unexpected), None);
+    replacement.arrive(compiled(&edit.first), &edit.updates);
+    assert_eq!(replacement.submit(&edit.updates, unexpected), None);
+    // A newer project is.
+    replacement.arrive(compiled(&edit.second), &edit.updates);
+    assert_eq!(replacement.submit(&edit.updates, queue), None);
+    let installed = replacement.installed().ok_or("installed")?;
+    assert_eq!(installed.revision(), edit.second.revision());
+    Ok(())
+}
+
+#[test]
 fn superseded_plans_are_dropped_on_arrival_and_while_waiting() -> TestResult {
     let edit = edited()?;
     let mut replacement = Replacement::new(&edit.before);
@@ -101,14 +124,19 @@ fn a_failed_plan_warns_and_replaces_the_one_that_waited() -> TestResult {
         outcome: Err("no route".into()),
     };
     assert_eq!(
-        replacement.arrive(failed, &edit.updates).as_deref(),
-        Some("Edit pending · no route")
+        replacement.arrive(failed, &edit.updates),
+        Some(Refusal {
+            revision: edit.second.revision(),
+            reason: "Edit pending · no route".into(),
+        })
     );
     assert_eq!(replacement.submit(&edit.updates, unexpected), None);
     // An error from the renderer drops the plan and warns as well.
     replacement.arrive(compiled(&edit.second), &edit.updates);
     let warning = replacement.submit(&edit.updates, |_| Err(JobError::State));
-    assert_eq!(warning, Some(format!("Edit pending · {}", JobError::State)));
+    let reason = format!("Edit pending · {}", JobError::State);
+    let revision = edit.second.revision();
+    assert_eq!(warning, Some(Refusal { revision, reason }));
     assert_eq!(replacement.submit(&edit.updates, unexpected), None);
     assert!(replacement.installed().is_none());
     Ok(())
@@ -132,8 +160,11 @@ fn a_refused_plan_is_compiled_again_a_bounded_number_of_times() -> TestResult {
     replacement.arrive(compiled(&edit.first), &edit.updates);
     assert_eq!(replacement.submit(&edit.updates, queue), None);
     assert_eq!(
-        replacement.refused(&edit.updates)?.as_deref(),
-        Some("Edit could not be applied to running arrangement")
+        replacement.refused(&edit.updates)?,
+        Some(Refusal {
+            revision: edit.first.revision(),
+            reason: "Edit could not be applied to running arrangement".into(),
+        })
     );
     assert_eq!(sent_back()?, None);
 
@@ -144,6 +175,25 @@ fn a_refused_plan_is_compiled_again_a_bounded_number_of_times() -> TestResult {
         assert_eq!(replacement.refused(&edit.updates)?, None);
         assert_eq!(sent_back()?, Some(edit.second.revision()));
     }
+    Ok(())
+}
+
+#[test]
+fn giving_up_on_a_plan_says_nothing_once_a_newer_edit_is_known() -> TestResult {
+    let edit = edited()?;
+    let mut replacement = Replacement::new(&edit.before);
+    for _ in 0..MAX_REFUSED_RETRIES {
+        replacement.arrive(compiled(&edit.first), &edit.updates);
+        assert_eq!(replacement.submit(&edit.updates, queue), None);
+        assert_eq!(replacement.refused(&edit.updates)?, None);
+        // The compiler takes it back.
+        let sent_back = edit.updates.pending.lock().map_err(|_| "updates")?.take();
+        assert!(sent_back.is_some());
+    }
+    replacement.arrive(compiled(&edit.first), &edit.updates);
+    assert_eq!(replacement.submit(&edit.updates, queue), None);
+    edit.updates.push(edit.second.clone())?;
+    assert_eq!(replacement.refused(&edit.updates)?, None);
     Ok(())
 }
 

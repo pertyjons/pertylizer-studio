@@ -1,13 +1,13 @@
 //! Meter repainting must not rebuild the strip's gesture hosts.
 use super::*;
+use crate::app::playback::MeterWindow;
 use perty_engine::quantities::Amplitude;
-use perty_render::owned_patch::jobs::{ObservationTarget, arrangement_playback::MixerLevels};
-use std::sync::Arc;
+use perty_render::owned_patch::jobs::ObservationTarget;
 
 impl Mixer {
     pub(in crate::app) fn master_page(
         &self,
-        levels: ReadSignal<Option<Arc<MixerLevels>>>,
+        levels: ReadSignal<Option<Rc<MeterWindow>>>,
     ) -> Element {
         Column::new([
             Label::new("Master").key("title"),
@@ -21,18 +21,22 @@ impl Mixer {
     }
 }
 
-pub(super) fn master_display(levels: ReadSignal<Option<Arc<MixerLevels>>>) -> Element {
+pub(super) fn master_display(levels: ReadSignal<Option<Rc<MeterWindow>>>) -> Element {
     Dynamic::new(levels, move |_, levels| {
-        readings(
-            "Peak · dBFS".to_owned(),
-            levels.as_ref().map(|l| l.master.sides()),
-        )
+        // Channels can lack readings while the master has them.
+        match levels.as_ref().map(|window| window.show()) {
+            Some(levels) if levels.master_gap => readings("Meter gap".to_owned(), Some([None; 2])),
+            levels => readings(
+                "Peak · dBFS".to_owned(),
+                levels.map(|levels| levels.master.sides()),
+            ),
+        }
     })
     .key("master-meter")
 }
 
 pub(super) fn display(
-    levels: ReadSignal<Option<Arc<MixerLevels>>>,
+    levels: ReadSignal<Option<Rc<MeterWindow>>>,
     id: StripId,
     unbound: bool,
 ) -> Element {
@@ -40,10 +44,9 @@ pub(super) fn display(
         StripId::Track(track) => ObservationTarget::TrackChannel { track },
         StripId::Return(bus) => ObservationTarget::ReturnBus { bus },
     };
-    Dynamic::new(levels, move |_, input| {
-        let data = input
-            .as_ref()
-            .and_then(|levels| levels.sources.get(&target));
+    Dynamic::new(levels, move |_, window| {
+        let input = window.as_ref().map(|window| window.show());
+        let data = input.and_then(|levels| levels.sources.get(&target));
         let status = match (input, data) {
             (None, _) => "Peak · dBFS".to_owned(),
             (Some(levels), _) if levels.unavailable.is_some() => {
@@ -62,7 +65,7 @@ pub(super) fn display(
             _ => "Peak · dBFS".into(),
         };
         let sides = data
-            .filter(|_| input.as_ref().is_some_and(|l| l.unavailable.is_none()))
+            .filter(|_| input.is_some_and(|l| l.unavailable.is_none()))
             .map(|r| r.peak.sides());
         readings(status, sides)
     })

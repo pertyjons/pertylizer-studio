@@ -15,8 +15,7 @@ pub(super) struct State {
     pub(super) preview_loop: Signal<Option<(SampleId, SampleRegion)>>,
     pub(super) sample_head: Signal<Vec<(SampleId, SampleFrame)>>,
     pub(super) position: Signal<Option<SongTick>>,
-    pub(super) meters: Signal<Option<Arc<MixerLevels>>>,
-    pub(super) peaks: Signal<Peaks>,
+    pub(super) meters: Signal<Option<Rc<MeterWindow>>>,
     pub(super) loop_at: Signal<Option<(PatternId, LoopPassIndex, ClipTick)>>,
     pub(super) status: crate::console::Status,
     pub(super) live: Signal<String>,
@@ -41,6 +40,16 @@ pub(super) struct State {
     pub(super) last_underrun_log: Cell<Option<(std::time::Instant, FrameCount)>>,
     pub(super) previous: Signal<String>,
     pub(super) waiting: Cell<Option<(live_edit::PublicationId, live_edit::Phase)>>,
+    /// The arrangement compiles an edit that is not heard yet.
+    pub(super) updating: Cell<bool>,
+    /// A confirmation read while a plan was on its way, shown if it came after it.
+    pub(super) deferred: RefCell<Option<live_edit::Publication>>,
+    /// The project behind the running plan, once an edit has replaced the first one.
+    pub(super) plan: Cell<Option<RevisionOrdinal>>,
+    /// What the running plan itself warns about.
+    pub(super) plan_warning: RefCell<String>,
+    /// Set while the newest edit cannot play and `warning` says why.
+    pub(super) refused: Cell<Option<RevisionOrdinal>>,
     pub(super) drafts: RefCell<BTreeMap<LiveParameterTarget, Draft>>,
     pub(super) rate: Cell<perty_core::DeviceSampleRate>,
     pub(super) available: RefCell<Option<BTreeSet<LiveParameterTarget>>>,
@@ -162,7 +171,6 @@ impl State {
         self.preview_loop.set(None)?;
         self.position.set(None)?;
         self.meters.set(None)?;
-        self.peaks.set(Peaks::default())?;
         self.loop_at.set(None)?;
         self.rejected.borrow_mut().clear();
         self.rejection.set(String::new())?;
@@ -178,8 +186,18 @@ impl State {
         self.underrun_missing.set(FrameCount::ZERO);
         self.underrun_detailed.set(false);
         self.last_underrun_log.set(None);
-        self.live.set(if self.waiting.take().is_some() {
-            "Cutoff preview cancelled".into()
+        self.updating.set(false);
+        self.refused.set(None);
+        self.deferred.take();
+        self.plan.set(None);
+        self.plan_warning.take();
+        // A committed edit is in the project and plays the next time.
+        let preview = self
+            .waiting
+            .take()
+            .is_some_and(|(_, phase)| phase != live_edit::Phase::Committed);
+        self.live.set(if preview {
+            "Preview cancelled".into()
         } else {
             String::new()
         })

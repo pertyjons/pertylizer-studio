@@ -303,6 +303,11 @@ impl Controller {
                 state.settled.set(false);
                 // The new snapshot already includes any edit to the old tail.
                 state.waiting.set(None);
+                state.updating.set(false);
+                state.refused.set(None);
+                state.deferred.take();
+                state.plan.set(None);
+                state.plan_warning.take();
                 state.live.set(String::new())?;
                 state.heard.set(String::new())?;
                 state.take.set(Take::default())?;

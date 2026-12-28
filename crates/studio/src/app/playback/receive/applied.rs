@@ -30,8 +30,16 @@ impl State {
                 .is_some_and(|(id, _)| id == publication.id)
         {
             self.waiting.set(None);
-            self.live
-                .set(live_edit::format_applied(&publication.edit))?;
+            // The status belongs to the newer edit until its plan plays.
+            if self.updating.get() {
+                // The plan on its way holds every committed edit, but not a gesture.
+                if publication.edit.phase != live_edit::Phase::Committed {
+                    self.deferred.replace(Some(publication));
+                }
+            } else {
+                self.live
+                    .set(live_edit::format_applied(&publication.edit))?;
+            }
         }
         let dismissed_id = press.controls.last_dismissed();
         if self

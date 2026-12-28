@@ -22,7 +22,7 @@ mod underrun;
 mod updates;
 pub(super) use capture::{Arm, Live, PASSES, handoff, parts};
 use changes::{arrangement_refusal, sounds_the_same};
-pub(super) use levels::Peaks;
+pub(super) use levels::MeterWindow;
 use load::Load;
 pub(crate) use load::PlaybackReading;
 use press::{Event, Press, Report, Request, Source};
@@ -45,11 +45,10 @@ use perty_project::{automation::SongTick, identity::PatternId, notes::ClipTick};
 pub(super) static DEVICE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 use pert_ui::{Capacity, Mailbox, prelude::*};
-use perty_core::{Decibels, MidiNote};
-use perty_engine::quantities::Amplitude;
+use perty_core::MidiNote;
 use perty_engine::{quantities::VoiceCount, time::FrameCount};
 use perty_project::{
-    authoring::revision::{ProjectRevision, ProjectSnapshot},
+    authoring::revision::{ProjectRevision, ProjectSnapshot, RevisionOrdinal},
     identity::{InstrumentId, SampleId},
     sampling::{SampleFrame, SampleRegion},
 };
@@ -136,7 +135,6 @@ impl Controller {
             preview_loop: ui.signal(None),
             position: ui.signal(None),
             meters: ui.signal(None),
-            peaks: ui.signal(Peaks::default()),
             loop_at: ui.signal(None),
             audio: coordinator.enabled.clone(),
             status: console.status(ui, crate::console::Source::Audio),
@@ -159,6 +157,11 @@ impl Controller {
             last_underrun_log: Cell::new(None),
             previous: ui.signal(String::new()),
             waiting: Cell::new(None),
+            updating: Cell::new(false),
+            deferred: RefCell::default(),
+            plan: Cell::new(None),
+            plan_warning: RefCell::default(),
+            refused: Cell::new(None),
             drafts: RefCell::default(),
             rate: Cell::new(perty_core::DeviceSampleRate::DVD_QUALITY),
             available: RefCell::default(),
@@ -240,6 +243,12 @@ impl Controller {
     }
 
     #[cfg(test)]
+    pub(super) fn simulate_meters(&self, levels: MixerLevels) -> Result<(), RuntimeError> {
+        let window = MeterWindow::after(None, Arc::new(levels));
+        self.state.meters.set(Some(Rc::new(window)))
+    }
+
+    #[cfg(test)]
     pub(super) fn simulate_preview_rate(&self, rate: perty_core::DeviceSampleRate) {
         self.state.rate.set(rate);
     }
@@ -293,7 +302,6 @@ impl Controller {
             updates.advance_seek();
             drop(slot);
             self.state.meters.set(None)?;
-            self.state.peaks.set(Peaks::default())?;
             return Ok(true);
         }
         Ok(false)
@@ -314,11 +322,8 @@ impl Controller {
         }
         Ok(false)
     }
-    pub(super) fn meters(&self) -> ReadSignal<Option<Arc<MixerLevels>>> {
+    pub(super) fn meters(&self) -> ReadSignal<Option<Rc<MeterWindow>>> {
         self.state.meters.read_only()
-    }
-    pub(super) fn peaks(&self) -> ReadSignal<Peaks> {
-        self.state.peaks.read_only()
     }
 
     pub(super) fn preview_loop(&self) -> ReadSignal<Option<(SampleId, SampleRegion)>> {

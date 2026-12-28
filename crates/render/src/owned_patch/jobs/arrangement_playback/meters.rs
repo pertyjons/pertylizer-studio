@@ -6,6 +6,7 @@ use perty_engine::{observe::SubscriptionId, quantities::Amplitude};
 use perty_project::identity::TrackId;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[must_use]
 pub struct StereoPeak([Option<Amplitude>; 2]);
 
 impl Default for StereoPeak {
@@ -15,8 +16,22 @@ impl Default for StereoPeak {
 }
 
 impl StereoPeak {
+    /// One peak for each side, or none where a sample was invalid.
+    pub const fn new(sides: [Option<Amplitude>; 2]) -> Self {
+        Self(sides)
+    }
+
     pub const fn sides(self) -> [Option<Amplitude>; 2] {
         self.0
+    }
+
+    /// Keeps the louder side of each. An invalid side stays invalid.
+    fn merge(&mut self, other: Self) {
+        for (peak, next) in self.0.iter_mut().zip(other.0) {
+            *peak = peak
+                .zip(next)
+                .map(|(old, new)| if new > old { new } else { old });
+        }
     }
 
     fn include(&mut self, pcm: &[f32]) {
@@ -32,6 +47,7 @@ impl StereoPeak {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[must_use]
 pub struct MeterReading {
     pub peak: StereoPeak,
     pub tracks: std::sync::Arc<[TrackId]>,
@@ -40,17 +56,67 @@ pub struct MeterReading {
 /// Frame range is relative to the session output clock, including discarded
 /// carry between ranges. Origin distinguishes successive passes of a loop.
 #[derive(Clone, Debug, PartialEq)]
+#[must_use]
 pub struct MeterInterval {
     pub origin: FrameCount,
     pub range: std::ops::Range<FrameCount>,
 }
 /// Peaks cover the union of the listed contiguous pass intervals.
 #[derive(Clone, Debug, PartialEq)]
+#[must_use]
 pub struct MixerLevels {
     pub intervals: Vec<MeterInterval>,
     pub master: StereoPeak,
     pub sources: BTreeMap<ObservationTarget, MeterReading>,
+    /// Why channels and returns have no reading. Master is measured apart.
     pub unavailable: Option<String>,
+    /// Frames are missing from the master reading as well.
+    pub master_gap: bool,
+}
+
+impl MixerLevels {
+    /// Joins the window that follows, so that a slow reader keeps every peak.
+    /// The later window decides which sources exist.
+    pub fn append(&mut self, next: &Self) {
+        self.intervals.extend(next.intervals.iter().cloned());
+        self.master.merge(next.master);
+        self.master_gap |= next.master_gap;
+        // A swap is the weakest reason. Missing capacity or frames outlast it.
+        if next.unavailable.is_some() && self.unavailable.as_deref().is_none_or(|r| r == TRANSITION)
+        {
+            self.unavailable.clone_from(&next.unavailable);
+        }
+        let earlier = std::mem::replace(&mut self.sources, next.sources.clone());
+        for (target, reading) in &mut self.sources {
+            if let Some(old) = earlier.get(target) {
+                reading.peak.merge(old.peak);
+            }
+        }
+    }
+
+    /// Keeps the master of a window whose channels belong to a replaced plan.
+    pub fn retire_sources(&mut self) {
+        self.sources.clear();
+        self.unavailable
+            .get_or_insert_with(|| TRANSITION.to_owned());
+    }
+
+    /// Says that earlier readings were dropped before anyone saw them.
+    pub fn mark_gap(&mut self) {
+        self.master_gap = true;
+        if self.unavailable.as_deref().is_none_or(|r| r == TRANSITION) {
+            self.unavailable = Some(GAP.to_owned());
+        }
+    }
+}
+
+const TRANSITION: &str = "Arrangement changing";
+const GAP: &str = "Meter gap";
+
+/// Meters for one plan, made before rendering so that installation cannot fail.
+pub(super) struct Prepared {
+    meters: Meters,
+    store: Option<ObservationSubscriptions>,
 }
 
 struct Channel {
@@ -64,12 +130,18 @@ struct Channel {
 pub(super) struct Meters {
     channels: Vec<Channel>,
     unavailable: Option<String>,
+    /// Why the part of this window before a plan swap has no channels.
+    carried: Option<String>,
     master: StereoPeak,
     // Bound a stalled display even for very short loop passes.
     intervals: [Option<MeterInterval>; 32],
     current: usize,
-    fading: bool,
+    /// The window holds a plan crossfade, which only the master can describe.
+    transition: bool,
+    /// Channel frames are missing.
     gap: bool,
+    /// The window lost its beginning, master included.
+    overflow: bool,
 }
 
 impl Meters {
@@ -77,6 +149,28 @@ impl Meters {
         host: &HostProfile,
         plan: &CompiledPlan,
         map: &ObservationMap,
+        telemetry: Option<TapCount>,
+    ) -> Prepared {
+        match Self::subscribe(host, plan, map, telemetry) {
+            Ok((meters, store)) => Prepared {
+                meters,
+                store: Some(store),
+            },
+            Err(error) => Prepared {
+                meters: Self {
+                    unavailable: Some(error.to_string()),
+                    ..Self::default()
+                },
+                store: None,
+            },
+        }
+    }
+
+    fn subscribe(
+        host: &HostProfile,
+        plan: &CompiledPlan,
+        map: &ObservationMap,
+        telemetry: Option<TapCount>,
     ) -> Result<(Self, ObservationSubscriptions), JobError> {
         let mut store = ObservationSubscriptions::prepare(host, plan).map_err(preparation)?;
         let mut channels = Vec::new();
@@ -85,7 +179,7 @@ impl Meters {
             .observation()
             .max_observation_taps()
             .get()
-            .saturating_sub(2);
+            .saturating_sub(telemetry.map_or(0, TapCount::get));
         for (target, slot) in map.targets() {
             if !matches!(
                 target,
@@ -136,8 +230,24 @@ impl Meters {
         }
         self.intervals.fill(None);
         self.current = 0;
-        self.fading = false;
+        self.carried = None;
+        self.transition = false;
         self.gap = false;
+        self.overflow = false;
+    }
+
+    /// Continues the unread window of the meters that these replace. Its channel
+    /// peaks belong to the old plan, so only the master carries over.
+    fn carry(&mut self, old: Self) {
+        self.master = old.master;
+        self.intervals = old.intervals;
+        self.current = old.current;
+        self.overflow = old.overflow;
+        self.gap |= old.gap;
+        if self.intervals.iter().any(Option::is_some) {
+            self.carried = old.unavailable.or(old.carried);
+        }
+        self.transition = true;
     }
 
     fn pull(&mut self, store: &mut ObservationSubscriptions, frames: usize, discard: bool) {
@@ -180,7 +290,10 @@ impl Meters {
             unavailable: self
                 .unavailable
                 .clone()
-                .or_else(|| self.gap.then(|| "Meter gap".to_owned())),
+                .or_else(|| self.carried.clone())
+                .or_else(|| (self.gap || self.overflow).then(|| GAP.to_owned()))
+                .or_else(|| self.transition.then(|| TRANSITION.to_owned())),
+            master_gap: self.overflow,
         })
     }
 }
@@ -188,36 +301,37 @@ impl Meters {
 impl ArrangementPlayback {
     /// Enable before the first block, after optionally arming Analyze.
     pub fn enable_meters(&mut self) -> Result<(), JobError> {
-        if self.audio_frames_pulled != 0 || self.pending_replacement.is_some() {
+        if self.audio_frames_pulled != 0
+            || self.pending_replacement.is_some()
+            || self.meters.is_some()
+        {
             return Err(JobError::State);
         }
-        self.install_meters(Meters::prepare(&self.host, &self.plan, &self.observation));
+        self.install_meters(Meters::prepare(
+            &self.host,
+            &self.plan,
+            &self.observation,
+            self.telemetry_taps,
+        ));
         Ok(())
     }
 
-    pub(super) fn install_meters(
-        &mut self,
-        prepared: Result<(Meters, ObservationSubscriptions), JobError>,
-    ) {
-        match prepared {
-            Ok((meters, mut store)) => {
-                if let Some(producer) = self
-                    .observers
-                    .as_mut()
-                    .and_then(ObservationSubscriptions::detach_telemetry)
-                {
-                    store.attach_telemetry(producer);
-                }
-                self.observers = Some(store);
-                self.meters = Some(meters);
+    pub(super) fn install_meters(&mut self, prepared: Prepared) {
+        let Prepared { mut meters, store } = prepared;
+        if let Some(mut store) = store {
+            if let Some(producer) = self
+                .observers
+                .as_mut()
+                .and_then(ObservationSubscriptions::detach_telemetry)
+            {
+                store.attach_telemetry(producer);
             }
-            Err(error) => {
-                self.meters = Some(Meters {
-                    unavailable: Some(error.to_string()),
-                    ..Meters::default()
-                });
-            }
+            self.observers = Some(store);
         }
+        if let Some(old) = self.meters.take() {
+            meters.carry(old);
+        }
+        self.meters = Some(meters);
     }
 
     /// Copy on the cold worker at display cadence. Retain peaks until delivery.
@@ -248,18 +362,19 @@ impl ArrangementPlayback {
             self.audio_frames_pulled
                 .saturating_add(u64::try_from(frames).unwrap_or(u64::MAX)),
         );
-        if meters.fading != fading {
-            meters.clear();
-            meters.fading = fading;
-        }
+        meters.transition |= fading;
         let previous = meters
             .intervals
             .get(meters.current)
             .and_then(Option::as_ref);
         if previous.is_some_and(|last| last.origin != origin || last.range.end != start) {
             if meters.current + 1 == meters.intervals.len() {
+                let transition = meters.transition;
+                let carried = meters.carried.take();
                 meters.clear();
-                meters.gap = true;
+                meters.overflow = true;
+                meters.carried = carried;
+                meters.transition = transition;
             } else {
                 meters.current += 1;
             }
@@ -273,9 +388,8 @@ impl ArrangementPlayback {
             .end = end;
         }
         meters.master.include(pcm);
-        if fading {
-            meters.gap = true;
-        } else if self.audio_frames_pulled >= u64::from(QUANTUM_FRAMES)
+        if !fading
+            && self.audio_frames_pulled >= u64::from(QUANTUM_FRAMES)
             && let Some(store) = &mut self.observers
         {
             meters.pull(store, frames, false);

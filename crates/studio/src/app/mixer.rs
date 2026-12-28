@@ -281,29 +281,6 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     )?;
     let status = status::line("mix-status", &message, &hint)?;
     let levels = session.audition.meters();
-    let peaks = session.audition.peaks().map(|p| p.dbfs())?;
-    let mut meters = Vec::new();
-    for (index, side) in ["L", "R"].into_iter().enumerate() {
-        let reading = peaks.map(move |p| {
-            p[index].map_or_else(
-                || format!("{side}  −∞"),
-                |db| {
-                    format!(
-                        "{side}  {:.1}{}",
-                        db.as_f32(),
-                        if db.as_f32() > 0. { " OVER" } else { "" }
-                    )
-                },
-            )
-        })?;
-        let bar = peaks.map(move |p| {
-            // Only the display saturates, over a 60 dB range.
-            let fraction = p[index].map_or(0., |db| (1. + db.as_f32() / 60.).clamp(0., 1.));
-            pert_ui::parameter::NormalizedValue::try_from(fraction)
-                .map_or(ProgressStatus::Idle, ProgressStatus::Determinate)
-        })?;
-        meters.push((side, reading, bar));
-    }
     let title_size = Size::new(136., 20.)?;
     let icons = session.nav.icons.clone();
     let feedback = bank.status.clone();
@@ -338,25 +315,12 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         if row.is_empty() {
             row.push(Label::new("Add an instrument track in Arrangement.").key("empty"));
         }
-        let mut master = vec![
+        let master = vec![
             Label::new("Master")
                 .leading_icon(icons.master_track.clone())
                 .key("name"),
-            Label::new("Peak · dBFS")
-                .style(TextStyle::Caption)
-                .key("scale"),
+            meters::master_display(levels.clone()),
         ];
-        for (side, reading, bar) in &meters {
-            master.push(
-                Label::new(reading.clone())
-                    .style(TextStyle::Caption)
-                    .key(format!("peak-{side}")),
-            );
-            master.push(crate::components::panels::named(
-                &format!("Peak level {side}"),
-                ProgressBar::bound(bar.clone()).key(format!("level-{side}")),
-            ));
-        }
         let fader = vec![
             volume(&bank.master),
             Label::new("Gain").style(TextStyle::Caption).key("gain"),

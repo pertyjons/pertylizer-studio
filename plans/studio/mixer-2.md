@@ -196,3 +196,122 @@ Mixer changed the visible timeline rows from 10–11 to 12–13. Returning to
 Mixer brought strip 13 fully into the horizontal viewport (scroll offset
 changed from 0 to 262 logical pixels). The mounted test checks that clip
 and track selection in Arrangement survive a Mini Mixer edit.
+
+### Paired performance trials — 2026-12-28
+
+`paired_mixer_trials` passed on `a578171`, after the repairs below. The host was
+an otherwise idle i9-12900 desktop with PipeWire 1.6.12. A release build played
+through `alsa:pipewire` into a virtual 48 kHz null sink with a 512-frame device
+buffer. PipeWire resampled the 96 kHz stream. Each trial measured 60 seconds
+after a five-second warmup. The fixture plays both instruments together,
+with the reverb return active and Analyze reading master. The renderer did
+its full work, but the test sends silence to the device.
+
+p99 render time per 256-frame block:
+
+| Rate | Block duration | Pair | Meters off | Meters on | Change |
+|---|---|---|---|---|---|
+| 48 kHz | 5.33 ms | 1 | 0.423 ms | 0.530 ms | +0.107 ms |
+| 48 kHz | 5.33 ms | 2 | 0.441 ms | 0.463 ms | +0.023 ms |
+| 48 kHz | 5.33 ms | 3 | 0.444 ms | 0.460 ms | +0.017 ms |
+| 96 kHz | 2.67 ms | 1 | 0.602 ms | 0.604 ms | +0.002 ms |
+| 96 kHz | 2.67 ms | 2 | 0.736 ms | 0.599 ms | −0.137 ms |
+| 96 kHz | 2.67 ms | 3 | 0.425 ms | 0.429 ms | +0.005 ms |
+
+Every trial had zero missing output frames and zero meter gaps. Each metered
+trial read the levels 1200 times, or 20 times per second. The slowest p99 with
+meters used 23% of its block duration, and the slowest without them 28%.
+The reader ran in the render loop, so these trials do not time the UI.
+
+The same trials on `fa1895b`, before the repairs, also passed without missing
+frames or gaps. One 48 kHz trial with meters reached 1.074 ms there. Its cause
+was not investigated, and no trial on `a578171` came near it.
+
+To repeat on an idle host, taking 13 minutes:
+
+```bash
+module=$(pactl load-module module-null-sink sink_name=mixer_trials rate=48000 channels=2)
+PIPEWIRE_NODE=mixer_trials cargo test --release -p pertylizer-studio \
+  --bin pertylizer-studio paired_mixer_trials -- --ignored --nocapture
+pactl unload-module "$module"
+```
+
+These trials cover the performance evidence only.
+
+### Faults found in review and repaired — 2026-12-28
+
+Codex and agy reviewed `b37b889`, `5f3f707`, `a2f51ff` and `c3128e9` by reading
+the code. These faults were repaired:
+
+- A plan crossfade discarded its master peak and the unread peaks before it.
+  The window now continues through the swap, with its channels unavailable.
+- The master strip in Mixer read the position reports, so an old peak could
+  return after a seek. All three master displays now read the same windows.
+- Meter windows that reached a stalled UI replaced each other before painting.
+  They are now joined until a view has shown them. After 20 unseen windows,
+  about a second, a hidden view starts over and reports **Meter gap** until it
+  has been shown once.
+- Readings now take the generation of a seek when the jump reaches the output.
+  A jump can wait for a plan swap.
+- Master now shows **Meter gap** when its window lost frames. Unavailable
+  channels still leave the master reading in place.
+- A confirmation of a live edit or preview no longer replaces **Updating
+  arrangement** while a newer edit waits for its plan.
+- The capacity message is made before rendering, and channel meters leave free
+  the taps that Analyze has reserved instead of a fixed two.
+
+A second reading of these repairs, in `d633b0b`, found more, which is also
+repaired. A seek past the end showed peaks from before it. The last frames
+could be missing when the UI was slow to take the window before them. A swap
+hid missing capacity and gaps behind its own message, and enabling meters
+twice looked like a swap.
+
+A third reading, of `1ea2b5f`, found that three of those repairs were
+incomplete. A swap still hid gaps and missing capacity in the window that the
+renderer had not handed over yet. A plan installed just before the end was not
+reported when the UI was slow. A failed older edit could clear **Updating
+arrangement** while a newer one compiled, and an older plan could set it again
+after the newest edit had failed. Failures now name their revision. An older
+failure or plan no longer replaces the status or reason of a newer edit that
+is compiling or has failed. A failure or confirmation that has reached the
+report queue is delivered before the report that playback finished, which can
+be after the sound has ended.
+
+An older fault was repaired with them. A plan that sounded like the project
+made the project count as synced while a newer plan was on its way. A live edit
+could then cancel an undo, and the undone plan went on playing. The project now
+stays unsynced until the newest plan plays.
+
+Six more faults were older than Mixer 2.0 and are repaired as well:
+
+- A project that already plays is not installed a second time.
+- A live edit that is rejected after its project was reported as playing no
+  longer compiles that project again. If the rejection is read first, the project
+  is compiled again but not installed.
+- A gesture that was confirmed before a plan was installed no longer replaces the
+  revision of that plan. One that is confirmed on the new plan is shown.
+- A compile that fails after the last block is reported if the worker sees it
+  before it sends the end, and the reason stays in the status when the
+  arrangement finishes. A failure in the same moment as the end is not reported.
+- An edit and a preview of the same parameter can reach the worker together. If
+  the preview is dropped before that, because it cannot be restored, the project
+  is compiled so that the edit is heard. A preview that the worker has already
+  taken in and that cannot be restored keeps its value. No way to reach that
+  from the UI is known.
+- Stopping says **Preview cancelled** only for a preview. A committed edit stays
+  in the project.
+
+Installing a plan still releases the previous one, meters included, inside the
+render call. That runs on the playback worker, not in the device callback.
+
+The tests that were missing now cover louder discarded padding across loop
+wraps, separate and overlapping panned notes with a master gain change, mute,
+crossfades, exhausted capacity, and silent, unrendered, unbound and shared
+tracks. The level and pan controls of Mini Mixer and Mixer are stepped by
+keyboard, and mute and solo clicked, from one baseline. Both views are compared
+in project, history and audible output. Sends between returns are not part of
+that comparison. In a running renderer a halved track send lowers only its
+return, by 6.02 dB. In Studio a return send and a tap position need a new plan,
+and the status follows them.
+
+Physical listening remains open.

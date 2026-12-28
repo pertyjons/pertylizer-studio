@@ -251,12 +251,14 @@ fn cutoff_drag_and_release_flood_keep_the_latest_value() -> TestResult {
 }
 
 #[test]
-fn panic_cancels_pending_cutoff_and_new_preview_rejects_nyquist() -> TestResult {
+fn panic_keeps_a_committed_cutoff_and_new_preview_rejects_nyquist() -> TestResult {
     let mut lab = Lab::open(true)?;
     lab.latch()?;
     lab.cutoff("913.0")?;
     lab.session.audition.stop()?;
-    lab.wait("Cutoff preview cancelled")?;
+    // The edit is in the project, so nothing was cancelled.
+    lab.wait("Preview stopped")?;
+    assert!(!lab.session.audition.status().get()?.contains("cancelled"));
     lab.latch()?;
     lab.cutoff("24000.0")?;
     lab.wait("Nyquist")?;

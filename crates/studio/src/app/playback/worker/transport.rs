@@ -13,7 +13,7 @@ mod replacement;
 mod stream;
 mod underrun;
 use super::super::{
-    ActiveUnderrun, ArrangementUpdates, Peaks, RenderBudgetTenths, UnderrunReport, device::BLOCK,
+    ActiveUnderrun, ArrangementUpdates, RenderBudgetTenths, UnderrunReport, device::BLOCK,
     updates::SeekGeneration,
 };
 use super::{Device, Event, Press, Report, Source, live_edit, send};
@@ -111,6 +111,7 @@ pub(super) fn play(
             observation,
             next_meter: now,
             generation: SeekGeneration::default(),
+            seeking: None,
             press,
             ui,
             repeat,

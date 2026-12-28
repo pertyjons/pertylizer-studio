@@ -2,6 +2,7 @@
 use super::*;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[must_use]
 pub(in crate::app) struct SeekGeneration(u64);
 
 pub(in crate::app) struct ArrangementUpdates {

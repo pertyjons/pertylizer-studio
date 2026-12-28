@@ -55,6 +55,12 @@ impl ArrangementPlayback {
         self.try_dispatch_requested_seek()
     }
 
+    /// Whether an accepted seek has not reached the output yet.
+    #[must_use]
+    pub const fn seek_pending(&self) -> bool {
+        self.requested_seek.is_some() || self.pending_jump.is_some()
+    }
+
     pub(super) fn current_musical_frame(&self, at_output: u64) -> u64 {
         let mut origin = self.active_origin_output;
         let mut start = self.active_start_frame;

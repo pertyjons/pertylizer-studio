@@ -240,6 +240,62 @@ fn linear_send_changes_only_the_return() -> Result<(), Error> {
     Ok(())
 }
 
+/// Halving the send of a running arrangement reaches the level that a project
+/// with that value plays, on the return only.
+#[test]
+fn a_live_send_edit_changes_the_running_return() -> Result<(), Error> {
+    use perty_render::owned_patch::jobs::{LiveParameterTarget, ParameterValue};
+    let full = routed(None, 1., true)?;
+    let half = routed(None, 0.5, true)?;
+    let data = full.document().data();
+    let track = ObservationTarget::TrackChannel {
+        track: data.tracks[0].id(),
+    };
+    let wet = ObservationTarget::ReturnBus {
+        bus: data.returns[0].id,
+    };
+    let rate = perty_core::DeviceSampleRate::DVD_QUALITY;
+    let mut live = ArrangementPlayback::prepare(&full, rate)?;
+    let mut fixed = ArrangementPlayback::prepare(&half, rate)?;
+    live.enable_meters()?;
+    fixed.enable_meters()?;
+    let target = live
+        .live_targets()
+        .find(|t| matches!(t, LiveParameterTarget::TrackSend { .. }))
+        .cloned()
+        .ok_or("live send")?;
+    let mut ratios = Vec::new();
+    for edited in [false, true] {
+        if edited {
+            let _version = live.set_parameter(&target, ParameterValue::new(0.5)?)?;
+        }
+        let mut peaks = Vec::new();
+        for player in [&mut live, &mut fixed] {
+            for block in 0..60 {
+                // Leave the first blocks to the change itself.
+                if block == 20 {
+                    player.clear_mixer_levels();
+                }
+                let _progress = player.render(&mut [0.; BLOCK * 2], true)?;
+            }
+            let levels = player.mixer_levels().ok_or("levels")?;
+            let read = |t| -> Result<f32, Error> {
+                let reading = levels.sources.get(t).ok_or("source")?;
+                Ok(reading.peak.sides()[0].ok_or("peak")?.as_f32())
+            };
+            peaks.push((read(&track)?, read(&wet)?));
+            player.clear_mixer_levels();
+        }
+        assert_eq!(peaks[0].0, peaks[1].0, "the source is unchanged");
+        ratios.push(20. * (peaks[0].1 / peaks[1].1).log10());
+    }
+    assert!((ratios[0] - 6.02).abs() < 0.1, "{ratios:?}");
+    assert!(ratios[1].abs() < 0.1, "{ratios:?}");
+    live.stop()?;
+    fixed.stop()?;
+    Ok(())
+}
+
 #[test]
 fn shared_send_is_not_a_live_target_even_for_the_first_track() -> Result<(), Error> {
     use perty_render::owned_patch::jobs::LiveParameterTarget;
@@ -257,66 +313,155 @@ fn shared_send_is_not_a_live_target_even_for_the_first_track() -> Result<(), Err
     Ok(())
 }
 
+/// Two tracks, one after the other or together, panned apart, with one return.
+fn mixed(second_bar: u64, pans: [f32; 2], muted: bool) -> Result<ProjectSnapshot, Error> {
+    use perty_project::{authoring::operations::RoutingEdit, timeline::Placement, values::Pan};
+    let base = fixture()?;
+    let mut candidate = base.document().candidate();
+    let second = candidate.tracks[1].id();
+    for placement in &mut candidate.placements {
+        if let Placement::Pattern(clip) = placement
+            && clip.track == second
+        {
+            clip.start = SongTick::new(second_bar * 4 * SongTick::TICKS_PER_QUARTER);
+        }
+    }
+    let mut song = crate::song::Song::of(candidate)?;
+    for (index, pan) in pans.into_iter().enumerate() {
+        let snapshot = song.core.snapshot();
+        let strip = StripId::Track(snapshot.document().data().tracks[index].id());
+        let mut mix = strip.mix(&snapshot)?.clone();
+        mix.pan = Pan::try_from(pan)?;
+        mix.mute = muted && index == 0;
+        song.apply(strip.set_mix(mix))?;
+    }
+    let master = song.core.snapshot().document().data().master.id;
+    song.apply(ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
+        master,
+        volume: perty_project::values::LinearGain::try_from(perty_core::Gain::new(0.4)?)?,
+    }))?;
+    Ok(song.core.snapshot())
+}
+
 #[test]
 fn all_metered_strips_match_their_separate_raw_recordings() -> Result<(), Error> {
-    let s = fixture()?;
     for rate in [
         perty_core::DeviceSampleRate::DVD_QUALITY,
         perty_core::DeviceSampleRate::STUDIO_QUALITY,
     ] {
-        let mut measured = ArrangementPlayback::prepare(&s, rate)?;
-        measured.enable_meters()?;
-        let mut output = vec![0.; BLOCK * 2 * 100];
-        for block in output.as_chunks_mut::<{ BLOCK * 2 }>().0 {
-            let _progress = measured.render(block, false)?;
-        }
-        let levels = measured.mixer_levels().ok_or("levels")?;
-        assert_eq!(levels.unavailable, None);
-        let data = s.document().data();
-        for target in &[
-            ObservationTarget::TrackChannel {
-                track: data.tracks[0].id(),
-            },
-            ObservationTarget::TrackChannel {
-                track: data.tracks[1].id(),
-            },
-            ObservationTarget::ReturnBus {
-                bus: data.returns[0].id,
-            },
-        ] {
-            let reading = levels.sources.get(target).ok_or("missing meter source")?;
-            let mut reference = ArrangementPlayback::prepare(&s, rate)?;
-            let slot = reference.observation().resolve(target).ok_or("tap")?;
-            let mut raw = reference.enable_telemetry(TapCount::limit(2)?)?;
-            let handle = raw.subscribe(reference.plan(), slot, Decimation::Raw)?;
-            // The first output quantum is silence while the renderer fills its carry.
-            let mut captured = vec![0.; 128];
-            for block in output.as_chunks::<{ BLOCK * 2 }>().0 {
-                let mut pcm = [0.; BLOCK * 2];
-                let _progress = reference.render(&mut pcm, false)?;
-                assert_eq!(*block, pcm);
-                let mut samples = [0.; BLOCK * 2];
-                let report = raw.read(handle, &mut samples).ok_or("tap unavailable")?;
-                assert_eq!(report.dropped, FrameCount::ZERO);
-                captured
-                    .extend_from_slice(&samples[..2 * report.frames.as_usize().ok_or("length")?]);
-            }
-            for (side, peak) in reading.peak.sides().iter().enumerate() {
-                let maximum = captured[..output.len()]
-                    .iter()
-                    .skip(side)
-                    .step_by(2)
-                    .map(|v| v.abs())
-                    .fold(0., f32::max);
-                assert_eq!(
-                    peak.ok_or("peak")?.as_f32().to_bits(),
-                    maximum.to_bits(),
-                    "{target:?} side {side}"
-                );
-            }
-            reference.stop()?;
-        }
-        measured.stop()?;
+        let _peaks = compare(&fixture()?, rate, 0..100)?;
     }
     Ok(())
+}
+
+#[test]
+fn separate_and_overlapping_panned_notes_match_their_recordings() -> Result<(), Error> {
+    let rate = perty_core::DeviceSampleRate::DVD_QUALITY;
+    let bar = 2 * usize::try_from(rate.as_u32())? / BLOCK;
+    // The second track rests in the first bar and plays alone in the second.
+    let apart = mixed(1, [-1., 1.], false)?;
+    let [first, second, wet, _] = compare(&apart, rate, 0..100)?;
+    assert!(first[0] > 0. && wet[0] > 0.);
+    assert_eq!(second, [0., 0.]);
+    let [_, second, ..] = compare(&apart, rate, bar + 1..bar + 101)?;
+    assert!(second[1] > 0.);
+
+    let together = mixed(0, [-1., 1.], false)?;
+    let [first, second, _, master] = compare(&together, rate, 0..100)?;
+    assert!(first[0] > 10. * first[1] && second[1] > 10. * second[0]);
+    let unity = {
+        let mut song = crate::song::Song::of(together.document().candidate())?;
+        let id = together.document().data().master.id;
+        song.apply(ProjectOperation::Routing(
+            perty_project::authoring::operations::RoutingEdit::SetMasterVolume {
+                master: id,
+                volume: perty_project::values::LinearGain::try_from(perty_core::Gain::new(0.8)?)?,
+            },
+        ))?;
+        song.core.snapshot()
+    };
+    let [louder_first, _, _, louder] = compare(&unity, rate, 0..100)?;
+    assert_eq!(louder_first, first, "the master gain follows the channels");
+    assert!(louder[0] > master[0] && louder[1] > master[1]);
+
+    let [muted, sounding, ..] = compare(&mixed(0, [-1., 1.], true)?, rate, 0..100)?;
+    assert_eq!(muted, [0., 0.]);
+    assert_eq!(sounding, second);
+    Ok(())
+}
+
+/// Checks both tracks, the return and master against recordings of their own,
+/// over exactly the given blocks. Returns their peaks in that order.
+fn compare(
+    s: &ProjectSnapshot,
+    rate: perty_core::DeviceSampleRate,
+    blocks: std::ops::Range<usize>,
+) -> Result<[[f32; 2]; 4], Error> {
+    let mut measured = ArrangementPlayback::prepare(s, rate)?;
+    measured.enable_meters()?;
+    let mut output = vec![0.; BLOCK * 2 * blocks.end];
+    for (index, block) in output
+        .as_chunks_mut::<{ BLOCK * 2 }>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        if index == blocks.start {
+            measured.clear_mixer_levels();
+        }
+        let _progress = measured.render(block, false)?;
+    }
+    let range = BLOCK * 2 * blocks.start..output.len();
+    let loudest = |pcm: &[f32]| {
+        [0, 1].map(|side| {
+            let side = pcm[range.clone()].iter().skip(side).step_by(2);
+            side.map(|v| v.abs()).fold(0., f32::max)
+        })
+    };
+    let levels = measured.mixer_levels().ok_or("levels")?;
+    assert_eq!(levels.unavailable, None);
+    let mut peaks = [[0.; 2]; 4];
+    peaks[3] = loudest(&output);
+    let read = |peak: perty_render::owned_patch::jobs::arrangement_playback::StereoPeak| {
+        peak.sides().map(|side| side.map(|v| v.as_f32().to_bits()))
+    };
+    let bits = |peaks: [f32; 2]| peaks.map(|v| Some(v.to_bits()));
+    assert_eq!(read(levels.master), bits(peaks[3]), "master");
+    let data = s.document().data();
+    for (index, target) in [
+        ObservationTarget::TrackChannel {
+            track: data.tracks[0].id(),
+        },
+        ObservationTarget::TrackChannel {
+            track: data.tracks[1].id(),
+        },
+        ObservationTarget::ReturnBus {
+            bus: data.returns[0].id,
+        },
+    ]
+    .iter()
+    .enumerate()
+    {
+        let reading = levels.sources.get(target).ok_or("missing meter source")?;
+        let mut reference = ArrangementPlayback::prepare(s, rate)?;
+        let slot = reference.observation().resolve(target).ok_or("tap")?;
+        let mut raw = reference.enable_telemetry(TapCount::limit(2)?)?;
+        let handle = raw.subscribe(reference.plan(), slot, Decimation::Raw)?;
+        // The first output quantum is silence while the renderer fills its carry.
+        let mut captured = vec![0.; 128];
+        for block in output.as_chunks::<{ BLOCK * 2 }>().0 {
+            let mut pcm = [0.; BLOCK * 2];
+            let _progress = reference.render(&mut pcm, false)?;
+            assert_eq!(*block, pcm);
+            let mut samples = [0.; BLOCK * 2];
+            let report = raw.read(handle, &mut samples).ok_or("tap unavailable")?;
+            assert_eq!(report.dropped, FrameCount::ZERO);
+            captured.extend_from_slice(&samples[..2 * report.frames.as_usize().ok_or("length")?]);
+        }
+        peaks[index] = loudest(&captured);
+        assert_eq!(read(reading.peak), bits(peaks[index]), "{target:?}");
+        reference.stop()?;
+    }
+    measured.stop()?;
+    Ok(peaks)
 }

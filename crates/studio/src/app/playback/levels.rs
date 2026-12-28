@@ -1,59 +1,63 @@
-//! Peak levels for the mixer.
+//! Meter windows on their way to the screen.
 use super::*;
 
-/// Absolute stereo maxima in the rendered arrangement, before device gain.
-#[derive(Clone, Copy, PartialEq)]
-#[must_use]
-pub(in crate::app) struct Peaks([Amplitude; 2]);
+/// Windows joined before a reading is on screen, about one second. A view that
+/// stays hidden longer starts over and says so, rather than collect the song.
+const JOINED: u8 = 20;
 
-impl Default for Peaks {
-    fn default() -> Self {
-        Self([Amplitude::SILENT; 2])
-    }
+/// The latest readings, with what came before them that no view has shown.
+#[derive(PartialEq)]
+#[must_use]
+pub(in crate::app) struct MeterWindow {
+    levels: Arc<MixerLevels>,
+    joined: u8,
+    shown: Cell<bool>,
 }
 
-impl Peaks {
-    pub(super) fn measure(
-        frames: &[[f32; 2]],
-    ) -> Result<Self, perty_project::authoring::jobs::JobError> {
-        use perty_project::authoring::jobs::{JobError, JobStage};
-        let mut left = 0_f32;
-        let mut right = 0_f32;
-        for &[l, r] in frames {
-            if !l.is_finite() || !r.is_finite() {
-                return Err(JobError::Execution {
-                    stage: JobStage::Rendering,
-                    message: "Non-finite stereo sample in arrangement output".into(),
-                });
-            }
-            left = left.max(l.abs());
-            right = right.max(r.abs());
-        }
-        let amplitude = |level| {
-            Amplitude::new(level).map_err(|error| JobError::Execution {
-                stage: JobStage::Rendering,
-                message: error.to_string(),
-            })
+impl MeterWindow {
+    /// Follows `previous`. Several reports can arrive between two frames, and
+    /// only the last value of a signal is painted.
+    pub(super) fn after(previous: Option<&Self>, levels: Arc<MixerLevels>) -> Self {
+        let mut window = Self {
+            levels,
+            joined: 1,
+            shown: Cell::new(false),
         };
-        Ok(Self([amplitude(left)?, amplitude(right)?]))
-    }
-
-    pub(super) fn include(&mut self, other: Self) {
-        for channel in 0..2 {
-            if other.0[channel] > self.0[channel] {
-                self.0[channel] = other.0[channel];
+        if let Some(unseen) = previous.filter(|p| !p.shown.get()) {
+            if unseen.joined < JOINED {
+                let mut joined = unseen.levels.as_ref().clone();
+                joined.append(&window.levels);
+                window.levels = Arc::new(joined);
+                window.joined = unseen.joined + 1;
+            } else {
+                Arc::make_mut(&mut window.levels).mark_gap();
             }
         }
+        window
     }
 
-    pub(in crate::app) fn dbfs(self) -> [Option<Decibels>; 2] {
-        self.0.map(|amplitude| {
-            // Silence has no finite decibel value.
-            if amplitude == Amplitude::SILENT {
-                None
-            } else {
-                Decibels::new(20. * amplitude.as_f32().log10()).ok()
-            }
+    /// What remains to be shown when a new plan replaces the measured one.
+    pub(super) fn retired(&self) -> Option<Self> {
+        if self.shown.get() {
+            return None;
+        }
+        let mut levels = self.levels.as_ref().clone();
+        levels.retire_sources();
+        Some(Self {
+            levels: Arc::new(levels),
+            joined: self.joined,
+            shown: Cell::new(false),
         })
+    }
+
+    /// The readings for a view that paints them now.
+    pub(in crate::app) fn show(&self) -> &MixerLevels {
+        self.shown.set(true);
+        &self.levels
+    }
+
+    #[cfg(test)]
+    pub(in crate::app) fn levels(&self) -> &MixerLevels {
+        &self.levels
     }
 }

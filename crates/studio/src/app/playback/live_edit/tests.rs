@@ -392,6 +392,40 @@ fn submit_arrangement_ignores_out_of_band_restore_and_clears_override()
             .rejected_commit,
         Some(snap.revision())
     );
+    // Cancelling a gesture on top of a commit names an older revision. The refusal
+    // still names the commit, or the project would count as playing.
+    let changed = crate::app::mixer::returns::draft(&snap, Some(("reverb", "Room")));
+    song.apply(changed.map_err(crate::document::app_error)?)?;
+    let newer = song.core.snapshot().revision();
+    assert!(newer.ordinal() > snap.revision().ordinal());
+    for (phase, revision) in [
+        (Phase::Committed, newer),
+        (Phase::Preview, newer),
+        (Phase::Restored, snap.revision()),
+    ] {
+        lane.publish(Edit {
+            phase,
+            revision,
+            target: target.clone(),
+            value: ParameterValue::new(24_000.0)?,
+        })?;
+    }
+    let outcome = lane.submit_arrangement(&mut playback, &snap, &mut overrides, &mut in_flight)?;
+    assert_eq!(outcome.rejected_commit, Some(newer));
+    // A gesture that cannot be restored is dropped, but not the commit under it.
+    for phase in [Phase::Committed, Phase::Preview] {
+        lane.publish(Edit {
+            phase,
+            revision: newer,
+            target: target.clone(),
+            value: ParameterValue::new(900.0)?,
+        })?;
+    }
+    lane.clear_override(target.clone())?;
+    let outcome = lane.submit_arrangement(&mut playback, &snap, &mut overrides, &mut in_flight)?;
+    assert_eq!(outcome.rejected_commit, Some(newer));
+    let outcome = lane.submit_arrangement(&mut playback, &snap, &mut overrides, &mut in_flight)?;
+    assert_eq!(outcome.rejected_commit, None);
     playback.stop()?;
     Ok(())
 }

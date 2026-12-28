@@ -14,7 +14,7 @@ impl State {
             Event::ArrangementPrepared(..)
             | Event::ArrangementUpdated(..)
             | Event::ArrangementLiveRejected(_)
-            | Event::ArrangementWarning(_)
+            | Event::ArrangementWarning(..)
             | Event::Underrun(_)
             | Event::Sounding
             | Event::Applied

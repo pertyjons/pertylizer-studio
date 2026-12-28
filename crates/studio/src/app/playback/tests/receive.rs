@@ -173,7 +173,7 @@ fn a_stopped_gesture_changes_nothing() -> TestResult {
     let rig = Rig::new(&snapshot, Source::Key(instrument()?, MidiNote::A4), false)?;
     rig.play(&snapshot)?;
     rig.press.stop.store(true, Ordering::Release);
-    rig.send(Event::Position(SongTick::new(960), Peaks::default()))?;
+    rig.send(Event::Position(SongTick::new(960)))?;
     rig.send(Event::Finished)?;
     assert!(!rig.ended()?);
     assert_eq!(rig.state().position.get()?, Some(SongTick::new(1)));
@@ -196,7 +196,7 @@ fn reports_only_its_end(
     ] {
         let rig = Rig::new(snapshot, source()?, false)?;
         rig.play(snapshot)?;
-        rig.send(Event::Position(SongTick::new(960), Peaks::default()))?;
+        rig.send(Event::Position(SongTick::new(960)))?;
         rig.send(Event::Silent)?;
         rig.send(Event::TailLimit)?;
         assert_eq!(rig.state().position.get()?, Some(SongTick::new(1)));
@@ -270,10 +270,8 @@ fn an_audio_output_shows_its_route_and_lost_frames() -> TestResult {
 fn positions_reach_the_playhead_of_their_view() -> TestResult {
     let snapshot = Song::connection_lab()?.core.snapshot();
     let rig = Rig::new(&snapshot, Source::Key(instrument()?, MidiNote::A4), false)?;
-    let peaks = Peaks::measure(&[[0.5, 1.]])?;
-    rig.send(Event::Position(SongTick::new(960), peaks))?;
+    rig.send(Event::Position(SongTick::new(960)))?;
     assert_eq!(rig.state().position.get()?, Some(SongTick::new(960)));
-    assert_eq!(rig.state().peaks.get()?.dbfs(), peaks.dbfs());
     assert_eq!(rig.state().loop_at.get()?, None);
     let at = (
         PatternId::try_from(7)?,

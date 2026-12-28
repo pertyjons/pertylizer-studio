@@ -114,7 +114,7 @@ impl Controller {
                     }
                 }
                 match updates.push(snapshot.clone()) {
-                    Ok(()) => return self.state.live.set("Updating arrangement".into()),
+                    Ok(()) => return self.state.show_updating(),
                     Err(message) => reason = message.to_owned(),
                 }
             }

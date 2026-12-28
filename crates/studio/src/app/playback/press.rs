@@ -118,7 +118,7 @@ pub(super) enum Event {
     Sounding,
     SamplePosition(Vec<(SampleId, SampleFrame)>),
     Meters(updates::SeekGeneration, Arc<MixerLevels>),
-    Position(SongTick, Peaks),
+    Position(SongTick),
     PatternPosition(PatternId, LoopPassIndex, ClipTick),
     /// A key played over the loop, at the position that was playing.
     Heard(sequence::Heard),
@@ -135,7 +135,8 @@ pub(super) enum Event {
         Option<String>,
     ),
     ArrangementLiveRejected(ProjectRevision),
-    ArrangementWarning(String),
+    /// The plan of this revision cannot play.
+    ArrangementWarning(ProjectRevision, String),
     /// Why a key of a chord is silent while the others play.
     KeyRefused(String),
     Bar(ProjectRevision, Option<String>),

@@ -37,7 +37,10 @@ fn a_held_key_shows_its_sound_until_release() -> TestResult {
     let rendering = "Rendering A4 · Instrument 23 · 2 voices · Audio · 48000 Hz";
     assert_eq!(state.status.get()?, rendering);
     // Arrangement and loop reports do not concern a key.
-    rig.send(Event::ArrangementWarning("Other".into()))?;
+    rig.send(Event::ArrangementWarning(
+        snapshot.revision(),
+        "Other".into(),
+    ))?;
     rig.send(Event::ArrangementPrepared(RATE, BTreeSet::new(), None))?;
     rig.send(Event::Bar(snapshot.revision(), Some("Bar".into())))?;
     assert_eq!(state.warning.get()?, "Late");
@@ -62,7 +65,7 @@ fn a_held_key_shows_its_sound_until_release() -> TestResult {
     rig.send(Event::Finished)?;
     assert!(rig.ended()?);
     assert_eq!(state.status.get()?, released);
-    assert_eq!(state.live.get()?, "Cutoff preview cancelled");
+    assert_eq!(state.live.get()?, "Preview cancelled");
     Ok(())
 }
 

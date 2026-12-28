@@ -232,7 +232,7 @@ fn finished(event: &Event) -> bool {
 
 fn position(event: &Event) -> Option<SongTick> {
     match event {
-        Event::Position(at, _) => Some(*at),
+        Event::Position(at) => Some(*at),
         _ => None,
     }
 }
@@ -321,6 +321,227 @@ fn seeks_move_the_playhead_and_ignore_targets_past_the_end() -> TestResult {
 }
 
 #[test]
+fn readings_follow_a_seek_with_its_generation() -> TestResult {
+    let mut song = arranged()?;
+    place(&mut song, BAR)?;
+    let snapshot = song.core.snapshot();
+    let mut stage = Stage::start(&snapshot, press(&snapshot, false, None), 64, None)?;
+    let first = stage.arrangement().2.seek_generation();
+    let origin = |event: &Event| match event {
+        Event::Meters(_, levels) => levels.intervals.first().map(|i| i.origin),
+        _ => None,
+    };
+    let from = stage.wait(0, |event| origin(event).is_some())?;
+    let before = origin(&stage.seen.borrow()[from]);
+    let target = SongTick::new(BAR);
+    {
+        let (_, seek, updates) = stage.arrangement();
+        let mut slot = seek.lock().map_err(|_| "seek")?;
+        *slot = Some(target);
+        updates.advance_seek();
+    }
+    let second = stage.arrangement().2.seek_generation();
+    let moved = stage.wait(
+        from,
+        |event| matches!(event, Event::Meters(generation, _) if *generation == second),
+    )?;
+    let seen = stage.seen.borrow();
+    for (index, event) in seen.iter().enumerate() {
+        if let Event::Meters(generation, levels) = event {
+            assert!((*generation == first) == (index < moved));
+            let old = levels.intervals.iter().any(|i| Some(i.origin) == before);
+            assert_eq!(
+                old,
+                index < moved,
+                "a window holds frames from one side only"
+            );
+        }
+    }
+    drop(seen);
+    stage.stop()
+}
+
+#[test]
+fn an_ignored_seek_drops_what_was_measured_before_it() -> TestResult {
+    let mut song = arranged()?;
+    place(&mut song, BAR)?;
+    let snapshot = song.core.snapshot();
+    let mut stage = Stage::start(&snapshot, press(&snapshot, true, None), 64, None)?;
+    let mut apart = false;
+    let mut from = 0;
+    // A request right after a window has nothing to drop, so try several.
+    for _ in 0..8 {
+        let old = stage.arrangement().2.seek_generation();
+        from = stage.wait(
+            from,
+            |event| matches!(event, Event::Meters(generation, _) if *generation == old),
+        )?;
+        std::thread::sleep(Duration::from_millis(20));
+        {
+            let (_, seek, updates) = stage.arrangement();
+            let mut slot = seek.lock().map_err(|_| "seek")?;
+            *slot = Some(SongTick::new(BAR * 9));
+            updates.advance_seek();
+        }
+        let new = stage.arrangement().2.seek_generation();
+        let next = stage.wait(
+            from,
+            |event| matches!(event, Event::Meters(generation, _) if *generation == new),
+        )?;
+        let seen = stage.seen.borrow();
+        let windows = seen[..=next].iter().filter_map(|event| match event {
+            Event::Meters(_, levels) => Some(levels),
+            _ => None,
+        });
+        let windows: Vec<_> = windows.collect();
+        let [last, first] = windows.last_chunk().ok_or("two")?;
+        let end = last.intervals.last().ok_or("interval")?.range.end;
+        let start = first.intervals.first().ok_or("interval")?.range.start;
+        assert!(start >= end);
+        apart |= start > end;
+        from = next;
+    }
+    assert!(apart, "frames from before the request were kept");
+    stage.stop()
+}
+
+#[test]
+fn a_slow_reader_gets_every_frame_up_to_the_end() -> TestResult {
+    let snapshot = arranged()?.core.snapshot();
+    // The first report fills the only place until the song is over.
+    let mut stage = Stage::start(&snapshot, press(&snapshot, false, None), 1, None)?;
+    let player = ArrangementPlayback::prepare(&snapshot, RATE)?;
+    let length = player.end_frame().as_u64();
+    player.stop()?;
+    std::thread::sleep(Duration::from_secs_f64(length as f64 / RATE.as_f64() + 0.5));
+    stage.join()??;
+    let seen = stage.seen.borrow();
+    let mut next = 0;
+    for event in seen.iter() {
+        if let Event::Meters(_, levels) = event {
+            assert_eq!(levels.unavailable, None);
+            for interval in &levels.intervals {
+                assert_eq!(interval.range.start.as_u64(), next);
+                next = interval.range.end.as_u64();
+            }
+        }
+    }
+    // One quantum of silence comes before the first frame.
+    assert_eq!(next, length + 64);
+    assert!(seen.last().is_some_and(finished));
+    Ok(())
+}
+
+#[test]
+fn a_plan_installed_behind_a_full_mailbox_is_reported_before_the_end() -> TestResult {
+    let mut song = arranged()?;
+    let snapshot = song.core.snapshot();
+    let next = waveform(&mut song, "Square")?;
+    let player = ArrangementPlayback::prepare(&snapshot, RATE)?;
+    let length = player.end_frame().as_u64() as f64 / RATE.as_f64();
+    player.stop()?;
+    let mut stage = Stage::start(&snapshot, press(&snapshot, false, None), 1, None)?;
+    stage.arrangement().2.push(next.clone())?;
+    // Nothing is read until the song is over.
+    std::thread::sleep(Duration::from_secs_f64(length + 0.5));
+    stage.join()??;
+    let seen = stage.seen.borrow();
+    let updated = seen.iter().position(updated_to(&next)).ok_or("update")?;
+    let last = seen
+        .iter()
+        .rposition(|event| matches!(event, Event::Meters(..)))
+        .ok_or("window")?;
+    assert!(updated < last);
+    assert!(seen.last().is_some_and(finished));
+    Ok(())
+}
+
+#[test]
+fn a_failure_behind_a_full_mailbox_is_reported_before_the_end() -> TestResult {
+    let mut song = arranged()?;
+    let snapshot = song.core.snapshot();
+    let filter = node(&song, |d| matches!(d, NodeDefinition::Filter(_)))?;
+    let refused = write(&mut song, filter, "/cutoff", "24000")?;
+    let player = ArrangementPlayback::prepare(&snapshot, RATE)?;
+    let length = player.end_frame().as_u64() as f64 / RATE.as_f64();
+    player.stop()?;
+    let mut stage = Stage::start(&snapshot, press(&snapshot, false, None), 1, None)?;
+    stage.arrangement().2.push(refused.clone())?;
+    // Nothing is read until the song is over.
+    std::thread::sleep(Duration::from_secs_f64(length + 0.5));
+    stage.join()??;
+    let seen = stage.seen.borrow();
+    assert!(seen.iter().any(|event| {
+        matches!(event, Event::ArrangementWarning(revision, _) if *revision == refused.revision())
+    }));
+    assert!(seen.last().is_some_and(finished));
+    Ok(())
+}
+
+#[test]
+fn a_failure_after_the_last_block_is_reported() -> TestResult {
+    let mut song = arranged()?;
+    let snapshot = song.core.snapshot();
+    let failed = waveform(&mut song, "Square")?;
+    let press = press(&snapshot, false, None);
+    let Source::Arrangement {
+        repeat,
+        seek,
+        updates,
+    } = &press.source
+    else {
+        return Err("arrangement".into());
+    };
+    let mut ui = crate::test_runtime();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let received = seen.clone();
+    let reports = ui.mailbox(Capacity::new(8)?, move |_, report: Report| {
+        received.borrow_mut().push(report.event);
+        Ok(())
+    })?;
+    // The compiler gives up when everything has been rendered.
+    let ready = Mutex::new(Some(CompiledCandidate {
+        observation: None,
+        snapshot: failed.clone(),
+        outcome: Err("no route".into()),
+    }));
+    let mut playback = ArrangementPlayback::prepare(&snapshot, RATE)?;
+    let (now, period) = (Instant::now(), Duration::from_millis(1));
+    let mut clock = Clock::new(now, period);
+    clock.end_with_next_block()?;
+    Stream {
+        observation: None,
+        next_meter: now,
+        generation: SeekGeneration::default(),
+        seeking: None,
+        press: &press,
+        ui: &reports.sender(),
+        repeat,
+        seek,
+        updates,
+        ready: &ready,
+        playback: &mut playback,
+        device: &mut None,
+        notifications: PendingNotifications::default(),
+        replacement: Replacement::new(&snapshot),
+        edits: Edits::new(&snapshot),
+        clock,
+        underruns: UnderrunMonitor::new(now, period),
+        period,
+    }
+    .run()?;
+    playback.stop()?;
+    let settled = Driver::new(&mut ui).settle();
+    settled.map_err(|error| error.to_string())?;
+    let seen = seen.borrow();
+    assert!(seen.iter().any(|event| {
+        matches!(event, Event::ArrangementWarning(revision, _) if *revision == failed.revision())
+    }));
+    assert!(seen.last().is_some_and(finished));
+    Ok(())
+}
+
+#[test]
 fn a_structural_edit_is_installed_and_a_superseded_one_is_not() -> TestResult {
     let mut song = arranged()?;
     let snapshot = song.core.snapshot();
@@ -367,12 +588,33 @@ fn a_failed_compile_warns_and_keeps_the_running_plan() -> TestResult {
     stage.wait(0, |event| position(event).is_some())?;
     stage.arrangement().2.push(refused.clone())?;
     let warned = stage.wait(0, |event| {
-        matches!(event, Event::ArrangementWarning(text) if text.starts_with("Edit pending · "))
+        matches!(event, Event::ArrangementWarning(revision, text) if *revision == refused.revision() && text.starts_with("Edit pending · "))
     })?;
     stage.wait(warned, |event| position(event).is_some())?;
     assert!(!stage.seen.borrow().iter().any(updated_to(&refused)));
     stage.arrangement().2.push(repaired.clone())?;
     stage.wait(warned, updated_to(&repaired))?;
+    stage.stop()
+}
+
+#[test]
+fn an_installation_notes_which_confirmation_came_before_it() -> TestResult {
+    let mut song = arranged()?;
+    let snapshot = song.core.snapshot();
+    let filter = node(&song, |d| matches!(d, NodeDefinition::Filter(_)))?;
+    let next = waveform(&mut song, "Square")?;
+    let target = LiveParameterTarget::filter_cutoff(filter);
+    let mut stage = Stage::start(&snapshot, press(&snapshot, true, None), 64, None)?;
+    stage.wait(0, |event| position(event).is_some())?;
+    let before = stage.publish(Phase::Preview, &snapshot, &target, 700.0)?;
+    stage.wait(0, |event| matches!(event, Event::Applied))?;
+    // Nobody has read the confirmation when the plan is installed.
+    stage.arrangement().2.push(next.clone())?;
+    stage.wait(0, updated_to(&next))?;
+    assert_eq!(stage.press.controls.superseded(), before);
+    let after = stage.publish(Phase::Preview, &next, &target, 800.0)?;
+    let _receipt = stage.receipt(after)?;
+    assert_eq!(stage.press.controls.superseded(), before);
     stage.stop()
 }
 

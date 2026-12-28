@@ -17,7 +17,10 @@ pub(super) struct Stream<'a> {
     pub(super) clock: Clock,
     pub(super) observation: Option<AnalysisClock>,
     pub(super) underruns: UnderrunMonitor,
+    /// The seek that the rendered frames follow.
     pub(super) generation: SeekGeneration,
+    /// An accepted seek that has not reached the output yet.
+    pub(super) seeking: Option<SeekGeneration>,
     pub(super) next_meter: Instant,
     pub(super) period: Duration,
 }
@@ -48,8 +51,7 @@ impl Stream<'_> {
             } else {
                 Some(self.render(&mut block)?)
             };
-            self.clock
-                .submit(rendered.map(|(position, _)| position), &block)?;
+            self.clock.submit(rendered.map(|(position, _)| position))?;
             let heard = self.output(&block, rendered.map(|(_, elapsed)| elapsed))?;
             if let Some(clock) = &mut self.observation {
                 let observed = if rendered.is_some() {
@@ -124,13 +126,19 @@ impl Stream<'_> {
         Ok(())
     }
 
-    /// Picks up the latest compiled candidate and offers it to the renderer.
-    fn take_replacement(&mut self) -> Result<(), JobError> {
-        if let Some(candidate) = try_take(self.ready)?
+    /// Takes in a compiled candidate, or the reason that there is none.
+    fn arrive(&mut self, candidate: Option<CompiledCandidate>) {
+        if let Some(candidate) = candidate
             && let Some(warning) = self.replacement.arrive(candidate, self.updates)
         {
             self.notifications.set_warning(warning);
         }
+    }
+
+    /// Picks up the latest compiled candidate and offers it to the renderer.
+    fn take_replacement(&mut self) -> Result<(), JobError> {
+        let candidate = try_take(self.ready)?;
+        self.arrive(candidate);
         let warning = self.replacement.submit(self.updates, |program| {
             self.playback
                 .replace_running_compiled(program, &self.edits.previews)
@@ -149,24 +157,36 @@ impl Stream<'_> {
             Err(TryLockError::WouldBlock) => None,
             Err(TryLockError::Poisoned(_)) => return Err(JobError::Poisoned),
         };
-        if let Some((_, generation)) = request {
-            self.generation = generation;
-            self.clock.clear_meter();
-            self.playback.clear_mixer_levels();
-        }
-        if let Some((target, _)) = request
-            && target < self.playback.end_tick()
-        {
+        let Some((target, generation)) = request else {
+            return Ok(());
+        };
+        self.seeking = Some(generation);
+        if target < self.playback.end_tick() {
             self.playback.seek(target)?;
-            self.next_meter = Instant::now();
             // A seek can take effect synchronously, even at the same output
             // origin as a wrap. Deferred jumps also reset when render applies them.
             if let Some(clock) = &self.observation {
                 clock.discontinuity();
             }
             self.clock.report_soon(Instant::now());
+        } else {
+            // Nothing jumps, but the UI has cleared what it showed.
+            self.playback.clear_mixer_levels();
         }
+        self.settle_seek();
         Ok(())
+    }
+
+    /// Readings belong to a seek once its frames are rendered. A jump can wait for
+    /// a plan swap, and the frames before it still describe the old position.
+    fn settle_seek(&mut self) {
+        if !self.playback.seek_pending()
+            && let Some(generation) = self.seeking.take()
+        {
+            self.generation = generation;
+            self.clock.clear_meter();
+            self.next_meter = Instant::now();
+        }
     }
 
     /// Renders one block and settles what the renderer has confirmed. Returns the
@@ -178,6 +198,7 @@ impl Stream<'_> {
             .playback
             .render(block, self.repeat.load(Ordering::Acquire))?;
         let elapsed = start.elapsed();
+        self.settle_seek();
         if origin != self.playback.observation_origin()
             && let Some(clock) = &self.observation
         {
@@ -211,7 +232,8 @@ impl Stream<'_> {
 
     /// Carries live edits over to the plan that has just been faded in.
     fn install(&mut self) -> Result<(), JobError> {
-        self.clock.clear_meter();
+        self.clock.retire_meter();
+        self.press.controls.supersede_confirmed();
         self.next_meter = Instant::now();
         let Some(snapshot) = self.replacement.installed() else {
             return Ok(());
@@ -253,6 +275,25 @@ impl Stream<'_> {
         Ok(self.clock.heard(queued))
     }
 
+    /// Reports installed plans and failed edits before the end. Nothing is played any
+    /// more, so this may wait for the compiler's lock and for the UI.
+    fn report_outcomes(&mut self) -> Result<ControlFlow<()>, JobError> {
+        while !self.stopped() {
+            let candidate = self.ready.lock().map_err(|_| JobError::Poisoned)?.take();
+            self.arrive(candidate);
+            if !self.notifications.has_outcome() {
+                break;
+            }
+            if !self.notifications.try_flush(self.ui, self.press) {
+                return Ok(ControlFlow::Break(()));
+            }
+            if self.notifications.has_outcome() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    }
+
     /// Closes the device and reports the end once everything has been heard.
     fn finish(&mut self, heard: usize) -> Result<ControlFlow<()>, JobError> {
         let margin = || {
@@ -271,9 +312,27 @@ impl Stream<'_> {
         if let Some(clock) = &self.observation {
             clock.finish();
         }
-        if !self.stopped() {
-            // A disconnected UI no longer needs the terminal report.
-            let _delivered = send(self.ui, self.report(Event::Finished));
+        if self.report_outcomes()?.is_break() {
+            return Ok(ControlFlow::Break(()));
+        }
+        // The last frames end up in a window even if the UI was slow to take the
+        // one before it.
+        if let Some(event) = self.clock.meter(heard, self.generation)
+            && !self.stopped()
+        {
+            // Refused only after a stop or without a UI, as checked below.
+            let _delivered = send(self.ui, self.report(event));
+        }
+        // An edit can fail while either report waits for room.
+        while !self.stopped() {
+            if self.report_outcomes()?.is_break() {
+                break;
+            }
+            match self.ui.send(self.report(Event::Finished)) {
+                // A disconnected UI no longer needs the terminal report.
+                Ok(()) | Err(SendError::Closed(_)) => break,
+                Err(SendError::Full(_)) => std::thread::sleep(Duration::from_millis(1)),
+            }
         }
         Ok(ControlFlow::Break(()))
     }
@@ -281,15 +340,14 @@ impl Stream<'_> {
     /// Shows the position being heard. A newer position replaces a missed one, so
     /// the audio producer never waits for paint.
     fn report_position(&mut self) -> ControlFlow<()> {
-        let Some((position, levels)) = self.clock.due(Instant::now()) else {
+        let Some(position) = self.clock.due(Instant::now()) else {
             return ControlFlow::Continue(());
         };
-        let delivered = match self.ui.send(self.report(Event::Position(position, levels))) {
-            Ok(()) => true,
-            Err(SendError::Full(_)) => false,
+        match self.ui.send(self.report(Event::Position(position))) {
+            Ok(()) | Err(SendError::Full(_)) => {}
             Err(SendError::Closed(_)) => return ControlFlow::Break(()),
-        };
-        self.clock.reported(delivered, Instant::now());
+        }
+        self.clock.reported(Instant::now());
         ControlFlow::Continue(())
     }
 }

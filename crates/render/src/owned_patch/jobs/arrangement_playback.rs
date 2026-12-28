@@ -98,6 +98,8 @@ pub struct ArrangementPlayback {
     observation: ObservationMap,
     meters: Option<meters::Meters>,
     observers: Option<ObservationSubscriptions>,
+    /// Taps that armed telemetry may still subscribe. Meters leave them free.
+    telemetry_taps: Option<TapCount>,
     param_warning: Option<String>,
     version: Option<UpdateVersion>,
     /// Live overrides currently active on the playing session, republished after any
@@ -173,6 +175,7 @@ impl ArrangementPlayback {
             observation,
             meters: None,
             observers: None,
+            telemetry_taps: None,
             param_warning,
             version: None,
             active_overrides: BTreeMap::new(),
@@ -248,6 +251,7 @@ impl ArrangementPlayback {
                 .map_err(preparation)?;
         store.attach_telemetry(producer);
         self.observers = Some(store);
+        self.telemetry_taps = Some(slot_capacity);
         Ok(consumer)
     }
 

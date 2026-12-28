@@ -28,7 +28,7 @@ pub enum ReplaceCompiledAttempt {
 
 pub(super) struct PendingReplacement {
     pub(super) candidate: Box<PreparedPlanReplacement>,
-    meters: Option<Result<(meters::Meters, ObservationSubscriptions), JobError>>,
+    meters: Option<meters::Prepared>,
     pub(super) fading: bool,
     pub(super) fade_remaining: usize,
     pub(super) fade_musical_pos: u64,
@@ -221,10 +221,14 @@ impl ArrangementPlayback {
         self.version = planned_version;
         self.pending_replacement = Some(PendingReplacement {
             candidate,
-            meters: self
-                .meters
-                .as_ref()
-                .map(|_| meters::Meters::prepare(&self.host, &next_plan, &new_observation)),
+            meters: self.meters.as_ref().map(|_| {
+                meters::Meters::prepare(
+                    &self.host,
+                    &next_plan,
+                    &new_observation,
+                    self.telemetry_taps,
+                )
+            }),
             fading: false,
             fade_remaining: 0,
             fade_musical_pos: 0,

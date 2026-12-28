@@ -15,8 +15,8 @@ repository at that commit.
 hardware remains, see [Studio work](studio/NEXT.md#tracker). Note Grid's first
 interaction works, and all twelve module types are checked in arrangement playback.
 Saving and reopening in an ordinary window and listening remain, see
-[Studio work](studio/NEXT.md#note-grid). [Mod Grid](studio/NEXT.md#mod-grid) is
-in progress.
+[Studio work](studio/NEXT.md#note-grid). [Mod Grid](studio/NEXT.md#mod-grid)
+has a first version with the same checks remaining.
 
 ## View priorities
 
@@ -27,14 +27,14 @@ in existing editors.
 | Priority | View | First working interaction |
 |---|---|---|
 | 1, done | [Tracker](studio/tracker-plan.md) | Enter and edit notes, then switch to Piano Roll and see the same pattern changes. |
-| 2 | Note Grid | Open a pattern's Note FX graph, connect nodes, edit a processor parameter and return to the pattern. |
-| 3 | Mod Grid | Connect a modulation source to a target and inspect the assignment in its project or track scope. |
-| 4 | Samples | Browse project samples, view the waveform, audition a sample and edit its loop. |
-| 5 | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
-| 6 | [Analyze](studio-analyze.md) | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
+| 2, first version | Note Grid | Open a pattern's Note FX graph, connect nodes, edit a processor parameter and return to the pattern. |
+| 3, first version | Mod Grid | Connect a modulation source to a target and inspect the assignment in its project or track scope. |
+| 4, first version | Samples | Browse project samples, view the waveform, audition a sample and edit its loop. |
+| 5, first version | Sample Map Editor | Assign samples to key and velocity ranges and audition the mapping. |
+| 6, first version | [Analyze](studio-analyze.md) | Inspect a real render in an oscilloscope and spectrum view and compare A/B references. |
 | 7, first version | [Automation](studio/NEXT.md#automation) | Edit an automation curve in Arrangement and hear the result during playback. |
-| 8 | Settings | Inspect and change audio device, MIDI and application settings. |
-| 9 | Activity Log | Inspect and filter actual events, warnings and errors. |
+| 8, first version | Settings | Inspect and change audio device, MIDI and application settings. MIDI input is not connected yet. |
+| 9, first version | Activity Log | Inspect and filter actual events, warnings and errors. |
 
 Tracker covered the shared editor and step entry (T1–T3), then shared loop
 playback and live recording (T4–T5). Follow the view order before the later
@@ -45,10 +45,10 @@ project data or live application state. Add missing Application operations
 as part of each view. Verify undo, redo and save/reopen for project edits.
 An example display alone leaves the view open. Defer advanced controls until the views are usable.
 
-[Mixer 2.0](studio/mixer-2.md) is the next proposed workstream. Its draft
-brings individual channel meters and the Arrangement Mini Mixer forward
-while verification of the other views continues. This does not close their
-outstanding checks.
+[Mixer 2.0](studio/mixer-2.md) M1–M3 are delivered: channel meters, send
+editing and the Arrangement Mini Mixer. Physical listening remains open.
+The next proposed step is [return effect editing](studio/NEXT.md#mixer-backlog).
+A first version does not close the outstanding checks of its view.
 
 ## Musical demonstrations
 

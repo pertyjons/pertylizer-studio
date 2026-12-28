@@ -200,14 +200,17 @@ solo and master gain. Run `cargo test -p pertylizer-studio --bin pertylizer-stud
 for gestures, history, track changes, master peaks and WAV output. Listen
 to both parts together and compare with the export before accepting D5.
 On 2026-12-25 volume, pan, mute, solo and master gain changed the master peaks as
-expected. Individual track meters still need separate signal measurements.
+expected. See [Mixer backlog](#mixer-backlog) for the track meters.
 
 Keep the listening checks above open alongside view development.
 
 ## Mixer backlog
 
-[Mixer 2.0](mixer-2.md) M1 adds arrangement strip meters. Check the
-paired device performance runs separately from deterministic PCM tests.
+[Mixer 2.0](mixer-2.md) M1 adds arrangement strip meters. The
+[paired performance trials](mixer-2.md#paired-performance-trials--2026-12-28)
+passed on 2026-12-28 through a virtual output. The
+[faults found in review](mixer-2.md#faults-found-in-review-and-repaired--2026-12-28)
+are repaired. Listen on hardware.
 
 M2 adds send knobs and a Master inspector page. M3 shares the controls
 with [Mini Mixer](../../crates/studio/README.md#mini-mixer-in-arrangement).

@@ -1,5 +1,13 @@
 //! Follows a compiled arrangement from its arrival until the running plan takes it.
 use super::*;
+use perty_project::authoring::revision::{ProjectRevision, RevisionOrdinal};
+
+/// An edit that cannot play, and why.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Refusal {
+    pub(super) revision: ProjectRevision,
+    pub(super) reason: String,
+}
 
 /// A compiled project waiting for the renderer to accept it.
 struct Waiting {
@@ -23,16 +31,21 @@ pub(super) struct Replacement {
     /// Retried on the next block if the analysis worker is reading the handoff.
     pending: Option<Box<AnalysisPlan>>,
     /// The refused revision sent back to the compiler and its count so far.
-    retry: Option<(u64, u8)>,
-    highest_handled: u64,
+    retry: Option<(RevisionOrdinal, u8)>,
+    highest_handled: RevisionOrdinal,
+    /// The project behind the running plan. It needs no second plan.
+    running: RevisionOrdinal,
 }
 
-fn ordinal(snapshot: &ProjectSnapshot) -> u64 {
-    snapshot.revision().ordinal().as_u64()
+fn ordinal(snapshot: &ProjectSnapshot) -> RevisionOrdinal {
+    snapshot.revision().ordinal()
 }
 
-fn pending(reason: impl std::fmt::Display) -> String {
-    format!("Edit pending · {reason}")
+fn pending(revision: ProjectRevision, reason: impl std::fmt::Display) -> Refusal {
+    Refusal {
+        revision,
+        reason: format!("Edit pending · {reason}"),
+    }
 }
 
 impl Replacement {
@@ -43,6 +56,7 @@ impl Replacement {
             pending: None,
             retry: None,
             highest_handled: ordinal(running),
+            running: ordinal(running),
         }
     }
 
@@ -52,14 +66,17 @@ impl Replacement {
         &mut self,
         candidate: CompiledCandidate,
         updates: &ArrangementUpdates,
-    ) -> Option<String> {
+    ) -> Option<Refusal> {
         let CompiledCandidate {
             snapshot,
             outcome,
             observation,
         } = candidate;
         let ordinal = ordinal(&snapshot);
-        if ordinal < self.highest_handled || ordinal < updates.latest_ordinal() {
+        if ordinal < self.highest_handled
+            || ordinal <= self.running
+            || updates.has_newer(snapshot.revision())
+        {
             return None;
         }
         self.highest_handled = ordinal;
@@ -79,7 +96,7 @@ impl Replacement {
             }
             Err(reason) => {
                 self.waiting = None;
-                Some(pending(reason))
+                Some(pending(snapshot.revision(), reason))
             }
         }
     }
@@ -93,7 +110,7 @@ impl Replacement {
         replace: impl FnOnce(
             Box<PreparedArrangementProgram>,
         ) -> Result<ReplaceCompiledAttempt, JobError>,
-    ) -> Option<String> {
+    ) -> Option<Refusal> {
         if self.queued.is_some() {
             return None;
         }
@@ -103,7 +120,8 @@ impl Replacement {
             observation,
             retries,
         } = self.waiting.take()?;
-        if ordinal(&snapshot) < updates.latest_ordinal() {
+        // The same project can have been compiled twice.
+        if updates.has_newer(snapshot.revision()) || ordinal(&snapshot) <= self.running {
             return None;
         }
         match replace(program) {
@@ -124,7 +142,7 @@ impl Replacement {
                 });
                 None
             }
-            Err(error) => Some(pending(error)),
+            Err(error) => Some(pending(snapshot.revision(), error)),
         }
     }
 
@@ -136,6 +154,7 @@ impl Replacement {
             ..
         } = self.queued.take()?;
         self.pending = observation;
+        self.running = ordinal(&snapshot);
         if self
             .retry
             .is_some_and(|(refused, _)| refused == ordinal(&snapshot))
@@ -154,17 +173,22 @@ impl Replacement {
     pub(super) fn refused(
         &mut self,
         updates: &ArrangementUpdates,
-    ) -> Result<Option<String>, JobError> {
+    ) -> Result<Option<Refusal>, JobError> {
         let Some(Queued {
             snapshot, retries, ..
         }) = self.queued.take()
         else {
             return Ok(None);
         };
+        if updates.has_newer(snapshot.revision()) {
+            // The newer edit has its own outcome.
+            return Ok(None);
+        }
         if retries >= MAX_REFUSED_RETRIES {
-            return Ok(Some(
-                "Edit could not be applied to running arrangement".into(),
-            ));
+            return Ok(Some(Refusal {
+                revision: snapshot.revision(),
+                reason: "Edit could not be applied to running arrangement".into(),
+            }));
         }
         let ordinal = ordinal(&snapshot);
         if updates.push_if_latest(snapshot)? {

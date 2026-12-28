@@ -48,12 +48,12 @@ impl State {
                 if let Source::Arrangement { updates, .. } = &press.source
                     && generation == updates.seek_generation()
                 {
-                    self.meters.set(Some(levels))?;
+                    let window = MeterWindow::after(self.meters.get()?.as_deref(), levels);
+                    self.meters.set(Some(Rc::new(window)))?;
                 }
                 Ok(())
             }
-            Event::Position(at, peaks) => {
-                self.peaks.set(peaks)?;
+            Event::Position(at) => {
                 self.surface_live_underrun(&press)?;
                 self.position.set(Some(at))
             }

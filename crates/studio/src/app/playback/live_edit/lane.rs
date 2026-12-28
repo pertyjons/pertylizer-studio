@@ -6,13 +6,20 @@ use super::*;
 #[must_use]
 pub(in crate::app::playback) struct PublicationId(u64);
 
+/// A committed edit, which may have been coalesced with a later gesture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app::playback) struct Commit {
+    pub id: PublicationId,
+    pub revision: ProjectRevision,
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::app::playback) struct Publication {
     pub id: PublicationId,
     pub edit: Edit,
-    /// Highest `Phase::Committed` publication ID covered by this publication (either itself
+    /// Newest `Phase::Committed` publication covered by this publication (either itself
     /// when `Committed`, or a prior `Committed` edit coalesced on the same target).
-    pub covered_committed: Option<PublicationId>,
+    pub covered_committed: Option<Commit>,
 }
 
 pub(in crate::app::playback) struct Confirmed {
@@ -26,11 +33,25 @@ pub(in crate::app::playback) struct ArrangementSubmit {
     pub dismissed_preview: bool,
 }
 
+impl ArrangementSubmit {
+    /// Keeps the newest commit that was refused. A gesture on top of it can carry
+    /// another revision, so the commit names its own.
+    fn reject(&mut self, publication: &Publication) {
+        let refused = publication.covered_committed.map(|commit| commit.revision);
+        self.rejected_commit = [self.rejected_commit, refused]
+            .into_iter()
+            .flatten()
+            .max_by_key(|revision| revision.ordinal());
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Pending {
     last: PublicationId,
     pub(super) entries: Vec<Publication>,
     cleared_overrides: Vec<LiveParameterTarget>,
+    /// A commit under a gesture that was dropped before the worker took it in.
+    dropped: Option<Commit>,
 }
 
 #[derive(Default)]
@@ -43,6 +64,10 @@ pub(in crate::app::playback) struct Lane {
     /// Highest rejected non-committed (`Preview`/`Restored`) publication ID so the UI can clear
     /// its matching `waiting` marker without disturbing newer gestures.
     pub(super) last_dismissed: AtomicU64,
+    /// Highest confirmed publication ID of any phase.
+    confirmed: AtomicU64,
+    /// The value of `confirmed` when a plan was last installed.
+    superseded: AtomicU64,
 }
 
 pub(super) fn lane_error<T>(_: std::sync::PoisonError<T>) -> JobError {
@@ -69,11 +94,22 @@ impl Lane {
         PublicationId(self.last_dismissed.load(Ordering::Acquire))
     }
 
+    /// Notes at an installation which confirmations came before it.
+    pub fn supersede_confirmed(&self) {
+        let confirmed = self.confirmed.load(Ordering::Acquire);
+        self.superseded.fetch_max(confirmed, Ordering::AcqRel);
+    }
+
+    pub fn superseded(&self) -> PublicationId {
+        PublicationId(self.superseded.load(Ordering::Acquire))
+    }
+
     /// One wake-up covers every newer receipt until the UI takes it.
     pub fn acknowledge(&self, publication: Publication) -> Result<bool, JobError> {
         if let Some(committed) = publication.covered_committed {
-            self.record_committed(committed);
+            self.record_committed(committed.id);
         }
+        self.confirmed.fetch_max(publication.id.0, Ordering::AcqRel);
         Ok(self
             .receipt
             .lock()
@@ -102,17 +138,20 @@ impl Lane {
         let mut prior_committed = None;
         pending.entries.retain(|previous| {
             if previous.edit.target == edit.target {
-                if let Some(cid) = previous.covered_committed {
-                    prior_committed =
-                        Some(prior_committed.map_or(cid, |old: PublicationId| old.max(cid)));
-                }
+                prior_committed = [prior_committed, previous.covered_committed]
+                    .into_iter()
+                    .flatten()
+                    .max_by_key(|commit: &Commit| commit.id);
                 false
             } else {
                 true
             }
         });
         let covered_committed = if edit.phase == Phase::Committed {
-            Some(id)
+            Some(Commit {
+                id,
+                revision: edit.revision,
+            })
         } else {
             prior_committed
         };
@@ -132,8 +171,18 @@ impl Lane {
     /// when a drag ends without a valid restore value for the running plan.
     pub fn clear_override(&self, target: LiveParameterTarget) -> Result<(), JobError> {
         let mut pending = self.pending.lock().map_err(lane_error)?;
-        pending.entries.retain(|previous| {
-            previous.edit.target != target || previous.edit.phase == Phase::Committed
+        let Pending {
+            entries, dropped, ..
+        } = &mut *pending;
+        entries.retain(|previous| {
+            let keep = previous.edit.target != target || previous.edit.phase == Phase::Committed;
+            if !keep {
+                *dropped = [*dropped, previous.covered_committed]
+                    .into_iter()
+                    .flatten()
+                    .max_by_key(|commit| commit.id);
+            }
+            keep
         });
         if !pending.cleared_overrides.contains(&target) {
             pending.cleared_overrides.push(target);
@@ -177,10 +226,11 @@ impl Lane {
         preview_overrides: &mut BTreeMap<LiveParameterTarget, ParameterValue>,
         in_flight: &mut Vec<(Publication, UpdateVersion)>,
     ) -> Result<ArrangementSubmit, JobError> {
-        let (changes, cleared) = match self.pending.try_lock() {
+        let (changes, cleared, dropped) = match self.pending.try_lock() {
             Ok(mut guard) => (
                 std::mem::take(&mut guard.entries),
                 std::mem::take(&mut guard.cleared_overrides),
+                guard.dropped.take(),
             ),
             Err(std::sync::TryLockError::WouldBlock) => return Ok(ArrangementSubmit::default()),
             Err(std::sync::TryLockError::Poisoned(_)) => {
@@ -194,15 +244,15 @@ impl Lane {
             preview_overrides.remove(&target);
         }
         let installed_ordinal = installed_snapshot.revision().ordinal().as_u64();
-        let mut outcome = ArrangementSubmit::default();
+        // A dropped commit never reached the renderer, so the project is compiled.
+        let mut outcome = ArrangementSubmit {
+            rejected_commit: dropped.map(|commit| commit.revision),
+            ..Default::default()
+        };
         for mut publication in changes {
             if !playback.has_live_target(&publication.edit.target) {
                 preview_overrides.remove(&publication.edit.target);
-                if publication.edit.phase == Phase::Committed
-                    || publication.covered_committed.is_some()
-                {
-                    outcome.rejected_commit = Some(publication.edit.revision);
-                }
+                outcome.reject(&publication);
                 if publication.edit.phase != Phase::Committed {
                     self.record_dismissed(publication.id);
                     outcome.dismissed_preview = true;
@@ -242,11 +292,7 @@ impl Lane {
                     // queued structural replacement must never tear down arrangement playback,
                     // while a rejected committed edit signals the UI to re-sync via replacement.
                     preview_overrides.remove(&publication.edit.target);
-                    if publication.edit.phase == Phase::Committed
-                        || publication.covered_committed.is_some()
-                    {
-                        outcome.rejected_commit = Some(publication.edit.revision);
-                    }
+                    outcome.reject(&publication);
                     if publication.edit.phase != Phase::Committed {
                         self.record_dismissed(publication.id);
                         outcome.dismissed_preview = true;
@@ -274,7 +320,10 @@ pub(in crate::app::playback) fn applied(
             message: "Renderer did not confirm the submitted parameter version".into(),
         });
     }
-    let latest_committed = batch.iter().filter_map(|(p, _)| p.covered_committed).max();
+    let latest_committed = batch
+        .iter()
+        .filter_map(|(p, _)| p.covered_committed.map(|commit| commit.id))
+        .max();
     Ok(Confirmed {
         latest: batch.last().map(|(publication, _)| publication.clone()),
         latest_committed,
@@ -292,7 +341,7 @@ pub(in crate::app::playback) fn confirm_arrangement(
     let mut latest_committed: Option<PublicationId> = None;
     in_flight.retain(|(publication, version)| {
         if playback.applied_parameter(&publication.edit.target) == Some(*version) {
-            if let Some(cid) = publication.covered_committed {
+            if let Some(Commit { id: cid, .. }) = publication.covered_committed {
                 latest_committed = Some(latest_committed.map_or(cid, |prev| prev.max(cid)));
             }
             latest = Some(publication.clone());

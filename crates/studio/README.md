@@ -1526,5 +1526,7 @@ uses the same mounted tree as the native application.
 Open Mixer during arrangement playback. L and R show post-fader sample
 peaks in dBFS. OVER means the peak exceeded unity. Shared lists the IDs
 of tracks heard through one instrument channel. A missing rendered channel
-has no reading, while a silent channel shows −∞. Analyze uses its own
+has no reading, while a silent channel shows −∞. While an edit is swapped
+in, only master has a reading. **Meter gap** means that frames are missing
+from the reading. Analyze uses its own
 capture queue and can remain frozen while Mixer follows playback.

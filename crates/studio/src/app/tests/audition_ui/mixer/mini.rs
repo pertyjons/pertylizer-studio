@@ -1,6 +1,6 @@
 use super::*;
 
-fn toggle(lab: &mut Lab) -> TestResult {
+pub(super) fn toggle(lab: &mut Lab) -> TestResult {
     let stripe = within(&lab.ui, &lab.root, "arrange", "stripe-bottom")?.ok_or("bottom")?;
     let _shown = lab.ui.reveal(&stripe)?;
     Driver::new(&mut lab.ui).settle()?;
@@ -190,7 +190,11 @@ fn reopened_order_keeps_meter_identity_across_editors() -> TestResult {
         loop {
             Driver::new(&mut lab.ui).settle()?;
             if let Some(window) = levels.get()?
-                && let Some(peak) = window.sources.get(&target).and_then(|r| r.peak.sides()[0])
+                && let Some(peak) = window
+                    .levels()
+                    .sources
+                    .get(&target)
+                    .and_then(|r| r.peak.sides()[0])
                 && peak.as_f32() > 0.
             {
                 let name = Driver::new(&mut lab.ui)
@@ -208,5 +212,97 @@ fn reopened_order_keeps_meter_identity_across_editors() -> TestResult {
     assert_eq!(lab.revision(), before);
     lab.click("stop")?;
     assert!(levels.get()?.is_none());
+    Ok(())
+}
+
+/// Steps a control by keyboard, which does not depend on its size on screen.
+fn step(lab: &mut Lab, strip: &str, key: &str) -> TestResult {
+    let id = within(&lab.ui, &lab.root, strip, key)?.ok_or_else(|| format!("{strip} {key}"))?;
+    let _shown = lab.ui.reveal(&id)?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.ui.focus(&id)?;
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.key(KeyCode::ArrowDown)?;
+    driver.settle()?;
+    Ok(())
+}
+
+/// Each audible control of a track, a return and the master gives the same
+/// project, history and sound in both views. Sends between returns are not here.
+#[test]
+fn mini_controls_repeat_their_edits_in_the_full_mixer() -> TestResult {
+    use perty_project::{document::TrackSendBinding, sampling::UnitValue};
+    let mut setup = Lab::mount(arrangement::lab().map_err(app_error)?)?;
+    place(&mut setup, 0.5)?;
+    place(&mut setup, 1.5)?;
+    let mut song = Song::of(setup.snapshot().document().candidate()).map_err(app_error)?;
+    let track = StripId::Track(song.core.snapshot().document().data().tracks[0].id());
+    let draft = crate::app::mixer::returns::draft(&song.core.snapshot(), Some(("reverb", "Room")));
+    song.apply(draft.map_err(app_error)?).map_err(app_error)?;
+    let bus = song.core.snapshot().document().data().returns[0].id;
+    song.apply(track.set_sends(vec![TrackSendBinding {
+        target: bus,
+        enabled: true,
+        pre_fader: false,
+        level: UnitValue::try_from(0.5)?,
+    }]))
+    .map_err(app_error)?;
+    let mut lab = Lab::mount(song)?;
+    lab.ui.set_viewport(Viewport::new(1920., 1000., 1.)?)?;
+    show(&mut lab, Workspace::Arrangement)?;
+    toggle(&mut lab)?;
+    let baseline = lab.snapshot();
+    let sound = arranged_audio(&lab).map_err(app_error)?;
+    let undo = pert_ui::KeyChord::primary('z');
+    let (strip, wet) = (track.key(), StripId::Return(bus).key());
+    let mut results = Vec::new();
+    for prefix in ["mini-", ""] {
+        if prefix.is_empty() {
+            show(&mut lab, Workspace::Mixer)?;
+            super::returns::inspector(&mut lab)?;
+        }
+        let mut edits = Vec::new();
+        for (owner, key) in [
+            (format!("{prefix}{strip}"), "volume"),
+            (format!("{prefix}{strip}"), "pan"),
+            (format!("{prefix}{wet}"), "volume"),
+            (format!("{prefix}{wet}"), "pan"),
+            (format!("{prefix}mute-{}", bus.as_u64()), "click"),
+            (format!("{prefix}master"), "volume"),
+            (format!("{prefix}send-{}", bus.as_u64()), "send-level"),
+            (format!("{prefix}mute-{}", track.number()), "click"),
+            (format!("{prefix}solo-{}", track.number()), "click"),
+        ] {
+            if key == "send-level" && prefix.is_empty() {
+                // The full view keeps the sends of the selected strip in the inspector.
+                super::returns::press(&mut lab, &format!("mixer-{strip}"))?;
+                super::returns::page(&mut lab, "routing")?;
+            }
+            if key == "click" {
+                lab.click(&owner)?;
+            } else {
+                step(&mut lab, &owner, key)?;
+            }
+            let edited = lab.snapshot();
+            assert_ne!(edited.document(), baseline.document(), "{owner} {key}");
+            let pcm = arranged_audio(&lab).map_err(app_error)?;
+            assert!(
+                samples(&pcm).ne(samples(&sound)),
+                "{owner} {key} is audible"
+            );
+            edits.push((edited, pcm));
+            // One edit is one step of history.
+            lab.history(undo)?;
+            assert_eq!(baseline.document(), lab.snapshot().document());
+        }
+        results.push(edits);
+    }
+    let [mini, full] = &results[..] else {
+        return Err("views".into());
+    };
+    for (index, (mini, full)) in mini.iter().zip(full).enumerate() {
+        assert_eq!(mini.0.document(), full.0.document(), "edit {index}");
+        assert!(mini.1 == full.1, "sound of edit {index}");
+    }
     Ok(())
 }
