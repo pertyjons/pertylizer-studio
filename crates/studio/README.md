@@ -345,7 +345,8 @@ follow any other module.
 
 Mod Grids play in **Play arrangement** and in WAV export. While a project has
 one, pattern loops and single instruments cannot be played. The only exception
-is a lone macro that sets the master volume. A grid that cannot play names the
+is a lone macro that sets the master volume. **Render note** in Analyze works with
+every grid that the arrangement can play. A grid that cannot play names the
 module and the reason in the status bar. Common reasons are:
 
 - The target is the volume, pan or mute of a track that shares its instrument.
@@ -374,6 +375,10 @@ fixed slot that can be reassigned to a new note. One live source
 is shared by all cards and Analyze. Select the source again after rewiring.
 In **Render**, select the MIDI key, velocity, hold and tail for the current patch.
 **Render note** replaces B on success. Use **Pin A** before changing the patch.
+In a project with a Mod Grid the note is played through the arrangement: with the grids,
+the track mix, returns and master, but without other notes and automation. The song and
+its grids start with the note, so the same note always gives the same capture. The
+instrument needs a track, and a muted track is silent.
 Play either capture over the same millisecond interval. Export writes the full
 capture to a new float WAV or JSON metrics file. **Live** resumes monitoring.
 **Analyze sample** in Samples reads up to 20 seconds of original PCM, before crop,

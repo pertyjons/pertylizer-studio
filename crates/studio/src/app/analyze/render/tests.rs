@@ -191,3 +191,47 @@ fn one_signal_of_the_arrangement_renders_by_itself() -> Result<(), Error> {
     assert!(render(Some(gone)).is_err());
     Ok(())
 }
+
+#[test]
+fn a_note_is_rendered_with_the_mod_grids_of_the_arrangement() -> Result<(), Error> {
+    let song = crate::song::Song::mod_grid_lab().map_err(crate::document::app_error)?;
+    let snapshot = song.core.snapshot();
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let render = |snapshot: &ProjectSnapshot, instrument| {
+        Request::parse(instrument, "60", "100", "1500", "500", rate)?
+            .render(snapshot, &AtomicBool::new(false))
+    };
+    let mut data = snapshot.document().data().clone();
+    // The same path through the arrangement, with grids that reach nothing.
+    for grid in &mut data.mod_grids {
+        let mut idle = grid.data().clone();
+        idle.edges.clear();
+        *grid = idle.try_into()?;
+    }
+    let idle = crate::document::open_core(data, snapshot.assets().clone())
+        .map_err(crate::document::app_error)?
+        .snapshot();
+    let mut changed = 0;
+    for instrument in &snapshot.document().data().instruments {
+        let clip = render(&snapshot, instrument.id)?;
+        assert_eq!(clip.samples.len(), 96_000, "{}", instrument.name);
+        assert_eq!(clip.samples, render(&snapshot, instrument.id)?.samples);
+        let meta: serde_json::Value = serde_json::from_str(&clip.json()?)?;
+        let path = meta["note"]["signal_path"].as_str().ok_or("path")?;
+        assert!(path.contains("Mod Grids"), "{path}");
+        let release = meta["note"]["release_frame"].as_u64().ok_or("release")?;
+        assert!((72_000..72_100).contains(&release), "{release}");
+        changed += usize::from(render(&idle, instrument.id)?.samples != clip.samples);
+    }
+    assert!(changed > 0, "the grids change no note");
+    let request = Request::parse(
+        snapshot.document().data().instruments[0].id,
+        "60",
+        "100",
+        "1500",
+        "500",
+        rate,
+    )?;
+    assert!(request.render(&snapshot, &AtomicBool::new(true)).is_err());
+    Ok(())
+}

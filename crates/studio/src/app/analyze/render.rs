@@ -11,7 +11,9 @@ use perty_project::{
     notes::NoteVelocity,
     sampling::UnitValue,
 };
-use perty_render::owned_patch::jobs::audition::CutoffControls;
+use perty_render::owned_patch::jobs::{
+    ArrangementNote, ArrangementNoteRequest, audition::CutoffControls, needs_arrangement,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Request {
@@ -27,16 +29,32 @@ pub(super) struct Request {
 pub(super) struct Receipt {
     pub(super) request: Request,
     pub(super) revision: ProjectRevision,
+    pub(super) release: FrameCount,
+    path: Path,
     mapped: MidiNote,
     hz: Hertz,
 }
 
-impl Request {
-    pub(super) fn release(self) -> FrameCount {
-        let q = u64::from(perty_engine::time::QUANTUM_FRAMES);
-        FrameCount::new(self.hold.as_u64().div_ceil(q) * q)
-    }
+/// What the note passes on its way to the capture.
+#[derive(Clone, Copy)]
+enum Path {
+    Instrument,
+    /// Mod Grids can reach other tracks and the mix, so they need the whole arrangement.
+    Arrangement,
+}
 
+impl Path {
+    const fn describe(self) -> &'static str {
+        match self {
+            Self::Instrument => "instrument audition without track mix",
+            Self::Arrangement => {
+                "arrangement with its Mod Grids and mix, without other notes and automation"
+            }
+        }
+    }
+}
+
+impl Request {
     fn parse(
         instrument: InstrumentId,
         key: &str,
@@ -76,6 +94,53 @@ impl Request {
             .iter()
             .find(|i| i.id == self.instrument)
             .ok_or("Instrument removed")?;
+        let (samples, receipt) = if needs_arrangement(snapshot) {
+            self.in_arrangement(snapshot, cancel)?
+        } else {
+            self.alone(snapshot, cancel)?
+        };
+        if samples.iter().flatten().all(|v| *v == 0.) {
+            return Err(match receipt.path {
+                Path::Instrument => "Silent render · check patch and gain",
+                Path::Arrangement => "Silent render · check patch, gain, mute and solo",
+            }
+            .into());
+        }
+        Ok(Arc::new(Clip {
+            sample: None,
+            song: None,
+            loop_range: None,
+            sample_revision: None,
+            mono: false,
+            label: format!(
+                "Instrument {} · rev {} · MIDI {} → {} · {:.2} Hz",
+                self.instrument.as_u64(),
+                snapshot.revision().ordinal().as_u64(),
+                self.key.as_u8(),
+                receipt.mapped.as_u8(),
+                receipt.hz.as_f32()
+            ),
+            samples,
+            rate: self.rate,
+            source: Some(SourceId {
+                capture: None,
+                target: ObservationTarget::InstrumentChannel {
+                    channel: instrument.channel.id,
+                },
+                key: Some(self.key),
+            }),
+            receipt: Some(receipt),
+            state: Phase::Render,
+            missed: FrameCount::ZERO,
+            truncated: false,
+        }))
+    }
+
+    fn alone(
+        self,
+        snapshot: &ProjectSnapshot,
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<[f32; 2]>, Receipt), Error> {
         let mut plan = Audition::prepare(
             snapshot,
             self.instrument,
@@ -113,42 +178,43 @@ impl Request {
             left -= count;
         }
         plan.interrupt()?;
-        if samples.iter().flatten().all(|v| *v == 0.) {
-            return Err("Silent render · check patch and gain".into());
-        }
-        Ok(Arc::new(Clip {
-            sample: None,
-            song: None,
-            loop_range: None,
-            sample_revision: None,
-            mono: false,
-            label: format!(
-                "Instrument {} · rev {} · MIDI {} → {} · {:.2} Hz",
-                self.instrument.as_u64(),
-                snapshot.revision().ordinal().as_u64(),
-                self.key.as_u8(),
-                mapped.as_u8(),
-                hz.as_f32()
-            ),
-            samples,
+        let quantum = u64::from(perty_engine::time::QUANTUM_FRAMES);
+        let receipt = Receipt {
+            request: self,
+            revision: snapshot.revision(),
+            release: FrameCount::new(self.hold.as_u64().div_ceil(quantum) * quantum),
+            path: Path::Instrument,
+            mapped,
+            hz,
+        };
+        Ok((samples, receipt))
+    }
+
+    fn in_arrangement(
+        self,
+        snapshot: &ProjectSnapshot,
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<[f32; 2]>, Receipt), Error> {
+        let request = ArrangementNoteRequest {
+            instrument: self.instrument,
+            key: self.key,
+            velocity: self.velocity,
+            hold: self.hold,
+            tail: self.tail,
             rate: self.rate,
-            source: Some(SourceId {
-                capture: None,
-                target: ObservationTarget::InstrumentChannel {
-                    channel: instrument.channel.id,
-                },
-                key: Some(self.key),
-            }),
-            receipt: Some(Receipt {
-                request: self,
-                revision: snapshot.revision(),
-                mapped,
-                hz,
-            }),
-            state: Phase::Render,
-            missed: FrameCount::ZERO,
-            truncated: false,
-        }))
+        };
+        let note = ArrangementNote::render(snapshot, request, || cancel.load(Ordering::Acquire))?
+            .ok_or("Cancelled")?;
+        let (mapped, hz) = note.expected_pitch();
+        let receipt = Receipt {
+            request: self,
+            revision: snapshot.revision(),
+            release: note.release(),
+            path: Path::Arrangement,
+            mapped,
+            hz,
+        };
+        Ok((note.stereo().to_vec(), receipt))
     }
 }
 
@@ -166,9 +232,9 @@ impl Clip {
         let measurements = whole.report(super::measure::STEPS, false)?;
         let note=self.receipt.map(|r|serde_json::json!({
             "instrument":r.request.instrument.as_u64(),"revision":r.revision.to_string(),
-            "signal_path":"instrument audition without track mix","key":r.request.key.as_u8(),"mapped_key":r.mapped.as_u8(),
+            "signal_path":r.path.describe(),"key":r.request.key.as_u8(),"mapped_key":r.mapped.as_u8(),
             "expected_hz":r.hz.as_f32(),"velocity":(r.request.velocity.as_unit().as_normalized().as_f32()*127.).round(),
-            "requested_hold_frames":r.request.hold.as_u64(),"release_frame":r.request.release().as_u64(),"tail_frames":r.request.tail.as_u64()
+            "requested_hold_frames":r.request.hold.as_u64(),"release_frame":r.release.as_u64(),"tail_frames":r.request.tail.as_u64()
         }));
         let mut export = serde_json::json!({
             "source":self.label,"sample_rate":self.rate.as_u32(),"frames":self.samples.len(),

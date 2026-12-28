@@ -11,7 +11,7 @@ impl Selection {
         let end = self.bounds.end as f64 / fs;
         let release = clip
             .receipt
-            .map(|r| r.request.release().as_u64() as f64 / fs)
+            .map(|r| r.release.as_u64() as f64 / fs)
             .filter(|&t| t >= start && t < end);
         let mut wave = VizScene::new("");
         let spec = WaveformViewSpec {

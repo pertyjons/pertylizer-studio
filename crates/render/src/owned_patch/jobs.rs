@@ -255,6 +255,8 @@ pub use observation_hub::{
     LiveObservationHub, MixerSubscriptionReport, ObservationHubError, PlanSyncReport,
     TargetMeterSnapshot, TargetTelemetryStatus,
 };
+pub mod arrangement_note;
+pub use arrangement_note::{ArrangementNote, ArrangementNoteRequest, needs_arrangement};
 pub mod arrangement_playback;
 pub use arrangement_playback::{
     ArrangementPlayback, ArrangementProgress, PreparedArrangementProgram, ReplaceAttempt,

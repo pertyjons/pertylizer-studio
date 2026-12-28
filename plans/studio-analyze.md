@@ -226,8 +226,9 @@ New capabilities:
 - [x] **Render one track or channel.** **Source** in Render chooses the master, a
   channel, a return or a Mod Grid signal. Tracks that share an instrument share its
   channel and cannot be separated.
-- [ ] **Render a note with a Mod Grid.** Render note is refused when a Mod Grid plays
-  only in the arrangement.
+- [x] **Render a note with a Mod Grid.** The note is played through the arrangement,
+  where the other tracks are silent. Playing the keyboard with a Mod Grid is still
+  refused, because live input reaches only a plan with one instrument.
 - [x] **Read control signals.** Every Mod Grid output can be rendered or followed
   live, and is reported as values. Two cases have none: a lone Macro on the master
   volume, which is compiled as a fixed gain, and a project that has no room for them
