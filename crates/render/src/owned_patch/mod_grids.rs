@@ -160,12 +160,15 @@ fn inlet(node: &ModGridNode, port: &PortKey) -> Lowered<(PortId, SignalDomain)> 
 /// Whether a source can be evaluated before the quantum's timed controls are placed.
 fn runs_ahead(config: &ModGridConfig) -> bool {
     match config {
-        ModGridConfig::Module { definition, .. } => {
-            matches!(definition.as_ref(), NodeDefinition::Lfo(_))
-        }
+        ModGridConfig::Module { .. } => is_lfo(config),
         ModGridConfig::AudioTap { .. } => false,
         _ => true,
     }
+}
+
+fn is_lfo(config: &ModGridConfig) -> bool {
+    matches!(config, ModGridConfig::Module { definition, .. }
+        if matches!(definition.as_ref(), NodeDefinition::Lfo(_)))
 }
 
 fn target_inlet(port: &PortKey) -> Lowered<()> {
@@ -336,6 +339,12 @@ pub(super) fn emit(
                         );
                 } else {
                     builder = builder.node(core_id, kind, ExecutionScope::Global);
+                }
+                if first && is_lfo(&node.config) {
+                    let lfo = signals::lfo_identity(snapshot, node.id, assigned_track)?;
+                    if derived.insert(lfo, core_id)?.is_some() {
+                        return Err(Fault::ProjectGraph("duplicate Mod Grid LFO identity"));
+                    }
                 }
                 for (_, port) in module_outlets(&node.config).iter().filter(|_| observed) {
                     let signal = signals::identity(snapshot, node.id, *port, assigned_track)?;

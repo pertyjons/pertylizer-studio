@@ -97,6 +97,14 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
             output: PortId::FIRST,
             track: Some(track),
         },
+        DerivedNodeRole::ModGridLfo {
+            owner: node,
+            track: None,
+        },
+        DerivedNodeRole::ModGridLfo {
+            owner: node,
+            track: Some(track),
+        },
     ];
     let identities: std::collections::BTreeSet<_> = roles
         .into_iter()
@@ -141,6 +149,13 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
         DerivedNodeIdentity::new(DerivedNodeRole::ModGridSignal {
             owner: node,
             output: PortId::FIRST,
+            track: Some(elsewhere),
+        }),
+        Err(DerivedIdentityError::CrossNamespaceTrack)
+    );
+    assert_eq!(
+        DerivedNodeIdentity::new(DerivedNodeRole::ModGridLfo {
+            owner: node,
             track: Some(elsewhere),
         }),
         Err(DerivedIdentityError::CrossNamespaceTrack)

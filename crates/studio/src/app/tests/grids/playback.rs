@@ -6,11 +6,14 @@ use crate::{
 };
 use perty_core::DeviceSampleRate;
 use perty_project::{
-    authoring::operations::{HistoryDirection, ProjectOperation},
+    authoring::{
+        operations::{HistoryDirection, ProjectOperation},
+        revision::ProjectSnapshot,
+    },
     automation::SongTick,
     timeline::Placement,
 };
-use perty_render::owned_patch::jobs::ArrangementPlayback;
+use perty_render::owned_patch::jobs::{ArrangementPlayback, ReplaceAttempt, ReplacementStatus};
 
 fn audio(song: &Song, start: SongTick) -> Result<Vec<f32>, crate::document::Error> {
     let mut playback =
@@ -164,6 +167,68 @@ fn mod_grid_lab_plays_every_grid() -> TestResult {
         );
         let most = (moved.iter().zip(&still)).fold(0_f32, |most, (a, b)| most.max((a - b).abs()));
         assert!(most > 1e-3, "{}: {most}", grid.data().name);
+    }
+    Ok(())
+}
+
+/// An edit restarts notes, but the LFOs of Mod Grids keep their place in the song.
+#[test]
+fn an_edit_while_playing_leaves_the_grid_lfos_running() -> TestResult {
+    let song = Song::mod_grid_lab().map_err(app_error)?;
+    let snap = song.core.snapshot();
+    let data = snap.document().data();
+    let track = data.mod_grids[2].data().assigned_tracks[0];
+    let (start, end) = (data.placements.iter())
+        .find_map(|p| match p {
+            Placement::Pattern(p) if p.track == track => {
+                let beat = |n| SongTick::new(p.start.as_u64() + SongTick::TICKS_PER_QUARTER * n);
+                // The edit cuts the last note before this track, so its tail is left out.
+                Some((beat(1), beat(4)))
+            }
+            _ => None,
+        })
+        .ok_or("Unplaced track")?;
+    // Without the first grid, the nodes of the last one have new numbers in the plan.
+    let mut fewer = snap.document().candidate();
+    let removed = fewer.mod_grids.remove(0).data().id;
+    fewer
+        .editor
+        .layouts
+        .retain(|layout| layout.scope.graph() != Some(removed));
+    let fewer = Song::of(fewer).map_err(app_error)?.core.snapshot();
+
+    let play = |edit: Option<&ProjectSnapshot>| -> Result<Vec<f32>, crate::document::Error> {
+        let mut playback = ArrangementPlayback::prepare(&snap, DeviceSampleRate::DVD_QUALITY)?;
+        let mut block = [0.; 512];
+        let mut heard = Vec::new();
+        let mut installed = false;
+        for at in 0.. {
+            if at == 100
+                && let Some(edit) = edit
+            {
+                let queued = playback.replace_running(edit, &Default::default())?;
+                assert_eq!(queued, ReplaceAttempt::Queued);
+            }
+            let progress = playback.render(&mut block, false)?;
+            installed |= progress.replacement == Some(ReplacementStatus::Installed);
+            if progress.position >= end || progress.finished {
+                break;
+            }
+            if progress.position >= start {
+                heard.extend_from_slice(&block);
+            }
+        }
+        assert_eq!(installed, edit.is_some());
+        Ok(heard)
+    };
+    let kept = play(None).map_err(app_error)?;
+    assert!(kept.iter().any(|v| v.abs() > 0.01));
+    for edit in [&snap, &fewer] {
+        let edited = play(Some(edit)).map_err(app_error)?;
+        assert_eq!(edited.len(), kept.len());
+        let most = (edited.iter().zip(&kept)).fold(0_f32, |most, (a, b)| most.max((a - b).abs()));
+        // Fresh voices can differ slightly in the attack. A restarted LFO gives 0.015.
+        assert!(most < 1e-3, "the edit changed the sound by {most}");
     }
     Ok(())
 }

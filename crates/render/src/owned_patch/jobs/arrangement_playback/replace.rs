@@ -38,6 +38,7 @@ pub(super) struct PendingReplacement {
     pub(super) end_frame: FrameCount,
     pub(super) params: LiveParameterTable,
     pub(super) observation: ObservationMap,
+    pub(super) lfos: GridLfos,
     pub(super) param_warning: Option<String>,
     /// Active overrides that must persist across future seeks/loops once installed.
     pub(super) active_overrides: BTreeMap<LiveParameterTarget, ActiveOverride>,
@@ -112,6 +113,7 @@ impl ArrangementPlayback {
             end_frame: new_end_frame,
             params: mut new_params,
             observation: new_observation,
+            lfos: new_lfos,
             ..
         } = *compiled;
         let next_plan = std::sync::Arc::clone(&plan);
@@ -146,6 +148,16 @@ impl ArrangementPlayback {
                 |_| Some(at),
             )
             .map_err(preparation)?;
+
+        let carried = self.lfos.shared_with(&new_lfos);
+        if let Err(error) = self.control.carry_lfos(&mut candidate, &carried) {
+            return match self.control.cancel_replacement(candidate) {
+                Ok(_receipt) => Err(preparation(error)),
+                Err((_, kept)) => Err(preparation(format!(
+                    "{error}. The replacement was not cancelled: {kept}"
+                ))),
+            };
+        }
 
         let mut param_warning = None;
         let mut planned_version = self.version;
@@ -238,6 +250,7 @@ impl ArrangementPlayback {
             end_frame: new_end_frame,
             params: new_params,
             observation: new_observation,
+            lfos: new_lfos,
             param_warning,
             active_overrides: next_active_overrides,
             deferred_overrides,
@@ -258,6 +271,7 @@ impl ArrangementPlayback {
             end_frame,
             params,
             observation,
+            lfos,
             param_warning,
             active_overrides,
             deferred_overrides,
@@ -281,6 +295,7 @@ impl ArrangementPlayback {
                 if let Some(prepared) = meters {
                     self.install_meters(prepared);
                 }
+                self.lfos = lfos;
                 self.param_warning = param_warning;
                 self.active_overrides = active_overrides;
                 if let PlaybackState::Playing(anchor) = snapshot.playback {

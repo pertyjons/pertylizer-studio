@@ -130,6 +130,11 @@ pub enum DerivedNodeRole {
         output: crate::ir::PortId,
         track: Option<LogicalTrackIdentity>,
     },
+    /// One free-running or synced LFO of a Mod Grid, for each track the grid runs on.
+    ModGridLfo {
+        owner: super::LogicalNodeIdentity,
+        track: Option<LogicalTrackIdentity>,
+    },
 }
 impl DerivedNodeRole {
     pub const fn namespace(self) -> ProjectNamespace {
@@ -144,7 +149,7 @@ impl DerivedNodeRole {
             Self::TrackPerformanceMix { owner } | Self::TrackSend { owner, .. } => {
                 owner.namespace()
             }
-            Self::ModGridSignal { owner, .. } => owner.namespace(),
+            Self::ModGridSignal { owner, .. } | Self::ModGridLfo { owner, .. } => owner.namespace(),
             Self::ChannelMix { owner } | Self::ChannelLimiter { owner } => owner.namespace(),
             Self::ReturnInputSum { owner }
             | Self::ReturnMix { owner }
@@ -183,6 +188,10 @@ impl DerivedNodeIdentity {
             owner,
             track: Some(track),
             ..
+        }
+        | DerivedNodeRole::ModGridLfo {
+            owner,
+            track: Some(track),
         } = role
             && track.namespace() != owner.namespace()
         {
@@ -201,6 +210,6 @@ impl DerivedNodeIdentity {
 pub enum DerivedIdentityError {
     #[error("derived send owner and target must belong to the same project namespace")]
     CrossNamespaceSend,
-    #[error("a Mod Grid signal and its track must belong to the same project namespace")]
+    #[error("a Mod Grid node and its track must belong to the same project namespace")]
     CrossNamespaceTrack,
 }

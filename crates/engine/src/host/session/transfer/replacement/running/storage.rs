@@ -33,7 +33,7 @@ impl RunningExactResetStorageQuote {
                 .into());
             }
         }
-        let (_, scratch) = scratch_layout(request, control)?;
+        let (_, scratch, _) = scratch_layout(request, control)?;
         let session = SessionPreparationStorageQuote::for_exact(
             plan,
             stream,

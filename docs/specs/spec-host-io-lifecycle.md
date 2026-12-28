@@ -720,6 +720,14 @@ frames with old*(1-t)+new*t, t=(frame+1)/Q. The final frame preserves new sample
 Old registry and authoritative minter end together only after the fade, off-thread;
 no old identity addresses the fresh table. No live/mixed release law changes.
 
+[ADR-0111](../decisions/ADR-0111-global-lfos-through-running-resets.md) lets global LFOs
+run on through this reset. `SessionControl::carry_lfos` takes the pairs of nodes that are
+the same authored LFO in both plans, checks them against both and stores their slots in
+the candidate, charged to its metadata allowance. Installation copies those states without allocation. A pair carries only
+when waveform, seed and tempo sync are equal. A changed rate, depth, polarity or phase
+offset applies from the carried phase. An LFO outside the pairs starts fresh.
+Arrangement playback pairs Mod Grid LFOs by node and assigned track.
+
 The owning return appears only after the fade. Collection clears the old credit before
 promoting the fresh controller with its own counters and ledger. Return pressure retains
 both owners and blocks new transport/edits. Any render failure silences the whole outer
@@ -743,7 +751,8 @@ crossing-note cuts, fade arithmetic and endpoint under callback partitions, end-
 late refusal, fresh issuer continuation, in-flight cancellation refusal and interrupted
 custody. `lowering::app::edit_tests` covers actual saved-project publication, pending Pause,
 late single-attempt metadata recovery and whole-wrapper Stop retirement. Allocation
-controls cover installation and rendering. A false audio/receipt claim, identity leak,
+controls cover installation and rendering. `lfo_tests` there compares a carried LFO with
+an unedited one. A false audio/receipt claim, identity leak,
 callback allocation/destruction or partition-dependent endpoint blocks acceptance.
 
 ### Experimental native compiled voice continuation

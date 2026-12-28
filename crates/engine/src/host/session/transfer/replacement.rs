@@ -107,6 +107,8 @@ pub enum PlanReplacementError {
     },
     #[error("running replacement scratch exceeds its metadata allowance")]
     RunningBytes,
+    #[error("an LFO to carry over is not a global LFO of its plan, or is listed twice")]
+    Lfo,
     #[error("running replacement scratch allocation failed")]
     RunningAllocation,
     #[error("replacement has no matching connection credit")]

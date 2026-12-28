@@ -1,4 +1,5 @@
 use super::super::{PlanReplacementOutcome, PlanReplacementRefusal};
+mod lfo_tests;
 mod pcm_tests;
 mod quiescent_tests;
 use super::*;

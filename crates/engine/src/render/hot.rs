@@ -2837,6 +2837,27 @@ impl PreparedRenderer {
         }
     }
 
+    /// Global LFOs keep their clock through a replacement. Both renderers then advance
+    /// their own copy. `pairs` was checked against both plans when the replacement was
+    /// prepared.
+    pub(crate) fn inherit_lfos(
+        &mut self,
+        old: &Self,
+        pairs: &[(crate::plan::NodeSlot, crate::plan::NodeSlot)],
+    ) {
+        for (from, into) in pairs {
+            if let (
+                Some(crate::render::NodeState::Lfo(playing)),
+                Some(crate::render::NodeState::Lfo(fresh)),
+            ) = (
+                old.node_states.get(from.index()),
+                self.node_states.get_mut(into.index()),
+            ) {
+                *fresh = *playing;
+            }
+        }
+    }
+
     /// Seed a fresh renderer after the outgoing carry reached zero. This removes
     /// only the new pair's priming silence, never already rendered old samples.
     pub(crate) fn install_stopped_clock(&mut self, anchor: crate::time::StreamAnchor) {

@@ -7,6 +7,8 @@ pub(in super::super) struct ModGridQuote {
     pub(in super::super) edges: usize,
     pub(in super::super) modulations: usize,
     pub(in super::super) signals: usize,
+    /// LFOs with an identity of their own.
+    pub(in super::super) lfos: usize,
     /// What observing the signals adds. It is not part of the authored graph. With
     /// nothing here, no signal is observed.
     pub(in super::super) watched: signals::Storage,
@@ -22,6 +24,7 @@ impl Default for ModGridQuote {
             edges: 0,
             modulations: 0,
             signals: 0,
+            lfos: 0,
             watched: signals::storage(0),
             max_grid_nodes: 0,
             max_resolved_targets: 0,
@@ -140,6 +143,12 @@ pub(in super::super) fn quote(snapshot: &ProjectSnapshot) -> Result<ModGridQuote
                     .signals
                     .checked_add(outlets)
                     .ok_or(Fault::Overflow("mod grid signals"))?;
+                if observed && is_lfo(&node.config) {
+                    out.lfos = out
+                        .lfos
+                        .checked_add(1)
+                        .ok_or(Fault::Overflow("mod grid LFOs"))?;
+                }
                 match &node.config {
                     ModGridConfig::Macro { .. } => {
                         out.nodes = out

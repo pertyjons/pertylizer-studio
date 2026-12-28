@@ -1425,7 +1425,8 @@ storage assigned to compiled signal lifetimes.
     `restart_on_assignment` and the external `retrigger` gate input (`PortId(0)`),
     and supports direct LFO cables (`retrigger`, `rate_cv` on `PortId(1)`, and
     `out` on `PortId(0)`).
-    A global Mod Grid LFO has no voice assignment and keeps its clock.
+    A global Mod Grid LFO has no voice assignment and keeps its clock, also through
+    an edit during arrangement playback (ADR-0111).
 
     **Stage 8 extensions (`ModulationTiming::PreviousQuantum`, parameter-layer
     sources, `AuxEnvelope`, and fan-in sums).** A modulation edge carries

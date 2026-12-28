@@ -79,6 +79,22 @@ pub(in super::super) fn identity(
     })?)
 }
 
+/// The identity of an LFO, which finds it again in the plan of an edited project.
+pub(super) fn lfo_identity(
+    snapshot: &ProjectSnapshot,
+    node: NodeId,
+    track: Option<TrackId>,
+) -> Result<DerivedNodeIdentity> {
+    let namespace = namespace(snapshot);
+    let track = track
+        .map(|track| LogicalTrackIdentity::new(namespace, track.as_u64()))
+        .transpose()?;
+    Ok(DerivedNodeIdentity::new(DerivedNodeRole::ModGridLfo {
+        owner: LogicalNodeIdentity::new(namespace, node.as_u64())?,
+        track,
+    })?)
+}
+
 /// Adds a monitor behind one output. Nothing else in the graph reads it.
 pub(super) fn watch(
     builder: perty_engine::ir::GraphIrBuilder,

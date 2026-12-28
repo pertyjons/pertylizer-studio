@@ -230,7 +230,11 @@ impl ProjectGraphQuote {
         let output_count = sum(count, return_count, "project mix outputs")?;
         let mg = mod_grids::quote(input.snapshot)?;
         raw_nodes = sum(raw_nodes, mg.nodes, "mod grid raw nodes")?;
-        derived = sum(derived, mg.signals, "mod grid derived bindings")?;
+        derived = sum(
+            derived,
+            sum(mg.signals, mg.lfos, "mod grid derived bindings")?,
+            "mod grid derived bindings",
+        )?;
         raw_edges = sum(
             raw_edges,
             sum(mg.edges, mg.modulations, "mod grid raw edges")?,

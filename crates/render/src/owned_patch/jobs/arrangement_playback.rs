@@ -8,6 +8,7 @@ mod program;
 mod render;
 mod replace;
 use parameters::{ActiveOverride, DeferredOverride, next_version};
+use program::GridLfos;
 pub use program::PreparedArrangementProgram;
 pub use render::ArrangementProgress;
 use replace::PendingReplacement;
@@ -16,7 +17,7 @@ pub use replace::{ReplaceAttempt, ReplaceCompiledAttempt, ReplacementStatus};
 use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue};
 use super::observation::ObservationMap;
 use super::{grid_refusal, offline_export, preparation, selected_sources};
-use crate::owned_patch::{MixPolicy, compile, sources};
+use crate::owned_patch::{MixPolicy, NativeProgram, compile, sources};
 use perty_core::DeviceSampleRate;
 use perty_engine::{
     host::{
@@ -32,6 +33,8 @@ use perty_engine::{
             },
         },
     },
+    ir::NodeId as CoreNode,
+    logical::{DerivedNodeIdentity, DerivedNodeRole},
     observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
     plan::CompiledPlan,
     profile::HostProfile,
@@ -97,6 +100,7 @@ pub struct ArrangementPlayback {
     params: LiveParameterTable,
     observation: ObservationMap,
     meters: Option<meters::Meters>,
+    lfos: GridLfos,
     observers: Option<ObservationSubscriptions>,
     /// Taps that armed telemetry may still subscribe. Meters leave them free.
     telemetry_taps: Option<TapCount>,
@@ -138,6 +142,7 @@ impl ArrangementPlayback {
             end_frame,
             mut params,
             observation,
+            lfos,
             host,
             rate,
         } = *compiled;
@@ -174,6 +179,7 @@ impl ArrangementPlayback {
             params,
             observation,
             meters: None,
+            lfos,
             observers: None,
             telemetry_taps: None,
             param_warning,

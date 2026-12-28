@@ -207,6 +207,11 @@ impl SessionAudio {
         self.runtime.parameters.cancel_all();
         self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Binding);
         candidate.audio.renderer.inherit_input(&self.renderer);
+        if let Some(reset) = candidate.running.as_ref()
+            && let Some(lfos) = reset.lfos.as_ref()
+        {
+            (candidate.audio.renderer).inherit_lfos(&self.renderer, lfos);
+        }
         core::mem::swap(self, &mut candidate.audio);
         // Retain the old take with the installed owner until explicit cold removal.
         core::mem::swap(&mut self.pcm, &mut candidate.audio.pcm);
