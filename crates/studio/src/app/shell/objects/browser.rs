@@ -14,6 +14,12 @@ pub(in crate::app) struct Browser {
     track: Signal<Option<TrackId>>,
 }
 
+/// The selection of every view at one moment.
+pub(in crate::app) struct Selected {
+    objects: Vec<(Workspace, Option<Object>)>,
+    track: Option<TrackId>,
+}
+
 impl Browser {
     pub(in crate::app) fn new(ui: &Runtime, owner: &SongOwner) -> Self {
         let snapshot = owner.borrow().core.snapshot();
@@ -130,6 +136,17 @@ impl Browser {
             .ok_or(RuntimeError::Unmounted)?
             .map(|item| item.as_ref().and_then(|item| StripId::of(item.target)))
     }
+    /// The item of a Mod Grid on `track`, or else its first one.
+    pub(in crate::app) fn grid(&self, id: GraphId, track: Option<TrackId>) -> Option<Object> {
+        let snapshot = self.owner.borrow().core.snapshot();
+        let grids = &snapshot.document().data().mod_grids;
+        let assigned = &(grids.iter().find(|grid| grid.data().id == id)?.data()).assigned_tracks;
+        let items = self.items(Workspace::Modulation);
+        (track.into_iter().chain(assigned.iter().copied()).map(Some))
+            .chain([None])
+            .map(|track| Object::Modulation(id, track))
+            .find(|wanted| items.iter().any(|item| item.target == *wanted))
+    }
     pub(in crate::app) fn clear_placement(&self) -> Result<(), RuntimeError> {
         self.put(Workspace::Arrangement, None)
     }
@@ -170,6 +187,24 @@ impl Browser {
                 .find(|item| item.target == object)
         });
         self.put(view, row)
+    }
+    /// What is selected in every view, to bring back when an edit is taken back.
+    pub(in crate::app) fn selected(&self) -> Result<Selected, RuntimeError> {
+        let objects = (self.selections.iter())
+            .map(|(view, signal)| Ok((*view, signal.get()?.map(|item| item.target))))
+            .collect::<Result<_, RuntimeError>>()?;
+        Ok(Selected {
+            objects,
+            track: self.track.get()?,
+        })
+    }
+    pub(in crate::app) fn restore(&self, selected: &Selected) -> Result<(), RuntimeError> {
+        for (view, object) in &selected.objects {
+            if self.current(*view)? != *object {
+                self.restore_selection(*view, *object)?;
+            }
+        }
+        self.track.set(selected.track)
     }
     pub(super) fn items(&self, view: Workspace) -> Vec<Item> {
         inventory(self.owner.borrow().core.snapshot().document().data(), view)

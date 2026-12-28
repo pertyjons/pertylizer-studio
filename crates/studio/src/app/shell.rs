@@ -4,6 +4,7 @@ pub(super) mod commands;
 pub(super) mod layout;
 pub(super) mod objects;
 pub(super) mod preferences;
+pub(super) mod views;
 pub(super) mod workspace;
 use super::{Session, commands::Commands, keyboard, patch::PATCH_HELP, workspace::Editor};
 use crate::components::toolbar;

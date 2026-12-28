@@ -11,6 +11,7 @@ use perty_project::{
     },
     identity::{BusId, TrackId},
 };
+use perty_render::owned_patch::MixChannel;
 use std::collections::BTreeSet;
 
 /// A strip that can be selected. The master is not one of them.
@@ -64,6 +65,12 @@ impl StripId {
         match self {
             Self::Track(id) => id.as_u64(),
             Self::Return(id) => id.as_u64(),
+        }
+    }
+    pub fn channel(self) -> MixChannel {
+        match self {
+            Self::Track(id) => MixChannel::Track(id),
+            Self::Return(id) => MixChannel::Return(id),
         }
     }
     pub fn noun(self) -> &'static str {

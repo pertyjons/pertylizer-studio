@@ -73,6 +73,18 @@ mod project;
 use layout::{holds, sections};
 pub(crate) use project::project_parameters;
 
+/// The controls of one effect outside the canvas, as its card shows them.
+pub(crate) fn controls(
+    ui: &mut Runtime,
+    owner: &Rc<RefCell<Song>>,
+    node: &perty_project::graph::GraphNode,
+    live: &mut Live,
+) -> Result<Element, Error> {
+    let spec = ModuleSpec::read(node)?;
+    let name = spec.kind.name().to_owned();
+    Ok(panel(ui, owner, spec, &name, Links::default(), None, live)?.content)
+}
+
 pub(in crate::views) fn panel(
     ui: &mut Runtime,
     owner: &Rc<RefCell<Song>>,

@@ -6,7 +6,7 @@ use crate::app::{
     preview::Workspace,
     workspace::{Editor, Navigation, Visit},
 };
-pub(in crate::app) use browser::Browser;
+pub(in crate::app) use browser::{Browser, Selected};
 use pert_ui::prelude::*;
 use perty_project::{
     document::ProjectCandidate,

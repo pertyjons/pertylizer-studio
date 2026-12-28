@@ -4,6 +4,8 @@ mod notes;
 mod objects;
 mod references;
 pub(in crate::app) use notes::position;
+#[cfg(test)]
+pub(in crate::app) use objects::modulators::grids;
 
 use super::*;
 use crate::{
@@ -22,6 +24,7 @@ use perty_project::{
     authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
     identity::{PlacementId, TrackId},
 };
+use std::rc::Rc;
 
 #[derive(Clone, PartialEq, Eq)]
 enum Target {
@@ -196,7 +199,7 @@ impl Inspector {
             },
         )?;
         let empty = "Select a pattern, note, clip or track.";
-        self.showing(ui, session, message, shown, empty)
+        self.showing(ui, session, message, shown, empty, Workspace::Arrangement)
     }
 
     /// The inspector of the Mixer.
@@ -224,6 +227,7 @@ impl Inspector {
             message,
             shown,
             "Select a track, return or master.",
+            Workspace::Mixer,
         )
     }
 
@@ -234,6 +238,7 @@ impl Inspector {
         message: &Signal<String>,
         shown: ReadSignal<Option<Target>>,
         empty: &'static str,
+        home: Workspace,
     ) -> Result<ToolWindow, RuntimeError> {
         let objects = session.nav.objects.clone();
         let actions = mode_menu(&session.nav.icons, &self.mode, shown.clone())?;
@@ -246,8 +251,13 @@ impl Inspector {
         let owner = session.owner.clone();
         let inspector = self.clone();
         let message = message.clone();
-        let mixer = session.mixer.clone();
-        let levels = session.audition.meters();
+        let desk = Desk {
+            mixer: session.mixer.clone(),
+            levels: session.audition.meters(),
+            views: session.views(),
+            nav: session.nav.clone(),
+            home,
+        };
         let body = Dynamic::new(source, move |cx, state| {
             let Some((target, revision)) = state else {
                 return crate::components::panels::inspector::empty(empty);
@@ -263,8 +273,8 @@ impl Inspector {
             let result = match target {
                 Target::Pattern(id) => form.pattern(cx, &snapshot, *id),
                 Target::Clip(id) => form.clip(cx, &snapshot, *id),
-                Target::Strip(id) => form.strip(cx, &snapshot, *id, &mixer),
-                Target::Master => Ok(mixer.master_page(levels.clone())),
+                Target::Strip(id) => form.strip(cx, &snapshot, *id, &desk),
+                Target::Master => form.master(cx, &snapshot, &desk),
                 Target::Notes(id, notes) => form.notes(cx, &snapshot, *id, notes),
             };
             result.unwrap_or_else(|e| Label::new(e.to_string()).key("unavailable"))
@@ -284,6 +294,16 @@ struct Form {
     message: Signal<String>,
     inspector: Inspector,
     objects: crate::app::shell::objects::Browser,
+}
+
+/// What the pages of a strip need beside the form.
+struct Desk {
+    mixer: Rc<crate::app::mixer::Mixer>,
+    levels: ReadSignal<Option<Rc<crate::app::playback::MeterWindow>>>,
+    views: crate::app::shell::views::Views,
+    nav: crate::app::workspace::Navigation,
+    /// The view that the inspector belongs to.
+    home: Workspace,
 }
 
 type Edits = Result<Vec<Op>, Error>;

@@ -52,6 +52,21 @@ impl Palette {
     }
 
     /// Rebuild changed instruments, including those hidden by another tab.
+    /// The module that is selected on the open canvas.
+    pub(in crate::app) fn module(&self) -> Result<Option<String>, RuntimeError> {
+        self.selection.active().get()
+    }
+    /// Selects a module again after an edit that removed it was taken back.
+    pub(in crate::app) fn restore_module(
+        &self,
+        module: Option<String>,
+    ) -> Result<(), RuntimeError> {
+        if self.module()? != module {
+            self.selection.set_active(module)?;
+        }
+        Ok(())
+    }
+
     pub(in crate::app) fn project_history(
         &self,
         ui: &mut Runtime,

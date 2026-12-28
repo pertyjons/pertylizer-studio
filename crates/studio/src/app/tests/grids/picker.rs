@@ -182,6 +182,7 @@ fn a_target_names_its_tracks_and_shows_them_in_the_mixer() -> TestResult {
     lab.open(Workspace::Modulation)?;
 
     assert_eq!(lab.tracks()?.as_deref(), Some("Imported track, Second"));
+    lab.listed()?;
     lab.show(Some(1))?;
     lab.shows(600, "track-600")?;
 
@@ -191,11 +192,40 @@ fn a_target_names_its_tracks_and_shows_them_in_the_mixer() -> TestResult {
     lab.show(None)?;
     lab.shows(28, "track-28")?;
 
-    // The master is the last strip and no project object of its own.
     lab.open(Workspace::Modulation)?;
     let _rows = lab.pick(TARGET, &["master=Master"], "Volume")?;
+    lab.listed()?;
     lab.show(None)?;
-    lab.shows(28, "master")
+    lab.shows(0, "master")?;
+
+    // The strip's Mix page leads back to the grid.
+    let mix = (lab.ui.find_descendant(&lab.root, "mix")?).ok_or("mix")?;
+    let stripe = (lab.ui.find_descendant(&mix, "stripe-right")?).ok_or("stripe")?;
+    let bounds = (lab.ui.bounds(&stripe)?).ok_or("bounds")?;
+    Driver::new(&mut lab.ui).click_at(Point::new(bounds.x() + 12., bounds.y() + 12.)?)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let list = (lab.ui.find_descendant(&mix, "mod-grids")?).ok_or("list")?;
+    let grid = lab
+        .owner
+        .borrow()
+        .core
+        .snapshot()
+        .document()
+        .data()
+        .mod_grids[0]
+        .data()
+        .id;
+    let key = format!("grid-{}", grid.as_u64());
+    let button = (lab.ui.find_descendant(&list, &key)?).ok_or("grid")?;
+    Driver::new(&mut lab.ui).click(&button)?;
+    Driver::new(&mut lab.ui).settle()?;
+    // The master has no track of its own, so the grid opens at its first one.
+    let expected = Editor::Object(Object::Modulation(grid, Some(TrackId::try_from(28)?)));
+    let current = lab.session.nav.history.current();
+    assert_eq!(*current.get()?.ok_or("visit")?.value(), expected);
+    let back = lab.session.nav.history.back()?.ok_or("back")?;
+    assert_eq!(*back.value(), Editor::Object(Object::Master));
+    Ok(())
 }
 
 impl GridLab {
@@ -207,6 +237,28 @@ impl GridLab {
         };
         let text = (self.ui.find_descendant(&line, "track-names")?).ok_or("text")?;
         Ok(Driver::new(&mut self.ui).semantics(&text)?.name)
+    }
+
+    /// The strips whose Mix page lists the grid are those that its target names.
+    fn listed(&mut self) -> TestResult {
+        use crate::app::roll::inspector::grids;
+        use perty_render::owned_patch::MixChannel;
+        let snapshot = self.owner.borrow().core.snapshot();
+        let data = snapshot.document().data();
+        let name = |track: &perty_project::document::Track| match track {
+            perty_project::document::Track::Instrument(t) => t.metadata.name.clone(),
+            perty_project::document::Track::Automation(t) => t.metadata.name.clone(),
+        };
+        let tracks = (data.tracks.iter()).map(|t| (MixChannel::Track(t.id()), name(t)));
+        let returns =
+            (data.returns.iter()).map(|b| (MixChannel::Return(b.id), b.metadata.name.clone()));
+        let master = [(MixChannel::Master, "Master".to_owned())];
+        let names: Vec<_> = (tracks.chain(returns).chain(master))
+            .filter(|(channel, _)| grids(&snapshot, *channel).count() == 1)
+            .map(|(_, name)| name)
+            .collect();
+        assert_eq!(self.tracks()?, Some(names.join(", ")));
+        Ok(())
     }
 
     /// Clicks the Mixer button, and then a row when it lists several tracks.
@@ -230,7 +282,12 @@ impl GridLab {
     /// The Mixer has the track selected and the strip inside the window.
     fn shows(&self, track: u64, strip: &str) -> TestResult {
         let selected = self.session.nav.objects.current(Workspace::Mixer)?;
-        assert_eq!(selected, Some(Object::Track(TrackId::try_from(track)?)));
+        let expected = if strip == "master" {
+            Object::Master
+        } else {
+            Object::Track(TrackId::try_from(track)?)
+        };
+        assert_eq!(selected, Some(expected));
         let mix = (self.ui.find_descendant(&self.root, "mix")?).ok_or("mix")?;
         let area = (self.ui.bounds(&mix)?).ok_or("mix bounds")?;
         let strip = (self.ui.find_descendant(&mix, strip)?).ok_or("strip")?;
@@ -239,4 +296,36 @@ impl GridLab {
         assert!(strip.x() + strip.width() <= area.x() + area.width() + 1.);
         Ok(())
     }
+}
+
+/// An undo that a view cannot show leaves the selected grid on its canvas.
+#[test]
+fn a_failed_undo_keeps_the_new_grid_open() -> TestResult {
+    use crate::app::shell::views::FAIL_NEXT;
+    let song = Song::connection_lab().map_err(app_error)?;
+    let mut lab = GridLab::mount(song, Viewport::new(1480., 900., 1.)?)?;
+    lab.open(Workspace::Modulation)?;
+    let host = lab.host(Workspace::Modulation)?;
+    let create = (lab.ui.find_descendant(&host, "new-grid")?).ok_or("new grid")?;
+    Driver::new(&mut lab.ui).click(&create)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let made = lab.session.nav.objects.current(Workspace::Modulation)?;
+    assert!(made.is_some());
+    // This tool exists only for a grid that is shown.
+    let shown = |lab: &GridLab| -> Result<bool, Box<dyn std::error::Error>> {
+        let host = lab.host(Workspace::Modulation)?;
+        Ok(lab.ui.find_descendant(&host, "scope")?.is_some())
+    };
+    assert!(shown(&lab)?);
+    FAIL_NEXT.set(true);
+    let mut driver = Driver::new(&mut lab.ui);
+    driver.chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
+    driver.settle()?;
+    assert!(!FAIL_NEXT.get(), "nothing was projected");
+    assert_eq!(
+        lab.session.nav.objects.current(Workspace::Modulation)?,
+        made
+    );
+    assert!(shown(&lab)?);
+    Ok(())
 }

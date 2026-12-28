@@ -294,13 +294,13 @@ impl Navigation {
                     let editor = match channel {
                         MixChannel::Track(id) => Editor::Object(Object::Track(id)),
                         MixChannel::Return(id) => Editor::Object(Object::Return(id)),
-                        MixChannel::Master => Editor::Preview(Workspace::Mixer),
+                        MixChannel::Master => Editor::Object(Object::Master),
                     };
                     let visit = nav
                         .objects
                         .current(Workspace::Modulation)?
                         .map_or(Visit::Open, Visit::Follow);
-                    nav.show_channel(ui, editor, visit, Some(channel))
+                    nav.show(ui, editor, visit)
                 })?;
                 Ok(())
             }),
@@ -312,16 +312,6 @@ impl Navigation {
         ui: &mut Runtime,
         editor: Editor,
         visit: Visit,
-    ) -> Result<(), RuntimeError> {
-        self.show_channel(ui, editor, visit, None)
-    }
-
-    fn show_channel(
-        &self,
-        ui: &mut Runtime,
-        editor: Editor,
-        visit: Visit,
-        channel: Option<MixChannel>,
     ) -> Result<(), RuntimeError> {
         let editor = self.location(editor)?;
         let (key, title) = editor.destination();
@@ -349,9 +339,9 @@ impl Navigation {
                 Visit::Next | Visit::Follow(_) | Visit::Replay => Some("next-object"),
             };
             // The strip can be scrolled out of view.
-            let strip = match (channel, editor) {
-                (Some(MixChannel::Master), _) => Some("master".to_owned()),
-                (_, Editor::Object(object)) => StripId::of(object).map(StripId::key),
+            let strip = match editor {
+                Editor::Object(Object::Master) => Some("master".to_owned()),
+                Editor::Object(object) => StripId::of(object).map(StripId::key),
                 _ => None,
             };
             let strip = match strip {

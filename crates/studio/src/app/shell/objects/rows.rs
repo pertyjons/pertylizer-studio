@@ -92,10 +92,11 @@ pub(super) fn rows_for(
                 if only.is_some_and(|id| id != Object::Track(track.id())) {
                     continue;
                 }
-                let name = match track {
-                    Track::Instrument(t) => &t.metadata.name,
-                    Track::Automation(t) => &t.metadata.name,
+                // An automation track has no strip.
+                let Track::Instrument(instrument) = track else {
+                    continue;
                 };
+                let name = &instrument.metadata.name;
                 push(
                     Object::Track(track.id()),
                     format!("Track {} · {name}", track.id().as_u64()),

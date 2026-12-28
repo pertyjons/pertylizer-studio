@@ -47,7 +47,7 @@ An example display alone leaves the view open. Defer advanced controls until the
 
 [Mixer 2.0](studio/mixer-2.md) M1–M3 are delivered: channel meters, send
 editing and the Arrangement Mini Mixer. Physical listening remains open.
-The next proposed step is [return effect editing](studio/NEXT.md#mixer-backlog).
+[Mixer backlog](studio/NEXT.md#mixer-backlog) lists what remains there.
 A first version does not close the outstanding checks of its view.
 
 ## Musical demonstrations

@@ -17,7 +17,7 @@ pub(super) fn press(lab: &mut Lab, key: &str) -> TestResult {
     Ok(())
 }
 
-fn pick(lab: &mut Lab, menu: &str, index: usize) -> TestResult {
+pub(super) fn pick(lab: &mut Lab, menu: &str, index: usize) -> TestResult {
     let menu = within_mix(lab, menu)?;
     let mut driver = Driver::new(&mut lab.ui);
     let trigger = driver.exposed_part(&menu, "trigger")?;
@@ -44,7 +44,7 @@ pub(super) fn page(lab: &mut Lab, key: &str) -> TestResult {
     Ok(())
 }
 
-fn buses(lab: &Lab) -> Vec<ReturnBus> {
+pub(super) fn buses(lab: &Lab) -> Vec<ReturnBus> {
     lab.snapshot().document().data().returns.clone()
 }
 

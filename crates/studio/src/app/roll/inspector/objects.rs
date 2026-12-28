@@ -1,4 +1,5 @@
 mod clips;
+pub(super) mod modulators;
 mod sends;
 mod strips;
 use super::*;

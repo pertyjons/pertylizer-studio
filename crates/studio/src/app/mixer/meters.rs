@@ -10,14 +10,13 @@ impl Mixer {
         levels: ReadSignal<Option<Rc<MeterWindow>>>,
     ) -> Element {
         Column::new([
-            Label::new("Master").key("title"),
             master_display(levels),
             volume(&self.master),
             Label::new("Gain").key("gain"),
         ])
         .gap(6)
         .align(Align::Center)
-        .key("master-inspector")
+        .key("master-mix")
     }
 }
 

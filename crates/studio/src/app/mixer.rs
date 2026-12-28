@@ -1,6 +1,8 @@
 //! Track and return mixes, upstream of the project master and WAV export.
 mod binding;
+pub(super) mod chain;
 mod channel;
+pub(super) mod effects;
 mod meters;
 pub(in crate::app) mod mini;
 mod panels;

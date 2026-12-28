@@ -32,26 +32,10 @@ impl Session {
             }
             Ok(old)
         };
-        let project = |ui: &mut Runtime,
-                       old: &perty_project::authoring::revision::ProjectSnapshot|
-         -> Result<(), Error> {
-            self.projection.project_history(ui, &self.owner, old)?;
-            if old.document().data().sampling
-                != self
-                    .owner
-                    .borrow()
-                    .core
-                    .snapshot()
-                    .document()
-                    .data()
-                    .sampling
-            {
-                self.samples.refresh(ui)?;
-            }
-            self.nav.grids.history(ui, old)
-        };
+        let views = self.views();
+        let selected = views.selected()?;
         let old = step(direction)?;
-        if let Err(error) = project(ui, &old) {
+        if let Err(error) = views.project(ui, &old) {
             let recovery = match direction {
                 Undo => step(Redo),
                 Redo => {
@@ -60,7 +44,7 @@ impl Session {
                         .map(|()| prior)
                 }
             }
-            .and_then(|prior| project(ui, &prior));
+            .and_then(|prior| views.recover(ui, &prior, selected));
             if let Err(repair) = recovery {
                 return Err(format!("{error}. History recovery failed: {repair}").into());
             }

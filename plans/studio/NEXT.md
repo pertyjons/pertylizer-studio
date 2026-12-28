@@ -218,8 +218,11 @@ Run the Studio binary test filter `mixer` for gestures, interruption,
 file reopening, reordered meter identities and raw PCM comparisons.
 See the [walkthrough](mixer-2.md#verification-record) for window checks.
 
-Return effect editing, inserts on tracks and
-master and an overview of the Mod Grids affecting a track remain open.
+Since 2026-12-28 the inspector edits the effects of a return, a track's
+instrument and the master, and a strip lists the Mod Grids that target it. Run the
+test filters `mixer::chain`, `audition_ui::mixer` and `grids::picker`. Still open are
+a bypass switch, which needs a format change, an external sidechain on returns and
+the master, chain presets, and live preview of a send level.
 
 ## UI foundation
 

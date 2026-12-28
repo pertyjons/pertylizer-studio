@@ -1,3 +1,5 @@
+mod effects;
+mod master;
 mod mini;
 mod readings;
 mod returns;

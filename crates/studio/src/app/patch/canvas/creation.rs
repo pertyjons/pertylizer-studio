@@ -7,11 +7,27 @@ use perty_project::{
     },
     graph::SamplerDefinition,
     identity::SampleMapId,
+    sampling::UnitValue,
     scripts::ScriptDomain,
 };
 use serde_json::{Value, json};
 
 pub(in crate::app) fn factory(kind: &str, map: Option<SampleMapId>) -> Result<Factory, Error> {
+    build(kind, map, None)
+}
+
+/// An effect that passes only its own sound, if it can mix in the sound it gets.
+pub(in crate::app) fn wet(kind: &str) -> Result<Factory, Error> {
+    let full = serde_json::to_value(UnitValue::MAX)?;
+    build(kind, None, Some(("/mix", full)))
+}
+
+/// `set` replaces one default, in a module that has the field.
+fn build(
+    kind: &str,
+    map: Option<SampleMapId>,
+    set: Option<(&str, Value)>,
+) -> Result<Factory, Error> {
     match kind {
         "script" => {
             return Ok(Factory::Script {
@@ -31,6 +47,11 @@ pub(in crate::app) fn factory(kind: &str, map: Option<SampleMapId>) -> Result<Fa
     let mut config = json!({});
     for field in parameter_domains::fields(kind) {
         let value = match field.default_value {
+            _ if let Some((path, value)) = &set
+                && *path == field.path =>
+            {
+                value.clone()
+            }
             Some(token) => serde_json::from_str(token)?,
             None if kind == "sampler" && field.path == "/map" => {
                 serde_json::to_value(map.ok_or("Sampler requires a sample map in this project")?)?

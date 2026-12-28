@@ -1068,7 +1068,8 @@ edit the track's name, instrument, color, exact volume and pan, and existing
 sends. It is the same track inspector as in Arrangement.
 
 Select **Master** to inspect stereo peaks and change the same gain as on
-the master strip. Unpin the inspector to follow the selected strip.
+the master strip. Its **Effects** page edits the effects that every track and
+return passes before that gain. Unpin the inspector to follow the selected strip.
 
 ### Mini Mixer in Arrangement
 
@@ -1087,7 +1088,7 @@ Mixer for routing changes and the Master inspector.
 
 **Add return** creates a return with a reverb, a delay or no effect. It gets a
 strip between the tracks and the master, with mute, pan and volume but no solo.
-Its effect passes only the wet sound. To send a track to it, select the track and
+Its first effect starts with only the wet sound, if it has a **Mix**. To send a track to it, select the track and
 choose **Inspector → Routing → Add send**. A send starts at half level.
 Drag **Level** and release to commit one edit. Escape cancels it. Any
 intervening document edit also cancels the drag. Shared channels list the
@@ -1103,7 +1104,21 @@ points at the return.
 
 Tracks that play the same instrument share one mix stage. The song does not play
 until they have the same volume, pan, mute and sends. **Routing** names the
-tracks that differ. The effects of a return can be seen but not edited yet.
+tracks that differ.
+
+### Effects and Mod Grids of a strip
+
+**Inspector → Effects** shows the effects of the selected return or the master, or
+of the instrument that the selected track plays, in the order the sound passes
+them. Tracks with the same instrument share its effects. **Add effect** puts a new
+one last. The arrows move an effect and the bin removes it. Each is one undo step.
+Click an effect to see its controls, which are the same as on a module card. The
+page says which of them can be heard while you drag, if the effect uses them. Other
+settings that it uses are heard after you release the control. An effect stays while automation, a Mod Grid or a clip still
+points at it.
+
+**Inspector → Mix** lists the Mod Grids that target the selected strip. Click a name
+to open the grid at that track, or else at the first track it is assigned to.
 
 ### Balance and export
 

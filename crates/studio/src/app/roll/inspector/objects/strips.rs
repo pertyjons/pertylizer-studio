@@ -1,13 +1,11 @@
 //! Properties of an instrument track or a return.
-use super::*;
+use super::{modulators, *};
 use crate::{
-    app::mixer::strips::{StripId, bus},
+    app::mixer::{chain::ChainId, effects, strips::StripId},
     components::toolbar,
 };
-use perty_project::{
-    authoring::presentation::module_type,
-    document::{ReturnBus, TrackMetadata, TrackPerformanceMix},
-};
+use perty_project::document::{TrackMetadata, TrackPerformanceMix};
+use perty_render::owned_patch::MixChannel;
 
 impl Form {
     pub(in crate::app::roll::inspector) fn strip(
@@ -15,19 +13,32 @@ impl Form {
         ui: &impl StateOwner,
         s: &ProjectSnapshot,
         id: StripId,
-        mixer: &std::rc::Rc<crate::app::mixer::Mixer>,
+        desk: &Desk,
     ) -> Result<Element, Error> {
         let data = s.document().data();
         let metadata = id.metadata(s)?;
         let mut general = self.identity(ui, metadata, id);
         let mut tabs = Vec::new();
         match id {
-            StripId::Track(track) => general.insert(2, self.instrument(ui, data, track)?),
-            StripId::Return(id) => tabs.push(page("effects", "Effects", effects(bus(data, id)?)?)),
+            StripId::Track(track) => {
+                general.insert(2, self.instrument(ui, data, track)?);
+                let effects = self.inserts(ui, desk, data, track)?;
+                tabs.push(page("effects", "Effects", effects));
+            }
+            StripId::Return(id) => {
+                let chain = self.effects(ui, desk, ChainId::Return(id));
+                tabs.push(page("effects", "Effects", vec![chain]));
+            }
         }
         tabs.insert(0, page("general", "General", vec![grid(general)]));
-        tabs.insert(1, page("mix", "Mix", vec![self.mix(ui, id.mix(s)?, id)]));
-        tabs.push(page("routing", "Routing", self.sends(ui, s, id, mixer)?));
+        let mut mix = vec![self.mix(ui, id.mix(s)?, id)];
+        mix.extend(modulators::list(s, id.channel(), desk));
+        tabs.insert(1, page("mix", "Mix", mix));
+        tabs.push(page(
+            "routing",
+            "Routing",
+            self.sends(ui, s, id, &desk.mixer)?,
+        ));
         let kind = if matches!(id, StripId::Track(_)) {
             "Track"
         } else {
@@ -38,6 +49,82 @@ impl Form {
             Tabs::new(tabs).key("music-tabs"),
             format!("{}-inspector-{}", id.noun(), id.number()),
         ))
+    }
+
+    /// The master has a gain and effects, and nothing else that can be set.
+    pub(in crate::app::roll::inspector) fn master(
+        &self,
+        ui: &impl StateOwner,
+        s: &ProjectSnapshot,
+        desk: &Desk,
+    ) -> Result<Element, Error> {
+        let mut mix = vec![desk.mixer.master_page(desk.levels.clone())];
+        mix.extend(modulators::list(s, MixChannel::Master, desk));
+        let about = Label::new("Every track and return passes these before the gain.")
+            .style(pert_ui::TextStyle::Caption)
+            .overflow(pert_ui::TextOverflow::Wrap);
+        let chain = ChainId::Master(s.document().data().master.id);
+        let effects = self.effects(ui, desk, chain);
+        let tabs = vec![
+            page("mix", "Mix", mix),
+            page("effects", "Effects", vec![about.key("effects-of"), effects]),
+        ];
+        Ok(titled(
+            "Master".to_owned(),
+            Tabs::new(tabs).key("music-tabs"),
+            "master-inspector".to_owned(),
+        ))
+    }
+
+    /// The effects of the instrument that a track plays.
+    fn inserts(
+        &self,
+        ui: &impl StateOwner,
+        desk: &Desk,
+        data: &ProjectCandidate,
+        id: TrackId,
+    ) -> Result<Vec<Element>, Error> {
+        let Some(instrument) = track(data, id)?.instrument else {
+            let text = "Choose an instrument on the General page to give it effects.";
+            return Ok(vec![Label::new(text).key("no-instrument")]);
+        };
+        let name = (data.instruments.iter())
+            .find(|entry| entry.id == instrument)
+            .map(|entry| entry.name.as_str())
+            .ok_or("Instrument removed")?;
+        let others: Vec<_> = (data.tracks.iter())
+            .filter_map(|track| match track {
+                Track::Instrument(track)
+                    if track.id != id && track.instrument == Some(instrument) =>
+                {
+                    Some(track.metadata.name.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        let mut about = format!("Effects of {name}.");
+        if !others.is_empty() {
+            about.push_str(&format!(" They are also heard on {}.", others.join(", ")));
+        }
+        about.push_str(" The track's volume, pan and mute come before them.");
+        let about = Label::new(about)
+            .style(pert_ui::TextStyle::Caption)
+            .overflow(pert_ui::TextOverflow::Wrap);
+        Ok(vec![
+            about.key("effects-of"),
+            self.effects(ui, desk, ChainId::Channel(instrument)),
+        ])
+    }
+
+    fn effects(&self, ui: &impl StateOwner, desk: &Desk, chain: ChainId) -> Element {
+        effects::page(
+            ui,
+            &desk.views,
+            &desk.nav.icons,
+            self.objects.revision(),
+            &self.message,
+            chain,
+        )
     }
 
     fn instrument(
@@ -175,19 +262,4 @@ impl Form {
 /// than 0.01999998.
 fn shown(value: f32) -> String {
     ((f64::from(value) * 10_000.).round() / 10_000.).to_string()
-}
-
-/// The effects in the order the sound passes them.
-fn effects(bus: &ReturnBus) -> Result<Vec<Element>, Error> {
-    let mut rows = Vec::new();
-    for id in &bus.effect_order {
-        if let Some(node) = bus.effects.nodes.iter().find(|node| node.id == *id) {
-            let name = module_type(&node.definition)?.map_or("Effect", |module| module.name);
-            rows.push(Label::new(name).key(format!("effect-{}", id.as_u64())));
-        }
-    }
-    if rows.is_empty() {
-        rows.push(Label::new("No effects. The sound passes unchanged.").key("no-effects"));
-    }
-    Ok(rows)
 }
