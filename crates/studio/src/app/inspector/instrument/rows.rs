@@ -16,6 +16,12 @@ pub(super) fn categories() -> [(InstrumentCategory, &'static str); 8] {
     ]
 }
 
+pub(in crate::app) fn category_name(category: InstrumentCategory) -> &'static str {
+    (categories().into_iter())
+        .find(|(entry, _)| *entry == category)
+        .map_or("Uncategorized", |(_, name)| name)
+}
+
 pub(super) fn name(setting: &Setting<String>) -> Property {
     let save = setting.clone();
     let field = TextField::new(setting.value.clone())

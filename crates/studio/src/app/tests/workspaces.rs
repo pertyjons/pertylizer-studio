@@ -86,7 +86,7 @@ fn cases() -> Vec<(&'static str, Editor, Lab)> {
     let patch: Lab = Song::connection_lab;
     let notes: Lab = Song::note_fx_lab;
     vec![
-        ("start", Editor::Start, patch),
+        ("start", Editor::Start, notes),
         ("patch", Editor::Patch, patch),
         ("add-module", Editor::Patch, patch),
         (

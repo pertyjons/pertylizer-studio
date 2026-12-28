@@ -20,6 +20,8 @@ pub(super) struct Instruments {
     /// What the keys play. It equals `chosen` unless it is pinned.
     playing: Signal<Option<InstrumentId>>,
     pinned: Signal<bool>,
+    /// The instruments chosen in this session, latest first.
+    recent: Signal<Vec<InstrumentId>>,
 }
 
 impl Instruments {
@@ -29,6 +31,7 @@ impl Instruments {
             chosen: ui.signal(initial),
             playing: ui.signal(initial),
             pinned: ui.signal(false),
+            recent: ui.signal(initial.into_iter().collect()),
             ids: Rc::new(names.keys().copied().collect()),
             names: ui.signal(names),
         }
@@ -59,6 +62,10 @@ impl Instruments {
     pub(super) fn choose(&self, key: Option<&str>) -> Result<(), RuntimeError> {
         if let Some(id) = self.resolve(key) {
             self.chosen.set(Some(id))?;
+            self.recent.update(|recent| {
+                recent.retain(|other| *other != id);
+                recent.insert(0, id);
+            })?;
             if !self.pinned.get()? {
                 self.playing.set(Some(id))?;
             }
@@ -84,6 +91,16 @@ impl Instruments {
     /// The instrument that Patch Editor shows and the browsers mark.
     pub(super) fn chosen(&self) -> ReadSignal<Option<InstrumentId>> {
         self.chosen.read_only()
+    }
+
+    /// Every instrument, the latest chosen first and the rest in project order.
+    pub(super) fn by_recency(&self) -> Result<Vec<InstrumentId>, RuntimeError> {
+        let mut ids = self.recent.get()?;
+        let rest: Vec<_> = (self.ids.iter().copied())
+            .filter(|id| !ids.contains(id))
+            .collect();
+        ids.extend(rest);
+        Ok(ids)
     }
 
     /// The instrument that the keys, a pattern loop and Add track use.

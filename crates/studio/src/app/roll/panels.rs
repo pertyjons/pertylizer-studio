@@ -126,8 +126,7 @@ fn instruments(
     let draggable = matches!(editor, Editor::Arrangement { .. });
     let context = session.instruments.clone();
     let open = controller.expanded_binding(ui, "instrument-browser")?;
-    let status = session.nav.status.clone();
-    let palette = session.projection.clone();
+    let choose = session.choose_instrument();
     let data = ReadSignal::combine(
         (
             &open,
@@ -145,9 +144,7 @@ fn instruments(
             return Label::new("No instruments").key("empty");
         }
         let rows = names.iter().map(|(&id, name)| {
-            let context = context.clone();
-            let status = status.clone();
-            let palette = palette.clone();
+            let choose = choose.clone();
             BrowserRow {
                 transfer: draggable.then_some(Transfer {
                     item: Item::Instrument(id),
@@ -159,12 +156,7 @@ fn instruments(
                 selected: *current == Some(id),
             }
             .build(format!("{prefix}-instrument-{}", id.as_u64()), move || {
-                palette.choose_instrument(id)?;
-                status.set(if context.target().get()? != Some(id) {
-                    "Another instrument is pinned. Unpin to play the selected one".into()
-                } else {
-                    String::new()
-                })
+                choose(id)
             })
         });
         Column::new(rows)

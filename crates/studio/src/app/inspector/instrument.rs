@@ -51,6 +51,7 @@ use perty_project::{
     },
 };
 use playing::Playing;
+pub(in crate::app) use rows::category_name;
 use rows::{area, categories, choice, name, switch, text};
 use std::rc::Rc;
 use voices::Voices;

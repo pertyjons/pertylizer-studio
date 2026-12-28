@@ -262,6 +262,14 @@ instrument is pinned in the transport, unpin it to hear the new choice.
 Each tab keeps its panel state and grid zoom. Scroll compact editors vertically
 and wide control rows horizontally to reach the remaining controls.
 
+### Start
+
+**Start** links to every editor. **Instruments** at the left lists the instruments of the
+open project, with those chosen latest in this session first. The order stays as it is while
+Start is open. Clicking an instrument makes it active, as in the other lists. **Details** at
+the right shows its category, its number of modules and the tracks that use it, with a link to
+Patch Editor, and then the project's author, contents and description.
+
 ### Note Grid and Mod Grid
 
 Try the three detached playback labs from the workspace root. They reuse the

@@ -21,3 +21,25 @@ pub(super) struct Session {
     pub(super) nav: workspace::Navigation,
     pub(super) palette: pert_ui::CommandPaletteController,
 }
+
+impl Session {
+    /// What a click in an instrument list does. A pin keeps what the keys play.
+    pub(super) fn choose_instrument(
+        &self,
+    ) -> impl Fn(perty_project::identity::InstrumentId) -> Result<(), RuntimeError> + Clone + 'static
+    {
+        let (palette, playing, status) = (
+            self.projection.clone(),
+            self.instruments.target(),
+            self.nav.status.clone(),
+        );
+        move |id| {
+            palette.choose_instrument(id)?;
+            status.set(if playing.get()? == Some(id) {
+                String::new()
+            } else {
+                "Another instrument is pinned. Unpin to play the selected one".into()
+            })
+        }
+    }
+}

@@ -7,6 +7,20 @@ The trials dated 2026-12-25 below used `--mcp-ui` in lab windows of 1280 × 820.
 They read the screen and the audio status. They do not replace listening,
 physical input or save and reopen, which a lab window refuses.
 
+## Start
+
+[Start](../../crates/studio/README.md#start) has panels for the project's instruments and
+details. No bottom panel is planned, because the global tools are already there. Next:
+
+1. Recent projects above Instruments. Studio does not remember opened files yet. Keep the list
+   in a user file beside `appearance.json`, with a summary of each project so that **Details**
+   can describe one without opening its archive.
+2. Recovery offers and **New project** on the page. Recovery is only in the File menu, and there
+   is no New project.
+3. The bundled examples, and opening on Start when no project is given.
+
+Instruments from other projects need preset import first. Studio only exports presets.
+
 ## Tracker
 
 Record works over a pattern loop: count-in, metronome, separate passes, Overdub or

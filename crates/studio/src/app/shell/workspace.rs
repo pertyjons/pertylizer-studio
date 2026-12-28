@@ -78,7 +78,7 @@ pub(in crate::app) fn tabs(
 ) -> Result<Tabs, RuntimeError> {
     let nav = &session.nav;
     let mut tabs = vec![
-        Editor::Start.tab(&nav.icons, start(nav)?),
+        Editor::Start.tab(&nav.icons, crate::app::start::view(ui, session)?),
         Editor::Patch.tab(&nav.icons, patch),
     ];
     for view in Workspace::ALL {
@@ -98,75 +98,6 @@ pub(in crate::app) fn tabs(
             }
             Ok(())
         }))
-}
-
-/// The Start page: what each editor is for, and a way into it.
-fn start(nav: &Navigation) -> Result<Element, RuntimeError> {
-    let editors = [
-        (Editor::Patch, "Build an instrument from modules and cables"),
-        (
-            Editor::Preview(Workspace::Patterns),
-            "Write notes in a piano roll or tracker",
-        ),
-        (
-            Editor::Preview(Workspace::Arrangement),
-            "Place patterns on tracks to make a song",
-        ),
-        (
-            Editor::Preview(Workspace::Mixer),
-            "Balance the tracks and the master",
-        ),
-        (
-            Editor::Preview(Workspace::Notes),
-            "Process a pattern's notes with modules",
-        ),
-        (
-            Editor::Preview(Workspace::Modulation),
-            "Modulate the project with modules",
-        ),
-        (
-            Editor::Preview(Workspace::Samples),
-            "Import samples and map them to keys",
-        ),
-        (
-            Editor::Preview(Workspace::Analyze),
-            "Inspect waveform, spectrum and levels",
-        ),
-    ];
-    let rows = editors.into_iter().map(|(editor, purpose)| {
-        let (key, title) = editor.destination();
-        let open = Link::new(title, nav.open(editor)).leading_icon(editor.icon(&nav.icons));
-        [
-            Row::new([toolbar::explained(
-                &format!("start-{key}"),
-                open,
-                format!("Open {title}"),
-            )])
-            .key(format!("link-{key}")),
-            Label::new(purpose)
-                .color_role(pert_ui::ColorRole::Muted)
-                .key(format!("purpose-{key}")),
-        ]
-    });
-    let editors = pert_ui::Grid::new(
-        [pert_ui::Track::CONTENT, pert_ui::Track::CONTENT],
-        rows.flatten(),
-    )?
-    .gap(12);
-    let page = Column::new([
-        Label::new("Pertylizer Studio")
-            .style(pert_ui::TextStyle::Heading)
-            .key("title"),
-        editors.key("editors"),
-        Label::new(
-            "Open and save projects from the File menu.\nDrag a tab out to give it its own window. Close the window to put it back.",
-        )
-        .color_role(pert_ui::ColorRole::Muted)
-        .key("tips"),
-    ])
-    .gap(20)
-    .key("page");
-    Ok(pert_ui::ScrollArea::new(pert_ui::Container::page(page).key("inset")).key("welcome"))
 }
 
 pub(in crate::app) enum Visit {
