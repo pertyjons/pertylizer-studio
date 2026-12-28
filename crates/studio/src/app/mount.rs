@@ -135,7 +135,7 @@ pub(super) fn mount_with_commands(
         &owner,
         &audition,
         nav.objects.pattern()?,
-        patch.instruments.target()?,
+        patch.instruments.target(),
     )?;
     let session = Rc::new(Session {
         samples: samples::Editor::new(
@@ -143,7 +143,7 @@ pub(super) fn mount_with_commands(
             owner.clone(),
             nav.clone(),
             audition.clone(),
-            patch.instruments.target()?,
+            patch.instruments.target(),
         ),
         pattern_tracker: ui.signal(false),
         pattern_panels: pert_ui::ToolWindowController::new(),

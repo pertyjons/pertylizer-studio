@@ -676,7 +676,7 @@ fn instrument_buttons_follow_the_keyboard_pin_in_both_editors() -> TestResult {
     let snapshot = lab.snapshot();
     let first = snapshot.document().data().instruments[0].id;
     let second = snapshot.document().data().instruments[1].id;
-    let target = lab.session.instruments.target()?;
+    let target = lab.session.instruments.target();
     for (view, prefix, id) in [
         (Workspace::Patterns, "patterns", second),
         (Workspace::Arrangement, "arrangement", first),
@@ -695,14 +695,19 @@ fn instrument_buttons_follow_the_keyboard_pin_in_both_editors() -> TestResult {
             .ok_or("instrument button")?;
         let previous = target.get()?;
         assert_ne!(previous, Some(id));
-        lab.session.instruments.toggle_pin()?;
+        lab.session.instruments.set_pinned(true)?;
         Driver::new(&mut lab.ui).settle()?;
         Driver::new(&mut lab.ui).click(&select)?;
         Driver::new(&mut lab.ui).settle()?;
         assert_eq!(target.get()?, previous);
-        lab.session.instruments.toggle_pin()?;
+        // The list marks the edited instrument, not the pinned one.
+        assert!(selected_row(&mut lab, &key)?);
+        lab.session.instruments.set_pinned(false)?;
         Driver::new(&mut lab.ui).settle()?;
         assert_eq!(target.get()?, Some(id));
+        // Patch Editor shows the same instrument.
+        let shown = lab.session.projection.active.get()?;
+        assert_eq!(lab.session.instruments.resolve(shown.as_deref()), Some(id));
         assert!(selected_row(&mut lab, &key)?);
     }
     assert_eq!(lab.snapshot().revision(), snapshot.revision());

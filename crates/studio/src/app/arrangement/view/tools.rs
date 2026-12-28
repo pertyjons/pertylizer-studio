@@ -91,11 +91,11 @@ fn more_tracks(session: &Session, shared: &Shared) -> Element {
 
 fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError> {
     let owner = session.owner.clone();
-    let target = session.instruments.target()?;
+    let target = session.instruments.target();
     let feedback = shared.message.clone();
     let page = shared.offset.clone();
     let icon = session.nav.icons.tools.track_add.clone();
-    let help = "Add a track that plays the selected keyboard instrument";
+    let help = "Add a track that plays the active instrument";
     Ok(toolbar::primary(
         "add-track",
         icon,
@@ -103,7 +103,7 @@ fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError
         help,
         move |_| {
             let Some(id) = target.get()? else {
-                return feedback.set("Choose a keyboard instrument".into());
+                return feedback.set("Choose an instrument in the transport".into());
             };
             let snapshot = owner.borrow().core.snapshot();
             if let Err(e) =

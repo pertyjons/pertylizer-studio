@@ -133,7 +133,14 @@ to related views at the far end. Hover over any control to see what it does.
 Controls that do not fit move to **…**. The line below the editor shows the
 latest message, or what you can do in the view.
 
-In Patch Editor the toolbar shows the active instrument. The sidebar
+**Instrument** in the transport chooses the active instrument from any view.
+Patch Editor opens it, and the keys, **Loop pattern** and **Add track** use it.
+Choosing an instrument in Patch Editor or under **Instruments** in Arrangement and
+Patterns changes it too. The pin beside it keeps that instrument playing while you
+edit another. **Instrument** then changes only what plays, and the other lists change
+what Patch Editor shows. Release the pin to play the edited instrument again.
+
+In Patch Editor the toolbar shows the instrument being edited. The sidebar
 button before the name hides Instruments and Modules together when
 both are docked there in their default groups. Otherwise it restores both
 to the left. The reset icon opens a parameter picker
@@ -250,8 +257,8 @@ Arrangement and Patterns start with **Patterns** open at the upper left.
 The folder icon hides or restores it. Choose a pattern to change the source
 in both editors while staying in the current tab. Each entry shows its length
 and placement count. Open **Instruments** with the sliders icon at the lower
-left. Clicking an instrument changes the keyboard target. If the keyboard
-is pinned, unpin it to hear the new choice.
+left. Clicking an instrument makes it active, also in Patch Editor. If another
+instrument is pinned in the transport, unpin it to hear the new choice.
 Each tab keeps its panel state and grid zoom. Scroll compact editors vertically
 and wide control rows horizontally to reach the remaining controls.
 
@@ -599,7 +606,7 @@ The picker supports regular faces in standalone TTF and OTF files.
 Collections are excluded. Font changes outside Studio require a restart.
 
 The bottom tool stripe toggles Keyboard, Note history and Console.
-Hold and Pin sit beside the keys. The keyboard header has an icon for
+Hold sits beside the keys. The keyboard header names the instrument and has an icon for
 opening a separate window. Hover over header icons for their actions.
 While a pattern loops, the keys of its instrument can be played from the
 on-screen keyboard, the keys beside Piano Roll and the computer keyboard in
@@ -609,7 +616,7 @@ disappear when the loop stops. Step entry in Tracker hides them.
 Note history shows the latest keys played on the keyboard, in Piano Roll and
 in Tracker. A key played over a pattern loop also shows its bar.beat.tick, and
 the footer adds the pass and how long it was held. Use the trash icon to clear the plot.
-Drag the divider between Keyboard and Note history, pin an instrument
+Drag the divider between Keyboard and Note history, pin an instrument in the transport
 and switch tabs. Drag an editor tab out
 to move the whole editor to another window. Local panels can float inside
 their editor. Patch panels can also open in separate windows. Press F10
@@ -747,7 +754,7 @@ Shift-click to toggle notes, Shift-drag from empty space to add a rectangle
 or press Ctrl/Cmd+A to select all. Drag a selection or nudge it with the
 arrow keys. Left and right move by the current snap, up and down by a
 semitone. **Snap** includes triplets and **Off** uses single ticks. Click
-the piano keys to audition the keyboard instrument. **All keys** opens
+the piano keys to audition the active instrument. **All keys** opens
 the full MIDI range, which opens automatically for notes outside C4–C5.
 
 Select one note to edit MIDI pitch, start and length in ticks and velocity
@@ -763,7 +770,7 @@ the selected placement. These read-only notes are absent for an unplaced
 pattern. Use **+ bar** and **− bar** to change the source length. A shorter
 length must still contain every note.
 
-Loop uses the keyboard instrument at startup and project tempo from song tick zero.
+Loop starts with the active instrument and project tempo from song tick zero.
 The grid edits patterns up to 4096 bars, also those with automation.
 Editing and independent copies preserve per-note performance values. A pattern
 with automation, node slots or Note Grids, its own or those of its notes, cannot be
@@ -1088,7 +1095,7 @@ enabling a project loop region, also stop playback.
 keeps the original as source until you click the copy. **Remove placement**
 removes the selected visible clip and keeps its pattern. Double-click a clip
 or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four bars at a time.
-**More tracks** cycles through bound tracks. **Add track** uses the keyboard
+**More tracks** cycles through bound tracks. **Add track** uses the active
 instrument. Click **M** to mute a track or click its level strip to set
 the track volume. Click a track name to select its clips. The timeline extends beyond the last placement.
 

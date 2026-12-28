@@ -319,7 +319,7 @@ fn playhead_tracks_only_the_visible_sample_and_keys_play_the_patch() -> TestResu
         session.audition.held(),
         session
             .instruments
-            .target()?
+            .target()
             .get()?
             .map(|id| (id, MidiNote::C4))
     );

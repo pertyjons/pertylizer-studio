@@ -52,7 +52,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         next.pattern(p.id)?;
         feedback.set(String::new())
     });
-    let target = session.instruments.target()?;
+    let target = session.instruments.target();
     let names = session.instruments.names();
     let name = ReadSignal::combine((&target, &names), |(id, names)| {
         id.and_then(|id| names.get(&id))
@@ -95,8 +95,8 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         true,
         move |_| audition.stop(),
     );
-    let help = name
-        .map(|name| format!("{name} · Plays the loop. Choose another in the Instruments panel"))?;
+    let help =
+        name.map(|name| format!("{name} · Plays the loop. Choose another in the transport"))?;
     // The readout has a fixed width, so a long name is shortened here.
     let shown = name.map(|name| {
         if name.chars().count() <= INSTRUMENT_CHARS {
@@ -293,7 +293,7 @@ fn surface(
             band: None,
             keys: Default::default(),
             audition: session.audition.clone(),
-            target: session.instruments.target()?,
+            target: session.instruments.target(),
         },
     ))
     .key(format!("{key}-viewport"));

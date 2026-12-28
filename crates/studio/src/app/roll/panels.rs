@@ -1,7 +1,6 @@
 //! Local panel state belongs to each tab. Both browsers select the same source pattern.
 pub(in crate::app) mod source;
 use super::*;
-use crate::app::context::Instruments;
 use crate::components::panels;
 use pert_ui::{Dynamic, EdgeMode, ToolEdge, ToolWindow, ToolWindowLayout};
 use perty_project::timeline::Placement;
@@ -128,14 +127,15 @@ fn instruments(
     let context = session.instruments.clone();
     let open = controller.expanded_binding(ui, "instrument-browser")?;
     let status = session.nav.status.clone();
+    let palette = session.projection.clone();
     let data = ReadSignal::combine(
         (
             &open,
             &session.nav.objects.revision(),
             &context.names(),
-            &context.target()?,
+            &context.chosen(),
         ),
-        |(open, revision, names, target)| open.then(|| (*revision, names.clone(), *target)),
+        |(open, revision, names, chosen)| open.then(|| (*revision, names.clone(), *chosen)),
     )?;
     let list = Dynamic::new(data, move |_, state| {
         let Some((revision, names, current)) = state else {
@@ -147,7 +147,7 @@ fn instruments(
         let rows = names.iter().map(|(&id, name)| {
             let context = context.clone();
             let status = status.clone();
-            let key = Instruments::key(id);
+            let palette = palette.clone();
             BrowserRow {
                 transfer: draggable.then_some(Transfer {
                     item: Item::Instrument(id),
@@ -159,9 +159,9 @@ fn instruments(
                 selected: *current == Some(id),
             }
             .build(format!("{prefix}-instrument-{}", id.as_u64()), move || {
-                context.choose(Some(&key))?;
-                status.set(if context.pin().get()?.is_some_and(|pin| pin != id) {
-                    "Keyboard pinned. Unpin to hear the selected instrument".into()
+                palette.choose_instrument(id)?;
+                status.set(if context.target().get()? != Some(id) {
+                    "Another instrument is pinned. Unpin to play the selected one".into()
                 } else {
                     String::new()
                 })

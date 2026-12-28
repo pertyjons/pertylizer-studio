@@ -27,40 +27,19 @@ pub(super) fn panels(
     tools: ToolWindowController,
     audition: Rc<Controller>,
 ) -> Result<(ToolWindow, ToolWindow), RuntimeError> {
-    let target = context.target()?;
-    let pinned = context.pin();
-    let caption = pinned.map(|pin| if pin.is_some() { "Unpin" } else { "Pin" }.to_owned())?;
-    let pin_help = pinned.map(|pin| {
-        if pin.is_some() {
-            "Unpin: let the keyboard follow the selected instrument"
-        } else {
-            "Pin: keep the keyboard on this instrument"
-        }
-        .to_owned()
-    })?;
-    let names = context.names();
-    let instrument = ReadSignal::combine((&target, &pinned, &names), |(id, pin, names)| {
+    let target = context.target();
+    let title = (&target, &context.pinned(), &context.names());
+    let instrument = ReadSignal::combine(title, |(id, pinned, names)| {
         let name = id
             .and_then(|id| names.get(&id))
             .map_or("No instrument", String::as_str);
-        let mode = if pin.is_some() { "Pinned" } else { "Following" };
+        let mode = if *pinned { "Pinned" } else { "Following" };
         format!("Keyboard    /    {name}    ·    {mode}")
     })?;
     let latch = audition.clone();
-    let pin = Button::icon(icons.pin.clone(), caption.clone(), move |_| {
-        context.toggle_pin()
-    })
-    .enabled(target.map(Option::is_some)?)
-    .frameless()
-    .key("pin-instrument");
-    let controls = Row::new([
-        pert_ui::InlineToggle::new(latch.hold(), "Hold notes after the keys are released")
-            .icon(icons.sustain_pedal.clone())
-            .on_change(move |_, on| latch.hold_changed(on))
-            .key("keyboard-hold"),
-        pert_ui::Tooltip::new(pin, pin_help).key("pin-instrument-help"),
-    ])
-    .gap(0);
+    let hold = pert_ui::InlineToggle::new(latch.hold(), "Hold notes after the keys are released")
+        .icon(icons.sustain_pedal.clone())
+        .on_change(move |_, on| latch.hold_changed(on));
     let detach = crate::components::panels::header_action(
         "detach-keyboard",
         Icon::OpenInNew,
@@ -88,7 +67,7 @@ pub(super) fn panels(
         "keyboard",
         instrument,
         Row::new([
-            controls.key("keyboard-controls"),
+            hold.key("keyboard-hold"),
             Element::new(
                 "piano-keys",
                 Keys {

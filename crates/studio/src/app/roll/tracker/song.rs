@@ -142,7 +142,7 @@ impl SongTracker {
             held: None,
             keys: Default::default(),
             audition: session.audition.clone(),
-            instrument: session.instruments.target()?,
+            instrument: session.instruments.target(),
         })
     }
 }

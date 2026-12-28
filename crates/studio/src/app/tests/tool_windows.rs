@@ -178,17 +178,16 @@ fn held_key_keeps_its_instrument_when_following_changes() -> TestResult {
             .key("tools"),
     )?;
     Driver::new(&mut ui).settle()?;
-    let pin = ui.find_descendant(&root, "pin-instrument")?.ok_or("pin")?;
-    Driver::new(&mut ui).click(&pin)?;
+    context.set_pinned(true)?;
     context.choose(Some("instrument-24"))?;
-    assert_eq!(context.target()?.get()?, Some(a));
+    assert_eq!(context.target().get()?, Some(a));
     let keys = ui.find_descendant(&root, "piano-keys")?.ok_or("keys")?;
     let bounds = ui.bounds(&keys)?.ok_or("bounds")?;
     let at = Point::new(bounds.x() + 7., bounds.y() + 10.)?;
     pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary))?;
-    context.toggle_pin()?;
+    context.set_pinned(false)?;
     Driver::new(&mut ui).settle()?;
-    assert_eq!(context.target()?.get()?, Some(b));
+    assert_eq!(context.target().get()?, Some(b));
     let held = |ui: &Runtime, key: &str| {
         ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("held_instrument"),Some(pert_ui::InspectValue::Text(value)) if value==key))
     };
@@ -281,7 +280,7 @@ fn global_keyboard_follows_tabs_and_can_leave_the_main_window() -> TestResult {
 }
 
 #[test]
-fn a_category_clears_the_module_browser_and_an_instrument_fills_it() -> TestResult {
+fn a_category_keeps_the_open_instrument_and_its_modules() -> TestResult {
     let mut ui = crate::test_runtime();
     let root = lab(&mut ui)?;
     let tree = ui
@@ -296,7 +295,7 @@ fn a_category_clears_the_module_browser_and_an_instrument_fills_it() -> TestResu
         .find(|id| ui.key(id).is_ok_and(|key| key.starts_with("category-")))
         .ok_or("category")?;
     Driver::new(&mut ui).click(&category)?;
-    assert!(shown(&ui)?.is_none());
+    assert!(shown(&ui)?.is_some());
     let instrument = ui.find(&tree, &["instrument-23"])?.ok_or("instrument")?;
     Driver::new(&mut ui).click(&instrument)?;
     let filter = shown(&ui)?.ok_or("filter row")?;

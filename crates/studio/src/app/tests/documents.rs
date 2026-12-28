@@ -125,7 +125,7 @@ fn replacement_switches_commands_only_after_the_original_closes() -> TestResult 
     Driver::new(&mut ui).settle()?;
     let pin = ui.find_descendant(&root, "pin-instrument")?.ok_or("pin")?;
     Driver::new(&mut ui).click(&pin)?;
-    assert!(commands.session()?.instruments.pin().get()?.is_some());
+    assert!(commands.session()?.instruments.pinned().get()?);
     let stale = owner
         .borrow()
         .core
@@ -170,7 +170,7 @@ fn replacement_switches_commands_only_after_the_original_closes() -> TestResult 
         Ok(())
     };
     Driver::new(&mut ui).settle()?;
-    assert!(commands.session()?.instruments.pin().get()?.is_some());
+    assert!(commands.session()?.instruments.pinned().get()?);
     show_analyze(&mut ui, &root)?;
     assert!(commands.session()?.nav.history.state().get()?.can_go_back());
     let close = owner
@@ -183,7 +183,7 @@ fn replacement_switches_commands_only_after_the_original_closes() -> TestResult 
     let next = replace(&mut ui, close)?;
     Driver::new(&mut ui).settle()?;
     assert!(ui.children(&root).is_err());
-    assert!(commands.session()?.instruments.pin().get()?.is_none());
+    assert!(!commands.session()?.instruments.pinned().get()?);
     assert!(!commands.session()?.nav.history.state().get()?.can_go_back());
     assert_eq!(
         layout::capture(&ui, &next).map_err(crate::document::app_error)?,

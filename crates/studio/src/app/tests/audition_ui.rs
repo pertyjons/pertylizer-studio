@@ -1,3 +1,4 @@
+mod active_instrument;
 mod cutoff;
 mod held_keys;
 mod interval_grid;

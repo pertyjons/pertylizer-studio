@@ -1,6 +1,9 @@
-//! Document-local audition follows explicit instrument choices, independent of editor focus.
+//! The document's active instrument. Editors choose one, and the transport can
+//! pin another for playing. Focus alone never changes either.
+mod selector;
 use pert_ui::prelude::*;
 use perty_project::identity::InstrumentId;
+pub(super) use selector::group;
 use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
@@ -12,15 +15,20 @@ pub(super) type Names = BTreeMap<InstrumentId, String>;
 pub(super) struct Instruments {
     ids: Rc<BTreeSet<InstrumentId>>,
     names: Signal<Names>,
-    following: Signal<Option<InstrumentId>>,
-    pinned: Signal<Option<InstrumentId>>,
+    /// The latest choice in an editor, which Patch Editor shows.
+    chosen: Signal<Option<InstrumentId>>,
+    /// What the keys play. It equals `chosen` unless it is pinned.
+    playing: Signal<Option<InstrumentId>>,
+    pinned: Signal<bool>,
 }
 
 impl Instruments {
     pub(super) fn new(ui: &Runtime, names: Names, initial: Option<InstrumentId>) -> Self {
+        let initial = initial.filter(|id| names.contains_key(id));
         Self {
-            following: ui.signal(initial.filter(|id| names.contains_key(id))),
-            pinned: ui.signal(None),
+            chosen: ui.signal(initial),
+            playing: ui.signal(initial),
+            pinned: ui.signal(false),
             ids: Rc::new(names.keys().copied().collect()),
             names: ui.signal(names),
         }
@@ -47,30 +55,40 @@ impl Instruments {
         Ok(())
     }
 
+    /// Takes a choice made in an editor. A pin keeps what the keys play.
     pub(super) fn choose(&self, key: Option<&str>) -> Result<(), RuntimeError> {
         if let Some(id) = self.resolve(key) {
-            self.following.set(Some(id))?;
+            self.chosen.set(Some(id))?;
+            if !self.pinned.get()? {
+                self.playing.set(Some(id))?;
+            }
         }
         Ok(())
     }
 
-    pub(super) fn toggle_pin(&self) -> Result<(), RuntimeError> {
-        let next = if self.pinned.get()?.is_some() {
-            None
-        } else {
-            self.following.get()?
-        };
-        self.pinned.set(next)
+    /// Pins what the keys play, or returns them to the latest choice.
+    /// Without an instrument there is nothing to pin.
+    pub(super) fn set_pinned(&self, on: bool) -> Result<(), RuntimeError> {
+        let on = on && self.playing.get()?.is_some();
+        self.pinned.set(on)?;
+        if !on {
+            self.playing.set(self.chosen.get()?)?;
+        }
+        Ok(())
     }
 
-    pub(super) fn pin(&self) -> ReadSignal<Option<InstrumentId>> {
+    pub(super) fn pinned(&self) -> ReadSignal<bool> {
         self.pinned.read_only()
     }
 
-    pub(super) fn target(&self) -> Result<ReadSignal<Option<InstrumentId>>, RuntimeError> {
-        ReadSignal::combine((&self.following, &self.pinned), |(choice, pin)| {
-            pin.or(*choice)
-        })
+    /// The instrument that Patch Editor shows and the browsers mark.
+    pub(super) fn chosen(&self) -> ReadSignal<Option<InstrumentId>> {
+        self.chosen.read_only()
+    }
+
+    /// The instrument that the keys, a pattern loop and Add track use.
+    pub(super) fn target(&self) -> ReadSignal<Option<InstrumentId>> {
+        self.playing.read_only()
     }
 }
 

@@ -62,9 +62,9 @@ choice, including changes made while pinned.
 | State | Owner and rule |
 |---|---|
 | Document and revision | The mounted document owns the current project. Check the original document and target before applying deferred work. Use the existing revision checks for writes. |
-| Editing target | Each editor owns its current selection. Use typed project references, including the binding owner when a graph is shared. Labels, indices and UI tree keys never identify a project object. |
+| Editing target | Each editor owns its current selection, except that Patch Editor shows the latest explicit instrument choice from any view. Use typed project references, including the binding owner when a graph is shared. Labels, indices and UI tree keys never identify a project object. |
 | Placement and pattern | Retain the source placement for return navigation and distinguish it from the pattern being edited. An unplaced pattern has no implied track. |
-| Audition | Follow the last explicit eligible instrument choice while unpinned. Focusing a bus or a text field does not select an instrument. A pin keeps the chosen instrument across view changes. |
+| Audition | Follow the last explicit eligible instrument choice while unpinned. Focusing a bus or a text field does not select an instrument. The selector and pin stay visible in the transport. A pin keeps the playing instrument across view changes and choices in editors. While pinned, the selector moves the pin and leaves Patch Editor alone. |
 | Analysis | A render request captures its source and settings. Pinning reference A retains the result independently of keyboard pinning or the current editor. |
 | Focus and history | Each window routes input through its focused control. Navigation remembers the originating editor and object. History of visits is distinct from document undo. |
 

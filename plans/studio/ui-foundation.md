@@ -42,16 +42,18 @@ when its lifetime and actions span editors.
 
 ### Instrument choice
 
-The [instrument context](../../crates/studio/src/app/context.rs) resolves tree keys against the
-mounted inventory. Labels are display data. Patch chooses its initial example
-by name when available, otherwise the first instrument. An empty inventory
-has no audition target. Choosing a category clears the patch selection while
-the keyboard follows the last eligible instrument. Pinning freezes the
-keyboard target. Choosing another instrument while pinned updates the choice
-that unpinning will resume. A held key retains its original target.
-The inventory is fixed for this mount. Before enabling instrument creation,
-renaming or removal, update the inventory and invalidate missing targets
-during projection.
+The [instrument context](../../crates/studio/src/app/context.rs) resolves tree keys
+against the mounted inventory. Labels are display data. Patch chooses its initial
+example by name when available, otherwise the first instrument. An empty inventory
+has no audition target. Choosing a category row keeps the open instrument. The
+transport holds the [selector and
+pin](../../crates/studio/src/app/context/selector.rs). A choice in an editor, and in
+the selector while unpinned, also opens in Patch. Pinning freezes the keyboard
+target. Choosing another instrument in an editor while pinned updates the choice
+that unpinning will resume. The selector moves the pin instead. A held key retains
+its original target. The inventory is fixed for this mount. Names follow the
+project. Before enabling instrument creation or removal, update the inventory and
+invalidate missing targets during projection.
 
 ## Checks and boundaries
 

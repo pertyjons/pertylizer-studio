@@ -10,8 +10,8 @@ fn pin_uses_ids_and_unpin_resumes_the_last_eligible_choice()
         [(a, "Bass".into()), (b, "Bass".into())].into(),
         Some(a),
     );
-    let target = context.target()?;
-    context.toggle_pin()?;
+    let target = context.target();
+    context.set_pinned(true)?;
     context.choose(Some(&Instruments::key(b)))?;
     assert_eq!(target.get()?, Some(a));
     for key in [
@@ -23,10 +23,13 @@ fn pin_uses_ids_and_unpin_resumes_the_last_eligible_choice()
         context.choose(key)?;
         assert_eq!(context.resolve(key), None);
     }
-    context.toggle_pin()?;
+    context.set_pinned(false)?;
     assert_eq!(target.get()?, Some(b));
     let empty = Instruments::new(&ui, BTreeMap::new(), Some(a));
-    empty.toggle_pin()?;
-    assert_eq!(empty.target()?.get()?, None);
+    empty.set_pinned(true)?;
+    assert_eq!(
+        (empty.target().get()?, empty.pinned().get()?),
+        (None, false)
+    );
     Ok(())
 }

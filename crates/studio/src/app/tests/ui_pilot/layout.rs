@@ -102,8 +102,9 @@ fn measure(lab: &Lab) -> Checked<Value> {
     ];
     for key in [
         "bpm",
-        "keyboard-hold",
+        "active-instrument",
         "pin-instrument",
+        "keyboard-hold",
         "detach-keyboard",
         "clear-history",
         "piano-keys",
@@ -323,8 +324,8 @@ fn compact_actions_and_resize() -> TestResult {
     );
     let pin = click(&mut lab, &root, "pin-instrument")?;
     assert_eq!(
-        Driver::new(&mut lab.ui).semantics(&pin)?.name.as_deref(),
-        Some("Unpin")
+        Driver::new(&mut lab.ui).semantics(&pin)?.value,
+        Some(SemanticValue::Bool(true))
     );
     lab.ui.set_viewport(large)?;
     Driver::new(&mut lab.ui).settle()?;

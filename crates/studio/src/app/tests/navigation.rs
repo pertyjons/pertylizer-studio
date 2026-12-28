@@ -229,7 +229,7 @@ fn resized_workspace() -> TestResult {
                     .find(|row| ui.key(row).is_ok_and(|k| k.starts_with("category-")))
                     .ok_or("category")?;
                 click_row(&mut ui, &category)?;
-                assert!(ui.find(&modules, &["module-node-42"])?.is_none());
+                assert!(ui.find(&modules, &["module-node-42"])?.is_some());
                 let instrument = ui.find(&tree, &["instrument-23"])?.ok_or("instrument")?;
                 click_row(&mut ui, &instrument)?;
                 let oscillator = ui

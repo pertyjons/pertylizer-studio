@@ -93,22 +93,19 @@ pub(super) fn build(
     }
     instrument_selection.set_active(default.clone())?;
     let modules = ui.signal(patch_modules);
-    let labels = context.clone();
+    // A category row in the tree can be selected without closing the instrument.
+    let chosen = context.chosen();
+    let active = chosen.map(|id| id.map(Instruments::key))?;
     let fallback = if inventory.is_empty() {
         "No instruments"
     } else {
         "Select an instrument"
     };
-    let heading = ReadSignal::combine(
-        (&instrument_selection.active(), &context.names()),
-        move |(key, names)| {
-            labels
-                .resolve(key.as_deref())
-                .and_then(|id| names.get(&id))
-                .map_or(fallback, String::as_str)
-                .to_owned()
-        },
-    )?;
+    let heading = ReadSignal::combine((&chosen, &context.names()), move |(id, names)| {
+        id.and_then(|id| names.get(&id))
+            .map_or(fallback, String::as_str)
+            .to_owned()
+    })?;
     let projection = Rc::new(canvas::Palette {
         monitor,
         icons: nav.icons.clone(),
@@ -125,7 +122,7 @@ pub(super) fn build(
         maps: ui.signal(canvas::map_choices(data)),
         instruments: editors,
         root: nav.root.clone(),
-        active: instrument_selection.active(),
+        active: active.clone(),
         selection,
         browser: modules,
         panels,
@@ -139,7 +136,7 @@ pub(super) fn build(
     let views = InstrumentViews {
         follow,
         children: canvases,
-        active: instrument_selection.active(),
+        active,
         selected: default,
     };
     let editor = windows::editor(&projection, views, inspector)?;

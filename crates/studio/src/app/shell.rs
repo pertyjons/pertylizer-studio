@@ -88,6 +88,8 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
             ToolGroup::separator("after-playback"),
             ToolGroup::new("navigation", [nav.navigator(ui)?]),
             ToolGroup::separator("after-navigation"),
+            super::context::group(ui, session)?,
+            ToolGroup::separator("after-instrument"),
             ToolGroup::new(
                 "tempo",
                 [readout(

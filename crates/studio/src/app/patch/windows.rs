@@ -79,12 +79,20 @@ fn instrument_tree(projection: &Rc<canvas::Palette>) -> Result<Tree, RuntimeErro
     let palette = projection.clone();
     Ok(
         Tree::new(&projection.roster.tree, MetricRole::ControlHeight)?.on_selection_change(
-            move |_, change| palette.follow_instrument(change.active.as_deref()),
+            move |_, change| {
+                // Choices from other views have already been followed.
+                if change.origin == pert_ui::ChangeOrigin::User {
+                    palette.follow_instrument(change.active.as_deref())?;
+                }
+                Ok(())
+            },
         ),
     )
 }
 
 impl canvas::Palette {
+    /// Shows an instrument, or returns false if it has no canvas. One that is
+    /// already open keeps its selected module.
     pub(in crate::app) fn open_instrument(
         &self,
         id: perty_project::identity::InstrumentId,
@@ -93,12 +101,32 @@ impl canvas::Palette {
         if !self.instruments.contains_key(&key) {
             return Ok(false);
         }
+        let open = self.active.get()?.as_deref() == Some(key.as_str());
         self.roster.tree.selection().set_active(Some(key.clone()))?;
-        self.follow_instrument(Some(&key))?;
+        if open {
+            self.roster.context.choose(Some(&key))?;
+        } else {
+            self.follow_instrument(Some(&key))?;
+        }
         Ok(true)
     }
 
+    /// Takes a choice from another view, even for an instrument without a canvas.
+    pub(in crate::app) fn choose_instrument(
+        &self,
+        id: perty_project::identity::InstrumentId,
+    ) -> Result<(), RuntimeError> {
+        if !self.open_instrument(id)? {
+            self.roster.context.choose(Some(&Instruments::key(id)))?;
+        }
+        Ok(())
+    }
+
     fn follow_instrument(&self, active: Option<&str>) -> Result<(), RuntimeError> {
+        // A category row leaves the open instrument as it is.
+        if self.roster.context.resolve(active).is_none() {
+            return Ok(());
+        }
         self.roster.context.choose(active)?;
         self.action_status.set(String::new())?;
         self.selection.clear()?;
