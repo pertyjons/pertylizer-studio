@@ -52,7 +52,7 @@ fn played_keys_take_the_voices_that_are_silent() -> Result<(), crate::document::
     };
     // Row 4 starts a chord in the first three voices, and the first two last into row 5.
     let voices = |take: &[Part]| {
-        let cells = t.take_cells(&bar, take);
+        let cells = t.take_cells(take);
         (0..take.len()).map(|i| cells.voice(i)).collect::<Vec<_>>()
     };
     assert_eq!(voices(&[part(10, 100), part(970, 100)]), [Some(0), Some(3)]);
@@ -60,7 +60,7 @@ fn played_keys_take_the_voices_that_are_silent() -> Result<(), crate::document::
     assert_eq!(voices(&[part(0, 1), part(20, 1)]), [Some(0), Some(1)]);
     assert_eq!(voices(&[part(0, 2000), part(300, 1)]), [Some(0), Some(1)]);
     let take = [part(10, 500)];
-    let cells = t.take_cells(&bar, &take);
+    let cells = t.take_cells(&take);
     let at = |row| {
         cells
             .at(&take, 0, ClipTick::new(row))

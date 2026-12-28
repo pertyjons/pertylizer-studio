@@ -22,8 +22,20 @@ pub(in crate::app::roll) struct Settings {
     pub(super) copied_rows: std::rc::Rc<std::cell::RefCell<Option<curves::CopiedRows>>>,
 }
 
+/// The length of a row while Tracker is shown, for edits that keep notes in their voices.
+pub(in crate::app::roll) fn rows(
+    shown: &Signal<bool>,
+    spacing: &Signal<Option<TickSpan>>,
+    snapshot: &perty_project::authoring::revision::ProjectSnapshot,
+) -> Result<Option<TickSpan>, RuntimeError> {
+    let grid = snapshot.document().data().editor.row_grid;
+    let project = TickSpan::new(grid.ticks_per_row.as_u64());
+    let spacing = spacing.get()?.unwrap_or(project);
+    Ok(shown.get()?.then_some(spacing))
+}
+
 impl Settings {
-    pub fn new(ui: &Runtime, enabled: Signal<bool>) -> Self {
+    pub fn new(ui: &Runtime, enabled: Signal<bool>, spacing: Signal<Option<TickSpan>>) -> Self {
         Self {
             enabled,
             record: ui.signal(false),
@@ -31,7 +43,7 @@ impl Settings {
             velocity: ui.signal(Level(NoteVelocity::new(UnitValue::MAX))),
             length: ui.signal(STEP),
             advance: ui.signal(STEP),
-            spacing: ui.signal(None),
+            spacing,
             compact: ui.signal(false),
             hex: ui.signal(true),
             map: ui.signal(true),

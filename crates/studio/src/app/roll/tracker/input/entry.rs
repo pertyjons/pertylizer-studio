@@ -57,6 +57,7 @@ impl Entry for Roll {
                 &ids,
                 value,
                 bar.poly,
+                Some(self.tracker.spacing),
             )),
             _ => Ok(()),
         }

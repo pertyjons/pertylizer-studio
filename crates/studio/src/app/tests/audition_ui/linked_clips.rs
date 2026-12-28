@@ -10,8 +10,18 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
     };
     use perty_project::timeline::Placement;
     let dir = tempfile::tempdir()?;
+    // The second note has a stored voice in Tracker, which the copy keeps.
+    let song = arrangement::lab().map_err(app_error)?;
+    let mut data = song.core.snapshot().document().candidate();
+    let lane = perty_project::editor::VoiceLaneIndex::new(2);
+    data.editor
+        .note_lanes
+        .push(perty_project::editor::NoteLaneIntent {
+            note: data.patterns[0].note_order[1],
+            lane,
+        });
     let mut lab = Lab::mount_at(
-        arrangement::lab().map_err(app_error)?,
+        crate::song::Song::of(data).map_err(app_error)?,
         Some(dir.path().join("song.ptz.zip")),
     )?;
     lab.session.nav.show(
@@ -89,6 +99,16 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
             .iter()
             .all(|n| !source.note_order.contains(&n.id))
     );
+    assert_eq!(copy.note_order.len(), source.note_order.len());
+    let voices = |pattern: &perty_project::patterns::Pattern| -> Vec<_> {
+        let lanes = &data.editor.note_lanes;
+        let order = pattern.note_order.iter();
+        order
+            .map(|id| lanes.iter().find(|l| l.note == *id).map(|l| l.lane))
+            .collect()
+    };
+    assert_eq!(voices(copy), voices(source));
+    assert_eq!(voices(copy)[1], Some(lane));
     let audio = arranged_audio(&lab).map_err(app_error)?;
     let checkpoints = std::cell::Cell::new(0);
     let cancelled = perty_render::owned_patch::jobs::ArrangementPreview::prepare(

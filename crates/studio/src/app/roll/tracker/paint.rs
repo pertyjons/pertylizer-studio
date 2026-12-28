@@ -36,6 +36,16 @@ impl Tracker {
     }
 }
 
+/// The line of a note that sounds on.
+pub(super) fn held_line(x: f32, y: f32) -> Result<Rect, DrawError> {
+    Ok(Rect::new(x + 30., y, 2., ROW)?)
+}
+
+/// The line of a note that sounds on under a later one, at the right edge of the note column.
+pub(super) fn covered_line(edge: f32, y: f32) -> Result<Rect, DrawError> {
+    Ok(Rect::new(edge - 2., y, 2., ROW)?)
+}
+
 impl Roll {
     pub(in crate::app::roll) fn paint_tracker(
         &self,
@@ -47,7 +57,7 @@ impl Roll {
         };
         let t = &self.tracker;
         let width = p.size().width();
-        let played = t.take_cells(bar, &self.take);
+        let played = t.take_cells(&self.take);
         let play = self.playhead.map(|tick| anchor(tick, t.spacing));
         p.fill_rect(Rect::new(0., 0., width, ROW)?, p.color(SurfaceContainer));
         right(
@@ -159,39 +169,41 @@ impl Roll {
                 let fields = if t.compact_voice(v) { 1 } else { FIELDS };
                 let slot = Rect::new(x, y, w, ROW)?;
                 p.fill_rect(Rect::new(x, y, 1., ROW)?, p.color(Outline));
-                let hit = t
-                    .lanes
-                    .columns
-                    .get(v)
-                    .and_then(|lane| lane.range(..=at).next_back());
+                let hit = t.lanes.columns.get(v).and_then(|lane| lane.get(&at));
                 let mut values = cells::blank(t.hex);
                 let mut roles = [Muted; FIELDS];
                 let mut marked = false;
-                if let Some((&start, &(id, index))) = hit
+                let mut covered = t.lanes.covered(v, at, at);
+                if let Some(&(id, index)) = hit
                     && let Some((_, tone)) = bar.notes.get(index)
                     && let Ok(n) = bar.note(id)
                 {
-                    if start == at {
-                        marked = self.marked.contains(&id);
-                        if marked {
-                            p.fill_rect(slot, p.color(ColorRole::SelectionFocused));
-                        }
-                        let here = v == t.voice && anchor(t.cursor, t.spacing) == at;
-                        // The cursor shows the command it is on, other cells the first.
-                        let codes = commands::Code::of(n);
-                        let chosen = if here { t.command(&codes) } else { None };
-                        values = cells::texts(n, tone, tone.start.as_u64() - tick, t.hex, chosen);
-                        // The accent colour is hard to read on a marked note.
-                        let command = match (codes.is_empty(), marked) {
-                            (true, _) => Muted,
-                            (false, true) => OnSurface,
-                            (false, false) => Primary,
-                        };
-                        roles = [OnSurface, Info, Secondary, Warning, command];
-                    } else if n.duration.is_some() && tone.end() > at && w >= 32. {
-                        values[0].clear();
-                        p.fill_rect(Rect::new(x + 30., y, 2., ROW)?, p.color(Secondary));
+                    marked = self.marked.contains(&id);
+                    if marked {
+                        p.fill_rect(slot, p.color(ColorRole::SelectionFocused));
                     }
+                    let here = v == t.voice && anchor(t.cursor, t.spacing) == at;
+                    // The cursor shows the command it is on, other cells the first.
+                    let codes = commands::Code::of(n);
+                    let chosen = if here { t.command(&codes) } else { None };
+                    values = cells::texts(n, tone, tone.start.as_u64() - tick, t.hex, chosen);
+                    // The accent colour is hard to read on a marked note.
+                    let command = match (codes.is_empty(), marked) {
+                        (true, _) => Muted,
+                        (false, true) => OnSurface,
+                        (false, false) => Primary,
+                    };
+                    roles = [OnSurface, Info, Secondary, Warning, command];
+                    covered = t.lanes.covered(v, at, tone.start);
+                } else if w >= 32. && t.lanes.last_sounds(bar, v, at) {
+                    values[0].clear();
+                    p.fill_rect(held_line(x, y)?, p.color(Secondary));
+                } else if covered {
+                    values[0].clear();
+                }
+                if covered && w >= 32. {
+                    let edge = x + t.field_width(v, 0);
+                    p.fill_rect(covered_line(edge, y)?, p.color(Secondary));
                 }
                 // A note of the pattern keeps its cell. Only free cells show played keys.
                 if roles == [Muted; FIELDS]
@@ -217,7 +229,7 @@ impl Roll {
                         roles = [role; FIELDS];
                     } else if w >= 32. {
                         values[0].clear();
-                        p.fill_rect(Rect::new(x + 30., y, 2., ROW)?, color);
+                        p.fill_rect(held_line(x, y)?, color);
                     }
                 }
                 for field in 0..fields {

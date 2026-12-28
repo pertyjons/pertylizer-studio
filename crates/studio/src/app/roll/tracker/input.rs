@@ -7,12 +7,13 @@ mod pointer;
 use super::commands::Code;
 use super::entry::Entry;
 use super::*;
-use perty_project::authoring::operations::EditorEdit;
 use properties::NoteValue;
 use std::rc::Rc;
 
 pub(in crate::app::roll) struct Chord {
     tones: Vec<Tone>,
+    /// The voice of the cursor when the first key went down.
+    voice: usize,
     record: bool,
     pattern: PatternId,
     revision: ProjectRevision,
@@ -45,6 +46,7 @@ impl Roll {
             };
             let pending = self.tracker.pending.get_or_insert_with(|| Chord {
                 tones: vec![],
+                voice: self.tracker.voice,
                 record,
                 pattern: bar.id,
                 revision: bar.source.revision(),
@@ -70,7 +72,12 @@ impl Roll {
         };
         if chord.record && Rc::ptr_eq(&chord.token, &self.audition.stop_token()) {
             let end = bar.length.as_u64();
-            self.insert(&chord.tones, chord.pattern, chord.revision)?;
+            self.insert(
+                &chord.tones,
+                chord.pattern,
+                chord.revision,
+                Some(chord.voice),
+            )?;
             if self.message.get()?.is_empty() {
                 self.publish_selection()?;
                 let t = &mut self.tracker;
@@ -104,18 +111,10 @@ impl Roll {
         let Some(note) = self.tracker.current() else {
             return Ok(());
         };
-        let Some(lane) = self
-            .tracker
-            .voice
-            .checked_add_signed(if forward { 1 } else { -1 })
-            .and_then(|v| u8::try_from(v).ok())
-        else {
-            return self.message.set("Outside the stored voice range".into());
+        let Ok(bar) = &self.bar else {
+            return Ok(());
         };
-        self.apply(Op::Editor(EditorEdit::SetNoteLane {
-            note,
-            lane: Some(VoiceLaneIndex::new(lane)),
-        }))
+        self.write(voices::moved(bar, self.tracker.spacing, note, forward))
     }
 
     pub(in crate::app::roll) fn tracker_tab(

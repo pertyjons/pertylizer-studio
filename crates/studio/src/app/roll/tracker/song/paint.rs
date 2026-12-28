@@ -1,5 +1,8 @@
 //! Draws the rows of the song.
-use super::{super::paint::right, *};
+use super::{
+    super::paint::{covered_line, held_line, right},
+    *,
+};
 use ColorRole::{Info, Muted, OnSurface, Outline, Primary, Secondary, SurfaceContainer, Warning};
 use cells::{number, texts};
 
@@ -217,6 +220,9 @@ impl SongTracker {
         let mut marked = false;
         let mut roles = [Muted; FIELDS];
         let hits = window.cells.get(&(row, group, voice));
+        let wide = self.width(slot) >= 32.;
+        let held = wide && window.held.contains(&(row, group, voice));
+        let covered = wide && window.covered.contains(&(row, group, voice));
         match hits.map(Vec::as_slice) {
             Some([hit]) => {
                 if let Some((note, tone)) = plan.note(hit) {
@@ -245,15 +251,20 @@ impl SongTracker {
                 let mut hits = several.iter();
                 marked = hits.any(|hit| self.marked.contains(&(hit.pattern, hit.note)));
             }
-            None if window.held.contains(&(row, group, voice)) && self.width(slot) >= 32. => {
+            None if held => {
                 values[0].clear();
-                p.fill_rect(Rect::new(x + 30., y, 2., ROW)?, p.color(Secondary));
+                p.fill_rect(held_line(x, y)?, p.color(Secondary));
             }
+            None if covered => values[0].clear(),
             None => {}
         }
         if marked {
             let cell = Rect::new(x + 1., y, self.width(slot) - 1., ROW)?;
             p.fill_rect(cell, p.color(ColorRole::SelectionFocused));
+        }
+        if covered {
+            let edge = x + self.field_box(slot, 0).1;
+            p.fill_rect(covered_line(edge, y)?, p.color(Secondary));
         }
         if typed {
             values[self.field].clone_from(&self.digits);

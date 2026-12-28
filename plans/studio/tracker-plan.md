@@ -163,7 +163,10 @@ Use existing [NoteLaneIntent](../../crates/project/src/editor.rs) for explicit
 voice choices via [SetNoteLane](../../crates/project/src/authoring/operations/editing.rs).
 Reserve assigned intervals first. Place unassigned notes in start order with
 authored tie order and stable identity, using the first available voice.
-Resolve conflicting hints visually without rewriting them. Empty added columns
+An assigned note is in its voice also while others sound there. Only starts on one
+row of a voice conflict, which is resolved visually without rewriting the hints. A paste,
+a move or another start or length also stores the voices of unassigned notes that it would
+displace. Empty added columns
 are session state. Only explicit moves or Clean may reorganize stored hints,
 in one undo step. Opening, zooming and sorting must leave the revision unchanged.
 Until T4 handles metadata updates, disable lane writes during looping with
@@ -174,7 +177,7 @@ a reason. A voice column confers no audio routing or new same-pitch overlap supp
 **Done.**
 
 Play auditions only. Step Record inserts at the cursor with configurable octave,
-velocity, positive length and advance. Zero advance keeps the cursor in place. Group
+velocity, positive length and advance. A chord starts in the voice of the cursor. Zero advance keeps the cursor in place. Group
 held chord keys into one
 edit and advance once on chord completion. Ignore keyboard auto-repeat.
 Use arrows for cells, Tab for voices, Delete for the focused field, Enter for

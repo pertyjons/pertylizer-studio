@@ -7,6 +7,7 @@ use perty_project::{
     patterns::ClipLength,
     timeline::{LoopMode, PatternPlacement, Placement},
 };
+use std::ops::Bound;
 
 /// How many passes of one clip are read in one row. Only a pattern that is much shorter
 /// than a row has more of them, and the row says so.
@@ -74,7 +75,10 @@ pub(super) struct Occurrence {
 #[derive(Default)]
 pub(super) struct Window {
     pub cells: BTreeMap<(usize, usize, usize), Vec<Occurrence>>,
+    /// Where the last note of a voice sounds on.
     pub held: BTreeSet<(usize, usize, usize)>,
+    /// Where a note sounds on under a later one in its voice.
+    pub covered: BTreeSet<(usize, usize, usize)>,
     /// Cells that have more notes than were read.
     pub dense: BTreeSet<(usize, usize, usize)>,
     /// The first pass, other than that of a clip's start, that starts in a row of a group.
@@ -332,9 +336,8 @@ impl Plan {
                 (voices.iter()).filter_map(|voice| Some((*voice, columns.get(*voice)?)))
             {
                 // A note from before the view can still sound in it.
-                let begin = (column.range(..anchor(low, self.spacing)).next_back())
-                    .map_or(ClipTick::new(0), |(at, _)| *at);
-                for (_, &(note, place)) in column.range(begin..high) {
+                let begin = source.voices.first_heard(voice, anchor(low, self.spacing));
+                for (key, &(note, place)) in column.range(begin..high) {
                     let Some((_, tone)) = source.bar.notes.get(place) else {
                         continue;
                     };
@@ -357,11 +360,21 @@ impl Plan {
                             end,
                         });
                     }
+                    // From the next start in the voice, this note sounds on under others.
+                    let next = column
+                        .range((Bound::Excluded(key), Bound::Unbounded))
+                        .next();
+                    let next = next.and_then(|(_, (_, place))| source.bar.notes.get(*place));
+                    let next = next.and_then(|(_, tone)| song(tone.start.as_u64()));
                     let held = (row + 1).max(view.start)..view.end;
-                    window.held.extend(
-                        held.take_while(|row| self.tick(*row) < end)
-                            .map(|row| (row, group, voice)),
-                    );
+                    for row in held.take_while(|row| self.tick(*row) < end) {
+                        let cell = (row, group, voice);
+                        match next.filter(|next| self.row(*next) <= row) {
+                            None => window.held.insert(cell),
+                            Some(next) if next < end => window.covered.insert(cell),
+                            Some(_) => false,
+                        };
+                    }
                 }
             }
         }

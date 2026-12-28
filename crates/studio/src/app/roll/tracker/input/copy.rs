@@ -1,9 +1,6 @@
 //! Copies one column of a block of notes to other notes of the pattern.
 use super::*;
-use crate::app::roll::{
-    selection,
-    tracker::copied::{self, At, Copied, Value, name},
-};
+use crate::app::roll::tracker::copied::{self, At, Copied, Value, name};
 use perty_project::authoring::operations::NoteDraft;
 use std::collections::BTreeMap;
 
@@ -170,10 +167,10 @@ impl Roll {
                 Some(Value::Offset(_)) => Err("The offset does not fit within a row".into()),
                 _ => Err("Note selection changed".into()),
             };
-            properties::changes_by(&bar.source, bar.id, &ids, field, bar.poly)
+            properties::changes_by(&bar.source, bar.id, &ids, field, bar.poly, Some(t.spacing))
         };
         let ops = ops.and_then(|mut ops| {
-            ops.extend(selection::copies(bar, &new)?);
+            ops.extend(voices::copies(bar, self.tracker.spacing, &new)?);
             Ok(ops)
         });
         let pattern = bar.id;

@@ -1,10 +1,9 @@
 //! Proposals hold stable note IDs until release. Validate the resulting bar as a whole.
 use super::*;
-use perty_project::authoring::operations::{AtomicEdit, EditorEdit, NoteDraft};
+use perty_project::authoring::operations::{AtomicEdit, EditorEdit};
 
-/// Adds notes to the pattern as one edit. Checks them against it and each other.
-pub(super) fn additions(bar: &Bar, tones: &[Tone]) -> Result<Vec<Op>, &'static str> {
-    let mut ops = Vec::new();
+/// Checks new notes against the pattern and each other.
+pub(super) fn check_new(bar: &Bar, tones: &[Tone]) -> Result<(), &'static str> {
     for (i, &tone) in tones.iter().enumerate() {
         bar.check(tone, None)?;
         if tones[..i].iter().any(|other| {
@@ -14,12 +13,18 @@ pub(super) fn additions(bar: &Bar, tones: &[Tone]) -> Result<Vec<Op>, &'static s
         }) {
             return Err("Enable Poly for chords. Overlaps at the same pitch are unavailable");
         }
-        ops.push(Op::AddNote {
-            pattern: PatternTarget::Existing(bar.id),
-            draft: tone.draft(),
-        });
     }
-    Ok(ops)
+    Ok(())
+}
+
+/// Adds notes to the pattern as one edit.
+fn additions(bar: &Bar, tones: &[Tone]) -> Result<Vec<Op>, crate::document::Error> {
+    check_new(bar, tones)?;
+    let ops = tones.iter().map(|tone| Op::AddNote {
+        pattern: PatternTarget::Existing(bar.id),
+        draft: tone.draft(),
+    });
+    Ok(ops.collect())
 }
 
 /// Deletes notes with their Tracker voices. Core refuses to delete a note that has one.
@@ -36,40 +41,6 @@ pub(super) fn deletions(
         }
     }
     ops
-}
-
-/// Adds notes to the pattern in voices of Tracker, as they were copied. A copy may sound
-/// together with its original at the same pitch, as in a recorded take.
-pub(super) fn copies(
-    bar: &Bar,
-    notes: &[(NoteDraft, usize)],
-) -> Result<Vec<Op>, crate::document::Error> {
-    let tones = notes.iter().map(|(draft, _)| Tone {
-        start: draft.start,
-        length: draft.duration.unwrap_or(TickSpan::new(1)),
-        pitch: draft.pitch,
-        velocity: draft.velocity,
-    });
-    let tones: Vec<_> = tones.collect();
-    let mut ops = Vec::new();
-    for (i, ((draft, voice), tone)) in notes.iter().zip(&tones).enumerate() {
-        if tone.end().as_u64() > bar.length.as_u64() {
-            return Err("The notes do not fit before the end of the pattern".into());
-        }
-        let mut others = bar.notes.iter().map(|(_, other)| other).chain(&tones[..i]);
-        if !bar.poly && others.any(|other| other.start < tone.end() && tone.start < other.end()) {
-            return Err("Enable Poly for notes that sound together".into());
-        }
-        // The pattern can be transposed otherwise than the one it was copied from.
-        articulation::glide::check(&bar.source, bar.id, draft.pitch, draft.glide.as_ref())?;
-        let lane = u8::try_from(*voice).map_err(|_| "Outside the stored voice range")?;
-        ops.push(Op::AddNoteInLane {
-            pattern: PatternTarget::Existing(bar.id),
-            draft: draft.clone(),
-            lane: perty_project::editor::VoiceLaneIndex::new(lane),
-        });
-    }
-    Ok(ops)
 }
 
 impl Roll {
@@ -129,12 +100,14 @@ impl Roll {
             .collect()
     }
 
-    /// Drag insertion and step chords share the revision guard and one undo unit.
+    /// Drag insertion and step chords share the revision guard and one undo unit. A chord
+    /// goes to the `voice` of Tracker's cursor.
     pub(super) fn insert(
         &mut self,
         tones: &[Tone],
         pattern: PatternId,
         revision: ProjectRevision,
+        voice: Option<usize>,
     ) -> Result<(), RuntimeError> {
         let Ok(bar) = &self.bar else {
             return self.message.set("Choose a pattern".into());
@@ -148,9 +121,13 @@ impl Roll {
                 .message
                 .set("Pattern changed during entry. Try again".into());
         }
-        match additions(bar, tones) {
+        let ops = match voice {
+            Some(voice) => tracker::entered(bar, self.tracker.spacing(), tones, voice),
+            None => additions(bar, tones),
+        };
+        match ops {
             Ok(ops) => self.batch(ops)?,
-            Err(reason) => return self.message.set(reason.into()),
+            Err(error) => return self.message.set(error.to_string()),
         }
         if self.message.get()?.is_empty() {
             let snapshot = self.owner.borrow().core.snapshot();

@@ -133,15 +133,9 @@ impl List {
                         .message
                         .set("Pattern changed. Edit the current row again".into());
                 }
-                let poly = form.inspector.poly.get()?;
                 form.save(|s| {
-                    super::super::properties::changes(
-                        s,
-                        pattern,
-                        &BTreeSet::from([id]),
-                        field.parse_integer(value)?,
-                        poly,
-                    )
+                    let ids = BTreeSet::from([id]);
+                    (form.inspector).change(s, pattern, &ids, field.parse_integer(value)?)
                 })?;
                 Ok(())
             })

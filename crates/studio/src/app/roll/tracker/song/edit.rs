@@ -9,7 +9,7 @@ use articulation::Articulation;
 use copied::{At, Copied, Value, name};
 use entry::{Command, Entry, over};
 use perty_project::authoring::operations::NoteDraft;
-use perty_project::{authoring::operations::EditorEdit, notes::Note};
+use perty_project::notes::Note;
 use properties::NoteValue;
 use select::{Hit, SEVERAL, targets};
 
@@ -74,7 +74,14 @@ impl SongTracker {
                 let value = values.get(&(pattern, note.id)).copied();
                 value.ok_or_else(|| "Note selection changed".into())
             };
-            properties::changes_by(&plan.snapshot, pattern, ids, value, poly)
+            properties::changes_by(
+                &plan.snapshot,
+                pattern,
+                ids,
+                value,
+                poly,
+                Some(plan.spacing),
+            )
         })
     }
 
@@ -94,20 +101,11 @@ impl SongTracker {
             return self.say("Voices are changed for one note at a time");
         }
         self.edit(|plan, hits| {
-            let [((_, slot), hit)] = hits else {
+            let [(_, hit)] = hits else {
                 return Err("Select a note to change its voice".into());
             };
-            let Some(Slot::Voice(_, voice)) = plan.slots.get(*slot) else {
-                return Ok(Vec::new());
-            };
-            let lane = voice.checked_add_signed(if forward { 1 } else { -1 });
-            let lane = lane
-                .and_then(|voice| u8::try_from(voice).ok())
-                .ok_or("Outside the stored voice range")?;
-            Ok(vec![Op::Editor(EditorEdit::SetNoteLane {
-                note: hit.note,
-                lane: Some(VoiceLaneIndex::new(lane)),
-            })])
+            let bar = Bar::grid(&plan.snapshot, hit.pattern)?;
+            voices::moved(&bar, plan.spacing, hit.note, forward)
         })
     }
 
@@ -189,7 +187,7 @@ impl SongTracker {
             for (pattern, notes) in &new {
                 let mut bar = Bar::grid(&plan.snapshot, *pattern)?;
                 bar.poly |= poly;
-                ops.extend(roll_selection::copies(&bar, notes)?);
+                ops.extend(voices::copies(&bar, plan.spacing, notes)?);
             }
             Ok(ops)
         })?;

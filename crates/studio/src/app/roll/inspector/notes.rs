@@ -3,7 +3,7 @@ mod glide;
 mod ornament;
 mod parse;
 mod vibrato;
-use super::super::properties::{Field, NoteValue, changes};
+use super::super::properties::{Field, NoteValue};
 use super::*;
 use crate::app::roll::articulation::{self, Percent, Shade};
 use crate::components::toolbar;
@@ -117,9 +117,9 @@ impl Form {
                     continue;
                 }
                 let ids = ids.clone();
-                let poly = self.inspector.poly.clone();
+                let inspector = self.inspector.clone();
                 rows.push(self.text(ui, key, label, initial, move |s, text| {
-                    changes(s, id, &ids, parse(text)?, poly.get()?)
+                    inspector.change(s, id, &ids, parse(text)?)
                 }));
             }
             for (key, label, initial, field, upper) in [
@@ -134,7 +134,7 @@ impl Form {
                 ("velocity", "Velocity", velocity, Field::Velocity, 127),
             ] {
                 let ids = ids.clone();
-                let poly = self.inspector.poly.clone();
+                let inspector = self.inspector.clone();
                 if initial == "—" {
                     let key = match field {
                         Field::Pitch => "mixed-pitch",
@@ -143,13 +143,7 @@ impl Form {
                         Field::Length => "mixed-length",
                     };
                     rows.push(self.text(ui, key, label, initial, move |s, v| {
-                        changes(
-                            s,
-                            id,
-                            &ids,
-                            field.parse_integer(v.trim().parse()?)?,
-                            poly.get()?,
-                        )
+                        inspector.change(s, id, &ids, field.parse_integer(v.trim().parse()?)?)
                     }));
                 } else {
                     let n = initial.parse::<i64>()?;
@@ -158,9 +152,9 @@ impl Form {
                     let control = pert_ui::InlineInteger::new(signal.clone())
                         .range(0, upper)?
                         .on_save(move |_, v| {
-                            if !form.save(|s| {
-                                changes(s, id, &ids, field.parse_integer(v)?, poly.get()?)
-                            })? {
+                            if !form
+                                .save(|s| inspector.change(s, id, &ids, field.parse_integer(v)?))?
+                            {
                                 signal.set(n)?;
                             }
                             Ok(())

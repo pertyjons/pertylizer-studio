@@ -27,12 +27,12 @@ impl TakeCells {
 impl Tracker {
     /// Gives each key the first voice that is silent on the row where it starts,
     /// so a key stays in its column while it grows.
-    pub fn take_cells(&self, bar: &Bar, take: &[Part]) -> TakeCells {
+    pub fn take_cells(&self, take: &[Part]) -> TakeCells {
         let mut cells = TakeCells::default();
         for part in take {
             let row = anchor(part.tone.start, self.spacing);
             let voice = (0..self.max_voice())
-                .find(|&v| !self.sounds(bar, v, row) && cells.at(take, v, row).is_none())
+                .find(|&v| !self.sounds(v, row) && cells.at(take, v, row).is_none())
                 .unwrap_or(self.max_voice());
             cells.0.push((voice, row));
         }
@@ -40,13 +40,8 @@ impl Tracker {
     }
 
     /// Whether a note of the pattern starts on or lasts into the row.
-    fn sounds(&self, bar: &Bar, voice: usize, row: ClipTick) -> bool {
-        self.lanes
-            .columns
-            .get(voice)
-            .and_then(|lane| lane.range(..=row).next_back())
-            .is_some_and(|(&start, &(_, index))| {
-                start == row || bar.notes.get(index).is_some_and(|(_, n)| n.end() > row)
-            })
+    fn sounds(&self, voice: usize, row: ClipTick) -> bool {
+        let starts = (self.lanes.columns.get(voice)).is_some_and(|lane| lane.contains_key(&row));
+        starts || self.lanes.held(voice, row)
     }
 }

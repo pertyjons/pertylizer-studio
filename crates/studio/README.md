@@ -838,8 +838,9 @@ that editor. Edits to a linked source affect all its placements.
    stealing setting decides which keys sound. Playing the arrangement turns this preview off.
 2. Enable **Poly** and **Step Record**. These, **Follow** and **Map** are icon
    buttons in the toolbar. Hover over one to see its name. Hold Z, C and B together, then
-   release all three. The chord commits in one undo step. **Length** and
-   **Advance** are independent. Choose **Stay** to enter more notes at
+   release all three. The chord commits in one undo step. It goes to the voice of
+   the cursor and the ones after it, past voices where a note already starts on the row.
+   **Length** and **Advance** are independent. Choose **Stay** to enter more notes at
    the same tick. Escape, losing focus or Panic cancels an unfinished chord.
 3. Use arrows to move between rows and fields, Tab or Shift+Tab between
    occupied voices, and the wheel to scroll. Tab leaves the grid after the last
@@ -864,8 +865,12 @@ that editor. Edits to a linked source affect all its placements.
    keyboard layout has it. Delete removes a pitch, resets velocity to 127, restores the
    chosen step length or aligns a start to the row. Enter opens **Note**
    for exact values. Use Inspector and Note List for additional fields.
-   The bracket keys move an existing note's voice hint, including during Loop.
-   Voices do not route audio. Conflicting hints are resolved for display.
+   Other notes stay in their voices when a note gets another length or offset.
+   The bracket keys move an existing note to the voice beside it, including during Loop.
+   A note that starts there on the same row changes places with it, and other notes stay in
+   their voices. Voices do not route audio. Notes in one voice can sound together. A line
+   at the right edge of the note column means that a note sounds on under a later one. If **Rows** puts
+   two starts of one voice on the same row, one is shown in another voice.
    **Cmd**, the last column of a voice, shows how the note is played. Compact hides it.
 
    | Letter | Command | Value |
@@ -895,7 +900,8 @@ that editor. Edits to a linked source affect all its placements.
    In the note column whole notes are copied. Where a row is empty they become new notes, in
    the voice and row where you paste, and where there is a note only its pitch changes. So
    to double voice 1 in voice 2, select its notes, press Ctrl+C, go to the first row of voice 2 and
-   press Ctrl+V. Where a voice is still sounding, the new note is shown in the next free voice.
+   press Ctrl+V. This also works where the voice is still sounding, and the notes that are there
+   stay in their voices.
 6. The pattern's automation lanes are columns left of the first voice. Go there with Left,
    or click. A point is bright, a value that the line passes on its way is dim, and rows before
    the first point are empty. Compact hides the lanes.

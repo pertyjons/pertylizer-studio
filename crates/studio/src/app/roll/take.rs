@@ -35,7 +35,7 @@ impl Roll {
     /// The played keys, with their Tracker voice when that view is open.
     pub(super) fn inspect_take(&self) -> Value {
         let cells = match &self.bar {
-            Ok(bar) if self.tracker.enabled => self.tracker.take_cells(bar, &self.take),
+            Ok(bar) if self.tracker.enabled => self.tracker.take_cells(&self.take),
             _ => tracker::TakeCells::default(),
         };
         let part = |(index, part): (usize, &Part)| {

@@ -9,7 +9,7 @@ use perty_core::{Gain, MidiNote, Semitones};
 use perty_project::{
     authoring::{
         operations::{
-            AtomicEdit, ClipSource, CreateTrack, OperationPosition, PlaceClip,
+            AtomicEdit, ClipSource, CreateTrack, OperationPosition, PatternTarget, PlaceClip,
             ProjectOperation as Op, TrackTarget,
         },
         revision::ProjectSnapshot,
@@ -339,16 +339,6 @@ fn append_clip(
                         .into(),
                 );
             }
-            if data
-                .editor
-                .note_lanes
-                .iter()
-                .any(|lane| original.note_order.contains(&lane.note))
-            {
-                return Err(
-                    "Independent copies require notes without editor lane assignments".into(),
-                );
-            }
             let mut draft = phrase::empty()?;
             draft.length = original.length;
             draft.name = format!("Copy of {}", original.name);
@@ -356,16 +346,31 @@ fn append_clip(
             if !original.automation.is_empty() || !original.node_slots.is_empty() {
                 return Err("Use a linked placement to preserve automation and node slots".into());
             }
+            let mut notes = Vec::new();
             for id in &original.note_order {
                 let note = original
                     .notes
                     .iter()
                     .find(|note| note.id == *id)
                     .ok_or("Missing source note")?;
-                draft.notes.push(phrase::note_draft(note));
+                let lane = data.editor.note_lanes.iter().find(|lane| lane.note == *id);
+                notes.push((phrase::note_draft(note), lane.map(|lane| lane.lane)));
             }
             let pattern = OperationPosition::new(ops.len());
             ops.push(Op::CreatePattern(draft));
+            // One by one, since a pattern is created without the voices of its notes.
+            let target = PatternTarget::CreatedBy(pattern);
+            ops.extend(notes.into_iter().map(|(draft, lane)| match lane {
+                Some(lane) => Op::AddNoteInLane {
+                    pattern: target,
+                    draft,
+                    lane,
+                },
+                None => Op::AddNote {
+                    pattern: target,
+                    draft,
+                },
+            }));
             ClipSource::LocalPattern {
                 pattern,
                 transpose,

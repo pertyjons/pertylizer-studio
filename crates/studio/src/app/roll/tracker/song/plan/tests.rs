@@ -182,3 +182,24 @@ fn an_empty_arrangement_has_a_bar_of_rows() -> Checked {
     assert_eq!(plan.slots.len(), 4);
     Ok(())
 }
+
+#[test]
+fn a_view_shows_a_note_that_sounds_on_under_a_later_one() -> Checked {
+    let mut data = song()?.document().candidate();
+    let pattern = &mut data.patterns[0];
+    for (note, (start, length)) in pattern.notes.iter_mut().zip([(0, 1400), (480, 240)]) {
+        note.start = ClipTick::new(start);
+        note.duration = Some(TickSpan::new(length));
+        data.editor
+            .note_lanes
+            .push(perty_project::editor::NoteLaneIntent {
+                note: note.id,
+                lane: VoiceLaneIndex::new(0),
+            });
+    }
+    let plan = Plan::of(&Song::of(data)?.core.snapshot(), STEP, None);
+    let window = plan.window(5, 1, plan.slots.clone());
+    assert!(window.covered.contains(&(5, 0, 0)));
+    assert!(!window.held.contains(&(5, 0, 0)));
+    Ok(())
+}

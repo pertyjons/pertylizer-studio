@@ -1,6 +1,5 @@
 //! Keys that play and write notes. They write only inside the selected clip.
 use super::*;
-use crate::app::roll::selection::additions;
 use std::rc::Rc;
 
 const OUTSIDE: &str = "Keys only sound here. They write notes in the one selected clip";
@@ -11,6 +10,7 @@ struct Target {
     pattern: PatternId,
     revision: ProjectRevision,
     start: ClipTick,
+    voice: usize,
 }
 
 pub(super) struct Held {
@@ -41,11 +41,17 @@ impl SongTracker {
         if !self.is_armed(clip.id)? {
             return Ok(Err(OUTSIDE));
         }
+        let voice = match plan.slots.get(self.slot(plan)) {
+            Some(Slot::Voice(_, voice)) => *voice,
+            // The column with the clips is before the first voice.
+            Some(Slot::Clips(_)) | None => 0,
+        };
         let target = clip.local(self.cursor).map(|start| Target {
             placement: clip.id,
             pattern: clip.pattern,
             revision: plan.snapshot.revision(),
             start,
+            voice,
         });
         Ok(target.ok_or("The clip is not heard where this row starts. Choose shorter Rows"))
     }
@@ -127,7 +133,12 @@ impl SongTracker {
         }
         let mut bar = Bar::grid(&snapshot, target.pattern)?;
         bar.poly |= self.inspector.poly.get()?;
-        let ops = additions(&bar, tones)?;
+        let spacing = self
+            .plan
+            .as_ref()
+            .map(|plan| plan.spacing)
+            .ok_or("Pattern changed during entry. Try again")?;
+        let ops = voices::entered(&bar, spacing, tones, target.voice)?;
         self.owner.borrow_mut().apply_all(AtomicEdit::new(ops))
     }
 

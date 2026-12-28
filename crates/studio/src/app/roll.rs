@@ -164,7 +164,7 @@ impl Roll {
                 })),
                 Err(error) => self.message.set(error.to_string()),
             },
-            None => self.insert(&[tone], drag.pattern, drag.revision),
+            None => self.insert(&[tone], drag.pattern, drag.revision, None),
         }
     }
 }

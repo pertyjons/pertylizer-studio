@@ -2,6 +2,7 @@
 use super::*;
 use crate::components::toolbar;
 use pert_ui::{Dynamic, InlineInteger, InlineReadout};
+use std::collections::BTreeMap;
 
 /// Keys and titles of the fields, in order.
 const FIELDS: [(&str, &str); 4] = [PITCH, START, LENGTH, VELOCITY];
@@ -98,6 +99,7 @@ pub(super) fn panel(
         |(show, id, note, rev, song)| (*show && !*song).then_some((*id, *note, *rev)),
     )?;
     let poly = options.poly.clone();
+    let settings = options.tracker.clone();
     let name = prefix.to_owned();
     Ok(Dynamic::new(source, move |cx, state| {
         let Some((id, note, revision)) = *state else {
@@ -156,6 +158,7 @@ pub(super) fn panel(
             let owner = owner.clone();
             let message = message.clone();
             let poly = poly.clone();
+            let settings = settings.clone();
             let Ok(control) = InlineInteger::new(signal.clone())
                 .label(title)
                 .range(low, upper)
@@ -177,6 +180,7 @@ pub(super) fn panel(
                             &BTreeSet::from([note]),
                             field.parse_integer(value)?,
                             allow,
+                            tracker::rows(&settings.enabled, &settings.spacing, &snapshot)?,
                         )?;
                         if ops.is_empty() {
                             return Ok(());
@@ -218,18 +222,23 @@ pub(super) fn changes(
     ids: &BTreeSet<NoteId>,
     value: NoteValue,
     poly: bool,
+    rows: Option<TickSpan>,
 ) -> Result<Vec<Op>, crate::document::Error> {
-    changes_by(snapshot, pattern, ids, |_| Ok(value), poly)
+    changes_by(snapshot, pattern, ids, |_| Ok(value), poly, rows)
 }
 
+/// Changes one value of each note. With the length of the `rows` in Tracker, notes also stay
+/// in the voices that they have there.
 pub(super) fn changes_by(
     snapshot: &perty_project::authoring::revision::ProjectSnapshot,
     pattern: PatternId,
     ids: &BTreeSet<NoteId>,
     field: impl Fn(&perty_project::notes::Note) -> Result<NoteValue, crate::document::Error>,
     poly: bool,
+    rows: Option<TickSpan>,
 ) -> Result<Vec<Op>, crate::document::Error> {
-    let mut bar = Bar::grid(snapshot, pattern)?;
+    let before = Bar::grid(snapshot, pattern)?;
+    let mut bar = before.clone();
     bar.poly |= poly;
     let selected: Vec<_> = bar
         .notes
@@ -242,6 +251,7 @@ pub(super) fn changes_by(
     }
     bar.notes.retain(|(id, _)| !ids.contains(id));
     let mut ops = Vec::new();
+    let mut moved = BTreeMap::new();
     for (id, old) in selected {
         let value = field(bar.note(id)?)?;
         let next = value.apply(old);
@@ -249,6 +259,9 @@ pub(super) fn changes_by(
             bar.check_change(next, None, Some(old))?;
         }
         bar.notes.push((id, next));
+        if next.start != old.start || next.length != old.length {
+            moved.insert(id, next);
+        }
         let explicit = matches!(value, NoteValue::Length(_)) && bar.note(id)?.duration.is_none();
         if next != old || explicit {
             let mut draft = bar.replacement(id, next)?;
@@ -261,6 +274,9 @@ pub(super) fn changes_by(
                 draft,
             }));
         }
+    }
+    if let Some(rows) = rows.filter(|_| !moved.is_empty()) {
+        ops.extend(tracker::kept(&before, rows, &moved)?);
     }
     Ok(ops)
 }

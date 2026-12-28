@@ -74,7 +74,7 @@ pub(super) fn tools(
     let wide = ui.signal(false);
     let velocities = ui.signal(false);
 
-    let tracker = tracker::Settings::new(ui, inspector.tracker.clone());
+    let tracker = tracker::Settings::new(ui, inspector.tracker.clone(), inspector.rows.clone());
     let icons = &session.nav.icons;
     let tools = &icons.tools;
     let switch = |key: &str, value, icon: &pert_ui::IconGlyph, help: &'static str| {

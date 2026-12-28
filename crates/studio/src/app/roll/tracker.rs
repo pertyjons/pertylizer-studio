@@ -9,7 +9,7 @@ mod song;
 mod voices;
 use super::*;
 use perty_project::editor::VoiceLaneIndex;
-pub(super) use settings::Settings;
+pub(super) use settings::{Settings, rows};
 pub(super) use song::{SongTracker, Switch};
 use std::collections::BTreeMap;
 use voices::Voices;
@@ -20,6 +20,7 @@ mod paint;
 mod take;
 pub(super) use automation::Panel as LanePanel;
 pub(super) use take::TakeCells;
+pub(super) use voices::{entered, kept};
 
 const ROW: f32 = 23.;
 const GUTTER: f32 = 76.;
@@ -238,6 +239,9 @@ impl Tracker {
             .get(self.voice)?
             .get(&anchor(self.cursor, self.spacing))
             .map(|(id, _)| *id)
+    }
+    pub fn spacing(&self) -> TickSpan {
+        self.spacing
     }
     fn max_voice(&self) -> usize {
         self.lanes.columns.len().max(usize::from(u8::MAX) + 1) - 1

@@ -44,6 +44,8 @@ pub(in crate::app) struct Inspector {
     pub(super) ghosts: references::Ghosts,
     pub(super) selection: Signal<Selection>,
     pub(super) tracker: Signal<bool>,
+    /// The length of a row in Tracker, or none for that of the project.
+    pub(super) rows: Signal<Option<TickSpan>>,
     pub(super) poly: Signal<bool>,
     pub(super) snap: Signal<TickSpan>,
     /// Whether the timeline selects the clip that plays.
@@ -63,6 +65,18 @@ impl Inspector {
         Self::with(ui, tracker, ToolWindowController::new())
     }
 
+    /// Changes one value of notes as the editor beside the panel would.
+    fn change(
+        &self,
+        snapshot: &ProjectSnapshot,
+        pattern: PatternId,
+        ids: &BTreeSet<NoteId>,
+        value: super::properties::NoteValue,
+    ) -> Result<Vec<Op>, Error> {
+        let rows = super::tracker::rows(&self.tracker, &self.rows, snapshot)?;
+        super::properties::changes(snapshot, pattern, ids, value, self.poly.get()?, rows)
+    }
+
     /// With panels that another view can open.
     pub(super) fn with(
         ui: &Runtime,
@@ -71,6 +85,7 @@ impl Inspector {
     ) -> Result<Self, RuntimeError> {
         let selection = ui.signal(None);
         Ok(Self {
+            rows: ui.signal(None),
             transform: transform::Transform::new(
                 ui,
                 controller.expanded_binding(ui, "transform")?,
