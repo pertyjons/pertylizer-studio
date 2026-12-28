@@ -1,4 +1,5 @@
 //! Native project open and save actions for the Studio document owner.
+mod export;
 mod menu;
 pub(super) mod recovery;
 use super::*;
@@ -26,6 +27,7 @@ enum Action {
 
 pub(super) struct Files {
     _autosave: Option<recovery::Autosave>,
+    export: export::Watch,
     mcp_document: Option<Rc<crate::mcp::OpenDocument>>,
     owner: Rc<RefCell<Song>>,
     dialog: FileDialogController,
@@ -92,8 +94,10 @@ impl Files {
         .map_err(pert_ui::ApplicationError::new)?;
         controller.replace(Some(dialog.clone()));
         let autosave = recovery::Autosave::start(ui, &owner, &recovery_status)?;
+        let export = export::Watch::new(ui, &owner, &status)?;
         Ok(Self {
             _autosave: autosave,
+            export,
             mcp_document,
             replacing: Rc::default(),
             owner,
@@ -145,10 +149,17 @@ impl Files {
                     }?;
                 } else if action == Action::Render {
                     let expected = self.replacing.take().ok_or(RuntimeError::Unmounted)?.expected();
+                    // The dialog offers to replace a file, but an export never does.
+                    if path.exists() {
+                        return self.status.error(format!("{} already exists. Export the WAV under a new name.", path.display()));
+                    }
                     let song = self.owner.borrow();
                     let result = perty_render::owned_patch::jobs::arrangement_end(&song.core.snapshot()).map_err(crate::document::Error::from).and_then(|end| song.core.render_wav(&path, expected, perty_core::DeviceSampleRate::DVD_QUALITY,end));
                     match result {
-                        Ok(_) => self.status.set("WAV job started. Inspect it in File → WAV export job → Show status.".into()),
+                        Ok(_) => {
+                            self.export.start()?;
+                            self.status.set(export::STARTED.into())
+                        }
                         Err(error) => self.status.error(format!("WAV export failed: {error}")),
                     }?;
                 } else if action == Action::Import {

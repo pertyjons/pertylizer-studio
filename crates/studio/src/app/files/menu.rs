@@ -113,28 +113,29 @@ impl Files {
                 }
             }
             let path = path.borrow();
-            if let Some(folder) = path
+            let folder = match path
                 .as_deref()
                 .and_then(|p| p.parent())
                 .filter(|p| !p.as_os_str().is_empty())
             {
-                request = request
-                    .start_folder(folder)
-                    .map_err(pert_ui::ApplicationError::new)?;
-            } else {
-                request = request
-                    .start_folder(std::env::current_dir().map_err(pert_ui::ApplicationError::new)?)
-                    .map_err(pert_ui::ApplicationError::new)?;
-            }
+                Some(folder) => folder.to_path_buf(),
+                None => std::env::current_dir().map_err(pert_ui::ApplicationError::new)?,
+            };
             if save {
+                let name = match action {
+                    Action::Render => unused_wav(&folder),
+                    _ => action
+                        .suggested_name(path.as_deref())
+                        .unwrap_or("Project.ptz.zip")
+                        .to_owned(),
+                };
                 request = request
-                    .suggested_name(
-                        action
-                            .suggested_name(path.as_deref())
-                            .unwrap_or("Project.ptz.zip"),
-                    )
+                    .suggested_name(name)
                     .map_err(pert_ui::ApplicationError::new)?;
             }
+            request = request
+                .start_folder(folder)
+                .map_err(pert_ui::ApplicationError::new)?;
             selected.set(action);
             dialog
                 .open(request)
@@ -155,7 +156,7 @@ impl Files {
             let status = self.status.clone();
             menu.push(MenuItem::new(key, label, move |_| {
                 let result = match key {
-                    "render-status" => workspace.render_report(),
+                    "render-status" => workspace.render_summary(),
                     "render-resolve" => workspace.resolve_render(),
                     "render-cancel" => workspace.cancel_render(),
                     _ => workspace.forget_render(),
@@ -168,6 +169,14 @@ impl Files {
         }
         menu
     }
+}
+
+/// A free name in the folder, because an export never replaces a file.
+fn unused_wav(folder: &std::path::Path) -> String {
+    std::iter::once("Render.wav".to_owned())
+        .chain((2..1000).map(|number| format!("Render {number}.wav")))
+        .find(|name| !folder.join(name).exists())
+        .unwrap_or_else(|| "Render.wav".into())
 }
 
 impl Action {
@@ -214,11 +223,13 @@ impl Action {
     /// The name of the current project file is the default for saving it.
     fn suggested_name(self, path: Option<&std::path::Path>) -> Option<&str> {
         match self {
-            Self::Render => Some("Render.wav"),
             Self::Package(_) => Some("Package.zip"),
             Self::Portable => Some("Portable copy.ptz.zip"),
-            Self::Import => None,
+            Self::Import | Self::Render => None,
             Self::Open | Self::Save => path.and_then(|p| p.file_name()).and_then(|p| p.to_str()),
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -95,7 +95,7 @@ impl Palette {
             Err(error) => return Label::new(error.to_string()).key("script"),
         };
         Column::new([
-            content.key("session"),
+            content.key("session").with_grow(1),
             Label::new(said)
                 .style(pert_ui::TextStyle::Caption)
                 .key("feedback"),

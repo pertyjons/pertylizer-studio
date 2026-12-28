@@ -154,6 +154,16 @@ impl Status {
         Ok(())
     }
 
+    /// Moves a running message on without another console line. A message that has
+    /// come since stays.
+    pub(crate) fn advance(&self, shown: &str, next: String) -> Result<bool, RuntimeError> {
+        if self.value.get()? != shown {
+            return Ok(false);
+        }
+        self.value.set_changed(next)?;
+        Ok(true)
+    }
+
     pub(crate) fn binding(&self) -> ReadSignal<String> {
         self.value.read_only()
     }

@@ -1503,7 +1503,9 @@ cargo run --locked -- --render-wav ../../corpus/v2-reference/native-projects/sub
 
 Choose a new output file. A project with unsupported arrangement features
 remains available for editing and Studio reports the render refusal. **File →
-WAV export job** shows the state of the export, cancels it and releases it when it is done.
+WAV export job** shows the state of the export and cancels it. The status bar says
+when the file is ready, and the next export can then start. Only an export that may
+have left files behind has to be resolved and released in that menu.
 
 ## Verification
 

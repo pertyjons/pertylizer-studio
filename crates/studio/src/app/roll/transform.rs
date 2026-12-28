@@ -1,12 +1,12 @@
 //! A workspace-local visual draft. Only Apply writes to the source pattern.
 mod math;
 use super::*;
-use crate::components::toolbar;
+use crate::components::{panels::named, toolbar};
 use crate::document::Error;
 use math::{Settings, Tool};
 use pert_ui::{
     Choice, Dynamic, Icon, InlineInteger, Property, PropertyGrid, Select, StateOwner, ToolEdge,
-    ToolWindow,
+    ToolWindow, Tooltip,
 };
 use perty_project::authoring::operations::AtomicEdit;
 use std::{collections::BTreeMap, rc::Rc};
@@ -161,11 +161,11 @@ impl Transform {
         });
         let content = Column::new([
             Label::new(summary).key("transform-selection"),
-            toolbar::explained(
-                "transform-tool",
-                selector,
+            Tooltip::new(
+                named("Operation", selector.key("transform-tool")),
                 "How to change the selected notes",
-            ),
+            )
+            .key("transform-tool-help"),
             form.key("transform-fields"),
         ])
         .align(pert_ui::Align::Stretch)
@@ -214,7 +214,11 @@ impl Transform {
             rows.push(Property::new(
                 "grid",
                 "Grid",
-                toolbar::explained("transform-grid", control, "Step that notes move towards"),
+                Tooltip::new(
+                    named("Grid", control.key("transform-grid")),
+                    "Step that notes move towards",
+                )
+                .key("transform-grid-help"),
             ));
         }
         let mut fields = Vec::new();

@@ -116,10 +116,10 @@ pub(crate) fn editor(
             "Discard the changes and read the project's Script again",
         )
     };
-    Ok(Column::new([
+    // The check and the actions stay in view when the panel is lower than the rest.
+    let content = Column::new([
         Label::new(heading).style(TextStyle::Caption).key("heading"),
         field,
-        status.key("status"),
         Tooltip::new(
             Label::new("Bindings").style(TextStyle::Caption).key("text"),
             "Each module reference in the source, such as flt-1.cutoff, reads the \
@@ -128,6 +128,14 @@ pub(crate) fn editor(
         )
         .key("bindings-heading"),
         table.key("bindings"),
+    ])
+    .gap(8)
+    .key("content");
+    Ok(Column::new([
+        pert_ui::ScrollArea::new(content)
+            .key("script-scroll")
+            .with_grow(1),
+        status.key("status"),
         Row::new([revert, apply]).gap(8).key("actions"),
     ])
     .gap(8)
@@ -211,6 +219,10 @@ fn row(
     let menu = InlineSelect::new(cx, cx.signal(current), choices)?
         .on_change(chosen)
         .key("target");
+    let menu = crate::components::panels::named(
+        &format!("Target of {}", script::spelling(&reference.selector)),
+        menu,
+    );
     let state = match (&reference.target, reference.used, proposal) {
         (None, _, Some(proposal)) => {
             let label = describe(&proposal, offers, names);

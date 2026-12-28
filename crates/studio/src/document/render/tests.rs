@@ -60,3 +60,48 @@ fn studio_exports_the_same_native_capture_at_two_rates_and_preserves_existing_ou
     assert_eq!(revision, song.core.snapshot().revision());
     Ok(())
 }
+
+/// Exports one quarter note, waits for the end and returns its message.
+fn settle(song: &crate::song::Song, path: &Path) -> Result<(Level, String), Error> {
+    let revision = song.core.snapshot().revision();
+    let _id = song.core.render_wav(
+        path,
+        revision.expected(),
+        DeviceSampleRate::DVD_QUALITY,
+        SongTick::new(960),
+    )?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Some(outcome) = song.core.workspace.settle_render()? {
+            return Ok(outcome);
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_finished_export_makes_way_for_the_next_and_for_quitting() -> Result<(), Error> {
+    let directory = tempfile::tempdir()?;
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/native-projects/subtractive-voice.ptz.zip");
+    let song = crate::song::Song::open_native(&source)?;
+    let workspace = &song.core.workspace;
+    assert_eq!(workspace.render_summary()?, "No WAV export is running");
+    for name in ["first.wav", "second.wav"] {
+        let path = directory.path().join(name);
+        let (level, message) = settle(&song, &path)?;
+        assert_eq!(level, Level::Info, "{message}");
+        assert_eq!(message, format!("Exported {}", path.display()));
+        assert!(path.is_file());
+    }
+    let taken = directory.path().join("taken.wav");
+    std::fs::write(&taken, b"Not an export")?;
+    let (level, message) = settle(&song, &taken)?;
+    assert_eq!(level, Level::Error);
+    assert!(message.starts_with("WAV export failed: "), "{message}");
+    assert_eq!(std::fs::read(&taken)?, b"Not an export");
+    assert!(!workspace.has_render()?);
+    assert!(workspace.can_quit()?);
+    Ok(())
+}

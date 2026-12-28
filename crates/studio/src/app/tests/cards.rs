@@ -59,7 +59,9 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     assert!(status(&mut ui)?.starts_with("Compiles · 1 parameter · 0 references"));
     // Typing checks the draft; a reference names a module lexically.
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
-    let source = ui.find(&session, &["editor", "source"])?.ok_or("source")?;
+    let source = ui
+        .find(&session, &["editor", "script-scroll", "content", "source"])?
+        .ok_or("source")?;
     let mut d = Driver::new(&mut ui);
     d.click(&source)?;
     d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
@@ -82,7 +84,15 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
         status(&mut ui)?,
         "Compiles · 1 parameter · 1 reference · 1 unbound"
     );
-    let reference = ["editor", "bindings", "rows", "reference-0", "row"];
+    let reference = [
+        "editor",
+        "script-scroll",
+        "content",
+        "bindings",
+        "rows",
+        "reference-0",
+        "row",
+    ];
     let at = |leaf: &[&'static str]| -> Vec<&'static str> {
         reference
             .iter()
@@ -120,7 +130,10 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     // The editor reads the Script again: the document holds the source
     // and the binding, and the card the new parameter.
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
-    assert_eq!(chosen(&mut ui, &at(&["line", "target"]))?, "LFO 1 › Out");
+    assert_eq!(
+        chosen(&mut ui, &at(&["line", "target-field", "target"]))?,
+        "LFO 1 › Out"
+    );
     assert_eq!(selected(&ui).as_deref(), Some(script.as_str()));
     // Every name on the Script's card.
     let card = ui.find_descendant(&root, &script)?.ok_or("Script card")?;
@@ -142,7 +155,9 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     // A source that does not compile may be applied, with a warning, and
     // Revert reads the document again.
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
-    let source = ui.find(&session, &["editor", "source"])?.ok_or("source")?;
+    let source = ui
+        .find(&session, &["editor", "script-scroll", "content", "source"])?
+        .ok_or("source")?;
     let mut d = Driver::new(&mut ui);
     d.click(&source)?;
     d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
@@ -155,7 +170,9 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     Driver::new(&mut ui).settle()?;
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
-    let source = ui.find(&session, &["editor", "source"])?.ok_or("source")?;
+    let source = ui
+        .find(&session, &["editor", "script-scroll", "content", "source"])?
+        .ok_or("source")?;
     let mut d = Driver::new(&mut ui);
     d.click(&source)?;
     d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
@@ -177,7 +194,10 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     );
     assert!(status(&mut ui)?.starts_with("Line 1, column"));
     // The binding stays with the Script while its source does not compile.
-    assert_eq!(chosen(&mut ui, &at(&["line", "target"]))?, "LFO 1 › Out");
+    assert_eq!(
+        chosen(&mut ui, &at(&["line", "target-field", "target"]))?,
+        "LFO 1 › Out"
+    );
 
     // An unrelated edit and its undo preserve the compile warning.
     add(&mut ui, "Filter")?;
@@ -219,7 +239,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
         .name
         .unwrap_or_default();
     assert_eq!(
-        named(&mut ui, &["editor", "heading"])?,
+        named(&mut ui, &["editor", "script-scroll", "content", "heading"])?,
         "Source of Script 2 · Ctrl+Space for suggestions"
     );
     assert_eq!(said, "");
