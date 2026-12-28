@@ -1,4 +1,5 @@
 //! Cold inspection of immutable intervals. A single pending selection replaces older work.
+mod balance;
 pub(super) mod metrics;
 mod tabs;
 use super::*;
@@ -131,6 +132,7 @@ struct Details {
     envelope: Vec<(f64, f64)>,
     /// The envelope of A, where it can be compared.
     reference: Vec<(f64, f64)>,
+    balance: balance::Balance,
     /// Bar numbers and where they start.
     bars: Vec<(u32, f64)>,
     interval: (f64, f64),

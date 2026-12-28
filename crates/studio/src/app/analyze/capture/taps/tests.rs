@@ -96,14 +96,14 @@ fn fixed_slots_share_no_aliases_and_preserve_the_device_clock() -> Result<(), Er
             instrument,
             instance,
         };
-        let sources = feed.targets();
+        let sources = feed.sources();
         let slots = sources
             .iter()
-            .map(|(target, _)| measured.observation().resolve(target).unwrap().index())
+            .map(|s| measured.observation().resolve(&s.target).unwrap().index())
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(slots.len(), sources.len());
-        assert!(sources.iter().any(|(t, _)| t == &monitor));
-        assert!(sources.iter().any(|(t, _)| t == &output));
+        assert!(sources.iter().any(|s| s.target == monitor));
+        assert!(sources.iter().any(|s| s.target == output));
         feed.select(monitor.clone())?;
         measured.press()?;
         plain.press()?;

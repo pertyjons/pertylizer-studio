@@ -81,6 +81,7 @@ impl Selection {
             spectrum,
             envelope,
             reference,
+            balance: balance::Balance::new(self, block)?,
             bars,
             interval: (start, end),
             release,

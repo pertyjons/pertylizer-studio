@@ -11,6 +11,7 @@ pub(super) mod monitor;
 mod plots;
 mod readings;
 mod render;
+mod sources;
 mod traces;
 pub(super) use render::Excerpt;
 #[cfg(test)]
@@ -27,6 +28,7 @@ use perty_render::{
     owned_patch::jobs::{LiveObservationHub, ObservationTarget, audition::Audition},
     viz::*,
 };
+use sources::{Source, Sources};
 use std::{
     collections::VecDeque,
     sync::{
@@ -125,7 +127,9 @@ struct View {
     details: String,
     has_reference: bool,
     against: Option<Arc<detail::Selection>>,
-    targets: Arc<[(ObservationTarget, String)]>,
+    sources: Arc<[Source]>,
+    /// The source that live audio comes from, or will.
+    listening: Option<ObservationTarget>,
 }
 
 #[derive(Clone)]
@@ -140,6 +144,7 @@ pub(super) struct Editor {
     panels: pert_ui::ToolWindowController,
     modes: std::cell::RefCell<std::collections::BTreeMap<ObservationTarget, Signal<bool>>>,
     arming: Arming,
+    sources: Sources,
     detail: detail::Inspector,
     opened: std::rc::Rc<std::cell::Cell<bool>>,
     enabled: Arc<AtomicBool>,
@@ -186,12 +191,15 @@ impl Editor {
             ..View::default()
         })));
         let (detail, mut request) = detail::Inspector::new(ui)?;
-        let latest = Arc::new(Mutex::new(None));
+        let sources = Sources::new(ui)?;
+        let tree = sources.clone();
+        let latest = Arc::new(Mutex::new(None::<Frame>));
         let out = frame.clone();
         let slot = latest.clone();
         let updates = ui.mailbox(Capacity::new(1)?, move |_, ()| {
             let pending = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
             if let Some(next) = pending {
+                tree.show(&next.0)?;
                 request(&next)?;
                 out.set(next)?;
             }
@@ -221,6 +229,7 @@ impl Editor {
             Self {
                 panels: pert_ui::ToolWindowController::new(),
                 arming: input.arming.clone(),
+                sources,
                 modes: Default::default(),
                 detail,
                 opened: Default::default(),
@@ -234,6 +243,17 @@ impl Editor {
             },
             input,
         ))
+    }
+}
+
+impl Editor {
+    /// Follows the project from when it is opened.
+    pub(super) fn changed(
+        &self,
+        snapshot: &perty_project::authoring::revision::ProjectSnapshot,
+    ) -> Result<(), RuntimeError> {
+        self.sources.follow(snapshot);
+        self.revision.set(Some(snapshot.revision()))
     }
 }
 
@@ -269,10 +289,28 @@ impl Worker {
         }
     }
 
+    /// The chosen source, or the one that playback starts with. That stays after its end.
+    fn listening(
+        &self,
+        active: Option<&Feed>,
+        before: Option<ObservationTarget>,
+    ) -> Option<ObservationTarget> {
+        match (self.input.arming.current(), active) {
+            (Choice::Rewired(_), _) => None,
+            (Choice::Selected(target), Some(feed)) if !feed.accepts(&target) => {
+                Some(feed.target.clone())
+            }
+            (Choice::Selected(target), _) => Some((*target).clone()),
+            (Choice::Automatic, Some(feed)) => feed.lost.is_none().then(|| feed.target.clone()),
+            (Choice::Automatic, None) => before,
+        }
+    }
+
     fn run(mut self) {
         self.input.thread.get_or_init(std::thread::current);
         let mut active: Option<Feed> = None;
-        let mut targets: Arc<[_]> = Arc::default();
+        let mut sources: Arc<[_]> = Arc::default();
+        let mut listening = None;
         let mut live = None;
         let mut wait_for_plan = false;
         let mut status_target = None;
@@ -292,10 +330,10 @@ impl Worker {
                 if self.settings.frozen.is_none() {
                     self.settings.position = Position::End;
                 }
-                targets = Arc::default();
+                sources = Arc::default();
                 active = match next {
                     Ok(feed) => {
-                        targets = feed.targets().into();
+                        sources = feed.sources().into();
                         status_target = feed.status_target.clone();
                         status = feed
                             .lost
@@ -314,7 +352,7 @@ impl Worker {
             if let Some(feed) = &mut active {
                 match feed.reconcile() {
                     Ok(true) => {
-                        targets = feed.targets().into();
+                        sources = feed.sources().into();
                         feed.clear_lost(&self.input.arming, Choice::Rewired);
                         live = None;
                         dirty = true;
@@ -347,7 +385,7 @@ impl Worker {
                     Ok(false) => {}
                     Err(e) => {
                         active = None;
-                        targets = Arc::default();
+                        sources = Arc::default();
                         live = None;
                         dirty = true;
                         status = e.to_string();
@@ -464,7 +502,9 @@ impl Worker {
                         ..View::default()
                     },
                 };
-                view.targets = targets.clone();
+                listening = self.listening(active.as_ref(), listening);
+                view.listening = listening.clone();
+                view.sources = sources.clone();
                 view.reference = self.settings.reference.clone();
                 self.publish(view);
                 dirty = false;

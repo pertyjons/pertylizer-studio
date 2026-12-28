@@ -351,7 +351,9 @@ fn transport_switches_physical_channels_without_alias_rows() -> Result<(), Error
     }
     let initial = feed.clip(false).ok_or("armed channel")?;
     assert_eq!(initial.source.as_ref().unwrap().target, selected);
-    let choices = feed.targets();
+    let choices: Vec<_> = (feed.sources().into_iter())
+        .map(|source| (source.target, source.name))
+        .collect();
     // Sources carry the project's names, not its numbers.
     for instrument in &snapshot.document().data().instruments {
         let channel = instrument.channel.id;

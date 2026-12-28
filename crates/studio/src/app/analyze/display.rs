@@ -63,55 +63,6 @@ impl Editor {
         }
     }
 
-    /// The sources of the patch's probes and the Mod Grids, or those of the mixer.
-    fn tap_list(&self, frame: &ReadSignal<Frame>, probes: bool) -> Result<Element, RuntimeError> {
-        let pick = self.picker();
-        let notice = self.message.clone();
-        let list = Dynamic::new(frame.map(|f| f.0.targets.clone())?, move |_, targets| {
-            let mut rows = Vec::new();
-            for (target, name) in targets
-                .iter()
-                .filter(|(t, _)| (is_probe(t) || is_control(t)) == probes)
-            {
-                let source = target.clone();
-                let key = format!("tap-{target:?}");
-                let notice = notice.clone();
-                let pick = pick.clone();
-                rows.push(toolbar::explained(
-                    &key,
-                    Button::new(name.clone(), move |_| {
-                        notice.set(if pick(source.clone())? {
-                            String::new()
-                        } else {
-                            "Cannot switch source".into()
-                        })
-                    }),
-                    if is_probe(target) || is_control(target) {
-                        format!("Analyze {name}")
-                    } else {
-                        format!("Analyze {name} after its fader")
-                    },
-                ));
-            }
-            if rows.is_empty() {
-                rows.push(crate::components::panels::form(vec![
-                    Label::new(if probes {
-                        "Play a key or start transport"
-                    } else {
-                        "Start playback"
-                    })
-                    .key("idle"),
-                ]));
-            }
-            Column::new(rows).gap(4).key("destinations")
-        });
-        Ok(list.key(if probes {
-            "patch-targets"
-        } else {
-            "mix-targets"
-        }))
-    }
-
     /// Buttons for one choice, with the current one lit.
     fn choice<T: Copy + PartialEq + 'static>(
         &self,
@@ -317,8 +268,6 @@ impl Editor {
             )
         };
         let tools = self.tools(ui, session, &compare)?;
-        let probes = self.tap_list(&frame, true)?;
-        let buses = self.tap_list(&frame, false)?;
         let signal = ReadSignal::combine((&frame, &self.revision), |(f, revision)| {
             if f.0
                 .clip
@@ -350,24 +299,12 @@ impl Editor {
                     .edge(pert_ui::ToolEdge::Right),
             )
             .window(
-                ToolWindow::new(
+                crate::components::panels::browser(
                     "browser",
                     "Sources",
-                    pert_ui::ScrollArea::new(probes).key("source-scroll"),
+                    self.source_tree(&frame, icons)?,
+                    icons.signal_source.clone(),
                 )
-                .icon(icons.signal_source.clone())
-                .extent(crate::components::panels::BROWSER_WIDTH.into())
-                .expanded(true),
-            )
-            .window(
-                ToolWindow::new(
-                    "buses",
-                    "Mixer taps",
-                    pert_ui::ScrollArea::new(buses).key("tap-scroll"),
-                )
-                .icon(icons.mixer_tap.clone())
-                .extent(crate::components::panels::BROWSER_WIDTH.into())
-                .group(pert_ui::StripeGroup::End)
                 .expanded(true),
             )
             .window(
@@ -419,7 +356,7 @@ impl Editor {
         // The readings are the view's resting status.
         let hint = frame.map(|f| {
             if f.0.details.is_empty() {
-                "Play a note, or choose a mixer tap, to analyze it".to_owned()
+                "Play a note, or start playback, to analyze it".to_owned()
             } else {
                 f.0.details.clone()
             }

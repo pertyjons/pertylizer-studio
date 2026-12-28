@@ -68,7 +68,13 @@ impl Component for Scene {
         } else {
             140.
         };
-        Ok(Size::new(440., height)?)
+        // These share a row with the balance over time.
+        let width = if matches!(self.kind, "stereo-image" | "level-bars") {
+            220.
+        } else {
+            440.
+        };
+        Ok(Size::new(width, height)?)
     }
     fn hit_test_foreground(&self, _: Point) -> bool {
         true
@@ -310,14 +316,16 @@ impl Details {
             }
             "spectrogram" => rows.push(scene("waterfall", &self.waterfall)),
             _ => {
+                let mut plots = vec![
+                    scene("stereo-image", &self.stereo),
+                    scene("level-bars", &self.levels),
+                ];
+                plots.extend(self.balance.plot(&link)?);
                 rows.push(
-                    pert_ui::Row::new([
-                        scene("stereo-image", &self.stereo),
-                        scene("level-bars", &self.levels),
-                    ])
-                    .align(pert_ui::Align::Stretch)
-                    .key("stereo-plots")
-                    .with_grow(1),
+                    pert_ui::Row::new(plots)
+                        .align(pert_ui::Align::Stretch)
+                        .key("stereo-plots")
+                        .with_grow(1),
                 );
                 if let Some(control) = &self.readings.control {
                     rows.push(Label::new(control.text()).key("control-values"));

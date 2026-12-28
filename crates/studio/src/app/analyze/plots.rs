@@ -203,7 +203,8 @@ pub(super) fn build(clip: Arc<Clip>, settings: &Settings) -> Result<View, Error>
         channel,
         inspection: detail::Selection::new(&clip, settings),
         reference: None,
-        targets: Arc::default(),
+        sources: Arc::default(),
+        listening: None,
         clip: Some(clip),
 
         scenes: vec![time, freq],

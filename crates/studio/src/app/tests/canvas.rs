@@ -763,7 +763,7 @@ fn parallel_monitor(on_cable: bool) -> TestResult {
         "listen-context",
     )?;
     assert_eq!(revision, owner.borrow().core.snapshot().revision());
-    assert!(ui.find_descendant(&root, "patch-targets")?.is_some());
+    assert!(ui.find_descendant(&root, "source-list")?.is_some());
     Ok(())
 }
 

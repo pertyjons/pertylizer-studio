@@ -168,6 +168,9 @@ Standalone windows and module resizing remain deferred.
   the current or most recent plan. A voice number identifies a fixed slot.
   It can play a different note when reassigned. The patch card starts on
   voice 1. Select other slots in Analyze. After rewiring, reselect the tap.
+  Since 2026-12-28 **Sources** also has what **Mixer taps** listed, as one tree with
+  the voices under their instrument. It does not show which voices sound: Studio has
+  no reading of that, and only one source is read at a time.
 - One active reader is shared across the document. The second telemetry
   slot supports switching sources. Mono taps use the same signal on both
   lanes. The tap rate controls analysis and the four-second history.
@@ -212,9 +215,9 @@ New capabilities:
   start at 0, because the capture does not know its song position.
 - [x] **See more than four seconds.** Render up to 120 seconds of the arrangement.
   The whole arrangement is rendered first, so late bars take longer.
-- [ ] **Follow balance over time.** The stereo values cover the whole interval.
-  Automatic panning shows in the left and right curves of `ui_measure`, but not in a
-  plot.
+- [x] **Follow balance over time.** **Stereo & Levels** draws left over right in dB,
+  with that of A where it can be compared. The stereo values below it still cover
+  the whole interval.
 - [x] **Read the measurements over MCP.** `ui_measure` in the
   [lab UI host](../docs/specs/spec-mcp-delivery.md#measurements) returns all
   readings and the comparison with A, and can save the audio as WAV.

@@ -359,15 +359,18 @@ modulation in the same way. Follow the links back to the pattern or track.
 Open **Analyze** and play a key to monitor its channel. Release to hold the last note.
 Use **Freeze** to retain the current interval, **Live** to resume and **Pin A**
 to compare against another note. Use **B − A** for spectral differences.
-Open Analyze before starting a pattern or arrangement. **Mixer taps** lists
-available channels, returns and master after their faders. A channel that
-several tracks share lists those tracks. Detach Scope, Spectrum or Levels to keep monitoring while editing.
+Open Analyze before starting a pattern or arrangement. **Sources** lists what the
+current or last playback can be heard at: the master, instruments, returns, Mod Grid
+signals and monitors. Click a row, or press Enter on it, to listen there. The headphones
+mark the current source. An instrument is its channel after the fader, with every voice
+in it. A channel that several tracks share lists those tracks. Unfold the instrument to
+hear one voice alone. Detach Scope, Spectrum or Levels to keep monitoring while editing.
 Right-click a connected voice audio output or cable in Patch Editor to
 add a parallel Signal monitor. Choose **Live** and play a note. **Freeze**
 holds the same clip in both views. **Open in Analyze** on an existing
 monitor or the voice output leaves the document unchanged. The patch card
-uses voice 1. In **Sources** choose another fixed slot from the current or
-last playback plan. A slot can be reassigned to a new note. One live source
+uses voice 1. Choose another voice under the monitor in **Sources**. A voice is a
+fixed slot that can be reassigned to a new note. One live source
 is shared by all cards and Analyze. Select the source again after rewiring.
 In **Render**, select the MIDI key, velocity, hold and tail for the current patch.
 **Render note** replaces B on success. Use **Pin A** before changing the patch.
@@ -392,8 +395,11 @@ Grid signal. A signal is shown as values instead of levels and cannot be played.
 render the same bars again. **Time** shows the level of A behind B, the change in
 level and how loud the difference between them is. **Stereo & Levels** lists
 clipped samples, a constant offset and *jumps*: isolated steps in the waveform
-that are heard as clicks. The pitch comes from the loudest tenth of a second. For
-a chord it can be a common lower note.
+that are heard as clicks. It also draws the balance over time: above 0 the left side
+is louder, below 0 the right. The scale ends at 6, 12 or 24 dB, whichever fits, and a
+silent side is drawn at 24. The curve has gaps where both sides are below −80 dBFS, and
+the balance of A is drawn too when both show the same bars. The pitch comes from the
+loudest tenth of a second. For a chord it can be a common lower note.
 
 **Playback** at the right edge of Analyze shows how long each block of audio takes to
 render, compared with how long it plays. *Too slow* counts blocks that took longer

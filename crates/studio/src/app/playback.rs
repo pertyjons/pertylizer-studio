@@ -216,6 +216,7 @@ impl Controller {
             reset.show_rejections()
         })?;
         let (analyze, input) = super::analyze::Editor::new(ui)?;
+        analyze.changed(&state.snapshot.borrow())?;
         let sender = reports.sender();
         let (requests, incoming) = mpsc::sync_channel(1);
         std::thread::Builder::new()

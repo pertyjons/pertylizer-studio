@@ -10,10 +10,7 @@ pub(super) fn probe_name(map: &ObservationMap, target: &ObservationTarget) -> Op
             instrument,
             instance,
         } => {
-            let source = map.instrument_name(instrument).map_or_else(
-                || format!("Instrument {}", instrument.as_u64()),
-                str::to_owned,
-            );
+            let source = instrument_name(map, instrument);
             format!("{source} · voice {}", instance.as_usize() + 1)
         }
         ObservationTarget::VoiceObserverNode { node, instance }
@@ -46,6 +43,14 @@ pub(super) fn probe_name(map: &ObservationMap, target: &ObservationTarget) -> Op
         ChannelLayout::Stereo => "stereo",
     };
     Some(format!("{name} · {layout}"))
+}
+
+pub(super) fn instrument_name(
+    map: &ObservationMap,
+    id: perty_project::identity::InstrumentId,
+) -> String {
+    map.instrument_name(id)
+        .map_or_else(|| format!("Instrument {}", id.as_u64()), str::to_owned)
 }
 
 #[derive(Clone, Copy)]

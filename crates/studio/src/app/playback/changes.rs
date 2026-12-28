@@ -3,7 +3,7 @@ use super::*;
 
 impl Controller {
     pub(in crate::app) fn changed(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
-        self.analyze.revision.set(Some(snapshot.revision()))?;
+        self.analyze.changed(snapshot)?;
         let before = self.state.snapshot.replace(snapshot.clone());
         self.analyze.check_wiring(&before, snapshot);
         self.state.finish_cancel(false)?;

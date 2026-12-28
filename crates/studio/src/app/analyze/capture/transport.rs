@@ -1,7 +1,10 @@
 //! Observe only one physical output at a time. Mixer track aliases identify
 //! the instrument channel they actually share.
 use super::*;
-use perty_engine::{observe::TelemetryConsumer, plan::CompiledPlan};
+use perty_engine::{
+    observe::TelemetryConsumer,
+    plan::{CompiledPlan, VoiceInstanceIndex},
+};
 use perty_render::owned_patch::jobs::{ArrangementPlayback, ObservationMap, PatternLoopPlayback};
 
 pub(in crate::app) trait Transport {
@@ -42,25 +45,56 @@ fn name(map: &ObservationMap, target: &ObservationTarget) -> Option<String> {
         ObservationTarget::MasterBus { .. } => Some("Master".to_owned()),
         ObservationTarget::ReturnBus { .. } => Some(format!("Return · {}", map.title(target)?)),
         ObservationTarget::InstrumentChannel { .. } => {
-            let slot = map.resolve(target)?;
-            let tracks = map
-                .targets()
-                .filter_map(|(t, s)| match t {
-                    ObservationTarget::TrackChannel { .. } if s == slot => map.title(t),
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
-            let name = map.title(target)?;
-            // One track plays through its own channel. Several share it.
-            Some(if tracks.len() > 1 {
-                format!("Channel · {name} · tracks {}", tracks.join(", "))
-            } else {
-                format!("Channel · {name}")
-            })
+            Some(format!("Channel · {}", channel_label(map, target)?))
         }
         ObservationTarget::ModGridSignal { .. } => map.title(target).map(str::to_owned),
         _ => taps::probe_name(map, target),
     }
+}
+
+/// The instrument, with the tracks that share its channel.
+fn channel_label(map: &ObservationMap, target: &ObservationTarget) -> Option<String> {
+    let slot = map.resolve(target)?;
+    let tracks = map
+        .targets()
+        .filter_map(|(t, s)| match t {
+            ObservationTarget::TrackChannel { .. } if s == slot => map.title(t),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let name = map.title(target)?;
+    // One track plays through its own channel. Several share it.
+    Some(if tracks.len() > 1 {
+        format!("{name} · tracks {}", tracks.join(", "))
+    } else {
+        name.to_owned()
+    })
+}
+
+fn source(map: &ObservationMap, target: &ObservationTarget) -> Option<Source> {
+    let name = name(map, target)?;
+    let voice = |instance: VoiceInstanceIndex| format!("Voice {}", instance.as_usize() + 1);
+    let (label, owner) = match *target {
+        ObservationTarget::ReturnBus { .. } => (map.title(target)?.to_owned(), None),
+        ObservationTarget::InstrumentChannel { .. } => (channel_label(map, target)?, None),
+        ObservationTarget::InstrumentVoiceOutput {
+            instrument,
+            instance,
+        } => (
+            voice(instance),
+            Some(taps::instrument_name(map, instrument)),
+        ),
+        ObservationTarget::VoiceObserverNode { node, instance } => {
+            (voice(instance), Some(format!("Monitor {}", node.as_u64())))
+        }
+        _ => (name.clone(), None),
+    };
+    Some(Source {
+        target: target.clone(),
+        name,
+        label,
+        owner,
+    })
 }
 
 impl Input {
@@ -145,16 +179,16 @@ impl Clock {
 }
 
 impl Feed {
-    pub(in crate::app::analyze) fn targets(&self) -> Vec<(ObservationTarget, String)> {
+    pub(in crate::app::analyze) fn sources(&self) -> Vec<Source> {
         let map = self.hub.observation_map();
         map.targets()
-            .filter_map(|(target, _)| name(map, target).map(|label| (target.clone(), label)))
+            .filter_map(|(target, _)| source(map, target))
             .collect()
     }
     pub(in crate::app::analyze) fn request(&mut self, target: ObservationTarget) {
         if let Err(reason) = self.select(target) {
             self.stop_reading(format!(
-                "Source unavailable · {reason} · choose another tap"
+                "Source unavailable · {reason} · choose another source"
             ));
         }
     }
@@ -252,7 +286,7 @@ impl Feed {
             if !report.retained.contains(&self.target) {
                 self.release_reader()?;
                 self.lost = Some(format!(
-                    "Source unavailable · {} · choose another tap",
+                    "Source unavailable · {} · choose another source",
                     self.label
                 ));
                 return Ok(true);
