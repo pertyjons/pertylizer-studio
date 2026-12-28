@@ -5,6 +5,8 @@ use perty_core::DeviceSampleRate;
 use perty_render::owned_patch::jobs::{ArrangementPlayback, PatternLoopPlayback};
 use serde_json::{Value, json};
 
+mod timeline;
+
 /// Start tick, duration, MIDI pitch and velocity.
 type Written = (u64, u64, u8, f32);
 type Checked<T = ()> = Result<T, crate::document::Error>;
@@ -98,13 +100,22 @@ fn song(notes: &[Written], pattern: Option<&Rack>, first: Option<&Rack>) -> Chec
 }
 
 fn audio(song: &Song) -> Checked<Vec<f32>> {
+    // Just under the two seconds that the bar lasts at 120 beats per minute.
+    audio_blocks(song, 180)
+}
+
+/// The first `blocks` blocks of 512 stereo frames.
+fn audio_blocks(song: &Song, blocks: usize) -> Checked<Vec<f32>> {
     let mut playback =
         ArrangementPlayback::prepare(&song.core.snapshot(), DeviceSampleRate::DVD_QUALITY)?;
     let mut block = [0.; 1024];
     let mut audio = Vec::new();
-    // Just under the two seconds that the bar lasts at 120 beats per minute.
-    for _ in 0..180 {
-        let _progress = playback.render(&mut block, false)?;
+    for _ in 0..blocks {
+        let progress = playback.render(&mut block, false)?;
+        assert!(
+            !progress.finished,
+            "the song ended before the comparison did"
+        );
         audio.extend_from_slice(&block);
     }
     Ok(audio)

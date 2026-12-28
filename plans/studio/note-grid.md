@@ -146,6 +146,13 @@ chosen as **Output** and played, without audio output. A refusal starts with the
 module's card and grid, and a Script error gives the line, column and compiler
 message. [note_refusal.rs](../../crates/render/src/owned_patch/jobs/note_refusal.rs)
 owns these texts for arrangements, pattern loops and WAV export.
+The [timeline tests](../../crates/studio/src/app/tests/grids/written_out/timeline.rs)
+compare Euclidean, Step LFO, Note LFO, Note Envelope, Script, Arpeggiator, Delay,
+Chord and Ratchet with written-out notes in arrangements: in repeated and shortened
+clips, and through a tempo step and a tempo ramp. Every pass starts its grid over. A
+note must start inside its pass but may be held past the end. A Probability Gate with
+a fixed probability drops the same authored notes in every pass. An Arpeggiator in
+hertz keeps its time when the tempo changes.
 Keep [P07-R001](../ROADMAP.md#open-engine-obligations)
-open for unverified playback paths, such as other settings of each module,
-repeated clips and tempo changes.
+open for unverified playback paths, such as other settings of each module, Humanize
+and random Scripts in repeated clips, and tempo changes in pattern loops.
