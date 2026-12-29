@@ -729,7 +729,17 @@ impl Cursor {
         steps: Vec<Step>,
         plan: &mut PatternLoopPlayback,
     ) -> Result<(), JobError> {
-        for step in steps {
+        let released = steps
+            .iter()
+            .rposition(|step| matches!(step, Step::ReleaseAll | Step::Overflow))
+            .unwrap_or(0);
+        for (index, step) in steps.into_iter().enumerate() {
+            // The take can end while its keys wait. A press that is released again already
+            // is then for nobody, and a one-shot sound would not stop with the key.
+            let press = matches!(&step, Step::Key(event) if event.velocity.is_some());
+            if press && index < released && self.recording.is_none() {
+                continue;
+            }
             if let Err(error) = self.step(source, step, plan) {
                 // The steps after this one are gone too.
                 if let Some(active) = &mut self.recording {

@@ -401,6 +401,22 @@ fn a_key_that_waits_when_the_passes_run_out_does_not_end_playback() -> Result<()
 }
 
 #[test]
+fn a_released_key_stays_silent_when_the_passes_ran_out() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.hear(4000)?;
+    // The plan seals the take, and the queue does not know it yet.
+    let _sealed = bench.plan.disarm_recording()?;
+    bench.key(60, true)?;
+    bench.sequence.release_keys();
+    bench.key(62, true)?;
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    let heard = bench.cursor.heard().map(|heard| heard.key);
+    assert_eq!(heard, Some(MidiNote::new(62)?));
+    Ok(())
+}
+
+#[test]
 fn a_new_take_begins_without_what_waited_before_it() -> Result<(), Error> {
     let rate = DeviceSampleRate::DVD_QUALITY;
     let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
