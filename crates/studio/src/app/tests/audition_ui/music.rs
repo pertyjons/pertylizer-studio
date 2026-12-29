@@ -112,7 +112,7 @@ fn finish(song: &Song, path: &Path, job: (JobId, ProjectRevision)) -> Result<Vec
         assert!(Instant::now() < deadline, "WAV job timed out");
         std::thread::sleep(Duration::from_millis(5));
     }
-    workspace.forget_render()?;
+    workspace.forget_render(workspace.render_status()?.input)?;
     wav_pcm(&std::fs::read(path)?)
 }
 

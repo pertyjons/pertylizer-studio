@@ -141,7 +141,8 @@ pub(super) enum Event {
     KeyRefused(String),
     Bar(ProjectRevision, Option<String>),
     /// The loop cannot play this revision and goes on with an earlier one, for this reason.
-    BarRefused(ProjectRevision, String),
+    /// What there is to tell, and the part of it that holds for a newer revision too.
+    BarRefused(ProjectRevision, String, Option<String>),
     Applied,
     Prepared(
         perty_core::DeviceSampleRate,

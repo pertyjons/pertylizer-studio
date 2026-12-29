@@ -56,6 +56,8 @@ pub(in crate::app::playback) struct Heard {
 pub(super) struct Placement {
     down: BTreeMap<MidiNote, Heard>,
     waiting: VecDeque<Heard>,
+    /// A key was dropped from the display, until it has been told.
+    pub lost: bool,
 }
 
 impl Placement {
@@ -82,6 +84,7 @@ impl Placement {
     fn report(&mut self, heard: Heard) {
         if self.waiting.len() >= MONITOR_CAPACITY {
             let _oldest = self.waiting.pop_front();
+            self.lost = true;
         }
         self.waiting.push_back(heard);
     }

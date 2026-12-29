@@ -446,3 +446,45 @@ fn the_time_of_a_key_is_read_while_the_worker_cannot_take_the_queue() -> Result<
     assert_eq!(held, 2);
     Ok(())
 }
+
+#[test]
+fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
+    let mut warnings = Warnings::default();
+    for number in (0..WARNING_CAPACITY).chain([0]) {
+        warnings.insert(format!("Reason {number}"));
+    }
+    assert_eq!(warnings.0.len(), WARNING_CAPACITY);
+    warnings.insert("Another");
+    warnings.insert("And another");
+    assert_eq!(warnings.0.len(), WARNING_CAPACITY + 1);
+    assert!(warnings.summary().ok_or("summary")?.contains(MORE));
+
+    let song = crate::app::tracker_lab()?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let mut plan = PatternLoopPlayback::prepare_pattern(
+        &snapshot,
+        data.patterns[0].id,
+        data.instruments[0].id,
+        perty_core::DeviceSampleRate::DVD_QUALITY,
+    )?;
+    let _ = plan.render(&mut [0.; 512])?;
+    let mut cursor = Cursor::new(&snapshot);
+    for count in 1..=MONITOR_CAPACITY + 1 {
+        let input = Input {
+            key: MidiNote::C4,
+            velocity: Some(NoteVelocity::new(perty_project::sampling::UnitValue::MAX)),
+            at: Some(FrameCount::ZERO),
+        };
+        cursor.keys.place(plan.clock(), &input);
+        assert_eq!(cursor.has_news(), count > MONITOR_CAPACITY);
+    }
+    let super::super::press::Event::Bar(_, Some(text)) = cursor.event(&cursor.standing(&plan))
+    else {
+        return Err("applied".into());
+    };
+    assert!(text.contains("Some played keys are not shown"), "{text}");
+    cursor.told();
+    assert!(!cursor.has_news());
+    Ok(())
+}

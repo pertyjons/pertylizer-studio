@@ -42,7 +42,7 @@ impl State {
                     revision.ordinal().as_u64()
                 ));
             }
-            Event::BarRefused(revision, reason) => {
+            Event::BarRefused(revision, reason, news) => {
                 let Source::Pattern(_, _, sequence) = &press.source else {
                     return Ok(());
                 };
@@ -51,6 +51,9 @@ impl State {
                     .pending(revision)
                     .map_err(pert_ui::ApplicationError::new)?
                 {
+                    if let Some(news) = news {
+                        self.warning.set(news)?;
+                    }
                     return Ok(());
                 }
                 self.warning.set(reason)?;

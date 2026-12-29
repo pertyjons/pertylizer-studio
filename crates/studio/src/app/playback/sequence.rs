@@ -375,6 +375,8 @@ impl Sequence {
 
 /// Distinct reasons that wait for delivery. Labels are finite, and reasons are not.
 const WARNING_CAPACITY: usize = 64;
+/// Stands for every reason beyond those.
+const MORE: &str = "There were more warnings";
 
 // The limit bounds memory even when the UI mailbox stays full. Coalesce
 // repeated warnings without letting a new snapshot erase an undelivered one.
@@ -382,8 +384,11 @@ const WARNING_CAPACITY: usize = 64;
 pub(super) struct Warnings(BTreeSet<Cow<'static, str>>);
 impl Warnings {
     fn insert(&mut self, warning: impl Into<Cow<'static, str>>) {
+        let warning = warning.into();
         if self.0.len() < WARNING_CAPACITY {
-            self.0.insert(warning.into());
+            self.0.insert(warning);
+        } else if !self.0.contains(&warning) {
+            self.0.insert(MORE.into());
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -530,36 +535,46 @@ impl Cursor {
 
     /// Whether something waits to be told that does not show in the standing.
     pub fn has_news(&self) -> bool {
-        !self.warnings.is_empty() || !self.failed.is_empty()
+        !self.warnings.is_empty() || !self.failed.is_empty() || self.keys.lost
     }
 
     /// The last report was delivered.
     pub fn told(&mut self) {
         self.warnings = Warnings::default();
         self.failed.clear();
+        self.keys.lost = false;
     }
 
     /// The report of the loop as it stands, with every warning that waits.
     pub fn event(&self, standing: &Standing) -> super::press::Event {
         let refused = self.refused.as_ref();
-        // While the notes are still silent, the standing gives the reason.
-        let told = |message: &&String| standing.silent.as_ref() != Some(*message);
-        let failed: Vec<_> = self.failed.iter().filter(told).cloned().collect();
-        let failed = (!failed.is_empty())
-            .then(|| format!("The notes were silent in one pass · {}", failed.join(" · ")));
-        let parts = [
+        let join = |parts: Vec<Option<String>>| {
+            let parts: Vec<_> = parts.into_iter().flatten().collect();
+            (!parts.is_empty()).then(|| parts.join(" · "))
+        };
+        let news = |known: Option<&String>| {
+            let failed = self.failed.iter().filter(|message| Some(*message) != known);
+            join(vec![
+                join(failed.cloned().map(Some).collect())
+                    .map(|failed| format!("The notes were silent in one pass · {failed}")),
+                self.warnings.summary(),
+                (self.keys.lost).then(|| "Some played keys are not shown".to_owned()),
+            ])
+        };
+        let text = join(vec![
             refused.map(|refused| refused.reason.clone()),
             standing.notes.clone(),
-            failed,
-            self.warnings.summary(),
-        ];
-        let parts: Vec<_> = parts.into_iter().flatten().collect();
-        let text = parts.join(" · ");
+            // While the notes are still silent, the standing gives the reason.
+            news(standing.silent.as_ref()),
+        ]);
         match refused {
-            Some(refused) => super::press::Event::BarRefused(refused.revision, text),
-            None => {
-                super::press::Event::Bar(standing.installed, (!text.is_empty()).then_some(text))
-            }
+            // The part that is told once stands alone, in case the rest is out of date.
+            Some(refused) => super::press::Event::BarRefused(
+                refused.revision,
+                text.unwrap_or_default(),
+                news(None),
+            ),
+            None => super::press::Event::Bar(standing.installed, text),
         }
     }
 
@@ -704,10 +719,10 @@ impl Cursor {
     /// Keeps the reason of a pass that failed, until it has been told.
     fn passes(&mut self, problems: &[PatternPlaybackDiagnostic]) {
         for problem in problems {
-            if let PatternPlaybackDiagnostic::PassPreparationFailed { message, .. } = problem
-                && self.failed.len() < WARNING_CAPACITY
-            {
-                self.failed.insert(message.clone());
+            if let PatternPlaybackDiagnostic::PassPreparationFailed { message, .. } = problem {
+                let full = self.failed.len() >= WARNING_CAPACITY;
+                let more = full && !self.failed.contains(message);
+                (self.failed).insert(if more { MORE.into() } else { message.clone() });
             }
         }
     }

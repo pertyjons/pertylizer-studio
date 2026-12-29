@@ -152,14 +152,18 @@ impl Files {
             ("render-resolve", "Confirm that leftover files are removed"),
             ("render-forget", "Release finished job"),
         ] {
-            let workspace = self.owner.borrow().core.workspace.clone();
+            let owner = self.owner.clone();
             let status = self.status.clone();
             menu.push(MenuItem::new(key, label, move |_| {
+                let (workspace, current) = {
+                    let core = &owner.borrow().core;
+                    (core.workspace.clone(), core.snapshot().revision())
+                };
                 let result = match key {
-                    "render-status" => workspace.render_summary(),
+                    "render-status" => workspace.render_summary(current),
                     "render-resolve" => workspace.resolve_render(),
-                    "render-cancel" => workspace.cancel_render(),
-                    _ => workspace.forget_render(),
+                    "render-cancel" => workspace.cancel_render(current),
+                    _ => workspace.forget_render(current),
                 };
                 match result {
                     Ok(message) => status.set(message),

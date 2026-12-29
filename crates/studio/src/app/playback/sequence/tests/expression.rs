@@ -296,11 +296,20 @@ fn the_loop_goes_on_when_a_change_cannot_be_played() -> Result<(), Error> {
     assert!(sounded, "the notes from before play on");
     let standing = cursor.standing(&plan);
     assert_eq!(standing.refused, Some(refused.revision()));
-    let Event::BarRefused(revision, reason) = cursor.event(&standing) else {
+    let Event::BarRefused(revision, reason, _) = cursor.event(&standing) else {
         return Err("not refused".into());
     };
     assert_eq!(revision, refused.revision());
     assert!(reason.contains("MIDI range"), "{reason}");
+    // A silent pass is told once, so it must outlive the refusal it came with.
+    cursor.failed.insert("Too many notes".into());
+    let mut silent = standing.clone();
+    silent.silent = Some("Too many notes".into());
+    let Event::BarRefused(_, _, Some(news)) = cursor.event(&silent) else {
+        return Err("not refused with news".into());
+    };
+    assert!(news.contains("Too many notes"), "{news}");
+    cursor.told();
 
     draft.ornament = Some(ornament(3, -12.)?);
     let playable = replaced(&mut song, draft)?;

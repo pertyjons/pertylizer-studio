@@ -27,6 +27,7 @@ impl Watch {
         let stop: Rc<RefCell<Option<Sender<()>>>> = Rc::default();
         let (ending, status) = (stop.clone(), status.clone());
         let mut shown = STARTED.to_owned();
+        let current = owner.clone();
         let ticks = ui.mailbox(pert_ui::Capacity::new(1)?, move |_, ()| {
             if ending.borrow().is_none() {
                 return Ok(());
@@ -38,13 +39,13 @@ impl Watch {
                     shown = STARTED.to_owned();
                     return Ok(());
                 }
-                Ok(true) => workspace.settle_render(),
+                Ok(true) => workspace.settle_render(current.borrow().core.snapshot().revision()),
                 Err(error) => Err(error),
             };
             match outcome {
                 Ok(None) => {
                     let next = workspace
-                        .render_summary()
+                        .render_summary(current.borrow().core.snapshot().revision())
                         .map_err(crate::document::app_error)?;
                     if status.advance(&shown, next.clone())? {
                         shown = next;
