@@ -63,13 +63,6 @@ pub(super) fn compile_original(
         .modulations()
         .iter()
         .map(|edge| edge.target())
-        .chain(
-            ir.declarations()
-                .runtime_parameters
-                .iter()
-                .flat_map(|program| program.entries().iter())
-                .map(|entry| (entry.node(), entry.parameter())),
-        )
         .find(|(node, parameter)| {
             *parameter == crate::ir::parameters::SAMPLER_TRIGGER
                 && ir.sampler_requires_context(*node)
@@ -262,7 +255,7 @@ pub(super) fn compile_original(
 
     let plan = match refusal {
         Some(error) => Err(error),
-        None => post_lowering::prepare(lowered, ir, profile, paths, &mut warnings),
+        None => post_lowering::prepare(lowered, ir, profile, paths),
     };
 
     CompileOutcome {
@@ -325,16 +318,8 @@ mod post_lowering {
         ir: &GraphIr,
         profile: &HostProfile,
         paths: crate::latency::PathLatencies,
-        warnings: &mut Vec<CompileWarning>,
     ) -> Result<CompiledPlan, CompileError> {
-        let scheduled = storage::PreparationEntries::new(
-            lowered
-                .ops
-                .iter()
-                .filter(|op| matches!(op, PlanOp::Node(_)))
-                .count(),
-        );
-        let _quote = storage::PostLoweringStorageQuote::for_graph(ir, scheduled)?;
+        let _quote = storage::PostLoweringStorageQuote::for_graph(ir)?;
         let storage = StorageContext::new(PreparationStage::Finalization);
         let mut plan = lowered.into_plan(profile, ir.declarations(), paths)?;
         let mut scripts = storage.reserve(ir.scripts().len(), "prepared Scripts")?;
@@ -343,14 +328,6 @@ mod post_lowering {
             storage.push(&mut scripts, script, "prepared Scripts")?;
         }
         plan.install_scripts(scripts);
-        let programs =
-            crate::producer_programs::ProducerPrograms::prepare(ir.declarations(), &plan)?;
-        if !programs.internal.is_empty() {
-            warnings.push(CompileWarning::InternalClearCostUnqualified {
-                samples_per_quantum: programs.internal_clear_work,
-            });
-        }
-        plan.producer_programs = programs;
         let predicted = ir
             .predicted_quantum_cost_ratio(profile.capabilities().sample_rate())
             .unwrap_or(profile.limits().cost().predicted_quantum_cost_ratio());

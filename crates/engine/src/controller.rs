@@ -137,9 +137,3 @@ pub struct ControllerRestore {
     pub(crate) override_value: ParameterValue,
     pub(crate) controller: Option<ParameterValue>,
 }
-
-#[cfg(any(
-    all(test, feature = "simulated-ingress"),
-    feature = "mixed-transfer-rehearsal"
-))]
-mod hot;

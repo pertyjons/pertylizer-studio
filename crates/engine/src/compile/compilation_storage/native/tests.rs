@@ -58,7 +58,7 @@ fn fixtures() -> Vec<GraphIr> {
         schedule::feedback(),
         routing::rich(true, false),
         modulation::graph(3, true, false, true),
-        post_lowering_tests::fixture(0, false, false, true),
+        post_lowering_tests::fixture(0, true),
         sampler_preparation_tests::fixture_with_policy(false).0,
         sampler_preparation_tests::fixture_with_policy(true).0,
     ]
@@ -102,8 +102,8 @@ fn static_pricing_and_guard_allocate_nothing_and_dominate_real_ir_quotes_includi
 fn borrowed_ir_quote_refactor_matches_complete_parent_quote_with_scripts_and_producers() {
     let mut all = fixtures();
     all.extend([
-        post_lowering_tests::fixture(2, false, false, true),
-        post_lowering_tests::fixture(0, true, true, true),
+        post_lowering_tests::fixture(2, true),
+        post_lowering_tests::fixture(0, true),
     ]);
     for ir in all {
         let a = CompilationStorageQuote::for_graph(&ir).unwrap();
@@ -186,7 +186,7 @@ fn each_underestimated_shape_field_is_refused_without_allocating() {
 }
 #[test]
 fn generated_state_is_explicitly_outside_static_scope_and_extreme_shapes_do_not_allocate() {
-    let scripted = post_lowering_tests::fixture(1, false, false, true);
+    let scripted = post_lowering_tests::fixture(1, true);
     assert!(matches!(
         NativeCompilationStorageQuote::for_shape(shape(&scripted)),
         Err(CompilationStorageError::UnsupportedNative(_))
@@ -198,13 +198,6 @@ fn generated_state_is_explicitly_outside_static_scope_and_extreme_shapes_do_not_
         NativeCompilationStorageQuote::for_shape(hidden)
             .unwrap()
             .check_graph(&scripted),
-        Err(CompilationStorageError::UnsupportedNative(_))
-    ));
-    let runtime = post_lowering_tests::fixture(0, true, true, true);
-    assert!(matches!(
-        NativeCompilationStorageQuote::for_shape(shape(&runtime))
-            .unwrap()
-            .check_graph(&runtime),
         Err(CompilationStorageError::UnsupportedNative(_))
     ));
     let empty = shape(&GraphIr::empty());

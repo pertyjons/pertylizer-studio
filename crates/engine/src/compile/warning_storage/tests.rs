@@ -94,92 +94,8 @@ fn audio() -> GraphIr {
         .build()
         .unwrap()
 }
-fn internal() -> GraphIr {
-    let source = post_lowering_tests::fixture(0, false, true, true);
-    let mut declarations = source.declarations().clone();
-    // This witness drives the internal producer, without an independent authored source.
-    declarations.authored_sources.clear();
-    let mut builder = GraphIr::builder().declaring(declarations);
-    for node in source.nodes() {
-        builder = builder.node(node.id(), node.kind(), node.scope());
-    }
-    for edge in source.edges() {
-        builder = builder.connect(edge.from(), edge.to(), edge.domain());
-    }
-    builder
-        .node(
-            NodeId::new(5000),
-            IrNodeKind::Envelope {
-                attack: crate::quantities::Seconds::ZERO,
-                decay: crate::quantities::Seconds::ZERO,
-                sustain: crate::quantities::NormalizedValue::FULL,
-                release: crate::quantities::Seconds::ZERO,
-                velocity_sensitivity: crate::quantities::NormalizedValue::ZERO,
-                shaping: crate::voice::EnvelopeShaping::LINEAR,
-            },
-            ExecutionScope::Voice,
-        )
-        .tuning(
-            ExecutionScope::Voice,
-            crate::tuning::PreparedTuning::equal_temperament().unwrap(),
-        )
-        .build()
-        .unwrap()
-}
-fn rendered(plan: crate::plan::CompiledPlan, p: HostProfile, internal: bool) -> Vec<f32> {
-    if !internal {
-        return crate::offline::render_offline(plan, FrameCount::new(256), PlanPosition::ZERO, &[])
-            .unwrap();
-    }
-    use crate::{
-        host::mixed_targets::MixedTargetAdmission,
-        quantities::{MidiNote, Velocity},
-        render::AudioBlockMut,
-        schedule::{AdmittedCompiledStream, CompiledPayload, PlanEvent},
-        stream::MixedJoinedStream,
-        time::{SampleTime, StreamAnchor},
-    };
-    assert!(plan.internal_clear_sample_writes_per_quantum().as_usize() > 0);
-    let layout = plan.channel_layout();
-    let slot = plan.resolve_note(NodeId::new(5000)).unwrap();
-    let key = MidiNote::new(60).unwrap();
-    let events = [
-        PlanEvent::new(
-            PlanPosition::ZERO,
-            CompiledPayload::NoteOn {
-                slot,
-                key,
-                velocity: Velocity::FULL,
-            },
-        ),
-        PlanEvent::new(
-            PlanPosition::new(128),
-            CompiledPayload::NoteOff { slot, key },
-        ),
-    ];
-    let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
-    let binding = MixedTargetAdmission::admit(plan, stream, slot).unwrap();
-    let prepared = MixedJoinedStream::open(
-        binding,
-        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
-    )
-    .unwrap()
-    .prepare_initial()
-    .unwrap();
-    let history = prepared
-        .prepare_history(SampleTime::new(64), PlanPosition::ZERO)
-        .unwrap();
-    let suffix = prepared.prepare_suffix(history).unwrap();
-    let candidate = prepared.stamp_suffix(suffix).unwrap();
-    let (_, mut audio) = prepared.arm_one_shot(candidate, &p).unwrap();
-    let mut samples = vec![0.0; 256 * layout.channels()];
-    for chunk in samples.chunks_mut(64 * layout.channels()) {
-        audio
-            .render_private(AudioBlockMut::new(chunk, 64, layout).unwrap())
-            .unwrap();
-    }
-    assert!(samples.iter().any(|sample| *sample != 0.0));
-    samples
+fn rendered(plan: crate::plan::CompiledPlan) -> Vec<f32> {
+    crate::offline::render_offline(plan, FrameCount::new(256), PlanPosition::ZERO, &[]).unwrap()
 }
 fn output_only() -> GraphIr {
     GraphIr::builder()
@@ -217,8 +133,7 @@ fn tag(warning: &CompileWarning) -> usize {
         CompileWarning::OutputNotReached { .. } => 1,
         CompileWarning::ConversionInserted { .. } => 2,
         CompileWarning::AdvisoryBudgetExceeded { .. } => 3,
-        CompileWarning::InternalClearCostUnqualified { .. } => 4,
-        CompileWarning::WarningStorageUnavailable { .. } => 5,
+        CompileWarning::WarningStorageUnavailable { .. } => 4,
     }
 }
 fn marker(warnings: &[CompileWarning]) -> PreparationStorageError {
@@ -235,8 +150,7 @@ fn graph_quote_and_retained_capacity_cover_actual_findings_without_allocating_mu
         output_only(),
         tables::graph(3, true, false, false),
         schedule::feedback(),
-        internal(),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
         GraphIr::empty(),
     ] {
         let baseline = run(&ir, profile(Budget::Advisory));
@@ -332,15 +246,14 @@ fn capacity_failure_is_inline_sticky_visible_and_cannot_be_cleaned_or_replaced()
 #[test]
 fn complete_parent_compiler_matches_all_five_warning_classes_reports_faults_debug_and_finite_audio()
 {
-    let mut seen = [false; 6];
+    let mut seen = [false; 5];
     for ir in [
         audio(),
         output_only(),
         tables::graph(3, true, false, false),
         tables::graph(3, true, true, true),
         schedule::feedback(),
-        internal(),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
         malformed(),
         tables::global_monitor(),
         GraphIr::empty(),
@@ -348,13 +261,6 @@ fn complete_parent_compiler_matches_all_five_warning_classes_reports_faults_debu
         let p = profile(Budget::Advisory);
         let config = RenderConfig::new(p);
         let new = run(&ir, p);
-        if !ir.declarations().internal_producers.is_empty() {
-            assert!(
-                new.plan().is_ok(),
-                "internal-warning witness must admit: {:?}",
-                new.plan().err()
-            );
-        }
         let old = warning_storage_original::compile_original(
             &ir,
             &config,
@@ -371,9 +277,8 @@ fn complete_parent_compiler_matches_all_five_warning_classes_reports_faults_debu
             seen[tag(warning)] = true;
         }
         if new.plan().is_ok() {
-            let internal = !ir.declarations().internal_producers.is_empty();
-            let a = rendered(new.into_plan().unwrap(), p, internal);
-            let b = rendered(old.plan.unwrap(), p, internal);
+            let a = rendered(new.into_plan().unwrap());
+            let b = rendered(old.plan.unwrap());
             assert!(a.iter().all(|sample| sample.is_finite()));
             assert!(b.iter().all(|sample| sample.is_finite()));
             assert_eq!(
@@ -385,7 +290,7 @@ fn complete_parent_compiler_matches_all_five_warning_classes_reports_faults_debu
             }
         }
     }
-    assert_eq!(seen, [true, true, true, true, true, false]);
+    assert_eq!(seen, [true, true, true, true, false]);
     assert_eq!(
         ResourceField::ALL
             .iter()
@@ -540,7 +445,7 @@ fn late_capacity_failure_vetoes_success_but_preserves_an_established_error_and_c
 }
 #[test]
 fn other_storage_refusals_keep_parent_warning_cleanup_and_matching_reports() {
-    let ir = internal();
+    let ir = post_lowering_tests::fixture(2, true);
     let p = profile(Budget::Advisory);
     for stage in [
         PreparationStage::Report,

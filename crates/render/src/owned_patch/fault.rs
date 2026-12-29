@@ -146,18 +146,6 @@ pub enum Fault {
     },
     #[error("checked {0} preflight is unrepresentable")]
     Overflow(&'static str),
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-    #[error("invalid host voice split {compiled:?}/{live:?}")]
-    InvalidMixedVoiceSplit {
-        compiled: HeldNoteCount,
-        live: HeldNoteCount,
-    },
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-    #[error("host split total {total:?} differs from authored voices {authored:?}")]
-    MixedVoiceTotal {
-        total: HeldNoteCount,
-        authored: VoiceCount,
-    },
     #[error("{field}: needs {required}, capacity {available}")]
     Preflight {
         field: ResourceField,

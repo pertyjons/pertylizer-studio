@@ -11,7 +11,7 @@ use crate::{
 };
 #[test]
 fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
-    let ir = fixture(0, false, false, false);
+    let ir = fixture(0, false);
     let plan = compile(&ir, &RenderConfig::new(profile()))
         .into_plan()
         .unwrap();
@@ -121,7 +121,7 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
 }
 #[test]
 fn stateful_script_copies_counts_and_prices_lengths_beside_surplus_source_capacity() {
-    let ir = fixture(0, false, false, false);
+    let ir = fixture(0, false);
     let plan = compile(&ir, &RenderConfig::new(profile()))
         .into_plan()
         .unwrap();

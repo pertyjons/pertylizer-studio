@@ -1,5 +1,4 @@
 //! Exact native capture/projection feeds the same canonical application service.
-#![cfg(feature = "mixed-source-rehearsal")]
 #[path = "support/exact_recording_backend.rs"]
 mod exact;
 #[path = "support/recording_context.rs"]

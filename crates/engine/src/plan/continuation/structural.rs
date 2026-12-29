@@ -58,8 +58,6 @@ impl CompiledPlan {
             || !other.prepared_sampler_maps.is_empty()
             || !self.prepared_samples.is_empty()
             || !other.prepared_samples.is_empty()
-            || self.producer_programs.present()
-            || other.producer_programs.present()
             || !self.authored_sources.is_empty()
             || !other.authored_sources.is_empty()
             || !self.sends.is_empty()

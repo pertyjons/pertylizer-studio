@@ -184,8 +184,6 @@ impl NativeCompilationStorageQuote {
         let d = ir.declarations();
         if !ir.scripts().is_empty()
             || !d.programs.is_empty()
-            || !d.runtime_parameters.is_empty()
-            || !d.internal_producers.is_empty()
             || ir.nodes().iter().any(|n| {
                 matches!(
                     n.kind(),
@@ -196,7 +194,7 @@ impl NativeCompilationStorageQuote {
             })
         {
             return Err(CompilationStorageError::UnsupportedNative(
-                "generated or runtime/internal programs",
+                "generated programs",
             ));
         }
         self.check_capacities(ir)
@@ -206,11 +204,6 @@ impl NativeCompilationStorageQuote {
     /// [`CompilationStorageQuote`] backing bounds.
     pub fn check_graph_allowing_scripts(self, ir: &GraphIr) -> Result<(), CompilationStorageError> {
         let d = ir.declarations();
-        if !d.runtime_parameters.is_empty() || !d.internal_producers.is_empty() {
-            return Err(CompilationStorageError::UnsupportedNative(
-                "generated or runtime/internal programs",
-            ));
-        }
         if ir.scripts().len() > self.shape.ir.scripts.get()
             || d.programs.len() > self.shape.ir.scripts.get()
         {
@@ -399,7 +392,6 @@ fn ceilings_with_maxima(
             e(modulation),
         ))?,
         arena: ArenaStorageQuote::for_buffers(e(widths))?,
-        steps: e(steps),
     })
 }
 fn script_bounds(scripts: usize) -> Result<PreparedBytes, PreparationStorageError> {

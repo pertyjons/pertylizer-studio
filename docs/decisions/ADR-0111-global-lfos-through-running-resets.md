@@ -46,7 +46,7 @@ Grid LFO keeps its clock.
 - An LFO with unchanged settings and inputs gives the same signal in both plans, so
   the fade does not disturb it. A changed setting is heard from the fade onwards.
 - Other free-running modulators, such as random gates, still restart at an edit.
-- Pattern previews and the mixed owner do not name any pairs and reset as before.
+- Pattern previews do not name any pairs and reset as before.
 - An LFO listed for the same track twice has one identity. Its second copy starts fresh.
 
 The [host specification](../specs/spec-host-io-lifecycle.md#running-compiled-reset)

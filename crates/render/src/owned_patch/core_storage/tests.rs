@@ -37,27 +37,11 @@ fn core_price_is_allocation_free_before_native_ir_and_parent_lowerer_keeps_posit
                 quote.construction_backing_bound().get() >= quote.retained_backing_bound().get()
             );
             let (new, entries) = hooks::with(None, false, || {
-                sources::compile(
-                    &snapshot,
-                    &selected,
-                    profile(),
-                    limits(),
-                    policy,
-                    VoiceOwnership::Exclusive,
-                )
-                .unwrap()
+                sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap()
             });
             assert_eq!(entries, 1);
             let (old, entries) = hooks::with(None, true, || {
-                sources::compile(
-                    &snapshot,
-                    &selected,
-                    profile(),
-                    limits(),
-                    policy,
-                    VoiceOwnership::Exclusive,
-                )
-                .unwrap()
+                sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap()
             });
             assert_eq!(entries, 0);
             source_storage::tests::compare(&new, &old);
@@ -93,7 +77,6 @@ fn an_underpriced_native_shape_is_retained_as_typed_refusal_before_core_entry() 
                 profile(),
                 limits(),
                 MixPolicy::FloatHeadroom,
-                VoiceOwnership::Exclusive,
             )
         });
         assert_eq!(entries, 0);
@@ -117,103 +100,9 @@ fn an_underpriced_native_shape_is_retained_as_typed_refusal_before_core_entry() 
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap()
     });
     assert_eq!(entries, 1);
     assert!(render(&new, 512).iter().any(|s| *s != 0.0));
-}
-#[cfg(feature = "mixed-source-rehearsal")]
-#[test]
-fn mixed_pre_ir_core_price_and_parent_compiler_keep_voice_partition_and_late_split_refusal() {
-    let (data, assets) = fixture();
-    let snapshot = capture(data, assets);
-    let selected = requests(&snapshot);
-    let split =
-        MixedVoiceSplit::new(HeldNoteCount::measured(1), HeldNoteCount::measured(1)).unwrap();
-    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let mut quote = None;
-        assert_eq!(
-            allocation_counter::measure(|| quote = Some(
-                NativeProgram::mixed_core_storage_quote(
-                    &snapshot,
-                    &selected,
-                    limits(),
-                    policy,
-                    split
-                )
-                .unwrap()
-            ))
-            .count_total,
-            0
-        );
-        assert!(quote.unwrap().retained_backing_bound().get() > 0);
-        let (new, entries) = hooks::with(None, false, || {
-            sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-                VoiceOwnership::Mixed(split),
-            )
-            .unwrap()
-        });
-        assert_eq!(entries, 1);
-        let (old, _) = hooks::with(None, true, || {
-            sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-                VoiceOwnership::Mixed(split),
-            )
-            .unwrap()
-        });
-        source_storage::tests::compare(&new, &old);
-        let a = render(&new, 512);
-        let b = render(&old, 512);
-        assert!(a.iter().all(|s| s.is_finite()));
-        assert!(b.iter().all(|s| s.is_finite()));
-        assert!(a.iter().any(|s| *s != 0.0));
-        assert_eq!(a, b);
-    }
-    let invalid =
-        MixedVoiceSplit::new(HeldNoteCount::measured(2), HeldNoteCount::measured(1)).unwrap();
-    assert!(
-        NativeProgram::mixed_core_storage_quote(
-            &snapshot,
-            &selected,
-            limits(),
-            MixPolicy::FloatHeadroom,
-            invalid
-        )
-        .is_ok()
-    );
-    let (new, entries) = hooks::with(None, false, || {
-        sources::compile(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            MixPolicy::FloatHeadroom,
-            VoiceOwnership::Mixed(invalid),
-        )
-        .unwrap_err()
-    });
-    assert_eq!(entries, 0);
-    let (old, _) = hooks::with(None, true, || {
-        sources::compile(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            MixPolicy::FloatHeadroom,
-            VoiceOwnership::Mixed(invalid),
-        )
-        .unwrap_err()
-    });
-    assert_eq!(new.to_string(), old.to_string());
 }

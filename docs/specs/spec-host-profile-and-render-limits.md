@@ -254,7 +254,6 @@ refusing it with an attributable diagnostic.
     - the aggregate authored destination envelope fits the authored share;
     - the authored events retained for the future fit the part of `max_scheduled_events_in_flight` above the compiled
       floor. A sparse compiled plan does not lend out its floor;
-    - the declared per-quantum maxima of all internal producers fit the internal share;
     - the largest session snapshot, including the catch-up batch of HOST-INV-022, fits the session share; and
     - the disjoint hold entitlements sum to at most `release_hold_capacity`.
 
@@ -262,8 +261,7 @@ refusing it with an attributable diagnostic.
 
     **One publication arbiter owns external input.** Just before a render call it snapshots eligible queue entries,
     fills preallocated batches for the quanta the call can render, and seals them. Entries that arrive during the call
-    wait for the next one. Internal producers write to a separate preallocated arena inside the internal share, and
-    each record takes effect in the quantum that generates it. A batch whose meaning is indivisible commits whole or
+    wait for the next one. A batch whose meaning is indivisible commits whole or
     not at all.
 
     **Loops and tempo maps are admitted off the audio thread.** A loop is checked over its periodic extension, with
@@ -294,8 +292,8 @@ refusing it with an attributable diagnostic.
 
     Stale-epoch and foreign-plan events are filtered and counted before any share is charged.
 
-    **An overrun after admission is a terminal stream fault.** This covers a share, the scheduled store, an external
-    batch and the internal arena, even when unused slack keeps the total below the cap. The renderer silences the
+    **An overrun after admission is a terminal stream fault.** This covers a share, the scheduled store and an external
+    batch, even when unused slack keeps the total below the cap. The renderer silences the
     complete current callback and every later one in the epoch, invalidates both carries, publishes `needs_reprepare`,
     allocates nothing, renders no further quantum and counts the cause.
 
@@ -303,9 +301,9 @@ refusing it with an attributable diagnostic.
     returned before state or output is changed, when one quantum of the span exceeds the cap. The check is active in
     release builds.
 
-    Every arbiter reports its highest occupancy per share and its highest external total. For the ordinary owners the
-    external total is the complete total, because they refuse a plan with internal producers. The mixed owner also
-    reports the combined total.
+    Every arbiter reports its highest occupancy per share and its highest external total. The external total is the
+    complete total, because no internal producer exists. The internal share is part of the profile, but no plan can
+    request any of it (ADR-0114).
 22. **HOST-INV-022. The activation exchange is a non-dropping store, and the catch-up batch bounds it.** A stream moves
     to a new mapping through one activation, built off the audio thread and exchanged through a fixed single slot. An
     offer to an occupied slot is refused at the caller boundary, and the refusal says whether the slot holds a pending
@@ -515,20 +513,6 @@ These stores grant no licence to drop.
 | Store | Checked relation | Overload |
 |---|---|---|
 | Note YAMS finite source | `SOUND-INV-030` and ADR-0060. For N raw inputs, N fits the identity range and the hold entitlement, and 2N fits the authored destination and future envelopes. At most 32 tempo segments | The whole source is refused before playback. A runtime violation ends the stream |
-| Mixed parameter program | ADR-0093. Distinct targets, plus entries times `ceil(Q / period)`, fit the authored share. No future events and no holds. Only global `Trim` targets after the voices | The plan is refused before playback. An over-emit ends the epoch |
-
-The initial burst of a parameter program uses the same path and envelope as its periodic entries. Its tables are
-charged to `prepared_immutable_bytes`. Only the mixed owner runs parameter programs, and project lowering declares none.
-
-#### Mixed internal arena
-
-| Store | Checked relation | Overload |
-|---|---|---|
-| Periodic global Delay clears | ADR-0093. The sum of `ceil(Q / period)` over the emitters fits the internal share. One quantum only. Records and extra controls are charged to scratch | The first record above the bound ends the epoch with a silent callback |
-
-A clear zeroes both complete Delay lines, after the external controls at the same offset. The compiler warns with
-`InternalClearCostUnqualified` and the largest number of sample writes per quantum, because the cost ratio leaves these
-writes out. Only the mixed owner runs clears.
 
 #### Renderer-ingress source-store registry
 
@@ -737,7 +721,7 @@ Process-local identities never wrap and are never reissued. An exhausted issuer 
 
 | Identity | Issued values |
 |---|---|
-| Observation store, note table, publication arbiter, ingress store, mixed transfer | `u64`, 1 to MAX - 1 |
+| Observation store, note table, publication arbiter, ingress store | `u64`, 1 to MAX - 1 |
 | Stream epoch | `u32`, 0 to MAX - 1 |
 | Plan and connection generation | `u64`, 1 to MAX |
 | Observation handoff generation | `u64`, 0 to MAX |
@@ -746,10 +730,6 @@ Process-local identities never wrap and are never reissued. An exhausted issuer 
 Each exhaustion has its own error. Arbiter exhaustion is `ProfileError::ArbiterIdentitySpaceExhausted`.
 `PlanIdentityExhausted` keeps the report, and the last admitted plan stays usable. A candidate that is refused or
 cancelled may have used up identities.
-
-With the mixed feature, a control reuses one live index for 65 540 note cycles under four callback partitions and
-expects equal audio, equal counts and no allocation. It is a software control. It is not production endurance evidence
-and selects no capacity.
 
 ## Conformance tests
 
@@ -778,15 +758,14 @@ A gap means that no test covers that part of the rule.
 | HOST-INV-020 | `all_configuration_is_required_and_every_positive_field_rejects_zero`, `aggregate_byte_limit_accounts_for_every_result_before_allocating`, `exhausted_ordinary_storage_preserves_data_and_all_finalization_reserves`, `stalled_notifications_and_result_readers_do_not_release_entitlement`. For Studio's recorder: `pattern_loop_live_recording_audible_tail_and_reserved_release_capacity` |
 | HOST-INV-021, construction and ingress | `every_share_refuses_zero_under_its_own_name`, `the_share_sum_may_equal_the_cap_but_not_exceed_it`, `the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy`, `the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary`, `an_index_space_below_max_held_notes_is_refused_at_construction`, `no_stealing_ingress_refuses_a_release_share_below_its_queue_depth`, `stealing_ingress_reserves_release_share_for_deferred_indices` |
 | HOST-INV-021, plan admission | `an_over_full_window_is_found_wherever_it_sits`, `two_authored_sources_that_each_fit_are_refused_together`, `authored_retained_future_is_admitted_above_the_compiled_floor`, `a_loop_wrap_puts_the_tail_and_the_head_in_one_window`, `a_loop_shorter_than_a_quantum_is_not_a_special_hole`. Gap: no named test replaces a tempo map and keeps the old pair on failure |
-| HOST-INV-021, runtime | `a_share_overrun_is_a_fault_even_while_the_quantum_total_has_room`, `a_renderer_internal_emission_may_not_enter_the_external_batch`, `actual_internal_cap_plus_one_ends_the_epoch_and_silences_the_entire_callback`, `actual_authored_cap_plus_one_silences_the_entire_callback`, `a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated`, `both_high_water_marks_survive_a_quieter_pass`, `ordinary_owner_refuses_real_programs_instead_of_silently_omitting_them` |
+| HOST-INV-021, runtime | `a_share_overrun_is_a_fault_even_while_the_quantum_total_has_room`, `a_renderer_internal_emission_may_not_enter_the_external_batch`, `a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated`, `both_high_water_marks_survive_a_quieter_pass` |
 | HOST-INV-022 | `an_offer_is_refused_while_a_retired_activation_is_uncollected`, `the_retired_schedule_comes_back_rather_than_being_dropped`, `the_boundary_mass_release_is_charged_to_the_session_share`, `a_seek_restores_controller_and_automation_as_separate_layers`, `a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it`. `every_limit_a_plan_can_exceed_has_a_refusal_case` covers a batch above the session share |
 | HOST-INV-023 | `a_subscription_is_admitted_against_the_plans_taps_and_refused_by_name`, `observation_changes_no_sample_with_no_reader_one_reader_or_a_saturated_one`, `telemetry_is_bit_invariant_and_allocation_free_on_audio_thread`, `concurrent_live_subscribe_unsubscribe_and_reads_never_tear_or_leak`, `reordered_taps_keep_the_handle_and_never_mix_old_and_new_plan_frames`, `exhausted_store_ids_refuse_permanently_without_reissuing_a_foreign_handle_owner` |
 
 Identity exhaustion is covered by `issue_arbiter_id_is_unique_under_concurrent_last_ids_and_refuses_permanently`,
 `issue_table_id_is_unique_under_concurrent_last_ids_and_refuses_permanently`,
 `ingress_store_issuer_is_unique_under_concurrent_last_ids_and_refuses_permanently`,
-`concurrent_plan_issuers_never_alias_at_the_ceiling`, `generation_exhaustion_never_wraps_or_reuses` and
-`repeated_live_identity_and_credit_reuse_recovers_from_overload_with_partition_invariant_audio`.
+`concurrent_plan_issuers_never_alias_at_the_ceiling` and `generation_exhaustion_never_wraps_or_reuses`.
 
 ## Unresolved questions
 
@@ -805,13 +784,3 @@ Identity exhaustion is covered by `issue_arbiter_id_is_unique_under_concurrent_l
 | Whether `max_mix_channels` and `max_observation_taps` should be coupled | ADR-0027 |
 | Where a profile is stored and who may edit it | ADR-0013, ADR-0029 |
 | Layouts wider than stereo | ADR-0041 |
-
-## Software mixed capture and monitor supplement
-
-The mixed owner in `crates/engine` is compiled only with the `mixed-transfer-rehearsal` feature. No default build enables
-it. The engine sets no recording, monitor or PCM grant of its own. The caller supplies the capture limits and the byte
-budgets, and preparation checks the requested layouts against them before it publishes an owner. The producer shares and
-render limits above still apply.
-
-ADR-0094 and ADR-0096 describe numeric grants of an application that is not in this repository. Those numbers bind
-nothing here. They are in `pertylizer@3363410e:plans/v2/specs/spec-host-profile-and-render-limits.md`.

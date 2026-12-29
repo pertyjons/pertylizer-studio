@@ -6,16 +6,8 @@ pub(super) fn prepare(
     ir: &GraphIr,
     profile: &HostProfile,
     paths: crate::latency::PathLatencies,
-    warnings: &mut impl warning_storage::Collector,
 ) -> Result<CompiledPlan, CompileError> {
-    let scheduled = storage::PreparationEntries::new(
-        lowered
-            .ops
-            .iter()
-            .filter(|op| matches!(op, PlanOp::Node(_)))
-            .count(),
-    );
-    let _quote = storage::PostLoweringStorageQuote::for_graph(ir, scheduled)?;
+    let _quote = storage::PostLoweringStorageQuote::for_graph(ir)?;
     let storage = StorageContext::new(PreparationStage::Finalization);
     let mut plan = lowered.into_plan(profile, ir.declarations(), paths)?;
     let mut scripts = storage.reserve(ir.scripts().len(), "prepared Scripts")?;
@@ -24,13 +16,6 @@ pub(super) fn prepare(
         storage.push(&mut scripts, script, "prepared Scripts")?;
     }
     plan.install_scripts(scripts);
-    let programs = crate::producer_programs::ProducerPrograms::prepare(ir.declarations(), &plan)?;
-    if !programs.internal.is_empty() {
-        warnings.record_warning(CompileWarning::InternalClearCostUnqualified {
-            samples_per_quantum: programs.internal_clear_work,
-        });
-    }
-    plan.producer_programs = programs;
     let predicted = ir
         .predicted_quantum_cost_ratio(profile.capabilities().sample_rate())
         .unwrap_or(profile.limits().cost().predicted_quantum_cost_ratio());
@@ -47,11 +32,7 @@ pub struct PostLoweringStorageQuote {
     retained: PreparedBytes,
 }
 impl PostLoweringStorageQuote {
-    /// `scheduled` must bound every scheduled Node step, including inserted nodes.
-    pub fn for_graph(
-        ir: &GraphIr,
-        scheduled: storage::PreparationEntries,
-    ) -> Result<Self, storage::PreparationStorageError> {
+    pub fn for_graph(ir: &GraphIr) -> Result<Self, storage::PreparationStorageError> {
         let s = StorageContext::new(PreparationStage::Finalization);
         let d = ir.declarations();
         let mut retained = Self::declaration_backing(
@@ -66,10 +47,9 @@ impl PostLoweringStorageQuote {
         for program in ir.scripts() {
             retained = s.add(retained, program.preparation_backing_bound()?)?;
         }
-        let producers = storage::ProducerStorageQuote::for_declarations(d, scheduled)?;
         Ok(Self {
-            construction: s.add(retained, producers.construction_backing_bound())?,
-            retained: s.add(retained, producers.retained_backing_bound())?,
+            construction: retained,
+            retained,
         })
     }
     fn declaration_backing(
@@ -90,7 +70,7 @@ impl PostLoweringStorageQuote {
             s.bytes::<crate::ir::VoiceGroupGrant>(voice_grants.get())?,
         )
     }
-    // Only static copied declarations. Callers must reject Scripts and runtime/internal programs.
+    // Only static copied declarations. Callers must reject Scripts.
     pub(super) fn for_native_counts(
         producers: storage::PreparationEntries,
         authored: storage::PreparationEntries,

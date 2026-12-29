@@ -227,15 +227,12 @@ pub(super) fn lower_graph(
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<GraphProduct> {
     #[cfg(test)]
     if core_storage::hooks::parent() {
-        return core_original::lower_graph_original(
-            snapshot, binding, host, limits, policy, ownership,
-        );
+        return core_original::lower_graph_original(snapshot, binding, host, limits, policy);
     }
-    compile_route(snapshot, binding.into(), host, limits, policy, ownership)
+    compile_route(snapshot, binding.into(), host, limits, policy)
 }
 
 /// Canonical IR and metadata before any Core compiler or renderer is constructed.
@@ -257,7 +254,6 @@ pub(super) fn lower_graph_ir<'a>(
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<GraphIrProduct> {
     check_pcm_profile(host, limits)?;
     let route = route.into();
@@ -266,9 +262,8 @@ pub(super) fn lower_graph_ir<'a>(
     let graph = &instance.patch.graph;
     let binding_quote = BindingTableQuote::for_binding(snapshot, route, limits, policy)?;
     let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, route)?;
-    let graph_quote =
-        NativeGraphArrayStorageQuote::for_binding(snapshot, route, policy, ownership)?;
-    let core_quote = NativeCoreStorageQuote::for_binding(snapshot, route, graph_quote, ownership)?;
+    let graph_quote = NativeGraphArrayStorageQuote::for_binding(snapshot, route, policy)?;
+    let core_quote = NativeCoreStorageQuote::for_binding(snapshot, route, graph_quote)?;
     validate_settings(snapshot, instance, host)?;
     let allow_runtime_mod_grids = matches!(route, GraphRoute::Arrangement(_));
     let (master_gain, master_disposition) =
@@ -1002,11 +997,9 @@ pub(super) fn lower_graph_ir<'a>(
     }) {
         builder = effects::connect_detectors(builder, snapshot, instance, &authored, &derived)?;
     }
-    let voices = route.voices(ownership)?;
+    let voices = route.voices();
     let mut declarations = match route {
-        GraphRoute::Arrangement(_) => {
-            ownership.declarations(voices, stealing_policy(instance, ownership)?)?
-        }
+        GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?)?,
         GraphRoute::Audition(_) => {
             let capacity = HeldNoteCount::measured(voices.get());
             let mut producers =
@@ -1024,7 +1017,7 @@ pub(super) fn lower_graph_ir<'a>(
                 note_producers: producers,
                 held_notes: capacity,
                 voices_per_instrument: voices,
-                stealing: stealing_policy(instance, ownership)?,
+                stealing: stealing_policy(instance)?,
                 ..PlanDeclarations::default()
             }
         }

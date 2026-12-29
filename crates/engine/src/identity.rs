@@ -35,7 +35,7 @@ mod storage;
 pub use groups::IdentityGroupStorageQuote;
 pub use storage::{
     IdentityConstructionStorageQuote, IdentityProducerCount, IdentitySlotCount,
-    IdentitySplitStorageQuote, IdentityStorageError,
+    IdentityStorageError,
 };
 use thiserror::Error;
 
@@ -386,15 +386,6 @@ pub(crate) struct Range {
 }
 
 impl Range {
-    pub(crate) fn checked(start: u32, len: u32) -> Option<Self> {
-        (len > 0 && start.checked_add(len)? <= INDEX_SPACE).then_some(Self { start, len })
-    }
-
-    pub(crate) fn contains(self, index: u16) -> bool {
-        let index = u32::from(index);
-        index >= self.start && index < self.start.saturating_add(self.len)
-    }
-
     pub(crate) fn indices(self) -> std::ops::Range<u32> {
         self.start..self.start.saturating_add(self.len)
     }
@@ -432,41 +423,6 @@ pub struct IdentityTable {
     /// How many notes this table has minted: the next note's age rank (ADR-0058).
     minted: u64,
 }
-
-/// Why a two-producer identity source cannot be quoted or split.
-/// An actual split failure also returns the original table to its caller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum IdentitySplitError {
-    #[error("identity source requires a fresh contiguous two-producer partition")]
-    Partition,
-    #[error(transparent)]
-    Storage(#[from] IdentityStorageError),
-}
-
-/// One producer's absolute range and generation state after a fresh table is split.
-/// It is not an `IdentityTable`: no operation on it can address another producer.
-#[derive(Debug)]
-pub(crate) struct RangeMinter {
-    group_policy: Option<std::sync::Arc<groups::GroupPolicy>>,
-    pub(super) id: TableId,
-    pub(super) producer: ProducerId,
-    pub(super) span: Range,
-    pub(super) slots: Vec<Slot>,
-    pub(super) generation_ceiling: u32,
-    pub(super) retired: u64,
-    pub(super) live: u32,
-    pub(super) minted: u64,
-}
-
-/// Off-thread custody for the compiled range of a mixed stream.
-#[derive(Debug)]
-#[must_use]
-pub struct CompiledRangeMinter(pub(super) RangeMinter);
-
-/// Audio-owner custody for the live range of a mixed stream.
-#[derive(Debug)]
-#[must_use]
-pub struct LiveRangeMinter(pub(super) RangeMinter);
 
 /// What the renderer knows about a live note.
 #[derive(Debug, Clone, Copy)]

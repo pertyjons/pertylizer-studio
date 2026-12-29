@@ -6,7 +6,7 @@
 | Phase | 1–10B |
 | Created | 2026-08-19 |
 | Last reviewed | 2026-12-29 |
-| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0021, ADR-0023, ADR-0025, ADR-0026, ADR-0027, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0042, ADR-0043, ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0050, ADR-0051, ADR-0055, ADR-0059, ADR-0065, ADR-0080, ADR-0081, ADR-0083, ADR-0104, ADR-0105, ADR-0106, ADR-0107 |
+| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0021, ADR-0023, ADR-0025, ADR-0026, ADR-0027, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0042, ADR-0043, ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0050, ADR-0051, ADR-0055, ADR-0059, ADR-0065, ADR-0080, ADR-0083, ADR-0104, ADR-0105, ADR-0106, ADR-0107 |
 | Invariant prefix | `SOUND` |
 | Supersedes | — |
 | Superseded by | — |
@@ -266,15 +266,14 @@ storage assigned to compiled signal lifetimes.
     Rejecting the eventual release would contradict ADR-0046 clause 3's guarantee that
     an accepted obligation is never refused later, and stranding it would leave a note
     nothing can release. Compatible continuation retains the actual table and its
-    minters. Live/mixed reset explicitly releases outgoing obligations under their
+    minters. Live reset explicitly releases outgoing obligations under their
     original table before successful collection. Stopped isolated readmission
     returns the whole old owner and retires its compiled notes with its own
     minter and registry. Running isolated reset terminally fences that owner
     at the fade end before the same joint cold retirement. No external release
     entitlement survives either isolated owner. None of these operations is
     an in-place rebuild.
-    The implemented native/structural mixed boundary is
-    [ADR-0099](../decisions/ADR-0099-structural-mixed-continuation.md); a foreign
+    A foreign
     table never gains authority merely because the plan changed.
 
     **A transport activation advances the allocator's generations earlier than an
@@ -482,20 +481,8 @@ storage assigned to compiled signal lifetimes.
     by the registry being cleared at the boundary — and what keeps a stale identity from
     matching a note the incoming schedule started is the never-reused generation.
 
-    [ADR-0081](../decisions/ADR-0081-combined-host-software-boundary.md) accepts a
-    separate law for its bound default-off combined host: both range minters stay
-    authoritative on audio; compiled candidates carry pairing tokens, not copied
-    generations; compiled restoration/reseeding touches only compiled-owned rows;
-    and shared playable instances are refused. Compiled transport preserves live
-    holds and expression. A whole-owner reset ends old live occurrences before
-    retiring their owner; explicit running mode also stops compiled custody at
-    B + Q. Source key-ups remain reset tombstones rather
-    than resolving through the successor's table. No in-place table rebuild,
-    general shared-gate aggregation or production live adapter is admitted.
-
-    **The copy/promotion rule covers compiled note producers.** Outside ADR-0081's
-    bound software owner, three obligations remain open in ADR-0050 clause 8 as raised
-    by ADR-0051: a non-compiled producer's release holds have no redemption
+    **The copy/promotion rule covers compiled note producers.** Three obligations remain
+    open in ADR-0050 clause 8 as raised by ADR-0051: a non-compiled producer's release holds have no redemption
     authority at the boundary, so replacing such a producer's schedule is unsupported
     until holds exist; while an activation is outstanding the control must be the
     **only** minter, since a second producer minting into the authoritative table
@@ -1972,8 +1959,8 @@ pitch and velocity must sound like one long note in Legato.
 
 The keyed compiled and offline inputs resolve physical presses at preparation.
 Exact streams carry the resulting phrase edges and reject simultaneous open
-notes on an articulated target. Live mono, legato and unison use the
-occurrence-based mixed owner. The exclusive simulated ingress API returns
+notes on an articulated target. Live mono, legato and unison use
+`LiveInputStream`, which tracks the occurrences. The plain ingress offer returns
 a physical voice identity and refuses these targets before adopting its store.
 
 On live input the current key's channel owns its sustain and bend.
@@ -2242,7 +2229,7 @@ explicit activation.
 | SOUND-INV-017 | `a_reused_index_supersedes_the_identity_that_held_it`, `an_index_whose_generations_run_out_is_retired_and_counted`, `an_eroded_range_is_not_reported_as_over_emission`, `producer_ranges_are_disjoint`, `a_rebuild_is_refused_while_an_obligation_is_outstanding`, `issue_table_id_is_unique_under_concurrent_last_ids_and_refuses_permanently`, `an_orphan_release_is_counted_rather_than_silently_skipped`, `an_occurrence_from_another_plan_is_refused_rather_than_applied`. Gap: the report names the latest orphan only and counts the rest, so the count is not split by producer. |
 | SOUND-INV-018 | `the_effective_point_is_the_same_under_every_host_partition`, `an_activation_offered_after_its_time_has_passed_is_late`, `an_offer_is_refused_when_it_supersedes_a_state_no_longer_in_force`, `an_offer_paired_with_another_streams_renderer_counts_nothing`, `a_foreign_same_epoch_candidate_returns_to_its_original_control`, `a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it`, `exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_a_candidate`, `ordinary_activation_refuses_loops_despite_the_separate_exclusive_owner`. |
 | SOUND-INV-019 | `a_constant_tempo_maps_a_beat_to_its_exact_frame`, `a_half_frame_position_rounds_away_from_zero_rather_than_truncating`, `the_conversion_uses_only_the_four_operations`, `a_ramp_with_equal_endpoints_is_bit_identical_to_a_step`, `a_ramp_lasts_its_beats_times_the_mean_of_its_two_periods`, `a_position_does_not_move_backwards_in_sampled_windows_of_a_steep_ramp`, `the_tempo_inside_a_ramp_is_the_reciprocal_of_the_interpolated_period`, `a_tempo_whose_period_overflows_is_refused_at_construction`. |
-| SOUND-INV-020 | `a_note_and_its_release_at_one_render_position_apply_in_the_order_they_were_offered`, `a_live_value_beats_the_timeline_in_the_same_quantum`, `internal_controls_merge_by_offset_with_external_first_on_equal_offsets`, `release_group_is_atomic_sample_exact_and_preserves_reused_identity_order`. Gap: no test pins the full order of producers, or that the events of one producer stay together, at one sample. |
+| SOUND-INV-020 | `a_note_and_its_release_at_one_render_position_apply_in_the_order_they_were_offered`, `a_live_value_beats_the_timeline_in_the_same_quantum`, `release_group_is_atomic_sample_exact_and_preserves_reused_identity_order`. Gap: no test pins the full order of producers, or that the events of one producer stay together, at one sample. |
 | SOUND-INV-021 | Binding and tuning: `two_playable_nodes_in_two_islands_of_one_scope_are_bound_apart`, `a_notes_magnitudes_are_in_force_on_the_sample_its_gate_rises`. Laws: `the_envelope_scales_its_level_by_v1s_sensitivity_law`, `a_velocity_scaler_applies_v1s_output_law_after_the_envelope`, `instrument_filter_velocity_matches_an_explicit_cutoff_at_the_same_note_velocity`, `attack_curve_shapes_progress_and_preserves_exact_frame_count`, `mid_segment_release_retrigger_and_partition_invariance_under_curves`. Glide: `all_oscillator_kinds_glide_and_are_partition_invariant`. |
 | SOUND-INV-022 | `only_the_monitor_declares_a_tap_and_a_tap_names_an_output_port` (the four kinds), `a_tap_exists_only_through_a_declaration_and_names_the_node_and_port`, `a_monitor_is_passive_and_its_tap_reads_the_signal_that_passed_through`, `a_tapped_signal_stays_live_to_the_end_of_the_quantum`. No test found for lowering a refused plan again without Mod Grid monitors. |
 | SOUND-INV-023 | `a_declared_control_pairs_its_law_with_its_unit`, `each_law_resolves_as_adr_0007_states_it`, `an_override_replaces_the_base_and_leaves_the_modulation_in_force`, `an_activations_catch_up_is_an_override_write_and_keeps_the_modulation_in_force`, `controller_replaces_automation_until_cleared_and_changes_at_the_next_boundary`, `a_corner_with_no_usable_filter_holds_the_coefficients_in_force`, `slice3_project_track_and_clip_automation`. `a_kernel_composes_nothing_and_the_law_is_applied_in_one_place`, `the_later_of_two_lanes_on_one_parameter_wins_a_tie`. Gap: no test pins a tie between a project, a track and a placement lane. |

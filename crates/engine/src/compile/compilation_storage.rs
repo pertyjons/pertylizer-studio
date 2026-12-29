@@ -51,7 +51,6 @@ struct Ceilings {
     input: InputWorkStorageQuote,
     modulation: ModulationWorkStorageQuote,
     arena: ArenaStorageQuote,
-    steps: PreparationEntries,
 }
 impl Ceilings {
     fn for_graph(ir: &GraphIr) -> Result<Self, PreparationStorageError> {
@@ -246,7 +245,6 @@ impl Ceilings {
                 e(modulation_ops),
             ))?,
             arena: ArenaStorageQuote::for_buffers(e(widths))?,
-            steps: e(steps),
         })
     }
 }
@@ -270,7 +268,7 @@ impl CompilationStorageQuote {
         let routing = RoutingStorageQuote::for_graph(ir)?;
         let samples = SampleSelectionStorageQuote::for_graph(ir)?;
         let warnings = CompilerWarningStorageQuote::for_graph(ir)?;
-        let tail = PostLoweringStorageQuote::for_graph(ir, c.steps)?;
+        let tail = PostLoweringStorageQuote::for_graph(ir)?;
         let (mut construction, mut retained) = Components {
             c,
             validation,

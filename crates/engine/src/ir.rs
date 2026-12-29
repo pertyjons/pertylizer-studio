@@ -26,15 +26,10 @@ mod resource_tests;
 pub use storage::{
     IrBuildStorageQuote, IrStorageEntries, IrStorageError, IrStorageQuote, IrStorageShape,
 };
-mod producer_programs;
 #[cfg(test)]
 mod storage_original;
 #[cfg(test)]
 mod storage_tests;
-pub use producer_programs::{
-    InternalProducerDeclaration, ProducerProgramError, RuntimeParameterEntry,
-    RuntimeParameterProgram, RuntimeProgramId,
-};
 
 use crate::quantities::{
     Amplitude, CostRatio, CutoffFrequency, DelayFeedback, DelayTime, EventCount, Gain,
@@ -1808,12 +1803,6 @@ pub struct PlanDeclarations {
     /// `authored_runtime_event_share` row and which a share compared against itself can never
     /// do.
     pub authored_sources: Vec<AuthoredSourceDeclaration>,
-    /// Every renderer-internal producer this plan admits, with its per-quantum maximum.
-    ///
-    /// Empty for the same reason, and with the same purpose.
-    pub internal_producers: Vec<InternalProducerDeclaration>,
-    /// Parameter-only runtime programs with zero release holds and retained future.
-    pub runtime_parameters: Vec<RuntimeParameterProgram>,
 }
 
 /// One admitted authored runtime source's conservative envelopes.
@@ -1876,8 +1865,6 @@ impl Default for PlanDeclarations {
             // authored or internal producer has none, and inventing one here would give
             // admission an envelope to partition that the plan never asked for.
             authored_sources: Vec::new(),
-            internal_producers: Vec::new(),
-            runtime_parameters: Vec::new(),
         }
     }
 }

@@ -362,22 +362,13 @@ fn full_modulation_graphs_quote_auxiliary_construction_and_match_frozen_audio() 
         quote.prepared_backing_bound()
     );
     for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let new = sources::compile(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap();
+        let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
         let old = sources::aux_original::compile_original_aux(
             &snapshot,
             &selected,
             profile(),
             limits(),
             policy,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         source_storage::tests::compare(&new, &old);
@@ -393,7 +384,6 @@ fn full_modulation_graphs_quote_auxiliary_construction_and_match_frozen_audio() 
                     profile(),
                     limits(),
                     MixPolicy::FloatHeadroom,
-                    VoiceOwnership::Exclusive,
                 )),
                 Err(Fault::SourceStorage(
                     source_storage::SourceStorageError::Allocation { .. }

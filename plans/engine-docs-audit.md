@@ -87,7 +87,7 @@ still describe the former repository.
 | Id | Question |
 |---|---|
 | Q1 | The specification says that the headroom policy, which all playback and export use, keeps levels above full scale. In fact each voice is clipped at full scale when the Limiter of its Stereo Output is off, and limited when it is on. Following the specification changes how saved projects sound. |
-| Q2 | Keep or remove the mixed-producer route: `engine/src/stream/mixed` with 71 000 lines, 45 800 of them tests, and the code that only serves it. No product code uses it. Removal needs a decision that retires about 14 records. |
+| Q2 | Keep or remove the mixed-producer route? **Answered 2026-12-29: removed**, see [ADR-0114](../docs/decisions/ADR-0114-removal-of-the-mixed-producer-route.md). |
 | Q3 | Voice continuation over a plan change (ADR-0083, 0085, 0087, 0091) works in engine tests. Studio always cuts the voices. Connect it, keep it or remove it? |
 | Q4 | Core Note scripts and `AuthoredNoteStream` (ADR-0060) have no user. Note Grids are expanded before playback. Keep or remove? |
 | Q5 | Solo is an edit of the other tracks' mutes and is saved. The specification calls it runtime state. |

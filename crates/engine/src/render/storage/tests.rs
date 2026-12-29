@@ -8,7 +8,7 @@ use crate::{
     },
     profile::HostProfile,
     quantities::{Amplitude, HeldNoteCount, Hertz, NormalizedValue, Seconds, VoiceCount},
-    schedule::{CompiledPayload, PlanEvent},
+    schedule::CompiledPayload,
     tests::render_allocation::measure_allocations,
     time::PlanPosition,
 };
@@ -107,7 +107,7 @@ fn voice() -> GraphIr {
     b.build().unwrap()
 }
 fn producers() -> GraphIr {
-    let source = post_lowering_tests::fixture(0, true, true, true);
+    let source = post_lowering_tests::fixture(0, true);
     let mut declarations = source.declarations().clone();
     // This witness exercises the plan's runtime parameter/internal producers only.
     declarations.authored_sources.clear();
@@ -139,7 +139,7 @@ fn prepare(
     id: TableId,
     epoch: StreamEpoch,
 ) -> Result<PreparedRenderer, CompileError> {
-    PreparedRenderer::prepare_mixed(
+    PreparedRenderer::prepare(
         Arc::clone(plan),
         StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
         epoch,
@@ -231,8 +231,8 @@ fn fixtures(layout: ChannelLayout) -> Vec<GraphIr> {
         GraphIr::empty(),
         voice(),
         feedback(),
-        post_lowering_tests::fixture(0, false, false, true),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(0, true),
+        post_lowering_tests::fixture(2, true),
         producers(),
     ]
 }
@@ -257,53 +257,6 @@ fn ordinary_audio(plan: CompiledPlan) -> Vec<f32> {
             ]
         });
     crate::offline::render_offline(plan, FrameCount::new(512), PlanPosition::ZERO, &events).unwrap()
-}
-fn mixed_audio(plan: CompiledPlan, p: HostProfile) -> Vec<f32> {
-    use crate::{
-        host::mixed_targets::MixedTargetAdmission, schedule::AdmittedCompiledStream,
-        stream::MixedJoinedStream,
-    };
-    assert!(!plan.producer_programs.authored.is_empty());
-    assert!(!plan.producer_programs.internal.is_empty());
-    let layout = plan.channel_layout();
-    let slot = plan.resolve_note(NodeId::new(5000)).unwrap();
-    let key = crate::quantities::MidiNote::new(60).unwrap();
-    let events = [
-        PlanEvent::new(
-            PlanPosition::ZERO,
-            CompiledPayload::NoteOn {
-                slot,
-                key,
-                velocity: crate::quantities::Velocity::FULL,
-            },
-        ),
-        PlanEvent::new(
-            PlanPosition::new(192),
-            CompiledPayload::NoteOff { slot, key },
-        ),
-    ];
-    let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
-    let binding = MixedTargetAdmission::admit(plan, stream, slot).unwrap();
-    let prepared = MixedJoinedStream::open(
-        binding,
-        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
-    )
-    .unwrap()
-    .prepare_initial()
-    .unwrap();
-    let history = prepared
-        .prepare_history(SampleTime::new(64), PlanPosition::ZERO)
-        .unwrap();
-    let suffix = prepared.prepare_suffix(history).unwrap();
-    let candidate = prepared.stamp_suffix(suffix).unwrap();
-    let (_, mut audio) = prepared.arm_one_shot(candidate, &p).unwrap();
-    let mut samples = vec![0.0; 512 * layout.channels()];
-    for chunk in samples.chunks_mut(64 * layout.channels()) {
-        audio
-            .render_private(AudioBlockMut::new(chunk, 64, layout).unwrap())
-            .unwrap();
-    }
-    samples
 }
 #[test]
 fn metadata_quote_covers_actual_peak_retention_and_exact_capacities_without_allocating() {
@@ -399,9 +352,7 @@ fn metadata_quote_covers_actual_peak_retention_and_exact_capacities_without_allo
                     + r.history.iter().filter(|h| !h.is_empty()).count()
                     + 2 * usize::from(!r.node_states.is_empty())
                     + usize::from(p.note_producer_ranges().iter().any(|range| range.get() > 0))
-                    + usize::from(!p.note_producer_ranges().is_empty())
-                    + usize::from(!p.producer_programs.authored.is_empty())
-                    + usize::from(p.producer_programs.internal_bound.get() > 0);
+                    + usize::from(!p.note_producer_ranges().is_empty());
                 assert_eq!(actual.count_total, u64::try_from(expected).unwrap());
                 assert!(
                     r.history
@@ -457,13 +408,7 @@ fn whole_parent_constructor_matches_fields_seeds_ramps_and_finite_positive_audio
             let old =
                 super::super::storage_original::with_parent(|| prepare(&p, id, epoch).unwrap());
             assert_eq!(format!("{new:?}"), format!("{old:?}"));
-            let render = || {
-                if p.producer_programs.present() {
-                    mixed_audio((*p).clone(), host)
-                } else {
-                    ordinary_audio((*p).clone())
-                }
-            };
+            let render = || ordinary_audio((*p).clone());
             let a = render();
             let b = super::super::storage_original::with_parent(render);
             assert!(a.iter().all(|sample| sample.is_finite()));
@@ -567,7 +512,7 @@ fn every_renderer_reservation_rank_refuses_with_role_cleans_up_and_preserves_old
     );
     // Failure of a second constructor cannot touch a renderer already sounding from the same plan.
     let p = plan(
-        &post_lowering_tests::fixture(0, false, false, true),
+        &post_lowering_tests::fixture(0, true),
         profile(ChannelLayout::Stereo, 257),
     );
     let id = identity(&p);
@@ -595,7 +540,7 @@ fn every_renderer_reservation_rank_refuses_with_role_cleans_up_and_preserves_old
     assert!(a.iter().any(|s| *s != 0.0));
 }
 #[test]
-fn registry_and_producer_failures_remain_typed_and_release_partial_renderer_backing() {
+fn registry_failures_remain_typed_and_release_partial_renderer_backing() {
     let p = plan(&producers(), profile(ChannelLayout::Stereo, 257));
     let id = identity(&p);
     let epoch = crate::time::issue_epoch().unwrap();
@@ -611,28 +556,8 @@ fn registry_and_producer_failures_remain_typed_and_release_partial_renderer_back
             ));
         });
         assert_eq!(actual.bytes_current, 0);
-        let actual = measure_allocations(|| {
-            let e = faults::after(PreparationStage::ProducerRuntime, rank, || {
-                prepare(&p, id, epoch)
-            })
-            .unwrap_err();
-            assert!(matches!(
-                e,
-                CompileError::PreparationStorage(PreparationStorageError::Allocation {
-                    stage: PreparationStage::ProducerRuntime,
-                    ..
-                })
-            ));
-        });
-        assert_eq!(actual.bytes_current, 0);
     }
     assert!(crate::identity::fail_storage_after(2, || prepare(&p, id, epoch)).is_ok());
-    assert!(
-        faults::after(PreparationStage::ProducerRuntime, 2, || prepare(
-            &p, id, epoch
-        ))
-        .is_ok()
-    );
 }
 #[test]
 fn empty_reservations_and_extreme_count_layouts_do_not_allocate() {

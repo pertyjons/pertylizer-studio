@@ -15,8 +15,6 @@ test = true
 [features]
 default = ["simulated-ingress"]
 simulated-ingress = []
-# Opt-in host transfer rehearsal feature.
-mixed-transfer-rehearsal = ["simulated-ingress"]
 
 [lints]
 workspace = true

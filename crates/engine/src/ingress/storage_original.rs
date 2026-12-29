@@ -7,7 +7,6 @@ impl PerformanceIngress {
         plan: &CompiledPlan,
         producer: ProducerId,
         renderer: &crate::render::PreparedRenderer,
-        mixed_rehearsal: bool,
         time_source: crate::time::TimeSource,
     ) -> Result<Self, IngressPrepareError> {
         let epoch = renderer.epoch();
@@ -34,9 +33,7 @@ impl PerformanceIngress {
         {
             return Err(IngressPrepareError::AuthoredProducer { producer });
         }
-        if let Some(compiled) = plan.compiled_note_producer()
-            && !mixed_rehearsal
-        {
+        if let Some(compiled) = plan.compiled_note_producer() {
             return Err(IngressPrepareError::MixedProducerPlan { compiled });
         }
 
@@ -102,20 +99,6 @@ impl PerformanceIngress {
             stolen_with_hold: vec![None; hold_entitlement.get() as usize],
             stolen_transferred: vec![None; partition.saturating_mul(4)],
             stolen_next: 0,
-            #[cfg(any(
-                all(test, feature = "simulated-ingress"),
-                feature = "mixed-transfer-rehearsal"
-            ))]
-            mixed_bend_budget: if mixed_rehearsal {
-                Self::mixed_bend_budget_for(depth, hold_entitlement)
-            } else {
-                0
-            },
-            #[cfg(any(
-                all(test, feature = "simulated-ingress"),
-                feature = "mixed-transfer-rehearsal"
-            ))]
-            mixed_bend_queued: 0,
             producer,
             hold_entitlement,
             forward_event_horizon: profile.limits().events().forward_event_horizon(),

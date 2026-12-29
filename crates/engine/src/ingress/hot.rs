@@ -30,58 +30,10 @@ use crate::publish::{ProducerClass, Publication, PublicationFault};
 use crate::time::SampleTime;
 
 impl PerformanceIngress {
-    /// Copy the fixed queue in FIFO order into prepared private journal storage.
-    #[cfg(all(test, feature = "simulated-ingress"))]
-    pub(crate) fn copy_queue_for_test(
-        &self,
-        destination: &mut [Option<(crate::render::TimedEvent, bool)>],
-    ) -> Option<usize> {
-        if destination.len() < self.len {
-            return None;
-        }
-        let mut cursor = self.tail;
-        for position in 0..self.len {
-            let entry = self.entries.get(cursor).copied().flatten()?;
-            let target = destination.get_mut(position)?;
-            *target = Some((entry.event, entry.redeems_hold));
-            cursor = if cursor + 1 == self.entries.len() {
-                0
-            } else {
-                cursor + 1
-            };
-        }
-        Some(self.len)
-    }
-
-    /// Ordinary ring entries; displaced expressions use separate storage.
-    #[cfg(all(test, feature = "simulated-ingress"))]
-    pub(crate) const fn ring_len_for_test(&self) -> usize {
-        self.len
-    }
-
-    /// The private mixed owner admits commands at the opening boundary, before draining.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    pub(crate) fn set_mixed_admission_clock(&mut self, clock: SampleTime) {
-        self.clock = clock;
-    }
-
-    /// Prepared queue depth used to bound mixed command service per quantum.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    pub(crate) fn mixed_service_capacity(&self) -> usize {
-        self.entries.len()
-    }
-
     /// Charge every entry whose destination this call can reach, and keep the rest.
     ///
     /// `clock` is the render clock this call starts at. The drain records it even when it
     /// charges nothing, because the ordinary producing half does not own the render clock.
-    /// The private mixed owner also records it before serving its commands at this boundary.
     /// `PerformanceIngress::admit` measures the forward horizon against this clock.
     ///
     /// **Each entry is charged to the class ADR-0046 clause 6 assigns it**, not to one class
@@ -132,17 +84,6 @@ impl PerformanceIngress {
                 if let Some(slot) = self.delayed_expressions.get_mut(read) {
                     *slot = None;
                 }
-                #[cfg(any(
-                    all(test, feature = "simulated-ingress"),
-                    feature = "mixed-transfer-rehearsal"
-                ))]
-                if self.mixed_bend_budget > 0
-                    && event.is_none_or(|event| {
-                        matches!(event.payload(), crate::render::EventPayload::Bend { .. })
-                    })
-                {
-                    self.mixed_bend_queued = self.mixed_bend_queued.saturating_sub(1);
-                }
             }
             read = next(read, capacity);
         }
@@ -186,13 +127,6 @@ impl PerformanceIngress {
             self.len = self.len.saturating_sub(1);
             // A drained credit-charged bend frees its budget place. The owner returns the
             // credit to the merger from the fall of this count.
-            #[cfg(any(
-                all(test, feature = "simulated-ingress"),
-                feature = "mixed-transfer-rehearsal"
-            ))]
-            if entry.bend_credit {
-                self.mixed_bend_queued = self.mixed_bend_queued.saturating_sub(1);
-            }
         }
 
         // **No hold is discharged here.** The reservation keeps a queue slot free for a
@@ -302,99 +236,4 @@ impl PerformanceIngress {
 const fn next(index: usize, capacity: usize) -> usize {
     let advanced = index.saturating_add(1);
     if advanced >= capacity { 0 } else { advanced }
-}
-
-#[cfg(feature = "mixed-transfer-rehearsal")]
-impl PerformanceIngress {
-    pub(crate) fn accepts_plan_bindings<B: crate::plan::binding::ProspectiveBindings>(
-        &self,
-        bindings: B,
-    ) -> bool {
-        // Exhaustive: entries, deferred starts and delayed expressions name plan slots.
-        // Cursors, holds, frontiers, counters and stolen records (identities) do not.
-        let Self {
-            time_source: _,
-            id: _,
-            entries: _,
-            head: _,
-            tail: _,
-            len: _,
-            producer: _,
-            hold_entitlement: _,
-            forward_event_horizon: _,
-            bend_withheld: _,
-            holds_outstanding: _,
-            epoch: _,
-            clock: _,
-            last_accepted: _,
-            adopted_by: _,
-            counters: _,
-            stealing: _,
-            pending: _,
-            pending_len: _,
-            delayed_expressions: _,
-            expression_head: _,
-            expression_tail: _,
-            expression_len: _,
-            stolen_with_hold: _,
-            stolen_transferred: _,
-            stolen_next: _,
-            #[cfg(any(
-                all(test, feature = "simulated-ingress"),
-                feature = "mixed-transfer-rehearsal"
-            ))]
-                mixed_bend_budget: _,
-            #[cfg(any(
-                all(test, feature = "simulated-ingress"),
-                feature = "mixed-transfer-rehearsal"
-            ))]
-                mixed_bend_queued: _,
-        } = self;
-        for entry in &self.entries {
-            if let Some(entry) = entry
-                && !bindings.accepts_event(entry.event)
-            {
-                return false;
-            }
-        }
-        for pending in &self.pending {
-            if let Some(pending) = pending
-                && !bindings.accepts_note(pending.note)
-            {
-                return false;
-            }
-        }
-        for event in &self.delayed_expressions {
-            if let Some(event) = event
-                && !bindings.accepts_event(*event)
-            {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// Entry, hold and delayed-expression records one binding pass visits.
-    pub(crate) fn binding_extent(&self) -> Option<usize> {
-        self.entries
-            .len()
-            .checked_add(self.pending.len())?
-            .checked_add(self.delayed_expressions.len())
-    }
-
-    /// No queue, hold, generation, frontier or redemption flag is reconstructed.
-    pub(crate) fn apply_plan_bindings<B: crate::plan::binding::ProspectiveBindings>(
-        &mut self,
-        bindings: B,
-    ) {
-        for entry in self.entries.iter_mut().flatten() {
-            entry.event = bindings.event(entry.event);
-        }
-        for pending in self.pending.iter_mut().flatten() {
-            pending.note = bindings.note(pending.note);
-        }
-        for event in self.delayed_expressions.iter_mut().flatten() {
-            *event = bindings.event(*event);
-        }
-    }
 }

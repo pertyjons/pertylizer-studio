@@ -17,7 +17,7 @@ The maintainer selected combined-host integration and live editing on 2026-10-17
 with final capacity reselection deferred to production enablement. This successor
 extends ADR-0064's owning envelope to an isolated compiled-only running reset and
 applies ADR-0009's Q-frame fade without its external release obligations. It does
-not accept mixed production ingress, compatible voice migration or Phase 9 exit.
+not accept compatible voice migration or Phase 9 exit.
 The coherent current rule is the
 [running-reset specification](../specs/spec-host-io-lifecycle.md#running-compiled-reset).
 
@@ -42,8 +42,8 @@ At B+Q the isolated old compiled owner is terminally fenced. Its actual registry
 count, including old onsets during the fade, is reported, and its authoritative
 minter and registry retire together off-thread. This resolves only the faded
 compiled-owner ending case of ADR-0048. It needs neither a fake Stop nor a discarded
-release quantum: no external key or release entitlement survives. Live and mixed
-reset retain their forced-release laws.
+release quantum: no external key or release entitlement survives. A live
+reset retains its forced-release law.
 
 Only the completed fade returns Installed. Collection clears the old controller's
 replacement credit before promoting the fresh controller with its own counters,

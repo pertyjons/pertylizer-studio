@@ -10,7 +10,6 @@ publish = false
 description = "Project compiler, live playback, observation, and offline rendering for Pertylizer Studio"
 
 [features]
-mixed-source-rehearsal = ["perty-engine/mixed-transfer-rehearsal"]
 # Exact software loop source for sibling tests. Enable only from [dev-dependencies].
 test-fixtures = []
 

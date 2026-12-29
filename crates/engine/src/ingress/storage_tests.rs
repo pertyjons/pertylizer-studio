@@ -26,23 +26,8 @@ fn snapshot(store: &PerformanceIngress) -> String {
 }
 #[test]
 fn quoted_ingress_matches_frozen_initial_state_and_physical_five_buffer_storage() {
-    for (plan, producer, mixed) in [
-        (
-            crate::identity::grouped_live_plan(),
-            ProducerId::new(0),
-            false,
-        ),
-        (
-            crate::identity::grouped_plan_for_tests(),
-            ProducerId::new(1),
-            true,
-        ),
-        (
-            crate::identity::grouped_mixed_groups_plan(),
-            ProducerId::new(1),
-            true,
-        ),
-    ] {
+    {
+        let (plan, producer) = (crate::identity::grouped_live_plan(), ProducerId::new(0));
         let profile = profile();
         let (_control, renderer) = open(plan.clone());
         let mut quote = None;
@@ -62,7 +47,6 @@ fn quoted_ingress_matches_frozen_initial_state_and_physical_five_buffer_storage(
                         &plan,
                         producer,
                         &renderer,
-                        mixed,
                         PerformanceIngress::simulated_source(),
                         || Some(IngressStoreId(77)),
                     )
@@ -96,7 +80,6 @@ fn quoted_ingress_matches_frozen_initial_state_and_physical_five_buffer_storage(
             &plan,
             producer,
             &renderer,
-            mixed,
             PerformanceIngress::simulated_source(),
         )
         .unwrap();
@@ -121,7 +104,6 @@ fn every_ingress_allocation_refusal_consumes_no_id_and_preserves_live_control_re
                     &plan,
                     producer,
                     &renderer,
-                    false,
                     PerformanceIngress::simulated_source(),
                     || {
                         issued += 1;
@@ -152,7 +134,6 @@ fn every_ingress_allocation_refusal_consumes_no_id_and_preserves_live_control_re
             &plan,
             producer,
             &renderer,
-            false,
             PerformanceIngress::simulated_source(),
             || issue_ingress_store_id_from(&counter),
         )
@@ -164,7 +145,6 @@ fn every_ingress_allocation_refusal_consumes_no_id_and_preserves_live_control_re
         &plan,
         producer,
         &renderer,
-        false,
         PerformanceIngress::simulated_source(),
         || issue_ingress_store_id_from(&counter),
     )
@@ -185,7 +165,6 @@ fn exhausted_issuer_runs_only_after_buffers_and_frees_them_all() {
             &plan,
             ProducerId::new(0),
             &renderer,
-            false,
             PerformanceIngress::simulated_source(),
             || issue_ingress_store_id_from(&counter),
         ))
@@ -205,11 +184,11 @@ fn unchanged_semantic_checks_precede_storage_and_identity_and_match_original_fir
     let mixed = crate::identity::grouped_plan_for_tests();
     let (_control, renderer) = open(live.clone());
     let (_other, mixed_renderer) = open(mixed.clone());
-    for (plan, renderer, producer, allow_mixed) in [
-        (&mixed, &renderer, ProducerId::new(u16::MAX), false),
-        (&live, &renderer, ProducerId::new(u16::MAX), false),
-        (&mixed, &mixed_renderer, ProducerId::new(0), true),
-        (&mixed, &mixed_renderer, ProducerId::new(1), false),
+    for (plan, renderer, producer) in [
+        (&mixed, &renderer, ProducerId::new(u16::MAX)),
+        (&live, &renderer, ProducerId::new(u16::MAX)),
+        (&mixed, &mixed_renderer, ProducerId::new(0)),
+        (&mixed, &mixed_renderer, ProducerId::new(1)),
     ] {
         let mut calls = 0;
         let mut result = None;
@@ -221,7 +200,6 @@ fn unchanged_semantic_checks_precede_storage_and_identity_and_match_original_fir
                         plan,
                         producer,
                         renderer,
-                        allow_mixed,
                         PerformanceIngress::simulated_source(),
                         || {
                             calls += 1;
@@ -236,7 +214,6 @@ fn unchanged_semantic_checks_precede_storage_and_identity_and_match_original_fir
             plan,
             producer,
             renderer,
-            allow_mixed,
             PerformanceIngress::simulated_source(),
         )
         .unwrap_err();

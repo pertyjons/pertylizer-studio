@@ -146,5 +146,3 @@ mod tests;
 
 #[cfg(test)]
 mod issuer_controls;
-
-mod producer_programs;

@@ -3,15 +3,6 @@ use super::{GlobalMigrationError, PreparedGlobalMigration, PreparedRenderer};
 use crate::time::{QUANTUM_FRAMES, SampleTime};
 
 impl PreparedGlobalMigration {
-    /// Node, inverse and parameter records the preflight and installation each walk.
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    pub(crate) fn traversal_records(&self) -> Option<usize> {
-        self.nodes
-            .len()
-            .checked_add(self.destinations.len())?
-            .checked_add(self.parameters.len())
-    }
-
     /// Validate every record before mutating either renderer or the replacement anchor.
     pub(crate) fn transfer_into(
         &self,

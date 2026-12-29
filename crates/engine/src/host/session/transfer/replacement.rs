@@ -5,8 +5,6 @@
 //! the latest-wins mailbox and an owning return lane; no queue type enters core.
 
 mod continuation;
-#[cfg(feature = "mixed-transfer-rehearsal")]
-pub(crate) use continuation::same_program as same_continuation_program;
 mod hot;
 mod observation;
 pub use observation::{

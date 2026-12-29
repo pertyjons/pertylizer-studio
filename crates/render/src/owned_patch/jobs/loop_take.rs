@@ -1,7 +1,7 @@
 //! Cold preparation and conversion for a single instrument loop.
 //! The caller owns input, source fences, monitoring and raw capture custody.
 use super::offline_export;
-use crate::owned_patch::{GraphRoute, MixPolicy, VoiceOwnership, compile_route, sources};
+use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, sources};
 use perty_core::{DeviceSampleRate, MidiNote};
 use perty_engine::{
     looping::{CompiledLoopStream, LoopSettings},
@@ -71,7 +71,6 @@ pub fn prepare_capture_stream(
         host,
         &limits,
         MixPolicy::FloatHeadroom,
-        VoiceOwnership::Exclusive,
     )
     .map_err(failure)?;
     let events = AdmittedCompiledStream::admit(&graph.plan, &[]).map_err(failure)?;

@@ -98,14 +98,9 @@ fn every_limit_a_plan_can_exceed_has_a_refusal_case() {
         covered, checked,
         "the refusal cases and the admission-checked set have diverged"
     );
-    // Thirty-four: P07-S005 adds actual script host usage; `authored_runtime_event_share` and `internal_event_share` joined when
-    // `PlanDeclarations` gained the two declarations that let a plan state what those
-    // shares bound. Before that each share was reported against itself and no plan could
-    // exceed it, which is why `HOST-INV-007`'s conformance row could not be satisfied for
-    // them. `session_event_share` and `release_hold_capacity` joined in the two slices
-    // before that, each for the same kind of reason, and `mod_matrix_slots_per_voice`
-    // joined with `P07-S001`, when a modulation edge became a slot a plan can spend.
-    assert_eq!(checked.len(), 38, "the admission-checked set changed size");
+    // A field joins when a plan can state what its limit bounds. `internal_event_share`
+    // is not one: no plan declares a renderer-internal producer, so nothing can exceed it.
+    assert_eq!(checked.len(), 37, "the admission-checked set changed size");
 }
 
 #[test]

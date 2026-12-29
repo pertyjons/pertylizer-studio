@@ -97,8 +97,7 @@ The [loop tests](../../crates/render/tests/pattern_loop/overdub.rs) cover an
 audible release 200 frames before the next attack. At queue depths of 128 and
 200 frames the attack still fits. At 256 frames the worker reports a miss
 and plays the retained note on the following pass. This uses synthetic audio
-consumption at 48 kHz. Run the [exact capture tests](../../crates/project/tests/recording_exact.rs)
-with the `mixed-source-rehearsal` feature, which enables the serial fixture.
+consumption at 48 kHz. The [exact capture tests](../../crates/project/tests/recording_exact.rs) cover the serial fixture.
 
 ## Implementation order and exit checks
 

@@ -6,7 +6,6 @@ pub(super) fn lower_graph_original_aux(
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<GraphProduct> {
     let data = snapshot.document().data();
     let instance = binding.instance;
@@ -330,7 +329,7 @@ pub(super) fn lower_graph_original_aux(
     let ir = checked(
         builder
             .tuning(ExecutionScope::Voice, prepared_tuning)
-            .declaring(ownership.declarations(voices, StealingPolicy::None)?)
+            .declaring(declarations(voices, StealingPolicy::None)?)
             .build(),
     )?;
     let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;

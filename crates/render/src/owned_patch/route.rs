@@ -82,19 +82,8 @@ impl<'a> GraphRoute<'a> {
         })
     }
 
-    pub(super) fn voices(self, ownership: VoiceOwnership) -> Result<VoiceCount> {
-        let instance = self.instance();
-        let authored = instance.performance.max_voices.as_u32();
-        if matches!(self, Self::Arrangement(_)) {
-            return Ok(VoiceCount::measured(authored));
-        }
-        if !matches!(ownership, VoiceOwnership::Exclusive) {
-            return Err(unsupported(
-                instance.id,
-                "preview requires exclusive ownership",
-            ));
-        }
-        Ok(VoiceCount::measured(authored))
+    pub(super) fn voices(self) -> VoiceCount {
+        VoiceCount::measured(self.instance().performance.max_voices.as_u32())
     }
 }
 

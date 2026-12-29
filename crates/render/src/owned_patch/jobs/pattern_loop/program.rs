@@ -56,24 +56,15 @@ impl PreparedPatternLoopProgram {
             .ok_or_else(|| preparation(format!("Unknown instrument {}", instrument.as_u64())))?;
         let performance = &instance.performance;
         let route = GraphRoute::Audition(instance);
-        let voices = route
-            .voices(VoiceOwnership::Exclusive)
-            .map_err(preparation)?;
+        let voices = route.voices();
         let range = performance.key_range;
         let transpose = performance.transpose.as_semitones();
         let (_, host, limits) = offline_export::audition_settings(rate)?;
         let host = host
             .with_stealing_release_headroom(voices)
             .map_err(preparation)?;
-        let graph = compile_route(
-            snapshot,
-            route,
-            host,
-            &limits,
-            MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
-        )
-        .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
+        let graph = compile_route(snapshot, route, host, &limits, MixPolicy::FloatHeadroom)
+            .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
         let tuning = match graph.plan.prepared_tunings() {
             [tuning] => tuning.clone(),
             [] => {

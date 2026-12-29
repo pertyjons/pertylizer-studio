@@ -13,7 +13,7 @@ use crate::{
     },
     schedule::{CompiledPayload, PlanEvent},
     tests::render_allocation::measure_allocations,
-    time::{PlanPosition, SampleTime, StreamAnchor},
+    time::{PlanPosition, SampleTime},
 };
 use std::sync::Arc;
 struct Case {
@@ -34,7 +34,7 @@ fn envelope() -> IrNodeKind {
     }
 }
 fn producers() -> GraphIr {
-    let source = post_lowering_tests::fixture(0, true, true, true);
+    let source = post_lowering_tests::fixture(0, true);
     let mut d = source.declarations().clone();
     d.authored_sources.clear();
     let mut b = GraphIr::builder().declaring(d);
@@ -138,7 +138,7 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "control Scripts",
-            graph: post_lowering_tests::fixture(2, false, false, true),
+            graph: post_lowering_tests::fixture(2, true),
             profile: stereo,
             admits: true,
             audible: true,
@@ -151,7 +151,7 @@ fn cases() -> Vec<Case> {
             audible: true,
         },
         Case {
-            name: "runtime and internal producers",
+            name: "note producers without authored sources",
             graph: producers(),
             profile: stereo,
             admits: true,
@@ -227,54 +227,23 @@ fn events(plan: &CompiledPlan) -> Vec<PlanEvent> {
             ]
         })
 }
-fn rendered(plan: CompiledPlan, profile: HostProfile) -> Vec<f32> {
-    let events = events(&plan);
-    if !plan.producer_programs.present() {
-        let events: Vec<_> = events
-            .into_iter()
-            .map(|event| {
-                crate::offline::OfflineEvent::new(
-                    SampleTime::new(event.position().as_u64()),
-                    event.payload(),
-                )
-            })
-            .collect();
-        return crate::offline::render_offline(
-            plan,
-            crate::time::FrameCount::new(512),
-            PlanPosition::ZERO,
-            &events,
-        )
-        .unwrap();
-    }
-    use crate::{
-        host::mixed_targets::MixedTargetAdmission, schedule::AdmittedCompiledStream,
-        stream::MixedJoinedStream,
-    };
-    let layout = plan.channel_layout();
-    let slot = plan.resolve_note(NodeId::new(5000)).unwrap();
-    let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
-    let binding = MixedTargetAdmission::admit(plan, stream, slot).unwrap();
-    let prepared = MixedJoinedStream::open(
-        binding,
-        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+fn rendered(plan: CompiledPlan) -> Vec<f32> {
+    let events: Vec<_> = events(&plan)
+        .into_iter()
+        .map(|event| {
+            crate::offline::OfflineEvent::new(
+                SampleTime::new(event.position().as_u64()),
+                event.payload(),
+            )
+        })
+        .collect();
+    crate::offline::render_offline(
+        plan,
+        crate::time::FrameCount::new(512),
+        PlanPosition::ZERO,
+        &events,
     )
     .unwrap()
-    .prepare_initial()
-    .unwrap();
-    let history = prepared
-        .prepare_history(SampleTime::new(64), PlanPosition::ZERO)
-        .unwrap();
-    let suffix = prepared.prepare_suffix(history).unwrap();
-    let candidate = prepared.stamp_suffix(suffix).unwrap();
-    let (_, mut audio) = prepared.arm_one_shot(candidate, &profile).unwrap();
-    let mut result = vec![0.0; 512 * layout.channels()];
-    for chunk in result.chunks_mut(64 * layout.channels()) {
-        audio
-            .render_private(crate::render::AudioBlockMut::new(chunk, 64, layout).unwrap())
-            .unwrap();
-    }
-    result
 }
 #[test]
 fn whole_compiler_peak_and_retained_backing_fit_quote_across_positive_and_refused_branches() {
@@ -329,8 +298,8 @@ fn whole_compiler_peak_and_retained_backing_fit_quote_across_positive_and_refuse
         let baseline = compile_case(&case);
         assert_eq!(outcome, baseline, "{}", case.name);
         if case.admits {
-            let a = rendered(outcome.into_plan().unwrap(), case.profile);
-            let b = rendered(baseline.into_plan().unwrap(), case.profile);
+            let a = rendered(outcome.into_plan().unwrap());
+            let b = rendered(baseline.into_plan().unwrap());
             assert!(a.iter().all(|s| s.is_finite()));
             assert!(b.iter().all(|s| s.is_finite()));
             assert_eq!(
@@ -551,7 +520,7 @@ fn source_leases_charge_duplicate_and_unreached_pcm_references_and_survive_ir_dr
     drop(ir);
     drop(source);
     drop(sample);
-    let samples = rendered(plan, profile);
+    let samples = rendered(plan);
     assert!(samples.iter().all(|s| s.is_finite()));
     assert!(samples.iter().any(|s| *s != 0.0));
 }
@@ -640,7 +609,7 @@ fn partial_sampler_failures_fit_full_quote_and_drop_all_prepared_map_payloads_co
     });
     assert_eq!(result.plan().unwrap().prepared_sampler_maps().len(), 2);
     assert!(
-        rendered(result.into_plan().unwrap(), profile)
+        rendered(result.into_plan().unwrap())
             .iter()
             .any(|s| *s != 0.0)
     );
@@ -692,7 +661,7 @@ fn full_plan_view_matches_actual_deep_clone_plus_each_shared_payload_view() {
     }
     for required in [
         "audio Script",
-        "runtime and internal producers",
+        "note producers without authored sources",
         "FirstMatch shared map",
         "singleton shared map",
     ] {

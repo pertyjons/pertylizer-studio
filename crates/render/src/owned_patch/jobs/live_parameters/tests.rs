@@ -1,6 +1,6 @@
 use super::*;
 use crate::owned_patch::jobs::offline_export;
-use crate::owned_patch::{GraphRoute, MixPolicy, VoiceOwnership, compile_route};
+use crate::owned_patch::{GraphRoute, MixPolicy, compile_route};
 use perty_project::archive::{self, ArchiveLimits, DecodedArchive};
 use std::io::Cursor;
 
@@ -31,7 +31,6 @@ fn for_audition_reports_cap_excluded_filter_cutoffs() -> Result<(), Box<dyn std:
         host,
         &limits,
         MixPolicy::FloatHeadroom,
-        VoiceOwnership::Exclusive,
     )?;
 
     let (table_full, missing_full) = LiveParameterTable::for_audition(

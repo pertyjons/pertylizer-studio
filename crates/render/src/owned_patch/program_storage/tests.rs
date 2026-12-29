@@ -163,8 +163,7 @@ fn a_compiler_profile_different_from_the_actual_host_refuses_before_reservation_
                 &binding,
                 host,
                 &limits(),
-                MixPolicy::FloatHeadroom,
-                VoiceOwnership::Exclusive
+                MixPolicy::FloatHeadroom
             ),
             Err(Fault::Tuning(
                 sampler_core_bridge::BridgeError::Unsupported("compiler PCM profile mismatch")
@@ -465,38 +464,6 @@ fn managed_program_byte_and_role_refusals_precede_native_compiler_entry() {
     assert!(storage.snapshot().is_empty());
 }
 
-#[cfg(feature = "mixed-source-rehearsal")]
-#[test]
-fn managed_program_mixed_compiler_uses_the_same_ledger_and_actual_voice_split() {
-    let (data, assets) = fixture();
-    let snapshot = capture(data, assets);
-    let selected = requests(&snapshot);
-    let split =
-        MixedVoiceSplit::new(HeldNoteCount::measured(1), HeldNoteCount::measured(1)).unwrap();
-    let ownership = VoiceOwnership::Mixed(split);
-    let policy = MixPolicy::FloatHeadroom;
-    let priced = price(&snapshot, &selected, limits(), policy, ownership).unwrap();
-    let storage = ledger(priced.quote.reservation_bytes().unwrap().as_u64(), 3);
-    let managed = ManagedNativeProgram::compile_with_ownership(
-        &storage,
-        &snapshot,
-        &selected,
-        profile(),
-        limits(),
-        policy,
-        ownership,
-    )
-    .unwrap();
-    let raw = compile_mixed(&snapshot, &selected, profile(), limits(), policy, split).unwrap();
-    source_storage::tests::compare(managed.outcome().as_ref().unwrap(), &raw);
-    assert_eq!(
-        managed.charged_bytes(),
-        priced.quote.reservation_bytes().unwrap()
-    );
-    drop(managed);
-    assert!(storage.snapshot().is_empty());
-}
-
 #[test]
 fn managed_program_retains_original_prefix_and_late_errors_until_cold_drop() {
     let (data, assets) = fixture();
@@ -661,16 +628,8 @@ fn managed_compiler_grant_owns_input_before_compilation_and_unused_drop_releases
         NativeProgramStorageQuote::for_input(&snapshot, &selected, limits(), policy).unwrap();
     let storage = ledger(quote.reservation_bytes().unwrap().as_u64(), 3);
     let (grant, entries) = core_storage::hooks::with(None, false, || {
-        NativeCompilerGrant::reserve(
-            &storage,
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap()
+        NativeCompilerGrant::reserve(&storage, &snapshot, &selected, profile(), limits(), policy)
+            .unwrap()
     });
     assert_eq!(entries, 0);
     assert!(storage.snapshot().pending);
@@ -698,7 +657,6 @@ fn managed_compiler_grant_owns_input_before_compilation_and_unused_drop_releases
                 profile(),
                 limits(),
                 policy,
-                VoiceOwnership::Exclusive,
             )
             .unwrap()
         });
@@ -758,7 +716,6 @@ fn actual_native_compile_failure_returns_diagnostic_loan_and_frees_pending_for_r
             profile(),
             compiler_limits,
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         let buffer = RuntimeDiagnosticBuffer::reserve(&storage, text_limit).unwrap();
@@ -808,7 +765,6 @@ fn actual_native_compile_failure_returns_diagnostic_loan_and_frees_pending_for_r
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         let buffer = RuntimeDiagnosticBuffer::reserve(&storage, text_limit).unwrap();
@@ -827,7 +783,6 @@ fn actual_native_compile_failure_returns_diagnostic_loan_and_frees_pending_for_r
     }
 }
 
-#[cfg(feature = "mixed-source-rehearsal")]
 #[test]
 fn native_checked_compiler_rejects_unsealed_foreign_owner_and_same_revision_stale_sequence() {
     use perty_project::authoring::compilation::RuntimeDiagnosticTextLimit;
@@ -872,7 +827,6 @@ fn native_checked_compiler_rejects_unsealed_foreign_owner_and_same_revision_stal
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         // Private corruption controls only. No public constructor can attach a
@@ -1022,7 +976,6 @@ fn underquoted_native_compiler_never_extends_credit_and_drops_its_rejected_artif
                 profile(),
                 limits(),
                 MixPolicy::FloatHeadroom,
-                VoiceOwnership::Exclusive,
             )
             .unwrap();
             let before = storage.snapshot();
@@ -1079,7 +1032,6 @@ fn runtime_view_refusal_reports_actual_diagnostic_and_frees_pending_for_a_real_r
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         view.set(&mut grant.quote, RuntimeBytes::new(0));
@@ -1110,7 +1062,6 @@ fn runtime_view_refusal_reports_actual_diagnostic_and_frees_pending_for_a_real_r
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         let diagnostics = RuntimeDiagnosticBuffer::reserve(&storage, text_limit).unwrap();
@@ -1150,7 +1101,6 @@ fn exact_native_component_grants_still_compile_and_sound_without_late_credit() {
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         view.set(&mut grant.quote, view.actual(&reference));

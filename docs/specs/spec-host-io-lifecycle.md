@@ -6,15 +6,14 @@
 | Phase | 9 |
 | Created | 2026-09-11 |
 | Last reviewed | 2026-12-29 |
-| Based on | ADR-0036, ADR-0024, ADR-0021, ADR-0032, ADR-0038, ADR-0054, ADR-0061, ADR-0062, ADR-0063, ADR-0064, ADR-0089, ADR-0090, ADR-0091 |
+| Based on | ADR-0036, ADR-0024, ADR-0021, ADR-0032, ADR-0038, ADR-0054, ADR-0061, ADR-0062, ADR-0063, ADR-0064, ADR-0089, ADR-0091, ADR-0114 |
 | Invariant prefix | IO |
 | Supersedes | — |
 | Superseded by | — |
 
 Only a `Current` specification constrains implementation; see [README.md](README.md).
-Each section below has one level: `production` when Studio uses it by default,
-`simulated, test only` when only tests use it, or `behind mixed-transfer-rehearsal,
-off by default` when a Cargo feature that no default build enables selects it.
+Each section below has one level: `production` when Studio uses it by default, or
+`simulated, test only` when only tests use it.
 The former application's playback routes and its Linux output harness are not in this repository.
 Their contract is `pertylizer@3363410e:plans/v2/specs/spec-host-io-lifecycle.md`.
 
@@ -52,8 +51,7 @@ not guaranteed capabilities.
 | [ADR-0054](../decisions/ADR-0054-staged-producer-capacity-calibration.md) | Producer capacity stays provisional until reselection |
 | [ADR-0061](../decisions/ADR-0061-ordered-compiled-session-ownership.md) | Ordered compiled transport and retained command ownership |
 | [ADR-0062](../decisions/ADR-0062-coupled-transport-and-note-capture.md) | Total source ordering and coupled capture outcomes |
-| [ADR-0079](../decisions/ADR-0079-mixed-host-raw-capture-interruption.md) | Raw-only late interruption and terminal priority in the combined host |
-| [ADR-0081](../decisions/ADR-0081-combined-host-software-boundary.md) | Common input route, strict publication and explicit stopped/running reset behind a default-off feature |
+| [ADR-0114](../decisions/ADR-0114-removal-of-the-mixed-producer-route.md) | One stream has compiled or live notes, never both |
 
 ## Invariants
 
@@ -253,13 +251,7 @@ The engine sections are pinned by these tests:
 | Compatible readmission | `stopped_native_state_and_delay_history_survive_reordered_plans_at_four_rates_and_partitions`, `duplicate_source_or_destination_refuses_before_any_history_owner_moves`, `migration_budget_failure_spends_no_replacement_credit` |
 | Simulated input clock | `rational_clock_oracle_checks_hand_authored_frames_and_uncertainty`, `independent_clocks_arrival_order_and_callback_partitions_match` |
 | Threaded input capture | `producers_merger_and_audio_match_serial_with_full_queues_and_stalled_receipt_worker`, `independent_halt_stops_audio_with_worker_stalled_and_full_completion_queue` |
-| Mixed transfer | `fault_free_transfer_is_callback_partition_invariant_and_joins_with_complete_custody`, `joined_teardown_reports_a_live_note_until_its_future_key_up_is_published` |
-| Two-source bridge | `two_real_source_rings_feed_raw_and_the_bridge_into_settled_reports`, `concurrent_saved_host_matches_serial_sound_and_custody_with_blocked_retirement`, `raw_completion_backpressure_clears_without_a_final_callback`, `autonomous_saved_prefix_matches_serial_in_three_partitions_at_four_rates_and_both_layouts` |
-| Combined software host | `independent_cadence_matches_serial_at_four_rates_both_layouts_with_reset_and_backpressure`, `a_foreign_raw_policy_cannot_authorize_a_raw_only_halt_in_another_host`, `software_connections_are_distinct_and_reopening_never_reuses_them` |
-| Native mixed continuation | `mixed_fixed_continuation_keeps_handles_warm_history_and_future_ingress_at_four_rates`, `structural_continuation_keeps_held_and_future_live_notes_across_reindexing_at_four_rates`, `two_source_continuation_preserves_sustain_source_frontiers_and_running_loop` |
 | Authored note reindexing | `actual_global_gate_edits_reindex_held_native_voices_and_future_program_at_four_rates`, `invalid_authored_note_maps_refuse_atomically_before_sounding_state_or_authority_moves` |
-| Software mixed MIDI CC | `interleaved_channels_keep_the_omni_cell_in_arrival_order`, `the_smallest_owner_serves_a_change_before_a_key_up_or_refuses_at_arm`, `a_plan_holding_a_live_controller_cell_never_continues` |
-| Real mixed load producers | `identical_producer_continuation_preserves_phase_and_initialized_value`, `stop_and_seek_leave_absolute_producer_phase_unchanged`, `six_real_producers_share_a_quantum_and_measure_actual_combined_occupancy` |
 
 ## Studio output
 
@@ -627,7 +619,7 @@ carry, plus the successor certificate. Late or changed-state attempts return Ref
 without changing old audio. A successful exchange keeps both owners for exactly Q output
 frames with old*(1-t)+new*t, t=(frame+1)/Q. The final frame preserves new sample bits.
 Old registry and authoritative minter end together only after the fade, off-thread;
-no old identity addresses the fresh table. No live/mixed release law changes.
+no old identity addresses the fresh table. No live release law changes.
 
 [ADR-0111](../decisions/ADR-0111-global-lfos-through-running-resets.md) lets global LFOs
 run on through this reset. `SessionControl::carry_lfos` takes the pairs of nodes that are
@@ -779,7 +771,7 @@ slots rebind through
 stable authored parameter addresses, with every remaining mixer field exact.
 Tap addresses retain authored node/port and logical index; payload node/buffer
 geometry comes from the successor plan.
-Changed voice programs, compensation and structural mixed/live state migration
+Changed voice programs, compensation and live state migration
 remain outside this case.
 
 Admit flat node/history and parameter maps off-thread, charging actual capacities
@@ -798,7 +790,7 @@ Level: simulated, test only
 `SessionControl::prepare_compatible_replacement` opts into a bounded internal
 path on the stopped compiled session. No application in this repository uses it. The ordinary replacement keeps
 its reset behavior. This experiment does not accept ADR-0010, migrate sounding
-voices or change the mixed-reset law.
+voices or change the reset law.
 
 The compiler retains authored non-voice node IDs, exact execution scopes and
 runtime state slots; that table's capacity is charged by host table accounting.
@@ -829,7 +821,7 @@ identities are not copied.
 An isolated compiled-only stopped owner may retire its old note registry and
 minter with the old pair. The receipt reports `retired_compiled_notes`; the
 incoming registry stays fresh. Any declared external producer range, adopted
-ingress store, outstanding activation or mixed partition retains refusal. A
+ingress store, or outstanding activation retains refusal. A
 chained, uncollected intermediate minter with compiled notes also blocks
 readmission. Play uses the existing activation law: crossing notes are cut,
 parameter catch-up is applied and later onsets sound. No note is retriggered to
@@ -1004,153 +996,6 @@ owner cannot be revived. Retired owners stay in custody until off-thread destruc
 source frame. Monitor buffering, resampling and drops never alter that take. Overflow and
 worker capacity keep an exact prefix. Loss needs no final callback.
 
-### Host-owned mixed transfer rehearsal
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-[ADR-0078](../decisions/ADR-0078-host-owned-mixed-transfer-rehearsal.md) permits a
-default-off Rust API for one bound initial plan with one compiled
-and one live note producer and one simulated live source. The host supplies one
-empty bounded command queue and one empty bounded result queue, each with at
-least the admitted ordinary ingress depth `C`. Both queue halves remain with
-the host and are lent to control calls and audio callbacks. Note-on, channel
-bend and the exact key-up are the only exposed requests. The ordinary
-`PerformanceIngress::prepare` mixed-plan refusal remains in force.
-
-An onset receives a handle only after control has reserved its result and
-key-up places. A positive sound result comes from audio service, never from
-source staging or command push. Control returns the original observation on a
-pre-consumption refusal. A terminal fault publishes one halt to both halves;
-the observing callback and later callbacks are silent. Joined off-thread
-teardown accounts for outstanding command IDs, handles and queue packets. A
-missing returned queue endpoint reports incomplete custody explicitly. Its
-sounding identity report comes from the stopped renderer registry, so a
-future key-up served before publication still names the sounding note; a
-snapshot failure is returned explicitly.
-
-This surface admits no pedal, Panic, plan replacement, loop playback or second source.
-The following sections extend it. Whether this code stays is an open decision of the owner.
-
-### Two-source mixed bridge rehearsal
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-The `mixed-transfer-rehearsal` feature also offers a concrete two-source bridge
-over the host-owned transfer. Its two source rings keep independent connection
-generations and packet serials. The bridge stages each source's messages and
-frontiers through a bounded peer fence, forwards admitted sound commands, and
-retains exact source and command custody through joined teardown.
-
-Capacities are selected only for the serial 64-frame host:
-EVD-0026 (`pertylizer@3363410e:plans/v2/evidence/phase-09/EVD-0026-combined-host-capacity-selection.md`)
-for Stereo and
-EVD-0027 (`pertylizer@3363410e:plans/v2/evidence/phase-09/EVD-0027-mono-mixed-host-capacity-selection.md`)
-for Mono with an explicit fold. Other block sizes and concurrent delivery are not qualified.
-The collection programs are kept as ignored tests, but they check files of the former
-repository and cannot run here.
-
-A full raw preparation queue can return no packet without an error. Neither that nor a failed
-ring push counts as raw delivery.
-
-### Combined software host and strict publication
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-[ADR-0081](../decisions/ADR-0081-combined-host-software-boundary.md) accepts the
-bound common software host. `MixedBridgeControl::route_raw_first`
-performs raw admission before sound staging, keeps the source-ring identity and
-returns raw and sound outcomes separately. `MixedRawPolicy` implements
-[ADR-0079](../decisions/ADR-0079-mixed-host-raw-capture-interruption.md): only an
-actual classified late raw halt stops raw alone; unknown/terminal outcomes and
-direct raw errors stop the host. The exact receipts and errors remain retained. Classification is bound to the
-raw source generations. An interrupted raw proof exempts raw coverage only after
-a classified late halt, retaining its actual last queued frontier; sound and
-terminal checks still apply.
-The tolerant bridge still fences delayed peers and records late sound separately.
-
-The optional strict mode requires promised source prefixes. `MixedPublication`
-is minted from actual stage heads, frontiers and the publication window.
-`MixedRawPublisher` produces a source-generation-bound raw proof only after real
-FIFO sends succeed. A failed push and packet preparation grant no credit.
-A latest-value channel copies complete pairs through atomic fields bracketed by
-checked versions. The callback makes one bounded read attempt before draining
-commands, checks actual renderer carry/quantum demand, and never combines pieces
-of two updates. Missing strict coverage latches the first host reason and
-silences the observing callback and later output before raw rendering. Output
-shape/profile validation precedes this source preflight. Strict mode is not the
-tolerant peer policy and does not reclassify a raw-only interruption.
-
-A sealed transition proves that no source work is due before its end and binds
-both arms and the reset boundary. The wrapper rejects an old-arm proof on the
-successor or a wrong transition when crossing a pending reset. Source/recording
-ownership survives the sound reset. Old-source key-ups keep their reset
-classification; new sound never reinterprets them as a newer key's release.
-Retirements are offered immediately after the render that produces them. A full
-return channel retains the entire owner while callbacks continue. A missed reset
-offer returns its fresh owner for abandon and off-thread rearming.
-
-`SoftwareInputPair` issues two distinct connection generations and never reuses them.
-They authorize software arrival provenance, never hardware-clock provenance.
-
-The bound host permits a stopped reset, or an explicit running reset under ADR-0081, to a
-fresh owner of an edited plan with the same rate, layout and maximum block size. Running
-mode cuts the old compiled program at B + Q. The successor starts its own armed program.
-The host keeps the crossfade and reset tombstones and copies no DSP or voice state. A
-rate change returns the complete successor for off-thread teardown and re-preparation.
-
-## Native mixed continuation
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-[ADR-0090](../decisions/ADR-0090-fixed-native-mixed-continuation.md) admits an
-in-place mixed replacement with identical native voice geometry, producer
-partition and compiled program modulo plan labels. Global Trim base changes
-follow the continuation proof. A target owned by an ADR-0093 runtime parameter
-program cannot change its base under continuation; it selects explicit reset.
-That fixed entry never attempts a structural proof. A separate structural entry
-under [ADR-0099](../decisions/ADR-0099-structural-mixed-continuation.md) first tries
-the fixed law and then the authored native voice/global structural proof. Its
-caller must hold authoritative lineage. It preserves an unchanged native voice
-program across node, parameter-group and logical note reindexing. Unsupported
-Controller/NoteSource nodes, producer programs, authored sources, scripts,
-samples, sends, compensation, modulation/feedback and relocated global inputs
-into voices remain outside the structural proof. The exact-law fallback retains
-its supported unchanged producer-program scope. The transfer serial, epoch and table identify the
-source owner; the DSP plan is a replaceable binding.
-
-The actual registry, minters, generations, release holds and source frontiers
-stay in place. At the chosen quantum boundary, complete prospective validation
-precedes all binding changes of actual entries, queued ingress and loop/program
-storage. Structural note and whole-parameter-group maps check authored identity,
-plan, extent and their inverse before answering. Retained producer partitions,
-compiled/live destinations, restoration groups and scoped restores must map
-bijectively with unchanged instance spans. Minters, registry, ingress, the list
-in force, capsule and loop template are covered. Redeemed end records retain
-historical labels; consumed arbiter events are retired before new publication.
-Cold and boundary record charges bound declared traversed entries before
-mutation, including actual ingress and event-list extents. They are not a CPU
-deadline or a count of every binary-search comparison. Installation precedes
-same-boundary compiled Stop and command service.
-Initial adoption must have finished. Every prepared or uncollected activation
-owner blocks continuation, including refused/cancelled receipts already taken
-from audio. One owning continuation credit serializes plan-specific operations.
-Raw live input and protected Panic keep their existing order.
-
-InstalledRendered confirms the whole installing callback, including every
-reset-wrapper segment. A later error in that callback instead returns
-InstalledFaulted and silences the whole block. Both promote actual installed
-cold metadata; only InstalledRendered evidences successful output. Refusal
-changes no actual plan. Withdrawal and quiescent recovery retain accounted
-custody without a final callback. Preparation moves pre-admitted successor
-control metadata into the continuation credit, charging actual capacities under
-its byte grant. Collection/cancellation returns displaced or unused metadata
-cold. After a destroyed packet, quiescent recovery exchanges already owned
-metadata without allocation, deallocation or reconstructed authority. It reports
-InstalledUnconfirmed if already installed and makes no rendered-output claim.
-One displaced metadata owner may remain until the next cold preparation. Recovery
-is public on the plain transfer, bridge and reset wrapper; the latter requires
-empty secondary custody. Unresolved or foreign custody refuses intact.
-
 ## Authored note reindexing in compiled sessions
 
 Level: simulated, test only
@@ -1177,69 +1022,7 @@ is eligible as a dormant global target. A note identity, future score/witness
 reference or parameter writer to its gate/magnitude nodes excludes preservation
 and selects explicit reset. Dormant targets may be added, retained or removed.
 Changed native voice meaning also selects reset. Exact-layout unchanged-target
-preservation is unchanged; the distinct structural mixed entry follows ADR-0099.
-
-## Software mixed MIDI CC
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-[ADR-0100](../decisions/ADR-0100-software-midi-cc-mixed-owner.md) defines the
-software controller lane for saved Mod Grid MIDI CC cells. It is separate from
-normalized note capture and does not attach a native MIDI endpoint or qualify
-a physical clock. No user interface in this repository sends it.
-
-An armed owner stages typed controller/channel keys with its source packet and
-frontier. A command names no stale plan slot; audio resolves the channel and
-omni cells against the immutable route table of the owner in force. Preparation
-validates global MIDI CC sources, sorts the table and retains its storage cold.
-A command writes at most two entries, with no callback heap activity, lock,
-panic, I/O or logging. Its result names the command/packet; split, refusal,
-coalescing and teardown must settle custody explicitly.
-
-Coalescing may replace only the lane's latest writer of that controller number,
-with the same channel and nominal stamp. An intervening other-channel write
-shares the omni cell and cannot be reordered. A later stamp cannot inherit an
-earlier entry's time. Across both logical sources, retained cell state and fresh
-owner seeding must agree with the bridge's declared equal-stamp source order.
-After fully served, non-refused input, a reset cannot introduce a different
-value without new input.
-A pre-consumption refusal has no merge stamp: packet-identity exhaustion or
-a halted bridge must not fabricate one from a computed nominal time. Such valid
-input remains the newest explicitly unstamped intent. Only consumed staged,
-coalesced or split input retains the actual consumed stamp.
-
-Controller commands use ordinary command places and the credits their actual
-bound cells need, from zero to two. Arming refuses an owner whose credit budget
-cannot cover one possible change. A no-route change needs no credit. Normally
-drained queues must make progress: an impossible fixed reservation cannot wait
-forever ahead of a key-up. Protected releases, pedal lifts, Panic, Stop and
-recording finalization remain unavailable to continuous controllers.
-
-A fresh owner is seeded cold before rendering, and input staged during a sealed reset reaches
-the eventual owner. The continuation proofs refuse Controller nodes and check both the old
-and the prospective cell tables. An edit of a plan that holds a controller cell therefore
-uses explicit whole-owner reset.
-
-## Real mixed load producers
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-[ADR-0093](../decisions/ADR-0093-real-mixed-producer-load-consumers.md) adds
-only its parameter-only global Trim programs and periodic global Delay clears
-to the mixed owner. The compiler proves stable target ownership,
-downstream influence and aggregate envelopes before a renderer can be prepared.
-Ordinary owners refuse these programs. Saved-project lowering does not declare
-them. Their authored source and internal arena are registered in the
-[host profile specification](spec-host-profile-and-render-limits.md).
-
-Absolute sample phase survives Stop, Seek and compatible continuation. A fresh
-owner publishes the latest parameter phase value through its charged authored
-path. A periodic internal action clears history only through its separate
-current-quantum record, copied into an offset-ordered control run after external
-controls at equal offsets. An over-emit ends the whole epoch. Presence,
-observed idle occupancy and unavailable producers remain distinct in reports;
-combined peaks use actual same-quantum external operation and internal charges.
-These mechanism controls do not qualify representative production occupancy.
+preservation is unchanged.
 
 ## Unresolved questions
 
@@ -1247,6 +1030,5 @@ These mechanism controls do not qualify representative production occupancy.
 |---|---|---|
 | Platform clock mapping, drift law and latency evidence | Before any production use of physical timing | ADR-0022 |
 | Complete producer capacity calibration | Studio already serves live notes with provisional shares; the owner decides whether that is accepted | ADR-0054 |
-| General compatible state and live-note migration | The continuation sections name the proved subsets; anything else uses reset. The owner decides whether Studio should use continuation | ADR-0010, ADR-0048, ADR-0083, ADR-0085, ADR-0087, ADR-0099 |
+| General compatible state and live-note migration | The continuation sections name the proved subsets; anything else uses reset. The owner decides whether Studio should use continuation | ADR-0010, ADR-0048, ADR-0083, ADR-0085, ADR-0087, ADR-0091 |
 | Capability and quiescence proof for another backend | Before enabling that backend; unknown required bounds refuse | IO-INV-002, IO-INV-003, ADR-0063 |
-| Whether to keep the mixed rehearsal | No; default builds do not use it | ADR-0075 |

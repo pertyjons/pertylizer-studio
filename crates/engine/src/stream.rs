@@ -35,11 +35,7 @@
 //! renderer whose epoch or prepared table differs. The refusal is the whole schedule, rather
 //! than each of its
 //! events discarded as stale, which is the difference between a diagnosable error and a
-//! silent nothing. [`MixedJoinedStream::open`] separately prepares two disjoint range owners
-//! from one target binding. It can seal one private initial schedule off-thread but exposes
-//! no production mixed offer or rendering operation. ADR-0078's default-off
-//! `mixed-transfer-rehearsal` feature adds a non-shipping host-owned transfer rehearsal
-//! over that initial schedule; `PerformanceIngress::prepare` still refuses a mixed plan.
+//! silent nothing.
 
 #[cfg(test)]
 mod table_tests;
@@ -48,56 +44,6 @@ pub(crate) mod crossing;
 mod storage;
 pub use storage::TransportActivationStorageQuote;
 mod live;
-mod mixed;
-#[cfg(feature = "mixed-transfer-rehearsal")]
-pub use mixed::{
-    MixedActivationAdopted, MixedActivationCollectError, MixedActivationCollectRefusal,
-    MixedActivationKind, MixedActivationLoop, MixedActivationOffer, MixedActivationOutcome,
-    MixedActivationPrepareError, MixedActivationReceipt, MixedActivationRefusal,
-    MixedActivationRetired, MixedActivationSlot, MixedBridgeAbandonRefusal, MixedBridgeArmed,
-    MixedBridgeCommitRefusal, MixedBridgeCompiledCut, MixedBridgeControl, MixedBridgeError,
-    MixedBridgeFault, MixedBridgeJoinError, MixedBridgeJoinParts, MixedBridgeJoinRefusal,
-    MixedBridgeLifted, MixedBridgeOutcome, MixedBridgePanicEnd, MixedBridgePanicRefusal,
-    MixedBridgePanicked, MixedBridgeReport, MixedBridgeResetAudio, MixedBridgeResetEnd,
-    MixedBridgeResetForeignPort, MixedBridgeResetLiveRefusal, MixedBridgeResetOwner,
-    MixedBridgeResetPhase, MixedBridgeResetReceipt, MixedBridgeResetRefusal,
-    MixedBridgeResetRefused, MixedBridgeResetRenderError, MixedBridgeResetRetired,
-    MixedBridgeResetState, MixedBridgeRetiredControl, MixedBridgeRetiredJoinRefusal,
-    MixedBridgeRetiredTeardown, MixedBridgeSealRefusal, MixedBridgeSealRefused,
-    MixedBridgeStopAccepted, MixedBridgeStopRefusal, MixedBridgeTeardown, MixedBridgeWait,
-    MixedCommandPlace, MixedContinuationOutcome, MixedContinuationPacket,
-    MixedContinuationPrepareError, MixedContinuationRecovery, MixedContinuationRefusal,
-    MixedContinuationRetired, MixedControllerWrite, MixedKeyUpHandle, MixedKeyUpRetired,
-    MixedOnsetRefusal, MixedPublication, MixedPublicationFault, MixedPublicationGate,
-    MixedPublicationPublishError, MixedPublicationReceiver, MixedPublicationRefusal,
-    MixedPublicationSender, MixedPumpStep, MixedRetiredHandle, MixedSourceBend,
-    MixedSourceController, MixedSourceCustody, MixedSourceFault, MixedSourceHandoff,
-    MixedSourceKeyUp, MixedSourceNoteOn, MixedSourcePacketId, MixedSourcePacketIdError, MixedSplit,
-    MixedStaged, MixedTransferArmError, MixedTransferArmRefusal, MixedTransferArmed,
-    MixedTransferAudio, MixedTransferAudioPort, MixedTransferBendApplied, MixedTransferBendRefused,
-    MixedTransferBudgetQueue, MixedTransferCollectError, MixedTransferCommand,
-    MixedTransferCommandId, MixedTransferConsumer, MixedTransferControl, MixedTransferControlPort,
-    MixedTransferControllerApplied, MixedTransferControllerRefused, MixedTransferCustody,
-    MixedTransferFault, MixedTransferFence, MixedTransferHandleState, MixedTransferHeldCount,
-    MixedTransferJoinError, MixedTransferJoinParts, MixedTransferJoinRefusal, MixedTransferLifted,
-    MixedTransferOutcome, MixedTransferOwnerRefusal, MixedTransferPanicEnd,
-    MixedTransferPanicRefused, MixedTransferPanicState, MixedTransferPanicked,
-    MixedTransferPedalDown, MixedTransferPedalRefused, MixedTransferPlaces, MixedTransferProducer,
-    MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferQueueBacking,
-    MixedTransferQueueStorageError, MixedTransferQueueStorageQuote, MixedTransferRefusal,
-    MixedTransferRenderError, MixedTransferReport, MixedTransferResourceUsage, MixedTransferResult,
-    MixedTransferScopeCount, MixedTransferSnapshotFault, MixedTransferSources,
-    MixedTransferSourcesError, MixedTransferStreamFault, MixedTransferSubmitError,
-    MixedTransferTeardown,
-};
-pub use mixed::{
-    MixedArmStorageQuote, MixedEffectiveTimeError, MixedEffectiveTiming, MixedHistoryCandidate,
-    MixedHistoryPrepareError, MixedHistoryStorageQuote, MixedInitialPrepareError,
-    MixedInitialStorageQuote, MixedJoinedPrepared, MixedJoinedStream, MixedStampPrepareError,
-    MixedStampStorageQuote, MixedStampedCandidate, MixedStreamAudio, MixedStreamControl,
-    MixedStreamOpenError, MixedStreamStorageQuote, MixedSuffixCandidate, MixedSuffixPrepareError,
-    MixedSuffixStorageQuote,
-};
 
 use std::sync::Arc;
 
@@ -405,7 +351,7 @@ fn write_magnitudes(
 }
 
 /// Prepared gate and trigger rows addressed by each playable note slot.
-/// Both exclusive and mixed history use this physical mapping off-thread.
+/// Compiled history uses this physical mapping off-thread.
 ///
 /// ADR-0051 clause 3: a note edge and a `SetParameter` can address one physical
 /// `(node, control)`. A plan currently lowers one target per physical pair; a
@@ -437,32 +383,6 @@ fn gate_rows(
         arrays::push(&mut rows, gates, "note gate rows")?;
     }
     Ok(rows)
-}
-
-/// Exact backing of the existing gate map, computed without constructing any row.
-fn gate_rows_backing_bound(
-    plan: &CompiledPlan,
-) -> Result<crate::quantities::PreparedBytes, crate::schedule::ScheduleStorageError> {
-    use crate::schedule::storage as arrays;
-    let mut bytes = arrays::bytes::<Vec<usize>>(plan.note_targets().len())?;
-    for (index, note) in plan.note_targets().iter().enumerate() {
-        let slot = crate::plan::NoteSlot::new(plan.id(), index);
-        let magnitudes = plan.note_magnitudes_of(slot);
-        let count = plan
-            .parameter_targets()
-            .iter()
-            .filter(|target| {
-                (target.node == note.node && target.control == note.control)
-                    || magnitudes.iter().any(|magnitude| {
-                        magnitude.magnitude == crate::node::NoteMagnitude::Trigger
-                            && magnitude.node == target.node
-                            && magnitude.control == target.control
-                    })
-            })
-            .count();
-        bytes = arrays::add(bytes, arrays::bytes::<usize>(count)?)?;
-    }
-    Ok(bytes)
 }
 
 /// Rewrite a stamping error's event index from the suffix back to the admitted stream.
@@ -543,7 +463,6 @@ pub(crate) fn rebase(error: SchedulePrepareError, sources: &[usize]) -> Schedule
         // is about the control's own state rather than about any event.
         SchedulePrepareError::ForeignStream { .. }
         | SchedulePrepareError::GroupPlanBinding
-        | SchedulePrepareError::CompiledRangeMismatch { .. }
         | SchedulePrepareError::CandidateOutstanding { .. }
         | SchedulePrepareError::SchedulerExists
         | SchedulePrepareError::IdentityStorage(_)

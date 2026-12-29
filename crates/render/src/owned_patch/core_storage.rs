@@ -21,11 +21,10 @@ impl NativeCoreStorageQuote {
         snapshot: &ProjectSnapshot,
         route: impl Into<GraphRoute<'a>>,
         graph: NativeGraphArrayStorageQuote,
-        ownership: VoiceOwnership,
     ) -> Result<Self> {
         let route = route.into();
-        let authored = route.voices(ownership)?;
-        let producers = ownership.producer_shape(authored);
+        let authored = route.voices();
+        let producers = ProducerShape::for_voices(authored);
         let identities = producers
             .ranges()
             .iter()
@@ -58,7 +57,7 @@ impl NativeCoreStorageQuote {
             ir_shape,
             voices,
             PreparationEntries::new(producers.ranges().len()),
-            // VoiceOwnership::declarations currently emits no authored-source declarations.
+            // `declarations` currently emits no authored-source declarations.
             PreparationEntries::new(0),
             NativeSamplerStorageShape::new(
                 PreparationEntries::new(samplers),

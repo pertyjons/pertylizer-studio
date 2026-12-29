@@ -67,15 +67,6 @@ jobs:
           cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
       - name: Test
         run: cargo test --workspace
-      - name: Mixed transfer rehearsal checks
-        run: |
-          cargo clippy -p perty-engine --all-targets --no-default-features --features mixed-transfer-rehearsal -- -D warnings
-          cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal --test mixed_source_bridge --lib
-          cargo test -p perty-engine --no-default-features --features mixed-transfer-rehearsal --doc
-          cargo clippy -p perty-project --all-targets --features mixed-source-rehearsal -- -D warnings
-          cargo clippy -p perty-render --all-targets --features mixed-source-rehearsal -- -D warnings
-          cargo test -p perty-project --features mixed-source-rehearsal --test recording_exact
-          cargo test -p perty-render --features mixed-source-rehearsal --lib
       - name: Feature matrix and docs
         run: |
           cargo doc --workspace --no-deps
@@ -103,10 +94,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config libxkbcommon-dev libwayland-dev libudev-dev
       - name: Check workspace at MSRV
-        run: |
-          cargo check --workspace --all-targets
-          cargo check -p perty-project --all-targets --features mixed-source-rehearsal
-          cargo check -p perty-render --all-targets --features mixed-source-rehearsal
+        run: cargo check --workspace --all-targets
       - name: Check standalone serialization consumer at MSRV
         env:
           CARGO_TARGET_DIR: target/project-serialization-probe

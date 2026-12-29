@@ -65,7 +65,7 @@ fn summed(voice: bool) -> GraphIr {
 fn every_compiler_input_rank_propagates_once_and_sticky_without_partial_plan_or_leak() {
     let config = RenderConfig::new(post_lowering_tests::profile());
     for (case, ir) in [
-        (0, post_lowering_tests::fixture(2, false, false, false)),
+        (0, post_lowering_tests::fixture(2, false)),
         (1, summed(false)),
         (2, summed(true)),
     ] {
@@ -128,11 +128,12 @@ fn every_compiler_input_rank_propagates_once_and_sticky_without_partial_plan_or_
                             )
                         );
                         assert!(outcome.report().arena_is_estimated());
-                        assert!(!outcome.warnings().iter().any(|w| matches!(
-                            w,
-                            CompileWarning::ConversionInserted { .. }
-                                | CompileWarning::InternalClearCostUnqualified { .. }
-                        )));
+                        assert!(
+                            !outcome
+                                .warnings()
+                                .iter()
+                                .any(|w| matches!(w, CompileWarning::ConversionInserted { .. }))
+                        );
                     }
                 });
                 assert_eq!(info.bytes_current, 0, "leak at {rank}, once {once}");

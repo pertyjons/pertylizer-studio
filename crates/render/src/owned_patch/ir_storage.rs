@@ -21,7 +21,6 @@ impl NativeGraphArrayStorageQuote {
         snapshot: &ProjectSnapshot,
         route: impl Into<GraphRoute<'a>>,
         policy: MixPolicy,
-        ownership: VoiceOwnership,
     ) -> Result<Self> {
         let route = route.into();
         let data = snapshot.document().data();
@@ -96,12 +95,8 @@ impl NativeGraphArrayStorageQuote {
                     "graph dispositions",
                 ))?,
         );
-        let producers = SourceStorageEntries::new(
-            ownership
-                .producer_shape(route.voices(ownership)?)
-                .ranges()
-                .len(),
-        );
+        let producers =
+            SourceStorageEntries::new(ProducerShape::for_voices(route.voices()).ranges().len());
         let mut returned = RuntimeBytes::new(0);
         for bytes in [
             source_storage::bytes::<IrNode>(nodes, "lowered nodes")?,

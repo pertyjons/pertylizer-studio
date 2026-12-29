@@ -287,7 +287,7 @@ a scalar gate or its declared trigger magnitude. A direct sampler receives only
 the latter. Selection and its miss/reset precede trigger delivery, and a miss
 must never be restarted by an unconditional scalar gate. Admission requires
 exactly one binding for the address's own trigger. Counting and writing follow
-the same route for note-on, release, compiled cuts and mixed-source completion.
+the same route for note-on, release and compiled cuts.
 Compiled cuts stop every sampler in the directly addressed island, including
 ordinary singleton OneShot companions, while retaining live rows;
 the conservative scalar-cell reservation floor remains charged. Live identity,

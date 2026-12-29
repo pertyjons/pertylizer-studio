@@ -8,46 +8,7 @@ impl PreparedRenderer {
         prepared: &Self,
         proof: &PlanContinuation,
     ) -> Result<(), ContinuationError> {
-        if self.mixed_partition.is_some() || prepared.mixed_partition.is_some() {
-            return Err(ContinuationError::Storage);
-        }
         self.continuation_preflight_geometry(prepared, proof)
-    }
-
-    /// Fixed proofs keep the partition's exact index geometry. Structural proofs map
-    /// every producer-owned node, row and restoration group through the same voice
-    /// pairs and authored bindings this continuation installs, and nothing else.
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    pub(crate) fn mixed_continuation_preflight<B: crate::plan::binding::ProspectiveBindings>(
-        &self,
-        prepared: &Self,
-        proof: &PlanContinuation,
-        bindings: B,
-    ) -> Result<(), ContinuationError> {
-        let (Some(old), Some(new)) = (&self.mixed_partition, &prepared.mixed_partition) else {
-            return Err(ContinuationError::Storage);
-        };
-        let geometry = match &proof.structural {
-            None => old.same_fixed_geometry(new),
-            Some(structural) => old.same_structural_geometry(new, structural, bindings),
-        };
-        if old.plan_id() != proof.old
-            || new.plan_id() != proof.new
-            || bindings.old_plan() != proof.old
-            || bindings.new_plan() != proof.new
-            || !geometry
-        {
-            return Err(ContinuationError::Storage);
-        }
-        self.continuation_preflight_geometry(prepared, proof)
-    }
-
-    /// Registry entries a continuation binding pass visits.
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    pub(crate) fn continuation_registry_extent(&self) -> usize {
-        self.live_notes
-            .binding_extent()
-            .saturating_add(self.prepass_marks.len())
     }
 
     fn continuation_preflight_geometry(
@@ -192,16 +153,6 @@ impl PreparedRenderer {
         core::mem::swap(&mut self.plan, &mut prepared.plan);
     }
 
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    pub(crate) fn install_mixed_continuation(
-        &mut self,
-        prepared: &mut Self,
-        proof: &PlanContinuation,
-    ) {
-        self.install_continuation(prepared, proof);
-        core::mem::swap(&mut self.mixed_partition, &mut prepared.mixed_partition);
-    }
-
     #[cfg(test)]
     pub(crate) fn continuation_has_active_steal_fade(&self) -> bool {
         self.node_states.iter().any(|state| {
@@ -215,7 +166,6 @@ impl PreparedRenderer {
         // live registry stay in this renderer; prepared scratch and mapped state move.
         let Self {
             plan: _,
-            mixed_partition: _,
             epoch: _,
             anchor: _,
             clock: _,
@@ -256,11 +206,6 @@ impl PreparedRenderer {
             control_starts: _,
             control_fill: _,
             diagnostics: _,
-            // Structural plans with producer programs refuse cold. Exact continuation
-            // keeps the actual arena, phase initialization and cumulative ledger here.
-            producer_runtime: _,
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-                rehearsal_usage: _,
         } = self;
         core::mem::swap(&mut self.buffers, &mut prepared.buffers);
         core::mem::swap(&mut self.node_states, &mut prepared.node_states);

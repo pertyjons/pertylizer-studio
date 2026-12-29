@@ -23,69 +23,6 @@ fn table() -> IdentityTable {
 }
 
 #[test]
-fn split_minters_share_a_table_but_cannot_release_each_others_notes() {
-    let table = table();
-    let table_id = table.id();
-    let (first, second) = table.split_fresh_two().expect("a fresh partition");
-    let mut compiled = CompiledRangeMinter::from_partition(first);
-    let mut live = LiveRangeMinter::from_partition(second);
-    let compiled_note = compiled
-        .mint_keyed(node(), crate::quantities::MidiNote::MIN)
-        .expect("compiled range has room");
-    let live_note = live
-        .mint_keyed(node(), crate::quantities::MidiNote::MIN)
-        .expect("live range has room");
-
-    assert_eq!(compiled.id(), table_id);
-    assert_eq!(live.id(), table_id);
-    assert_ne!(compiled_note, live_note);
-    assert_eq!(
-        compiled.resolve(live_note),
-        Resolution::Orphan(OrphanCause::FreeIndex)
-    );
-    assert_eq!(
-        live.resolve(compiled_note),
-        Resolution::Orphan(OrphanCause::FreeIndex)
-    );
-    assert_eq!(
-        compiled.release(live_note),
-        Resolution::Orphan(OrphanCause::FreeIndex)
-    );
-    assert_eq!(
-        live.release(compiled_note),
-        Resolution::Orphan(OrphanCause::FreeIndex)
-    );
-    assert_eq!(compiled.resolve(compiled_note), Resolution::Live);
-    assert_eq!(live.resolve(live_note), Resolution::Live);
-
-    assert_eq!(compiled.release(compiled_note), Resolution::Live);
-    assert_eq!(live.release(live_note), Resolution::Live);
-    let next_live = live
-        .mint_keyed(node(), crate::quantities::MidiNote::MIN)
-        .expect("released live index is reusable");
-    assert_eq!(
-        live.resolve(live_note),
-        Resolution::Orphan(OrphanCause::SupersededGeneration)
-    );
-    assert_eq!(live.resolve(next_live), Resolution::Live);
-    assert_eq!(
-        compiled.resolve(compiled_note),
-        Resolution::Orphan(OrphanCause::FreeIndex)
-    );
-}
-
-#[test]
-fn splitting_a_live_table_returns_its_outstanding_obligations() {
-    let mut table = table();
-    let note = table.mint(A, node()).expect("the range has room");
-    let (_, mut retained) = table
-        .split_fresh_two()
-        .expect_err("a live table cannot be split");
-    assert_eq!(retained.resolve(note), Resolution::Live);
-    assert_eq!(retained.release(note), Resolution::Live);
-}
-
-#[test]
 fn a_minted_identity_names_a_live_note_and_a_released_one_does_not() {
     // The whole point in one case. ADR-0046 clause 3 promises an orphan edge "is counted
     // rather than allowed to release another note", and with `{ node, edge }` that sentence
@@ -554,7 +491,7 @@ fn the_registry_scopes_a_mass_release_to_one_producer_and_names_what_it_ended() 
 }
 
 #[test]
-fn mixed_registry_preview_and_release_keep_the_sounding_generation() {
+fn producer_mass_release_names_the_sounding_generation() {
     let mut minter = IdentityTable::new(held(2), &[held(1), held(1)]).expect("two ranges");
     let mut registry =
         LiveNotes::for_ranges(minter.id(), &[held(1), held(1)]).expect("matching registry");
@@ -567,17 +504,12 @@ fn mixed_registry_preview_and_release_keep_the_sounding_generation() {
     assert_ne!(first, second);
     registry.admit(second, slot(0), crate::quantities::MidiNote::MIN);
 
-    let mut preview = [None; 1];
+    let mut ended = [None; 1];
     assert_eq!(
-        registry.preview_producer(A, &mut preview),
-        Some(HeldNoteCount::measured(1))
-    );
-    assert_eq!(preview[0].map(|note| note.identity), Some(second));
-    assert_eq!(
-        registry.release_all(ReleaseScope::Producer(A), &mut preview),
+        registry.release_all(ReleaseScope::Producer(A), &mut ended),
         HeldNoteCount::measured(1)
     );
-    assert_eq!(preview[0].map(|note| note.identity), Some(second));
+    assert_eq!(ended[0].map(|note| note.identity), Some(second));
     assert_eq!(registry.note_of(first), None);
 }
 
@@ -798,54 +730,4 @@ fn the_last_u16_identity_index_is_reusable_without_becoming_index_zero() {
     );
     assert_eq!(table.resolve(next), Resolution::Live);
     assert_eq!(table.release(next), Resolution::Live);
-}
-
-#[test]
-fn both_partition_minters_retire_the_actual_u32_ceiling_at_the_last_u16_index() {
-    fn last_partition() -> RangeMinter {
-        let table = IdentityTable::new(held(INDEX_SPACE), &[held(u32::from(u16::MAX)), held(1)])
-            .expect("full index domain");
-        let (_first, mut last) = table.split_fresh_two().expect("actual disjoint partition");
-        last.slots[0] = Slot::Free {
-            next_generation: u32::MAX - 1,
-        };
-        last.minted = u64::from(u32::MAX) - 1;
-        last
-    }
-    macro_rules! check {
-        ($wrapper:ty) => {{
-            let mut minter = <$wrapper>::from_partition(last_partition());
-            let before = minter
-                .mint_keyed(node(), crate::quantities::MidiNote::MIN)
-                .expect("penultimate generation");
-            assert_eq!(
-                (before.index(), before.generation()),
-                (u16::MAX, u32::MAX - 1)
-            );
-            assert_eq!(minter.release(before), Resolution::Live);
-            let last = minter
-                .mint_keyed(node(), crate::quantities::MidiNote::MIN)
-                .expect("last generation");
-            assert_eq!((last.index(), last.generation()), (u16::MAX, u32::MAX));
-            assert_eq!(
-                minter.release(before),
-                Resolution::Orphan(OrphanCause::SupersededGeneration)
-            );
-            assert_eq!(minter.resolve(last), Resolution::Live);
-            assert_eq!(minter.release(last), Resolution::Live);
-            assert_eq!(minter.0.retired, 1);
-            for _ in 0..8 {
-                assert!(matches!(
-                    minter.mint_keyed(node(), crate::quantities::MidiNote::MIN),
-                    Err(IdentityError::ProducerRangeEroded { retired: 1, .. })
-                ));
-                assert_eq!(
-                    minter.resolve(last),
-                    Resolution::Orphan(OrphanCause::RetiredIndex)
-                );
-            }
-        }};
-    }
-    check!(CompiledRangeMinter);
-    check!(LiveRangeMinter);
 }

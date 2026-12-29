@@ -52,7 +52,7 @@ fn graph_quote_covers_all_eight_capacities_and_construction_peak_without_retenti
         routing::rich(false, false),
         schedule::feedback(),
         modulation::graph(3, true, false, true),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
         tables::global_monitor(),
         GraphIr::empty(),
     ] {
@@ -394,7 +394,7 @@ fn full_flat_lowering_matches_frozen_parent_plans_faults_warnings_prepass_and_fi
         schedule::feedback(),
         modulation::graph(3, true, false, true),
         modulation::graph(1, false, false, false),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
         tables::global_monitor(),
         GraphIr::empty(),
     ] {

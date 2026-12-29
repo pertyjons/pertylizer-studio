@@ -7,7 +7,7 @@
 | Phase | 9 |
 | Created | 2026-10-19 |
 | Last reviewed | 2026-10-19 |
-| Related | ADR-0050, ADR-0083, ADR-0085, ADR-0087, ADR-0089, ADR-0090 |
+| Related | ADR-0050, ADR-0083, ADR-0085, ADR-0087, ADR-0089 |
 | Supersedes | — |
 | Amends | ADR-0085 global note-driven refusal and ADR-0087 fixed logical note indices, only for the bounded isolated native case below |
 | Superseded by | — |
@@ -49,8 +49,7 @@ The existing total session-command freeze remains in force while a replacement
 owns its credit, including Play, Stop and Panic. No command stamped under the old
 plan crosses a logical reindex boundary. Callers retain transport intent and
 submit it after collecting the owning replacement. No origin protocol or command
-settlement order changes. The fixed-native mixed continuation remains fixed:
-this decision grants no structural mixed plan migration.
+settlement order changes.
 
 ## Consumer and falsifiers
 
@@ -69,5 +68,5 @@ under a preservation claim, or a session command crossing the frozen interval.
 Foreign, out-of-range, missing and wrong in-range map destinations must refuse
 before actual mutation. Unsupported voice meanings keep explicit reset controls.
 A contract hole blocks acceptance; optional implementation detail does not.
-Production capacity, general mixed migration and physical qualification remain
+Production capacity, general live migration and physical qualification remain
 separate work.

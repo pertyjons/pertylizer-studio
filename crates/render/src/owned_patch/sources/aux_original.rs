@@ -7,7 +7,6 @@ pub(in super::super) fn compile_original_aux(
     host: HostProfile,
     limits: NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<NativeProgram> {
     let binding = binding(snapshot, requests, &limits)?;
     let timing_quote = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
@@ -17,9 +16,8 @@ pub(in super::super) fn compile_original_aux(
         requests,
         &limits,
         timing_quote,
-        ownership,
     )?;
-    let mut graph = lower_graph(snapshot, &binding, host, &limits, policy, ownership)?;
+    let mut graph = lower_graph(snapshot, &binding, host, &limits, policy)?;
     source_quote.validate_plan(&graph.plan)?;
     let map = tempo(snapshot, host, limits.clock)?;
     let mut contexts = source_storage::reserve(source_quote.context_entries(), "source contexts")?;
@@ -142,7 +140,6 @@ pub(in super::super) fn compile_original_aux(
     Ok(NativeProgram {
         snapshot: snapshot.clone(),
         plan: std::sync::Arc::new(graph.plan),
-        #[cfg(feature = "mixed-source-rehearsal")]
         target: Some(graph.target),
         notes,
         contexts,

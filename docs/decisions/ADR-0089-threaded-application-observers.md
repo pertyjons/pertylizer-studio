@@ -7,7 +7,7 @@
 | Phase | 9 |
 | Created | 2026-10-18 |
 | Last reviewed | 2026-10-18 |
-| Related | ADR-0022, ADR-0056, ADR-0076, ADR-0084, ADR-0086, ADR-0088 |
+| Related | ADR-0022, ADR-0056, ADR-0084, ADR-0086 |
 | Supersedes | — |
 | Superseded by | — |
 

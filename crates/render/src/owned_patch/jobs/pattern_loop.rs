@@ -66,9 +66,7 @@ use super::{
     observation::ObservationMap,
     offline_export, preparation,
 };
-use crate::owned_patch::{
-    GraphRoute, MixPolicy, NativeLimits, VoiceOwnership, compile_route, sources,
-};
+use crate::owned_patch::{GraphRoute, MixPolicy, NativeLimits, compile_route, sources};
 use perty_core::{DeviceSampleRate, MidiNote, Semitones};
 use perty_engine::{
     articulation::{

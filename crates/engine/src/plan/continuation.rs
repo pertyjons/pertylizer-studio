@@ -113,7 +113,6 @@ impl CompiledPlan {
             voice_group_grants: _,
             grouped_voice_policy: _,
             authored_sources: _,
-            producer_programs: _,
             compiled_note_producer: _,
             forward_event_horizon: _,
             path_latencies: _,
@@ -163,12 +162,6 @@ impl CompiledPlan {
         {
             return Err(ContinuationError::Plan);
         }
-        if !self
-            .producer_programs
-            .same_program(&other.producer_programs)
-        {
-            return Err(ContinuationError::Plan);
-        }
         self.continuation_ops(other)?;
         self.continuation_addresses(other)?;
         self.continuation_notes(other)?;
@@ -207,12 +200,6 @@ impl CompiledPlan {
         {
             if old == new && old.base.as_f32().to_bits() == new.base.as_f32().to_bits() {
                 continue;
-            }
-            if self
-                .producer_programs
-                .writes(ParameterSlot::new(self.id, index))
-            {
-                return Err(ContinuationError::Plan);
             }
             let mut normalized = *new;
             normalized.base = old.base;

@@ -21,21 +21,6 @@ pub(in super::super) struct ProjectGraphQuote {
 }
 
 impl ProjectGraphQuote {
-    pub(in super::super) fn for_compiler(
-        input: ProjectBindings<'_>,
-        limits: &NativeLimits,
-        policy: MixPolicy,
-        ownership: VoiceOwnership,
-    ) -> Result<Self> {
-        match ownership {
-            VoiceOwnership::Exclusive => Self::prepare(input, limits, policy),
-            #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-            VoiceOwnership::Mixed(_) => Err(Fault::Project {
-                namespace: input.snapshot.document().data().allocation.namespace(),
-                field: "multi-instrument live binding and source grants",
-            }),
-        }
-    }
     pub(in super::super) fn prepare(
         input: ProjectBindings<'_>,
         limits: &NativeLimits,
@@ -62,7 +47,7 @@ impl ProjectGraphQuote {
         )?;
         for binding in input.iter() {
             let binding = binding?;
-            let policy_for_grant = stealing_policy(binding.instance, VoiceOwnership::Exclusive)?;
+            let policy_for_grant = stealing_policy(binding.instance)?;
             if policy_for_grant.fade() > stealing.fade() {
                 stealing = policy_for_grant;
             }
@@ -70,12 +55,8 @@ impl ProjectGraphQuote {
             voices = voices
                 .checked_add(binding.instance.performance.max_voices.as_u32())
                 .ok_or(Fault::Overflow("project voices"))?;
-            let graph = NativeGraphArrayStorageQuote::for_binding(
-                input.snapshot,
-                &binding,
-                policy,
-                VoiceOwnership::Exclusive,
-            )?;
+            let graph =
+                NativeGraphArrayStorageQuote::for_binding(input.snapshot, &binding, policy)?;
             let g = graph.ir_quote().shape();
             shape.nodes =
                 IrStorageEntries::new(sum(shape.nodes.get(), g.nodes.get(), "project IR nodes")?);

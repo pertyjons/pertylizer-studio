@@ -265,8 +265,6 @@ pub(super) fn declared() -> PlanDeclarations {
         )],
         voices_per_instrument: VoiceCount::measured(2),
         authored_sources: Vec::new(),
-        internal_producers: Vec::new(),
-        runtime_parameters: Vec::new(),
     }
 }
 
@@ -621,58 +619,6 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
                         one,
                         one,
                         one,
-                        events(40),
-                        events(40),
-                    )
-                    .expect("a valid partition"),
-                )
-                .expect("the overridden capacities are above zero");
-                groups.build(host)
-            },
-        ),
-        (
-            // **ADR-0046 clause 1's internal sum.** Two admitted producers again, for the
-            // same reason: the share covers "the sum of every admitted internal producer's
-            // declared per-quantum maximum", so a per-producer check would admit this.
-            //
-            // Clause 2 is what makes one number per producer a complete bound — an internal
-            // emission takes effect in the quantum that generates it and may not target a
-            // later one — which is why this row needs no destination search of its own.
-            ResourceField::InternalEventShare,
-            declaring(PlanDeclarations {
-                internal_producers: vec![
-                    InternalProducerDeclaration::periodic_delay_clear(
-                        NodeId::new(100),
-                        FrameCount::new(22),
-                        FrameCount::new(0),
-                    )
-                    .unwrap(),
-                    InternalProducerDeclaration::periodic_delay_clear(
-                        NodeId::new(101),
-                        FrameCount::new(22),
-                        FrameCount::new(0),
-                    )
-                    .unwrap(),
-                ],
-                ..PlanDeclarations::default()
-            }),
-            {
-                let mut groups = Groups::of(host);
-                let horizon = groups.events.forward_event_horizon();
-                let one = events(1);
-                groups.events = EventLimits::new(
-                    events(64),
-                    events(128),
-                    events(4_096),
-                    horizon,
-                    QueueCapacities::new(one, events(16_384), events(256))
-                        .expect("the overridden capacities are above zero"),
-                    ProducerShares::new(
-                        events(8),
-                        one,
-                        one,
-                        one,
-                        events(5),
                         events(40),
                         events(40),
                     )

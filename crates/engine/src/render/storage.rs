@@ -1,8 +1,7 @@
 //! Renderer construction quotes and actual retained views; construction inputs are separate.
 use super::*;
 use crate::compile::storage::{
-    PreparationEntries, PreparationStage, PreparationStorageError, ProducerRuntimeStorageQuote,
-    StorageContext,
+    PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
 };
 use crate::identity::IdentityConstructionStorageQuote;
 use crate::quantities::PreparedBytes;
@@ -84,10 +83,7 @@ impl Shape {
         )?;
         let events = count(plan.max_events_per_quantum().get())?;
         let timed = add(
-            add(
-                add(mul(events, writes)?, boundary)?,
-                count(plan.producer_programs.internal_bound.get())?,
-            )?,
+            add(mul(events, writes)?, boundary)?,
             add(count(plan.modulated_sample_positioned_rows())?, records)?,
         )?;
         let voices = count(plan.voice_instances().get())?;
@@ -119,7 +115,7 @@ impl Shape {
 
     fn retained(self) -> Result<PreparedBytes, PreparationStorageError> {
         let mut bytes = PreparedBytes::NONE;
-        // Each term corresponds to one retained array in prepare_mixed. History payloads
+        // Each term corresponds to one retained array in prepare. History payloads
         // are counted separately by walking the scheduled steps, without initializing state.
         for term in [
             STORAGE.bytes::<NodeState>(self.records.get())?,
@@ -156,7 +152,7 @@ impl Shape {
 }
 
 /// Backing for one renderer construction, including registry and producer-runtime arrays.
-/// The input Arc/plan, later mixed bindings, inline headers and allocator overhead are separate.
+/// The input Arc/plan, inline headers and allocator overhead are separate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct RendererStorageQuote {
@@ -184,11 +180,6 @@ impl RendererStorageQuote {
         let registry = IdentityConstructionStorageQuote::for_plan(plan)
             .map_err(crate::identity::IdentityError::from)?;
         retained = STORAGE.add(retained, registry.registry_backing_bound())?;
-        let producer = ProducerRuntimeStorageQuote::for_counts(
-            PreparationEntries::new(plan.producer_programs.authored.len()),
-            plan.producer_programs.internal_bound,
-        )?;
-        retained = STORAGE.add(retained, producer.backing_bound())?;
         let scratch = STORAGE.bytes::<usize>(shape.records.get())?;
         Ok(Self {
             shape,
@@ -251,10 +242,6 @@ impl PreparedRenderer {
                 .retained_backing_bytes()
                 .map_err(crate::identity::IdentityError::from)?,
         )?;
-        bytes = store.add(bytes, self.producer_runtime.storage_backing_bytes()?)?;
-        if let Some(partition) = &self.mixed_partition {
-            bytes = store.add(bytes, partition.retained_view_backing_bytes()?)?;
-        }
         Ok(bytes)
     }
 }

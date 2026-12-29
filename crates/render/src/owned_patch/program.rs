@@ -62,7 +62,7 @@ impl BindingTableQuote {
 pub struct NativeProgram {
     pub(super) snapshot: ProjectSnapshot,
     pub(super) plan: std::sync::Arc<CompiledPlan>,
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     #[allow(dead_code)]
     pub(super) target: Option<NoteSlot>,
     pub(super) notes: AdmittedProjectedNotes<NativeIntent>,
@@ -85,46 +85,13 @@ impl NativeProgram {
     ) -> Result<NativeCoreStorageQuote> {
         match compiler_bindings(snapshot, requests, &limits)? {
             CompilerBindings::Single(binding) => {
-                let graph = NativeGraphArrayStorageQuote::for_binding(
-                    snapshot,
-                    &binding,
-                    policy,
-                    VoiceOwnership::Exclusive,
-                )?;
-                NativeCoreStorageQuote::for_binding(
-                    snapshot,
-                    &binding,
-                    graph,
-                    VoiceOwnership::Exclusive,
-                )
+                let graph = NativeGraphArrayStorageQuote::for_binding(snapshot, &binding, policy)?;
+                NativeCoreStorageQuote::for_binding(snapshot, &binding, graph)
             }
             CompilerBindings::Project(input) => Ok(NativeCoreStorageQuote::from_project(
-                project_graph::ProjectGraphQuote::for_compiler(
-                    input,
-                    &limits,
-                    policy,
-                    VoiceOwnership::Exclusive,
-                )?
-                .core,
+                project_graph::ProjectGraphQuote::prepare(input, &limits, policy)?.core,
             )),
         }
-    }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-    pub fn mixed_core_storage_quote(
-        snapshot: &ProjectSnapshot,
-        requests: &[PlacementSourceRequest],
-        limits: NativeLimits,
-        policy: MixPolicy,
-        split: MixedVoiceSplit,
-    ) -> Result<NativeCoreStorageQuote> {
-        let binding = binding(snapshot, requests, &limits)?;
-        let graph = NativeGraphArrayStorageQuote::for_binding(
-            snapshot,
-            &binding,
-            policy,
-            VoiceOwnership::Mixed(split),
-        )?;
-        NativeCoreStorageQuote::for_binding(snapshot, &binding, graph, VoiceOwnership::Mixed(split))
     }
     pub fn binding_table_quote(
         snapshot: &ProjectSnapshot,
@@ -137,12 +104,7 @@ impl NativeProgram {
                 BindingTableQuote::for_binding(snapshot, &binding, &limits, policy)
             }
             CompilerBindings::Project(input) => {
-                let quote = project_graph::ProjectGraphQuote::for_compiler(
-                    input,
-                    &limits,
-                    policy,
-                    VoiceOwnership::Exclusive,
-                )?;
+                let quote = project_graph::ProjectGraphQuote::prepare(input, &limits, policy)?;
                 Ok(BindingTableQuote {
                     authored: quote.authored,
                     derived: quote.derived,
@@ -167,28 +129,7 @@ impl NativeProgram {
         policy: MixPolicy,
     ) -> Result<NativeGraphArrayStorageQuote> {
         let binding = binding(snapshot, requests, &limits)?;
-        NativeGraphArrayStorageQuote::for_binding(
-            snapshot,
-            &binding,
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-    }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-    pub fn mixed_graph_array_storage_quote(
-        snapshot: &ProjectSnapshot,
-        requests: &[PlacementSourceRequest],
-        limits: NativeLimits,
-        policy: MixPolicy,
-        split: MixedVoiceSplit,
-    ) -> Result<NativeGraphArrayStorageQuote> {
-        let binding = binding(snapshot, requests, &limits)?;
-        NativeGraphArrayStorageQuote::for_binding(
-            snapshot,
-            &binding,
-            policy,
-            VoiceOwnership::Mixed(split),
-        )
+        NativeGraphArrayStorageQuote::for_binding(snapshot, &binding, policy)
     }
     /// Single-instrument auxiliary component; the managed program quote covers all instruments.
     pub fn graph_auxiliary_storage_quote(
@@ -208,42 +149,18 @@ impl NativeProgram {
         let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
         match bindings {
             CompilerBindings::Single(binding) => SourceAssemblyStorageQuote::for_binding(
-                snapshot,
-                &binding,
-                requests,
-                &limits,
-                timing,
-                VoiceOwnership::Exclusive,
+                snapshot, &binding, requests, &limits, timing,
             ),
             CompilerBindings::Project(input) => {
                 // Graph dispositions are independent of the output limiting policy.
-                let graph = project_graph::ProjectGraphQuote::for_compiler(
+                let graph = project_graph::ProjectGraphQuote::prepare(
                     input,
                     &limits,
                     MixPolicy::FloatHeadroom,
-                    VoiceOwnership::Exclusive,
                 )?;
                 SourceAssemblyStorageQuote::for_project(snapshot, requests, &limits, timing, graph)
             }
         }
-    }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-    pub fn mixed_source_storage_quote(
-        snapshot: &ProjectSnapshot,
-        requests: &[PlacementSourceRequest],
-        limits: NativeLimits,
-        split: MixedVoiceSplit,
-    ) -> Result<SourceAssemblyStorageQuote> {
-        let binding = binding(snapshot, requests, &limits)?;
-        let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
-        SourceAssemblyStorageQuote::for_binding(
-            snapshot,
-            &binding,
-            requests,
-            &limits,
-            timing,
-            VoiceOwnership::Mixed(split),
-        )
     }
     /// Only the assembly arrays and bounded downstream owners, excluding nested source and graph state.
     pub fn source_retained_backing_bytes(
@@ -305,7 +222,7 @@ impl NativeProgram {
     pub(crate) const fn shared_plan(&self) -> &std::sync::Arc<CompiledPlan> {
         &self.plan
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     /// A single-instrument note address only. A whole project deliberately has
     /// no implicit live instrument; this is not a live-source admission certificate.
     #[allow(dead_code)]

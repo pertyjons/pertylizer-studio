@@ -1,5 +1,5 @@
 //! Multi-pass loop note selection, carry-in/carry-out policy, preview, and TAKE-INV-005
-//! atomic commit custody tests (default features, no engine rehearsal feature required).
+//! atomic commit custody tests.
 
 #[allow(dead_code)]
 #[path = "support/recording_context.rs"]

@@ -8,11 +8,10 @@ impl SourceAssemblyStorageQuote {
         requests: &[PlacementSourceRequest],
         limits: &NativeLimits,
         timing: TimingSiteStorageQuote,
-        ownership: VoiceOwnership,
     ) -> Result<Self> {
         require_no_stealing(binding.instance)?;
         let data = snapshot.document().data();
-        let shape = ownership.producer_shape(VoiceCount::measured(
+        let shape = ProducerShape::for_voices(VoiceCount::measured(
             binding.instance.performance.max_voices.as_u32(),
         ));
         let dispositions = 1usize

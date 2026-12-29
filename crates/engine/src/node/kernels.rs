@@ -3306,11 +3306,6 @@ pub fn impulse(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<
         return;
     };
     io.out.fill(0.0);
-    // A stopped transport stands at its position without visiting it: the frame that
-    // visits it is the first one after the transport resumes there.
-    if io.timeline.is_held() {
-        return;
-    }
     if let Some(positions) = io.timeline.mapped_positions() {
         for (frame, sample) in io.out.iter_mut().enumerate() {
             if frame.is_multiple_of(io.timeline.rate.factor())
@@ -3470,7 +3465,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             }
             memory.prev_retrigger = gate;
         }
-        let timeline_pos = if beat_lock && !io.timeline.is_held() {
+        let timeline_pos = if beat_lock {
             u16::try_from(frame / io.timeline.rate.factor())
                 .ok()
                 .and_then(|offset| crate::time::QuantumOffset::new(offset).ok())

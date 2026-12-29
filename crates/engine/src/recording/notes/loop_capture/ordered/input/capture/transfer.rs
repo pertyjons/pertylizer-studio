@@ -33,15 +33,6 @@ pub struct InputCaptureHalt {
     signal: Arc<AtomicU8>,
 }
 
-#[cfg(test)]
-impl InputCaptureHalt {
-    pub(crate) fn detached_for_test() -> Self {
-        Self {
-            signal: Arc::new(AtomicU8::new(0)),
-        }
-    }
-}
-
 #[must_use]
 pub struct InputCaptureControl {
     core: LoopRecordingControl,
@@ -65,12 +56,6 @@ pub type InputTransferCollection = Result<
 >;
 
 impl InputCaptureControl {
-    /// Whether this capture split has requested interruption. Read only after
-    /// collecting available outcomes when classifying a mixed host's fault scope.
-    pub fn is_halted(&self) -> bool {
-        self.halt.is_requested()
-    }
-
     pub const fn bytes(&self) -> PreparedBytes {
         self.bytes
     }
@@ -122,7 +107,7 @@ impl InputCaptureControl {
     }
 
     /// Read the raw admission-time link before its receipt is collected.
-    /// This lookup grants no release or mixed-ingress capacity.
+    /// This lookup grants no release or ingress capacity.
     pub fn matched_onset(&self, id: InputEventId) -> Result<Option<InputEventId>, InputError> {
         let port = self.port(id.generation())?;
         self.inputs[port].matched_onset(id)
@@ -300,23 +285,6 @@ impl InputCaptureControl {
     pub fn packet_input_id(&self, packet: &LoopTransferPacket) -> Option<InputEventId> {
         let (port, slot) = self.target(packet.id())?;
         Some(self.inputs.get(port)?.slots.get(slot)?.as_ref()?.id)
-    }
-
-    /// Retained observation and clock for an outstanding source packet. Commands
-    /// and packets not retained by this control owner return `None`. Queueing is
-    /// still the host's responsibility; preparation alone grants no frontier credit.
-    pub fn packet_observation(
-        &self,
-        packet: &LoopTransferPacket,
-    ) -> Option<(
-        InputEventId,
-        InputObservation,
-        super::super::SimulatedInputClock,
-    )> {
-        let (port, slot) = self.target(packet.id())?;
-        let input = self.inputs.get(port)?;
-        let entry = input.slots.get(slot)?.as_ref()?;
-        Some((entry.id, entry.observation, input.clock()?))
     }
 
     fn target(&self, id: LoopTransferId) -> Option<(usize, usize)> {

@@ -7,11 +7,11 @@ pub(super) struct NativeCompilePayload {
     pub(super) capture: ProjectSnapshot,
     pub(super) requests: Vec<PlacementSourceRequest>,
     pub(super) quote: NativeProgramStorageQuote,
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(super) seal: Option<NativeCompilationSeal>,
 }
 
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
+#[cfg(test)]
 pub(super) struct NativeCompilationSeal {
     pub(super) owner: RuntimeOwnerIdentity,
     pub(super) session: RuntimeSessionId,
@@ -23,7 +23,6 @@ pub(super) struct CompilerConfiguration {
     host: HostProfile,
     limits: NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 }
 
 /// Cold input captured under the pending grant before a coordinator ticket.
@@ -35,7 +34,7 @@ pub(in super::super) struct NativeCompilerGrant {
     pub(super) failure: Option<Fault>,
     pub(super) configuration: CompilerConfiguration,
     pub(super) quote: NativeProgramStorageQuote,
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(super) seal: Option<NativeCompilationSeal>,
     pub(super) reservation: ProgramStorageReservation<NativeCompilePayload>,
 }
@@ -48,7 +47,6 @@ impl NativeCompilerGrant {
         host: HostProfile,
         limits: NativeLimits,
         policy: MixPolicy,
-        ownership: VoiceOwnership,
     ) -> StorageResult<Self> {
         if sampler_core_bridge::preparation_profile(host)? != limits.pcm_profile {
             return Err(sampler_core_bridge::BridgeError::Unsupported(
@@ -56,7 +54,7 @@ impl NativeCompilerGrant {
             )
             .into());
         }
-        let priced = price(snapshot, requests, limits, policy, ownership)?;
+        let priced = price(snapshot, requests, limits, policy)?;
         let reservation = storage.reserve_program(priced.quote.construction)?;
         // This is the first owned input copy. A failed copy is still a bounded
         // compiler result, retained through the eventual managed result's Drop.
@@ -79,15 +77,14 @@ impl NativeCompilerGrant {
                 host,
                 limits,
                 policy,
-                ownership,
             },
             quote: priced.quote,
-            #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+            #[cfg(test)]
             seal: None,
             reservation,
         })
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(in super::super) fn reserve_runtime(
         storage: &RuntimeStorage,
         input: RuntimeCompilationInput<'_>,
@@ -95,17 +92,8 @@ impl NativeCompilerGrant {
         host: HostProfile,
         limits: NativeLimits,
         policy: MixPolicy,
-        ownership: VoiceOwnership,
     ) -> StorageResult<Self> {
-        let mut grant = Self::reserve(
-            storage,
-            input.snapshot(),
-            requests,
-            host,
-            limits,
-            policy,
-            ownership,
-        )?;
+        let mut grant = Self::reserve(storage, input.snapshot(), requests, host, limits, policy)?;
         // Both inline seal headers are already included in the real grant and
         // retained-payload layouts. Charge its shared identity body before clone.
         grant
@@ -118,7 +106,7 @@ impl NativeCompilerGrant {
         });
         Ok(grant)
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(in super::super) fn reserve_wrapper(
         &mut self,
         bytes: RuntimeBytes,
@@ -138,7 +126,6 @@ impl NativeCompilerGrant {
                 config.host,
                 config.limits,
                 config.policy,
-                config.ownership,
             )?;
             // The original Pending grant remains alive through inspection and
             // through dropping any underpriced artifact. Never acquire late credit.
@@ -152,7 +139,7 @@ impl NativeCompilerGrant {
             capture: self.capture,
             requests: self.requests,
             quote: self.quote,
-            #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+            #[cfg(test)]
             seal: self.seal,
         };
         ManagedNativeProgram(self.reservation.retain(payload))
@@ -185,7 +172,7 @@ impl NativeCompilerGrant {
             }
         }
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(in super::super) fn compile_checked(
         self,
         ticket: &CompilationTicket,
