@@ -610,7 +610,8 @@ impl PerformanceIngress {
             .saturating_add(unstarted.saturating_mul(2))
             .saturating_add(self.holds_outstanding.get() as usize)
             .saturating_add(entries)
-            .saturating_add(holds);
+            .saturating_add(holds)
+            .saturating_add(usize::from(self.bend_withheld));
         // The private mixed bend-credit budget is withheld from ordinary traffic.
         #[cfg(any(
             all(test, feature = "simulated-ingress"),
@@ -618,6 +619,12 @@ impl PerformanceIngress {
         ))]
         let needed = needed.saturating_add(self.mixed_bend_budget);
         needed <= self.entries.len()
+    }
+
+    /// Keeps one slot free of the next offers, so that a bend which must follow a note always
+    /// has room once the note is taken.
+    pub(crate) const fn withhold_bend(&mut self, withheld: bool) {
+        self.bend_withheld = withheld;
     }
 
     /// Offer a parameter write.

@@ -204,7 +204,8 @@ fn loop_pitch_expression_matches_the_arrangement() -> Result<(), Error> {
         });
         Ok(())
     })?;
-    let first = || note(0, 960, 69, 1.);
+    // Half a second of this key is not a whole number of cycles, so a new start is heard.
+    let first = || note(0, 960, 68, 1.);
     let mut tied = note(960, 960, 72, 1.)?;
     tied.legato = true;
     let neutral = looped(&song(vec![plain()?])?.core.snapshot())?;

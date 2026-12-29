@@ -115,7 +115,8 @@ impl PatternLoopPlayback {
     ) -> Result<(), JobError> {
         let mut desired: BTreeMap<(MidiNote, FrameCount, FrameCount), usize> = BTreeMap::new();
         for interval in &self.intervals {
-            if interval.start_frame < producer_frame && interval.end_frame > producer_frame {
+            // The release of a note that ends at this very frame is queued with the next block.
+            if interval.start_frame < producer_frame && interval.end_frame >= producer_frame {
                 *desired
                     .entry((
                         interval.mapped_key,
@@ -134,8 +135,15 @@ impl PatternLoopPlayback {
                 *count -= 1;
                 retained.push(active);
             } else {
-                self.pending_seq_releases
-                    .push((active.mapped_key, active.onset_id));
+                // Without its onset the note is never heard. Else it ends now.
+                let mut played = true;
+                self.stream.withdraw_onset(active.onset_id, |id| {
+                    played = false;
+                    self.pending_outcomes.retain(|event| event.id != id);
+                });
+                if played {
+                    self.pending_seq_releases.push(active);
+                }
             }
         }
         self.sounding_seq = retained;

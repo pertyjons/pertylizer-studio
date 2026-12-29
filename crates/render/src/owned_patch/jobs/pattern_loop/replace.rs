@@ -264,7 +264,10 @@ impl PatternLoopPlayback {
             prepared_pass: producer.pass,
             fading: false,
             fade_position: 0,
-            chased_on_fade_start: false,
+            // A stop has ended the notes of the incumbent. Only a seek starts them again.
+            chased_on_fade_start: !(self.playing || self.chase_after_seek),
+            chased_at: SampleTime::ZERO,
+            next_frame_at: SampleTime::ZERO,
         });
         Ok(PatternReplaceCompiledAttempt::Queued)
     }
@@ -306,9 +309,11 @@ impl PatternLoopPlayback {
             pending_monitor_releases,
             schedule,
             prepared_pass,
+            next_frame_at,
             ..
         } = pending;
         self.stream = stream;
+        self.next_frame_at = next_frame_at;
         self.plan = plan;
         self.host = host;
         self.limits = limits;

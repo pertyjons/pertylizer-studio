@@ -176,30 +176,33 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
                 .into_plan()
                 .unwrap();
             let slot = plan.resolve_note(CoreNode::new(2)).unwrap();
-            let src = SimulatedNoteInput::new(
-                EndpointId::new("Phase6 live test".into()).unwrap(),
-                InputLimits {
-                    cells: InputCapacity::new(32).unwrap(),
-                    bytes: PreparedBytes::measured(65536),
-                },
-            )
-            .unwrap()
-            .begin()
-            .unwrap();
+            let source = |name: &str| {
+                SimulatedNoteInput::new(
+                    EndpointId::new(name.into()).unwrap(),
+                    InputLimits {
+                        cells: InputCapacity::new(32).unwrap(),
+                        bytes: PreparedBytes::measured(65536),
+                    },
+                )
+                .unwrap()
+                .begin()
+                .unwrap()
+            };
+            let (src, other) = (source("Phase6 live test"), source("Phase6 other"));
             let stream = LiveInputStream::prepare(
                 plan,
                 profile,
                 slot,
-                &[src],
+                &[src, other],
                 EventCount::measured(quota),
                 PreparedBytes::measured(64 << 20),
             )
             .unwrap();
-            (stream, src)
+            (stream, src, other)
         };
 
     // 3a. 12 simultaneously held keys (> RELEASE_GROUP_CAPACITY=8) + Oldest stealing + chunked end_at release.
-    let (mut poly12, src) = build_live(
+    let (mut poly12, src, _) = build_live(
         12,
         VoiceAllocation::Polyphonic,
         StealingPolicy::Oldest {
@@ -242,7 +245,7 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
 
     // 3b. Mono & Legato live overlapping keys + last-key recall.
     for alloc in [VoiceAllocation::Mono, VoiceAllocation::Legato] {
-        let (mut stream, src) = build_live(1, alloc, StealingPolicy::None, 32);
+        let (mut stream, src, _) = build_live(1, alloc, StealingPolicy::None, 32);
         // Press C4 (60), then E4 (64) while holding C4, then release E4 -> C4 recalls!
         stream
             .queue(
@@ -298,7 +301,7 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
     // 3c. More legato onsets in one quantum than the ingress queue holds.
     use perty_engine::host::live::AuditionOutcome;
     for pedal in [false, true] {
-        let (mut stream, src) = build_live(1, VoiceAllocation::Legato, StealingPolicy::None, 48);
+        let (mut stream, src, _) = build_live(1, VoiceAllocation::Legato, StealingPolicy::None, 48);
         let mut serial = 0_u64;
         let mut send = |stream: &mut LiveInputStream, bytes: [u8; 3]| {
             serial += 1;
@@ -362,4 +365,197 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
             assert!((155..=159).contains(&rises), "{rises}");
         }
     }
+    // 3d. The last event of a full quantum needs a slot more than there is. It is refused,
+    // and the stream plays on.
+    let on = |channel: u8, key: u8| [0x90 | channel, key, 100];
+    let off = |channel: u8, key: u8| [0x80 | channel, key, 0];
+    let pedal = |value: u8| [0xb0, 64, value];
+    let bent = [0xe1, 0, 0x60];
+    // Each case has the frequency that is left, the events before, and the full quantum.
+    let cases = [
+        // The voice of a released key ends.
+        (
+            "legato lift",
+            VoiceAllocation::Legato,
+            None,
+            vec![on(0, 40), pedal(127)],
+            (50..81)
+                .map(|key| on(0, key))
+                .chain([off(0, 80), pedal(0)])
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "mono lift",
+            VoiceAllocation::Mono,
+            None,
+            vec![on(0, 40), pedal(127)],
+            (50..65)
+                .map(|key| on(0, key))
+                .chain([off(0, 64), pedal(0)])
+                .collect(),
+        ),
+        (
+            "bent return",
+            VoiceAllocation::Legato,
+            None,
+            vec![bent, on(1, 40), on(0, 88)],
+            (50..65)
+                .flat_map(|key| [on(0, key), off(0, key)])
+                .chain([off(0, 88)])
+                .collect(),
+        ),
+        // The old note ends first, and the new one does not start without its bend.
+        (
+            "bent first onset",
+            VoiceAllocation::Mono,
+            None,
+            vec![bent],
+            (50..65).map(|key| on(0, key)).chain([on(1, 90)]).collect(),
+        ),
+        // Key 79 keeps the voice. It has 784 Hz.
+        (
+            "bent onset",
+            VoiceAllocation::Legato,
+            Some(784.0),
+            vec![bent, on(0, 41)],
+            (50..80).map(|key| on(0, key)).chain([on(1, 90)]).collect(),
+        ),
+    ];
+    for (name, allocation, left, before, burst) in cases {
+        let (mut stream, src, _) = build_live(1, allocation, StealingPolicy::None, 48);
+        let mut serial = 0_u64;
+        // The outcome of each event, and the rises through zero in the first and the last
+        // 1024 frames after them. The release of the instrument is 480 frames.
+        let mut play = |events: &[[u8; 3]]| {
+            let ids: Vec<_> = events
+                .iter()
+                .map(|bytes| {
+                    serial += 1;
+                    let id = AuditionId::new(src, serial).unwrap();
+                    let input = Midi1Input::from_bytes(*bytes).unwrap();
+                    stream.queue(id, stream.clock(), input).unwrap();
+                    id
+                })
+                .collect();
+            let mut rises = [0_u32; 2];
+            for rises in &mut rises {
+                let mut pcm = [0.0_f32; 2048];
+                for block in pcm.chunks_mut(256) {
+                    let block = AudioBlockMut::new(block, 128, ChannelLayout::Stereo).unwrap();
+                    stream
+                        .render(block)
+                        .unwrap_or_else(|e| panic!("{name}: {e}"));
+                }
+                let mut last = 0.0;
+                for frame in pcm.as_chunks::<2>().0 {
+                    *rises += u32::from(last <= 0.0 && frame[0] > 0.0);
+                    last = frame[0];
+                }
+            }
+            let refused = ids.into_iter().map(|id| match stream.take_outcome(id) {
+                Some(AuditionOutcome::Executed { .. }) => false,
+                Some(AuditionOutcome::Refused(_)) => true,
+                other => panic!("{name}: {other:?}"),
+            });
+            (refused.collect::<Vec<_>>(), rises)
+        };
+        let (refused, rises) = play(&before);
+        assert_eq!(rises[1] > 0, before != [bent], "{name}");
+        assert!(!refused.contains(&true), "{name}");
+        let (refused, rises) = play(&burst);
+        let first = refused.iter().position(|refused| *refused);
+        assert_eq!(first, Some(burst.len() - 1), "{name}");
+        if let Some(frequency) = left {
+            let expected = frequency * 1024.0 / 48_000.0;
+            assert!((f64::from(rises[1]) - expected).abs() < 1.5, "{name}");
+        } else {
+            assert_eq!(rises[1], 0, "{name}");
+        }
+        if name == "bent return" {
+            // Key 88 has 13 periods in the release. Key 40, which the voice did not get, has
+            // less than one.
+            assert!(rises[0] >= 10, "{name}: {rises:?}");
+        }
+        if name == "mono lift" {
+            // The held keys stay silent until a new note, also after another pedal.
+            let (_, rises) = play(&[[0xb1, 64, 127], [0xb1, 64, 0]]);
+            assert_eq!(rises, [0, 0], "{name}");
+        }
+        // Without any key the stream is silent, so the pedal is up.
+        let mut down: Vec<(u8, u8)> = Vec::new();
+        for [status, key, _] in before.into_iter().chain(burst) {
+            match status & 0xf0 {
+                0x90 => down.push((status & 0x0f, key)),
+                0x80 => down.retain(|held| *held != (status & 0x0f, key)),
+                _ => {}
+            }
+        }
+        let (refused, rises) = play(&[on(0, 100)]);
+        assert!(rises[1] > 0 && !refused.contains(&true), "{name}");
+        // The newest key first, so that the voice would move to each of the others.
+        let _released = play(&[off(0, 100)]);
+        while let Some((channel, key)) = down.pop() {
+            let _released = play(&[off(channel, key)]);
+        }
+        let (_, rises) = play(&[]);
+        assert_eq!(rises, [0, 0], "{name}");
+    }
+
+    // 3e. Notes that are taken back leave room for the notes of another source, and the
+    // outcome of an event that was played stays.
+    let unison = VoiceAllocation::Unison(perty_engine::ir::UnisonSettings::new(
+        perty_engine::quantities::PitchCents::ZERO,
+        NormalizedValue::ZERO,
+    ));
+    let (mut stream, src, other) = build_live(1, unison, StealingPolicy::None, 5);
+    let input = |bytes| Midi1Input::from_bytes(bytes).unwrap();
+    let id = |serial| AuditionId::new(src, serial).unwrap();
+    let mut block = [0.0_f32; 256];
+    let mut render = |stream: &mut LiveInputStream| {
+        let block = AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap();
+        stream.render(block).unwrap();
+    };
+    let before = [pedal(127), on(0, 60), on(0, 61), on(0, 59), on(0, 62)];
+    for (serial, bytes) in (1..).zip(before) {
+        stream
+            .queue(id(serial), SampleTime::ZERO, input(bytes))
+            .unwrap();
+    }
+    render(&mut stream);
+    for serial in 1..=5 {
+        assert!(stream.take_outcome(id(serial)).is_some());
+    }
+    let at = |ahead: u64| SampleTime::new(stream.clock().as_u64() + ahead);
+    let times = [at(0), at(1), at(2), at(3), at(4)];
+    stream.queue(id(6), times[0], input(on(1, 63))).unwrap();
+    stream.queue(id(7), times[1], input(off(0, 62))).unwrap();
+    stream
+        .queue_release_for(id(8), times[2], input(off(1, 63)), id(6))
+        .unwrap();
+    let next = |serial| AuditionId::new(other, serial).unwrap();
+    // The pedal keeps key 62 when note 63 is taken back, so there is room for one key more.
+    stream.queue(next(1), times[3], input(on(0, 70))).unwrap();
+    let full = stream.queue(next(2), times[4], input(on(0, 71)));
+    assert!(full.is_err());
+    let mut withdrawn = Vec::new();
+    stream.cut_queued(src, |id| withdrawn.push(id));
+    assert_eq!(withdrawn, [id(6), id(8)]);
+    render(&mut stream);
+    assert!(stream.take_outcome(next(1)).is_some());
+    assert!(stream.take_outcome(id(7)).is_some());
+
+    let (mut stream, src, _) = build_live(1, VoiceAllocation::Mono, StealingPolicy::None, 5);
+    let id = |serial| AuditionId::new(src, serial).unwrap();
+    stream
+        .queue(id(1), SampleTime::new(1_000), input(on(0, 60)))
+        .unwrap();
+    stream
+        .queue_release_for(id(2), SampleTime::ZERO, input(off(0, 60)), id(1))
+        .unwrap();
+    render(&mut stream);
+    stream.cut_queued(src, |withdrawn| assert_eq!(withdrawn, id(1)));
+    assert_eq!(
+        stream.take_outcome(id(2)),
+        Some(AuditionOutcome::UnmatchedRelease)
+    );
 }

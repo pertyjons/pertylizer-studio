@@ -113,6 +113,7 @@ fn canonical_f32_bits(value: f32) -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct SoundingSeqNote {
     pub(super) onset_id: AuditionId,
+    pub(super) onset_at: SampleTime,
     pub(super) mapped_key: MidiNote,
     pub(super) start_frame: FrameCount,
     pub(super) end_frame: FrameCount,

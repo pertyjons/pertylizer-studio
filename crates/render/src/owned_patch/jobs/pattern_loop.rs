@@ -173,13 +173,23 @@ pub struct PatternLoopPlayback {
     seq_serial: EventSerial,
     monitor_serial: EventSerial,
     pending_outcomes: Vec<PendingOutcome>,
-    pending_seq_releases: Vec<(MidiNote, AuditionId)>,
+    pending_seq_releases: Vec<SoundingSeqNote>,
     pending_monitor_releases: Vec<MidiNote>,
     overlays: BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
     intervals: Vec<CompiledInterval>,
     edges: Vec<ScheduledEdge>,
     diagnostics: Vec<PatternPlaybackDiagnostic>,
     chase_after_seek: bool,
+    /// The time of the first notes of the last seek. Until the stream has passed it, none of
+    /// them has sounded.
+    chased_at: Option<SampleTime>,
+    /// The stream time of the next loop frame.
+    ///
+    /// The renderer computes whole quanta, so its clock can be ahead of the frames that were
+    /// handed out, by a different amount for each block. The sequenced events follow this
+    /// time instead. It never goes back and keeps every distance between two events, and all
+    /// events of earlier frames are before it.
+    next_frame_at: SampleTime,
     sounding_seq: Vec<SoundingSeqNote>,
     active_monitor: BTreeMap<MidiNote, usize>,
     playing: bool,
@@ -310,6 +320,8 @@ impl PatternLoopPlayback {
             edges: Vec::new(),
             diagnostics: Vec::new(),
             chase_after_seek: false,
+            chased_at: None,
+            next_frame_at: SampleTime::ZERO,
             sounding_seq: Vec::new(),
             active_monitor: BTreeMap::new(),
             playing: true,

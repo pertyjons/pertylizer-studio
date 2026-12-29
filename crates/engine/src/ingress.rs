@@ -564,6 +564,8 @@ pub struct PerformanceIngress {
     /// How far past the drain's clock a stamp may be, from the profile this store prepared
     /// against. `HOST-INV-013`'s single evaluation is made against it in `admit`.
     forward_event_horizon: crate::time::FrameCount,
+    /// One slot is kept for the bend that follows the note now being offered.
+    bend_withheld: bool,
     /// Release obligations this store has taken and not yet queued a release for.
     ///
     /// An `EventCount` because that is what `release_hold_capacity` and the producer's
@@ -997,6 +999,7 @@ impl PerformanceIngress {
             producer,
             hold_entitlement,
             forward_event_horizon: profile.limits().events().forward_event_horizon(),
+            bend_withheld: false,
             holds_outstanding: EventCount::NONE,
             epoch,
             clock: renderer.clock(),

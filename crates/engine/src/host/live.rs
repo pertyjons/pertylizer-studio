@@ -361,6 +361,83 @@ impl LiveInputStream {
     pub const fn clock(&self) -> SampleTime {
         self.renderer.clock()
     }
+    /// Takes back a note-on that has not been played, with the releases aimed at it, as if
+    /// none had been queued. `withdrawn` gets the identity of each. A note-on that has been
+    /// played stays, and so does an event with an outcome.
+    pub fn withdraw_onset(&mut self, onset: AuditionId, mut withdrawn: impl FnMut(AuditionId)) {
+        let waits = |entry: &Entry| entry.outcome.is_none() && entry.staged.is_none();
+        if !self.entries.iter().flatten().any(|entry| {
+            entry.id == onset
+                && waits(entry)
+                && matches!(
+                    entry.input.event(),
+                    crate::recording::notes::Midi1Event::NoteOn { .. }
+                )
+        }) {
+            return;
+        }
+        for cell in &mut self.entries {
+            if let Some(entry) = cell
+                && waits(entry)
+                && (entry.id == onset || entry.target_onset == Some(onset))
+            {
+                withdrawn(entry.id);
+                *cell = None;
+            }
+        }
+    }
+    /// Ends the queued notes of `source` now. Each note-on that has not been played is taken
+    /// back, see [`Self::withdraw_onset`], and each release that waits for its time and is
+    /// aimed at a played note is due at once. The oldest note ends first, so that a Mono or
+    /// Legato voice does not return to a note that ends as well.
+    pub fn cut_queued(
+        &mut self,
+        source: ConnectionGeneration,
+        mut withdrawn: impl FnMut(AuditionId),
+    ) {
+        for index in 0..self.entries.len() {
+            if let Some(entry) = self.entries.get(index).copied().flatten()
+                && entry.id.source == source
+            {
+                self.withdraw_onset(entry.id, &mut withdrawn);
+            }
+        }
+        let now = self.clock();
+        let waits = |entry: &Entry| {
+            entry.id.source == source && entry.outcome.is_none() && entry.staged.is_none()
+        };
+        for entry in self.entries.iter_mut().flatten() {
+            if waits(entry) && entry.target_onset.is_some() {
+                entry.nominal = entry.nominal.min(now);
+            }
+        }
+        // Events that are due together are played in the order of their serials, so the release
+        // of an older note must have a lower serial. Each exchange takes away one wrong pair.
+        let mut ordered = false;
+        while !ordered {
+            ordered = true;
+            for index in 1..self.entries.len() {
+                let (left, right) = self.entries.split_at_mut(index);
+                let Some(release) = right.first_mut().and_then(Option::as_mut) else {
+                    continue;
+                };
+                for other in left.iter_mut().flatten() {
+                    if let (Some(onset), Some(other_onset)) =
+                        (release.target_onset, other.target_onset)
+                        && waits(release)
+                        && waits(other)
+                        && (release.id.serial < other.id.serial)
+                            != (onset.serial < other_onset.serial)
+                        && onset != other_onset
+                    {
+                        std::mem::swap(&mut release.target_onset, &mut other.target_onset);
+                        std::mem::swap(&mut release.input, &mut other.input);
+                        ordered = false;
+                    }
+                }
+            }
+        }
+    }
     /// What the renderer has counted since this stream was prepared.
     pub const fn diagnostics(&self) -> &crate::diagnostics::DiagnosticsReport {
         self.renderer.diagnostics()

@@ -322,6 +322,7 @@ impl PerformanceIngress {
             producer: _,
             hold_entitlement: _,
             forward_event_horizon: _,
+            bend_withheld: _,
             holds_outstanding: _,
             epoch: _,
             clock: _,
