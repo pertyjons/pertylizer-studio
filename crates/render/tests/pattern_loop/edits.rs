@@ -660,3 +660,144 @@ fn a_live_master_volume_does_not_stop_later_notes() {
         PatternUpdateOutcome::RequiresRecompile { .. }
     ));
 }
+
+/// `service`'s project with one property of its instrument changed.
+fn with_property(
+    service: &mut ApplicationService<()>,
+    instrument: InstrumentId,
+    property: perty_project::authoring::operations::InstrumentProperty,
+) -> perty_project::authoring::revision::ProjectSnapshot {
+    use perty_project::authoring::operations::InstrumentEdit;
+    let revision = service.read().snapshot().revision().expected();
+    let edit = InstrumentEdit::SetProperty {
+        instrument,
+        property,
+    };
+    let _receipt = service
+        .execute(
+            revision,
+            AtomicEdit::single(ProjectOperation::Instrument(edit)),
+        )
+        .unwrap();
+    service.read().snapshot().clone()
+}
+
+/// The peak over the end of a pass, long after every key is up, and whether a note was
+/// refused. `starts` gives the onset of each key.
+fn crowded(
+    mode: perty_project::document::AllocationMode,
+    starts: impl Iterator<Item = (u8, u64)>,
+) -> (f32, bool) {
+    use perty_project::authoring::operations::InstrumentProperty;
+    let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
+    let property = InstrumentProperty::AllocationMode(mode);
+    let base = with_property(&mut service, instrument, property);
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&base, pattern, instrument, rate).unwrap();
+    let notes = starts
+        .map(|(key, start)| OverlayNote {
+            start: ClipTick::new(start),
+            duration: TickSpan::new(480 - start),
+            pitch: MidiNote::new(key).unwrap(),
+            velocity: vel(0.7),
+        })
+        .collect();
+    let _report = player
+        .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), notes)
+        .unwrap();
+    let mut pcm = vec![0.; 23_500 * 2];
+    let progress = player.render(&mut pcm).unwrap();
+    // A Mono voice ends the old note first, so a refused onset leaves it silent.
+    let silent = peak_abs(&pcm[..11_000 * 2]) < 0.001;
+    assert!(!silent || mode == perty_project::document::AllocationMode::Mono);
+    assert_eq!(player.active_sequenced_notes(), 0);
+    let refused = progress.event_diagnostics.iter().any(|d| {
+        matches!(
+            d.reason,
+            perty_render::owned_patch::jobs::LoopEventReason::EngineRefused(_)
+        )
+    });
+    (peak_abs(&pcm[23_000 * 2..]), refused)
+}
+
+#[test]
+fn a_crowded_loop_plays_on_when_one_voice_takes_every_note() {
+    use perty_project::document::AllocationMode::{Legato, Mono};
+    for mode in [Legato, Mono] {
+        let (tail, refused) = crowded(mode, std::iter::once((60, 0)));
+        assert!(!refused);
+        // All at once, and one after another so that every release returns to a held key.
+        let together = crowded(mode, (40..80).map(|key| (key, 0)));
+        let returning = crowded(mode, (40..80).map(|key| (key, u64::from(80 - key) * 8)));
+        for (left, refused) in [together, returning] {
+            assert!(refused, "{mode:?}");
+            assert!(left <= tail * 2.0, "{mode:?}: {left} after {tail}");
+        }
+    }
+}
+
+#[test]
+fn a_seek_into_a_note_sounds_once_whatever_stops_and_edits_come_between() {
+    use perty_project::authoring::operations::InstrumentProperty;
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Between {
+        Nothing,
+        SecondStop,
+        Panic,
+        FadeHeard,
+    }
+    for between in [
+        Between::Nothing,
+        Between::SecondStop,
+        Between::Panic,
+        Between::FadeHeard,
+    ] {
+        let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
+        let base = service.read().snapshot().clone();
+        let rate = DeviceSampleRate::DVD_QUALITY;
+        let mut player =
+            PatternLoopPlayback::prepare_pattern(&base, pattern, instrument, rate).unwrap();
+        // The second note starts 25 frames after the position of the seek, in the fade.
+        let note = |start| OverlayNote {
+            start: ClipTick::new(start),
+            duration: TickSpan::new(800),
+            pitch: MidiNote::C4,
+            velocity: vel(0.9),
+        };
+        let _report = player
+            .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), vec![note(0), note(101)])
+            .unwrap();
+        let mut pcm = [0.; 1024];
+        let _progress = player.render(&mut pcm).unwrap();
+        if between != Between::FadeHeard {
+            player.stop_playback().unwrap();
+        }
+        player.seek(ClipTick::new(100)).unwrap();
+        let up = Transpose::try_from(Semitones::new(12.0).unwrap()).unwrap();
+        let next = with_property(&mut service, instrument, InstrumentProperty::Transpose(up));
+        player
+            .replace_running(&next, &std::collections::BTreeMap::new())
+            .unwrap();
+        match between {
+            Between::Nothing => {
+                let _progress = player.render(&mut pcm).unwrap();
+                assert!(!player.is_replacing());
+            }
+            Between::SecondStop => player.stop_playback().unwrap(),
+            Between::Panic => player.panic().unwrap(),
+            Between::FadeHeard => {
+                let _progress = player.render(&mut pcm[..40]).unwrap();
+                assert!(player.is_replacing());
+                player.stop_playback().unwrap();
+                let _progress = player.render(&mut pcm).unwrap();
+                assert!(!player.is_replacing());
+            }
+        }
+        player.resume_playback().unwrap();
+        let _progress = player.render(&mut pcm).unwrap();
+        // A stop ends a note that has sounded, and going on does not start it again.
+        let expected = if between == Between::FadeHeard { 1 } else { 2 };
+        assert_eq!(player.active_sequenced_notes(), expected, "{between:?}");
+    }
+}

@@ -334,7 +334,6 @@ impl PatternLoopPlayback {
         self.pending_seq_releases = pending_seq_releases;
         self.active_monitor = active_monitor;
         self.pending_monitor_releases = pending_monitor_releases;
-        self.chase_after_seek = false;
         self.install_schedule(schedule);
         retire_result
     }

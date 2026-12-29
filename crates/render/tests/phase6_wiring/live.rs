@@ -95,107 +95,108 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
         tuning::PreparedTuning,
     };
 
-    let build_live = |voices: u32, allocation: VoiceAllocation, stealing: StealingPolicy| {
-        let base_profile = HostProfile::harness(
-            SampleRate::DVD_QUALITY,
-            FrameCount::new(256),
-            ChannelLayout::Stereo,
-        )
-        .unwrap();
-        let profile = if stealing != StealingPolicy::None {
-            base_profile
-                .with_stealing_release_headroom(VoiceCount::measured(voices))
-                .unwrap()
-        } else {
-            base_profile
+    let build_live =
+        |voices: u32, allocation: VoiceAllocation, stealing: StealingPolicy, quota: u32| {
+            let base_profile = HostProfile::harness(
+                SampleRate::DVD_QUALITY,
+                FrameCount::new(256),
+                ChannelLayout::Stereo,
+            )
+            .unwrap();
+            let profile = if stealing != StealingPolicy::None {
+                base_profile
+                    .with_stealing_release_headroom(VoiceCount::measured(voices))
+                    .unwrap()
+            } else {
+                base_profile
+            };
+            let ir = GraphIr::builder()
+                .node(
+                    CoreNode::new(1),
+                    IrNodeKind::Sine {
+                        frequency: Hertz::A4,
+                        amplitude: Amplitude::UNITY,
+                    },
+                    ExecutionScope::Voice,
+                )
+                .node(
+                    CoreNode::new(2),
+                    IrNodeKind::Envelope {
+                        attack: Seconds::ZERO,
+                        decay: Seconds::ZERO,
+                        sustain: NormalizedValue::FULL,
+                        release: Seconds::new(0.01).unwrap(),
+                        velocity_sensitivity: NormalizedValue::ZERO,
+                        shaping: Default::default(),
+                    },
+                    ExecutionScope::Voice,
+                )
+                .node(
+                    CoreNode::new(3),
+                    IrNodeKind::Amplifier,
+                    ExecutionScope::Voice,
+                )
+                .node(CoreNode::new(4), IrNodeKind::Output, ExecutionScope::Global)
+                .connect(
+                    (CoreNode::new(1), PortId::FIRST),
+                    (CoreNode::new(3), PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (CoreNode::new(2), PortId::FIRST),
+                    (CoreNode::new(3), PortId::new(1)),
+                    SignalDomain::Control,
+                )
+                .connect(
+                    (CoreNode::new(3), PortId::FIRST),
+                    (CoreNode::new(4), PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .instrument_performance(
+                    ExecutionScope::Voice,
+                    PreparedTuning::equal_temperament().unwrap(),
+                    Seconds::ZERO,
+                    perty_engine::oversampling::InstrumentRate::Base,
+                    allocation,
+                )
+                .declaring(PlanDeclarations {
+                    note_producers: vec![NoteProducerDeclaration {
+                        compiled: false,
+                        simultaneous_notes: HeldNoteCount::measured(voices),
+                        simultaneous_holds: EventCount::measured(voices),
+                    }],
+                    held_notes: HeldNoteCount::measured(voices),
+                    voices_per_instrument: VoiceCount::measured(voices),
+                    stealing,
+                    ..PlanDeclarations::default()
+                })
+                .build()
+                .unwrap();
+            let plan = compile(&ir, &RenderConfig::new(profile))
+                .into_plan()
+                .unwrap();
+            let slot = plan.resolve_note(CoreNode::new(2)).unwrap();
+            let src = SimulatedNoteInput::new(
+                EndpointId::new("Phase6 live test".into()).unwrap(),
+                InputLimits {
+                    cells: InputCapacity::new(32).unwrap(),
+                    bytes: PreparedBytes::measured(65536),
+                },
+            )
+            .unwrap()
+            .begin()
+            .unwrap();
+            let stream = LiveInputStream::prepare(
+                plan,
+                profile,
+                slot,
+                &[src],
+                EventCount::measured(quota),
+                PreparedBytes::measured(64 << 20),
+            )
+            .unwrap();
+            (stream, src)
         };
-        let ir = GraphIr::builder()
-            .node(
-                CoreNode::new(1),
-                IrNodeKind::Sine {
-                    frequency: Hertz::A4,
-                    amplitude: Amplitude::UNITY,
-                },
-                ExecutionScope::Voice,
-            )
-            .node(
-                CoreNode::new(2),
-                IrNodeKind::Envelope {
-                    attack: Seconds::ZERO,
-                    decay: Seconds::ZERO,
-                    sustain: NormalizedValue::FULL,
-                    release: Seconds::new(0.01).unwrap(),
-                    velocity_sensitivity: NormalizedValue::ZERO,
-                    shaping: Default::default(),
-                },
-                ExecutionScope::Voice,
-            )
-            .node(
-                CoreNode::new(3),
-                IrNodeKind::Amplifier,
-                ExecutionScope::Voice,
-            )
-            .node(CoreNode::new(4), IrNodeKind::Output, ExecutionScope::Global)
-            .connect(
-                (CoreNode::new(1), PortId::FIRST),
-                (CoreNode::new(3), PortId::FIRST),
-                SignalDomain::Audio,
-            )
-            .connect(
-                (CoreNode::new(2), PortId::FIRST),
-                (CoreNode::new(3), PortId::new(1)),
-                SignalDomain::Control,
-            )
-            .connect(
-                (CoreNode::new(3), PortId::FIRST),
-                (CoreNode::new(4), PortId::FIRST),
-                SignalDomain::Audio,
-            )
-            .instrument_performance(
-                ExecutionScope::Voice,
-                PreparedTuning::equal_temperament().unwrap(),
-                Seconds::ZERO,
-                perty_engine::oversampling::InstrumentRate::Base,
-                allocation,
-            )
-            .declaring(PlanDeclarations {
-                note_producers: vec![NoteProducerDeclaration {
-                    compiled: false,
-                    simultaneous_notes: HeldNoteCount::measured(voices),
-                    simultaneous_holds: EventCount::measured(voices),
-                }],
-                held_notes: HeldNoteCount::measured(voices),
-                voices_per_instrument: VoiceCount::measured(voices),
-                stealing,
-                ..PlanDeclarations::default()
-            })
-            .build()
-            .unwrap();
-        let plan = compile(&ir, &RenderConfig::new(profile))
-            .into_plan()
-            .unwrap();
-        let slot = plan.resolve_note(CoreNode::new(2)).unwrap();
-        let src = SimulatedNoteInput::new(
-            EndpointId::new("Phase6 live test".into()).unwrap(),
-            InputLimits {
-                cells: InputCapacity::new(32).unwrap(),
-                bytes: PreparedBytes::measured(65536),
-            },
-        )
-        .unwrap()
-        .begin()
-        .unwrap();
-        let stream = LiveInputStream::prepare(
-            plan,
-            profile,
-            slot,
-            &[src],
-            EventCount::measured(32),
-            PreparedBytes::measured(64 << 20),
-        )
-        .unwrap();
-        (stream, src)
-    };
 
     // 3a. 12 simultaneously held keys (> RELEASE_GROUP_CAPACITY=8) + Oldest stealing + chunked end_at release.
     let (mut poly12, src) = build_live(
@@ -204,6 +205,7 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
         StealingPolicy::Oldest {
             fade: FrameCount::new(64),
         },
+        32,
     );
     for i in 0..12_u8 {
         poly12
@@ -240,7 +242,7 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
 
     // 3b. Mono & Legato live overlapping keys + last-key recall.
     for alloc in [VoiceAllocation::Mono, VoiceAllocation::Legato] {
-        let (mut stream, src) = build_live(1, alloc, StealingPolicy::None);
+        let (mut stream, src) = build_live(1, alloc, StealingPolicy::None, 32);
         // Press C4 (60), then E4 (64) while holding C4, then release E4 -> C4 recalls!
         stream
             .queue(
@@ -292,5 +294,72 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
         stream
             .render(AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap())
             .unwrap();
+    }
+    // 3c. More legato onsets in one quantum than the ingress queue holds.
+    use perty_engine::host::live::AuditionOutcome;
+    for pedal in [false, true] {
+        let (mut stream, src) = build_live(1, VoiceAllocation::Legato, StealingPolicy::None, 48);
+        let mut serial = 0_u64;
+        let mut send = |stream: &mut LiveInputStream, bytes: [u8; 3]| {
+            serial += 1;
+            let id = AuditionId::new(src, serial).unwrap();
+            let at = stream.clock();
+            let input = Midi1Input::from_bytes(bytes).unwrap();
+            stream.queue(id, at, input).map(|()| id)
+        };
+        let mut block = [0.0_f32; 256];
+        let mut render = |stream: &mut LiveInputStream| {
+            let frames = AudioBlockMut::new(&mut block, 128, ChannelLayout::Stereo).unwrap();
+            stream.render(frames).unwrap();
+            block
+        };
+        let mut before = Vec::new();
+        for key in 40..50 {
+            before.push(send(&mut stream, [0x90, key, 100]).unwrap());
+        }
+        if pedal {
+            before.push(send(&mut stream, [0xb0, 64, 127]).unwrap());
+        }
+        render(&mut stream);
+        for id in before {
+            assert!(matches!(
+                stream.take_outcome(id),
+                Some(AuditionOutcome::Executed { .. })
+            ));
+        }
+        let ids: Vec<_> = (50..82)
+            .map(|key| (key, send(&mut stream, [0x90, key, 100]).unwrap()))
+            .collect();
+        if pedal {
+            // The queue refuses the last onset, so key 80 keeps the voice, and the pedal
+            // keeps the key. The admission must count it, or the render runs out of room.
+            let _id = send(&mut stream, [0x80, 80, 0]).unwrap();
+            let admitted = (82..89)
+                .filter(|&key| send(&mut stream, [0x90, key, 100]).is_ok())
+                .count();
+            assert_eq!(admitted, 6);
+        }
+        render(&mut stream);
+        let refused: Vec<_> = ids
+            .into_iter()
+            .filter(|&(_, id)| matches!(stream.take_outcome(id), Some(AuditionOutcome::Refused(_))))
+            .map(|(key, _)| key)
+            .collect();
+        assert_eq!(refused, [81]);
+        if !pedal {
+            // The voice returns to key 79 and never to the key that was refused.
+            let _id = send(&mut stream, [0x80, 80, 0]).unwrap();
+            render(&mut stream);
+            let mut rises = 0;
+            let mut last = 0.0;
+            for _ in 0..75 {
+                for pair in render(&mut stream).as_chunks::<2>().0 {
+                    rises += usize::from(last <= 0.0 && pair[0] > 0.0);
+                    last = pair[0];
+                }
+            }
+            // 9600 frames are a fifth of a second. Key 79 has 784 Hz and key 81 has 880 Hz.
+            assert!((155..=159).contains(&rises), "{rises}");
+        }
     }
 }

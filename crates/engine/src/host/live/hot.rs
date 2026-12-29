@@ -118,6 +118,13 @@ impl LiveInputStream {
         target_onset: Option<AuditionId>,
     ) -> Result<bool, LiveInputError> {
         self.preview.fill(None);
+        // The queue can refuse a slide or a return, so any key that is down can come to hold
+        // the voice. The preview counts them all, so that it never finds too much room.
+        let recalls = matches!(
+            self.articulation,
+            crate::schedule::exact::notes::Articulation::Mono
+                | crate::schedule::exact::notes::Articulation::Legato
+        );
         for (preview, held) in self.preview.iter_mut().zip(&self.held) {
             *preview = held.map(|held| PreviewHeld {
                 id: held.id,
@@ -125,7 +132,7 @@ impl LiveInputStream {
                 channel: held.channel,
                 key: held.key,
                 down: held.down,
-                identity_possible: held.identity.is_some(),
+                identity_possible: held.identity.is_some() || (recalls && held.down),
             });
         }
         let mut preview_seq = self.onset_seq;
@@ -188,12 +195,9 @@ impl LiveInputStream {
                     let Some(index) = vacant else {
                         return Ok(false);
                     };
-                    if matches!(
-                        self.articulation,
-                        crate::schedule::exact::notes::Articulation::Mono
-                            | crate::schedule::exact::notes::Articulation::Legato
-                            | crate::schedule::exact::notes::Articulation::Unison
-                    ) {
+                    if self.articulation == crate::schedule::exact::notes::Articulation::Unison
+                        && !entry.legato
+                    {
                         for cell in self.preview.iter_mut().flatten() {
                             cell.identity_possible = false;
                         }
@@ -388,6 +392,7 @@ impl LiveInputStream {
         for (pos, h) in self.held.iter().enumerate() {
             if let Some(h) = h
                 && h.down
+                && !h.refused
                 && recall.is_none_or(|(_, order)| h.onset_order > order)
             {
                 recall = Some((pos, h.onset_order));
@@ -480,6 +485,30 @@ impl LiveInputStream {
         Ok(())
     }
 
+    /// The outcome of sliding the voice of the held key at `pos` to a new one. When the
+    /// slide was refused, the held key keeps the voice, and only the new note is lost.
+    fn slide(
+        &mut self,
+        pos: usize,
+        voice: crate::identity::NoteIdentity,
+        bend: crate::quantities::Cents,
+        offered: Result<(), crate::ingress::IngressRefused>,
+    ) -> (
+        Result<crate::identity::NoteIdentity, crate::ingress::IngressRefused>,
+        Option<crate::quantities::Cents>,
+    ) {
+        match offered {
+            Ok(()) => (Ok(voice), Some(bend)),
+            Err(refusal) => {
+                if let Some(cell) = self.held.get_mut(pos).and_then(Option::as_mut) {
+                    cell.identity = Some(voice);
+                    cell.transferred_legato = false;
+                }
+                (Err(refusal), None)
+            }
+        }
+    }
+
     fn input(&mut self, entry: Entry, at: SampleTime) -> Result<AuditionOutcome, LiveInputError> {
         let port = self
             .sources
@@ -525,7 +554,7 @@ impl LiveInputStream {
                                         cell.transferred_legato = true;
                                     }
                                     let prev_bend = self.source_bend(prev_source, prev_channel)?;
-                                    self.control.offer_expression(
+                                    let offered = self.control.offer_expression(
                                         &mut self.ingress,
                                         at,
                                         active_id,
@@ -534,8 +563,8 @@ impl LiveInputStream {
                                             velocity,
                                             articulation: entry.articulation,
                                         },
-                                    )?;
-                                    (Ok(active_id), Some(prev_bend))
+                                    );
+                                    self.slide(pos, active_id, prev_bend, offered)
                                 } else {
                                     self.control.offer_held_note_off(
                                         &mut self.ingress,
@@ -612,7 +641,7 @@ impl LiveInputStream {
                                     cell.transferred_legato = true;
                                 }
                                 let prev_bend = self.source_bend(prev_source, prev_channel)?;
-                                self.control.offer_expression(
+                                let offered = self.control.offer_expression(
                                     &mut self.ingress,
                                     at,
                                     active_id,
@@ -621,8 +650,8 @@ impl LiveInputStream {
                                         velocity,
                                         articulation: entry.articulation,
                                     },
-                                )?;
-                                (Ok(active_id), Some(prev_bend))
+                                );
+                                self.slide(pos, active_id, prev_bend, offered)
                             } else {
                                 self.control.offer_held_note_off(
                                     &mut self.ingress,
@@ -690,7 +719,7 @@ impl LiveInputStream {
                                     })
                             {
                                 let prev_bend = self.source_bend(prev_source, prev_channel)?;
-                                self.control.offer_expression(
+                                let offered = self.control.offer_expression(
                                     &mut self.ingress,
                                     at,
                                     active_id,
@@ -699,8 +728,8 @@ impl LiveInputStream {
                                         velocity,
                                         articulation: entry.articulation,
                                     },
-                                )?;
-                                (Ok(active_id), Some(prev_bend))
+                                );
+                                self.slide(pos, active_id, prev_bend, offered)
                             } else {
                                 (
                                     self.control.offer_articulated_note_on(
@@ -742,6 +771,7 @@ impl LiveInputStream {
                     down: true,
                     identity: result.ok(),
                     transferred_legato: false,
+                    refused: result.is_err(),
                 });
                 if let Ok(identity) = result {
                     let bend = self.sources[port].bend[channel_index];
@@ -816,14 +846,18 @@ impl LiveInputStream {
                             let Some(rec) = self.held[r_idx] else {
                                 return Err(LiveInputError::Identity);
                             };
-                            let new_id = self.control.offer_articulated_note_on(
+                            let new_id = match self.control.offer_articulated_note_on(
                                 &mut self.ingress,
                                 at,
                                 self.note,
                                 rec.key,
                                 rec.velocity,
                                 rec.articulation,
-                            )?;
+                            ) {
+                                Ok(id) => id,
+                                // The held key stays silent. Playback goes on.
+                                Err(refusal) => return Ok(AuditionOutcome::Refused(refusal)),
+                            };
                             if let Some(cell) = self.held[r_idx].as_mut() {
                                 cell.identity = Some(new_id);
                             }
@@ -840,7 +874,7 @@ impl LiveInputStream {
                                 return Err(LiveInputError::Identity);
                             };
                             if self.control.is_note_live(&self.ingress, identity) {
-                                self.control.offer_expression(
+                                let slide = self.control.offer_expression(
                                     &mut self.ingress,
                                     at,
                                     identity,
@@ -849,7 +883,16 @@ impl LiveInputStream {
                                         velocity: rec.velocity,
                                         articulation: rec.articulation,
                                     },
-                                )?;
+                                );
+                                if let Err(refusal) = slide {
+                                    // The voice ends with its own key, and playback goes on.
+                                    self.control.offer_held_note_off(
+                                        &mut self.ingress,
+                                        at,
+                                        identity,
+                                    )?;
+                                    return Ok(AuditionOutcome::Refused(refusal));
+                                }
                                 if let Some(cell) = self.held[r_idx].as_mut() {
                                     cell.identity = Some(identity);
                                 }
@@ -870,14 +913,18 @@ impl LiveInputStream {
                                     at,
                                     identity,
                                 )?;
-                                let new_id = self.control.offer_articulated_note_on(
+                                let new_id = match self.control.offer_articulated_note_on(
                                     &mut self.ingress,
                                     at,
                                     self.note,
                                     rec.key,
                                     rec.velocity,
                                     rec.articulation,
-                                )?;
+                                ) {
+                                    Ok(id) => id,
+                                    // The held key stays silent. Playback goes on.
+                                    Err(refusal) => return Ok(AuditionOutcome::Refused(refusal)),
+                                };
                                 if let Some(cell) = self.held[r_idx].as_mut() {
                                     cell.identity = Some(new_id);
                                 }

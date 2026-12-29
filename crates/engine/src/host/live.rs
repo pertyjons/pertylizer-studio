@@ -103,6 +103,8 @@ struct Held {
     down: bool,
     identity: Option<NoteIdentity>,
     transferred_legato: bool,
+    /// The onset was refused, so no voice may return to this key.
+    refused: bool,
 }
 #[derive(Clone, Copy)]
 struct PreviewHeld {

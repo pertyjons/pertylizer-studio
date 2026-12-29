@@ -35,7 +35,8 @@ impl PatternLoopPlayback {
         self.playing = false;
         let seq_res = self.queue_all_sequenced_releases(self.stream.clock());
         let pending_res = if let Some(pending) = self.pending_replacement.as_mut() {
-            pending.chased_on_fade_start = true;
+            // A seek that has not sounded yet still waits for the loop to go on.
+            pending.chased_on_fade_start = !self.chase_after_seek;
             pending.queue_all_sequenced_releases(pending.stream.clock())
         } else {
             Ok(())
@@ -74,7 +75,7 @@ impl PatternLoopPlayback {
         let mon_res = self.queue_all_monitored_releases(now);
         let (pending_seq_res, pending_mon_res) =
             if let Some(pending) = self.pending_replacement.as_mut() {
-                pending.chased_on_fade_start = true;
+                pending.chased_on_fade_start = !self.chase_after_seek;
                 let p_now = pending.stream.clock();
                 (
                     pending.queue_all_sequenced_releases(p_now),

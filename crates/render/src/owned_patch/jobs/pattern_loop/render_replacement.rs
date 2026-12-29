@@ -190,6 +190,7 @@ impl PatternLoopPlayback {
             let mut queued_this_chunk = 0usize;
             let first = if chase {
                 pending.chased_on_fade_start = true;
+                self.chase_after_seek = false;
                 0
             } else {
                 start_idx
