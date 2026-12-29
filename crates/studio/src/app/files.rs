@@ -150,7 +150,7 @@ impl Files {
                     }?;
                 } else if action == Action::Render {
                     let expected = self.replacing.take().ok_or(RuntimeError::Unmounted)?.expected();
-                    // The dialog offers to replace a file, but an export never does.
+                    // The dialog refuses a taken name, but another program can have made the file since.
                     if path.exists() {
                         return self.status.error(format!("{} already exists. Export the WAV under a new name.", path.display()));
                     }
