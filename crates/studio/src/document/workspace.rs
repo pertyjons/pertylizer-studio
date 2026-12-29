@@ -69,11 +69,7 @@ impl Workspace {
                 capture_storage: storage,
                 receipt_storage: SnapshotStorageBytes::new(8 << 20),
             },
-            opens: FileOpenLimits {
-                instances: OpenInstanceCount::new(65_536),
-                pending: PendingProjectOpenCount::new(1),
-                captured_namespaces: CapturedNamespaceCount::new(4),
-            },
+            instances: OpenInstanceCount::new(65_536),
         })
     }
 

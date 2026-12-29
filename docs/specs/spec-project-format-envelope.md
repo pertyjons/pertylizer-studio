@@ -174,9 +174,8 @@ duplicate members, missing assets and undeclared members before insertion.
    (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`).
    Validate one complete native candidate/assets before atomic open. Native
    compilation/admission failure permits editing-only open with diagnostics and
-   playback disabled. APP-INV-005 governs previous-runtime retirement,
-   new-instance publication and failed transition; old audio never plays under
-   a new document.
+   playback disabled. APP-INV-005 governs how the new document replaces the
+   open one; old audio never plays under a new document.
 7. **FORMAT-INV-007** — Save captures one immutable revision and asset closure,
    writes a temporary sibling file, verifies completion and atomically replaces
    the destination before updating the saved marker. Surface I/O, sync and rename
@@ -234,7 +233,7 @@ before the first supported Studio file workflow on each system.
 | FORMAT-INV-003 | `pcm_manifest_round_trip_rejects_missing_length_encoding_and_duplicate_changes`, `undeclared_unreferenced_or_noncanonical_assets_refuse`, `missing_payloads_name_the_referenced_asset_before_unexpected_payloads` |
 | FORMAT-INV-004 | `corrupt_digest_nonfinite_pcm_and_trailing_asset_bytes_refuse`, `short_pcm_headers_and_payloads_are_named_length_refusals`, `invalid_pcm_shape_is_rejected_after_header_without_reading_payload` |
 | FORMAT-INV-005 | `default_profile_matches_format_admission_contract`, `false_member_lengths_short_streams_and_trailing_bytes_poison_the_operation`, `native_depth_profile_accepts_128_and_rejects_129_before_dispatch`, `metadata_limits_refuse_without_reading_a_single_source_byte` |
-| FORMAT-INV-006 | `legacy_input_is_never_admitted_as_a_saved_native_document`, `dispatch_precedes_version_specific_schema_and_distinguishes_v1`, `managed_replacement_keeps_valid_unrenderable_successor_editable_and_silent` |
+| FORMAT-INV-006 | `legacy_input_is_never_admitted_as_a_saved_native_document`, `dispatch_precedes_version_specific_schema_and_distinguishes_v1`, `original_demos_report_unsupported_playback` |
 | FORMAT-INV-007 | `replaced_active_file_cannot_become_clean_by_undo_or_clean_close`, `replaced_without_durability_reports_new_bytes_without_advancing_markers_or_cleanup`, `uncertain_distinct_destination_never_invalidates_the_incumbent_source_witness`, `guarded_manual_publication_survives_process_exit_before_and_after_replace` |
 | Standalone packages | `unknown_kind_or_version_refuses_before_body_and_manifest_decode`, `envelope_is_closed_required_object_and_never_cross_decodes_content_kinds`, `standalone_archive_refuses_missing_duplicate_foreign_and_undeclared_members` |
 

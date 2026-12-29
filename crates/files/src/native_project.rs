@@ -26,7 +26,7 @@ use perty_project::{
     authoring::{
         application::{ApplicationReservation, ApplicationService},
         operations::{ApplicationLimits, AtomicEdit, OperationAdmissionError, OperationResult},
-        revision::{ExpectedRevision, ProjectSnapshot},
+        revision::{ExpectedRevision, OpenInstanceCount, ProjectSnapshot},
         save::*,
     },
 };
@@ -40,7 +40,7 @@ pub struct NativeFileLimits {
     pub archive: ArchiveLimits,
     pub application: ApplicationLimits,
     pub saves: SaveLimits,
-    pub opens: FileOpenLimits,
+    pub instances: OpenInstanceCount,
 }
 
 /// Opaque root-minted identity. Closing expires every copy of this handle.
@@ -122,7 +122,7 @@ impl NativeProjectFiles {
         documents.resize_with(limits.saves.sessions.get(), || None);
         let require_new_exports = backend.require_witness;
         let reserved_root = backend.reserved_root().clone();
-        let root = ProjectFileRoot::new(backend, limits.saves, limits.opens)
+        let root = ProjectFileRoot::new(backend, limits.saves, limits.instances)
             .map_err(|error| NativeServiceError::Save(error.cause))?;
         Ok(Self {
             job_output: Default::default(),
@@ -176,7 +176,7 @@ impl NativeProjectFiles {
         Ok(self.root.files().active_path(&id.0)?)
     }
     /// Failure retains the document and handle. No queued/active runtime can be
-    /// hidden behind these cold handles; live GUI owners need managed retirement.
+    /// hidden behind these cold handles.
     pub fn close(
         &mut self,
         id: &NativeDocumentId,

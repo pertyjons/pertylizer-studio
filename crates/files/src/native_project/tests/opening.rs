@@ -122,7 +122,7 @@ fn untitled_builder_rejects_foreign_namespace_before_admitting_an_instance() {
     let dir = tempfile::tempdir().unwrap();
     let mut grants = limits();
     grants.saves.sessions = SaveSessionCount::new(1);
-    grants.opens.instances = OpenInstanceCount::new(1);
+    grants.instances = OpenInstanceCount::new(1);
     let mut files = NativeProjectFiles::new(grants, recovery_root(&dir)).unwrap();
     let count = files.root.registered_instance_count();
     let result = files

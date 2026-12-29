@@ -190,30 +190,21 @@ fn failed_partial_allocation_can_be_explicitly_abandoned_without_cache_io() {
 }
 
 #[test]
-fn closing_or_replacing_reports_a_failed_allocation_even_after_retry_is_requested() {
-    for replace in [false, true] {
-        let mut host = host();
-        let application = application();
-        let session = host.register_new(&application).unwrap();
-        host.backend.fail_probe = true;
-        let _request = request(&mut host, &session, &application, SaveIntent::Autosave);
-        assert!(host.publish_next(&session).is_err());
-        let seed = host.backend.allocated_seeds[0];
-        host.retry_recovery_allocation(&session).unwrap();
-        let calls = host.backend.recovery_calls;
-        let closed = if replace {
-            host.replace_new::<_, ()>(&session, &application, CloseDisposition::Discard, || {
-                Ok(crate::authoring::operations::tests::core())
-            })
-            .unwrap()
-            .closed
-        } else {
-            host.close(&session, &application, CloseDisposition::Discard)
-                .unwrap()
-        };
-        let abandoned = closed.abandoned_allocation.unwrap();
-        assert_eq!(abandoned.seed, seed);
-        assert_eq!(abandoned.session, session);
-        assert_eq!(host.backend.recovery_calls, calls);
-    }
+fn closing_reports_a_failed_allocation_even_after_retry_is_requested() {
+    let mut host = host();
+    let application = application();
+    let session = host.register_new(&application).unwrap();
+    host.backend.fail_probe = true;
+    let _request = request(&mut host, &session, &application, SaveIntent::Autosave);
+    assert!(host.publish_next(&session).is_err());
+    let seed = host.backend.allocated_seeds[0];
+    host.retry_recovery_allocation(&session).unwrap();
+    let calls = host.backend.recovery_calls;
+    let closed = host
+        .close(&session, &application, CloseDisposition::Discard)
+        .unwrap();
+    let abandoned = closed.abandoned_allocation.unwrap();
+    assert_eq!(abandoned.seed, seed);
+    assert_eq!(abandoned.session, session);
+    assert_eq!(host.backend.recovery_calls, calls);
 }

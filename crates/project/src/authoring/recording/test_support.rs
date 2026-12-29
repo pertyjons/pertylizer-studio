@@ -5,11 +5,7 @@ use crate::{
         CanonicalAsset, CanonicalAssetLease, PcmShape, SourceChannelCount, SourceFrameCount,
         SourceSampleRate,
     },
-    authoring::{
-        compilation::{ActiveConfirmation, CompilationCoordinator, ConfirmationView},
-        operations::*,
-        revision::ProjectSnapshot,
-    },
+    authoring::{operations::*, revision::ProjectSnapshot},
     automation::SongTick,
     document::InstrumentCategory,
     notes::NoteVelocity,
@@ -56,7 +52,6 @@ pub(super) fn draft(core: &ApplicationCore) -> RecordedAudioDraft {
 
 pub(super) struct Evidence {
     pub(super) source: ProjectSnapshot,
-    pub(super) confirmation: ConfirmationView,
     pub(super) pcm: CanonicalAssetLease,
     pub(super) mapping: RecordedPcmMapping,
     pub(super) selection: SourceInterval,
@@ -66,9 +61,6 @@ pub(super) struct Evidence {
 impl RecordedPcmEvidence for Evidence {
     fn source_snapshot(&self) -> &ProjectSnapshot {
         &self.source
-    }
-    fn confirmation(&self) -> &ConfirmationView {
-        &self.confirmation
     }
     fn pcm(&self) -> &CanonicalAssetLease {
         &self.pcm
@@ -87,7 +79,6 @@ impl RecordedPcmEvidence for Evidence {
             .map_or_else(|| evidence_bytes(&self.source, &self.pcm), Ok)
     }
 }
-// The common floor includes a complete independently priced read view.
 pub(super) fn evidence_bytes(
     source: &ProjectSnapshot,
     pcm: &CanonicalAssetLease,
@@ -109,15 +100,8 @@ pub(super) fn evidence_with_pcm(
     end: u64,
     pcm: CanonicalAssetLease,
 ) -> Evidence {
-    let mut coordinator = CompilationCoordinator::new(base.clone());
-    let ticket = coordinator.begin_compilation().unwrap().unwrap();
-    let _completion = coordinator.finish_compilation(ticket, Ok(())).unwrap();
-    let ((), token) = coordinator.take_activation().unwrap().unwrap().into_parts();
-    let active = ActiveConfirmation::unbooked(coordinator.confirm_bound_activation(token).unwrap());
-    let confirmation = active.view().clone();
     Evidence {
         source: base,
-        confirmation,
         format: pcm.asset().pcm_shape().unwrap(),
         pcm,
         mapping: RecordedPcmMapping::new(

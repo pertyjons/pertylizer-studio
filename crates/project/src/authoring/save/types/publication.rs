@@ -123,12 +123,6 @@ pub struct SaveSessionClosure<E: std::error::Error + 'static> {
     /// Close releases that reservation explicitly through this receipt.
     pub abandoned_allocation: Option<RecoveryAllocationAbandonment>,
 }
-#[must_use]
-pub struct SaveReplacement<P, E: std::error::Error + 'static> {
-    pub session: SaveSessionId,
-    pub application: crate::authoring::application::ApplicationService<P>,
-    pub closed: SaveSessionClosure<E>,
-}
 
 #[must_use]
 pub enum ColdOpenIntent {

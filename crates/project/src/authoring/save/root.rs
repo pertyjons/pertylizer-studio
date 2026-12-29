@@ -1,42 +1,10 @@
-//! Serial ownership of file authority, retained instance mint and open requests.
-//! Runtime replacement still uses the managed guard; cold staging never retires it.
-mod native;
-pub use native::*;
-mod pending;
-pub use pending::*;
+//! Serial ownership of file authority and the retained instance mint.
 
 use super::*;
 use crate::{
     authoring::{NamespaceGenerationError, NamespaceGenerator, revision::OpenInstanceCount},
     identity::ProjectNamespace,
 };
-
-macro_rules! count {
-    ($name:ident) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        #[must_use]
-        pub struct $name(usize);
-        impl $name {
-            pub const fn new(value: usize) -> Self {
-                Self(value)
-            }
-            pub const fn get(self) -> usize {
-                self.0
-            }
-        }
-    };
-}
-count!(PendingProjectOpenCount);
-count!(CapturedNamespaceCount);
-
-/// Separate bounded metadata ownership above SaveHost's path/capture grant.
-/// Source captures and conversion backing retain their own admitted limits.
-#[derive(Debug, Clone, Copy)]
-pub struct FileOpenLimits {
-    pub instances: OpenInstanceCount,
-    pub pending: PendingProjectOpenCount,
-    pub captured_namespaces: CapturedNamespaceCount,
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum FileOpenError<E: std::error::Error + 'static> {
@@ -46,14 +14,8 @@ pub enum FileOpenError<E: std::error::Error + 'static> {
     Namespace(#[from] NamespaceGenerationError),
     #[error(transparent)]
     Initial(#[from] FreshProjectRootError),
-    #[error("open request belongs to another root or is no longer pending")]
-    ExpiredRequest,
-    #[error("loaded project namespace does not match the pending open reservation")]
+    #[error("loaded project namespace does not match the generated namespace")]
     NamespaceMismatch,
-    #[error("the incumbent changed after this open request was captured")]
-    ChangedIncumbent,
-    #[error("open request metadata capacity is exhausted")]
-    Capacity,
 }
 type OpenResult<T, B> = Result<T, FileOpenError<<B as SaveBackend>::Error>>;
 
@@ -61,41 +23,29 @@ struct AdmittedNamespace {
     session: SaveSessionId,
     namespace: ProjectNamespace,
 }
-struct PendingNamespace {
-    session: SaveSessionId,
-    identity: Arc<()>,
-    namespace: ProjectNamespace,
-}
 
 /// Keep one root for the application lifetime. Its mint is private and never
 /// releases issued tokens. No mutable SaveHost or registry escape is provided.
-/// Cold opens create separate lifetimes; replacing a live recorder additionally
-/// needs the protected managed transition and its actual retirement witness.
+/// Cold opens create separate lifetimes.
 #[must_use]
 pub struct ProjectFileRoot<B: SaveBackend> {
     host: SaveHost<B>,
     instances: OpenInstanceRegistry,
-    identity: Arc<()>,
-    limits: FileOpenLimits,
     admitted: Vec<Option<AdmittedNamespace>>,
-    pending: Vec<Option<PendingNamespace>>,
 }
 impl<B: SaveBackend> ProjectFileRoot<B> {
     pub fn new(
         backend: B,
         saves: SaveLimits,
-        limits: FileOpenLimits,
+        instances: OpenInstanceCount,
     ) -> Result<Self, SaveBuildError<B>> {
         let metadata = (|| {
             let mut admitted = Vec::new();
             admitted.try_reserve_exact(saves.sessions.get())?;
             admitted.resize_with(saves.sessions.get(), || None);
-            let mut pending = Vec::new();
-            pending.try_reserve_exact(limits.pending.get())?;
-            pending.resize_with(limits.pending.get(), || None);
-            Ok::<_, std::collections::TryReserveError>((admitted, pending))
+            Ok::<_, std::collections::TryReserveError>(admitted)
         })();
-        let (admitted, pending) = match metadata {
+        let admitted = match metadata {
             Ok(value) => value,
             Err(error) => {
                 return Err(SaveBuildError {
@@ -106,11 +56,8 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         };
         Ok(Self {
             host: SaveHost::new(backend, saves)?,
-            instances: OpenInstanceRegistry::new(limits.instances),
-            identity: Arc::new(()),
-            limits,
+            instances: OpenInstanceRegistry::new(instances),
             admitted,
-            pending,
         })
     }
 
@@ -161,25 +108,13 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
     }
     fn namespace_with(
         &self,
-        source: &[ProjectNamespace],
         fill: impl FnMut(&mut [u8]) -> Result<(), getrandom::Error>,
     ) -> OpenResult<ProjectNamespace, B> {
-        if source.len() > self.limits.captured_namespaces.get() {
-            return Err(FileOpenError::Capacity);
-        }
-        let capacity = self
-            .admitted
-            .len()
-            .checked_add(self.pending.len())
-            .and_then(|count| count.checked_add(source.len()))
-            .ok_or(FileOpenError::Capacity)?;
         let mut excluded = Vec::new();
         excluded
-            .try_reserve_exact(capacity)
+            .try_reserve_exact(self.admitted.len())
             .map_err(SaveError::from)?;
         excluded.extend(self.admitted.iter().flatten().map(|row| row.namespace));
-        excluded.extend(self.pending.iter().flatten().map(|row| row.namespace));
-        excluded.extend_from_slice(source);
         Ok(NamespaceGenerator::generate_with(&excluded, fill)?)
     }
 
@@ -214,10 +149,10 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
     {
         let _registration = self
             .host
-            .preflight_registration(None, None)
+            .preflight_registration(None)
             .map_err(FileOpenError::from)?;
         self.vacant_admission()?;
-        let namespace = self.namespace_with(&[], getrandom::fill)?;
+        let namespace = self.namespace_with(getrandom::fill)?;
         let (loaded, evidence) = build(namespace)?;
         if loaded.document().data().allocation.namespace() != namespace {
             return Err(FileOpenError::NamespaceMismatch.into());
@@ -234,7 +169,7 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         loaded: LoadedProject,
         application_limits: ApplicationLimits,
     ) -> OpenResult<(SaveSessionId, ApplicationService<P>), B> {
-        let _registration = self.host.preflight_registration(None, None)?;
+        let _registration = self.host.preflight_registration(None)?;
         let namespace = loaded.document().data().allocation.namespace();
         let row = self
             .admitted
@@ -282,7 +217,7 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
                 }
             }
         }
-        let _registration = self.host.preflight_registration(Some(&path), None)?;
+        let _registration = self.host.preflight_registration(Some(&path))?;
         let row = self
             .admitted
             .iter_mut()
@@ -462,11 +397,6 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
             .ok_or(SaveError::ExpiredSession)?;
         let receipt = self.host.close(session, application, disposition)?;
         let _closed = row.take();
-        for pending in &mut self.pending {
-            if pending.as_ref().is_some_and(|row| &row.session == session) {
-                let _cancelled = pending.take();
-            }
-        }
         Ok(receipt)
     }
 }

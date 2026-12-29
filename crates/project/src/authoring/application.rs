@@ -262,34 +262,6 @@ impl<P> ApplicationService<P> {
     ) -> Result<CompilationCompletion<P>, CoordinatorError> {
         self.compilation.finish_compilation(ticket, outcome)
     }
-    pub(in crate::authoring) fn request_runtime_plan(&mut self) -> Result<(), CoordinatorError> {
-        self.compilation
-            .request(self.core.snapshot(), super::operations::CompileImpact::Plan)
-    }
-    pub(in crate::authoring) fn cancel_queued_for_runtime_end(&mut self) {
-        self.compilation.cancel_queued_for_runtime_end();
-    }
-    pub(in crate::authoring) fn queued_runtime_input(
-        &self,
-    ) -> Result<Option<super::compilation::RuntimeCompilationInput<'_>>, CoordinatorError> {
-        self.compilation.queued_runtime_input()
-    }
-    pub(in crate::authoring) fn discard_stale_runtime_prepared(
-        &mut self,
-    ) -> Result<(), CoordinatorError> {
-        self.compilation.discard_stale_runtime_prepared()
-    }
-    pub(in crate::authoring) fn prepared_runtime_input(
-        &self,
-    ) -> Result<Option<super::compilation::RuntimePreparedInput<'_, P>>, CoordinatorError> {
-        self.compilation.prepared_runtime_input()
-    }
-    pub(in crate::authoring) fn confirm_bound_activation(
-        &mut self,
-        token: ActivationToken,
-    ) -> Result<super::compilation::ConfirmedActivation, CoordinatorError> {
-        self.compilation.confirm_bound_activation(token)
-    }
     pub fn reject_adopted_activation(
         &mut self,
         token: ActivationToken,
@@ -297,13 +269,6 @@ impl<P> ApplicationService<P> {
     ) -> Result<(), CoordinatorError> {
         self.compilation
             .reject_adopted_activation(token, diagnostics)
-    }
-    pub(in crate::authoring) fn observe_runtime_unavailable(
-        &mut self,
-        notice: super::compilation::ConfirmedActivation,
-        diagnostics: RuntimeDiagnostics,
-    ) -> Result<super::compilation::RuntimeUnavailabilityDisposition, CoordinatorError> {
-        self.compilation.observe_unavailable(notice, diagnostics)
     }
     pub fn take_activation(&mut self) -> Result<Option<ActivationRequest<P>>, CoordinatorError> {
         self.compilation.take_activation()

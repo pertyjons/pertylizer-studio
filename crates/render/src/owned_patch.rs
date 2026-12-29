@@ -18,7 +18,7 @@ pub use fault::{Disposition, Fault};
 use fault::{checked, unsupported};
 use limits::check_pcm_profile;
 pub use limits::{MixPolicy, NativeLimits, SourcePassCount};
-use lower::{GraphIrProduct, GraphProduct, lower_graph, lower_graph_ir};
+use lower::{GraphProduct, lower_graph, lower_graph_ir};
 #[cfg(test)]
 use lower::{active_nodes, simple_kind};
 use perty_engine::{
@@ -97,10 +97,6 @@ mod ir_storage;
 pub use ir_storage::NativeGraphArrayStorageQuote;
 mod core_storage;
 pub use core_storage::NativeCoreStorageQuote;
-mod program_storage;
-pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
-#[cfg(test)]
-pub(crate) mod pcm;
 
 type Result<T> = std::result::Result<T, Fault>;
 

@@ -49,10 +49,6 @@ impl ProjectGraphIr {
         Ok(total)
     }
     #[cfg(test)]
-    pub(crate) const fn construction_backing_bound(&self) -> RuntimeBytes {
-        self.quote.construction
-    }
-    #[cfg(test)]
     pub(crate) const fn retained_backing_bound(&self) -> RuntimeBytes {
         self.quote.retained
     }

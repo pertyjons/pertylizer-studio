@@ -12,9 +12,7 @@ pub(in super::super) struct ProjectGraphQuote {
     pub(in super::super) derived: BindingEntries,
     pub(in super::super) dispositions: SourceStorageEntries,
     pub(super) modulation_records: SourceStorageEntries,
-    pub(in super::super) construction: RuntimeBytes,
     pub(in super::super) retained: RuntimeBytes,
-    pub(in super::super) pcm: RuntimeBytes,
     pub(in super::super) voices: VoiceCount,
     pub(in super::super) stealing: StealingPolicy,
     pub(super) mod_grids: mod_grids::ModGridQuote,
@@ -36,7 +34,6 @@ impl ProjectGraphQuote {
         let mut dispositions = 0usize;
         let mut zone_entries = 0usize;
         let mut max_zones = 0usize;
-        let mut construction = RuntimeBytes::new(0);
         let mut pcm = RuntimeBytes::new(0);
         let data = input.snapshot.document().data();
         let mut raw_nodes = data.master.effects.nodes.len();
@@ -94,15 +91,10 @@ impl ProjectGraphQuote {
                 graph.disposition_entries().get(),
                 "project dispositions",
             )?;
-            construction = add(construction, graph.construction_backing_bound())?;
             let bank = sampler_core_bridge::SamplerProgramStorageQuote::for_nodes(
                 input.snapshot,
                 &binding.instance.patch.graph.nodes,
                 limits.pcm_profile,
-            )?;
-            construction = add(
-                construction,
-                RuntimeBytes::new(bank.construction_backing_bound().get()),
             )?;
             pcm = add(pcm, RuntimeBytes::new(bank.pcm_backing_bound().get()))?;
             raw_nodes = sum(
@@ -199,14 +191,6 @@ impl ProjectGraphQuote {
                 )?,
                 "return bus raw edges",
             )?;
-            construction = add(
-                construction,
-                effects::EffectStorageQuote::for_entries(entries(bus_effects))?.backing,
-            )?;
-            construction = add(
-                construction,
-                amount::<effects::PreparedChain>(1, "prepared return bus effects")?,
-            )?;
         }
         let output_count = sum(count, return_count, "project mix outputs")?;
         let mg = mod_grids::quote(input.snapshot)?;
@@ -265,14 +249,6 @@ impl ProjectGraphQuote {
                 sum(effects, 2, "empty master dispositions")?,
                 "empty master dispositions",
             )?;
-            construction = add(
-                construction,
-                effects::EffectStorageQuote::for_entries(entries(effects))?.backing,
-            )?;
-            construction = add(
-                construction,
-                amount::<effects::PreparedChain>(1, "empty prepared master effects")?,
-            )?;
         }
         if mg.nodes > 0 || mg.edges > 0 || mg.modulations > 0 {
             shape.nodes = IrStorageEntries::new(sum(
@@ -290,7 +266,6 @@ impl ProjectGraphQuote {
                 mg.modulations,
                 "project mod grid modulations",
             )?);
-            construction = add(construction, mg.scratch_bytes)?;
         }
         // Physical address domains must fit before any merged or part owner is built.
         if count > usize::from(u16::MAX) + 1 {
@@ -352,75 +327,7 @@ impl ProjectGraphQuote {
         ] {
             retained = add(retained, term)?;
         }
-        construction = add(construction, retained)?;
-        construction = add(
-            construction,
-            add(
-                amount::<GraphIrProduct>(1, "uncompiled instrument owner header")?,
-                add(
-                    NativeBindings::<InstrumentId, NoteSlot>::required_heap(BindingEntries::new(
-                        count,
-                    ))?,
-                    amount::<GraphProduct<NativeBindings<InstrumentId, NoteSlot>>>(
-                        1,
-                        "compiled project owner header",
-                    )?,
-                )?,
-            )?,
-        )?;
-        construction = add(
-            construction,
-            RuntimeBytes::new(ir.construction_backing_bound().get()),
-        )?;
-        // Node and sample relocation tables are temporary and may coexist with a part.
-        construction = add(
-            construction,
-            NativeBindings::<CoreNode, CoreNode>::required_heap(BindingEntries::new(
-                shape.nodes.get(),
-            ))?,
-        )?;
-        construction = add(
-            construction,
-            NativeBindings::<SampleRef, SampleRef>::required_heap(BindingEntries::new(
-                shape.samples.get(),
-            ))?,
-        )?;
-        construction = add(
-            construction,
-            NativeBindings::<BusId, CoreNode>::required_heap(BindingEntries::new(return_count))?,
-        )?;
-        construction = add(
-            construction,
-            amount::<NativeBindings<BusId, CoreNode>>(1, "return bus sum table owner")?,
-        )?;
-        for _ in 0..4 {
-            construction = add(construction, pcm)?;
-        }
-        // Only one part's bank is live at a time. Its captured snapshot is a
-        // full independent logical view even though cloning it allocates nothing.
-        construction = add(
-            construction,
-            RuntimeBytes::new(input.snapshot.retained_storage_bytes()?.as_u64()),
-        )?;
-        for term in [
-            amount::<SamplerResourceBank>(1, "temporary sampler bank owner")?,
-            amount::<perty_engine::ir::GraphIrBuilder>(1, "merged IR builder owner")?,
-            amount::<NativeBindings<CoreNode, CoreNode>>(1, "node relocation owner")?,
-            amount::<NativeBindings<SampleRef, SampleRef>>(1, "sample relocation owner")?,
-            amount::<Vec<VoiceGroup>>(1, "voice group array owner")?,
-            amount::<Vec<VoiceGroupGrant>>(1, "voice grant array owner")?,
-            amount::<Vec<CoreNode>>(1, "channel output array owner")?,
-            amount::<Vec<perty_engine::sample::PreparedSample>>(1, "PCM cache owner")?,
-            amount::<Vec<NativeModulationIdentity>>(1, "modulation identity array owner")?,
-            amount::<Vec<NoteProducerDeclaration>>(1, "producer array owner")?,
-        ] {
-            construction = add(construction, term)?;
-        }
         // This quote prices Core as well; raw-IR assembly does not run it.
-        construction = add(
-            construction,
-            RuntimeBytes::new(core.construction_backing_bound().get()),
-        )?;
         retained = add(
             retained,
             RuntimeBytes::new(core.retained_backing_bound().get()),
@@ -437,9 +344,7 @@ impl ProjectGraphQuote {
             derived: BindingEntries::new(derived),
             dispositions: entries(dispositions),
             modulation_records: entries(shape.modulations.get()),
-            construction,
             retained,
-            pcm,
             voices: VoiceCount::measured(voices),
             mod_grids: mg,
         })

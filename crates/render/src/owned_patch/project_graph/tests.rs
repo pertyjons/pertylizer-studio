@@ -488,7 +488,7 @@ fn grouped_instruments_keep_separate_stealing_policies() {
 }
 
 #[test]
-fn whole_project_quote_is_pure_and_covers_raw_assembly_peak_and_retention() {
+fn whole_project_quote_is_pure_and_covers_raw_assembly_retention() {
     let snapshot = grouped();
     let selected = requests(&snapshot);
     let input = ProjectBindings::prepare(&snapshot, &selected, &limits()).unwrap();
@@ -520,12 +520,7 @@ fn whole_project_quote_is_pure_and_covers_raw_assembly_peak_and_retention() {
             + u64::try_from(size_of::<ProjectGraphIr>()).unwrap(),
         "every returned logical owner equals independently measured new backing plus its inline header",
     );
-    assert_eq!(raw.construction_backing_bound(), quote.construction);
     assert_eq!(raw.retained_backing_bound(), quote.retained);
-    assert!(
-        measured.bytes_max <= quote.construction.as_u64(),
-        "{measured:?}"
-    );
     assert!(
         u64::try_from(measured.bytes_current).unwrap() <= quote.retained.as_u64(),
         "{measured:?}"
@@ -741,42 +736,6 @@ fn whole_project_relocates_modulation_and_effect_chains_under_both_mix_policies(
 }
 
 #[test]
-fn temporary_bank_snapshot_is_charged_as_a_full_view_even_without_new_allocations() {
-    let original = grouped();
-    let first = capture(original.document().candidate(), original.assets().clone());
-    let mut candidate = first.document().candidate();
-    candidate.instruments[0].description =
-        "Captured description without runtime graph meaning. ".repeat(1024);
-    let second = capture(candidate, first.assets().clone());
-    let selected_a = requests(&first);
-    let selected_b = requests(&second);
-    let a = ProjectGraphQuote::prepare(
-        ProjectBindings::prepare(&first, &selected_a, &limits()).unwrap(),
-        &limits(),
-        MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
-    let b = ProjectGraphQuote::prepare(
-        ProjectBindings::prepare(&second, &selected_b, &limits()).unwrap(),
-        &limits(),
-        MixPolicy::FloatHeadroom,
-    )
-    .unwrap();
-    assert_eq!(a.shape, b.shape);
-    assert_eq!(
-        a.retained, b.retained,
-        "authored descriptions do not enter the returned IR"
-    );
-    let extra_pin = i128::from(second.retained_storage_bytes().unwrap().as_u64())
-        - i128::from(first.retained_storage_bytes().unwrap().as_u64());
-    assert!(extra_pin > 0);
-    assert_eq!(
-        i128::from(b.construction.as_u64()) - i128::from(a.construction.as_u64()),
-        extra_pin
-    );
-}
-
-#[test]
 fn project_source_preplan_pays_fresh_group_policy_without_retaining_it() {
     use perty_engine::identity::{
         IdentityGroupStorageQuote, IdentityProducerCount, IdentityStorageError,
@@ -851,94 +810,4 @@ fn project_source_preplan_pays_fresh_group_policy_without_retaining_it() {
         });
         assert_eq!(measured.count_total, 0);
     }
-}
-
-#[test]
-fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_compiler_once() {
-    use perty_project::authoring::recording::{
-        RuntimeProgramLimit, RuntimeStorage, RuntimeStorageLimits,
-    };
-    let snapshot = grouped();
-    let selected = requests(&snapshot);
-    let before = serde_json::to_string(snapshot.document()).unwrap();
-    for rate in [44_100, 48_000, 96_000] {
-        let target = HostProfile::harness(
-            perty_engine::quantities::SampleRate::new(
-                perty_core::DeviceSampleRate::new(rate).unwrap().as_f32(),
-            )
-            .unwrap(),
-            perty_engine::time::FrameCount::new(256),
-            perty_engine::quantities::ChannelLayout::Stereo,
-        )
-        .unwrap()
-        .with_sampler_selection(profile().limits().sampler_selection().unwrap());
-        let mut rate_limits = limits();
-        rate_limits.pcm = PreparedBytes::measured(128_000);
-        rate_limits.pcm_profile = sampler_core_bridge::preparation_profile(target).unwrap();
-        for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-            let mut quoted = None;
-            let measured = allocation_counter::measure(|| {
-                quoted = Some(
-                    NativeProgramStorageQuote::for_input(&snapshot, &selected, rate_limits, policy)
-                        .unwrap(),
-                );
-            });
-            assert_eq!(measured.count_total, 0);
-            let quote = quoted.unwrap();
-            let required = quote.reservation_bytes().unwrap();
-            let storage = RuntimeStorage::new(RuntimeStorageLimits {
-                bytes: RuntimeBytes::new(required.as_u64() - 1),
-                programs: RuntimeProgramLimit::try_new(3).unwrap(),
-            });
-            let (refused, entries) = core_storage::hooks::with(None, || {
-                ManagedNativeProgram::compile(
-                    &storage,
-                    &snapshot,
-                    &selected,
-                    target,
-                    rate_limits,
-                    policy,
-                )
-            });
-            assert!(matches!(refused, Err(ProgramStorageError::Reservation(_))));
-            assert_eq!(entries, 0);
-            assert!(storage.snapshot().is_empty());
-            let storage = RuntimeStorage::new(RuntimeStorageLimits {
-                bytes: required,
-                programs: RuntimeProgramLimit::try_new(3).unwrap(),
-            });
-            let mut result = None;
-            let measured = allocation_counter::measure(|| {
-                result = Some(core_storage::hooks::with(None, || {
-                    ManagedNativeProgram::compile(
-                        &storage,
-                        &snapshot,
-                        &selected,
-                        target,
-                        rate_limits,
-                        policy,
-                    )
-                }));
-            });
-            let (managed, entries) = result.unwrap();
-            let managed = managed.unwrap();
-            assert_eq!(
-                entries, 1,
-                "there must be one whole-project Core invocation"
-            );
-            assert!(measured.bytes_max <= quote.construction_backing_bound().as_u64());
-            assert!(
-                u64::try_from(measured.bytes_current).unwrap()
-                    <= quote.retained_backing_bound().as_u64()
-            );
-            assert_eq!(managed.charged_bytes(), required);
-            assert_eq!(managed.requests(), selected);
-            assert_eq!(managed.capture().revision(), snapshot.revision());
-            // This is a price/custody/entry-count witness. It makes no assertion that
-            // a grouped render plan is admitted while the public Core fence remains.
-            drop(managed);
-            assert!(storage.snapshot().is_empty());
-        }
-    }
-    assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
 }

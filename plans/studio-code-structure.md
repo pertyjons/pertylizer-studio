@@ -170,8 +170,7 @@ starts at 0.1.0 and its patch number rises for each slice.
 The virtual machine in `eval.rs` and `bytecode.rs` stays in place. The engine's
 real-time purity test scans those files, and moving hot code between modules
 needs performance measurements first. Splitting the long functions
-`lower_to_reg_into` and `verify_reg_code` needs a separate decision. The frozen
-`original.rs` comparisons stay whole.
+`lower_to_reg_into` and `verify_reg_code` needs a separate decision.
 
 ### `synth_engine_v2`
 
@@ -188,5 +187,4 @@ The version starts at 0.1.0 and its patch number rises for each slice.
 longer than a thousand lines also stay whole. Splitting production files such as
 `node.rs` and `kernels.rs` still needs the separate decision above.
 
-V1 crates, `synth_v1_import` and
-historical reviews stay as they are.
+V1 crates, `synth_v1_import` and historical reviews stay as they are.

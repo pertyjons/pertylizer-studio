@@ -82,26 +82,14 @@ selects the recording-specific prepared-publication consumer below.
    document instance/revision and runtime session: pending, active, compile-failed,
    admission-refused or session-ended. An enqueue/commit does not claim audible
    activation. Failed compilation keeps authored content plus a visible failure
-   and that same document instance's last valid running plan. For opening, first
-   validate the complete authored content and assets. Malformed/invalid input
-   refuses without replacing the active project. Valid authored content may open
-   editing-only when compilation/admission fails: return explicit diagnostics,
-   disable playback and allow repair/save. Before publishing the new instance,
-   mint/reserve the new instance and all required resources, stage the complete
-   document/result and acquire a serialized old-instance/revision commit reservation.
-   Capture compilation/admission outcomes during preparation; their failure
-   selects the editing-only outcome above rather than aborting valid content open.
-   Content/token/storage failure or a stale precondition leaves the old runtime
-   untouched. Only then end the previous runtime owner through the host lifecycle; a new document
-   never inherits old-project audio. If no new plan is available, its runtime
-   has no active plan and produces silence until an admitted plan is activated.
-   No fallible allocation, token minting or content publication remains after
-   successful retirement; publish the prepared instance with a no-fail state swap.
-   Failure of a post-commit notification reports its actual committed effect.
-   Failed host transition preserves the old authored document and reports any
-   interruption under the I/O contract. Opening is a document-lifecycle operation,
-   not an ordinary within-instance mutation; it declares its old-instance
-   precondition and its new-instance/result diagnostics.
+   and that same document instance's last valid running plan.
+   Opening another project validates the complete content and assets first.
+   Invalid input is refused and leaves the open project as it was. Valid content
+   that cannot be played still opens for editing and saving; Play then reports
+   why it cannot start. The new document is prepared beside the open one and
+   cannot save or export until the open one has closed. A document whose
+   playback has not ended refuses to close, so a new document never inherits
+   the old one's audio.
 6. **APP-INV-006** — Save captures a canonical revision and assets. Advance the
    shared saved-revision marker only after successful atomic persistence of that
    captured revision. Later edits stay dirty. Save As rebinds path only on success;
@@ -218,7 +206,7 @@ Bounded operation record retention must precede any future retry deduplication p
 | APP-INV-002 | `invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids`, `stale_and_foreign_preconditions_report_actual_revision_without_publication` |
 | APP-INV-003 | `empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work`, `editor_history_reports_actual_effects_without_requesting_compilation` |
 | APP-INV-004 | `connection_preview_and_real_admission_share_structural_ownership_and_revision_rules`, `instrument_deletion_refuses_editor_focus_until_explicit_clear`, `module_positions_share_one_instrument_layout_and_survive_undo`, `a_slot_its_lane_and_every_binding_are_one_edit`, `a_new_slot_refuses_missing_repeated_unknown_and_foreign_bindings`, `the_seed_is_set_kept_when_equal_and_absent_again_after_undo` |
-| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `managed_replacement_keeps_valid_unrenderable_successor_editable_and_silent`, `managed_replacement_ends_actual_old_family_before_allocation_free_commit_and_new_activation` |
+| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `original_demos_report_unsupported_playback`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_waits_for_playback_to_end_and_then_retires_the_recovery` |
 | APP-INV-006 | `saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file`, `export_copy_refuses_every_live_active_alias_and_changes_no_marker` |
 | APP-INV-007 | None. No non-atomic bulk operation exists. |
 
@@ -390,10 +378,5 @@ Host grants cover actual retained registry/queue backing, paths and conservative
 capture quotes; returned receipts and caller/worker clones have separate grants.
 Preflight failures precede file publication. Private-lifetime provenance refuses
 foreign or expired sessions independently of public namespace/revision fields.
-Opaque close/replacement preflight guards retain exclusive file authority through
-host retirement, after queue, factory, storage and cleanup preflight. Commit
-requires unchanged canonical state and no incumbent runtime claims. One-call
-close/replace refuses active claims. The trusted host retires actual audio and
-confirms that retirement on ApplicationService before commit; no mutable root
-access is available while the guard exists. Dropping a guard preserves the file
-session, never restarting already retired audio.
+Closing refuses while the runtime session is active or a write is queued. The host
+ends playback on ApplicationService first.

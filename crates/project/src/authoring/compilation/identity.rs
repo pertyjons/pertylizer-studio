@@ -36,24 +36,6 @@ impl RuntimeSessionId {
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct RuntimeOwnerIdentity(pub(super) Arc<()>);
-impl RuntimeOwnerIdentity {
-    /// One independently charged identity view. Shared handles do not discount
-    /// the supported-build Arc body; the containing wrapper is priced separately.
-    pub fn backing_bytes()
-    -> Result<super::super::recording::RuntimeBytes, super::super::recording::RuntimeStorageError>
-    {
-        use std::{alloc::Layout, sync::atomic::AtomicUsize};
-        let layout = Layout::new::<[AtomicUsize; 2]>()
-            .extend(Layout::new::<()>())
-            .map_err(|_| super::super::recording::RuntimeStorageError::Overflow)?
-            .0
-            .pad_to_align();
-        Ok(super::super::recording::RuntimeBytes::new(
-            u64::try_from(layout.size())
-                .map_err(|_| super::super::recording::RuntimeStorageError::Overflow)?,
-        ))
-    }
-}
 impl PartialEq for RuntimeOwnerIdentity {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)

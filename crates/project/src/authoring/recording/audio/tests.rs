@@ -2,7 +2,6 @@
 use super::super::test_support::*;
 use super::*;
 use crate::{assets::SourceChannelCount, authoring::operations::*, notes::TickSpan};
-use perty_core::MidiNote;
 #[test]
 fn collapsed_closed_endpoint_preserves_whole_pcm_explicit_duration_and_residuals() {
     let mut core = crate::authoring::operations::tests::core();
@@ -85,53 +84,12 @@ fn projection_capacity_refuses_before_metadata_copy_and_accepts_exact_peak() {
     AudioArmContext::check_preparation(&core.snapshot(), &edit, &projection, limits).unwrap();
 }
 #[test]
-fn omitting_exactly_the_confirmation_view_fails_the_common_evidence_floor() {
+fn evidence_minimum_and_foreign_source_shape_and_window_are_checked() {
     let core = crate::authoring::operations::tests::core();
-    let mut evidence = evidence(core.snapshot(), selection(), 11, 20);
-    let full =
-        OwnedAudioProjection::<Evidence>::minimum_retained_bytes(&evidence.source, &evidence.pcm)
-            .unwrap();
-    let view = crate::authoring::compilation::ConfirmationView::backing_bytes().unwrap();
-    evidence.declared = Some(RecordingBytes::new(full.as_u64() - view.as_u64()));
-    let refused = OwnedAudioProjection::from_evidence(evidence);
-    let measured = allocation_counter::measure(|| {
-        assert!(matches!(
-            refused.retained_bytes(),
-            Err(RecordingError::Capacity("audio evidence minimum retention"))
-        ));
-    });
-    assert_eq!(measured.count_total, 0);
-    let accepted = OwnedAudioProjection::from_evidence(evidence_with_pcm(
-        core.snapshot(),
-        selection(),
-        11,
-        20,
-        refused.pcm().clone(),
-    ));
-    assert_eq!(accepted.retained_bytes().unwrap(), full);
-}
-
-#[test]
-fn evidence_minimum_and_foreign_source_shape_window_and_revision_are_checked() {
-    let mut core = crate::authoring::operations::tests::core();
     let context = context(&core, RecordingQuantization::Off);
     let draft = first(&context);
     let original = core.snapshot();
-    let pattern = &original.document().data().patterns[0];
-    assert_eq!(
-        core.execute(
-            original.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern: pattern.id,
-                note: pattern.notes[0].id,
-                pitch: MidiNote::new(62).unwrap(),
-            })
-        )
-        .unwrap()
-        .effect(),
-        OperationEffect::Complete
-    );
-    for case in 0..7 {
+    for case in 0..6 {
         let mut bad = evidence(original.clone(), selection(), 11, 20);
         match case {
             0 => bad.source = crate::authoring::operations::tests::core().snapshot(),
@@ -145,8 +103,7 @@ fn evidence_minimum_and_foreign_source_shape_window_and_revision_are_checked() {
                     bad.format.frames(),
                 )
             }
-            5 => bad.mapping.end = SongTick::new(31),
-            _ => bad.source = core.snapshot(),
+            _ => bad.mapping.end = SongTick::new(31),
         }
         let bad = OwnedAudioProjection::from_evidence(bad);
         let measured = allocation_counter::measure(|| {
@@ -313,7 +270,7 @@ fn positive_pcm_window_and_mapped_destination_overflow_are_checked() {
 }
 
 #[test]
-fn same_lifetime_transport_relabel_is_refused_even_with_matching_confirmation() {
+fn same_lifetime_transport_relabel_is_refused() {
     use crate::authoring::revision::{OpenInstanceCount, OpenInstanceRegistry};
     let core = crate::authoring::operations::tests::core();
     let base = core.snapshot();
@@ -345,10 +302,6 @@ fn same_lifetime_transport_relabel_is_refused_even_with_matching_confirmation() 
         original.document().data().transport
     );
     let projection = OwnedAudioProjection::from_evidence(evidence(changed, selection(), 11, 20));
-    assert_eq!(
-        projection.confirmation().revision(),
-        projection.source_snapshot().revision()
-    );
     let draft = first(&context);
     let measured = allocation_counter::measure(|| {
         assert!(context.prepare_edit(&draft, &projection, limits()).is_err());

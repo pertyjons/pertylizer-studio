@@ -14,11 +14,6 @@ use super::{
 use std::sync::Arc;
 use thiserror::Error;
 
-mod diagnostics;
-pub use diagnostics::*;
-mod confirmation;
-pub use confirmation::*;
-
 mod activation;
 mod identity;
 pub use identity::*;
@@ -27,9 +22,6 @@ pub use observation::*;
 mod session;
 mod tickets;
 pub use tickets::*;
-
-#[cfg(test)]
-mod unavailable_tests;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Work {
@@ -208,34 +200,7 @@ impl<P> CompilationCoordinator<P> {
         }
         Ok(())
     }
-    /// Cold stop admission drops only programs that have not entered a host
-    /// transfer. Installing tokens and audible truth remain until collection.
-    pub(in crate::authoring) fn cancel_queued_for_runtime_end(&mut self) {
-        self.queued = None;
-        self.prepared = None;
-        self.wanted = None;
-        self.required_impact = CompileImpact::Plan;
-    }
-    pub(in crate::authoring) fn queued_runtime_input(
-        &self,
-    ) -> Result<Option<RuntimeCompilationInput<'_>>, CoordinatorError> {
-        self.check_live()?;
-        if self.compiling.is_some() {
-            return Err(CoordinatorError::CompilationInFlight);
-        }
-        Ok(self
-            .queued
-            .as_ref()
-            .map(|(work, snapshot)| RuntimeCompilationInput {
-                owner: &self.owner,
-                session: self.session,
-                work,
-                snapshot,
-            }))
-    }
-    pub(in crate::authoring) fn discard_stale_runtime_prepared(
-        &mut self,
-    ) -> Result<(), CoordinatorError> {
+    fn discard_stale_prepared(&mut self) -> Result<(), CoordinatorError> {
         self.check_live()?;
         if self.installing.is_some() {
             return Err(CoordinatorError::ActivationInFlight);
@@ -248,22 +213,6 @@ impl<P> CompilationCoordinator<P> {
             self.prepared = None;
         }
         Ok(())
-    }
-    pub(in crate::authoring) fn prepared_runtime_input(
-        &self,
-    ) -> Result<Option<RuntimePreparedInput<'_, P>>, CoordinatorError> {
-        self.check_live()?;
-        if self.installing.is_some() {
-            return Err(CoordinatorError::ActivationInFlight);
-        }
-        Ok(self
-            .prepared
-            .as_ref()
-            .filter(|p| self.wanted == Some(p.work))
-            .map(|p| RuntimePreparedInput {
-                work: &p.work,
-                program: &p.plan,
-            }))
     }
     pub fn begin_compilation(&mut self) -> Result<Option<CompilationTicket>, CoordinatorError> {
         self.check_live()?;

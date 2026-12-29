@@ -3,7 +3,7 @@ use super::*;
 
 impl<P> CompilationCoordinator<P> {
     pub fn take_activation(&mut self) -> Result<Option<ActivationRequest<P>>, CoordinatorError> {
-        self.discard_stale_runtime_prepared()?;
+        self.discard_stale_prepared()?;
         let Some(prepared) = self.prepared.take() else {
             return Ok(None);
         };
@@ -28,19 +28,6 @@ impl<P> CompilationCoordinator<P> {
         }
         Ok(())
     }
-    pub(in crate::authoring) fn confirm_bound_activation(
-        &mut self,
-        token: ActivationToken,
-    ) -> Result<ConfirmedActivation, CoordinatorError> {
-        let work = token.work;
-        let session = token.session;
-        self.confirm_activation(token)?;
-        Ok(ConfirmedActivation {
-            owner: RuntimeOwnerIdentity(Arc::clone(&self.owner)),
-            session,
-            work,
-        })
-    }
     /// Physical adoption invalidated the old sound. Unlike a pre-adoption
     /// refusal, this clears the audible claim and requires a full new plan.
     pub fn reject_adopted_activation(
@@ -49,7 +36,6 @@ impl<P> CompilationCoordinator<P> {
         diagnostics: RuntimeDiagnostics,
     ) -> Result<(), CoordinatorError> {
         self.check_activation(&token)?;
-        validate_diagnostics(diagnostics.as_slice())?;
         self.installing = None;
         self.audible = None;
         self.required_impact = CompileImpact::Plan;
