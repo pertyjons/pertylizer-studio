@@ -20,14 +20,10 @@ pub(crate) use resources::NoteIsland;
 pub use unison::UnisonSettings;
 pub use voice_groups::{VoiceGroup, VoiceGroupError, VoiceGroupGrant, VoiceGroupStorageQuote};
 #[cfg(test)]
-mod resource_original;
-#[cfg(test)]
 mod resource_tests;
 pub use storage::{
     IrBuildStorageQuote, IrStorageEntries, IrStorageError, IrStorageQuote, IrStorageShape,
 };
-#[cfg(test)]
-mod storage_original;
 #[cfg(test)]
 mod storage_tests;
 

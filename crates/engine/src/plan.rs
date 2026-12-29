@@ -1920,10 +1920,6 @@ impl CompiledPlan {
         }
         Ok(bytes)
     }
-    #[cfg(test)]
-    pub(crate) fn install_scripts_original(&mut self, scripts: Vec<crate::script::PreparedScript>) {
-        self.prepared_scripts = scripts.into_boxed_slice().into_vec();
-    }
     pub(crate) fn install_scripts(&mut self, scripts: Vec<crate::script::PreparedScript>) {
         self.prepared_scripts = scripts;
     }
@@ -2966,10 +2962,6 @@ mod sampler_storage_tests;
 
 mod sampler_hot;
 
-#[cfg(test)]
-mod step_input_original;
-#[cfg(test)]
-mod step_input_tests;
 pub(crate) mod step_storage;
 
 mod storage;

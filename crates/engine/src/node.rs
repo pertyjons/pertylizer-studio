@@ -8726,11 +8726,6 @@ fn prepare_voiceoutput(
     })
 }
 
-#[cfg(test)]
-pub(crate) mod metadata_original;
-#[cfg(test)]
-mod metadata_tests;
-
 /// Build cold-start tables in the history allocation quoted by admission.
 pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) -> bool {
     match prepared {

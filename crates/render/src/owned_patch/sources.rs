@@ -360,15 +360,3 @@ pub(super) fn compile(
         dispositions,
     })
 }
-
-#[cfg(test)]
-pub(super) mod original;
-
-#[cfg(test)]
-pub(super) mod aux_original;
-
-#[cfg(test)]
-pub(super) mod ir_original;
-
-#[cfg(test)]
-pub(super) mod sampler_original;

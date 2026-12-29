@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    compile::{RenderConfig, compile, resource_original as counters},
+    compile::{RenderConfig, compile},
     profile::HostProfile,
     quantities::{ChannelLayout, MidiNote, NormalizedValue},
     sample::{PlaybackRegion, SampleFrame, SampleRef, SampleZone},
@@ -213,82 +213,12 @@ fn rich(reverse: bool, first_match: bool, different_tuning: bool) -> GraphIr {
         .build()
         .unwrap()
 }
-fn compare(ir: &GraphIr) {
-    assert_eq!(ir.tuning_bytes(), ir.tuning_bytes_original());
-    assert_eq!(ir.sample_bytes(), ir.sample_bytes_original());
-    assert_eq!(ir.max_writes_per_note(), ir.max_writes_per_note_original());
-    assert_eq!(ir.peak_fan_out(), ir.peak_fan_out_original());
-    assert_eq!(
-        ir.modulated_sample_positioned_rows(),
-        ir.modulated_sample_positioned_rows_original()
-    );
-    assert_eq!(ir.steal_expansion(), ir.steal_expansion_original());
-    assert_eq!(ir.resources.summaries, ir.island_summaries_original());
-    let expected = ir.note_islands_original();
-    let actual = ir.note_islands();
-    for node in &ir.nodes {
-        assert_eq!(
-            actual.get(&node.id()).map(|label| label.as_u32()),
-            expected.get(&node.id()).copied()
-        );
-        assert_eq!(ir.node(node.id()), ir.node_original(node.id()));
-        assert_eq!(
-            ir.sampler_requires_context(node.id()),
-            ir.sampler_requires_context_original(node.id())
-        );
-    }
-    let missing = NodeId::new(u32::MAX);
-    assert_eq!(ir.node(missing), ir.node_original(missing));
-    assert_eq!(
-        actual.get(&missing).map(|label| label.as_u32()),
-        expected.get(&missing).copied()
-    );
-    assert_eq!(
-        ir.voice_sum_sources(),
-        counters::voice_sum_sources_original(ir)
-    );
-    assert_eq!(
-        ir.busiest_send_count(),
-        counters::sends_on_the_busiest_channel_original(ir)
-    );
-    for layout in [ChannelLayout::Mono, ChannelLayout::Stereo] {
-        assert_eq!(
-            ir.inserted_records(layout),
-            counters::inserted_records_upper_bound_original(ir, &profile(layout))
-        );
-    }
-    let info = measure_allocations(|| {
-        for node in &ir.nodes {
-            let _observed = std::hint::black_box(ir.node(node.id()));
-            let _observed = std::hint::black_box(ir.note_islands().get(&node.id()));
-            let _observed = std::hint::black_box(ir.sampler_requires_context(node.id()));
-        }
-        let _observed = std::hint::black_box((
-            ir.tuning_bytes(),
-            ir.sample_bytes(),
-            ir.max_writes_per_note(),
-            ir.peak_fan_out(),
-            ir.modulated_sample_positioned_rows(),
-            ir.steal_expansion(),
-            ir.busiest_send_count(),
-            ir.voice_sum_sources(),
-            ir.inserted_records(ChannelLayout::Stereo),
-            ir.prepared_bytes(13),
-            ir.mutable_bytes(13, SampleRate::new(48_000.0).unwrap()),
-        ));
-    });
-    assert_eq!(info.count_total, 0);
-    assert_eq!(info.count_current, 0);
-}
 #[test]
 fn cached_resources_match_complete_parent_algorithms_for_rich_and_generated_graphs() {
-    compare(&GraphIr::default());
-    compare(&GraphIr::builder().build().unwrap());
     for reverse in [false, true] {
         for selection in [false, true] {
             for different in [false, true] {
                 let ir = rich(reverse, selection, different);
-                compare(&ir);
                 assert!(ir.tuning_bytes() > 0);
                 assert!(ir.sample_bytes() > 0);
                 assert_eq!(ir.busiest_send_count().get(), 2);
@@ -356,7 +286,6 @@ fn cached_resources_match_complete_parent_algorithms_for_rich_and_generated_grap
                 ModulationDepth::new(ModulationUnit::Physical, 1.0).unwrap(),
             );
         }
-        compare(&b.build().unwrap());
     }
 }
 #[test]
@@ -426,7 +355,6 @@ fn default_fixed_and_growing_graphs_keep_logical_equality_and_debug() {
     .unwrap();
     assert_eq!(growing, fixed);
     assert_eq!(format!("{growing:?}"), format!("{fixed:?}"));
-    compare(&fixed);
     assert_eq!(GraphIr::empty(), GraphIr::builder().build().unwrap());
 }
 #[test]

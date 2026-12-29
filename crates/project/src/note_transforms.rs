@@ -1,9 +1,6 @@
 //! Finite Note Grid transforms, before window/admission qualification.
 //! Unsupported active stages refuse; no shipping saved-input consumer is enabled.
 
-#[cfg(test)]
-use std::collections::BTreeMap;
-
 mod storage;
 use storage::{FixedMap, push as push_metadata, reserve as reserve_metadata};
 pub use storage::{
@@ -233,8 +230,6 @@ fn graph_config(
 }
 
 #[cfg(test)]
-mod original;
-#[cfg(test)]
 mod preparation_tests;
 
 fn prepare_raw_onsets(
@@ -252,12 +247,8 @@ fn prepare_raw_onsets(
 }
 
 #[cfg(test)]
-mod partition_original;
-#[cfg(test)]
 mod partition_tests;
 
-#[cfg(test)]
-mod material_original;
 #[cfg(test)]
 mod material_tests;
 
@@ -265,7 +256,5 @@ pub(crate) fn reserve_held<'a>() -> Result<Vec<&'a NoteSourceRecord>, NoteTransf
     reserve_metadata(16, "arpeggiator held view")
 }
 
-#[cfg(test)]
-mod script_cache_original;
 #[cfg(test)]
 mod script_cache_tests;

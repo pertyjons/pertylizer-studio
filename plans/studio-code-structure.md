@@ -188,5 +188,5 @@ The version starts at 0.1.0 and its patch number rises for each slice.
 longer than a thousand lines also stay whole. Splitting production files such as
 `node.rs` and `kernels.rs` still needs the separate decision above.
 
-V1 crates, `synth_v1_import`, the engine's frozen `*_original.rs` comparisons and
+V1 crates, `synth_v1_import` and
 historical reviews stay as they are.

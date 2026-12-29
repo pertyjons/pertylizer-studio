@@ -20,7 +20,7 @@ use limits::check_pcm_profile;
 pub use limits::{MixPolicy, NativeLimits, SourcePassCount};
 use lower::{GraphIrProduct, GraphProduct, lower_graph, lower_graph_ir};
 #[cfg(test)]
-use lower::{active_nodes, selector_preflight, simple_kind};
+use lower::{active_nodes, simple_kind};
 use perty_engine::{
     compile::{RenderConfig, compile as compile_core},
     controller::BipolarValue,
@@ -100,16 +100,7 @@ pub use core_storage::NativeCoreStorageQuote;
 mod program_storage;
 pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
 #[cfg(test)]
-mod core_original;
-#[cfg(test)]
 pub(crate) mod pcm;
-
-#[cfg(test)]
-mod graph_aux_original;
-#[cfg(test)]
-mod ir_original;
-#[cfg(test)]
-mod sampler_original;
 
 type Result<T> = std::result::Result<T, Fault>;
 

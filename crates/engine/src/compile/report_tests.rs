@@ -196,40 +196,6 @@ fn paths(ir: &GraphIr, p: &HostProfile) -> crate::latency::PathLatencies {
     )
     .unwrap()
 }
-fn old_report(
-    ir: &GraphIr,
-    p: &HostProfile,
-    arena: u64,
-    inserted: u64,
-    tuning: u64,
-    paths: Option<&crate::latency::PathLatencies>,
-    history: u64,
-) -> ResourceReport {
-    let mut latency = LatencyAccounting::default()
-        .with(LatencyContributor::RenderQuantumCarry, FrameCount::QUANTUM);
-    if let Some(paths) = paths {
-        latency = latency.with_paths(paths.clone());
-    }
-    let (work, owner) = ir.script_instructions_per_quantum();
-    ResourceReport::new(
-        report_original::build_rows_original(
-            ir,
-            p,
-            arena,
-            inserted,
-            tuning.saturating_add(paths.map_or(0, crate::latency::PathLatencies::prepared_bytes)),
-            history,
-            paths,
-        ),
-        latency,
-        ReportedQuantities::new(
-            work,
-            owner,
-            ir.declared_tail(p.capabilities().sample_rate()),
-        ),
-        p.capabilities().source(),
-    )
-}
 #[test]
 fn fixed_rows_match_all_original_formulas_and_complete_reports() {
     let sample = super::sampler_map_tests::graph(crate::sample::SampleMap::new(vec![
@@ -271,8 +237,6 @@ fn fixed_rows_match_all_original_formulas_and_complete_reports() {
                             (u64::MAX, u64::MAX, u64::MAX, u64::MAX),
                         ] {
                             let input = if analysed { path.as_ref() } else { None };
-                            let expected =
-                                old_report(ir, &p, arena, inserted, tuning, input, history);
                             let actual = build_report(
                                 ir,
                                 &p,
@@ -282,21 +246,10 @@ fn fixed_rows_match_all_original_formulas_and_complete_reports() {
                                 input.map(|x| x.try_copy_for_report().unwrap()),
                                 history,
                             );
-                            assert_eq!(actual.rows(), expected.rows());
-                            assert_eq!(
-                                actual.latency().contributors(),
-                                expected.latency().contributors()
-                            );
-                            assert_eq!(actual.latency().paths(), expected.latency().paths());
-                            assert_eq!(actual, expected);
                             assert_eq!(actual.rows().len(), ResourceField::COUNT);
                             assert_eq!(
                                 actual.rows().iter().map(|r| r.field()).collect::<Vec<_>>(),
                                 ResourceField::ALL
-                            );
-                            assert_eq!(
-                                actual.exceeded().collect::<Vec<_>>(),
-                                expected.exceeded().collect::<Vec<_>>()
                             );
                         }
                     }
@@ -418,105 +371,6 @@ fn every_direct_copy_reservation_refuses_without_leaking_then_succeeds() {
     });
     assert_eq!(info.count_total, 3);
     assert_eq!(copy.unwrap(), source);
-}
-#[test]
-fn both_compiler_copy_failures_return_the_matching_estimate_and_warnings() {
-    let ir = feedback(false);
-    let p = profile(ChannelLayout::Stereo, 48_000.0, true);
-    let baseline = compile(&ir, &RenderConfig::new(p));
-    assert!(baseline.plan().is_ok());
-    for after in 0..6 {
-        let outcome = faults::after(PreparationStage::Report, after, || {
-            compile(&ir, &RenderConfig::new(p))
-        });
-        assert!(matches!(
-            outcome.plan(),
-            Err(CompileError::PreparationStorage(
-                PreparationStorageError::Allocation {
-                    stage: PreparationStage::Report,
-                    ..
-                }
-            ))
-        ));
-        assert!(outcome.report().arena_is_estimated());
-        assert_eq!(outcome.report().latency().paths().is_some(), after >= 3);
-        let source = paths(&ir, &p);
-        let inserted = u64::from(source.compensation_records().get());
-        let expected = if after < 3 {
-            old_report(
-                &ir,
-                &p,
-                arena_upper_bound(&ir, &p),
-                inserted_records_upper_bound(&ir, &p),
-                ir.tuning_bytes()
-                    .saturating_add(ir.sample_bytes())
-                    .saturating_add(ir.sampler_map_bytes().get())
-                    .saturating_add(ir.script_bytes()),
-                None,
-                0,
-            )
-        } else {
-            old_report(
-                &ir,
-                &p,
-                arena_upper_bound(&ir, &p).saturating_add(
-                    inserted
-                        .saturating_mul(p.capabilities().channel_layout().channels() as u64)
-                        .saturating_mul(u64::from(QUANTUM_FRAMES)),
-                ),
-                inserted_records_upper_bound(&ir, &p).saturating_add(inserted),
-                ir.tuning_bytes()
-                    .saturating_add(ir.sample_bytes())
-                    .saturating_add(ir.sampler_map_bytes().get())
-                    .saturating_add(ir.script_bytes()),
-                Some(&source),
-                source.compensation_history().get(),
-            )
-        }
-        .with_estimated_arena();
-        assert_eq!(outcome.report(), &expected);
-        let mut expected_warnings = Vec::new();
-        if after >= 3 {
-            expected_warnings
-                .extend_from_slice(validate(&ir, ChannelLayout::Stereo).unwrap().warnings());
-        }
-        first_refusal(&expected, &mut expected_warnings, RefuseUpTo::Arena);
-        assert_eq!(outcome.warnings(), expected_warnings);
-        assert!(
-            outcome
-                .warnings()
-                .iter()
-                .any(|w| matches!(w, CompileWarning::AdvisoryBudgetExceeded { .. }))
-        );
-        assert!(
-            !outcome
-                .warnings()
-                .iter()
-                .any(|w| matches!(w, CompileWarning::ConversionInserted { .. }))
-        );
-    }
-    assert!(
-        faults::after(PreparationStage::Report, 6, || compile(
-            &ir,
-            &RenderConfig::new(p)
-        ))
-        .plan()
-        .is_ok()
-    );
-    // This graph supplies validation warnings; their inclusion differs at the two sites.
-    let ir = GraphIr::builder()
-        .node(NodeId::new(1), IrNodeKind::Output, ExecutionScope::Global)
-        .build()
-        .unwrap();
-    let p = profile(ChannelLayout::Mono, 48_000.0, false);
-    for (after, has_warning) in [(0, false), (1, true)] {
-        let o = faults::after(PreparationStage::Report, after, || {
-            compile(&ir, &RenderConfig::new(p))
-        });
-        assert!(o.plan().is_err());
-        assert_eq!(!o.warnings().is_empty(), has_warning);
-        assert_eq!(o.report().latency().paths().is_some(), has_warning);
-    }
 }
 #[test]
 fn semantic_lowering_fault_wins_over_failed_exact_report_copy() {

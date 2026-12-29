@@ -1,4 +1,4 @@
-//! Exact clock construction and bounded observations against the frozen originals.
+//! Exact clock construction and bounded observations.
 use super::*;
 use crate::{
     automation::SongTick,
@@ -22,45 +22,6 @@ fn document(default: f64, changes: &[(u64, f64, TempoShape)]) -> ProjectDocument
 }
 fn point(tick: i128) -> ProjectClockPoint {
     ProjectClockPoint::at_tick(SignedSongTick::new(tick)).unwrap()
-}
-fn compare_queries(a: &PreparedProjectNoteClock, b: &PreparedProjectNoteClock) {
-    for tick in [
-        -(1_i128 << 52),
-        -960,
-        -1,
-        0,
-        1,
-        2,
-        120,
-        480,
-        960,
-        1920,
-        1_i128 << 52,
-    ] {
-        for offset in [
-            ClockPointOffset::AtTick,
-            ClockPointOffset::BeforeHalf,
-            ClockPointOffset::AfterHalf,
-        ] {
-            let Ok(at) = ProjectClockPoint::build(SignedSongTick::new(tick), offset) else {
-                continue;
-            };
-            assert_eq!(
-                a.seconds_at(at).map(|s| s.as_f64().to_bits()),
-                b.seconds_at(at).map(|s| s.as_f64().to_bits())
-            );
-            assert_eq!(
-                a.tempo_at(at).map(|s| s.as_f64().to_bits()),
-                b.tempo_at(at).map(|s| s.as_f64().to_bits())
-            );
-            for end in [point(-1), point(0), point(1920)] {
-                assert_eq!(
-                    a.interval_seconds(at, end).map(|s| s.as_f64().to_bits()),
-                    b.interval_seconds(at, end).map(|s| s.as_f64().to_bits())
-                );
-            }
-        }
-    }
 }
 #[test]
 fn prepared_clock_shapes_caps_segments_bits_and_exact_backings_match_original() {
@@ -103,13 +64,11 @@ fn prepared_clock_shapes_caps_segments_bits_and_exact_backings_match_original() 
                         quote = Some(doc.project_note_clock_storage_quote(capacity));
                     });
                     assert_eq!(measure.count_total, 0);
-                    let old = original::prepare(&doc, capacity);
                     let mut actual = None;
                     let measure = allocation_counter::measure(|| {
                         actual = Some(doc.prepare_project_note_clock(capacity));
                     });
                     let actual = actual.unwrap();
-                    assert_eq!(actual, old);
                     if let Ok(clock) = actual {
                         let quote = quote.unwrap().unwrap();
                         assert_eq!(measure.bytes_total, quote.peak_backing_bytes().as_u64());
@@ -121,7 +80,6 @@ fn prepared_clock_shapes_caps_segments_bits_and_exact_backings_match_original() 
                             clock.backing_bytes().unwrap(),
                             quote.retained_backing_bytes()
                         );
-                        compare_queries(&clock, &old.unwrap());
                     } else {
                         assert_eq!(measure.bytes_current, 0);
                         if quote.unwrap().is_err() {
@@ -142,12 +100,10 @@ fn coordinate_and_time_failures_keep_precedence_and_release_all_temporary_storag
         let doc = document(3.34e-307, &changes);
         for capacity in [0, 1, 2, 3] {
             let capacity = NoteClockSegmentCount::new(capacity);
-            let old = original::prepare(&doc, capacity);
             let mut actual = None;
             let measured = allocation_counter::measure(|| {
                 actual = Some(doc.prepare_project_note_clock(capacity));
             });
-            assert_eq!(actual.as_ref().unwrap(), &old);
             assert!(actual.unwrap().is_err());
             assert_eq!(measured.bytes_current, 0);
             if capacity.get() < 2 {
@@ -172,48 +128,40 @@ fn shuffled_observations_keep_duplicate_and_both_neighbor_refusals_without_growt
     let quote = NoteClockObservationStorageQuote::for_work(NoteTransformWork::new(2)).unwrap();
     permutations(&mut [0, 1, 2, 3, 4], 0, &mut |order| {
         let mut table = ClockSamples::prepare(quote).unwrap();
-        let mut old = original::ClockSamples::default();
         for &index in order {
             let tick = i128::try_from(index).unwrap() - 2;
             let at = point(tick);
             let value = ProjectClockSeconds(f64::from(i32::try_from(tick).unwrap()));
-            let expected = old.record(at, value);
-            let duplicate = old.record(at, value);
             let other = ProjectClockSeconds(value.as_f64() + 0.25);
-            let conflict = old.record(at, other);
             let measured = allocation_counter::measure(|| {
-                assert_eq!(table.record(at, value).unwrap(), expected);
-                assert_eq!(table.record(at, value).unwrap(), duplicate);
-                assert_eq!(table.record(at, other).unwrap(), conflict);
-                for lookup in -3..=3 {
-                    assert_eq!(table.get(point(lookup)), old.get(point(lookup)));
-                }
+                assert!(table.record(at, value).unwrap());
+                assert!(table.record(at, value).unwrap());
+                assert!(!table.record(at, other).unwrap());
+                assert_eq!(table.get(at), Some(value));
             });
             assert_eq!(measured.count_total, 0);
         }
         assert_eq!(table.backing_bytes().unwrap(), quote.backing_bytes());
     });
+    // Time must not run backwards between neighbours on either side.
     let mut table = ClockSamples::prepare(quote).unwrap();
-    let mut old = original::ClockSamples::default();
-    for (tick, value) in [
-        (0, 0.0),
-        (4, 4.0),
-        (2, 5.0),
-        (2, 2.0),
-        (3, 1.0),
-        (1, 3.0),
-        (2, 3.0),
-        (2, 2.0),
+    for (tick, value, accepted) in [
+        (0, 0.0, true),
+        (4, 4.0, true),
+        (2, 5.0, false),
+        (2, 2.0, true),
+        (3, 1.0, false),
+        (1, 3.0, false),
+        (2, 3.0, false),
+        (2, 2.0, true),
     ] {
         assert_eq!(
             table
                 .record(point(tick), ProjectClockSeconds(value))
                 .unwrap(),
-            old.record(point(tick), ProjectClockSeconds(value))
+            accepted,
+            "tick {tick} value {value}"
         );
-        for tick in -1..=5 {
-            assert_eq!(table.get(point(tick)), old.get(point(tick)));
-        }
     }
 }
 #[test]

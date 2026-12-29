@@ -406,7 +406,7 @@ fn managed_program_byte_and_role_refusals_precede_native_compiler_entry() {
     let storage = ledger(requirement - 1, 3);
     let mut attempt = None;
     let info = allocation_counter::measure(|| {
-        attempt = Some(core_storage::hooks::with(None, false, || {
+        attempt = Some(core_storage::hooks::with(None, || {
             ManagedNativeProgram::compile(
                 &storage,
                 &snapshot,
@@ -432,7 +432,7 @@ fn managed_program_byte_and_role_refusals_precede_native_compiler_entry() {
         ManagedNativeProgram::compile(&storage, &snapshot, &selected, profile(), limits(), policy)
             .unwrap();
     let before = storage.snapshot();
-    let (refusal, entries) = core_storage::hooks::with(None, false, || {
+    let (refusal, entries) = core_storage::hooks::with(None, || {
         ManagedNativeProgram::compile(&storage, &snapshot, &selected, profile(), limits(), policy)
     });
     assert_eq!(entries, 0);
@@ -627,7 +627,7 @@ fn managed_compiler_grant_owns_input_before_compilation_and_unused_drop_releases
     let quote =
         NativeProgramStorageQuote::for_input(&snapshot, &selected, limits(), policy).unwrap();
     let storage = ledger(quote.reservation_bytes().unwrap().as_u64(), 3);
-    let (grant, entries) = core_storage::hooks::with(None, false, || {
+    let (grant, entries) = core_storage::hooks::with(None, || {
         NativeCompilerGrant::reserve(&storage, &snapshot, &selected, profile(), limits(), policy)
             .unwrap()
     });
@@ -638,7 +638,7 @@ fn managed_compiler_grant_owns_input_before_compilation_and_unused_drop_releases
         quote.reservation_bytes().unwrap()
     );
     selected.clear();
-    let (program, entries) = core_storage::hooks::with(None, false, || grant.compile());
+    let (program, entries) = core_storage::hooks::with(None, || grant.compile());
     assert_eq!(entries, 1);
     assert_eq!(program.requests(), expected);
     assert!(
@@ -649,7 +649,7 @@ fn managed_compiler_grant_owns_input_before_compilation_and_unused_drop_releases
     drop(program);
     assert!(storage.snapshot().is_empty());
     let info = allocation_counter::measure(|| {
-        let (grant, entries) = core_storage::hooks::with(None, false, || {
+        let (grant, entries) = core_storage::hooks::with(None, || {
             NativeCompilerGrant::reserve(
                 &storage,
                 &snapshot,
@@ -980,7 +980,7 @@ fn underquoted_native_compiler_never_extends_credit_and_drops_its_rejected_artif
             .unwrap();
             let before = storage.snapshot();
             view.set(&mut grant.quote, RuntimeBytes::new(0));
-            let (managed, entries) = core_storage::hooks::with(None, false, || grant.compile());
+            let (managed, entries) = core_storage::hooks::with(None, || grant.compile());
             let fault = match managed.outcome() {
                 Err(Fault::PlanViewUnderquoted { required, reserved }) => {
                     Some((PricedView::Plan, *required, *reserved))

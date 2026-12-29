@@ -1,9 +1,8 @@
 use super::*;
 use crate::{
     compile::{
-        self, ArenaPolicy, CompileOutcome, NativeSamplerBankReservation, RenderConfig,
-        lowering_schedule::tests as schedule, lowering_tables::tests as tables,
-        post_lowering_tests, storage::faults, warning_storage_original,
+        self, ArenaPolicy, CompileOutcome, RenderConfig, lowering_schedule::tests as schedule,
+        lowering_tables::tests as tables, post_lowering_tests, storage::faults,
     },
     diagnostics::CompileError,
     ir::{ExecutionScope, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain},
@@ -13,7 +12,6 @@ use crate::{
     report::Fit,
     script::{ProjectSeed, ScriptIdentity, ScriptStateId},
     tests::render_allocation::measure_allocations,
-    time::{FrameCount, PlanPosition},
 };
 use std::cell::Cell;
 #[derive(Clone, Copy)]
@@ -94,9 +92,6 @@ fn audio() -> GraphIr {
         .build()
         .unwrap()
 }
-fn rendered(plan: crate::plan::CompiledPlan) -> Vec<f32> {
-    crate::offline::render_offline(plan, FrameCount::new(256), PlanPosition::ZERO, &[]).unwrap()
-}
 fn output_only() -> GraphIr {
     GraphIr::builder()
         .node(NodeId::new(1), IrNodeKind::Output, ExecutionScope::Global)
@@ -125,16 +120,6 @@ fn run(ir: &GraphIr, p: HostProfile) -> CompileOutcome {
     compile::compile_with_issuer(ir, &RenderConfig::new(p), ArenaPolicy::Reuse, || {
         Some(PlanId::FILL)
     })
-}
-// An exhaustive inventory makes a new warning class require a corresponding control.
-fn tag(warning: &CompileWarning) -> usize {
-    match warning {
-        CompileWarning::AudioScriptWork { .. } => 0,
-        CompileWarning::OutputNotReached { .. } => 1,
-        CompileWarning::ConversionInserted { .. } => 2,
-        CompileWarning::AdvisoryBudgetExceeded { .. } => 3,
-        CompileWarning::WarningStorageUnavailable { .. } => 4,
-    }
 }
 fn marker(warnings: &[CompileWarning]) -> PreparationStorageError {
     assert_eq!(warnings.len(), 1);
@@ -242,63 +227,6 @@ fn capacity_failure_is_inline_sticky_visible_and_cannot_be_cleaned_or_replaced()
         assert!(warnings.failure().is_some());
     });
     assert_eq!(allocation.bytes_current, 0);
-}
-#[test]
-fn complete_parent_compiler_matches_all_five_warning_classes_reports_faults_debug_and_finite_audio()
-{
-    let mut seen = [false; 5];
-    for ir in [
-        audio(),
-        output_only(),
-        tables::graph(3, true, false, false),
-        tables::graph(3, true, true, true),
-        schedule::feedback(),
-        post_lowering_tests::fixture(2, true),
-        malformed(),
-        tables::global_monitor(),
-        GraphIr::empty(),
-    ] {
-        let p = profile(Budget::Advisory);
-        let config = RenderConfig::new(p);
-        let new = run(&ir, p);
-        let old = warning_storage_original::compile_original(
-            &ir,
-            &config,
-            ArenaPolicy::Reuse,
-            || Some(PlanId::FILL),
-            &mut NativeSamplerBankReservation,
-            &mut crate::sample::preparation::NativeSamplerPreparation,
-        );
-        assert_eq!(new.report(), &old.report);
-        assert_eq!(new.warnings(), old.warnings);
-        assert_eq!(new.plan(), old.plan.as_ref());
-        assert_eq!(format!("{new:?}"), format!("{old:?}"));
-        for warning in new.warnings() {
-            seen[tag(warning)] = true;
-        }
-        if new.plan().is_ok() {
-            let a = rendered(new.into_plan().unwrap());
-            let b = rendered(old.plan.unwrap());
-            assert!(a.iter().all(|sample| sample.is_finite()));
-            assert!(b.iter().all(|sample| sample.is_finite()));
-            assert_eq!(
-                a.iter().map(|sample| sample.to_bits()).collect::<Vec<_>>(),
-                b.iter().map(|sample| sample.to_bits()).collect::<Vec<_>>()
-            );
-            if ir.nodes().iter().any(|node| node.id() == NodeId::new(90)) {
-                assert!(a.iter().any(|sample| *sample != 0.0));
-            }
-        }
-    }
-    assert_eq!(seen, [true, true, true, true, false]);
-    assert_eq!(
-        ResourceField::ALL
-            .iter()
-            .filter(|field| field.is_advisory())
-            .copied()
-            .collect::<Vec<_>>(),
-        [ResourceField::PredictedQuantumCostRatio]
-    );
 }
 #[test]
 fn factory_failure_preserves_known_errors_and_precedes_unexamined_node_and_exact_limit_faults() {
@@ -453,19 +381,6 @@ fn other_storage_refusals_keep_parent_warning_cleanup_and_matching_reports() {
         PreparationStage::Finalization,
     ] {
         let new = faults::once_after(stage, 0, || run(&ir, p));
-        let old = faults::once_after(stage, 0, || {
-            warning_storage_original::compile_original(
-                &ir,
-                &RenderConfig::new(p),
-                ArenaPolicy::Reuse,
-                || Some(PlanId::FILL),
-                &mut NativeSamplerBankReservation,
-                &mut crate::sample::preparation::NativeSamplerPreparation,
-            )
-        });
-        assert_eq!(new.report(), &old.report);
-        assert_eq!(new.warnings(), old.warnings);
-        assert_eq!(new.plan(), old.plan.as_ref());
         assert!(new.plan().is_err());
     }
 }

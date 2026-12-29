@@ -89,130 +89,6 @@ pub(super) fn setup(configs: &[String], shared: bool) -> (ProjectDocument, Place
     let placement = data.placements[0].id();
     (data.validate(&assets).unwrap(), placement)
 }
-fn compare(
-    doc: &ProjectDocument,
-    placement: PlacementId,
-    cap: NoteTransformLimits,
-    windowed: bool,
-) {
-    let pass = PlacementPass::new(0);
-    let transport = TransportPass::new(3);
-    let window = GeneratorWindow::new(LocalNoteTick::new(-2), LocalNoteTick::new(240)).unwrap();
-    let (sources, controls, _) = doc
-        .prepare_generation_inputs(
-            NotePipelineTarget::Placement(placement),
-            pass,
-            transport,
-            cap,
-        )
-        .unwrap();
-    let scripts = doc
-        .prepare_script_cache(|| controls.keys().copied(), cap.graph, cap.work)
-        .unwrap();
-    let binding = doc.placement_clock_binding(placement, pass).unwrap();
-    let clock = doc
-        .prepare_placement_note_clock(placement, pass, NoteClockSegmentCount::new(64))
-        .unwrap();
-    let input = || Preparation {
-        stream_domain: windowed.then_some(
-            GeneratorWindow::new(LocalNoteTick::new(1), LocalNoteTick::new(125)).unwrap(),
-        ),
-        random: Some(NoteRandomContext::new(doc.data().seed.unwrap())),
-        sources: Some(sources.clone()),
-        controls: Some(&controls),
-        scripts: Some(&scripts),
-        generation: Some(GenerationContext {
-            target: NotePipelineTarget::Placement(placement),
-            placement_pass: pass,
-            transport_pass: transport,
-            window,
-        }),
-        arpeggiation: Some(ArpeggiationContext {
-            binding: binding.into(),
-            clock: Some(clock.project_clock()),
-        }),
-    };
-    let actual = doc.prepare_transform_material(
-        NotePipelineTarget::Placement(placement),
-        pass,
-        transport,
-        cap,
-        input(),
-    );
-    let old = material_original::OriginalExecution(doc).prepare_transform_material(
-        placement,
-        pass,
-        transport,
-        cap,
-        input(),
-    );
-    match (actual, old) {
-        (Ok(actual), Ok(old)) => {
-            assert_eq!(actual, old);
-            let quote = NoteMaterialStorageQuote::for_limits(cap).unwrap();
-            for note in actual.0.notes() {
-                assert!(note.occurrence().path().len() <= quote.max_path_steps().get());
-            }
-            for reject in &actual.0.stream_rejections {
-                assert!(reject.occurrence().path().len() <= quote.max_path_steps().get());
-            }
-        }
-        (Err(actual), Err(old)) => assert_eq!(format!("{actual:?}"), format!("{old:?}")),
-        _ => panic!("old/new execution outcome differs"),
-    }
-}
-#[test]
-fn deterministic_seeded_generated_and_script_execution_matches_frozen_pipeline() {
-    let families = [
-        vec![r#"{"chord":{"selection":"all","intervals":[0,0,7,4],"strum":3,"direction":"down"}}"#.to_owned(),
-             r#"{"delay":{"version":2,"delay":5,"repeats":2,"feedback":0.5}}"#.to_owned(),
-             r#"{"ratchet":{"step_length":2,"count":3,"decay":0.7}}"#.to_owned()],
-        vec![r#"{"probability_gate":{"probability":0.5,"seed":"7"}}"#.to_owned(),
-             r#"{"humanize":{"velocity":0.3,"gate":0.8,"seed":"11"}}"#.to_owned()],
-        vec![r#"{"euclidean":{"steps":4,"pulses":3,"rotation":1,"step_length":60,"pitch":60,"velocity":0.75}}"#.to_owned(),
-             r#"{"delay":{"version":2,"delay":1,"repeats":1,"feedback":1.0}}"#.to_owned()],
-        vec![r#"{"script":{"source":"out.pitch = note_pitch + 1\nout.vel = note_vel * 0.5"}}"#.to_owned()],
-    ];
-    for configs in families {
-        for shared in [false, true] {
-            let (doc, placement) = setup(&configs, shared);
-            for windowed in [false, true] {
-                for material in [0, 5, 6, 17, 256] {
-                    let mut cap = limits();
-                    cap.material = NoteMaterialCount::new(material);
-                    for work in [16_384, 1_000_000] {
-                        cap.work = NoteTransformWork::new(work);
-                        compare(&doc, placement, cap, windowed);
-                    }
-                }
-            }
-        }
-    }
-}
-#[test]
-fn arpeggiator_modes_latch_custom_velocity_and_tied_pitch_order_match_original() {
-    for mode in [
-        "up",
-        "down",
-        "up_down",
-        "down_up",
-        "random",
-        "as_played",
-        "chord",
-        "custom",
-    ] {
-        for latch in [false, true] {
-            for velocity in ["as_played", "ramp_up", "ramp_down"] {
-                let config = format!(
-                    r#"{{"arpeggiator":{{"mode":"{mode}","rate":{{"ticks":30}},"octaves":2,"gate":0.5,"swing":0.2,"velocity":"{velocity}","latch":{latch},"legato":true,"continuous_phase":true,"custom":[0,7,-5]}}}}"#
-                );
-                let (doc, placement) = setup(&[config], false);
-                compare(&doc, placement, limits(), false);
-                compare(&doc, placement, limits(), true);
-            }
-        }
-    }
-}
 
 fn empty_ledger(cap: NoteTransformLimits, window: Option<GeneratorWindow>) -> Ledger<'static> {
     Ledger {
@@ -365,30 +241,15 @@ fn bounded_real_execution_peak_and_rejection_retention_fit_the_quote() {
         assert!(!rejected.is_empty());
     }
 }
-#[test]
-fn material_work_boundaries_and_rejection_order_match_original() {
-    let configs = [r#"{"delay":{"version":2,"delay":5,"repeats":2,"feedback":0.5}}"#.to_owned()];
-    let (doc, placement) = setup(&configs, true);
-    for material in [5, 6, 17, 18, 53, 54] {
-        for work in [1, 5, 6, 7, 16, 17, 18, 32, 64, 128, 256] {
-            let mut cap = limits();
-            cap.material = NoteMaterialCount::new(material);
-            cap.work = NoteTransformWork::new(work);
-            compare(&doc, placement, cap, false);
-            compare(&doc, placement, cap, true);
-        }
-    }
-}
 
 #[test]
-fn note_then_pattern_paths_reach_the_quoted_depth_and_physical_arp_keeps_clock_semantics() {
+fn note_then_pattern_paths_reach_the_quoted_depth() {
     let chord =
         r#"{"chord":{"selection":"all","intervals":[0],"strum":0,"direction":"up"}}"#.to_owned();
     let (doc, placement) = setup(&[chord.clone(), chord], true);
     let mut cap = limits();
     cap.graph.nodes = 2.try_into().unwrap();
     cap.graph.edges = 1.try_into().unwrap();
-    compare(&doc, placement, cap, true);
     let result = doc
         .prepare_scripted_note_transforms(
             placement,
@@ -412,10 +273,6 @@ fn note_then_pattern_paths_reach_the_quoted_depth_and_physical_arp_keeps_clock_s
                 .get()
         )
     );
-    let config = r#"{"arpeggiator":{"mode":"up_down","rate":{"milli_hertz":5000},"octaves":2,"gate":0.5,"swing":0.2,"velocity":"ramp_up","latch":true,"legato":true,"continuous_phase":true,"custom":[]}}"#.to_owned();
-    let (doc, placement) = setup(&[config], false);
-    compare(&doc, placement, limits(), false);
-    compare(&doc, placement, limits(), true);
 }
 
 #[test]

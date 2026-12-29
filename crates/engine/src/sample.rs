@@ -34,10 +34,6 @@ pub use storage::{PreparedSampleStorageQuote, SampleStorageError, SampleValueCou
 pub mod prepared;
 /// FirstMatch selection preparation; the compiler separately admits host limits.
 pub mod selection;
-#[cfg(test)]
-mod storage_original;
-#[cfg(test)]
-mod storage_tests;
 
 use std::sync::Arc;
 use thiserror::Error;

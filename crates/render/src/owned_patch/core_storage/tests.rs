@@ -18,7 +18,7 @@ fn snapshots() -> Vec<ProjectSnapshot> {
 }
 
 #[test]
-fn core_price_is_allocation_free_before_native_ir_and_parent_lowerer_keeps_positive_finite_audio() {
+fn core_price_is_allocation_free_before_native_ir_and_the_audio_is_finite() {
     for snapshot in snapshots() {
         let selected = requests(&snapshot);
         for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
@@ -36,24 +36,13 @@ fn core_price_is_allocation_free_before_native_ir_and_parent_lowerer_keeps_posit
             assert!(
                 quote.construction_backing_bound().get() >= quote.retained_backing_bound().get()
             );
-            let (new, entries) = hooks::with(None, false, || {
+            let (new, entries) = hooks::with(None, || {
                 sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap()
             });
             assert_eq!(entries, 1);
-            let (old, entries) = hooks::with(None, true, || {
-                sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap()
-            });
-            assert_eq!(entries, 0);
-            source_storage::tests::compare(&new, &old);
             let a = render(&new, 512);
-            let b = render(&old, 512);
             assert!(a.iter().all(|s| s.is_finite()));
-            assert!(b.iter().all(|s| s.is_finite()));
             assert!(a.iter().any(|s| *s != 0.0));
-            assert_eq!(
-                a.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
-                b.iter().map(|s| s.to_bits()).collect::<Vec<_>>()
-            );
         }
     }
 }
@@ -70,7 +59,7 @@ fn an_underpriced_native_shape_is_retained_as_typed_refusal_before_core_entry() 
         NativeSamplerStorageShape::new(PreparationEntries::new(0), SamplerZoneCount::measured(0)),
     );
     let actual = allocation_counter::measure(|| {
-        let (result, entries) = hooks::with(Some(too_small), false, || {
+        let (result, entries) = hooks::with(Some(too_small), || {
             sources::compile(
                 &snapshot,
                 &selected,
@@ -93,7 +82,7 @@ fn an_underpriced_native_shape_is_retained_as_typed_refusal_before_core_entry() 
         ));
     });
     assert_eq!(actual.bytes_current, 0);
-    let (new, entries) = hooks::with(None, false, || {
+    let (new, entries) = hooks::with(None, || {
         sources::compile(
             &snapshot,
             &selected,

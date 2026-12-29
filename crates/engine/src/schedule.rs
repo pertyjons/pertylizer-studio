@@ -1398,15 +1398,6 @@ impl<T: Copy> OpenNotes<T> {
             .collect()
     }
 
-    /// Record a refused note without erasing its exact occurrence address.
-    #[cfg(test)]
-    pub(crate) fn record_at(&mut self, now: u64, address: NoteAddress, tag: T) {
-        match self.record_at_with::<storage::Grow>(now, address, tag) {
-            Ok(()) => (),
-            Err(never) => match never {},
-        }
-    }
-
     pub(crate) fn record_at_with<P: storage::BookStorage>(
         &mut self,
         now: u64,
@@ -2111,8 +2102,6 @@ impl AdmittedCompiledStream {
     }
 }
 
-#[cfg(test)]
-mod storage_original;
 #[cfg(test)]
 mod storage_tests;
 

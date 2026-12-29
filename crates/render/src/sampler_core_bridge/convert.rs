@@ -19,22 +19,6 @@ pub(super) fn checked<T, E>(value: std::result::Result<T, E>, what: &'static str
     value.map_err(|_| BridgeError::Unsupported(what))
 }
 
-#[cfg(test)]
-pub(super) fn frame(value: perty_project::sampling::SampleFrame) -> Result<SampleFrame> {
-    Ok(SampleFrame::new(checked(
-        u32::try_from(value.as_u64()),
-        "source frame offset",
-    )?))
-}
-
-#[cfg(test)]
-pub(super) fn region(value: perty_project::sampling::SampleRegion) -> Result<PlaybackRegion> {
-    checked(
-        PlaybackRegion::new(frame(value.start())?, frame(value.end())?),
-        "playback region",
-    )
-}
-
 pub fn prepare_tuning(tuning: &TuningDefinition) -> Result<PreparedTuning> {
     let derived = checked(tuning.derive_frequencies(), "authored tuning")?;
     let mut frequencies = [perty_engine::quantities::Hertz::ZERO; 128];

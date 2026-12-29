@@ -890,7 +890,7 @@ fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_comp
                 bytes: RuntimeBytes::new(required.as_u64() - 1),
                 programs: RuntimeProgramLimit::try_new(3).unwrap(),
             });
-            let (refused, entries) = core_storage::hooks::with(None, false, || {
+            let (refused, entries) = core_storage::hooks::with(None, || {
                 ManagedNativeProgram::compile(
                     &storage,
                     &snapshot,
@@ -909,7 +909,7 @@ fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_comp
             });
             let mut result = None;
             let measured = allocation_counter::measure(|| {
-                result = Some(core_storage::hooks::with(None, false, || {
+                result = Some(core_storage::hooks::with(None, || {
                     ManagedNativeProgram::compile(
                         &storage,
                         &snapshot,

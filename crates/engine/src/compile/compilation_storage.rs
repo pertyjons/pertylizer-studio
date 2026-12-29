@@ -1,12 +1,9 @@
 //! Whole compiler backing from borrowed IR, before allocating validation or latency analysis.
 mod native;
+use super::*;
 pub use native::{
     NativeCompilationStorageQuote, NativeCompilationStorageShape, NativeSamplerStorageShape,
 };
-#[cfg(test)]
-mod ir_original;
-
-use super::*;
 use storage::*;
 
 const STORAGE: StorageContext = StorageContext::new(PreparationStage::Compilation);

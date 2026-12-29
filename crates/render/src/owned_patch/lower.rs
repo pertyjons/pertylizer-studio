@@ -228,10 +228,6 @@ pub(super) fn lower_graph(
     limits: &NativeLimits,
     policy: MixPolicy,
 ) -> Result<GraphProduct> {
-    #[cfg(test)]
-    if core_storage::hooks::parent() {
-        return core_original::lower_graph_original(snapshot, binding, host, limits, policy);
-    }
     compile_route(snapshot, binding.into(), host, limits, policy)
 }
 

@@ -424,8 +424,6 @@ impl<'a> LatencyIndex<'a> {
 }
 
 #[cfg(test)]
-mod storage_original;
-#[cfg(test)]
 mod storage_tests;
 
 fn guarded_history_bytes(

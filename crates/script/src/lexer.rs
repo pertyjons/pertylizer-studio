@@ -420,6 +420,4 @@ fn is_ident_continue(c: u8) -> bool {
 mod tests;
 
 #[cfg(test)]
-pub(crate) mod original;
-#[cfg(test)]
 mod storage_tests;

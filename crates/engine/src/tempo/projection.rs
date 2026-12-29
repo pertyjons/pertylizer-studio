@@ -359,6 +359,4 @@ impl OrderedPoints {
 mod tests;
 
 #[cfg(test)]
-mod original;
-#[cfg(test)]
 mod storage_tests;

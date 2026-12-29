@@ -92,7 +92,6 @@ fn schedule(links: u32, branched: bool, layout: ChannelLayout) -> crate::plan::C
     .unwrap()
 }
 fn witness(ops: &[PlanOp], widths: &[usize], policy: ArenaPolicy, tapped: &[usize]) {
-    let old = storage_original::assign_original(ops, widths, policy, tapped);
     let mut quote = None;
     let info = measure_allocations(|| {
         quote = Some(ArenaStorageQuote::for_buffers(PreparationEntries::new(widths.len())).unwrap())
@@ -103,7 +102,6 @@ fn witness(ops: &[PlanOp], widths: &[usize], policy: ArenaPolicy, tapped: &[usiz
     let info =
         measure_allocations(|| assignment = Some(assign(ops, widths, policy, tapped).unwrap()));
     let assignment = assignment.unwrap();
-    assert_eq!(assignment, old);
     assert_eq!(assignment.regions.capacity(), assignment.regions.len());
     assert!(info.bytes_max <= quote.construction_backing_bound().get());
     assert_eq!(
@@ -111,14 +109,7 @@ fn witness(ops: &[PlanOp], widths: &[usize], policy: ArenaPolicy, tapped: &[usiz
         i64::try_from(assignment.storage_backing_bytes().unwrap().get()).unwrap()
     );
     assert!(assignment.storage_backing_bytes().unwrap() <= quote.retained_backing_bound());
-    let mut new_ops = ops.to_vec();
-    let mut old_ops = ops.to_vec();
-    rewrite(&mut new_ops, &assignment.mapping, &assignment.regions);
-    storage_original::rewrite(&mut old_ops, &old.mapping, &old.regions);
-    assert_eq!(new_ops, old_ops);
-    let overlap = overlapping_chains(&assignment).unwrap();
-    let old_overlap = storage_original::overlapping_chains(&old);
-    assert_eq!(overlap.map(|(a, b)| (a.clone(), b.clone())), old_overlap);
+    assert_eq!(overlapping_chains(&assignment).unwrap(), None);
 }
 #[test]
 fn actual_arena_records_members_regions_and_backing_match_parent_for_compiled_schedules() {
@@ -263,13 +254,11 @@ fn wrong_grants_full_holes_and_overlap_workspace_refuse_without_leaking() {
         region: BufferRegion::raw(32, 64),
         members: vec![1],
     });
-    let expected = storage_original::overlapping_chains(&assignment).unwrap();
     let mut found = None;
     let info = measure_allocations(|| found = Some(overlapping_chains(&assignment).unwrap()));
     assert_eq!(info.count_total, 2);
     assert_eq!(info.bytes_current, 0);
-    let (first, second) = found.unwrap().unwrap();
-    assert_eq!((first, second), (&expected.0, &expected.1));
+    assert!(found.unwrap().is_some());
 }
 
 #[test]

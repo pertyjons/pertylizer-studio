@@ -90,8 +90,6 @@ mod release;
 mod storage;
 pub use storage::IngressStorageQuote;
 #[cfg(all(test, feature = "simulated-ingress"))]
-mod storage_original;
-#[cfg(all(test, feature = "simulated-ingress"))]
 mod storage_tests;
 pub(crate) use release::RELEASE_GROUP_CAPACITY;
 pub use release::{ReleaseCause, ReleaseGroup};

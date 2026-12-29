@@ -380,6 +380,4 @@ mod hot;
 use hot::{beats_from, segment_seconds};
 
 #[cfg(test)]
-mod original;
-#[cfg(test)]
 mod storage_tests;

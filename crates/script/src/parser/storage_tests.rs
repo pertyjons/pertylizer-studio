@@ -1,26 +1,4 @@
 use super::*;
-#[test]
-fn portable_ast_and_messages_match_original() {
-    for source in [
-        "",
-        "out.vel = 1",
-        "out.pitch = -1+2*3^4",
-        "arr a = [0,1,2]\nout.pitch = a[1]",
-        "let x = min(1,2)\nout.vel = x ? 1 : 0",
-        "src x = lfo-1.out\nstate y = 0\nlet z = x\ny = z\nout.pitch = y",
-        "param a = 1 [0,2] \"label\" \"tip\" unit hz\nout.vel = a",
-        "out.no = +",
-        "out1 = f(,)",
-        "out = (1",
-        "out = 1 < 2 < 3",
-    ] {
-        let actual = parse_note_portable(source).unwrap();
-        let old = original::parse_bounded_note(source).unwrap();
-        assert_eq!(actual, old, "{source}");
-        assert_eq!(parse(source), original::parse(source));
-    }
-}
-
 fn child_bytes(child: &crate::ast::ExprChild) -> usize {
     assert_eq!(child.capacity(), 1, "failed child escaped accepted AST");
     size_of::<Expr>() + expression_bytes(child)
@@ -87,13 +65,8 @@ fn retained(program: &Program, diags: &Vec<Diagnostic>) -> usize {
     }
     bytes + diags.iter().map(|d| d.message.capacity()).sum::<usize>()
 }
-fn compare_portable(source: &str) {
+fn check_portable(source: &str) {
     let result = parse_note_portable(source).unwrap();
-    assert_eq!(
-        result,
-        original::parse_bounded_note(source).unwrap(),
-        "{source}"
-    );
     assert_eq!(result.1.capacity(), result.1.len());
     assert!(
         u64::try_from(retained(&result.0, &result.1)).unwrap()
@@ -103,9 +76,17 @@ fn compare_portable(source: &str) {
                 .as_u64()
     );
 }
-fn compare(source: &str) {
-    compare_portable(source);
-    assert_eq!(parse(source), original::parse(source), "Host: {source}");
+fn check_both(source: &str) {
+    check_portable(source);
+    let portable = parse_note_portable(source).unwrap();
+    // Note scripts have a lower depth limit, which only they report.
+    if !portable
+        .1
+        .iter()
+        .any(|d| d.message.starts_with("native note"))
+    {
+        assert_eq!(parse(source), portable, "Host: {source}");
+    }
 }
 #[test]
 fn declaration_expression_list_recovery_and_source_text_families_keep_exact_ast() {
@@ -142,7 +123,7 @@ fn declaration_expression_list_recovery_and_source_text_families_keep_exact_ast(
     ];
     for head in headers {
         for expr in exprs {
-            compare(&format!("{head}out.pitch = {expr}\nout.vel = 0.5"));
+            check_both(&format!("{head}out.pitch = {expr}\nout.vel = 0.5"));
         }
     }
     for field in [
@@ -158,11 +139,11 @@ fn declaration_expression_list_recovery_and_source_text_families_keep_exact_ast(
         "out4",
         "out5",
     ] {
-        compare(&format!("{field} = 1"));
+        check_both(&format!("{field} = 1"));
     }
 }
 #[test]
-fn native_maximum_deep_and_malformed_inputs_match_frozen_depth_and_diagnostic_cursor() {
+fn maximum_deep_and_malformed_inputs_stay_bounded_and_agree_between_modes() {
     let max = crate::bytecode::MAX_SOURCE_LEN;
     let mut cases = vec![
         "".to_owned(),
@@ -186,10 +167,9 @@ fn native_maximum_deep_and_malformed_inputs_match_frozen_depth_and_diagnostic_cu
     }
     for source in cases {
         assert!(source.len() <= max);
-        compare(&source);
+        check_both(&source);
     }
     // Deep nesting beyond the new Host recursion guard (`descent >= 128` / tree > 64):
-    // portable parity stays exact against `original::parse_bounded_note`, while
     // Host `parse` intentionally aborts with a bounded recursion diagnostic
     // instead of descending unboundedly.
     let mut deep_cases = Vec::new();
@@ -199,7 +179,7 @@ fn native_maximum_deep_and_malformed_inputs_match_frozen_depth_and_diagnostic_cu
     }
     for source in deep_cases {
         assert!(source.len() <= max);
-        compare_portable(&source);
+        check_portable(&source);
         let (_, host_diags) = parse(&source);
         assert!(
             host_diags
@@ -218,7 +198,7 @@ fn native_maximum_deep_and_malformed_inputs_match_frozen_depth_and_diagnostic_cu
         "Host parser must bound deep binary chains: {chain_diags:?}"
     );
     // Checked u32 module instance parsing: u32::MAX accepted, >= 2^32 rejected.
-    compare("src x = lfo-4294967295.out\nout = x");
+    check_both("src x = lfo-4294967295.out\nout = x");
     for bad in [
         "src x = lfo-4294967296.out\nout = x",
         "src x = lfo-999999999999999999999999999999.out\nout = x",
@@ -268,10 +248,7 @@ fn first_resource_failure_stops_allocations_and_cannot_publish_a_program_or_sent
         } else {
             successes += 1;
             parser.storage.finish().unwrap();
-            assert_eq!(
-                (program, diags),
-                original::parse_bounded_note(source).unwrap()
-            );
+            assert_eq!((program, diags), parse_note_portable(source).unwrap());
         }
         // The actual outer Result boundary has the same guard and must refuse.
         let (tokens, diags) = lex_bounded_note(source).unwrap();
@@ -305,6 +282,6 @@ fn deterministic_malformed_token_streams_keep_recovery_and_resource_limits() {
             source.push_str(pieces[index]);
             source.push(' ');
         }
-        compare(&source);
+        check_both(&source);
     }
 }

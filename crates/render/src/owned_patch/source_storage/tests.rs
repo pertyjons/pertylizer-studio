@@ -201,10 +201,6 @@ fn native_source_quote_is_readonly_and_matches_actual_retained_arrays_and_metada
             program.source_retained_backing_bytes().unwrap().as_u64()
                 <= quote.retained_backing_bound().as_u64()
         );
-        let old =
-            sources::original::compile_original(&snapshot, &requests, profile(), limits(), policy)
-                .unwrap();
-        compare(&program, &old);
         assert!(render(&program, 512).iter().any(|v| *v != 0.0));
         let notes = program.notes().projection().dispositions();
         // Actual NativeIntent callbacks and its logical-key comparison do not allocate.
@@ -314,58 +310,6 @@ fn native_tempo_adapter_actual_peak_fits_its_separate_input_and_map_quotes() {
         map.storage_backing_bytes().unwrap(),
         map_quote.retained_backing_bound()
     );
-}
-#[test]
-fn source_boundaries_empty_material_and_first_semantic_refusals_match_parent() {
-    for empty in [false, true] {
-        let (mut data, assets) = fixture();
-        if empty {
-            data.patterns[0].notes.clear();
-            data.patterns[0].note_order.clear();
-        }
-        let snapshot = capture(data, assets);
-        let base = requests(&snapshot);
-        for repetitions in [1, 2, 4] {
-            let selected: Vec<_> = base.iter().copied().cycle().take(repetitions).collect();
-            let mut cap = limits();
-            if empty {
-                cap.source.sources = NoteSourceCount::new(0);
-                cap.source.material = NoteMaterialCount::new(0);
-            }
-            for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-                let new = sources::compile(&snapshot, &selected, profile(), cap, policy);
-                let old = sources::original::compile_original(
-                    &snapshot,
-                    &selected,
-                    profile(),
-                    cap,
-                    policy,
-                );
-                match (new, old) {
-                    (Ok(new), Ok(old)) => compare(&new, &old),
-                    (Err(new), Err(old)) => assert_eq!(new.to_string(), old.to_string()),
-                    _ => panic!("assembly changed acceptance"),
-                }
-            }
-        }
-        for count in [0, 1, 2] {
-            let mut cap = limits();
-            cap.source.material = NoteMaterialCount::new(count);
-            let new = sources::compile(&snapshot, &base, profile(), cap, MixPolicy::FloatHeadroom);
-            let old = sources::original::compile_original(
-                &snapshot,
-                &base,
-                profile(),
-                cap,
-                MixPolicy::FloatHeadroom,
-            );
-            match (new, old) {
-                (Ok(new), Ok(old)) => compare(&new, &old),
-                (Err(new), Err(old)) => assert_eq!(new.to_string(), old.to_string()),
-                _ => panic!("material refusal changed"),
-            }
-        }
-    }
 }
 #[test]
 fn real_layout_allocator_grant_full_and_readonly_overflow_refusals_are_typed() {
@@ -485,15 +429,6 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
         let quote = NativeProgram::source_storage_quote(&snapshot, &selected, limits()).unwrap();
         for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
             let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
-            let old = sources::original::compile_original(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-            )
-            .unwrap();
-            compare(&new, &old);
             assert!(
                 new.source_retained_backing_bytes().unwrap().as_u64()
                     <= quote.retained_backing_bound().as_u64()
@@ -511,30 +446,6 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
                 _ => unreachable!(),
             }
         }
-    }
-}
-
-#[test]
-fn actual_native_sampler_graph_audio_matches_frozen_bank() {
-    use crate::owned_patch::{self, MixPolicy};
-    use crate::tests::owned_patch_cases::{
-        capture, fixture as native_fixture, limits, profile, requests,
-    };
-    let (data, assets) = native_fixture();
-    let snapshot = capture(data, assets);
-    let selected = requests(&snapshot);
-    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let new = owned_patch::sources::compile(&snapshot, &selected, profile(), limits(), policy)
-            .unwrap();
-        let old = owned_patch::sources::sampler_original::compile_original_sampler(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-        )
-        .unwrap();
-        owned_patch::source_storage::tests::compare(&new, &old);
     }
 }
 

@@ -1264,6 +1264,4 @@ fn feedback_boundaries(ir: &GraphIr) -> Result<(), CompileError> {
 }
 
 #[cfg(test)]
-mod storage_original;
-#[cfg(test)]
 mod storage_tests;

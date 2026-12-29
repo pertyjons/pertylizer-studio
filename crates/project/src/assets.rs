@@ -33,9 +33,6 @@ mod identity;
 pub use identity::*;
 mod pcm;
 pub use pcm::*;
-#[cfg(test)]
-mod storage_original;
-
 #[derive(Debug, Error)]
 pub enum AssetError {
     #[error("canonical PCM storage requires {required:?}, available {available:?}")]

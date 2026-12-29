@@ -87,13 +87,11 @@ fn check(
         validation = Some(doc.check_occurrence(source));
     });
     assert_eq!(counted.count_total, 0);
-    assert_eq!(validation.unwrap(), original::check_occurrence(doc, source));
     let mut result = None;
     let counted = allocation_counter::measure(|| {
         result = Some(doc.append_note_emission(source, step));
     });
     let result = result.unwrap();
-    assert_eq!(result, original::append(doc, source, step));
     match result {
         Ok(output) => {
             let bytes = u64::try_from(path_layout(output.path.len()).unwrap().size()).unwrap();

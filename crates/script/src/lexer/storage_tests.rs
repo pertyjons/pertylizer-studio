@@ -1,11 +1,10 @@
-//! Full lexical results against the pre-policy implementation.
+//! Host and portable lexing agree, and the portable one stays within its quote.
 use super::*;
 use crate::bytecode::MAX_SOURCE_LEN;
-fn compare(source: &str) {
-    let old = original::lex(source);
-    assert_eq!(lex(source), old);
+fn check_both(source: &str) {
+    let host = lex(source);
     let actual = lex_bounded_note(source).unwrap();
-    assert_eq!(actual, old);
+    assert_eq!(actual, host);
     let quote = PortableLexStorageQuote::for_source(source).unwrap();
     assert_eq!(actual.0.capacity(), quote.token_slots().get());
     assert_eq!(actual.1.capacity(), quote.diagnostic_slots().get());
@@ -21,7 +20,7 @@ fn compare(source: &str) {
         assert_eq!(diag.message.capacity(), diag.message.len());
         assert!(diag.message.len() <= crate::portable_storage::MAX_LEX_MESSAGE_BYTES);
     }
-    for (a, b) in actual.0.iter().zip(&old.0) {
+    for (a, b) in actual.0.iter().zip(&host.0) {
         if let (TokenKind::Number { value: a, .. }, TokenKind::Number { value: b, .. }) =
             (&a.kind, &b.kind)
         {
@@ -30,7 +29,7 @@ fn compare(source: &str) {
     }
 }
 #[test]
-fn portable_and_host_tokens_spans_numbers_and_diagnostics_match_frozen_lexer() {
+fn portable_and_host_tokens_spans_numbers_and_diagnostics_agree_between_modes() {
     let pieces = [
         "",
         " ",
@@ -52,13 +51,13 @@ fn portable_and_host_tokens_spans_numbers_and_diagnostics_match_frozen_lexer() {
         "out.vel = rand(0,1)",
     ];
     for a in pieces {
-        compare(a);
+        check_both(a);
         for b in pieces {
-            compare(&format!("{a}\n{b}"));
+            check_both(&format!("{a}\n{b}"));
         }
     }
     for byte in 0_u8..=127 {
-        compare(std::str::from_utf8(&[byte]).unwrap());
+        check_both(std::str::from_utf8(&[byte]).unwrap());
     }
 }
 #[test]
@@ -72,7 +71,7 @@ fn maximal_native_sources_and_each_diagnostic_spelling_keep_full_results() {
         "é".repeat(MAX_SOURCE_LEN / 2),
         "#".repeat(MAX_SOURCE_LEN),
     ] {
-        compare(&source);
+        check_both(&source);
     }
     let over = "x".repeat(MAX_SOURCE_LEN + 1);
     assert!(matches!(

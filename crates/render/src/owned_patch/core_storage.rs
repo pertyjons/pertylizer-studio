@@ -110,38 +110,30 @@ pub(super) mod hooks {
     use std::cell::Cell;
     thread_local! {
         static OVERRIDE:Cell<Option<NativeCompilationStorageShape>>=const{Cell::new(None)};
-        static PARENT:Cell<bool>=const{Cell::new(false)};
         static ENTRIES:Cell<usize>=const{Cell::new(0)};
     }
     pub(super) fn shape(actual: NativeCompilationStorageShape) -> NativeCompilationStorageShape {
         OVERRIDE.with(|v| v.get().unwrap_or(actual))
-    }
-    pub(in super::super) fn parent() -> bool {
-        PARENT.with(Cell::get)
     }
     pub(in super::super) fn core_entry() {
         ENTRIES.with(|v| v.set(v.get() + 1));
     }
     struct Reset {
         shape: Option<NativeCompilationStorageShape>,
-        parent: bool,
         entries: usize,
     }
     impl Drop for Reset {
         fn drop(&mut self) {
             OVERRIDE.with(|v| v.set(self.shape));
-            PARENT.with(|v| v.set(self.parent));
             ENTRIES.with(|v| v.set(self.entries));
         }
     }
     pub(in super::super) fn with<T>(
         shape: Option<NativeCompilationStorageShape>,
-        parent: bool,
         body: impl FnOnce() -> T,
     ) -> (T, usize) {
         let _reset = Reset {
             shape: OVERRIDE.with(|v| v.replace(shape)),
-            parent: PARENT.with(|v| v.replace(parent)),
             entries: ENTRIES.with(|v| v.replace(0)),
         };
         let result = body();

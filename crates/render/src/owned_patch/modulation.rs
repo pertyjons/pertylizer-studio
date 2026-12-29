@@ -14,8 +14,6 @@ pub(super) use perty_project::voice_signals::is_intrinsic_control_source as is_c
 #[cfg(test)]
 use routes::stable_sort_routes;
 pub(super) use routes::{Route, RouteSource, RouteStorageQuote, routes};
-#[cfg(test)]
-use targets::native_key;
 pub(super) use targets::{physical_field, resolve_parameter_target};
 
 /// Modulation depth scales (at unity control amount) for the native
@@ -37,7 +35,5 @@ pub(super) fn map_parameter_layer(layer: ModulationParameterLayer) -> ParameterR
     }
 }
 
-#[cfg(test)]
-pub(super) mod original;
 #[cfg(test)]
 mod storage_tests;

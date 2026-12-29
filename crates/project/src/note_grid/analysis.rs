@@ -503,9 +503,6 @@ impl Workspace<'_> {
 }
 
 #[cfg(test)]
-mod original;
-
-#[cfg(test)]
 mod tests;
 
 /// Check a proposed connection against the same rules as a captured graph.

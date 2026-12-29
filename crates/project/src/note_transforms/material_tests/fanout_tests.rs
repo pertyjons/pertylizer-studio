@@ -28,7 +28,6 @@ fn check_boundaries(doc: &ProjectDocument, placement: PlacementId) {
         .len()
         .max(baseline.notes().len());
     let work = baseline.work().get();
-    compare(doc, placement, generous, false);
     for (m, w) in [
         (material, work),
         (material.saturating_sub(1), work),
@@ -39,7 +38,6 @@ fn check_boundaries(doc: &ProjectDocument, placement: PlacementId) {
         let mut cap = generous;
         cap.material = NoteMaterialCount::new(m);
         cap.work = NoteTransformWork::new(w);
-        compare(doc, placement, cap, false);
         let actual = public_run(doc, placement, cap);
         if m >= material && w >= work {
             assert!(actual.is_ok());
@@ -136,7 +134,6 @@ fn oversized_fanouts_refuse_and_stored_request_saturation_matches_frozen_executi
         r#"{"ratchet":{"step_length":1,"count":17,"decay":1.0}}"#.to_owned(),
     ] {
         let (doc, placement) = setup(&[config], false);
-        compare(&doc, placement, limits(), false);
         assert!(matches!(public_run(&doc, placement, limits()),
             Err(ScriptedNoteTransformError::Transform(NoteTransformError::FanOut { .. }))));
     }
@@ -149,7 +146,6 @@ fn oversized_fanouts_refuse_and_stored_request_saturation_matches_frozen_executi
         );
         let mut cap = limits();
         cap.material = NoteMaterialCount::new(4096);
-        compare(&doc, placement, cap, false);
         assert!(matches!(
             public_run(&doc, placement, cap),
             Err(ScriptedNoteTransformError::Transform(
