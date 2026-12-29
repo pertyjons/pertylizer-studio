@@ -62,6 +62,24 @@ impl Lab {
         Err(format!("{name} did not answer").into())
     }
 
+    /// Flushes as the window does until `done`, and gives up after `seconds`.
+    #[track_caller]
+    fn until(
+        &mut self,
+        what: &str,
+        seconds: u64,
+        done: impl Fn(&Self) -> Checked<bool>,
+    ) -> Checked {
+        let start = Instant::now();
+        while !done(self)? {
+            let waiting = start.elapsed() < Duration::from_secs(seconds);
+            assert!(waiting, "gave up after {seconds} s: {what}");
+            self.ui.flush_windows(self.ui.now())?;
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Ok(())
+    }
+
     fn inspect(&mut self, mut filter: Value) -> Checked<Vec<Value>> {
         for part in ["geometry", "items", "properties"] {
             filter[part] = true.into();

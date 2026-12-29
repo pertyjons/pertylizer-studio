@@ -189,6 +189,15 @@ impl Window {
         Ok(body)
     }
 
+    /// Studio, and not pert-ui, must refuse the request for `reason`.
+    fn refuse(&mut self, tool: &str, arguments: Value, reason: &str) -> Checked {
+        let (accepted, body) = self.call(tool, arguments)?;
+        assert!(!accepted, "{tool}: {body}");
+        assert_eq!(body["error"]["code"], "application", "{tool}: {body}");
+        assert_eq!(body["error"]["reason"], reason, "{tool}: {body}");
+        Ok(())
+    }
+
     /// The only one in view that matches.
     fn find(&mut self, query: Value) -> Checked<Value> {
         let mut asked = query.clone();
@@ -297,10 +306,7 @@ fn the_catalog_has_the_tools_of_both() -> Checked {
     );
     let (ok, page) = window.call("studio_activity", json!({}))?;
     assert!(ok && page["entries"].is_array(), "{page}");
-    let (ok, error) = window.call("studio_activity", json!({"offset":-1}))?;
-    assert!(!ok && error["error"]["code"] == "application", "{error}");
-    assert_eq!(error["error"]["reason"], "invalid_arguments", "{error}");
-    Ok(())
+    window.refuse("studio_activity", json!({"offset":-1}), "invalid_arguments")
 }
 
 #[test]
@@ -336,12 +342,7 @@ fn a_captured_window_is_a_private_image() -> Checked {
     for _ in 1..16 {
         window.accept("ui_capture", json!({}))?;
     }
-    let (accepted, body) = window.call("ui_capture", json!({}))?;
-    assert!(
-        !accepted && body["error"]["code"] == "application",
-        "{body}"
-    );
-    assert_eq!(body["error"]["reason"], "file_limit", "{body}");
+    window.refuse("ui_capture", json!({}), "file_limit")?;
     let after = window.files()?;
     assert_eq!(after.len(), before.len() + 16);
     Ok(())
@@ -352,16 +353,13 @@ fn a_captured_window_is_a_private_image() -> Checked {
 fn a_measurement_needs_audio_and_valid_steps() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let before = window.files()?;
-    for (request, expected) in [
+    for (request, reason) in [
         (json!({"save":true}), "no_audio"),
         (json!({"steps":0}), "invalid_arguments"),
         (json!({"steps":201}), "invalid_arguments"),
         (json!({"compare":true}), "no_audio"),
     ] {
-        let (accepted, body) = window.call("studio_measure", request)?;
-        let code = &body["error"]["code"];
-        assert!(!accepted && code == "application", "{body}");
-        assert_eq!(body["error"]["reason"], expected, "{body}");
+        window.refuse("studio_measure", request, reason)?;
     }
     assert_eq!(window.files()?, before);
     Ok(())
@@ -371,12 +369,7 @@ fn a_measurement_needs_audio_and_valid_steps() -> Checked {
 #[ignore = "opens a window"]
 fn playback_and_layout_are_reported() -> Checked {
     let mut window = Window::open("--mod-grid-lab")?;
-    let (accepted, body) = window.call("studio_playback", json!({}))?;
-    assert!(
-        !accepted && body["error"]["code"] == "application",
-        "{body}"
-    );
-    assert_eq!(body["error"]["reason"], "no_playback", "{body}");
+    window.refuse("studio_playback", json!({}), "no_playback")?;
     window.sound_layout()?;
     let audio = window.find(json!({"key":"audio-status"}))?;
     if audio["value"] == true {

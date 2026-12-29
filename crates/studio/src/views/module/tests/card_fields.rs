@@ -120,9 +120,7 @@ fn advanced_groups_open_when_they_hold_a_change() -> Result<(), Error> {
             .ok_or("content")?;
         for (group, expected) in [("group-1", open), ("group-2", false)] {
             let section = mounted.ui.find(&content, &[group])?.ok_or(group)?;
-            let shown = Driver::new(&mut mounted.ui)
-                .semantics(&section)
-                .map_err(|e| e.to_string())?;
+            let shown = Driver::new(&mut mounted.ui).semantics(&section)?;
             assert_eq!(shown.expanded, Some(expected), "{group}");
         }
     }
@@ -142,9 +140,7 @@ fn long_tables_start_closed() -> Result<(), Error> {
             .ui
             .find_descendant(&mounted.root, title)?
             .ok_or(title)?;
-        let shown = Driver::new(&mut { mounted.ui })
-            .semantics(&table)
-            .map_err(|e| e.to_string())?;
+        let shown = Driver::new(&mut { mounted.ui }).semantics(&table)?;
         assert_eq!(shown.expanded, Some(open), "{variant}");
     }
     Ok(())
@@ -160,8 +156,8 @@ fn a_table_opens_and_edits_its_rows() -> Result<(), Error> {
         .ok_or("table")?;
     mounted.ui.focus(&table)?;
     let mut driver = Driver::new(&mut mounted.ui);
-    driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
     mounted.enter("content", "segments-3-level", "41.5")?;
     assert_eq!(read_back(&song, &node, "/segments/3/level")?, 0.415);
     assert_eq!(
@@ -175,8 +171,7 @@ fn a_table_opens_and_edits_its_rows() -> Result<(), Error> {
         .ok_or("row number")?;
     assert_eq!(
         Driver::new(&mut mounted.ui)
-            .semantics(&first)
-            .map_err(|e| e.to_string())?
+            .semantics(&first)?
             .name
             .as_deref(),
         Some("0")
@@ -248,8 +243,7 @@ fn unusual_script_declarations_mount_as_separate_controls() -> Result<(), Error>
     let caption = mounted.part("content", &fixed, "caption")?;
     assert_eq!(
         Driver::new(&mut mounted.ui)
-            .semantics(&caption)
-            .map_err(|e| e.to_string())?
+            .semantics(&caption)?
             .name
             .as_deref(),
         Some("Fixed")

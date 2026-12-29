@@ -53,7 +53,7 @@ class Review(unittest.TestCase):
                 ({"error": "could not read frequency"}, "observed unavailable"),
                 ({"actual_hz": 512.5}, "observed 512.5 Hz"),
             ]:
-                report = {"blocked": "Blocked by command palette", **fields}
+                report = {"blocked": "Blocked by a dialog", **fields}
                 (evidence / "report.json").write_text(json.dumps(report), encoding="utf-8")
                 errors = ui.report(run, 101)
                 self.assertIn(f"Blocked edit expected 440 Hz, {message}", errors)

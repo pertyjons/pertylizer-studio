@@ -27,11 +27,7 @@ fn curve_drag_updates_a_fixed_tooltip_until_escape() -> Result<(), Error> {
                 .visible)
         };
         let read = |ui: &mut Runtime| -> Result<_, Error> {
-            let name = Driver::new(ui)
-                .semantics(&label)
-                .map_err(|e| e.to_string())?
-                .name
-                .ok_or("readout")?;
+            let name = Driver::new(ui).semantics(&label)?.name.ok_or("readout")?;
             Ok((ui.bounds(&tip)?.ok_or("tip bounds")?, name))
         };
         pointer(
@@ -45,9 +41,7 @@ fn curve_drag_updates_a_fixed_tooltip_until_escape() -> Result<(), Error> {
         assert!(visible(&mounted.ui)?);
         assert_ne!(initial, changed);
         assert_eq!(start.y(), end.y());
-        Driver::new(&mut mounted.ui)
-            .key(KeyCode::Escape)
-            .map_err(|e| e.to_string())?;
+        Driver::new(&mut mounted.ui).key(KeyCode::Escape)?;
         assert!(!visible(&mounted.ui)?);
         assert_eq!(before, revision(&song));
     }
@@ -267,9 +261,7 @@ fn an_mseg_node_keeps_its_own_time_range() -> Result<(), Error> {
         song.borrow_mut()
             .write_fields_json(expected, node.id, &fields)?;
         follow_node(&song, node.id)?;
-        Driver::new(&mut mounted.ui)
-            .settle()
-            .map_err(|e| e.to_string())?;
+        Driver::new(&mut mounted.ui).settle()?;
     }
     let (_, bounds) = editor(&mounted, "mseg-editor")?;
     let times = |song: &Rc<RefCell<Song>>| -> Result<(f64, f64), Error> {
@@ -338,9 +330,7 @@ fn an_mseg_loop_with_an_inactive_end_is_not_drawn() -> Result<(), Error> {
     song.borrow_mut()
         .write_field_json(expected, node.id, "/loop_end", "3")?;
     follow_node(&song, node.id)?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(reported(&mounted, "loop")?, "1-3");
     Ok(())
 }
@@ -388,9 +378,7 @@ fn an_envelope_stage_keeps_its_own_time_range() -> Result<(), Error> {
         ],
     )?;
     follow_node(&song, node.id)?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     fling(&mut mounted)?;
     assert_eq!(number(&song, &node, "/release")?, longest);
     Ok(())

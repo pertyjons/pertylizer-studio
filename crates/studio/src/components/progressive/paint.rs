@@ -18,7 +18,7 @@ impl ProgressiveKnob {
         if unit > 0.0 {
             let center = Point::new(x + side * 0.5, y + side * 0.5)?;
             let exact = self.scale.position(self.value);
-            let below = self.value < self.scale.value(0.0);
+            let below = f64::from(self.value) < self.scale.low;
             let above = exact > 1.0;
             let n = exact.clamp(0.0, 1.0);
             let warm = self.scale.warm();

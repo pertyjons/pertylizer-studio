@@ -17,11 +17,9 @@ fn refused_key_range_restores_the_slider_without_another_edit() -> Result<(), Er
             Ok(Some(held))
         })?;
     let id = ui.mount_tree(slider)?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     ui.focus(&id)?;
-    Driver::new(&mut ui)
-        .key(KeyCode::ArrowRight)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
     assert_eq!(pair.get()?, range);
     assert_eq!(attempts.get(), 1);
     Ok(())

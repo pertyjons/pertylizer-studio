@@ -43,9 +43,9 @@ fn enter(
     let field = ui.find_descendant(&row, "value")?.ok_or("Missing value")?;
     ui.text_command(&field, TextCommand::BeginEdit)?;
     let mut driver = Driver::new(ui);
-    driver.type_text(text).map_err(|e| e.to_string())?;
-    driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.type_text(text)?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
     Ok(())
 }
 
@@ -84,7 +84,7 @@ fn check_round_trip(seed: u32, rate: &str) -> Result<(), Error> {
         Some(endpoint),
         "studio".into(),
     )?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     enter(&mut ui, &root, &ui_seed, "seed", &seed.to_string())
         .map_err(|e| format!("Seed entry: {e}"))?;
     enter(&mut ui, &root, &oscillator, "rate", rate).map_err(|e| format!("Rate entry: {e}"))?;

@@ -45,13 +45,8 @@ fn child(ui: &Runtime, parent: &WidgetId, key: &str) -> Checked<WidgetId> {
         ui,
         Selector::within(Selector::Id(ui.inspection_id(parent)?), Selector::key(key)),
     )?;
-    let id = ui
-        .find_descendant(parent, key)?
-        .ok_or_else(|| format!("Missing {key}"))?;
-    if component.id != ui.inspection_id(&id)? {
-        return Err(format!("Wrong incarnation for {key}").into());
-    }
-    Ok(id)
+    ui.find_inspected(component.id)
+        .ok_or_else(|| format!("Missing {key}").into())
 }
 
 impl Lab {
@@ -181,14 +176,10 @@ fn ready(ui: &Runtime, selected: &Target) -> Checked<Point> {
         return Err("Stale target".into());
     }
     let point = center(&current)?;
-    let palette = one(ui, Selector::key("command-palette"))?;
-    match palette.details.properties.get("status") {
-        Some(InspectValue::Text(status)) if status == "Closed" => Ok(point),
-        Some(InspectValue::Text(status)) if status == "Open" => {
-            Err("Blocked by command palette".into())
-        }
-        _ => Err("Unknown palette state".into()),
+    if ui.blocking_dialog(&selected.widget)?.is_some() {
+        return Err("Blocked by a dialog".into());
     }
+    Ok(point)
 }
 
 // Probe the original coordinate without Driver::click's automatic reveal.
@@ -365,7 +356,7 @@ fn obstructed(lab: &mut Lab) -> Checked<(Target, String)> {
     let target = lab.target(lab.frequency()?)?;
     let snapshot = lab.ui.inspect();
     let blocker = edit(&mut lab.ui, &target, "512.5").unwrap_err().to_string();
-    assert_eq!(blocker, "Blocked by command palette");
+    assert_eq!(blocker, "Blocked by a dialog");
     assert_eq!(lab.ui.inspect(), snapshot);
     Ok((target, blocker))
 }

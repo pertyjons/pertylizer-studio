@@ -85,7 +85,7 @@ fn fields_for(song: &Owner, node: &GraphNode) -> Result<Vec<Field>, Error> {
 }
 
 fn settle(m: &mut Mounted) -> Result<(), Error> {
-    Driver::new(&mut m.ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut m.ui).settle()?;
     Ok(())
 }
 
@@ -107,9 +107,7 @@ fn expand(m: &mut Mounted, fields: &[Field]) -> Result<(), Error> {
         for key in keys {
             if let Some(id) = m.ui.find_descendant(&m.root, &key)? {
                 m.ui.focus(&id)?;
-                Driver::new(&mut m.ui)
-                    .key(KeyCode::Enter)
-                    .map_err(|e| e.to_string())?;
+                Driver::new(&mut m.ui).key(KeyCode::Enter)?;
                 settle(m)?;
             }
         }
@@ -129,8 +127,7 @@ fn control(m: &Mounted, f: &Field, side: &str) -> Result<WidgetId, Error> {
 
 fn value(m: &mut Mounted, id: &WidgetId) -> Result<SemanticValue, Error> {
     Driver::new(&mut m.ui)
-        .semantics(id)
-        .map_err(|e| e.to_string())?
+        .semantics(id)?
         .value
         .ok_or_else(|| "No value".into())
 }
@@ -152,7 +149,7 @@ fn edit(m: &mut Mounted, f: &Field, map: &Value, id: &WidgetId) -> Result<Value,
                 } else {
                     KeyCode::Home
                 };
-                Driver::new(&mut m.ui).key(key).map_err(|e| e.to_string())?;
+                Driver::new(&mut m.ui).key(key)?;
             } else {
                 m.enter_value(id, &text)?;
             }
@@ -168,9 +165,7 @@ fn edit(m: &mut Mounted, f: &Field, map: &Value, id: &WidgetId) -> Result<Value,
             json!(end)
         }
         Kind::Switch => {
-            Driver::new(&mut m.ui)
-                .click(id)
-                .map_err(|e| e.to_string())?;
+            Driver::new(&mut m.ui).click(id)?;
             json!(!f.value.as_bool().ok_or("Not a switch")?)
         }
         Kind::Choice { options, .. } => {
@@ -188,18 +183,18 @@ fn edit(m: &mut Mounted, f: &Field, map: &Value, id: &WidgetId) -> Result<Value,
                     (KeyCode::ArrowLeft, current - 1)
                 };
                 m.ui.focus(id)?;
-                Driver::new(&mut m.ui).key(key).map_err(|e| e.to_string())?;
+                Driver::new(&mut m.ui).key(key)?;
                 settle(m)?;
                 return Ok(options[next].value.clone());
             }
             let index = usize::from(options[0].value == f.value);
             let mut d = Driver::new(&mut m.ui);
-            d.click(id).map_err(|e| e.to_string())?;
-            d.key(KeyCode::Home).map_err(|e| e.to_string())?;
+            d.click(id)?;
+            d.key(KeyCode::Home)?;
             if index > 0 {
-                d.key(KeyCode::ArrowDown).map_err(|e| e.to_string())?;
+                d.key(KeyCode::ArrowDown)?;
             }
-            d.key(KeyCode::Enter).map_err(|e| e.to_string())?;
+            d.key(KeyCode::Enter)?;
             options[index].value.clone()
         }
         Kind::Reference(_) => {
@@ -320,13 +315,7 @@ fn state(
         } else {
             "Speed set by Rate"
         };
-        if Driver::new(&mut m.ui)
-            .semantics(&cycle)
-            .map_err(|e| e.to_string())?
-            .name
-            .as_deref()
-            != Some(expected)
-        {
+        if Driver::new(&mut m.ui).semantics(&cycle)?.name.as_deref() != Some(expected) {
             return Err("Wrong LFO cycle source".into());
         }
     }

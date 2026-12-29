@@ -93,13 +93,9 @@ fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
         .ok_or("parameter tree")?;
     let node_key = format!("node-{}", amp.as_u64());
     let row = ui.find(&tree, &[&node_key])?.ok_or("master amp row")?;
-    Driver::new(&mut ui)
-        .click(&row)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).click(&row)?;
     ui.focus(&tree)?;
-    Driver::new(&mut ui)
-        .key(KeyCode::ArrowRight)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
     let level_row = ui
         .find(&tree, &[&format!("{node_key}/level")])?
         .ok_or("master level row")?;
@@ -120,10 +116,7 @@ fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
         .find_descendant(&level_row, "value")?
         .ok_or("expanded master level")?;
     assert_eq!(
-        Driver::new(&mut ui)
-            .semantics(&level)
-            .map_err(|e| e.to_string())?
-            .value,
+        Driver::new(&mut ui).semantics(&level)?.value,
         Some(SemanticValue::Text("25".into()))
     );
     ui.select_window(&patch_window)?;
@@ -137,10 +130,7 @@ fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
         .find_descendant(&attack, "value")?
         .ok_or("attack value")?;
     assert_eq!(
-        Driver::new(&mut ui)
-            .semantics(&attack)
-            .map_err(|e| e.to_string())?
-            .value,
+        Driver::new(&mut ui).semantics(&attack)?.value,
         Some(SemanticValue::Text("0.0625".into()))
     );
     Ok(())

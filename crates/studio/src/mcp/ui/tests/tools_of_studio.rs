@@ -116,11 +116,7 @@ fn the_tools_follow_an_opened_project() -> Checked {
     lab.input(json!([{"do":"reveal","id":play}]))?;
     lab.app.open(&mut lab.ui, path)?;
     lab.click("accept")?;
-    let start = Instant::now();
-    while lab.revision()? == before {
-        assert!(start.elapsed() < Duration::from_secs(10), "not opened");
-        lab.ui.flush_windows(lab.ui.now())?;
-    }
+    lab.until("opened", 10, |lab| Ok(lab.revision()? != before))?;
     let old = lab.tool("ui_input", json!({"steps":[{"do":"hover","id":play}]}))?;
     assert_eq!(old.map_err(|e| e.code()), Err("gone"));
     assert_eq!(state(&mut lab)?, lab.revision()?);

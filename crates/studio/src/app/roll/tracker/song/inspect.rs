@@ -51,8 +51,8 @@ impl SongTracker {
             ("rows", number(plan.count())),
             ("first_row", number(shown.start)),
             ("visible_rows", number(shown.len())),
-            ("row_height", Value::Number(f64::from(ROW))),
-            ("first_row_y", Value::Number(f64::from(TOP))),
+            ("row_height", Value::from(ROW)),
+            ("first_row_y", Value::from(TOP)),
             ("columns", self.inspect_columns(plan)),
             ("clips", self.inspect_clips(plan, &window)),
             ("cells", self.inspect_cells(plan, &window)),
@@ -70,15 +70,15 @@ impl SongTracker {
                 Slot::Voice(group, voice) => (group, format!("voice {}", voice + 1)),
             };
             let group = plan.groups.get(group)?;
-            let edges = (0..self.fields(slot))
-                .map(|field| Value::Number(f64::from(x + self.field_box(slot, field).0)));
+            let edges =
+                (0..self.fields(slot)).map(|field| Value::from(x + self.field_box(slot, field).0));
             Some(object([
                 ("column", number(index)),
                 ("track", Value::Text(group.name.clone())),
                 ("lane", number(group.lane + 1)),
                 ("shows", Value::Text(what)),
                 ("fields_x", Value::List(edges.collect())),
-                ("width", Value::Number(f64::from(self.width(slot)))),
+                ("width", Value::from(self.width(slot))),
             ]))
         });
         Value::List(columns.collect())

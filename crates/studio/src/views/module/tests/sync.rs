@@ -60,12 +60,8 @@ fn cards_edit_the_document_and_the_tree_follows() -> Result<(), Error> {
                 }
                 Kind::Switch if !edited.contains(&(variant, 2)) => {
                     let toggle = mounted.part("content", key, "toggle")?;
-                    Driver::new(&mut mounted.ui)
-                        .click(&toggle)
-                        .map_err(|e| e.to_string())?;
-                    Driver::new(&mut mounted.ui)
-                        .settle()
-                        .map_err(|e| e.to_string())?;
+                    Driver::new(&mut mounted.ui).click(&toggle)?;
+                    Driver::new(&mut mounted.ui).settle()?;
                     2
                 }
                 _ => continue,
@@ -114,10 +110,7 @@ fn two_controls_on_one_field_stay_together() -> Result<(), Error> {
     mounted.enter("tree", "order", "100")?;
     assert_eq!(read_back(&song, &node, "/order")?, 1.0);
     let anchor = mounted.part("content", "order", "select")?;
-    let shown = Driver::new(&mut mounted.ui)
-        .semantics(&anchor)
-        .map_err(|e| e.to_string())?
-        .value;
+    let shown = Driver::new(&mut mounted.ui).semantics(&anchor)?.value;
     assert!(
         matches!(&shown, Some(SemanticValue::Choice { label: Some(label), .. }) if label == "32"),
         "{shown:?}"
@@ -125,10 +118,7 @@ fn two_controls_on_one_field_stay_together() -> Result<(), Error> {
     // A value between the settings is shown as itself.
     mounted.enter("tree", "order", "51.25")?;
     assert_eq!(read_back(&song, &node, "/order")?, 0.5125);
-    let shown = Driver::new(&mut mounted.ui)
-        .semantics(&anchor)
-        .map_err(|e| e.to_string())?
-        .value;
+    let shown = Driver::new(&mut mounted.ui).semantics(&anchor)?.value;
     assert!(
         matches!(&shown, Some(SemanticValue::Choice { label: Some(label), .. }) if label == "0.5125"),
         "{shown:?}"
@@ -136,11 +126,7 @@ fn two_controls_on_one_field_stay_together() -> Result<(), Error> {
     // Values the field has left do not pile up. A switch holds the value
     // shown and the one arriving, so one left value may linger.
     let offered = |mounted: &mut Mounted| -> Result<usize, Error> {
-        match Driver::new(&mut mounted.ui)
-            .semantics(&anchor)
-            .map_err(|e| e.to_string())?
-            .value
-        {
+        match Driver::new(&mut mounted.ui).semantics(&anchor)?.value {
             Some(SemanticValue::Choice { count, .. }) => Ok(count),
             other => Err(format!("{other:?}").into()),
         }
@@ -162,9 +148,7 @@ fn controls_follow_edits_made_elsewhere_without_being_rebuilt() -> Result<(), Er
     song.borrow_mut()
         .write_field_json(expected, node.id, "/rate", "128.0")?;
     follow_node(&song, node.id)?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(mounted.part("content", "rate", "value")?, value);
     for side in ["content", "tree"] {
         assert_eq!(
@@ -197,13 +181,13 @@ fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
         "knob",
         pert_ui_extras::Knob::new(bound.parameter.clone()),
     ))?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     for (proposal, expected, refused) in [(-1.0, initial, true), (505.0, 505.0, false)] {
         let revision = bound.parameter.snapshot().get()?.revision;
         let edit = ui.try_event(&field, |cx| bound.parameter.begin_edit(cx, revision))??;
         let _submission = edit.commit(proposal)?;
         drop(edit);
-        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        Driver::new(&mut ui).settle()?;
         assert_eq!(bound.parameter.snapshot().get()?.base, expected);
         assert_eq!(
             read_back(&song, &node, "/cutoff")?.as_f64(),
@@ -254,16 +238,9 @@ fn authored_text_reaches_the_card_the_tree_and_the_dropdown() -> Result<(), Erro
             "Speed set by Rate"
         };
         let mut driver = Driver::new(&mut mounted.ui);
-        assert_eq!(
-            driver
-                .semantics(&cycle)
-                .map_err(|e| e.to_string())?
-                .name
-                .as_deref(),
-            Some(expected)
-        );
-        driver.click(&toggle).map_err(|e| e.to_string())?;
-        driver.settle().map_err(|e| e.to_string())?;
+        assert_eq!(driver.semantics(&cycle)?.name.as_deref(), Some(expected));
+        driver.click(&toggle)?;
+        driver.settle()?;
         assert_eq!(read_back(&song, &node, "/tempo_sync")?, !synced);
         assert_eq!(read_back(&song, &node, "/rate")?, rate);
         assert_eq!(read_back(&song, &node, "/sync_division")?, division);
@@ -280,9 +257,7 @@ fn dragging_a_dial_commits_and_escape_abandons_a_draft() -> Result<(), Error> {
     let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
     let start = bounds.center();
     let end = start.offset(0., -12.)?;
-    Driver::new(&mut mounted.ui)
-        .drag(start, end)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).drag(start, end)?;
     let dragged = read_back(&song, &node, "/cutoff")?;
     assert!(dragged.as_f64() > before.as_f64(), "{before} {dragged}");
     let value = mounted.part("tree", "cutoff", "value")?;
@@ -290,9 +265,9 @@ fn dragging_a_dial_commits_and_escape_abandons_a_draft() -> Result<(), Error> {
         .ui
         .text_command(&value, pert_ui::TextCommand::BeginEdit)?;
     let mut driver = Driver::new(&mut mounted.ui);
-    driver.settle().map_err(|e| e.to_string())?;
-    driver.type_text("1777").map_err(|e| e.to_string())?;
-    driver.key(KeyCode::Escape).map_err(|e| e.to_string())?;
+    driver.settle()?;
+    driver.type_text("1777")?;
+    driver.key(KeyCode::Escape)?;
     assert_eq!(read_back(&song, &node, "/cutoff")?, dragged);
     // Beyond the dial's travel the typed value is kept, not clamped.
     mounted.enter("tree", "cutoff", "10")?;
@@ -302,9 +277,7 @@ fn dragging_a_dial_commits_and_escape_abandons_a_draft() -> Result<(), Error> {
         Some(SemanticValue::Text("10".into()))
     );
     mounted.enter("content", "cutoff", "-1")?;
-    Driver::new(&mut mounted.ui)
-        .key(KeyCode::Escape)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).key(KeyCode::Escape)?;
     assert_eq!(read_back(&song, &node, "/cutoff")?, 10.0);
     mounted.enter("tree", "cutoff", "50000")?;
     assert_eq!(read_back(&song, &node, "/cutoff")?, 50000.0);
@@ -341,7 +314,7 @@ fn a_connected_register_input_links_from_its_stepper() -> Result<(), Error> {
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1800., 1100., 1.)?)?;
     let root = crate::app::mount_workspace(&mut ui, Song::of(candidate)?)?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let card = ui
         .find_descendant(&root, &format!("node-{}", node.as_str().ok_or("id")?))?
         .ok_or("sid card")?;

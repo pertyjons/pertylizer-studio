@@ -58,7 +58,7 @@ fn wishlist_replace_root() -> Result<(), Error> {
             .filter(|c| c.parent.is_none())
             .count()
     };
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let pin = ui.find_descendant(&root, "pin-instrument")?.ok_or("pin")?;
     ui.focus(&pin)?;
     let candidate = OpenDocument::new(Rc::new(RefCell::new(Song::connection_lab()?)));
@@ -115,7 +115,7 @@ fn studio_card_and_mcp_share_the_document_and_revision() -> Result<(), Error> {
         Some(endpoint.clone()),
         "studio".into(),
     )?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let project = call(&mut ui, &server, Operation::Project)??;
     let token = project["document"].as_str().ok_or("Open token")?;
     let revision = project["revision"].as_str().ok_or("Revision")?.to_owned();
@@ -143,7 +143,7 @@ fn studio_card_and_mcp_share_the_document_and_revision() -> Result<(), Error> {
     assert_eq!(committed["field"]["native_value"], 0.125);
     assert_ne!(committed["revision"], project["revision"]);
     assert!(call(&mut ui, &server, write(&revision))?.is_err());
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let card = ui
         .find_descendant(&root, &format!("node-{}", node.as_u64()))?
         .ok_or("Envelope card")?;
@@ -152,10 +152,7 @@ fn studio_card_and_mcp_share_the_document_and_revision() -> Result<(), Error> {
         .find_descendant(&attack, "value")?
         .ok_or("Attack value")?;
     assert_eq!(
-        Driver::new(&mut ui)
-            .semantics(&attack)
-            .map_err(|e| e.to_string())?
-            .value,
+        Driver::new(&mut ui).semantics(&attack)?.value,
         Some(SemanticValue::Text("0.125".into()))
     );
     // Give the lower envelope card the full canvas height at 1280 × 820.
@@ -163,11 +160,11 @@ fn studio_card_and_mcp_share_the_document_and_revision() -> Result<(), Error> {
         crate::app::tests::global_tools::click(&mut ui, &root, title).map_err(|e| e.to_string())?;
     }
     let mut driver = Driver::new(&mut ui);
-    driver.settle().map_err(|e| e.to_string())?;
-    driver.click(&attack).map_err(|e| e.to_string())?;
-    driver.type_text("12.5").map_err(|e| e.to_string())?;
-    driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.settle()?;
+    driver.click(&attack)?;
+    driver.type_text("12.5")?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
     let read = call(
         &mut ui,
         &server,

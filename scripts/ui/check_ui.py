@@ -282,7 +282,7 @@ def report(run, status):
         reason = blocked.get("blocked", "Missing blocker reason")
         actual = blocked.get("actual_hz")
         observed = "unavailable" if actual is None else f"{actual} Hz"
-        if reason != "Blocked by command palette":
+        if reason != "Blocked by a dialog":
             errors.append(f"Unexpected blocker: {reason}")
         if actual != 440:
             errors.append(f"Blocked edit expected 440 Hz, observed {observed}")

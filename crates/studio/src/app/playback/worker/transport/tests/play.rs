@@ -128,8 +128,7 @@ impl Stage {
 
     /// Delivers the waiting reports.
     fn drain(&mut self) -> TestResult {
-        let settled = Driver::new(&mut self.ui).settle();
-        settled.map_err(|error| error.to_string())?;
+        Driver::new(&mut self.ui).settle()?;
         Ok(())
     }
 
@@ -531,8 +530,7 @@ fn a_failure_after_the_last_block_is_reported() -> TestResult {
     }
     .run()?;
     playback.stop()?;
-    let settled = Driver::new(&mut ui).settle();
-    settled.map_err(|error| error.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let seen = seen.borrow();
     assert!(seen.iter().any(|event| {
         matches!(event, Event::ArrangementWarning(revision, _) if *revision == failed.revision())

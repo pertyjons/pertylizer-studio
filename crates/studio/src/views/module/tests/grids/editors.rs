@@ -21,9 +21,7 @@ fn drawing_steps_is_one_edit_and_preserves_untouched_levels() -> Result<(), Erro
     pointer(&mut m.ui, start, PointerKind::Press(PointerButton::Primary))?;
     pointer(&mut m.ui, end, PointerKind::Move)?;
     assert_eq!(revision(&owner), before);
-    Driver::new(&mut m.ui)
-        .key(KeyCode::Escape)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut m.ui).key(KeyCode::Escape)?;
     pointer(&mut m.ui, end, PointerKind::Release(PointerButton::Primary))?;
     assert_eq!(revision(&owner), before);
     pointer(&mut m.ui, start, PointerKind::Press(PointerButton::Primary))?;
@@ -35,9 +33,7 @@ fn drawing_steps_is_one_edit_and_preserves_untouched_levels() -> Result<(), Erro
         json!([0.0, 1.0, 1.0, 0.25])
     );
     let append = m.part("content", "steps-editor", "append")?;
-    Driver::new(&mut m.ui)
-        .click(&append)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut m.ui).click(&append)?;
     assert_eq!(
         owner.borrow().module_values(node.id)?["/steps"],
         json!([0.0, 1.0, 1.0, 0.25, 0.0])
@@ -53,15 +49,13 @@ fn drawing_steps_is_one_edit_and_preserves_untouched_levels() -> Result<(), Erro
     let seq = m.part("content", "steps-editor", "sequence")?;
     m.ui.text_command(&seq, pert_ui::TextCommand::BeginEdit)?;
     let mut driver = Driver::new(&mut m.ui);
-    driver.settle().map_err(|e| e.to_string())?;
-    driver.key(KeyCode::Backspace).map_err(|e| e.to_string())?;
-    driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.settle()?;
+    driver.key(KeyCode::Backspace)?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
     assert_eq!(owner.borrow().module_values(node.id)?["/steps"], json!([]));
     let append = m.part("content", "steps-editor", "append")?;
-    Driver::new(&mut m.ui)
-        .click(&append)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut m.ui).click(&append)?;
     assert!(m.ui.find_descendant(&m.root, "step-plot")?.is_some());
     Ok(())
 }
@@ -88,11 +82,11 @@ fn presets_commit_related_fields_together() -> Result<(), Error> {
         let menu = m.part("content", key, menu)?;
         let before = revision(&owner);
         let mut d = Driver::new(&mut m.ui);
-        d.click(&menu).map_err(|e| e.to_string())?;
+        d.click(&menu)?;
         for k in [KeyCode::Home, KeyCode::ArrowDown, KeyCode::Enter] {
-            d.key(k).map_err(|e| e.to_string())?;
+            d.key(k)?;
         }
-        d.settle().map_err(|e| e.to_string())?;
+        d.settle()?;
         assert_eq!(revision(&owner), before + 1, "{key}");
         let values = owner.borrow().module_values(node.id)?;
         match node.config {
@@ -167,16 +161,14 @@ fn tree_rate_switches_between_units_and_divisions() -> Result<(), Error> {
     ] {
         let menu = m.part("tree", "rate", "division")?;
         let mut driver = Driver::new(&mut m.ui);
-        let trigger = driver
-            .exposed_part(&menu, "trigger")
-            .map_err(|e| e.to_string())?;
-        driver.click(&trigger).map_err(|e| e.to_string())?;
-        driver.key(KeyCode::Home).map_err(|e| e.to_string())?;
+        let trigger = driver.exposed_part(&menu, "trigger")?;
+        driver.click(&trigger)?;
+        driver.key(KeyCode::Home)?;
         for _ in 0..index {
-            driver.key(KeyCode::ArrowDown).map_err(|e| e.to_string())?;
+            driver.key(KeyCode::ArrowDown)?;
         }
-        driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-        driver.settle().map_err(|e| e.to_string())?;
+        driver.key(KeyCode::Enter)?;
+        driver.settle()?;
         assert_eq!(owner.borrow().module_values(node.id)?["/rate"], expected);
     }
     Ok(())
@@ -219,19 +211,18 @@ fn script_draft_survives_rebuild_and_rejects_repeated_conflicts() -> Result<(), 
     };
     let card = mount(&mut ui)?;
     let root = ui.mount_tree(Container::new(card).key("host"))?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let type_source = |ui: &mut Runtime, text: &str| -> Result<(), Error> {
         let field = ui.find_descendant(&root, "note-source")?.ok_or("source")?;
         ui.focus(&field)?;
         let mut d = Driver::new(ui);
-        d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)
-            .map_err(|e| e.to_string())?;
-        d.type_text(text).map_err(|e| e.to_string())?;
+        d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
+        d.type_text(text)?;
         Ok(())
     };
     let click = |ui: &mut Runtime, key: &str| -> Result<(), Error> {
         let button = ui.find_descendant(&root, key)?.ok_or("action")?;
-        Driver::new(ui).click(&button).map_err(|e| e.to_string())?;
+        Driver::new(ui).click(&button)?;
         Ok(())
     };
     type_source(&mut ui, "out.pitch = 64")?;
@@ -244,7 +235,7 @@ fn script_draft_survives_rebuild_and_rejects_repeated_conflicts() -> Result<(), 
     ui.reconcile_children(&root, Vec::new())?;
     let card = mount(&mut ui)?;
     ui.reconcile_children(&root, vec![card])?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     click(&mut ui, "apply-source")?;
     assert_eq!(
         owner.borrow().module_values(id)?["/source"],
@@ -256,7 +247,7 @@ fn script_draft_survives_rebuild_and_rejects_repeated_conflicts() -> Result<(), 
         .borrow_mut()
         .write_module_field(expected, id, "/source", r#""out.pitch = 66""#)?;
     follow_node(&owner, id)?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     for _ in 0..2 {
         click(&mut ui, "apply-source")?;
         assert_eq!(
@@ -269,7 +260,7 @@ fn script_draft_survives_rebuild_and_rejects_repeated_conflicts() -> Result<(), 
     ui.reconcile_children(&root, Vec::new())?;
     let card = mount(&mut ui)?;
     ui.reconcile_children(&root, vec![card])?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     click(&mut ui, "apply-source")?;
     let diagnostic = ui
         .find_descendant(&root, "field-diagnostic")?

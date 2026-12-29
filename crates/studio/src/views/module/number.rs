@@ -6,8 +6,8 @@ use super::{
 };
 use pert_ui::{
     DraftEditor, DraftEditorController, DraftSelection, KeyCode, KeyEvent, KeyTransition,
-    KeyboardState, PointerButton, PointerEvent, PointerKind, SemanticRole, SemanticValue,
-    Semantics, TextStyle,
+    KeyboardState, PointerButton, PointerEvent, PointerKind, SemanticAction, SemanticRole,
+    SemanticValue, Semantics, SetNumberOutcome, TextStyle,
     component::*,
     parameter::{EditOutcome, ParameterSpec, Revision},
 };
@@ -130,20 +130,20 @@ impl<T: Number> NumberValue<T> {
         ))
     }
 
-    /// Commits the draft. A value beyond the travel extends it, so the typed
-    /// number is kept exactly.
-    fn submit(&self, cx: &mut EventContext, revision: Revision) -> Result<bool, RuntimeError> {
-        let draft = self.draft.text();
-        let Some((token, value)) = self
-            .readout
-            .native_token(draft.trim())
-            .and_then(|token| T::parse(&token).map(|value| (token, value)))
-        else {
-            return Ok(false);
-        };
-        if !self.target.accepts(&token) {
-            return Ok(false);
-        }
+    /// The native value of text in the readout's unit, if the field takes it.
+    fn typed(&self, text: &str) -> Option<T> {
+        let token = self.readout.native_token(text.trim())?;
+        T::parse(&token).filter(|_| self.target.accepts(&token))
+    }
+
+    /// Commits a typed value. One beyond the travel extends it, so the number
+    /// is kept exactly.
+    fn submit(
+        &self,
+        cx: &mut EventContext,
+        revision: Revision,
+        value: T,
+    ) -> Result<bool, RuntimeError> {
         let parameter = &self.bound.parameter;
         let mut revision = revision;
         if parameter.spec()?.validate(&value).is_err() {
@@ -354,7 +354,10 @@ impl<T: Number> Component for NumberValue<T> {
                 self.commit(cx, revision, default)?;
             }
             (Some(revision), KeyCode::Enter) => {
-                let accepted = self.submit(cx, revision)?;
+                let accepted = match self.typed(&self.draft.text()) {
+                    Some(value) => self.submit(cx, revision, value)?,
+                    None => false,
+                };
                 self.invalid = !accepted;
                 if accepted {
                     self.draft.end();
@@ -369,6 +372,30 @@ impl<T: Number> Component for NumberValue<T> {
         }
         cx.invalidate(Invalidation::Layout);
         Ok(InputOutcome::Handled)
+    }
+    /// The number is in the unit of the readout, as when it is typed.
+    fn set_number(
+        &mut self,
+        cx: &mut EventContext,
+        number: f64,
+    ) -> Result<SetNumberOutcome, RuntimeError> {
+        let snapshot = self.bound.parameter.snapshot().get()?;
+        if self.draft.is_active() || snapshot.edit_source.is_some() {
+            return Ok(SetNumberOutcome::Unavailable);
+        }
+        // Adding zero turns -0 into 0.
+        let Some(value) = self.typed(&(number + 0.0).to_string()) else {
+            return Ok(SetNumberOutcome::Refused);
+        };
+        if snapshot.base == value {
+            return Ok(SetNumberOutcome::Set);
+        }
+        match self.submit(cx, snapshot.revision, value) {
+            Ok(true) => Ok(SetNumberOutcome::Set),
+            Ok(false) => Ok(SetNumberOutcome::Refused),
+            Err(RuntimeError::Binding(_)) => Ok(SetNumberOutcome::Unavailable),
+            Err(error) => Err(error),
+        }
     }
     fn focus_within_changed(
         &mut self,
@@ -387,7 +414,8 @@ impl<T: Number> Component for NumberValue<T> {
                 Semantics::new(SemanticRole::TextInput)
                     .name(self.label.clone())
                     .value(SemanticValue::Text(self.text.clone()))
-                    .invalid(self.draft.is_active() && self.invalid),
+                    .invalid(self.draft.is_active() && self.invalid)
+                    .enabled_actions([SemanticAction::SetValue]),
             ),
             ..Default::default()
         }

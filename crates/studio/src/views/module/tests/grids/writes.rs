@@ -91,15 +91,15 @@ fn tree_text_is_plain_and_a_stale_draft_cannot_overwrite_the_document() -> Resul
         .ui
         .text_command(&card, pert_ui::TextCommand::BeginEdit)?;
     let mut driver = Driver::new(&mut mounted.ui);
-    driver.settle().map_err(|e| e.to_string())?;
-    driver.type_text("Stale").map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.settle()?;
+    driver.type_text("Stale")?;
+    driver.settle()?;
     let revision = owner.borrow().core.snapshot().revision().expected();
     owner
         .borrow_mut()
         .write_module_field(revision, node.id, "/name", r#""Newer""#)?;
-    driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
     assert_eq!(
         owner.borrow().module_values(node.id)?["/name"],
         json!("Newer")

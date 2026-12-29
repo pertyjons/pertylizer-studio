@@ -111,7 +111,7 @@ fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), E
         let mut dials = false;
         for density in [Density::Standard, Density::Comfortable, Density::Compact] {
             ui.theme().set_density(density)?;
-            Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+            Driver::new(&mut ui).settle()?;
             let floor = columns as f32 * cell(&ui)?;
             let mut found = Vec::new();
             grids(&ui, &content, &mut found)?;
@@ -172,8 +172,8 @@ fn captions_fit_their_cells() -> Result<(), Error> {
             if folded {
                 mounted.ui.focus(&section)?;
                 let mut driver = Driver::new(&mut mounted.ui);
-                driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-                driver.settle().map_err(|e| e.to_string())?;
+                driver.key(KeyCode::Enter)?;
+                driver.settle()?;
             }
         }
         for field in described {
@@ -231,7 +231,7 @@ fn contact_sheet() -> Result<(), Error> {
         )?;
         let title = module.map_or(variant, |module| module.short_name);
         let root = mount_frame(&mut ui, variant, title, shown.content)?;
-        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        Driver::new(&mut ui).settle()?;
         let card = ui.find_descendant(&root, "card")?.ok_or("card")?;
         let bounds = ui.bounds(&card)?.ok_or("bounds")?;
         sizes += &format!("{variant} {:.0}x{:.0}\n", bounds.width(), bounds.height());
@@ -239,13 +239,9 @@ fn contact_sheet() -> Result<(), Error> {
         let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::window(
             &ui.primary_window(),
         )));
-        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        Driver::new(&mut ui).settle()?;
         CpuRenderer::new().serve_captures(&mut ui);
-        let capture = pending
-            .try_reply()
-            .map_err(|e| e.to_string())?
-            .value
-            .map_err(|e| e.to_string())?;
+        let capture = pending.try_reply()?.value?;
         std::fs::write(
             format!("{directory}/{variant}.png"),
             capture.image.encode_png(),

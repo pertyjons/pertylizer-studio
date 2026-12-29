@@ -13,7 +13,7 @@ fn mixer_batch_keeps_latest_commit_across_unrelated_publication() -> Result<(), 
     let status = ui.signal(String::new());
     let binding = Binding::new(&mut ui, &owner, field, &status)?;
     let control = ui.mount_tree(volume(&binding))?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     for value in [0.25, 0.75] {
         let revision = binding.parameter.snapshot().get()?.revision;
         let edit = ui.try_event(&control, |cx| binding.parameter.begin_edit(cx, revision))??;
@@ -21,7 +21,7 @@ fn mixer_batch_keeps_latest_commit_across_unrelated_publication() -> Result<(), 
     }
     mute(&owner, strip)?;
     binding.follow(field)?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let after = owner.borrow().core.snapshot();
     let updated = track(&after, t.id)?;
     assert_eq!(updated.mix.volume, UnitValue::try_from(0.75)?);

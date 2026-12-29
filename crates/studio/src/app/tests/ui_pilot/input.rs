@@ -108,5 +108,5 @@ fn stale_and_modal_targets_reject_every_operation() -> TestResult {
     driver.chord(KeyChord::primary('p').shifted(), KeyCode::KeyP)?;
     driver.settle()?;
     let current = lab.target(hold)?;
-    reject(&mut lab.ui, &current, "Blocked by command palette")
+    reject(&mut lab.ui, &current, "Blocked by a dialog")
 }

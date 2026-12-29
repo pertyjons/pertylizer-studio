@@ -269,9 +269,7 @@ fn grid_knobs_share_patch_edit_reset_and_follow_behavior() -> Result<(), Error> 
         assert_eq!(owner.borrow().module_values(id)?[&path], json!(0.75));
         let knob = mounted.part("content", key, "knob")?;
         mounted.ui.focus(&knob)?;
-        Driver::new(&mut mounted.ui)
-            .key(KeyCode::Backspace)
-            .map_err(|e| e.to_string())?;
+        Driver::new(&mut mounted.ui).key(KeyCode::Backspace)?;
         assert_eq!(owner.borrow().module_values(id)?[&path], reset);
     }
     Ok(())
@@ -303,9 +301,7 @@ fn grid_special_editors_follow_the_native_fields() -> Result<(), Error> {
                 .as_i64()
                 .ok_or("mask")?;
             mounted.ui.focus(&widget)?;
-            Driver::new(&mut mounted.ui)
-                .key(KeyCode::Space)
-                .map_err(|e| e.to_string())?;
+            Driver::new(&mut mounted.ui).key(KeyCode::Space)?;
             assert_eq!(
                 owner.borrow().module_values(node.id)?["/mask"],
                 json!(value ^ 4)
