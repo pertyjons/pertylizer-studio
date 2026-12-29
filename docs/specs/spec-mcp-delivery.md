@@ -250,7 +250,7 @@ are newest first. Each reports `elapsed_ms` since session start, `source`,
 to the next part, including across pages. A truncated page returns
 `next_offset` for the same snapshot. A nonzero offset outside that snapshot
 is refused. Each page requires an active connection.
-ADR-0110 lists this tool only in a proposed amendment. Its approval is an open decision.
+ADR-0110 lists this tool in its amendment of 2026-12-29.
 
 ### Targets and input
 
@@ -357,6 +357,5 @@ effects.
 | Question | Blocking? | Owner |
 |---|---|---|
 | Whether `--mcp` must follow this contract | Before offering it to untrusted clients | Maintainer |
-| Approval of the proposed amendment to ADR-0110: pert-ui's tools and `studio_activity` | Before merging them | Maintainer |
 | Mapping UI controls to authorized effects and headless document custody | Before those effects | Maintainer |
 | Enabling jobs, retained results or asset transfer in a shipped host | Before submission or transfer | Maintainer |

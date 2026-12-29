@@ -66,9 +66,9 @@ Recovery, preferences and installed fonts follow the normal desktop path.
 The explicit lab launch, private clipboard and capture limits remain in force.
 This amends the original file restriction and leaves the other MCP hosts alone.
 
-### Proposed amendment, 2026-12-29: pert-ui's tools
+### pert-ui's tools amendment, 2026-12-29
 
-**Awaits the maintainer's approval.** Until then this section describes a branch.
+The maintainer approved serving the lab window through pert-ui's MCP crate.
 
 1. Take a shipping dependency on `pert-ui-mcp`, without its own transport.
    Studio's pipes, startup, private files and disconnect rules stay.
