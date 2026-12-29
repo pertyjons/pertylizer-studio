@@ -1,5 +1,6 @@
 //! Reports the canvas to inspection tools.
 use super::*;
+use crate::components::decimal;
 
 impl<A: Adapter> GraphCanvas<A> {
     pub(super) fn inspect_canvas(&self) -> ComponentDetails {
@@ -9,15 +10,15 @@ impl<A: Adapter> GraphCanvas<A> {
                 // Tell where the canvas is, and that what it cuts off can be reached.
                 (
                     "pan_x".to_owned(),
-                    InspectValue::Number(crate::components::decimal(view.offset().x())),
+                    InspectValue::Number(decimal(view.offset().x())),
                 ),
                 (
                     "pan_y".to_owned(),
-                    InspectValue::Number(crate::components::decimal(view.offset().y())),
+                    InspectValue::Number(decimal(view.offset().y())),
                 ),
                 (
                     "zoom".to_owned(),
-                    InspectValue::Number(crate::components::decimal(view.scale().get())),
+                    InspectValue::Number(decimal(view.scale().get())),
                 ),
                 (
                     "cable_count".to_owned(),

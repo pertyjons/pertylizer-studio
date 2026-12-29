@@ -136,9 +136,8 @@ impl ProgressiveKnob {
         let value = number as f32;
         // The bounds hold for what was asked, before it is rounded. Each is also the
         // decimal it is shown as.
-        let both = |bound: f32| (f64::from(bound), decimal(bound));
-        let (low, high) = (both(spec.minimum()), both(spec.maximum()));
-        let range = low.0.min(low.1)..=high.0.max(high.1);
+        let (low, high) = (spec.minimum(), spec.maximum());
+        let range = decimal(low).min(low.into())..=decimal(high).max(high.into());
         if !range.contains(&number) || spec.validate(&value).is_err() {
             return Ok(SetNumberOutcome::Refused);
         }
@@ -148,14 +147,10 @@ impl ProgressiveKnob {
         let Some(edit) = allowed(self.parameter.begin_edit(cx, snapshot.revision))? else {
             return Ok(SetNumberOutcome::Unavailable);
         };
-        let ended = match allowed(edit.update(value))? {
-            Some(_) => allowed(edit.commit(value))?,
-            // The host did not take the preview, which can end the edit.
-            None => None,
-        };
-        let ended = match ended {
-            Some(ended) => Some(ended),
+        let ended = match allowed(edit.update(value).and_then(|_| edit.commit(value)))? {
+            // The host did not take the preview or the value, which can end the edit.
             None => edit.outcome()?,
+            ended => ended,
         };
         Ok(match ended {
             Some(EditOutcome::Committed { .. } | EditOutcome::Submitted { .. }) => {

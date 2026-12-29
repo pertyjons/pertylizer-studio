@@ -40,12 +40,7 @@ fn every_abort_cancels_a_chord_without_writing_it() -> Checked {
         let (before, cursor) = (lab.revision()?, lab.tracker()?["cursor"].clone());
         abort(&mut lab)?;
         // pert-ui lets go soon after a session has ended, from a thread of its own.
-        let start = Instant::now();
-        while lab.ui.keyboard().pressed().count() > 0 {
-            assert!(start.elapsed() < Duration::from_secs(5), "{name}");
-            lab.ui.flush_windows(lab.ui.now())?;
-            std::thread::yield_now();
-        }
+        lab.until(name, 5, |lab| Ok(lab.ui.keyboard().pressed().count() == 0))?;
         assert_eq!(chord(&mut lab)?, 0, "{name}");
         assert_eq!(lab.tracker()?["cursor"], cursor, "{name}");
         assert_eq!(lab.revision()?, before, "{name}");
@@ -112,20 +107,11 @@ fn playback_stops_when_the_client_leaves() -> Checked {
     let playing = |lab: &Lab| -> Checked<bool> {
         Ok(lab.app.playback()?.is_some_and(|latest| latest.playing))
     };
-    let wait = |lab: &mut Lab, wanted: bool, seconds: u64| -> Checked {
-        let start = Instant::now();
-        while playing(lab)? != wanted {
-            assert!(start.elapsed() < Duration::from_secs(seconds), "{wanted}");
-            lab.ui.flush_windows(lab.ui.now())?;
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        Ok(())
-    };
-    wait(&mut lab, true, 20)?;
+    lab.until("playing", 20, playing)?;
     leave(lab.session.clone(), left.sender())();
     assert!(lab.session.is_closed());
     // The song is longer than this.
-    wait(&mut lab, false, 2)
+    lab.until("stopped", 2, |lab| Ok(!playing(lab)?))
 }
 
 #[test]

@@ -158,7 +158,7 @@ impl Images {
 
     /// Refuses before the work when no file may be written.
     pub(super) fn check(&self) -> Result<(), ToolFailure> {
-        self.count(|written| *written).map(drop)
+        self.count(|_| ())
     }
 
     fn count<T>(&self, next: impl FnOnce(&mut u32) -> T) -> Result<T, ToolFailure> {

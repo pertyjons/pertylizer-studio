@@ -31,8 +31,8 @@ fn images_are_private_counted_and_removed() -> Result<(), Error> {
     };
     assert_eq!(mode(&images.0.path)?, 0o700);
     let small = Encoded::image(vec![0; 8])?;
-    let first = Encoded::sound(vec![0; 8])?;
-    let path = images.write(&first, || true)?;
+    let sound = Encoded::sound(vec![0; 8])?;
+    let path = images.write(&sound, || true)?;
     assert_eq!(mode(&path)?, 0o600);
     assert_eq!(path.extension().and_then(|kind| kind.to_str()), Some("wav"));
     for large in [Encoded::image, Encoded::sound] {
@@ -43,7 +43,6 @@ fn images_are_private_counted_and_removed() -> Result<(), Error> {
         let path = images.write(&small, || true)?;
         assert_eq!(mode(&path)?, 0o600);
     }
-    let sound = Encoded::sound(vec![0; 8])?;
     assert_eq!(images.write(&sound, || true).unwrap_err().code(), LIMIT);
     assert_eq!(images.check().unwrap_err().code(), LIMIT);
     assert_eq!(images.write(&small, || true).unwrap_err().code(), LIMIT);
@@ -204,7 +203,7 @@ fn a_replaced_directory_is_neither_written_nor_removed() -> Result<(), Error> {
     std::fs::write(other.join("01.png"), "kept")?;
     std::fs::rename(&path, parent.path().join("moved"))?;
     std::os::unix::fs::symlink(&other, &path)?;
-    let sound = Encoded::sound(vec![1]).map_err(|_| "sound")?;
+    let sound = Encoded::sound(vec![1])?;
     assert!(images.write(&sound, || true).is_err() && images.remove().is_err());
     assert_eq!(std::fs::read_dir(&other)?.count(), 2);
     assert_eq!(

@@ -250,26 +250,20 @@ impl Component for ProgressiveKnob {
 
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        details
-            .properties
-            .insert("value".into(), InspectValue::Number(decimal(self.value)));
-        details.properties.insert(
-            "position".into(),
-            InspectValue::Number(decimal(self.scale.position(self.value))),
-        );
+        for (name, number) in [
+            ("value", self.value),
+            ("position", self.scale.position(self.value)),
+            // Where the turn begins and ends. The value can lie beyond.
+            ("scale_low", self.scale.low as f32),
+            ("scale_high", self.scale.high as f32),
+        ] {
+            let number = InspectValue::Number(decimal(number));
+            details.properties.insert(name.into(), number);
+        }
         if let Some(reason) = &self.refused {
             details
                 .properties
                 .insert("edit_error".into(), InspectValue::Text(reason.clone()));
-        }
-        // Where the turn begins and ends. The value can lie beyond.
-        for (name, end) in [
-            ("scale_low", self.scale.low),
-            ("scale_high", self.scale.high),
-        ] {
-            details
-                .properties
-                .insert(name.into(), InspectValue::Number(decimal(end as f32)));
         }
         let spec = self.parameter.spec().ok();
         let bound = |of: fn(&ParameterSpec<f32>) -> f32| spec.as_ref().map(|s| decimal(of(s)));

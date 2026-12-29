@@ -71,21 +71,19 @@ impl Work {
     }
 
     fn run(self, images: &Images, status: &WorkStatus) -> Result<Value, RuntimeError> {
-        let Self {
-            interval,
-            steps,
-            request,
-        } = self;
-        if request.save {
+        if self.request.save {
             images.check()?;
-            capture::check_bytes("sound", interval.wav_bytes())?;
+            capture::check_bytes("sound", self.interval.wav_bytes())?;
         }
-        let mut reply = interval
-            .measure(steps, request.compare)
+        let mut reply = self
+            .interval
+            .measure(self.steps, self.request.compare)
             .map_err(|error| ToolFailure::new("measure_failed", error.to_string()))?;
-        if request.save {
-            let wav = interval.wav();
-            let wav = wav.map_err(|error| ToolFailure::new(capture::FAILED, error.to_string()))?;
+        if self.request.save {
+            let wav = self
+                .interval
+                .wav()
+                .map_err(|error| ToolFailure::new(capture::FAILED, error.to_string()))?;
             let sound = Encoded::sound(wav)?;
             reply["path"] = json!(images.write(&sound, || !status.is_cancelled())?);
         }
