@@ -8,6 +8,7 @@ mod components;
 mod console;
 mod document;
 mod icons;
+#[cfg(target_os = "linux")]
 mod isolation;
 mod mcp;
 mod scripting;

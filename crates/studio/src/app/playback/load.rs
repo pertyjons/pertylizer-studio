@@ -125,6 +125,10 @@ pub(crate) struct LoadReading {
     /// How long one block plays, which is the time there is to render it.
     pub(crate) period: Duration,
     pub(crate) blocks: u64,
+    #[cfg_attr(
+        not(any(test, target_os = "linux")),
+        expect(dead_code, reason = "only automation reads it")
+    )]
     pub(crate) last: Duration,
     pub(crate) mean: Duration,
     pub(crate) longest: Duration,
@@ -170,6 +174,7 @@ impl LoadReading {
     }
 }
 
+#[cfg(target_os = "linux")]
 /// The latest playback that was rendered, also after it has ended.
 #[derive(Clone, Debug)]
 pub(crate) struct PlaybackReading {
@@ -205,6 +210,7 @@ impl Controller {
         self.state.load.read_only()
     }
 
+    #[cfg(target_os = "linux")]
     pub(in crate::app) fn playback(&self) -> Option<PlaybackReading> {
         let latest = self.state.latest.borrow();
         let press = latest.as_ref()?;

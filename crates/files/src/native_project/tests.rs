@@ -12,12 +12,22 @@ use perty_project::{
 };
 use std::{fs, io::Cursor, path::Path};
 
+#[cfg(unix)]
 mod guarded;
 mod opening;
 mod packages;
 mod paths;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 mod process_exit;
+#[cfg(unix)]
 mod publication;
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 mod recovery;
 mod saving;
 

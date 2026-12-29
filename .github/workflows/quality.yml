@@ -60,6 +60,11 @@ jobs:
         run: cargo build --workspace
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      # It is compiled only. No Windows test runs here.
+      - name: Windows compile check
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
       - name: Test
         run: cargo test --workspace
       - name: Mixed transfer rehearsal checks

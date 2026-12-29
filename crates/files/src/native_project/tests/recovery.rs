@@ -1,10 +1,6 @@
 //! Recovery through the mounted file service.
 use super::*;
 
-#[cfg(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
 #[test]
 fn native_recovery_reopens_after_session_loss_and_preserves_manual_publication_authority() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,10 +40,6 @@ fn native_recovery_reopens_after_session_loss_and_preserves_manual_publication_a
     assert_ne!(observation.dirty, DirtyState::Clean);
 }
 
-#[cfg(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
 #[test]
 fn broken_cache_preserves_manual_save_and_failed_allocation_receipt() {
     let dir = tempfile::tempdir().unwrap();
@@ -77,10 +69,6 @@ fn broken_cache_preserves_manual_save_and_failed_allocation_receipt() {
     );
 }
 
-#[cfg(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
 #[test]
 fn discovery_quarantines_an_invalid_head_until_explicit_abandonment() {
     let dir = tempfile::tempdir().unwrap();
@@ -128,10 +116,6 @@ fn discovery_quarantines_an_invalid_head_until_explicit_abandonment() {
     ));
 }
 
-#[cfg(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
 #[test]
 fn matching_authored_bytes_with_a_later_manual_witness_require_detached_recovery() {
     let dir = tempfile::tempdir().unwrap();

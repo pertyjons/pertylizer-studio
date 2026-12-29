@@ -1,7 +1,6 @@
 //! Publication witnesses and portable copies.
 use super::*;
 
-#[cfg(unix)]
 fn file_publication(path: &Path) -> perty_project::format::PublicationId {
     let archive::DecodedArchive::Native { publication, .. } =
         archive::decode(&mut fs::File::open(path).unwrap(), ArchiveLimits::DEFAULT).unwrap()
@@ -12,7 +11,6 @@ fn file_publication(path: &Path) -> perty_project::format::PublicationId {
 }
 
 #[test]
-#[cfg(unix)]
 fn portable_copy_writes_selected_provenance_and_leaves_the_original_session_untouched() {
     use perty_project::sampling::{
         ProvenanceRedaction, SampleAsset, SampleOrigin, SampleSource, SamplingData,
@@ -93,7 +91,6 @@ fn portable_copy_writes_selected_provenance_and_leaves_the_original_session_unto
 }
 
 #[test]
-#[cfg(unix)]
 fn repeated_manual_writes_mint_witnesses_without_changing_authored_content() {
     use perty_project::format::SemanticProjectDigest;
     let dir = tempfile::tempdir().unwrap();
@@ -182,7 +179,6 @@ fn repeated_manual_writes_mint_witnesses_without_changing_authored_content() {
 }
 
 #[test]
-#[cfg(unix)]
 fn entropy_refusal_preserves_every_destination_and_existing_witness() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("source.ptz.zip");
@@ -230,7 +226,6 @@ fn entropy_refusal_preserves_every_destination_and_existing_witness() {
 }
 
 #[test]
-#[cfg(unix)]
 fn uncertain_distinct_destination_never_invalidates_the_incumbent_source_witness() {
     for export in [false, true] {
         let dir = tempfile::tempdir().unwrap();

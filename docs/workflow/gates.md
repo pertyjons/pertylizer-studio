@@ -17,6 +17,11 @@ paths, line numbers, `ADR-` and `*-INV-` numbers exist, and that
 the sources contain each name that a specification cites. It cannot check that a
 text is true: when you change a rule, read the invariant and the records that describe it.
 
+CI also compiles the workspace and its tests for `x86_64-pc-windows-msvc`. After a change
+to a `cfg(target_os)` condition, or to an item that only Linux code uses, run
+`cargo check --workspace --all-targets --target x86_64-pc-windows-msvc`. It needs the Rust
+target only, and runs nothing on Windows.
+
 ## Commands
 
 - `scripts/gate.sh studio`: test placement (`ast-grep`), documentation references (`scripts/check_docs.py`), `cargo fmt --all --check`, Studio Clippy (`-D warnings`), and Studio tests.

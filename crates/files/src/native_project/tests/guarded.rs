@@ -1,7 +1,6 @@
 //! Guarded destinations and uncertain replacements.
 use super::*;
 
-#[cfg(unix)]
 fn fail_first_directory_sync(directory: &fs::File) -> std::io::Result<()> {
     thread_local! { static FAILED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
     if FAILED.with(|failed| failed.replace(true)) {
@@ -12,7 +11,6 @@ fn fail_first_directory_sync(directory: &fs::File) -> std::io::Result<()> {
         ))
     }
 }
-#[cfg(unix)]
 #[test]
 fn guarded_retry_after_unconfirmed_replacement_requires_the_written_witness() {
     let dir = tempfile::tempdir().unwrap();
@@ -56,7 +54,6 @@ fn guarded_retry_after_unconfirmed_replacement_requires_the_written_witness() {
     assert_eq!(fs::read(&source).unwrap(), changed);
 }
 
-#[cfg(unix)]
 #[test]
 fn guarded_save_as_retries_only_the_visible_uncertain_publication() {
     let dir = tempfile::tempdir().unwrap();
@@ -93,7 +90,6 @@ fn guarded_save_as_retries_only_the_visible_uncertain_publication() {
     assert!(destination.is_file());
 }
 
-#[cfg(unix)]
 #[test]
 fn leased_missing_wav_allows_a_distinct_save_but_refuses_the_reserved_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -118,7 +114,6 @@ fn leased_missing_wav_allows_a_distinct_save_but_refuses_the_reserved_name() {
         .unwrap();
 }
 
-#[cfg(unix)]
 #[test]
 fn successive_uncertain_files_remain_fenced_until_each_retry_confirms_its_name() {
     fn fail_twice(dir: &fs::File) -> std::io::Result<()> {

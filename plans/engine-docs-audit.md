@@ -135,7 +135,8 @@ before the offset is put to use.
 
 ### Not checked
 
-- Windows and macOS.
+- Windows and macOS. Studio did not compile for either. It now compiles for Windows, and CI
+  checks that, but nothing has run there. macOS has not been compiled.
 - Numeric limits inside the mixed-producer route and in voice continuation.
 - Filter response figures and other measured evidence from the former repository.
 - Whether each algorithm still follows its source in `docs/references.md`.

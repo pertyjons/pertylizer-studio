@@ -27,15 +27,16 @@ pub(crate) mod tests;
 
 #[cfg(target_os = "linux")]
 pub(crate) use analyze::{Interval, STEPS};
-#[cfg(target_os = "linux")]
 pub(crate) use arrangement::lab as arrangement_lab;
 #[cfg(target_os = "linux")]
 pub(crate) use automation::Automation;
+#[cfg(target_os = "linux")]
 pub(crate) use mount::mount_automated;
 pub(crate) use mount::{capture, mount_native};
 #[cfg(test)]
 pub(crate) use mount::{mount, mount_document, mount_tracker_lab, mount_workspace};
 pub(crate) use phrase::lab as tracker_lab;
+#[cfg(target_os = "linux")]
 pub(crate) use playback::PlaybackReading;
 
 use mount::{Retained, mount_with_commands};

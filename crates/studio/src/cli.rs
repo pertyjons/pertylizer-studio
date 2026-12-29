@@ -1,5 +1,7 @@
 //! Command-line flags and the native window.
-use crate::{app, document, mcp, song};
+#[cfg(target_os = "linux")]
+use crate::mcp;
+use crate::{app, document, song};
 use pert_ui::prelude::*;
 use std::path::{Path, PathBuf};
 

@@ -126,6 +126,10 @@ struct View {
     scenes: Vec<VizScene>,
     details: String,
     has_reference: bool,
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(dead_code, reason = "only automation reads it")
+    )]
     against: Option<Arc<detail::Selection>>,
     sources: Arc<[Source]>,
     /// The source that live audio comes from, or will.

@@ -24,6 +24,7 @@ pub(super) use capture::{Arm, Live, PASSES, handoff, parts};
 use changes::{arrangement_refusal, sounds_the_same};
 pub(super) use levels::MeterWindow;
 use load::Load;
+#[cfg(target_os = "linux")]
 pub(crate) use load::PlaybackReading;
 use press::{Event, Press, Report, Request, Source};
 use preview::Draft;
