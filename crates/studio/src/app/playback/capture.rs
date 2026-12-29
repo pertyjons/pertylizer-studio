@@ -2,6 +2,7 @@
 //!
 //! Core owns capture, pass boundaries and note lengths. This only decides when
 //! recording starts and ends, and hands the finished take to the document.
+use super::sequence::PASSES_USED;
 use super::take::Part;
 use crate::app::phrase::Tone;
 use perty_core::MidiNote;
@@ -278,6 +279,13 @@ impl Active {
             | CaptureEventDisposition::RefusedUnmappableTimestamp => {
                 self.gap = true;
                 Some("A key arrived too late. Recording stopped")
+            }
+            // A release after the last pass. The keys that are held last to the end of it.
+            CaptureEventDisposition::RefusedPassLimitReached => {
+                if let Some(at) = at {
+                    plan.end_recording_passes_before(SampleTime::new(at.as_u64()))?;
+                }
+                Some(PASSES_USED)
             }
             _ => None,
         };

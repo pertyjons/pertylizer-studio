@@ -553,6 +553,28 @@ fn keys_lost_after_the_last_pass_do_not_damage_the_take() -> Result<(), Error> {
 }
 
 #[test]
+fn a_release_after_the_last_pass_leaves_the_key_whole() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.queued = 4096;
+    let end = bench.plan.clock().loop_frames().as_u64() * u64::try_from(PASSES)?;
+    bench.hear(end - 2000)?;
+    bench.key(60, true)?;
+    bench.hear(end - 1000)?;
+    // The device goes on before the worker reads its clock again.
+    bench.sequence.played.advance(FrameCount::new(end + 100));
+    bench.key(60, false)?;
+    bench.sequence.disarm();
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    let state = bench.song.core.poll_take(&bench.attempt)?.state();
+    assert_eq!(state, CaptureState::Complete);
+    let projection = bench.song.core.project_take(&bench.attempt)?;
+    assert_eq!(projection.segments.len(), 1);
+    assert_eq!(projection.segments[0].end.as_u64(), 3840);
+    Ok(())
+}
+
+#[test]
 fn a_key_in_the_last_half_tick_leaves_the_held_key_whole() -> Result<(), Error> {
     let rate = DeviceSampleRate::DVD_QUALITY;
     let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
