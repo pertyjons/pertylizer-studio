@@ -65,7 +65,7 @@ impl Console {
         let activity = activity::Activity::new(ui, &history)?;
         let shown = activity.shown;
         let text = gutter::Gutter::new(shown.clone())?;
-        // A region keeps a minimum height, so hidden filters would leave an empty band.
+        // Hidden filters take no room above the output.
         let lines = ScrollArea::new(text.key("console-gutter")).key("console-scroll");
         let body = Column::new([activity.filters, lines.with_grow(1)])
             .gap(0)

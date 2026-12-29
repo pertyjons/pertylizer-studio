@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `68b0c497`.
+pert-ui revision `94853fb3`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -1318,7 +1318,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui,
-pert-ui-extras and pert-ui-noto 0.3.212 at Git revision `68b0c497`.
+pert-ui-extras and pert-ui-noto 0.3.228 at Git revision `94853fb3`.
 A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
 Studio starts with system fonts unless the user has chosen others.
 Headless `--capture` uses system defaults and ignores user preferences.

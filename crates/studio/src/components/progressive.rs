@@ -83,7 +83,7 @@ impl ProgressiveKnob {
 
     fn shown(&self) -> Result<f32, RuntimeError> {
         let snapshot = self.parameter.snapshot().get()?;
-        Ok(snapshot.preview.unwrap_or(snapshot.base))
+        Ok(*snapshot.preview_or_base())
     }
 
     fn begin(&mut self, cx: &mut EventContext, gesture: Gesture) -> Result<bool, RuntimeError> {
@@ -237,7 +237,7 @@ impl Component for ProgressiveKnob {
             cx.cancel_input();
         }
         self.hovered = cx.hovered();
-        self.value = snapshot.preview.unwrap_or(snapshot.base);
+        self.value = *snapshot.preview_or_base();
         Ok(())
     }
 
