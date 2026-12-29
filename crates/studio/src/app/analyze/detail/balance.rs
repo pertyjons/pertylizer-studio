@@ -58,6 +58,7 @@ impl Balance {
             .y_style(PlotAxisStyle::default().format(side))
             .legend(!self.reference.is_empty())
             .key("balance")
+            .with_label("Balance over time")
             .with_grow(1);
         // A low plot has room for the 0 only, so the title tells the direction.
         let title = Label::new("Balance · dB · left above 0, right below")

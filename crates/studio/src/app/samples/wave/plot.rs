@@ -66,7 +66,8 @@ pub(super) fn wave(
         .y_style(axis())
         .legend(false)
         .disabled()
-        .key("pcm-plot");
+        .key("pcm-plot")
+        .with_label("Waveform");
     let mini = Plot::new(
         PlotAxis::linear(0., 1.)?,
         PlotAxis::linear(-1., 1.)?,
@@ -76,7 +77,8 @@ pub(super) fn wave(
     .y_style(axis())
     .legend(false)
     .disabled()
-    .key("pcm-overview");
+    .key("pcm-overview")
+    .with_label("Waveform overview");
     Ok(Element::new(
         "waveform",
         Wave {

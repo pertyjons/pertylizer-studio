@@ -47,9 +47,9 @@ same-file = "1.0.6"
 rustix = { version = "=1.1.7", default-features = false, features = ["std", "time"] }
 
 # UI & fonts
-pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "68b0c49703f35a0f53377f1e004729a738d56954", features = ["cpu"] }
-pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "68b0c49703f35a0f53377f1e004729a738d56954", features = ["document", "plot"] }
-pert-ui-noto = { git = "https://github.com/pertyjons/pert-ui.git", rev = "68b0c49703f35a0f53377f1e004729a738d56954" }
+pert-ui = { git = "https://github.com/pertyjons/pert-ui.git", rev = "94853fb3d82c8458d2262b38e21f29032659330b", features = ["cpu"] }
+pert-ui-extras = { git = "https://github.com/pertyjons/pert-ui.git", rev = "94853fb3d82c8458d2262b38e21f29032659330b", features = ["document", "plot"] }
+pert-ui-noto = { git = "https://github.com/pertyjons/pert-ui.git", rev = "94853fb3d82c8458d2262b38e21f29032659330b" }
 fontdb = { version = "0.24", default-features = false, features = ["fs", "fontconfig"] }
 
 # MCP & async
