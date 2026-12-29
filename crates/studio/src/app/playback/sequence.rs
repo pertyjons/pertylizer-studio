@@ -249,7 +249,8 @@ pub(super) struct Input {
 /// What waits for the worker, in the order in which it happened.
 pub(super) enum Step {
     Key(Input),
-    ReleaseAll,
+    /// With the loop frames played when it was asked for, as in [`Input::at`].
+    ReleaseAll(Option<FrameCount>),
     /// Keys were lost, so every key is released.
     Overflow,
     /// The recording ends here.
@@ -274,8 +275,11 @@ impl Keys {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub fn push(&self, event: Input) {
+    /// The event is made while the queue is held. Otherwise the worker could end a take
+    /// between the time of a key and its arrival here.
+    pub fn push(&self, event: impl FnOnce() -> Input) {
         let steps = &mut self.queue().steps;
+        let event = event();
         let open = after_stop(steps);
         if matches!(steps.get(open), Some(Step::Overflow)) {
             return;
@@ -289,8 +293,9 @@ impl Keys {
     }
 
     /// Releases every key. Keys that still wait stay silent, unless a take needs them.
-    pub fn release(&self) {
+    pub fn release(&self, at: impl FnOnce() -> Option<FrameCount>) {
         let mut queue = self.queue();
+        let at = at();
         let recording = queue.recording;
         let steps = &mut queue.steps;
         let open = after_stop(steps);
@@ -300,8 +305,8 @@ impl Keys {
         if !recording {
             steps.truncate(open);
         }
-        if !matches!(steps.last(), Some(Step::ReleaseAll)) {
-            steps.push(Step::ReleaseAll);
+        if !matches!(steps.last(), Some(Step::ReleaseAll(_))) {
+            steps.push(Step::ReleaseAll(at));
         }
     }
 
@@ -340,15 +345,15 @@ impl Sequence {
         velocity: Option<NoteVelocity>,
         device: Option<&super::output::Gate>,
     ) {
-        self.monitor.push(Input {
+        self.monitor.push(|| Input {
             key,
             velocity,
             at: self.played.now(device),
         });
     }
 
-    pub fn release_keys(&self) {
-        self.monitor.release();
+    pub fn release_keys(&self, device: Option<&super::output::Gate>) {
+        self.monitor.release(|| self.played.now(device));
     }
 }
 
@@ -643,6 +648,9 @@ impl Cursor {
             .as_u64()
             .checked_sub(queued.as_u64())
             .ok_or(JobError::State)?;
+        // Only the clock, not `PatternLoopPlayback::record_consumed_frames`: that can end the
+        // take at its last pass while keys of the take still wait. The next render ends it,
+        // after those keys.
         plan.clock_mut()
             .record_consumed_frames(FrameCount::new(consumed))?;
         Ok(plan.clock().audible_position()?.map(|p| p.tick()))
@@ -731,7 +739,7 @@ impl Cursor {
     ) -> Result<(), JobError> {
         let released = steps
             .iter()
-            .rposition(|step| matches!(step, Step::ReleaseAll | Step::Overflow))
+            .rposition(|step| matches!(step, Step::ReleaseAll(_) | Step::Overflow))
             .unwrap_or(0);
         for (index, step) in steps.into_iter().enumerate() {
             // The take can end while its keys wait. A press that is released again already
@@ -759,7 +767,7 @@ impl Cursor {
     ) -> Result<(), JobError> {
         match step {
             Step::Key(event) => self.key(source, plan, &event),
-            Step::ReleaseAll => self.release_all(source, plan),
+            Step::ReleaseAll(at) => self.release_all(source, plan, at),
             Step::Overflow => {
                 // Before the releases, which must not end the take as complete.
                 if let Some(active) = &mut self.recording {
@@ -768,7 +776,7 @@ impl Cursor {
                 }
                 self.warnings
                     .insert("Monitor input full · released all keys");
-                self.release_all(source, plan)
+                self.release_all(source, plan, None)
             }
             Step::Stop => self.finish(source, plan, ""),
         }
@@ -778,14 +786,16 @@ impl Cursor {
         &mut self,
         source: &Sequence,
         plan: &mut PatternLoopPlayback,
+        at: Option<FrameCount>,
     ) -> Result<(), JobError> {
         self.keys.end(plan.clock())?;
         for (key, pressed) in std::mem::take(&mut self.down) {
             let release = Input {
                 key,
                 velocity: None,
-                // The device can be ahead of the clock here. A key never ends before it began.
-                at: pressed.filter(|at| *at > plan.clock().consumed_frames()),
+                // The clock here can be behind the press, or ahead of the same key played
+                // again. The time of the request is between them.
+                at: at.max(pressed),
             };
             self.key(source, plan, &release)?;
         }

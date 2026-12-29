@@ -365,7 +365,7 @@ fn render(
                             refused = Some(format!("{} is silent · {reason}", note_name(key)));
                         }
                     }
-                    sequence::Step::ReleaseAll => plan.release_keys()?,
+                    sequence::Step::ReleaseAll(_) => plan.release_keys()?,
                     sequence::Step::Overflow => {
                         refused = Some("Too many keys · released all of them".to_owned());
                         plan.release_keys()?;

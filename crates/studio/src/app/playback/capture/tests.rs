@@ -308,7 +308,7 @@ fn releasing_all_keys_ends_the_recorded_notes() -> Result<(), Error> {
     bench.key(60, true)?;
     bench.key(64, true)?;
     bench.hear(12_000)?;
-    bench.sequence.release_keys();
+    bench.sequence.release_keys(None);
     bench.hear(40_000)?;
     assert_eq!(bench.end()?, CaptureState::Complete);
     let projection = bench.song.core.project_take(&bench.attempt)?;
@@ -348,7 +348,7 @@ fn keys_that_wait_at_the_stop_belong_to_the_take() -> Result<(), Error> {
         let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
         bench.hear(4000)?;
         bench.key(60, true)?;
-        bench.sequence.release_keys();
+        bench.sequence.release_keys(None);
         if stop_playback {
             bench
                 .cursor
@@ -358,7 +358,7 @@ fn keys_that_wait_at_the_stop_belong_to_the_take() -> Result<(), Error> {
             // After the stop, before the worker saw it: focus lost, then new keys and a
             // second click.
             bench.key(62, true)?;
-            bench.sequence.release_keys();
+            bench.sequence.release_keys(None);
             for _ in 0..later {
                 bench.key(64, true)?;
             }
@@ -401,6 +401,55 @@ fn a_key_that_waits_when_the_passes_run_out_does_not_end_playback() -> Result<()
 }
 
 #[test]
+fn a_key_that_waits_at_the_last_wrap_belongs_to_the_take() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    // So much waits in the device that the last wrap is heard before the next render.
+    bench.queued = 4096;
+    let passes = u64::try_from(PASSES)?;
+    let end = bench.plan.clock().loop_frames().as_u64() * passes;
+    bench.hear(end - 1000)?;
+    bench.key(60, true)?;
+    let rendered = bench.plan.clock().rendered_frames().as_u64();
+    let _tick = Cursor::consumed(&mut bench.plan, FrameCount::new(rendered - end - 100))?;
+    assert_eq!(bench.end()?, CaptureState::Complete);
+    let projection = bench.song.core.project_take(&bench.attempt)?;
+    assert_eq!(projection.segments.len(), 1);
+    assert_eq!(projection.segments[0].pass.as_u64(), passes);
+    Ok(())
+}
+
+#[test]
+fn a_key_played_again_after_the_release_of_all_keys_keeps_its_length() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.queued = 4096;
+    bench.hear(4000)?;
+    bench.key(60, true)?;
+    bench.hear(8000)?;
+    bench.sequence.release_keys(None);
+    bench.key(60, true)?;
+    // The clock moves on before the worker sees any of it.
+    let rendered = bench.plan.clock().rendered_frames().as_u64();
+    bench.queued = rendered - 9000;
+    let _tick = Cursor::consumed(&mut bench.plan, FrameCount::new(bench.queued))?;
+    bench.sequence.played.advance(FrameCount::new(9000));
+    bench.hear(20_000)?;
+    bench.key(60, false)?;
+    assert_eq!(bench.end()?, CaptureState::Complete);
+    let projection = bench.song.core.project_take(&bench.attempt)?;
+    let lengths: Vec<_> = projection
+        .segments
+        .iter()
+        .map(|s| s.end.as_u64() - s.start.as_u64())
+        .collect();
+    assert_eq!(lengths.len(), 2);
+    // 4000 and 12 000 frames.
+    assert!(lengths[1] > 2 * lengths[0], "{lengths:?}");
+    Ok(())
+}
+
+#[test]
 fn a_released_key_stays_silent_when_the_passes_ran_out() -> Result<(), Error> {
     let rate = DeviceSampleRate::DVD_QUALITY;
     let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
@@ -408,7 +457,7 @@ fn a_released_key_stays_silent_when_the_passes_ran_out() -> Result<(), Error> {
     // The plan seals the take, and the queue does not know it yet.
     let _sealed = bench.plan.disarm_recording()?;
     bench.key(60, true)?;
-    bench.sequence.release_keys();
+    bench.sequence.release_keys(None);
     bench.key(62, true)?;
     bench.cursor.input(&bench.sequence, &mut bench.plan)?;
     let heard = bench.cursor.heard().map(|heard| heard.key);
@@ -455,7 +504,7 @@ fn a_key_ahead_of_the_clock_ends_with_the_release_of_all_keys() -> Result<(), Er
         bench.sequence.played.advance(FrameCount::new(4200));
         bench.key(60, true)?;
         if release {
-            bench.sequence.release_keys();
+            bench.sequence.release_keys(None);
             bench.cursor.input(&bench.sequence, &mut bench.plan)?;
             bench.cursor.heard_delivered();
             let shown = bench.cursor.heard().ok_or("the end of the key")?;

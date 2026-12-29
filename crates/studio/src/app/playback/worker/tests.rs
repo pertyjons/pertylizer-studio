@@ -204,14 +204,16 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     let velocity = Some(NoteVelocity::new(UnitValue::MAX));
     // One more key than a chord can hold, and one that has already left.
     for key in 61..=76 {
-        press.keys.push(sequence::Input {
-            key: note(key)?,
+        let key = note(key)?;
+        press.keys.push(|| sequence::Input {
+            key,
             velocity,
             at: None,
         });
     }
-    press.keys.push(sequence::Input {
-        key: note(61)?,
+    let key = note(61)?;
+    press.keys.push(|| sequence::Input {
+        key,
         velocity: None,
         at: None,
     });

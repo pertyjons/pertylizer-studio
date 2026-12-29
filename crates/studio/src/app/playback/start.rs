@@ -92,7 +92,7 @@ impl Controller {
             && !press.released()
             && (velocity.is_some() || !press.latch)
         {
-            press.keys.push(sequence::Input {
+            press.keys.push(|| sequence::Input {
                 key: note,
                 velocity,
                 at: None,

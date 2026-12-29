@@ -48,7 +48,7 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
     assert_eq!(plan.active_monitored_notes(), 2);
     Cursor::consumed(&mut plan, FrameCount::new(128))?;
     assert_eq!(plan.clock().consumed_frames(), FrameCount::new(384));
-    source.release_keys();
+    source.release_keys(None);
     cursor.render(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 0);
     assert!(plan.is_playing());
@@ -356,7 +356,7 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
     for key in [60, 64, 67] {
         source.monitor(MidiNote::new(key)?, on, None);
     }
-    source.release_keys();
+    source.release_keys(None);
     for key in [60, 64, 67] {
         source.monitor(MidiNote::new(key)?, on, None);
     }
@@ -368,7 +368,7 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
     }
     assert_eq!(cursor.heard(), None);
     // Releasing every key at once ends each of them.
-    source.release_keys();
+    source.release_keys(None);
     play(&source, &mut cursor, &mut plan, at + 1024)?;
     for key in [60, 64, 67] {
         let heard = cursor.heard().ok_or("end")?;
@@ -405,21 +405,44 @@ fn a_stop_without_a_take_leaves_nothing_behind() -> Result<(), Error> {
     };
     keys.stop_recording();
     assert!(keys.take()?.is_empty());
-    keys.push(press()?);
-    keys.release();
-    assert!(matches!(keys.take()?[..], [Step::ReleaseAll]));
+    let event = press()?;
+    keys.push(|| event);
+    keys.release(|| None);
+    assert!(matches!(keys.take()?[..], [Step::ReleaseAll(_)]));
     // A take that has begun keeps its keys, and is stopped once.
     keys.queue().recording = true;
-    keys.push(press()?);
-    keys.release();
+    let event = press()?;
+    keys.push(|| event);
+    keys.release(|| None);
     keys.stop_recording();
     keys.stop_recording();
     let steps = keys.take()?;
     assert!(matches!(
         steps[..],
-        [Step::Key(_), Step::ReleaseAll, Step::Stop]
+        [Step::Key(_), Step::ReleaseAll(_), Step::Stop]
     ));
     keys.stop_recording();
     assert!(keys.take()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_time_of_a_key_is_read_while_the_worker_cannot_take_the_queue() -> Result<(), Error> {
+    let keys = Keys::default();
+    let key = MidiNote::new(60)?;
+    let mut held = 0;
+    keys.push(|| {
+        held += u8::from(keys.0.try_lock().is_err());
+        Input {
+            key,
+            velocity: None,
+            at: None,
+        }
+    });
+    keys.release(|| {
+        held += u8::from(keys.0.try_lock().is_err());
+        None
+    });
+    assert_eq!(held, 2);
     Ok(())
 }

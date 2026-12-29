@@ -411,7 +411,7 @@ impl Controller {
         if let Some(press) = self.state.current.borrow().as_ref()
             && let Source::Pattern(_, _, sequence) = &press.source
         {
-            sequence.release_keys();
+            sequence.release_keys(press.output.as_deref());
         }
     }
     pub(super) fn looping(&self) -> bool {
