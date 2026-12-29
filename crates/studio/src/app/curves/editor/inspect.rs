@@ -32,8 +32,8 @@ impl Editor {
                     ("value", Value::Text(plot.scale.text(shape::level(point)))),
                     ("curve", Value::Text(format!("{:?}", point.curve))),
                     ("selected", Value::Bool(self.selected == Some(index))),
-                    ("x", Value::Number(f64::from(place.x()))),
-                    ("y", Value::Number(f64::from(place.y()))),
+                    ("x", Value::from(place.x())),
+                    ("y", Value::from(place.y())),
                 ]))
             });
         let state = object([

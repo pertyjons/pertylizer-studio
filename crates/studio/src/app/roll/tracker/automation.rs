@@ -242,8 +242,8 @@ impl Roll {
                 ("lane", number(index + 1)),
                 ("name", Value::Text(lane.name.clone())),
                 ("head", Value::Text(lane.short.clone())),
-                ("x", Value::Number(f64::from(x))),
-                ("width", Value::Number(f64::from(width))),
+                ("x", Value::from(x)),
+                ("width", Value::from(width)),
                 ("cells", Value::List(cells.collect())),
             ])
         });

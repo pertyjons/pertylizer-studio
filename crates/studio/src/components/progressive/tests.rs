@@ -1,9 +1,19 @@
 use super::*;
 use pert_ui::{KeyAction, PointerButton, Runtime};
 
+const PRESS: PointerKind = PointerKind::Press(PointerButton::Primary);
+const RELEASE: PointerKind = PointerKind::Release(PointerButton::Primary);
+
+type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// The scale of the dial that is tested.
+fn scale() -> Result<LogScale, &'static str> {
+    LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")
+}
+
 #[test]
 fn every_decade_takes_an_equal_share_of_the_turn() -> Result<(), String> {
-    let scale = LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")?;
+    let scale = scale()?;
     for (value, position) in [(0.01, 0.0), (0.1, 0.2), (1.0, 0.4), (100.0, 0.8)] {
         assert!((scale.position(value) - position).abs() < 1e-6, "{value}");
     }
@@ -20,8 +30,7 @@ fn every_decade_takes_an_equal_share_of_the_turn() -> Result<(), String> {
 }
 
 #[test]
-fn read_only_parameter_stays_focusable_and_refuses_edits() -> Result<(), Box<dyn std::error::Error>>
-{
+fn read_only_parameter_stays_focusable_and_refuses_edits() -> Checked {
     use pert_ui::{
         Element, KeyCode, Viewport,
         parameter::{ParameterId, ParameterSpec},
@@ -31,8 +40,8 @@ fn read_only_parameter_stays_focusable_and_refuses_edits() -> Result<(), Box<dyn
     ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
     let spec = ParameterSpec::new("Rate", 0.0, f32::MAX, 1.0)?.read_only();
     let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "rate")?, spec)?;
-    let scale = LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")?;
-    let root = ui.mount_tree(Element::new("rate", ProgressiveKnob::new(parameter, scale)))?;
+    let knob = ProgressiveKnob::new(parameter, scale()?);
+    let root = ui.mount_tree(Element::new("rate", knob))?;
     let mut driver = Driver::new(&mut ui);
     driver.settle()?;
     driver.click(&root)?;
@@ -47,7 +56,7 @@ fn read_only_parameter_stays_focusable_and_refuses_edits() -> Result<(), Box<dyn
         Some(SemanticValue::Number {
             value: 1.0,
             minimum: Some(0.0),
-            maximum: Some(super::decimal(f32::MAX)),
+            maximum: Some(InspectValue::decimal(f32::MAX)),
         })
     );
     Ok(())
@@ -55,16 +64,16 @@ fn read_only_parameter_stays_focusable_and_refuses_edits() -> Result<(), Box<dyn
 
 /// A tool names a value, and gets that one or none.
 #[test]
-fn an_exact_number_is_set_or_refused_whole() -> Result<(), Box<dyn std::error::Error>> {
+fn an_exact_number_is_set_or_refused_whole() -> Checked {
     use pert_ui::{
-        PointerButton, SetNumberOutcome, Viewport,
+        Viewport,
         parameter::{ParameterId, ParameterSpec},
     };
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
     let spec = ParameterSpec::new("Rate", 0.0, f32::MAX, 1.0)?;
     let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "rate")?, spec)?;
-    let scale = LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")?;
+    let scale = scale()?;
     let knob = ProgressiveKnob::new(parameter.clone(), scale);
     let root = ui.mount_tree(Element::new("rate", knob))?;
     ui.flush(std::time::Duration::ZERO)?;
@@ -72,7 +81,7 @@ fn an_exact_number_is_set_or_refused_whole() -> Result<(), Box<dyn std::error::E
     // Beyond the scale too, as when it is typed.
     for number in [0.8, -0.0, 5000.0, 5000.0] {
         assert_eq!(ui.set_number(&root, number)?, SetNumberOutcome::Set);
-        assert_eq!(super::decimal(base()?), number);
+        assert_eq!(InspectValue::decimal(base()?), number);
         assert!(base()?.is_sign_positive());
     }
     // The last would round to zero.
@@ -82,11 +91,9 @@ fn an_exact_number_is_set_or_refused_whole() -> Result<(), Box<dyn std::error::E
     }
     // A gesture in progress goes on.
     let centre = ui.bounds(&root)?.ok_or("bounds")?.center();
-    let press = PointerKind::Press(PointerButton::Primary);
-    ui.pointer_input(PointerEvent::new(centre, press))?;
+    ui.pointer_input(PointerEvent::new(centre, PRESS))?;
     assert_eq!(ui.set_number(&root, 1.0)?, SetNumberOutcome::Unavailable);
-    let release = PointerKind::Release(PointerButton::Primary);
-    ui.pointer_input(PointerEvent::new(centre, release))?;
+    ui.pointer_input(PointerEvent::new(centre, RELEASE))?;
     assert_eq!(ui.set_number(&root, 1.0)?, SetNumberOutcome::Set);
     assert_eq!(base()?, 1.0);
     // A bound is both the number that is stored and the decimal that is shown.
@@ -105,15 +112,49 @@ fn an_exact_number_is_set_or_refused_whole() -> Result<(), Box<dyn std::error::E
     Ok(())
 }
 
+/// What lies behind the controls, and counts the keys that they leave to it.
+struct Behind {
+    controls: Option<Element>,
+    keys: std::rc::Rc<std::cell::Cell<u32>>,
+}
+
+impl Component for Behind {
+    fn take_children(&mut self) -> Vec<Element> {
+        self.controls.take().into_iter().collect()
+    }
+    fn retain_initial_children(&self) -> bool {
+        true
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(200.0, 400.0)?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        cx.place(0, Rect::from_size(size))
+    }
+    fn keyboard_event(
+        &mut self,
+        _: &mut EventContext,
+        _: KeyEvent,
+        _: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        self.keys.set(self.keys.get() + 1);
+        Ok(InputOutcome::Ignored)
+    }
+}
+
 /// The dial and pert-ui's knob, both from 0.01 to 1000 and both at `start`.
 struct Pair {
     ui: Runtime,
     both: [(Parameter<f32>, WidgetId); 2],
-    _hosts: [pert_ui::parameter::ParameterHost<f32>; 2],
+    hosts: [pert_ui::parameter::ParameterHost<f32>; 2],
+    left: std::rc::Rc<std::cell::Cell<u32>>,
 }
 
 impl Pair {
-    fn new(start: f32) -> Result<Self, Box<dyn std::error::Error>> {
+    fn new(start: f32) -> Checked<Self> {
         let mut ui = crate::test_runtime();
         ui.set_viewport(pert_ui::Viewport::new(200.0, 400.0, 1.0)?)?;
         let id = |key| pert_ui::parameter::ParameterId::new(1, 1, key);
@@ -122,26 +163,26 @@ impl Pair {
         let spec = ParameterSpec::new("Rate", 0.01_f32.min(start), 1000.0_f32.max(start), 1.0)?
             .with_mapping(pert_ui::ParameterMapping::Logarithmic)?;
         let (knob, knob_host) = ui.parameter(id("knob")?, spec)?;
-        let scale = LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")?;
-        let root = ui.mount_tree(Element::new(
-            "both",
-            pert_ui::Column::new([
-                Element::new("dial", ProgressiveKnob::new(dial.clone(), scale)),
-                Element::new("knob", pert_ui_extras::Knob::new(knob.clone())),
-            ]),
-        ))?;
+        let left = std::rc::Rc::new(std::cell::Cell::new(0));
+        let both = pert_ui::Column::new([
+            Element::new("dial", ProgressiveKnob::new(dial.clone(), scale()?)),
+            Element::new("knob", pert_ui_extras::Knob::new(knob.clone())),
+        ]);
+        let behind = Behind {
+            controls: Some(Element::new("both", both)),
+            keys: left.clone(),
+        };
+        let root = ui.mount_tree(Element::new("behind", behind))?;
         ui.flush(std::time::Duration::ZERO)?;
-        let children = ui.children(&root)?;
+        let children = ui.children(&ui.children(&root)?[0])?;
         let mut pair = Self {
             ui,
             both: [(dial, children[0].clone()), (knob, children[1].clone())],
-            _hosts: [dial_host, knob_host],
+            hosts: [dial_host, knob_host],
+            left,
         };
-        for (_, id) in pair.both.clone() {
-            assert_eq!(
-                pair.ui.set_number(&id, start.into())?,
-                pert_ui::SetNumberOutcome::Set
-            );
+        for (_, id) in &pair.both {
+            assert_eq!(pair.ui.set_number(id, start.into())?, SetNumberOutcome::Set);
         }
         Ok(pair)
     }
@@ -154,17 +195,30 @@ impl Pair {
         Ok([shown(&dial.0)?, shown(&knob.0)?])
     }
 
-    fn key(&mut self, code: KeyCode, shift: bool) -> Result<[f32; 2], Box<dyn std::error::Error>> {
-        for (_, id) in self.both.clone() {
-            self.ui.focus(&id)?;
-            let held = shift.then_some(KeyCode::ShiftLeft);
-            for (code, transition) in held
-                .map(|shift| (shift, KeyAction::Press))
-                .into_iter()
-                .chain([(code, KeyAction::Press), (code, KeyAction::Release)])
-                .chain(held.map(|shift| (shift, KeyAction::Release)))
-            {
-                self.ui.key_input(code, transition)?;
+    /// A pointer event on the dial or the knob, so many pixels above its middle.
+    fn pointer(&mut self, which: usize, above: f32, kind: PointerKind) -> Checked<f32> {
+        let id = &self.both[which].1;
+        let center = self.ui.bounds(id)?.ok_or("bounds")?.center();
+        let at = Point::new(center.x(), center.y() - above)?;
+        self.ui.pointer_input(PointerEvent::new(at, kind))?;
+        if kind == RELEASE {
+            // What is read below is then the value that was saved.
+            assert!(self.both[which].0.snapshot().get()?.edit_source.is_none());
+        }
+        Ok(self.values()?[which])
+    }
+
+    fn key(&mut self, code: KeyCode, shift: bool) -> Checked<[f32; 2]> {
+        for (_, id) in &self.both {
+            self.ui.focus(id)?;
+            if shift {
+                self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+            }
+            for action in [KeyAction::Press, KeyAction::Release] {
+                self.ui.key_input(code, action)?;
+            }
+            if shift {
+                self.ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
             }
         }
         Ok(self.values()?)
@@ -173,7 +227,7 @@ impl Pair {
 
 /// The scale of the dial is its own, but it is turned as pert-ui's knob is.
 #[test]
-fn keys_reach_the_values_of_the_standard_knob() -> Result<(), Box<dyn std::error::Error>> {
+fn keys_reach_the_values_of_the_standard_knob() -> Checked {
     for start in [0.8, 1.0, 2.04, 999.5] {
         for shift in [false, true] {
             let mut pair = Pair::new(start)?;
@@ -200,46 +254,40 @@ fn keys_reach_the_values_of_the_standard_knob() -> Result<(), Box<dyn std::error
 }
 
 #[test]
-fn a_drag_reaches_the_values_of_the_standard_knob() -> Result<(), Box<dyn std::error::Error>> {
+fn a_drag_reaches_the_values_of_the_standard_knob() -> Checked {
     for start in [0.8, 2.04, 999.5] {
         let mut pair = Pair::new(start)?;
         let mut paths = Vec::new();
-        for (parameter, id) in pair.both.clone() {
-            let ui = &mut pair.ui;
-            let center = ui.bounds(&id)?.ok_or("bounds")?.center();
-            let primary = PointerButton::Primary;
-            ui.pointer_input(PointerEvent::new(center, PointerKind::Press(primary)))?;
-            let mut path = Vec::new();
-            let mut y = center.y();
+        for which in [0, 1] {
+            pair.pointer(which, 0.0, PRESS)?;
+            let (mut path, mut above) = (vec![start], 0.0);
             // Up, on with Shift, on without it, and down again.
-            for (step, shift) in [(-1.0, false), (-1.0, true), (-1.0, false), (1.0, false)] {
-                let transition = |down| match down {
-                    true => KeyAction::Press,
-                    false => KeyAction::Release,
+            for (step, shift) in [(1.0, false), (1.0, true), (1.0, false), (-1.0, false)] {
+                let action = if shift {
+                    KeyAction::Press
+                } else {
+                    KeyAction::Release
                 };
-                ui.key_input(KeyCode::ShiftLeft, transition(shift))?;
+                pair.ui.key_input(KeyCode::ShiftLeft, action)?;
                 for _ in 0..5 {
-                    y += step;
-                    let at = Point::new(center.x(), y)?;
-                    ui.pointer_input(PointerEvent::new(at, PointerKind::Move))?;
-                    path.push(*parameter.snapshot().get()?.preview_or_base());
+                    above += step;
+                    path.push(pair.pointer(which, above, PointerKind::Move)?);
                 }
             }
-            let at = Point::new(center.x(), y)?;
-            ui.pointer_input(PointerEvent::new(at, PointerKind::Release(primary)))?;
-            path.push(parameter.snapshot().get()?.base);
+            path.push(pair.pointer(which, above, RELEASE)?);
             paths.push(path);
         }
         assert_eq!(paths[0], paths[1], "{start}");
-        let rising = paths[0][..15].is_sorted();
-        assert!(rising && paths[0][15..20].is_sorted_by(|a, b| a >= b));
+        let (up, down) = (&paths[0][..=15], &paths[0][15..]);
+        assert!(up.is_sorted() && down.is_sorted_by(|a, b| a >= b));
+        assert!(up[15] > start && down[6] < up[15]);
     }
     Ok(())
 }
 
 /// The ends stay exact and every step leads on, wherever a typed value lies.
 #[test]
-fn a_gesture_from_beyond_the_scale_goes_on_from_there() -> Result<(), Box<dyn std::error::Error>> {
+fn a_gesture_from_beyond_the_scale_goes_on_from_there() -> Checked {
     for start in [
         0.0,
         1e-40,
@@ -250,9 +298,8 @@ fn a_gesture_from_beyond_the_scale_goes_on_from_there() -> Result<(), Box<dyn st
     ] {
         for shift in [false, true] {
             let mut pair = Pair::new(start.max(1e-40))?;
-            let dial = pair.both[0].1.clone();
             for (key, up) in [(KeyCode::ArrowUp, true), (KeyCode::ArrowDown, false)] {
-                pair.ui.set_number(&dial, start.into())?;
+                pair.ui.set_number(&pair.both[0].1, start.into())?;
                 let [value, _] = pair.key(key, shift)?;
                 // A start beyond the scale is where the way ends on that side.
                 let stays = if up { start > 1000.0 } else { start < 0.01 };
@@ -260,7 +307,7 @@ fn a_gesture_from_beyond_the_scale_goes_on_from_there() -> Result<(), Box<dyn st
                 assert!(value == start || (value > start) == up, "{start} {value}");
             }
             for (key, end) in [(KeyCode::Home, 0.01), (KeyCode::End, 1000.0)] {
-                pair.ui.set_number(&dial, start.into())?;
+                pair.ui.set_number(&pair.both[0].1, start.into())?;
                 assert_eq!(pair.key(key, shift)?[0], end, "{start}");
             }
         }
@@ -270,10 +317,9 @@ fn a_gesture_from_beyond_the_scale_goes_on_from_there() -> Result<(), Box<dyn st
 
 /// A zoomed canvas gives each pixel a smaller share of the turn, and finer values.
 #[test]
-fn a_drag_tells_its_own_pixels_apart() -> Result<(), Box<dyn std::error::Error>> {
-    let scale = LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")?;
+fn a_drag_tells_its_own_pixels_apart() -> Checked {
     let within = ParameterSpec::new("Rate", 0.0, f32::MAX, 1.0)?;
-    let travel = scale.travel(2.0, &within)?;
+    let travel = scale()?.travel(2.0, &within)?;
     let mut values = Vec::new();
     for pixel in [PIXEL, PIXEL / 2.0] {
         let (_, value) = travel.drag(travel.position(2.0)?, pixel, pixel)?;
@@ -283,21 +329,118 @@ fn a_drag_tells_its_own_pixels_apart() -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
-/// The host sees no edit for a gesture that changed nothing.
+/// The host is told that a gesture which changed nothing was cancelled.
 #[test]
-fn a_drag_against_the_end_is_no_edit() -> Result<(), Box<dyn std::error::Error>> {
+fn a_drag_against_the_end_is_cancelled() -> Checked {
     let mut pair = Pair::new(1000.0)?;
-    let (parameter, id) = pair.both[0].clone();
-    let revision = parameter.snapshot().get()?.revision;
-    let ui = &mut pair.ui;
-    let center = ui.bounds(&id)?.ok_or("bounds")?.center();
-    let primary = PointerButton::Primary;
-    ui.pointer_input(PointerEvent::new(center, PointerKind::Press(primary)))?;
-    let above = Point::new(center.x(), center.y() - 9.0)?;
-    ui.pointer_input(PointerEvent::new(above, PointerKind::Move))?;
-    ui.pointer_input(PointerEvent::new(above, PointerKind::Release(primary)))?;
-    let after = parameter.snapshot().get()?;
-    assert_eq!((after.base, after.revision), (1000.0, revision));
-    assert!(after.edit_source.is_none());
+    let ended = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = ended.clone();
+    let _monitor = pair.hosts[0].on_outcome(move |event| {
+        seen.borrow_mut().push(event.outcome.clone());
+        Ok(())
+    })?;
+    pair.pointer(0, 0.0, PRESS)?;
+    assert_eq!(pair.pointer(0, 9.0, PointerKind::Move)?, 1000.0);
+    assert_eq!(pair.pointer(0, 9.0, RELEASE)?, 1000.0);
+    pair.ui.flush(std::time::Duration::ZERO)?;
+    assert_eq!(*ended.borrow(), [EditOutcome::Cancelled]);
+    Ok(())
+}
+
+/// Zero has no place on the scale, but a drag that began there can go back.
+#[test]
+fn a_drag_returns_to_zero() -> Checked {
+    let mut pair = Pair::new(1.0)?;
+    pair.ui.set_number(&pair.both[0].1, 0.0)?;
+    pair.pointer(0, 0.0, PRESS)?;
+    assert!(pair.pointer(0, 9.0, PointerKind::Move)? > 0.01);
+    assert_eq!(pair.pointer(0, 0.0, PointerKind::Move)?, 0.0);
+    assert_eq!(pair.pointer(0, 0.0, RELEASE)?, 0.0);
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_press_is_not_half_a_double_click() -> Checked {
+    let mut pair = Pair::new(2.0)?;
+    for escape in [true, false] {
+        pair.pointer(0, 0.0, PRESS)?;
+        if escape {
+            for action in [KeyAction::Press, KeyAction::Release] {
+                pair.ui.key_input(KeyCode::Escape, action)?;
+            }
+        }
+        pair.pointer(0, 0.0, RELEASE)?;
+        let value = if escape { 2.0 } else { 1.0 };
+        assert_eq!(pair.pointer(0, 0.0, PRESS)?, value);
+        assert_eq!(pair.pointer(0, 0.0, RELEASE)?, value);
+        pair.ui.set_number(&pair.both[0].1, 2.0)?;
+        // The next round begins anew.
+        pair.ui.flush(std::time::Duration::from_secs(5))?;
+    }
+    Ok(())
+}
+
+/// Another write ends the edit. The dial lets go, and the interface goes on.
+#[test]
+fn a_write_from_elsewhere_ends_the_gesture() -> Checked {
+    for released in [false, true] {
+        let mut pair = Pair::new(2.0)?;
+        pair.pointer(0, 0.0, PRESS)?;
+        assert!(pair.pointer(0, 9.0, PointerKind::Move)? > 2.0);
+        pair.hosts[0].write_base(5.0)?;
+        if !released {
+            assert_eq!(pair.pointer(0, 20.0, PointerKind::Move)?, 5.0);
+        }
+        assert_eq!(pair.pointer(0, 20.0, RELEASE)?, 5.0);
+        let dial = pair.both[0].1.clone();
+        pair.ui.flush(std::time::Duration::ZERO)?;
+        assert!(
+            pert_ui::testing::Driver::new(&mut pair.ui)
+                .semantics(&dial)?
+                .invalid
+        );
+        // The next gesture starts from the new value.
+        pair.pointer(0, 0.0, PRESS)?;
+        assert!(pair.pointer(0, 9.0, PointerKind::Move)? > 5.0);
+        assert!(pair.pointer(0, 9.0, RELEASE)? > 5.0);
+    }
+    Ok(())
+}
+
+/// The wheel and the keys neither disturb a drag nor reach what lies behind the dial.
+#[test]
+fn a_drag_keeps_the_wheel_and_the_keys() -> Checked {
+    let mut pair = Pair::new(1000.0)?;
+    let edits = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = edits.clone();
+    let _monitor = pair.hosts[0].on_outcome(move |_| {
+        count.set(count.get() + 1);
+        Ok(())
+    })?;
+    let (dial, center) = (pair.both[0].1.clone(), pair.ui.bounds(&pair.both[0].1)?);
+    let center = center.ok_or("bounds")?.center();
+    pair.ui.focus(&dial)?;
+    let up = PointerKind::Scroll(Point::new(0.0, -1.0)?);
+    let wheel = |pair: &mut Pair| pair.ui.pointer_input(PointerEvent::new(center, up));
+    // At the end there is nothing to edit.
+    assert_eq!(wheel(&mut pair)?, InputOutcome::Handled);
+    pair.ui.flush(std::time::Duration::ZERO)?;
+    assert_eq!(edits.get(), 0);
+    pair.pointer(0, 0.0, PRESS)?;
+    let value = pair.pointer(0, -9.0, PointerKind::Move)?;
+    assert_eq!(wheel(&mut pair)?, InputOutcome::Handled);
+    for key in [KeyCode::Home, KeyCode::ArrowUp, KeyCode::Backspace] {
+        let left = pair.left.get();
+        pair.ui.key_input(key, KeyAction::Press)?;
+        assert_eq!(pair.left.get(), left, "{key:?}");
+        pair.ui.key_input(key, KeyAction::Release)?;
+    }
+    assert_eq!(pair.pointer(0, -9.0, RELEASE)?, value);
+    pair.ui.flush(std::time::Duration::ZERO)?;
+    assert_eq!(edits.get(), 1);
+    // A key that the dial has no use for does reach what lies behind.
+    let left = pair.left.get();
+    pair.ui.key_input(KeyCode::KeyA, KeyAction::Press)?;
+    assert_eq!(pair.left.get(), left + 1);
     Ok(())
 }

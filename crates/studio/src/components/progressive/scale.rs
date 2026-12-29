@@ -23,7 +23,8 @@ impl LogScale {
         (self.high / self.low).ln()
     }
 
-    /// The way of a gesture that starts at a value `within` a parameter.
+    /// The way of a gesture that starts at a value `within` a parameter, whose range
+    /// has to share more than a point with the scale. The module fields see to that.
     pub fn travel(
         &self,
         start: f32,
@@ -39,6 +40,8 @@ impl LogScale {
             spec: ParameterSpec::new("travel", low, high, low)?
                 .with_mapping(ParameterMapping::Logarithmic)?,
             turn: turn as f32,
+            // Adding zero turns -0 into 0.
+            first: if start > 0.0 { low } else { start + 0.0 },
         })
     }
 
@@ -65,6 +68,9 @@ pub(crate) struct Travel {
     spec: ParameterSpec<f32>,
     /// The share of the way that the dial's whole turn covers.
     turn: f32,
+    /// What the beginning of the way sets: zero for a gesture that starts there, which
+    /// has no place on a logarithmic scale.
+    first: f32,
 }
 
 impl Travel {
@@ -82,6 +88,9 @@ impl Travel {
     /// there. The drag can tell shares `pixel` apart.
     pub fn drag(&self, from: f32, turns: f32, pixel: f32) -> Result<(f32, f32), RuntimeError> {
         let position = (from + turns * self.turn).clamp(0.0, 1.0);
+        if position == 0.0 {
+            return Ok((position, self.first));
+        }
         let at = NormalizedValue::try_from(position)?;
         Ok((position, self.spec.value_at(at, pixel * self.turn)))
     }

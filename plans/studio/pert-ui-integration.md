@@ -1,21 +1,36 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras and test-only Noto Sans at Git commit `1dab19b2`
-(0.3.231). The commit matters because two source trees can report the same
-version. See [Cargo.toml](../../crates/studio/Cargo.toml) and the [workspace lock](../../Cargo.lock).
+Studio targets the facade, extras, the Linux-only `pert-ui-mcp` and test-only Noto Sans at Git commit `b067e18a`
+(0.3.232). The commit matters because two source trees can report the same
+version. See [Cargo.toml](../../Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
 The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
+
+## Upgrade from 1dab19b2 to b067e18a · 2026-12-29
+
+| pert-ui addition | Use in Studio |
+|---|---|
+| `InspectValue::decimal` and `From<f32>` | Replace Studio's own conversion. Also used for the positions and sizes that the timeline, the Tracker and the curve editor report, which had every digit. |
+| `testing::TestError` is `Send` and `Sync` | Tests pass it on with `?` and no longer turn it into text. |
+
+Two reviews found more to use from the versions before it:
+
+| pert-ui addition | Use in Studio |
+|---|---|
+| `Component::set_number` (0.3.229) | The numbers on module cards and in the tree take one from a tool in one step, in the unit they show and beyond the travel too. Check `a_number_is_set_in_one_step`. |
+| `Runtime::blocking_dialog`, `find_inspected` (0.3.229) | The UI pilot asks for any dialog in the way instead of the command palette, and finds a component once. |
+| Names and `expanded` for `Tooltip` (0.3.230) | The tooltip test reads those instead of pert-ui's inner parts. |
 
 ## Upgrade from ed577aaa to 1dab19b2 · 2026-12-29
 
 | pert-ui addition | Use in Studio |
 |---|---|
 | Gestures leave out digits they cannot tell apart | Knobs, faders and number fields get this without changes, so the same gesture sets a slightly other value than before. [`ProgressiveKnob`](../../crates/studio/src/components/progressive.rs) does the same with `ParameterSpec::offset` and `value_at` over its own scale. Check `keys_reach_the_values_of_the_standard_knob` and `a_drag_reaches_the_values_of_the_standard_knob`. |
-| A drag that never changed the value is cancelled | Studio's handlers already end the preview then. The progressive dial cancels too. Check `a_drag_against_the_end_is_no_edit`. |
+| A drag that never changed the value is cancelled | Studio's handlers already end the preview then. The progressive dial cancels too. Check `a_drag_against_the_end_is_cancelled`. |
 | `ParameterSpec::with_decimals` | Not used. It would round typed numbers, and Studio keeps those exactly. |
-| `hidden` instead of `not_in_view` for `set_value`, and names for `Tooltip` | The lab client and the tests need no change. |
+| `hidden` instead of `not_in_view` for `set_value`, and names for `Tooltip` | The lab client needs no change. |
 
 ## Upgrade from 94853fb3 to ed577aaa · 2026-12-29
 
@@ -28,7 +43,7 @@ Most of this answers Studio's [feedback on pert-ui-mcp](../ui-tooling/pert-ui-mc
 | `ToolFailure` | Studio's tools and files tell why they refuse in `reason`. Check `bad_requests_are_refused_with_a_reason` and `a_captured_window_is_a_private_image`. |
 | `ToolHost::INSTRUCTIONS`, `MAX_WAIT`, `ToolSession::is_closed` | Replace Studio's own text, number and flag. |
 | `Component::set_number` | pert-ui's sliders, knobs and number fields take an exact number without changes here. [`ProgressiveKnob`](../../crates/studio/src/components/progressive.rs) implements it. Check `an_exact_number_is_set_or_refused_whole`. |
-| Short decimals in inspection | Studio's own numbers go through [`decimal`](../../crates/studio/src/components.rs), because pert-ui keeps its conversion private. |
+| Short decimals in inspection | Studio's own numbers are converted the same way. |
 | Items by name, and `key` instead of `path` | The [lab client](../../scripts/ui/studio_lab.py) finds tool windows by name, and needs no function for keys. |
 | Text for a focused number | Works without changes. Check `a_number_is_typed_over_and_escape_keeps_it`. |
 
@@ -56,7 +71,7 @@ Most of this answers Studio's [feedback on pert-ui-mcp](../ui-tooling/pert-ui-mc
 
 ## Console severity icons · 2026-12-26
 
-At 1dab19b2, `SelectableText` flattens rich content, including inline icons.
+At b067e18a, `SelectableText` flattens rich content, including inline icons.
 [Console](../../crates/studio/src/console/gutter.rs) paints the three theme
 icons beside one selectable text block. It uses the same focus inset and
 wrap width to locate the first line of each entry. Check after toolkit
@@ -395,8 +410,8 @@ canvas, pinning across module selection, editing and undo.
 Numeric card and Inspector tooltips bind their help text to the shared
 parameter snapshot. The exact value and unit follow a preview or published
 edit. Check an external cutoff change with the card tooltip already open
-in `a_card_tooltip_is_short_and_the_tree_keeps_the_detail`. Inspect the
-label while visible so it has evaluated its text binding.
+in `a_card_tooltip_is_short_and_the_tree_keeps_the_detail`. It reads the
+tooltip's name, which is its text while it shows.
 
 The module Inspector uses Select, InlineDecimal and InlineInteger on the
 card's own parameters. NumberFormat translates between display units and

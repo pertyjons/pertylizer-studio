@@ -238,7 +238,7 @@ fn blocked_trace_repeats_and_stops_before_later_input() -> TestResult {
     repeat(
         "palette",
         &[Step::Palette, Step::SetFrequency, Step::Drag],
-        Some("Step 2 SetFrequency: Blocked by command palette"),
+        Some("Step 2 SetFrequency: Blocked by a dialog"),
     )
 }
 

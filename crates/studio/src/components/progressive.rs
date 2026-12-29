@@ -10,7 +10,6 @@
 mod input;
 mod paint;
 mod scale;
-use super::decimal;
 use pert_ui::{
     ColorRole, LineCap, MetricRole, SemanticAction, StrokeStyle,
     component::*,
@@ -109,44 +108,55 @@ impl ProgressiveKnob {
         Ok(true)
     }
 
-    /// Previews an exact value, such as the default.
-    fn preview(&mut self, value: f32) -> Result<(), RuntimeError> {
-        let shown = self.shown()?;
-        if let Some(active) = self.active.as_mut().filter(|_| value != shown) {
-            active.edit.update(value)?;
+    /// Previews an exact value. The gesture ends if the edit takes no more.
+    fn preview(&mut self, cx: &mut EventContext, value: f32) -> Result<(), RuntimeError> {
+        if value != self.shown()?
+            && let Some(active) = &mut self.active
+        {
             active.changed = true;
+            if let Err(reason) = answered(&active.edit, active.edit.update(value))? {
+                self.cancel(cx);
+                self.refused = Some(reason);
+            }
         }
         Ok(())
     }
 
     /// Previews a value that a gesture leads to. Rounding never takes the value the
     /// other way, and neither does a step down from zero, which is below the scale.
-    fn advance(&mut self, value: f32, up: bool) -> Result<(), RuntimeError> {
-        let shown = self.shown()?;
-        let advances = if up { value > shown } else { value < shown };
-        if advances {
+    fn advance(&mut self, cx: &mut EventContext, value: f32, up: bool) -> Result<(), RuntimeError> {
+        if leads(self.shown()?, value, up) {
             self.clicks.reset();
-            self.preview(value)?;
+            self.preview(cx, value)?;
         }
         Ok(())
     }
 
     /// Moves by a share of the turn, as one press of a key does.
-    fn step(&mut self, turns: f32) -> Result<(), RuntimeError> {
+    fn step(&mut self, cx: &mut EventContext, turns: f32) -> Result<(), RuntimeError> {
         let shown = self.shown()?;
         if let Some(active) = &self.active {
             let value = active.travel.step(shown, turns)?;
-            self.advance(value, turns > 0.0)?;
+            self.advance(cx, value, turns > 0.0)?;
         }
         Ok(())
+    }
+
+    /// Whether a step from the present value would change it.
+    fn steps(&self, turns: f32) -> Result<bool, RuntimeError> {
+        let shown = self.shown()?;
+        let travel = self.scale.travel(shown, &self.parameter.spec()?)?;
+        Ok(leads(shown, travel.step(shown, turns)?, turns > 0.0))
     }
 
     fn finish(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         // Dropping an edit that changed nothing cancels it.
         if let Some(active) = self.active.take().filter(|active| active.changed) {
             let value = self.shown()?;
-            if let EditOutcome::Rejected(reason) = active.edit.commit(value)? {
-                self.refused = Some(reason.to_string());
+            match answered(&active.edit, active.edit.commit(value))? {
+                Ok(EditOutcome::Rejected(reason)) => self.refused = Some(reason.to_string()),
+                Ok(_) => {}
+                Err(reason) => self.refused = Some(reason),
             }
         }
         cx.release_pointer();
@@ -157,33 +167,37 @@ impl ProgressiveKnob {
     fn cancel(&mut self, cx: &mut EventContext) {
         // Dropping the session cancels the edit and restores the value.
         self.active = None;
+        self.clicks.reset();
         cx.release_pointer();
         cx.invalidate(Invalidation::Paint);
     }
 
-    fn move_to(&mut self, cx: &EventContext, y: f32) -> Result<(), RuntimeError> {
-        let Some(active) = &mut self.active else {
+    fn move_to(&mut self, cx: &mut EventContext, y: f32) -> Result<(), RuntimeError> {
+        let Some(Active {
+            gesture: Gesture::Drag { y: previous },
+            travel,
+            position,
+            ..
+        }) = &mut self.active
+        else {
             return Ok(());
         };
-        let Gesture::Drag { y: previous } = active.gesture else {
-            return Ok(());
-        };
-        let distance = previous - y;
+        let distance = *previous - y;
         if distance != 0.0 {
             let fine = if cx.modifiers().shift { FINE } else { 1.0 };
             let pixel = PIXEL * fine / cx.view_scale();
-            let drag = active
-                .travel
-                .drag(active.position, distance * pixel, pixel)?;
-            active.gesture = Gesture::Drag { y };
-            active.position = drag.0;
-            self.advance(drag.1, distance > 0.0)?;
+            let (reached, value) = travel.drag(*position, distance * pixel, pixel)?;
+            *previous = y;
+            *position = reached;
+            self.advance(cx, value, distance > 0.0)?;
         }
         Ok(())
     }
 
-    fn default_value(&self) -> Result<f32, RuntimeError> {
-        Ok(self.parameter.spec()?.default_value())
+    /// Previews the exact default, as pert-ui's knob does.
+    fn preview_default(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        let default = self.parameter.spec()?.default_value();
+        self.preview(cx, default)
     }
 
     /// The dial, the largest square that fits.
@@ -195,6 +209,27 @@ impl ProgressiveKnob {
             side,
             side,
         )
+    }
+}
+
+/// Whether going from one value to the other is going up, or down.
+fn leads(from: f32, to: f32, up: bool) -> bool {
+    if up { to > from } else { to < from }
+}
+
+/// What the parameter answered an edit, or why it takes no more of it, as when another
+/// write ended it. That is no failure of the interface.
+fn answered<T>(
+    edit: &EditSession<f32>,
+    answer: Result<T, RuntimeError>,
+) -> Result<Result<T, String>, RuntimeError> {
+    match answer {
+        Ok(answer) => Ok(Ok(answer)),
+        Err(error @ RuntimeError::Binding(_)) => Ok(Err(match edit.outcome()? {
+            Some(EditOutcome::Rejected(reason)) => reason.to_string(),
+            _ => error.to_string(),
+        })),
+        Err(error) => Err(error),
     }
 }
 
@@ -259,8 +294,7 @@ impl Component for ProgressiveKnob {
             ("scale_low", self.scale.low as f32),
             ("scale_high", self.scale.high as f32),
         ] {
-            let number = InspectValue::Number(decimal(number));
-            details.properties.insert(name.into(), number);
+            details.properties.insert(name.into(), number.into());
         }
         if let Some(reason) = &self.refused {
             details
@@ -268,15 +302,15 @@ impl Component for ProgressiveKnob {
                 .insert("edit_error".into(), InspectValue::Text(reason.clone()));
         }
         let spec = self.parameter.spec().ok();
-        let bound = |of: fn(&ParameterSpec<f32>) -> f32| spec.as_ref().map(|s| decimal(of(s)));
+        let bound = |of: fn(&_) -> f32| spec.as_ref().map(of).map(InspectValue::decimal);
         let actions = self.editable.then_some(SemanticAction::SetValue);
         details.semantics = Some(
             Semantics::new(SemanticRole::Slider)
                 .name(spec.as_ref().map_or("", |spec| spec.name()))
                 .value(SemanticValue::Number {
-                    value: decimal(self.value),
-                    minimum: bound(|spec| spec.minimum()),
-                    maximum: bound(|spec| spec.maximum()),
+                    value: InspectValue::decimal(self.value),
+                    minimum: bound(ParameterSpec::<f32>::minimum),
+                    maximum: bound(ParameterSpec::<f32>::maximum),
                 })
                 .invalid(self.refused.is_some())
                 .enabled_actions(actions)
@@ -319,13 +353,6 @@ impl Component for ProgressiveKnob {
     ) -> Result<SetNumberOutcome, RuntimeError> {
         self.set_exact(cx, number)
     }
-}
-
-#[derive(Clone, Copy)]
-enum Target {
-    At(f32),
-    By(f32),
-    Default,
 }
 
 #[cfg(test)]

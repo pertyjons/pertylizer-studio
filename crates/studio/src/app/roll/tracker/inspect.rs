@@ -41,8 +41,8 @@ impl Roll {
             ("rows", number(t.count(bar))),
             ("first_row", number(top)),
             ("visible_rows", number(rows)),
-            ("row_height", Value::Number(f64::from(ROW))),
-            ("first_row_y", Value::Number(f64::from(ROW))),
+            ("row_height", Value::from(ROW)),
+            ("first_row_y", Value::from(ROW)),
             ("voices", self.inspect_voices()),
             ("lanes", self.inspect_lanes(top, rows)),
             ("selected_notes", number(self.marked.len())),
@@ -72,11 +72,11 @@ impl Roll {
         let t = &self.tracker;
         let columns = t.visible().map(|(voice, x, width)| {
             let fields = if t.compact_voice(voice) { 1 } else { FIELDS };
-            let edges = (0..fields).map(|f| Value::Number(f64::from(x + t.field_x(voice, f))));
+            let edges = (0..fields).map(|f| Value::from(x + t.field_x(voice, f)));
             object([
                 ("voice", number(voice + 1)),
                 ("fields_x", Value::List(edges.collect())),
-                ("width", Value::Number(f64::from(width))),
+                ("width", Value::from(width)),
             ])
         });
         Value::List(columns.collect())
@@ -101,7 +101,7 @@ impl Roll {
                     ("row", number(row)),
                     ("voice", number(voice + 1)),
                     ("note", Value::Text(note_name(tone.pitch))),
-                    ("velocity", Value::Number(f64::from(velocity.round()))),
+                    ("velocity", Value::from(velocity.round())),
                     ("length", number(tone.length.as_u64())),
                     ("offset", number(tone.start.as_u64() - at.as_u64())),
                 ];

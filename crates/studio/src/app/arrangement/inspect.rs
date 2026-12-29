@@ -16,8 +16,8 @@ impl Timeline {
         let state = object([
             ("first_bar", Value::Number(first + 1.)),
             ("visible_bars", Value::Number(count)),
-            ("bar_width", Value::Number(f64::from(g.width()))),
-            ("first_bar_x", Value::Number(f64::from(g.x(first)))),
+            ("bar_width", Value::from(g.width())),
+            ("first_bar_x", Value::from(g.x(first))),
             ("tracks", self.inspect_tracks(g)),
             (
                 "playing_bar",
@@ -50,8 +50,8 @@ impl Timeline {
                 ("track", identity(row.id.as_u64())),
                 ("name", Value::Text(row.name.clone())),
                 ("muted", Value::Bool(row.mix.mute)),
-                ("y", Value::Number(f64::from(top))),
-                ("height", Value::Number(f64::from(bottom - top))),
+                ("y", Value::from(top)),
+                ("height", Value::from(bottom - top)),
                 ("clips", Value::List(clips.collect())),
             ]))
         });
@@ -72,8 +72,8 @@ impl Timeline {
                 "playing",
                 Value::Bool(self.playhead.is_some_and(|at| clip.active(at))),
             ),
-            ("x", Value::Number(f64::from(left))),
-            ("width", Value::Number(f64::from(right - left))),
+            ("x", Value::from(left)),
+            ("width", Value::from(right - left)),
         ])
     }
 }

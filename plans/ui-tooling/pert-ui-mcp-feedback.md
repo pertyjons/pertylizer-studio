@@ -315,4 +315,13 @@ Two small wishes remain:
 | Decimals of gestures | An arrow key on Frequency gives 486, where it gave 485.80618 (tried in both versions). |
 
 `ParameterSpec::offset` and `value_at` also serve a dial with a scale of its own: Studio's progressive dial
-builds a specification for its travel and asks that. It reaches the same values as `Knob` (tested). Both small wishes above remain.
+builds a specification for its travel and asks that. It reaches the same values as `Knob` (tested).
+
+## After 0.3.232
+
+2026-12-29, at `b067e18a`.
+
+- `InspectValue::decimal` replaced Studio's copy, and `From<f32>` shortened the code that reports positions.
+- `testing::TestError` goes through `?` into a boxed error that is `Send`. That removed about 180
+  conversions to text from Studio's tests.
+- One small wish from 0.3.229 remains: let `ui_check` report what is cut off or shortened.

@@ -9,13 +9,10 @@ pub(crate) fn save_and_reopen(ui: &mut Runtime, root: &pert_ui::WidgetId) -> Res
         ui.flush(ui.now())?;
         let button = accept_button(ui, root)?;
         if let Some(button) = button
-            && !Driver::new(ui)
-                .semantics(&button)
-                .map_err(|e| e.to_string())?
-                .disabled
+            && !Driver::new(ui).semantics(&button)?.disabled
         {
-            Driver::new(ui).click(&button).map_err(|e| e.to_string())?;
-            Driver::new(ui).settle().map_err(|e| e.to_string())?;
+            Driver::new(ui).click(&button)?;
+            Driver::new(ui).settle()?;
             break;
         }
         if std::time::Instant::now() >= deadline {
@@ -29,24 +26,23 @@ pub(crate) fn save_and_reopen(ui: &mut Runtime, root: &pert_ui::WidgetId) -> Res
 fn open_menu(ui: &mut Runtime, item: &str) -> Result<(), Error> {
     let mut driver = Driver::new(ui);
     for key in [KeyCode::F10, KeyCode::ArrowDown] {
-        driver.key(key).map_err(|e| e.to_string())?;
+        driver.key(key)?;
     }
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.settle()?;
     let menu = ui.focused().ok_or("File menu has no focus")?;
     let mut driver = Driver::new(ui);
     let row = driver
-        .semantics(&menu)
-        .map_err(|e| e.to_string())?
+        .semantics(&menu)?
         .items
         .iter()
         .position(|row| row.name.as_deref() == Some(item))
         .ok_or_else(|| format!("Missing File menu item {item}"))?;
-    driver.key(KeyCode::Home).map_err(|e| e.to_string())?;
+    driver.key(KeyCode::Home)?;
     for _ in 0..row {
-        driver.key(KeyCode::ArrowDown).map_err(|e| e.to_string())?;
+        driver.key(KeyCode::ArrowDown)?;
     }
-    driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.key(KeyCode::Enter)?;
+    driver.settle()?;
     Ok(())
 }
 
@@ -64,21 +60,17 @@ pub(crate) fn open_listed(
             && let Some(row) = ui.children(&entries)?.into_iter().next()
         {
             let mut driver = Driver::new(ui);
-            driver.click(&row).map_err(|e| e.to_string())?;
+            driver.click(&row)?;
             if double {
-                driver.click(&row).map_err(|e| e.to_string())?;
-                driver.settle().map_err(|e| e.to_string())?;
+                driver.click(&row)?;
+                driver.settle()?;
                 break;
             }
             let accept = accept_button(ui, root)?.ok_or("Open button")?;
             let mut driver = Driver::new(ui);
-            if !driver
-                .semantics(&accept)
-                .map_err(|e| e.to_string())?
-                .disabled
-            {
-                driver.click(&accept).map_err(|e| e.to_string())?;
-                driver.settle().map_err(|e| e.to_string())?;
+            if !driver.semantics(&accept)?.disabled {
+                driver.click(&accept)?;
+                driver.settle()?;
                 break;
             }
         }

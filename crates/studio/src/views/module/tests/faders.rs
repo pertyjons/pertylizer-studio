@@ -92,11 +92,11 @@ fn a_waveform_button_selects_its_shape() -> Result<(), Error> {
     assert_eq!(read_back(&song, &node, "/waveform")?, json!("Sawtooth"));
     let mut driver = Driver::new(&mut mounted.ui);
     assert_eq!(
-        driver.semantics(&shapes).map_err(|e| e.to_string())?.value,
+        driver.semantics(&shapes)?.value,
         Some(SemanticValue::Text("Sawtooth".into()))
     );
-    driver.key(KeyCode::ArrowRight).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.key(KeyCode::ArrowRight)?;
+    driver.settle()?;
     assert_eq!(read_back(&song, &node, "/waveform")?, json!("Square"));
     let tree = mounted
         .ui
@@ -111,7 +111,7 @@ fn a_waveform_button_selects_its_shape() -> Result<(), Error> {
         .find_descendant(&row, "select")?
         .ok_or("tree list")?;
     assert!(matches!(
-        Driver::new(&mut mounted.ui).semantics(&select).map_err(|e| e.to_string())?.value,
+        Driver::new(&mut mounted.ui).semantics(&select)?.value,
         Some(SemanticValue::Choice { label: Some(label), .. }) if label == "Square"
     ));
     Ok(())

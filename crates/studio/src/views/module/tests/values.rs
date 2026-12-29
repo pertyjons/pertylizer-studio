@@ -11,9 +11,7 @@ fn reset_restores_the_registered_default_whatever_the_card_opened_with() -> Resu
     let mut mounted = mount(&song, &node)?;
     let knob = mounted.part("content", "ratio", "knob")?;
     mounted.ui.focus(&knob)?;
-    Driver::new(&mut mounted.ui)
-        .key(KeyCode::Backspace)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).key(KeyCode::Backspace)?;
     assert_eq!(
         read_back(&song, &node, "/ratio")?,
         serde_json::from_str::<Value>(default)?
@@ -49,11 +47,9 @@ fn integers_keep_their_travel_and_every_digit() -> Result<(), Error> {
     let knob = mounted.part("content", "unison_voices", "knob")?;
     mounted.ui.focus(&knob)?;
     let mut driver = Driver::new(&mut mounted.ui);
-    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
+    driver.key(KeyCode::ArrowUp)?;
     assert_eq!(read_back(&song, &node, "/unison_voices")?, 7);
-    Driver::new(&mut mounted.ui)
-        .key(KeyCode::ArrowDown)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).key(KeyCode::ArrowDown)?;
     assert_eq!(read_back(&song, &node, "/unison_voices")?, 6);
     // A drag visits whole values only, and Backspace restores the default.
     let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
@@ -86,12 +82,10 @@ fn integers_keep_their_travel_and_every_digit() -> Result<(), Error> {
     assert!(dragged.is_i64() && dragged.as_i64() < Some(6), "{dragged}");
     mounted.ui.focus(&knob)?;
     let mut driver = Driver::new(&mut mounted.ui);
-    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
-    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
+    driver.key(KeyCode::ArrowUp)?;
+    driver.key(KeyCode::ArrowUp)?;
     let moved = read_back(&song, &node, "/unison_voices")?;
-    Driver::new(&mut mounted.ui)
-        .key(KeyCode::Backspace)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).key(KeyCode::Backspace)?;
     let default = super::super::field::read(ParameterOwner::Native(&definition(
         "oscillator",
         &configuration,
@@ -129,11 +123,8 @@ fn typed_numbers_are_kept_exactly_and_invalid_ones_refused() -> Result<(), Error
         mounted.enter("content", "attack", invalid)?;
         let value = mounted.part("content", "attack", "value")?;
         let mut driver = Driver::new(&mut mounted.ui);
-        assert!(
-            driver.semantics(&value).map_err(|e| e.to_string())?.invalid,
-            "{invalid:?}"
-        );
-        driver.key(KeyCode::Escape).map_err(|e| e.to_string())?;
+        assert!(driver.semantics(&value)?.invalid, "{invalid:?}");
+        driver.key(KeyCode::Escape)?;
         assert_eq!(read_back(&song, &node, "/attack")?, kept);
     }
     let (song, node) = document("mixer", &configuration("mixer")?)?;
@@ -259,9 +250,7 @@ fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
     assert!((after - before).abs() < 1e-6, "{before} {after}");
     // Backspace restores the exact default.
     mounted.ui.focus(&knob)?;
-    Driver::new(&mut mounted.ui)
-        .key(KeyCode::Backspace)
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).key(KeyCode::Backspace)?;
     assert_eq!(rate(&song)?, 1.0);
     Ok(())
 }
@@ -309,5 +298,45 @@ fn cutoff_preview_depends_on_the_node_and_zero_still_commits_on_noise() -> Resul
             assert!(!sent.get());
         }
     }
+    Ok(())
+}
+
+/// A tool names a number as the readout shows it, and gets that one or none.
+#[test]
+fn a_number_is_set_in_one_step() -> Result<(), Error> {
+    use pert_ui::SetNumberOutcome::{Refused, Set, Unavailable};
+    let (song, node) = document("mixer", &configuration("mixer")?)?;
+    let mut mounted = mount(&song, &node)?;
+    let level = mounted.part("tree", "input_levels-0", "value")?;
+    // Beyond the travel too, and in percent as it is shown.
+    for (number, native) in [(-212.5, -2.125), (37.5, 0.375), (37.5, 0.375)] {
+        assert_eq!(mounted.ui.set_number(&level, number)?, Set);
+        Driver::new(&mut mounted.ui).settle()?;
+        assert_eq!(read_back(&song, &node, "/input_levels/0")?, native);
+    }
+    let (song, node) = document("envelope", &configuration("envelope")?)?;
+    let mut mounted = mount(&song, &node)?;
+    let attack = mounted.part("content", "attack", "value")?;
+    assert_eq!(mounted.ui.set_number(&attack, 1.25)?, Set);
+    for refused in [-1.0, 1e100] {
+        assert_eq!(mounted.ui.set_number(&attack, refused)?, Refused);
+    }
+    Driver::new(&mut mounted.ui).settle()?;
+    // A draft in progress goes on.
+    mounted
+        .ui
+        .text_command(&attack, pert_ui::TextCommand::BeginEdit)?;
+    assert_eq!(mounted.ui.set_number(&attack, 2.0)?, Unavailable);
+    Driver::new(&mut mounted.ui).settle()?;
+    assert_eq!(read_back(&song, &node, "/attack")?, 1.25);
+    let (song, node) = document("random_gates", &configuration("random_gates")?)?;
+    let mut mounted = mount(&song, &node)?;
+    let seed = mounted.part("content", "seed", "value")?;
+    assert_eq!(mounted.ui.set_number(&seed, 4_294_967_295.0)?, Set);
+    for refused in [0.5, 4_294_967_296.0] {
+        assert_eq!(mounted.ui.set_number(&seed, refused)?, Refused);
+    }
+    Driver::new(&mut mounted.ui).settle()?;
+    assert_eq!(read_back(&song, &node, "/seed")?, 4_294_967_295_u32);
     Ok(())
 }

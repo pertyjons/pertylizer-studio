@@ -307,27 +307,20 @@ fn script_controls_follow_their_parameters_through_declaration_order() -> Result
         let root = crate::app::mount_workspace(&mut ui, song)?;
         let tabs = ui.find_descendant(&root, "views")?.ok_or("tabs")?;
         ui.reveal_child(&tabs, "parameters")?;
-        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        Driver::new(&mut ui).settle()?;
         let tree = ui
             .find_descendant(&root, "project-parameters-tree")?
             .ok_or("tree")?;
         let node = ui
             .find(&tree, &[&format!("node-{}", script.as_u64())])?
             .ok_or("Script row")?;
-        Driver::new(&mut ui)
-            .click(&node)
-            .map_err(|e| e.to_string())?;
+        Driver::new(&mut ui).click(&node)?;
         ui.focus(&tree)?;
-        Driver::new(&mut ui)
-            .key(KeyCode::ArrowRight)
-            .map_err(|e| e.to_string())?;
+        Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
         let entry = ui.find(&tree, &[&row])?.ok_or("depth row")?;
         let value = ui.find_descendant(&entry, "value")?.ok_or("depth value")?;
         assert_eq!(
-            Driver::new(&mut ui)
-                .semantics(&value)
-                .map_err(|e| e.to_string())?
-                .value,
+            Driver::new(&mut ui).semantics(&value)?.value,
             Some(SemanticValue::Text("0.25".into()))
         );
     }

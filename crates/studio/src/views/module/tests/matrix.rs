@@ -78,15 +78,11 @@ fn a_route_picker_groups_choices_by_module() -> Result<(), Error> {
         .find_descendant(&source, "selector")?
         .ok_or("selector")?;
     let mut d = Driver::new(&mut mounted.ui);
-    let control = d
-        .exposed_part(&select, "control")
-        .map_err(|e| e.to_string())?;
-    let options = d
-        .exposed_part(&select, "options")
-        .map_err(|e| e.to_string())?;
+    let control = d.exposed_part(&select, "control")?;
+    let options = d.exposed_part(&select, "options")?;
     assert_eq!(chosen(&mut d, &control)?, "None");
-    d.click(&control).map_err(|e| e.to_string())?;
-    let items = d.semantics(&options).map_err(|e| e.to_string())?.items;
+    d.click(&control)?;
+    let items = d.semantics(&options)?.items;
     let named = |index: usize| {
         items.get(index).map(|item| {
             (
@@ -110,10 +106,10 @@ fn a_route_picker_groups_choices_by_module() -> Result<(), Error> {
         .ok_or("LFO 1 › Out")?;
     // The keyboard passes over the headings, one option per step.
     for _ in 0..out {
-        d.key(KeyCode::ArrowDown).map_err(|e| e.to_string())?;
+        d.key(KeyCode::ArrowDown)?;
     }
-    d.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-    d.settle().map_err(|e| e.to_string())?;
+    d.key(KeyCode::Enter)?;
+    d.settle()?;
     let written = song.borrow().core.snapshot().document().data().instruments[0]
         .patch
         .graph
@@ -148,39 +144,27 @@ fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error
     let oscillator = r#"{"signal":{"node":"42","port":"out"}}"#;
     let cutoff = r#"{"node":"43","parameter":{"native":"cutoff"}}"#;
     route_write(&song, &node, &[("/slots/0/source", lfo)])?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(mounted.routes(), [0, 1]);
     assert_eq!(mounted.route_text(0, "heading")?, "Route 1");
     assert_eq!(mounted.route_text(0, "status")?, "Choose a destination");
 
     route_write(&song, &node, &[("/slots/0/destination", cutoff)])?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(mounted.route_text(0, "status")?, "Zero amount");
     route_write(&song, &node, &[("/slots/0/amount", "-0.25")])?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(mounted.route_text(0, "status")?, "Playable");
     // Under Stage 8, an audio oscillator output is still not a control
     // modulation source, whereas an envelope control output is playable.
     route_write(&song, &node, &[("/slots/0/source", oscillator)])?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(mounted.route_text(0, "status")?, "Source not played");
     route_write(&song, &node, &[("/slots/0/source", envelope)])?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(mounted.route_text(0, "status")?, "Playable");
     route_write(&song, &node, &[("/slots/0/enabled", "false")])?;
-    Driver::new(&mut mounted.ui)
-        .settle()
-        .map_err(|e| e.to_string())?;
+    Driver::new(&mut mounted.ui).settle()?;
     assert_eq!(mounted.route_text(0, "status")?, "Off");
 
     // The tree's rows edit the same fields: their lists name the choices.
@@ -208,8 +192,8 @@ fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error
         .find_descendant(&route, "button")?
         .ok_or("remove")?;
     let mut driver = Driver::new(&mut mounted.ui);
-    driver.click(&remove).map_err(|e| e.to_string())?;
-    driver.settle().map_err(|e| e.to_string())?;
+    driver.click(&remove)?;
+    driver.settle()?;
     assert_eq!(revision(&song), before + 1);
     for (path, value) in [
         ("/slots/0/source", Value::Null),
@@ -286,9 +270,7 @@ fn route_status_follows_cables_at_both_ends() -> Result<(), Error> {
                 ("/slots/0/amount", "0.5"),
             ],
         )?;
-        Driver::new(&mut mounted.ui)
-            .settle()
-            .map_err(|e| e.to_string())?;
+        Driver::new(&mut mounted.ui).settle()?;
         mounted.route_text(0, "status")
     };
     let (song, node) = matrix_document()?;
@@ -351,18 +333,14 @@ fn contact_sheet_matrix() -> Result<(), Error> {
         &mut live,
     )?;
     mount_frame(&mut ui, "mod_matrix", "Mod matrix 1", shown.content)?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     ui.set_capture_support(true);
     let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::window(
         &ui.primary_window(),
     )));
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     CpuRenderer::new().serve_captures(&mut ui);
-    let capture = pending
-        .try_reply()
-        .map_err(|e| e.to_string())?
-        .value
-        .map_err(|e| e.to_string())?;
+    let capture = pending.try_reply()?.value?;
     std::fs::write(
         format!("{directory}/mod_matrix-routes.png"),
         capture.image.encode_png(),

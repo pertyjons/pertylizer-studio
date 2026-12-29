@@ -110,7 +110,7 @@ fn mount_spec(
     let root = ui.mount_tree(
         Row::new([content, Column::new(rows.collect::<Vec<_>>()).key("tree")]).key("root"),
     )?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     Ok(Mounted {
         ui,
         root,
@@ -151,18 +151,15 @@ impl Mounted {
         self.ui
             .text_command(value, pert_ui::TextCommand::BeginEdit)?;
         let mut driver = Driver::new(&mut self.ui);
-        driver.settle().map_err(|e| e.to_string())?;
-        driver.type_text(text).map_err(|e| e.to_string())?;
-        driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
-        driver.settle().map_err(|e| e.to_string())?;
+        driver.settle()?;
+        driver.type_text(text)?;
+        driver.key(KeyCode::Enter)?;
+        driver.settle()?;
         Ok(())
     }
     fn text(&mut self, side: &str, field: &str) -> Result<Option<SemanticValue>, Error> {
         let value = self.part(side, field, "value")?;
-        Ok(Driver::new(&mut self.ui)
-            .semantics(&value)
-            .map_err(|e| e.to_string())?
-            .value)
+        Ok(Driver::new(&mut self.ui).semantics(&value)?.value)
     }
 }
 
@@ -253,9 +250,7 @@ fn on_screen(text: &str, bounds: pert_ui::Rect) -> Result<Vec<pert_ui::Point>, E
 }
 
 fn pointer(ui: &mut Runtime, at: pert_ui::Point, kind: PointerKind) -> Result<(), Error> {
-    Driver::new(ui)
-        .pointer(at, kind)
-        .map_err(|e| e.to_string())?;
+    Driver::new(ui).pointer(at, kind)?;
     Ok(())
 }
 
@@ -281,8 +276,7 @@ fn diagnostic(mounted: &mut Mounted) -> Result<String, Error> {
         .ok_or("field-diagnostic")?;
     let text = mounted.ui.find_descendant(&line, "text")?.ok_or("text")?;
     Ok(Driver::new(&mut mounted.ui)
-        .semantics(&text)
-        .map_err(|e| e.to_string())?
+        .semantics(&text)?
         .name
         .unwrap_or_default())
 }
@@ -357,7 +351,7 @@ fn mount_in_graph(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted,
     let root = ui.mount_tree(
         Row::new([content, Column::new(rows.collect::<Vec<_>>()).key("tree")]).key("root"),
     )?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     Ok(Mounted {
         ui,
         root,
@@ -392,8 +386,7 @@ impl Mounted {
         let part = self.ui.find_descendant(&route, part)?.ok_or("part")?;
         let text = self.ui.find_descendant(&part, "text")?.ok_or("text")?;
         Ok(Driver::new(&mut self.ui)
-            .semantics(&text)
-            .map_err(|e| e.to_string())?
+            .semantics(&text)?
             .name
             .unwrap_or_default())
     }
@@ -417,7 +410,7 @@ fn route_write(
 /// A closed dropdown's choice as its value names it: "Group › Label" for a
 /// grouped one, as the dropdown shows it.
 fn chosen(d: &mut Driver<'_>, select: &pert_ui::WidgetId) -> Result<String, Error> {
-    let semantics = d.semantics(select).map_err(|e| e.to_string())?;
+    let semantics = d.semantics(select)?;
     let Some(SemanticValue::Choice {
         label: Some(label),
         group,

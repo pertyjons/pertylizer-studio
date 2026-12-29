@@ -20,7 +20,7 @@ fn extended_dial_adds_a_reset_tick_and_only_a_resolvable_arc() -> Result<(), Err
         };
         let knob = dial_face(&parameter, guided.then_some(&travel))?;
         ui.mount_tree(knob.key("knob"))?;
-        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        Driver::new(&mut ui).settle()?;
         Ok(ui.paint()?.commands().len())
     }
     // Compare with the same dial and mapping without guides. Each adds

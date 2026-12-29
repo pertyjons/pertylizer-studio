@@ -16,7 +16,7 @@ registry, project replacement and audition selection.
 From the repository root, run the local review with Python 3.9+ and Pillow.
 
 ```sh
-python3 -B crates/pertylizer-studio/check_ui.py
+python3 -B scripts/ui/check_ui.py
 ```
 
 Open the printed `index.html`. Keep its whole directory when moving it.
@@ -25,7 +25,7 @@ revision, lockfile and obstruction evidence. A failed test or comparison exits
 nonzero. For changed images, inspect the reference, actual and difference
 links. See [visual review](#visual-regression-check) for the update procedure.
 Run the report and comparator unit tests with
-`python3 -B -m unittest discover -s crates/pertylizer-studio -p 'test_check_*.py'`.
+`python3 -B -m unittest discover -s scripts/ui -p 'test_check_*.py'`.
 
 The report uses a synthetic Connection Lab. For a focused replay run
 `cargo test --locked -p pertylizer-studio ui_pilot::replay:: -- --nocapture`.
@@ -96,11 +96,11 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `1dab19b2`.
+pert-ui revision `b067e18a`.
 
 ```sh
-python3 -B crates/pertylizer-studio/check_visual.py
-python3 -B -m unittest discover -s crates/pertylizer-studio -p test_check_visual.py
+python3 -B scripts/ui/check_visual.py
+python3 -B -m unittest discover -s scripts/ui -p test_check_visual.py
 ```
 
 The first command runs the gallery tests and exports a new gallery under
@@ -1315,7 +1315,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui,
-pert-ui-extras and pert-ui-noto 0.3.231 at Git revision `1dab19b2`.
+pert-ui-extras and pert-ui-noto 0.3.232 at Git revision `b067e18a`.
 A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
 Studio starts with system fonts unless the user has chosen others.
 Headless `--capture` uses system defaults and ignores user preferences.

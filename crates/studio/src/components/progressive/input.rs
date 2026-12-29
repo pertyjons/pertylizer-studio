@@ -2,6 +2,14 @@
 use super::*;
 use pert_ui::parameter::EditError;
 
+/// What a key asks for: a value, a share of the turn or the default.
+#[derive(Clone, Copy)]
+enum Target {
+    At(f32),
+    By(f32),
+    Default,
+}
+
 impl ProgressiveKnob {
     pub(super) fn pointer_gesture(
         &mut self,
@@ -28,8 +36,7 @@ impl ProgressiveKnob {
                 {
                     // A double-click restores the exact default.
                     self.clicks.reset();
-                    let default = self.default_value()?;
-                    self.preview(default)?;
+                    self.preview_default(cx)?;
                     self.finish(cx)?;
                 } else {
                     cx.capture_pointer()?;
@@ -42,12 +49,16 @@ impl ProgressiveKnob {
                 }
                 self.finish(cx)?;
             }
-            PointerKind::Scroll(delta)
-                if cx.focused() && delta.y() != 0.0 && self.active.is_none() =>
-            {
+            // The wheel stays here during another gesture, and at an end, but does
+            // nothing then: the host hears of no edit.
+            PointerKind::Scroll(delta) if cx.focused() && self.editable && delta.y() != 0.0 => {
                 let fine = if cx.modifiers().shift { FINE } else { 1.0 };
-                if self.begin(cx, Gesture::Drag { y })? {
-                    self.step(-delta.y().signum() * STEP * fine)?;
+                let turns = -delta.y().signum() * STEP * fine;
+                if self.active.is_none()
+                    && self.steps(turns)?
+                    && self.begin(cx, Gesture::Drag { y })?
+                {
+                    self.step(cx, turns)?;
                     self.finish(cx)?;
                 }
             }
@@ -84,28 +95,22 @@ impl ProgressiveKnob {
             _ => return Ok(InputOutcome::Ignored),
         };
         let modifiers = k.modifiers();
-        let reach = |knob: &mut Self| match target {
+        let plain = !modifiers.control && !modifiers.alt && !modifiers.super_key;
+        let reach = |knob: &mut Self, cx: &mut EventContext| match target {
             Target::At(end) => {
                 let spec = knob.parameter.spec()?;
-                knob.preview(end.clamp(spec.minimum(), spec.maximum()))
+                knob.preview(cx, end.clamp(spec.minimum(), spec.maximum()))
             }
-            Target::By(turns) => knob.step(turns),
-            // Backspace restores the exact default, as on pert-ui's knob.
-            Target::Default => {
-                let default = knob.default_value()?;
-                knob.preview(default)
-            }
+            Target::By(turns) => knob.step(cx, turns),
+            Target::Default => knob.preview_default(cx),
         };
         match e.transition {
-            KeyTransition::Pressed
-                if !modifiers.control
-                    && !modifiers.alt
-                    && !modifiers.super_key
-                    && self.begin(cx, Gesture::Key(e.code))? =>
-            {
-                reach(self)?;
+            KeyTransition::Pressed if plain && self.begin(cx, Gesture::Key(e.code))? => {
+                reach(self, cx)?;
             }
-            KeyTransition::Repeated if held => reach(self)?,
+            KeyTransition::Repeated if held => reach(self, cx)?,
+            // Another gesture goes on, and the key is not for what lies behind.
+            KeyTransition::Pressed | KeyTransition::Repeated if plain && self.active.is_some() => {}
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
@@ -127,7 +132,8 @@ impl ProgressiveKnob {
         // The bounds hold for what was asked, before it is rounded. Each is also the
         // decimal it is shown as.
         let (low, high) = (spec.minimum(), spec.maximum());
-        let range = decimal(low).min(low.into())..=decimal(high).max(high.into());
+        let range = InspectValue::decimal(low).min(low.into())
+            ..=InspectValue::decimal(high).max(high.into());
         if !range.contains(&number) || spec.validate(&value).is_err() {
             return Ok(SetNumberOutcome::Refused);
         }

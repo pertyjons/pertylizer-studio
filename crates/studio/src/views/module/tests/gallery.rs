@@ -97,11 +97,7 @@ fn capture(ui: &mut Runtime, target: CaptureTarget) -> Result<Capture, Error> {
     let pending = ui.request_capture(CaptureRequest::new(target));
     ui.flush(ui.now())?;
     CpuRenderer::new().serve_captures(ui);
-    Ok(pending
-        .try_reply()
-        .map_err(|e| e.to_string())?
-        .value
-        .map_err(|e| e.to_string())?)
+    Ok(pending.try_reply()?.value?)
 }
 
 fn card(f: &Fixture, variant: &str, mode: ThemeMode) -> Result<Capture, Error> {
@@ -135,7 +131,7 @@ fn card(f: &Fixture, variant: &str, mode: ThemeMode) -> Result<Capture, Error> {
         &mut live,
     )?;
     let root = mount_frame(&mut ui, variant, module.short_name, shown.content)?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     let id = ui.find_descendant(&root, "card")?.ok_or("Missing card")?;
     let target = CaptureTarget::Component(ui.inspection_id(&id)?);
     let image = capture(&mut ui, target)?;
@@ -155,7 +151,7 @@ fn lab(width: f32, height: f32, zoom: f64, mode: ThemeMode) -> Result<(Runtime, 
     ui.ui_settings().set_zoom(pert_ui::UiZoom::new(zoom)?)?;
     ui.theme().set_mode(mode)?;
     let root = crate::app::mount_workspace(&mut ui, Song::connection_lab()?)?;
-    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Driver::new(&mut ui).settle()?;
     Ok((ui, root))
 }
 
