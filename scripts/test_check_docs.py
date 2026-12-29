@@ -44,9 +44,9 @@ class Drift(unittest.TestCase):
             self.assertIn(fragment, problem)
 
     def test_a_line_past_the_end_of_a_file(self):
-        self.write("docs/note.md", "`crates/demo/src/lib.rs:2` and `crates/demo/src/lib.rs:1-3` `crates/demo/src/lib.rs:0` `crates/demo/src/lib.rs:9-2`\n")
+        self.write("docs/note.md", "`crates/demo/src/lib.rs:2` and `crates/demo/src/lib.rs:1-3` `crates/demo/src/lib.rs:0` `crates/demo/src/lib.rs:9-2` `crates/demo/src:9`\n")
         self.write("docs/decisions/ADR-0001-topic.md", RECORD + "`crates/demo/src/lib.rs:99`\n")
-        self.expect("line does not exist: crates/demo/src/lib.rs:1-3", "lib.rs:0", "lib.rs:9-2")
+        self.expect("line does not exist: crates/demo/src/lib.rs:1-3", "lib.rs:0", "lib.rs:9-2", "crates/demo/src:9")
 
     def test_agreeing_documents_pass(self):
         self.expect()

@@ -155,7 +155,9 @@ def check(root, inventory=False):
                 lines = re.search(r":(\d+)(?:-(\d+))?$", code)
                 if not file.exists():
                     report(name, match.start(), f"path does not exist: {code}")
-                elif lines and file.is_file():
+                elif lines and not file.is_file():
+                    report(name, match.start(), f"line does not exist: {code}")
+                elif lines:
                     first, last = int(lines[1]), int(lines[2] or lines[1])
                     if not 1 <= first <= last <= len(file.read_bytes().splitlines()):
                         report(name, match.start(), f"line does not exist: {code}")
