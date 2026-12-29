@@ -151,11 +151,7 @@ How the taken voice ends:
    offer boundary for the live one. The renderer receives a note-on whose expansion carries
    the steal — the victim's fade and end, and the new note's delayed start — as ordinary
    timed controls, so the loop's work is the same bounded expansion it does today plus one
-   ramp. The exclusive paths select off-thread. In a combined owner under ADR-0081,
-   the audio-side live command service owns the authoritative generations and sustain
-   decisions. It may inspect the target instrument's live grant at that boundary, capped
-   at eight lanes by mixed admission. It never searches the compiled grant or the DSP
-   sample loop. Compiled candidates still select victims during off-thread stamping.
+   ramp. The exclusive paths select off-thread.
 7. **Admission.** A plan under `Oldest` or `SameNote` charges the reset's controls to the
    same scratch a note-on's expansion is charged to. The victim's fade and the new note's
    delayed start are the note-on's expansion, and they land `fade` frames apart, so they are

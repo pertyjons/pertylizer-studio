@@ -9,7 +9,7 @@
 | Last reviewed | 2026-09-11 |
 | Related | ADR-0022, ADR-0023, ADR-0032, ADR-0035, ADR-0036, ADR-0038, ADR-0049, ADR-0050, ADR-0052, ADR-0054 |
 | Supersedes | — |
-| Superseded by | [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) amends the destination-bearing arm solely for unprojected software session takes |
+| Superseded by | — |
 
 ## Durable boundary
 
@@ -541,11 +541,3 @@ Both reader commands exited successfully. The fast documentation gate and all
 35 checker tests passed. No remaining stopping-rule defect is recorded.
 Historical proposal reviews above retain their original scope; acceptance makes
 no new implementation or measurement claim.
-
-## Software session amendment
-
-[ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) adds a distinct
-unprojected software-session take with no canonical destination or revision.
-Ordinary and loop projection refuse it. This does not waive destination,
-revision or atomic transaction requirements for project commit; those remain
-Phase 0B/10A/10B. Its mixed-host raw faults follow ADR-0079's terminal policy.

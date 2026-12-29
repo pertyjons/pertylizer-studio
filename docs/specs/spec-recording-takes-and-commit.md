@@ -12,8 +12,8 @@
 | Superseded by | — |
 
 Only a `Current` specification constrains implementation; see [README.md](README.md).
-Each part has one level: `production` when Studio uses it by default, `simulated, test only`,
-or `behind mixed-transfer-rehearsal, off by default`. Two recorders exist. Studio uses the
+Each part has one level: `production` when Studio uses it by default, or
+`simulated, test only`. Two recorders exist. Studio uses the
 [production loop recorder](#production-loop-recorder). The
 [engine note recorder](#engine-note-recorder) is a conformance model that only tests use.
 
@@ -642,10 +642,6 @@ The engine's ordered capture lane is pinned by
 `count_in_and_end_exclude_equal_sample_input_until_the_boundary_runs`,
 `same_sample_commands_keep_fifo_and_a_full_queue_preserves_the_reserved_end` and
 `loss_retains_pending_command_receipts_until_explicit_drain_even_after_reconnection`.
-The software session takes are pinned by
-`software_raw_cannot_borrow_simulated_provenance_or_fixture_source_rebinding`,
-`joined_software_closure_marks_unresolved_sound_without_claiming_cancellation` and
-`completed_raw_stop_does_not_become_interrupted_when_sound_is_unknown_at_shutdown`.
 
 ## Engine note recorder
 
@@ -871,60 +867,6 @@ record ring, worker extent or lost source retains the exact original prefix and
 first missing input frame. Stop/join finalization needs no final output callback.
 Results retain the input format and clock stamps, apply no hidden compensation
 and stay in memory.
-
-## Unprojected software session performances
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-[ADR-0094](../decisions/ADR-0094-software-mixed-recording-and-monitoring.md)
-amends the destination-bearing arm in TAKE-INV-001 only for a separate raw
-software-session representation. It records normalized logical keyboard input,
-not an unrestricted physical MIDI stream. Its immutable context names the bound
-instrument, actual prepared sample rate and finite capture window; project
-target, revision, musical
-interval and tempo map are absent. Neither ordinary nor loop projection accepts
-that context. It cannot be inserted into a project.
-
-The existing occurrence pairing, initial held/controller snapshots, source
-fences, terminal closures, quality and result entitlements still apply. An
-Arrival stamp records the unmeasured software dispatch observation. Sound's
-forward lead or clamp is separate audition metadata, not rewritten raw time.
-Focus-loss closures are explicit generated input, and paused/looping input has
-no invented song position or pass. A new application owner never republishes
-through an old recording epoch or source generation.
-
-One preallocated sidecar retains each recorded source packet's exact sound
-report, split, refusal or explicit shutdown uncertainty. Unresolved metadata
-may have sounded; it never asserts cancellation or execution. Actual available
-reports are recovered before closure, preserving a normally completed raw stop even if some sound remains unknown.
-Its raw marker is an identity,
-not a large payload in the common source queue. A pending packet prevents take
-sealing until reconciliation or final shutdown uncertainty. A classified late
-interruption closes only capture publication and preserves pending sound
-metadata; repeated closure must still seal after resolution. Reading a
-sealed result borrows raw payload and sidecar together. Retained data survives
-removal of the sound owner.
-
-ADR-0079's mixed-host fault scope is the explicit exception to the ordinary
-independent-capture paragraph: a true raw tracker/storage/admission fault stops
-the entire mixed host; sound refusal does not stop capture, a normally disarmed
-recorder is not a fault, and only classified late raw interruption may continue
-sound alone. Preview/result drain owns no sole copy. Exact supplemental bounds are in the
-[host profile](spec-host-profile-and-render-limits.md#software-mixed-capture-and-monitor-supplement).
-
-## Software controller input and note takes
-
-Level: behind mixed-transfer-rehearsal, off by default
-
-[ADR-0100](../decisions/ADR-0100-software-midi-cc-mixed-owner.md) adds a separate
-software parameter lane for Mod Grid MIDI CC cells. It never publishes these
-CC packets into the existing normalized note recorder or changes the meaning
-of a recorded note, sustain or bend. Raw note input still precedes its sound
-staging and retains exact note/sound reconciliation independently of parameter
-refusal. A retained CC input is neither a recorded event nor callback-confirmed
-application. These raw software takes do not claim complete MIDI/controller
-performance replay. A first parameter-recording consumer must define its own
-context, ordering, capacity and project-commit contract before accepting it.
 
 ## Unresolved questions
 
