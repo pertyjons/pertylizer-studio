@@ -549,6 +549,12 @@ storage assigned to compiled signal lifetimes.
     prepared parameter row is refused when the activation is built, rather than
     silently losing its gate-down.
 
+    **The pattern loop chases notes.** `PatternLoopPlayback` in `perty-render` uses live
+    input and not this activation. While it plays, a note that spans the position starts
+    again there after a seek, and after an edit that replaces the loop. A note that does not
+    fit in the event limits of that frame is skipped and reported. An arrangement seek leaves
+    such a note silent until its next onset.
+
     **Freshness is a sequence, not a value comparison.** The off-thread half issues a
     strictly increasing activation sequence; a candidate names the sequence it
     supersedes and is adopted only when that equals the sequence in force. An anchor
@@ -1456,10 +1462,6 @@ storage assigned to compiled signal lifetimes.
     PRNG; allocation counting starts before the first evaluation.
 
 ## Exclusive compiled loops
-
-A pattern loop chases notes, which `SOUND-INV-018` declines for ordinary activation. After a
-seek, and after an edit that replaces the loop, a note that spans the position starts again
-there. An arrangement seek leaves such a note silent until its next onset.
 
 ADR-0065 amends SOUND-INV-018 and the loop scope of ADR-0032, ADR-0046,
 ADR-0047, ADR-0050 and ADR-0055. `CompiledLoopStream` exclusively owns the

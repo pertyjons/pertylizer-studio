@@ -657,3 +657,13 @@ collection refusals, including allocation-guarded callback preflight. The split
 session has a corresponding command-origin regression. Public stream construction
 still issues a fresh epoch; this prerequisite does not itself enable plan swapping
 or relax ADR-0047's refusal of a rebuild with outstanding obligations.
+
+## As built
+
+Clause 5 holds for ordinary activation, so an arrangement seek does not restart a note that
+spans the destination. The pattern loop of
+`perty-render` is not an ordinary activation, and it does restart such a note while it plays:
+after a seek, and after an edit that replaces the loop. A note that does not fit in the event
+limits of that frame is skipped and reported. No record decided the difference. The [Sound Core specification](../specs/spec-sound-core-render-contract.md) states
+both rules, and question Q17 in the [audit](../../plans/engine-docs-audit.md) asks which one
+is wanted.

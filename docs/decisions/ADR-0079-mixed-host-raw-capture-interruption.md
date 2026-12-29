@@ -128,6 +128,9 @@ The control loop must continue draining source rings and staging sound after
 raw capture stops. The raw recorder may retain a shorter take than sound's
 performance; its receipt reports that fact explicitly.
 
+The 128 raw held places belong to the capture test. They are not the live sound holds of the
+mixed host, which one release group limits to eight. Other live input has no such limit.
+
 The default-off mixed rehearsal remains outside shipping dependency edges.
 ADR-0081 accepts the bounded common software route and stopped-owner reset.
 ADR-0075's full combined-host qualification, capacity reselection and physical

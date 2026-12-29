@@ -257,3 +257,11 @@ day, each put separately.
 
 Stopping rule: false conclusion-affecting fact, contradiction, unfillable contract, safety/correctness defect, or
 evidence incapable of supporting the claim. Editorial detail does not block.
+
+## As built
+
+- The rule holds for ordinary activation. A pattern loop restarts notes that are open at the
+  destination, within its event limits, as *As built* in
+  [ADR-0050](ADR-0050-transport-activation.md) says.
+- During arrangement playback, a live value that the caller has set takes the place of the
+  catch-up value of its parameter. The batch keeps its size.

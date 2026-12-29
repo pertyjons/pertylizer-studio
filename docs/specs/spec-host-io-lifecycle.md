@@ -1046,6 +1046,8 @@ EVD-0026 (`pertylizer@3363410e:plans/v2/evidence/phase-09/EVD-0026-combined-host
 for Stereo and
 EVD-0027 (`pertylizer@3363410e:plans/v2/evidence/phase-09/EVD-0027-mono-mixed-host-capacity-selection.md`)
 for Mono with an explicit fold. Other block sizes and concurrent delivery are not qualified.
+The collection programs are kept as ignored tests, but they check files of the former
+repository and cannot run here.
 
 A full raw preparation queue can return no packet without an error. Neither that nor a failed
 ring push counts as raw delivery.

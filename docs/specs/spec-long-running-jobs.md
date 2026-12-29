@@ -182,6 +182,9 @@ records later custody observations/actions without rewriting an uncertain past.
     A blocking OS call may keep shutdown NotReady; do not detach its worker or
     pretend it stopped. Whole-process crash/abort loses the in-memory registry; durable
     job recovery is not promised.
+    As built, Studio does not use this close. It refuses to quit while the registry holds
+    any record, so no worker or custody is left when it quits. It leaves admission open and
+    cancels nothing, because the window can stay open for another reason.
 19. **JOB-INV-019** — The host declares finite typed limits for retained records,
     queued/running workers, capture/asset/preparation bytes, aggregate items/frames,
     diagnostics, result material and artifact/custody metadata before admission.

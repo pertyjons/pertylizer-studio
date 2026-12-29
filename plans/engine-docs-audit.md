@@ -139,6 +139,12 @@ then fails with "Timestamp precedes retained loop clock segment history" until t
 listener has passed the frames consumed before the change. Decide how to place that time
 before the offset is put to use.
 
+The live stream takes pitch bend and a sustain pedal, and Studio sends neither. A full
+queue refuses a note and playback goes on. Two events still end playback with an error when
+they do not fit: a bend, also one that follows a voice to another channel, and the lift of a
+pedal that returns a Mono or Legato voice to a held key. Decide what to do with them before
+MIDI input is connected.
+
 ### Not checked
 
 - Windows and macOS. Studio did not compile for either. It now compiles for Windows, and CI
