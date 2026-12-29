@@ -402,16 +402,12 @@ fn a_key_that_waits_when_the_passes_run_out_does_not_end_playback() -> Result<()
 
 #[test]
 fn a_new_take_begins_without_what_waited_before_it() -> Result<(), Error> {
-    let bench = Bench::new(
-        DeviceSampleRate::DVD_QUALITY,
-        120.,
-        256,
-        recording_limits()?,
-        false,
-    )?;
-    // The first take has stopped, and the worker has not seen it.
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    // The first take ends by itself while a stop still waits.
     bench.key(60, true)?;
     bench.sequence.disarm();
+    bench.cursor.finish(&bench.sequence, &mut bench.plan, "")?;
     let ui = crate::test_runtime();
     let done = ui.mailbox(pert_ui::Capacity::new(1)?, |_, _: String| Ok(()))?;
     let (_source, handoff) = handoff(done.sender());
@@ -420,11 +416,46 @@ fn a_new_take_begins_without_what_waited_before_it() -> Result<(), Error> {
         limits: recording_limits()?,
         handoff,
     })?;
-    let (_arm, before) = bench.sequence.take_arm()?.ok_or("arm")?;
-    assert_eq!(before.len(), 2);
+    bench.cursor.begin(&bench.sequence, &mut bench.plan)?;
+    assert!(bench.cursor.recording.is_some());
+    assert_eq!(bench.sequence.drain()?, 0);
     bench.key(62, true)?;
     bench.sequence.disarm();
-    assert_eq!(bench.sequence.drain()?, 2, "the new key and its own stop");
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    assert!(
+        bench.cursor.recording.is_none(),
+        "the new take can be stopped"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_key_ahead_of_the_clock_ends_with_the_release_of_all_keys() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    for release in [true, false] {
+        let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+        bench.hear(4000)?;
+        // The device plays on before the worker reads its clock again.
+        bench.sequence.played.advance(FrameCount::new(4200));
+        bench.key(60, true)?;
+        if release {
+            bench.sequence.release_keys();
+            bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+            bench.cursor.heard_delivered();
+            let shown = bench.cursor.heard().ok_or("the end of the key")?;
+            assert_eq!(shown.held, Some(perty_project::notes::TickSpan::new(0)));
+            bench.hear(20_000)?;
+        } else {
+            bench.sequence.disarm();
+            bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+        }
+        assert_eq!(bench.end()?, CaptureState::Complete);
+        let projection = bench.song.core.project_take(&bench.attempt)?;
+        assert_eq!(projection.segments.len(), 1);
+        let segment = &projection.segments[0];
+        let length = segment.end.as_u64() - segment.start.as_u64();
+        assert!(length <= 2, "{segment:?}");
+    }
     Ok(())
 }
 

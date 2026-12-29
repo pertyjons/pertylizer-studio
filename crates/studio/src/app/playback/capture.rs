@@ -166,6 +166,8 @@ impl Active {
         base: &ProjectSnapshot,
         pattern: PatternId,
         held_keys: BTreeSet<MidiNote>,
+        // Runs before a refusal is told.
+        refused: impl FnOnce(),
     ) -> Option<Self> {
         match Self::prepare(&arm, plan, base, pattern, held_keys) {
             Ok((source, origin, beat)) => Some(Self {
@@ -177,6 +179,7 @@ impl Active {
                 handoff: arm.handoff,
             }),
             Err(error) => {
+                refused();
                 arm.handoff.refuse(error);
                 None
             }

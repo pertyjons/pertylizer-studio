@@ -221,7 +221,7 @@ fn recording_ends_when_the_loop_cannot_start() -> TestResult {
         assert!(!lab.session.recorder.lit.get()?);
         assert_eq!(
             lab.session.recorder.message.get()?,
-            "The loop could not start, so nothing was recorded"
+            "Playback failed before recording began"
         );
     }
     assert_eq!(lab.notes(), before);

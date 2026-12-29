@@ -164,7 +164,7 @@ pub(super) fn pattern(
     };
     let ended = run();
     let ended = cursor.close(sequence, &mut plan, ended);
-    drop(sequence.take_arm()?);
+    // A request that still waits is refused with a reason when the worker lets go.
     drop(device);
     let closed = plan.interrupt();
     ended.and(closed)

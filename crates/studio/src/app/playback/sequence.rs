@@ -23,7 +23,7 @@ mod input;
 pub(super) use input::{Heard, Played};
 use std::{
     borrow::Cow,
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -462,7 +462,8 @@ pub(super) struct Cursor {
     warnings: Warnings,
     keys: input::Placement,
     /// Keys that are down, whether or not they have a place in the loop.
-    down: BTreeSet<MidiNote>,
+    /// With the time of the press, where it is known.
+    down: BTreeMap<MidiNote, Option<FrameCount>>,
     layer: Option<Layer>,
     /// The next notes take the place of the layer.
     adopting: bool,
@@ -479,7 +480,7 @@ impl Cursor {
             sought: false,
             warnings: Warnings::default(),
             keys: input::Placement::default(),
-            down: BTreeSet::new(),
+            down: BTreeMap::new(),
             layer: None,
             adopting: false,
             failed: BTreeSet::new(),
@@ -541,10 +542,6 @@ impl Cursor {
         }
     }
 
-    pub fn arm(&mut self, arm: Arm, plan: &mut PatternLoopPlayback, pattern: PatternId) {
-        self.recording = Active::start(arm, plan, &self.installed, pattern, self.down.clone());
-    }
-
     /// Ends the recording and hands the take over. The loop plays on.
     pub fn finish(
         &mut self,
@@ -552,11 +549,12 @@ impl Cursor {
         plan: &mut PatternLoopPlayback,
         reason: &str,
     ) -> Result<(), JobError> {
+        let Some(active) = self.recording.take() else {
+            return Ok(());
+        };
         // Before the take is handed over, so that whoever hears of its end finds none.
         source.monitor.recording_ended();
-        self.recording
-            .take()
-            .map_or(Ok(()), |active| active.finish(plan, reason))
+        active.finish(plan, reason)
     }
 
     /// Plays one key, and records it while a take is open.
@@ -569,7 +567,7 @@ impl Cursor {
         // Place the key first. A silent key was still played.
         self.keys.place(plan.clock(), event);
         if event.velocity.is_some() {
-            self.down.insert(event.key);
+            self.down.insert(event.key, event.at);
         } else {
             self.down.remove(&event.key);
         }
@@ -708,12 +706,19 @@ impl Cursor {
         source: &Sequence,
         plan: &mut PatternLoopPlayback,
     ) -> Result<(), JobError> {
+        if self.recording.is_some() {
+            return Ok(());
+        }
         if let Some((arm, before)) = source.take_arm()? {
             self.steps(source, before, plan)?;
-            self.arm(arm, plan, source.id());
-            if self.recording.is_none() {
-                source.monitor.recording_ended();
-            }
+            self.recording = Active::start(
+                arm,
+                plan,
+                &self.installed,
+                source.id(),
+                self.down.keys().copied().collect(),
+                || source.monitor.recording_ended(),
+            );
         }
         Ok(())
     }
@@ -765,11 +770,12 @@ impl Cursor {
         plan: &mut PatternLoopPlayback,
     ) -> Result<(), JobError> {
         self.keys.end(plan.clock())?;
-        for key in std::mem::take(&mut self.down) {
+        for (key, pressed) in std::mem::take(&mut self.down) {
             let release = Input {
                 key,
                 velocity: None,
-                at: None,
+                // The device can be ahead of the clock here. A key never ends before it began.
+                at: pressed.filter(|at| *at > plan.clock().consumed_frames()),
             };
             self.key(source, plan, &release)?;
         }

@@ -251,7 +251,7 @@ pub(super) fn run(
         press.source.close(if press.stopped() {
             "Playback stopped before recording"
         } else {
-            "The loop could not start, so nothing was recorded"
+            "Playback failed before recording began"
         });
         match result {
             Ok(Ok(Some((command, tail_plan)))) => {
