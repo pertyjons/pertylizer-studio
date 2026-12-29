@@ -27,10 +27,9 @@ fn the_note_list_counts_what_the_filter_shows() -> Checked {
         Ok(text.split(" · ").next().unwrap_or_default().to_owned())
     };
     assert_eq!(count(&mut lab)?, "4 notes");
-    let toggle = lab.target("toggle-filter")?;
-    lab.input(&toggle, json!([{"do":"click"}]))?;
-    let filter = lab.target("filter")?;
-    lab.input(&filter, json!([{"do":"click"},{"do":"text","text":"E4"}]))?;
+    lab.click("toggle-filter")?;
+    let filter = lab.control("filter")?["id"].clone();
+    lab.input(json!([{"do":"click","id":filter},{"do":"text","id":filter,"text":"E4"}]))?;
     assert_eq!(count(&mut lab)?, "1 of 4 notes");
     Ok(())
 }
@@ -41,22 +40,14 @@ fn a_note_list_below_leaves_room_for_the_notes() -> Checked {
     lab.pick("views", "Patterns")?;
     lab.pick("stripe-right", "Note List")?;
     let stripe = lab.control("stripe-right")?;
-    let icon = stripe["items"]
-        .as_array()
-        .and_then(|items| items.iter().find(|item| item["name"] == "Note List"))
-        .ok_or("Note List")?;
-    let edge = |value: &Value| -> Checked<[f32; 4]> { Ok(serde_json::from_value(value.clone())?) };
-    let from = edge(&stripe["bounds"])?;
+    let edge = |value: &Value| -> Checked<[f64; 4]> { Ok(serde_json::from_value(value.clone())?) };
     // Both the editor and the window have a stripe at the bottom.
-    let panels = edge(&lab.control("patterns-panels")?["bounds"])?;
-    let target = stripe["target"].as_str().ok_or("target")?;
-    lab.input(
-        target,
-        json!([{"do":"drag","from":icon["at"],"to":{
-            "x": panels[0] + 400. - from[0],
-            "y": panels[1] + panels[3] - 16. - from[1],
-        }}]),
-    )?;
+    let panels = lab.control("patterns-panels")?;
+    let [_, _, _, height] = edge(&panels["bounds"])?;
+    let to = at(&panels, 400., height - 16.)?;
+    lab.input(json!([
+        {"do":"drag","id":stripe["id"],"item_name":"Note List","to_id":panels["id"],"to":to},
+    ]))?;
     let list = edge(&lab.control("note-list")?["bounds"])?;
     let editor = edge(&lab.control("note-editor-viewport")?["bounds"])?;
     assert!(list[1] >= editor[1] + editor[3], "{list:?} {editor:?}");
@@ -72,18 +63,14 @@ fn a_transform_message_replaces_the_hint_without_moving_the_buttons() -> Checked
     lab.pick("stripe-right", "Transform")?;
     // The lowest pitch of the first step holds the pattern's first note.
     let roll = lab.control("note-editor")?;
-    let [_, _, _, height]: [f32; 4] = serde_json::from_value(roll["bounds"].clone())?;
-    let target = roll["target"].as_str().ok_or("target")?;
-    lab.input(
-        target,
-        json!([{"do":"click","at":{"x":76.,"y":54. + (height - 54.) * 12.5 / 13.}}]),
-    )?;
+    let [_, _, _, height]: [f64; 4] = serde_json::from_value(roll["bounds"].clone())?;
+    let note = at(&roll, 76., 54. + (height - 54.) * 12.5 / 13.)?;
+    lab.input(json!([{"do":"click","id":roll["id"],"at":note}]))?;
     let hint = lab.control("transform-status")?;
     assert_eq!(hint["name"], "Swing delays alternate grid lines.");
     let before = lab.control("transform-preview")?["bounds"].clone();
     // The fields start on a grid the notes already follow.
-    let preview = lab.target("transform-preview")?;
-    lab.input(&preview, json!([{"do":"click"}]))?;
+    lab.click("transform-preview")?;
     let status = lab.control("transform-status")?;
     assert_eq!(status["name"], "No notes would change");
     assert_eq!(status["bounds"], hint["bounds"]);
@@ -92,34 +79,24 @@ fn a_transform_message_replaces_the_hint_without_moving_the_buttons() -> Checked
 }
 
 #[test]
-fn typing_replaces_a_focused_number_and_escape_keeps_it() -> Checked {
+fn a_number_is_typed_over_and_escape_keeps_it() -> Checked {
     let mut lab = arrangement()?;
     lab.pick("views", "Patterns")?;
     lab.pick("stripe-right", "Transform")?;
     let number = |lab: &mut Lab| -> Checked<Value> {
-        let form = lab.target("transform-properties")?;
-        let found = lab.inspect(Inspect {
-            within: Some(form),
-            role: Some("number_input".into()),
-            ..Inspect::default()
-        })?;
-        Ok(found["controls"][0].clone())
+        let form = lab.control("transform-properties")?["id"].clone();
+        let found = lab.inspect(json!({"within":form,"role":"NumberInput"}))?;
+        Ok(found.first().ok_or("number")?.clone())
     };
     let before = number(&mut lab)?["value"]["number"].clone();
     for (key, expected) in [("Escape", before), ("Enter", json!(37))] {
-        let control = number(&mut lab)?;
-        let target = control["target"]
-            .as_str()
-            .ok_or_else(|| control.to_string())?;
-        lab.input(
-            target,
-            json!([
-                {"do":"click"},
-                {"do":"key","code":"Digit3"},
-                {"do":"key","code":"Digit7"},
-                {"do":"key","code":key},
-            ]),
-        )?;
+        let id = number(&mut lab)?["id"].clone();
+        lab.input(json!([
+            {"do":"click","id":id},
+            {"do":"key","key":"Enter"},
+            {"do":"text","id":id,"text":"37"},
+            {"do":"key","key":key},
+        ]))?;
         assert_eq!(number(&mut lab)?["value"]["number"], expected, "{key}");
     }
     Ok(())

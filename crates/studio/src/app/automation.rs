@@ -18,6 +18,12 @@ impl Automation {
         Ok(revision.to_string())
     }
 
+    /// The root of the interface, which opening another project replaces.
+    pub(crate) fn root(&self) -> Result<pert_ui::WidgetId, RuntimeError> {
+        let root = self.0.session()?.nav.root.borrow().clone();
+        root.ok_or(RuntimeError::Unmounted)
+    }
+
     /// Live session messages even when the console view is paused or hidden.
     pub(crate) fn activity(&self) -> Result<Vec<crate::console::Entry>, RuntimeError> {
         self.0.console.entries()
@@ -38,3 +44,6 @@ impl Automation {
         self.0.session()?.audition.stop()
     }
 }
+
+#[cfg(test)]
+mod tests;

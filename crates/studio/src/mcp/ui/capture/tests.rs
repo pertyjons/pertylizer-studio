@@ -1,5 +1,4 @@
 use super::*;
-use pert_ui::host::FrameImage;
 
 /// Writes the mark of a session that ended without cleaning up.
 fn abandon(directory: &Path, made: &[Made]) -> Result<(), Error> {
@@ -22,11 +21,6 @@ fn copy() -> Made {
     Made::Copy { name }
 }
 
-fn image(width: u32, height: u32) -> Result<FrameImage, Error> {
-    let bytes = usize::try_from(width * height * 4)?;
-    Ok(FrameImage::new(width, height, vec![0; bytes])?)
-}
-
 #[test]
 fn images_are_private_counted_and_removed() -> Result<(), Error> {
     let parent = tempfile::tempdir()?;
@@ -35,20 +29,23 @@ fn images_are_private_counted_and_removed() -> Result<(), Error> {
         Ok(std::fs::metadata(path)?.permissions().mode() & 0o777)
     };
     assert_eq!(mode(&images.0.path)?, 0o700);
-    let small = Encoded::new(&image(2, 2)?).map_err(|r| r.message)?;
+    let small = Encoded::image(vec![0; 8]).map_err(|r| r.message)?;
     let first = Encoded::sound(vec![0; 8]).map_err(|r| r.message)?;
     let path = images.write(&first).map_err(|r| r.message)?;
     assert_eq!(mode(&path)?, 0o600);
     assert_eq!(path.extension().and_then(|kind| kind.to_str()), Some("wav"));
-    assert!(Encoded::sound(vec![0; FILE + 1]).is_err());
+    for large in [Encoded::image, Encoded::sound] {
+        let refusal = large(vec![0; FILE + 1]).err().ok_or("limit")?;
+        assert_eq!(refusal.code, LIMIT);
+    }
     for _ in 1..IMAGES {
         let path = images.write(&small).map_err(|r| r.message)?;
         assert_eq!(mode(&path)?, 0o600);
     }
     let sound = Encoded::sound(vec![0; 8]).map_err(|r| r.message)?;
-    assert_eq!(images.write(&sound).unwrap_err().code, Code::CaptureLimit);
-    assert_eq!(images.check().unwrap_err().code, Code::CaptureLimit);
-    assert_eq!(images.write(&small).unwrap_err().code, Code::CaptureLimit);
+    assert_eq!(images.write(&sound).unwrap_err().code, LIMIT);
+    assert_eq!(images.check().unwrap_err().code, LIMIT);
+    assert_eq!(images.write(&small).unwrap_err().code, LIMIT);
     images.remove()?;
     assert_eq!(std::fs::read_dir(parent.path())?.count(), 0);
     Ok(())
@@ -118,32 +115,20 @@ fn a_start_removes_only_abandoned_directories() -> Result<(), Error> {
 }
 
 #[test]
-fn a_hidpi_window_fits_and_a_larger_frame_is_refused() {
-    assert!(check_pixels(2560, 1640).is_ok());
-    assert!(check_pixels(3840, 2160).is_ok());
-    assert_eq!(
-        check_pixels(7680, 4320).unwrap_err().code,
-        Code::CaptureLimit
-    );
-    assert!(check_pixels(u32::MAX, u32::MAX).is_err());
-}
-
-#[test]
 fn a_late_image_is_not_kept() -> Result<(), Error> {
     let parent = tempfile::tempdir()?;
     let images = Images::create_in(parent.path())?;
-    let late = images
-        .save(image(2, 2)?, Instant::now(), Lease::new())
-        .unwrap_err();
-    assert_eq!(late.code, Code::CaptureFailed);
-    let revoked = Lease::new();
-    revoked.revoke();
-    let end = Instant::now() + TIME;
-    assert!(images.save(image(2, 2)?, end, revoked).is_err());
+    let lab = crate::mcp::ui::tests::Lab::new().map_err(|error| error.to_string())?;
+    let png = || Encoded::image(vec![0; 8]);
+    let end = || Instant::now() + TIME;
+    let late = images.store(png, Instant::now(), lab.link.clone());
+    assert_eq!(late.unwrap_err().code, FAILED);
     let path = images
-        .save(image(2, 2)?, Instant::now() + TIME, Lease::new())
-        .map_err(|r| r.message)?;
+        .store(png, end(), lab.link.clone())
+        .map_err(|refusal| refusal.message)?;
     assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("01.png"));
+    lab.link.end();
+    assert!(images.store(png, end(), lab.link.clone()).is_err());
     Ok(())
 }
 

@@ -1,7 +1,16 @@
 //! One bounded snapshot per client. Paging never reads a moving console.
-use super::{Code, RESULT, Refusal, Reply, encoded};
+use super::tools::refuse;
 use crate::console::Entry;
+use pert_ui::RuntimeError;
 use serde_json::{Value, json};
+
+/// The largest page as text inside a JSON frame.
+pub(super) const RESULT: usize = 15 * 1024;
+
+/// The bytes a page needs as text inside a JSON frame, with its escapes.
+pub(super) fn encoded(value: &Value) -> usize {
+    Value::String(value.to_string()).to_string().len()
+}
 
 #[derive(Default)]
 pub(super) struct Snapshot(Vec<Value>);
@@ -31,12 +40,9 @@ impl Snapshot {
         Self(rows)
     }
 
-    pub(super) fn page(&self, offset: usize) -> Reply {
+    pub(super) fn page(&self, offset: usize) -> Result<Value, RuntimeError> {
         if offset != 0 && offset >= self.0.len() {
-            return Err(Refusal::new(
-                Code::InvalidRequest,
-                "Invalid activity offset",
-            ));
+            return refuse("Invalid activity offset. Omit it to start again");
         }
         let mut end = self.0.len();
         loop {
@@ -49,10 +55,7 @@ impl Snapshot {
                 return Ok(page);
             }
             if end - offset <= 1 {
-                return Err(Refusal::new(
-                    Code::Unavailable,
-                    "Activity entry exceeds reply limit",
-                ));
+                return refuse("Activity entry exceeds reply limit");
             }
             end = offset.midpoint(end);
         }

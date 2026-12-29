@@ -166,7 +166,7 @@ impl Window {
         self.send(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))?;
         let mut line = String::new();
         self.output.as_mut().ok_or("closed")?.read_line(&mut line)?;
-        assert!(line.len() <= 16 * 1024, "{} bytes", line.len());
+        assert!(line.len() <= 128 * 1024, "{} bytes", line.len());
         let reply: Value = serde_json::from_str(&line)?;
         assert_eq!(reply["id"], id);
         Ok(reply["result"].clone())
@@ -189,43 +189,49 @@ impl Window {
         Ok(body)
     }
 
+    /// The only one in view that matches.
     fn find(&mut self, query: Value) -> Checked<Value> {
-        let found = self.accept("ui_inspect", query.clone())?;
-        if found["matched"] != 1 {
-            return Err(format!("{query}: {found}").into());
-        }
-        Ok(found["controls"][0].clone())
+        let mut asked = query.clone();
+        asked["items"] = true.into();
+        asked["properties"] = true.into();
+        let mut found = self.accept("ui_inspect", asked)?["components"].take();
+        let found = found.as_array_mut().ok_or("components")?;
+        found.retain(|one| one["placement"] != "hidden");
+        let [one] = found.as_slice() else {
+            return Err(format!("{query}: {found:?}").into());
+        };
+        Ok(one.clone())
     }
 
-    fn input(&mut self, target: &Value, steps: Value) -> Checked<Value> {
-        let revision = self.accept("ui_inspect", json!({"key":"none"}))?["revision"].clone();
-        self.accept(
-            "ui_input",
-            json!({"target":target,"revision":revision,"steps":steps}),
-        )
+    fn input(&mut self, steps: Value) -> Checked<Value> {
+        self.accept("ui_input", json!({"steps":steps}))
     }
 
     fn click(&mut self, query: Value) -> Checked<Value> {
-        let control = self.find(query)?;
-        self.input(&control["target"], json!([{"do":"click"}]))
+        let id = self.find(query)?["id"].clone();
+        self.input(json!([{"do":"click","id":id}]))
     }
 
     /// Clicks one row of a control that draws its own rows.
     fn row(&mut self, query: Value, name: &str) -> Checked<Value> {
-        let control = self.find(query)?;
-        let at = control["items"]
-            .as_array()
-            .and_then(|rows| rows.iter().find(|row| row["name"] == name))
-            .ok_or_else(|| format!("{name}: {control}"))?["at"]
-            .clone();
-        self.input(&control["target"], json!([{"do":"click","at":at}]))
+        let id = self.find(query)?["id"].clone();
+        self.input(json!([{"do":"click","id":id,"item_name":name}]))
+    }
+
+    /// Neither pert-ui nor Studio finds a mistake in what is shown.
+    fn sound_layout(&mut self) -> Checked {
+        let toolkit = self.accept("ui_check", json!({}))?;
+        assert_eq!(toolkit["status"], "clean", "{toolkit}");
+        let own = self.accept("studio_layout_check", json!({}))?;
+        assert_eq!(own["cut_off_count"], 0, "{own}");
+        Ok(())
     }
 
     fn status(&mut self) -> Checked<String> {
-        // The status bar comes before the labels that share its key.
-        let found = self.accept("ui_inspect", json!({"key":"status","role":"label"}))?;
-        let shown = found["controls"][0]["name"].as_str();
-        Ok(shown.ok_or("status")?.to_owned())
+        // Cards in a grid have labels with the same key.
+        let bar = self.find(json!({"key":"status-bar"}))?["id"].clone();
+        let shown = self.find(json!({"within":bar,"key":"status"}))?;
+        Ok(shown["name"].as_str().ok_or("status")?.to_owned())
     }
 
     /// Every file below the private directories, with its content.
@@ -262,7 +268,7 @@ impl Drop for Window {
 
 #[test]
 #[ignore = "opens a window"]
-fn activity_is_available_through_the_ui_tool_catalog() -> Checked {
+fn the_catalog_has_the_tools_of_both() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let list = window.request("tools/list", json!({}))?;
     let mut names: Vec<_> = list["tools"]
@@ -275,47 +281,45 @@ fn activity_is_available_through_the_ui_tool_catalog() -> Checked {
     assert_eq!(
         names,
         [
-            "ui_activity",
+            "studio_activity",
+            "studio_layout_check",
+            "studio_measure",
+            "studio_playback",
             "ui_capture",
             "ui_check",
+            "ui_diff",
+            "ui_hit_test",
+            "ui_info",
             "ui_input",
             "ui_inspect",
-            "ui_measure",
-            "ui_playback"
+            "ui_wait"
         ]
     );
-    let (ok, page) = window.call("ui_activity", json!({}))?;
+    let (ok, page) = window.call("studio_activity", json!({}))?;
     assert!(ok && page["entries"].is_array(), "{page}");
-    let (ok, error) = window.call("ui_activity", json!({"offset":-1}))?;
-    assert!(!ok && error["code"] == "invalid_request", "{error}");
+    let (ok, error) = window.call("studio_activity", json!({"offset":-1}))?;
+    assert!(!ok && error["error"]["code"] == "application", "{error}");
     Ok(())
 }
 
 #[test]
 #[ignore = "opens a window"]
-fn unreadable_arguments_have_a_code_and_end_held_input() -> Checked {
+fn unreadable_arguments_have_a_code_and_unknown_tools_do_not_exist() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
-    let editor = window.find(json!({"key":"note-editor"}))?["target"].clone();
-    let hold = json!([
-        {"do":"click","at":{"x":80,"y":30}},
-        {"do":"key","code":"KeyZ","press":"down"},
-    ]);
-    assert_eq!(window.input(&editor, hold)?["held"], json!(["KeyZ"]));
     for tool in [
-        "ui_activity",
+        "studio_activity",
+        "studio_measure",
         "ui_inspect",
         "ui_capture",
-        "ui_measure",
         "ui_input",
     ] {
         let (accepted, body) = window.call(tool, json!({"unknown":1}))?;
-        assert!(
-            !accepted && body["code"] == "invalid_request",
-            "{tool}: {body}"
-        );
+        let code = &body["error"]["code"];
+        assert!(!accepted && code == "invalid_arguments", "{tool}: {body}");
     }
-    let reply = window.input(&editor, json!([{"do":"move"}]))?;
-    assert_eq!(reply["held"], json!([]));
+    for gone in ["ui_measure", "ui_clock", "ui_resize"] {
+        assert!(window.call(gone, json!({})).is_err(), "{gone}");
+    }
     Ok(())
 }
 
@@ -325,7 +329,6 @@ fn a_captured_window_is_a_private_image() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let before = window.files()?;
     let shot = window.accept("ui_capture", json!({}))?;
-    assert_eq!(shot["revision_before"], shot["revision_after"]);
     let path = PathBuf::from(shot["path"].as_str().ok_or("path")?);
     assert!(path.starts_with(window.home.path().join("tmp")));
     assert!(std::fs::read(&path)?.starts_with(b"\x89PNG"));
@@ -333,7 +336,7 @@ fn a_captured_window_is_a_private_image() -> Checked {
         window.accept("ui_capture", json!({}))?;
     }
     let (accepted, body) = window.call("ui_capture", json!({}))?;
-    assert!(!accepted && body["code"] == "capture_limit", "{body}");
+    assert!(!accepted && body["error"]["code"] == "file_limit", "{body}");
     let after = window.files()?;
     assert_eq!(after.len(), before.len() + 16);
     Ok(())
@@ -344,14 +347,15 @@ fn a_captured_window_is_a_private_image() -> Checked {
 fn a_measurement_needs_audio_and_valid_steps() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let before = window.files()?;
-    for (request, code) in [
-        (json!({"save":true}), "target_unavailable"),
-        (json!({"steps":0}), "invalid_request"),
-        (json!({"steps":201}), "invalid_request"),
-        (json!({"compare":true}), "target_unavailable"),
+    for request in [
+        json!({"save":true}),
+        json!({"steps":0}),
+        json!({"steps":201}),
+        json!({"compare":true}),
     ] {
-        let (accepted, body) = window.call("ui_measure", request)?;
-        assert!(!accepted && body["code"] == code, "{body}");
+        let (accepted, body) = window.call("studio_measure", request)?;
+        let code = &body["error"]["code"];
+        assert!(!accepted && code == "application", "{body}");
     }
     assert_eq!(window.files()?, before);
     Ok(())
@@ -361,11 +365,12 @@ fn a_measurement_needs_audio_and_valid_steps() -> Checked {
 #[ignore = "opens a window"]
 fn playback_and_layout_are_reported() -> Checked {
     let mut window = Window::open("--mod-grid-lab")?;
-    let (accepted, body) = window.call("ui_playback", json!({}))?;
-    assert!(!accepted && body["code"] == "target_unavailable", "{body}");
-    let layout = window.accept("ui_check", json!({"advisories":true}))?;
-    assert_eq!(layout["available"], true);
-    assert_eq!(layout["errors"], 0, "{layout}");
+    let (accepted, body) = window.call("studio_playback", json!({}))?;
+    assert!(
+        !accepted && body["error"]["code"] == "application",
+        "{body}"
+    );
+    window.sound_layout()?;
     let audio = window.find(json!({"key":"audio-status"}))?;
     if audio["value"] == true {
         window.click(json!({"key":"audio-status"}))?;
@@ -373,7 +378,7 @@ fn playback_and_layout_are_reported() -> Checked {
     window.click(json!({"key":"play"}))?;
     let start = Instant::now();
     loop {
-        let playback = window.accept("ui_playback", json!({}))?;
+        let playback = window.accept("studio_playback", json!({}))?;
         if let Some(blocks) = playback["render"]["blocks"].as_u64()
             && blocks > 100
         {
@@ -401,17 +406,14 @@ fn a_project_is_opened_as_a_copy() -> Checked {
     let mut window = Window::launch(&["--project", original])?;
     // The file dialog names the folder a save would go to.
     window.click(json!({"key":"title/file"}))?;
-    window.row(
-        json!({"key":"items","role":"menu","detail":"full"}),
-        "Save…",
-    )?;
-    let browser = window.find(json!({"key":"browser","role":"group"}))?;
+    window.row(json!({"key":"items","role":"Menu"}), "Save…")?;
+    let browser = window.find(json!({"key":"browser","role":"Group"}))?;
     let folder = browser["value"].as_str().ok_or("folder")?.to_owned();
     assert!(folder.starts_with(window.home.path().join("tmp").to_str().ok_or("path")?));
     let copy = std::path::Path::new(&folder).join("Escape from Stockholm.ptz.zip");
     let copied = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&copy)?);
-    window.click(json!({"key":"accept","role":"button"}))?;
-    window.click(json!({"name":"Replace","role":"button"}))?;
+    window.click(json!({"key":"accept","role":"Button"}))?;
+    window.click(json!({"name":"Replace","role":"Button"}))?;
     let start = Instant::now();
     while !window.status()?.contains("/Escape from Stockholm.ptz.zip.") {
         assert!(start.elapsed() < Duration::from_secs(20), "not saved");
@@ -420,9 +422,23 @@ fn a_project_is_opened_as_a_copy() -> Checked {
     // A save puts a new file in place of the copy.
     let saved = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&copy)?);
     assert_ne!(saved, copied);
+    // Opening it replaces the whole interface, and the tools follow.
+    let old = window.find(json!({"key":"play"}))?["id"].clone();
+    window.click(json!({"key":"title/file"}))?;
+    window.row(json!({"key":"items","role":"Menu"}), "Open…")?;
+    let id = window.accept(
+        "ui_wait",
+        json!({"key":"name","name":"Escape from Stockholm.ptz.zip","until":"present"}),
+    )?;
+    let id = &id["components"][0]["id"];
+    window.input(json!([{"do":"click","id":id}]))?;
+    window.click(json!({"key":"accept","role":"Button"}))?;
+    window.accept("ui_wait", json!({"id":old,"until":"absent"}))?;
+    let play = window.find(json!({"key":"play"}))?["id"].clone();
+    window.input(json!([{"do":"reveal","id":play}]))?;
     // The next start removes the copy, also from a session that was killed.
     let mut window = window.restart(&["--project", original])?;
-    window.find(json!({"key":"studio","all":true}))?;
+    window.find(json!({"key":"studio"}))?;
     assert!(!copy.exists());
     assert_eq!(std::fs::read(original)?, before);
     Ok(())
@@ -475,16 +491,17 @@ fn the_lab_can_import_a_wav_outside_its_working_directory() -> Checked {
     }
     wav.finalize()?;
     let original = std::fs::read(&path)?;
-    window.row(json!({"key":"views","detail":"full"}), "Samples")?;
+    window.row(json!({"key":"views"}), "Samples")?;
     window.click(json!({"key":"import"}))?;
-    let field = window.find(json!({"key":"wav-path","role":"text_input"}))?;
-    window.input(
-        &field["target"],
-        json!([{"do":"click"},{"do":"text","text":path}]),
-    )?;
+    let field = window.find(json!({"key":"wav-path","role":"TextInput"}))?;
+    let id = &field["id"];
+    window.input(json!([
+        {"do":"click","id":id},
+        {"do":"text","id":id,"text":path},
+    ]))?;
     window.click(json!({"key":"import-wav"}))?;
-    let wave = window.find(json!({"key":"waveform","detail":"full"}))?;
-    assert_eq!(wave["state"]["selection"], "0..1024");
+    let wave = window.find(json!({"key":"waveform"}))?;
+    assert_eq!(wave["properties"]["selection"], "0..1024");
     assert_eq!(std::fs::read(&path)?, original);
     Ok(())
 }
@@ -494,22 +511,17 @@ fn the_lab_can_import_a_wav_outside_its_working_directory() -> Checked {
 #[ignore = "opens a window"]
 fn copied_text_returns_from_the_clipboard_in_memory() -> Checked {
     let mut window = Window::open("--connection-lab")?;
-    window.row(json!({"key":"views","detail":"full"}), "Samples")?;
+    window.row(json!({"key":"views"}), "Samples")?;
     window.click(json!({"key":"import"}))?;
-    let field = window.find(json!({"key":"wav-path","role":"text_input"}))?["target"].clone();
-    let with = json!({"control":true});
-    window.input(
-        &field,
-        json!([
-            {"do":"click"},
-            {"do":"text","text":"lab"},
-            {"do":"key","code":"KeyA","with":with},
-            {"do":"key","code":"KeyC","with":with},
-            {"do":"key","code":"KeyV","with":with},
-            {"do":"key","code":"KeyV","with":with},
-        ]),
-    )?;
-    let shown = window.find(json!({"key":"wav-path","role":"text_input"}))?;
+    let field = window.find(json!({"key":"wav-path","role":"TextInput"}))?["id"].clone();
+    window.input(json!([
+        {"do":"click","id":field},
+        {"do":"text","id":field,"text":"lab"},
+        {"do":"key","key":"Primary+A"},
+        {"do":"key","key":"Primary+C"},
+        {"do":"key","key":"Primary+V","count":2},
+    ]))?;
+    let shown = window.find(json!({"key":"wav-path","role":"TextInput"}))?;
     assert_eq!(shown["value"], "lablab");
     Ok(())
 }
@@ -518,18 +530,17 @@ fn copied_text_returns_from_the_clipboard_in_memory() -> Checked {
 #[ignore = "opens a window"]
 fn settings_opens_both_pages_from_one_menu_action() -> Checked {
     let mut window = Window::open("--connection-lab")?;
-    window.click(json!({"key":"open-settings","role":"button"}))?;
+    window.click(json!({"key":"open-settings","role":"Button"}))?;
     window.find(json!({"key":"choose-interface"}))?;
-    window.row(json!({"key":"settings-tabs","detail":"full"}), "Audio")?;
+    window.row(json!({"key":"settings-tabs"}), "Audio")?;
     window.find(json!({"key":"calibrate"}))?;
-    let layout = window.accept("ui_check", json!({}))?;
-    assert_eq!(layout["errors"], 0, "{layout}");
-    window.click(json!({"key":"cancel-audio","role":"button"}))?;
-    window.click(json!({"key":"open-settings","role":"button"}))?;
+    window.sound_layout()?;
+    window.click(json!({"key":"cancel-audio","role":"Button"}))?;
+    window.click(json!({"key":"open-settings","role":"Button"}))?;
     window.find(json!({"key":"calibrate"}))?;
-    window.row(json!({"key":"settings-tabs","detail":"full"}), "Appearance")?;
+    window.row(json!({"key":"settings-tabs"}), "Appearance")?;
     window.find(json!({"key":"choose-interface"}))?;
-    window.click(json!({"key":"ok","role":"button"}))?;
+    window.click(json!({"key":"ok","role":"Button"}))?;
     assert!(window.running()?);
     Ok(())
 }
