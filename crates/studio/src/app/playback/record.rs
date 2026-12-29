@@ -12,6 +12,11 @@ impl Controller {
     pub(in crate::app) fn recording(&self) -> ReadSignal<Option<Rc<Live>>> {
         self.state.recording.read_only()
     }
+    /// Whether keys belong to a take: from the request to record until the take is handed
+    /// over, also while the worker has yet to begin and nothing is shown.
+    pub(in crate::app) fn taking(&self) -> bool {
+        self.with_loop(Sequence::is_taking).unwrap_or(false)
+    }
     pub(in crate::app) fn kept(&self) -> Signal<Kept> {
         self.state.kept.clone()
     }

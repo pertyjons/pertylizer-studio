@@ -43,7 +43,13 @@ impl State {
                 self.surface_live_underrun(&press)?;
                 self.loop_at.set(Some((id, pass, at)))
             }
-            Event::Recording(live) => self.recording.set(Some(Rc::new(live))),
+            // The end of a take comes another way, and can overtake what was shown of it.
+            Event::Recording(live) => match &press.source {
+                Source::Pattern(_, _, sequence) if sequence.is_taking() => {
+                    self.recording.set(Some(Rc::new(live)))
+                }
+                _ => Ok(()),
+            },
             Event::Meters(generation, levels) => {
                 if let Source::Arrangement { updates, .. } = &press.source
                     && generation == updates.seek_generation()

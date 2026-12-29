@@ -248,9 +248,9 @@ impl Active {
         }
     }
 
-    /// Whether the frame about to be rendered comes before the recording.
-    pub fn counting_in(&self, rendered: FrameCount) -> bool {
-        rendered < self.origin
+    /// How many of the frames from `rendered` come before the recording.
+    pub fn counting_in(&self, rendered: FrameCount) -> u64 {
+        self.origin.as_u64().saturating_sub(rendered.as_u64())
     }
 
     /// Records a key and plays it. Returns how playing it went and why the take must end.

@@ -58,11 +58,15 @@ pub(super) fn pattern(
             let counting = cursor
                 .recording
                 .as_ref()
-                .is_some_and(|active| active.counting_in(first));
+                .map_or(0, |active| active.counting_in(first));
             metronome.mix(
                 &mut buffer,
                 block_start(plan.clock())?,
-                counting || sequence.click.load(Ordering::Acquire),
+                if sequence.click.load(Ordering::Acquire) {
+                    u64::MAX
+                } else {
+                    counting
+                },
             );
             if cursor.sought
                 && let Some(clock) = &observation

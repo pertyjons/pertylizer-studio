@@ -37,14 +37,17 @@ impl Metronome {
         })
     }
 
-    /// Adds the clicks to interleaved stereo that starts `at` frames into a pass.
-    pub fn mix(&mut self, samples: &mut [f32], at: FrameCount, on: bool) {
+    /// Adds the clicks to interleaved stereo that starts `at` frames into a pass. A click
+    /// begins only within the first `on` frames.
+    pub fn mix(&mut self, samples: &mut [f32], at: FrameCount, on: u64) {
         let mut position = at.as_u64();
-        for frame in samples.as_chunks_mut::<2>().0 {
+        for (index, frame) in (0..).zip(samples.as_chunks_mut::<2>().0) {
             if position >= self.loop_frames {
                 position = 0;
             }
-            if on && let Ok(beat) = self.beats.binary_search(&position) {
+            if index < on
+                && let Ok(beat) = self.beats.binary_search(&position)
+            {
                 let pitch = if beat.is_multiple_of(BEATS_PER_BAR) {
                     BAR_HZ
                 } else {

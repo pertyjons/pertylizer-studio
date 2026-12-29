@@ -1,5 +1,6 @@
 use super::*;
 use crate::{document::app_error, song::Song};
+use pert_ui::KeyCode;
 use perty_core::MidiNote;
 use perty_project::{
     authoring::operations::{HistoryDirection, MusicalEdit, PatternTarget, ProjectOperation as Op},
@@ -207,6 +208,41 @@ fn a_take_survives_a_conflicting_edit() -> TestResult {
     assert_eq!(lab.notes(), before + 2, "{message}");
     lab.undo()?;
     assert_eq!(lab.notes(), before);
+    Ok(())
+}
+
+/// A key can be played before the worker has shown anything of the take.
+#[test]
+fn step_record_leaves_the_keys_of_a_take_alone_from_the_start() -> TestResult {
+    let mut lab = Lab::new(false)?;
+    lab.session.pattern_tracker.set(true)?;
+    lab.until("tracker", |_| true)?;
+    lab.click("note-editor-step-record")?;
+    lab.click("note-editor")?;
+    let before = lab.notes();
+    Driver::new(&mut lab.ui).key(KeyCode::KeyZ)?;
+    assert_eq!(lab.notes(), before + 1, "step record writes");
+    lab.session.recorder.toggle()?;
+    assert!(lab.live().is_none());
+    Driver::new(&mut lab.ui).key(KeyCode::KeyX)?;
+    assert_eq!(lab.notes(), before + 1, "a take was asked for");
+    lab.until("recording", |lab| lab.live().is_some())?;
+    let live = lab.live().ok_or("live")?;
+    lab.click("record")?;
+    lab.until("ended", |lab| lab.phase() != Phase::Recording)?;
+    lab.session.audition.deliver((*live).clone())?;
+    assert!(lab.live().is_none(), "the end can overtake what was shown");
+    // The key came just before the take or in it.
+    if lab.phase() == Phase::Review {
+        lab.click("record-discard")?;
+    }
+    lab.click("note-editor")?;
+    // The row has a note now, so the click lands on a value of it. Go back to its pitch.
+    for _ in 0..2 {
+        Driver::new(&mut lab.ui).key(KeyCode::ArrowLeft)?;
+    }
+    Driver::new(&mut lab.ui).key(KeyCode::KeyX)?;
+    assert_eq!(lab.notes(), before + 2, "step record writes again");
     Ok(())
 }
 

@@ -101,6 +101,9 @@ impl Sequence {
         }
         Ok(())
     }
+    pub fn is_taking(&self) -> bool {
+        self.taking.load(Ordering::Acquire)
+    }
     /// The take has ended, so the pattern can have any notes again.
     pub fn recorded(&self) {
         self.taking.store(false, Ordering::Release);
@@ -187,7 +190,7 @@ impl Sequence {
         {
             return Err("Document or assets changed");
         }
-        let bar = if self.taking.load(Ordering::Acquire) {
+        let bar = if self.is_taking() {
             Bar::recordable(after, self.id)?
         } else {
             Bar::read(after, self.id)?

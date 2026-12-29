@@ -782,7 +782,7 @@ fn recording_load() -> Result<(), Error> {
         bench
             .cursor
             .render(&bench.sequence, &mut bench.plan, &mut buffer)?;
-        metronome.mix(&mut buffer, FrameCount::ZERO, true);
+        metronome.mix(&mut buffer, FrameCount::ZERO, u64::MAX);
         let rendered = bench.plan.clock().rendered_frames();
         let _tick = Cursor::consumed(&mut bench.plan, FrameCount::ZERO)?;
         bench.sequence.played.advance(rendered);

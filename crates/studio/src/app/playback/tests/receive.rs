@@ -350,3 +350,16 @@ fn a_dismissed_preview_stops_waiting_but_a_commit_does_not() -> TestResult {
     }
     Ok(())
 }
+
+impl Controller {
+    /// Delivers what the worker of the running loop showed of a take.
+    pub(in crate::app) fn deliver(&self, live: Live) -> Result<(), RuntimeError> {
+        let press = self.state.current.borrow().clone();
+        press.map_or(Ok(()), |press| {
+            self.state.receive(Report {
+                press,
+                event: Event::Recording(live),
+            })
+        })
+    }
+}

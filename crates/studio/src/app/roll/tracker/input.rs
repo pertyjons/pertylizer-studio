@@ -37,7 +37,7 @@ impl Roll {
         }
         if event.transition == KeyTransition::Pressed {
             // While a take is recorded, keys go to the take and not into the pattern.
-            let record = settings.record.get()? && self.audition.recording().get()?.is_none();
+            let record = settings.record.get()? && !self.audition.taking();
             let tone = Tone {
                 pitch,
                 start: self.tracker.cursor,
