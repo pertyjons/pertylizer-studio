@@ -148,9 +148,10 @@ A pattern loop queues its events one quantum of 64 frames ahead, in a queue with
 places. When the onsets and releases of two neighbouring quanta fill it, as when 127 notes
 end together just before two others start, an onset is dropped with a diagnostic. A seek at
 such a moment can also let a Mono or Legato voice return to an older note while it ends.
-A removed note that
-lies wholly in the queued quantum still sounds. In Unison it then takes the voice from a key
-that was pressed in the same block.
+A removed note that lies wholly in the queued quantum still sounds. In Unison it then takes
+the voice from a key that was pressed in the same block. A note whose length is edited while
+its onset waits in the queue is silent for that pass. These cases last about a millisecond
+and are left as they are: the code that would settle them is larger than the fault.
 
 ### Not checked
 
