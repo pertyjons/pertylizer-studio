@@ -116,6 +116,30 @@ still describe the former repository.
 - Ten records did not name the later records that amend them. An empty line in the
   index ended its table before ADR-0065.
 
+### Known limits
+
+Recording over a loop has three limits that remain. The reviews found them by reading;
+nobody has reported them.
+
+- A take ends where the worker last read the clock, and a key that is still held ends
+  there too. The worker reads it once per audio block, but the device moves it by a whole
+  device period, and a slow render delays the next reading. The key can therefore lose
+  what was heard since that reading. When Stop comes right after a wrap, before the next
+  render, everything after the wrap can be missing, also what was heard before the
+  reading. The take is `Complete` in both cases. Telling the recorder of the wrap earlier
+  is not a remedy: the last pass could then end while a key of it still waits, and lose
+  that key.
+- The device reports a period as played only when it has filled all of it. A key that
+  arrives while it fills the period with the end of the last pass can be timed inside
+  that pass after the worker has ended the take. The key then sounds but is not recorded,
+  and the take is still `Complete`.
+- A key that is pressed and then released with all keys, before the worker has seen
+  either, stays silent when nothing records. Between the end of the last pass and the
+  next render the worker still counts as recording, so the key can sound.
+
+The last two need the take to use all its passes and the key to come near that end. The
+time is usually about one block or device period, and longer when a render is slow.
+
 ### Not checked
 
 - Windows and macOS.
