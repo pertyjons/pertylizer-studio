@@ -27,6 +27,12 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
     let generation = ui.signal(0);
     let saved = Rc::new(RefCell::new(Vec::new()));
     let received = saved.clone();
+    let text = Rc::new(RefCell::new(None));
+    let reported = text.clone();
+    let unapplied = || {
+        let text = text.borrow();
+        text.as_ref().map(ReadSignal::get).unwrap().unwrap() != original
+    };
     let session = Dynamic::new(generation.read_only(), move |cx, _| {
         let received = received.clone();
         let generation = generation.clone();
@@ -37,7 +43,9 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
             }),
             revert: Rc::new(move |_| generation.update(|value| *value += 1)),
         };
-        editor(cx, &graph, node, &names, &icons, actions).unwrap()
+        let (element, draft) = editor(cx, &graph, node, &names, &icons, actions).unwrap();
+        reported.replace(Some(draft.text));
+        element
     });
     let root = ui.mount_tree(session.key("session"))?;
     Driver::new(&mut ui).settle()?;
@@ -45,6 +53,7 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
     let source = find(&ui, "source");
     let apply = find(&ui, "apply");
     let revert = find(&ui, "revert");
+    assert!(!unapplied());
     if !edit {
         Driver::new(&mut ui).click(&apply)?;
         assert_eq!(saved.borrow()[0].0, original);
@@ -54,6 +63,7 @@ fn exercise_editor(original: String, edit: bool) -> TestResult {
     let mut driver = Driver::new(&mut ui);
     driver.chord(KeyChord::primary('a'), KeyCode::KeyA)?;
     driver.type_text("src cut = flt-1.cuto")?;
+    assert!(unapplied());
     driver.key(KeyCode::Enter)?;
     driver.type_text("\nparam intensity = 0.5\nout = cut * inten")?;
     driver.key(KeyCode::Enter)?;

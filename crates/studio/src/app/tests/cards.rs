@@ -8,7 +8,22 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     let song = crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
-    let root = mount_workspace(&mut ui, song)?;
+    let song = Rc::new(std::cell::RefCell::new(song));
+    let commands = commands::Commands::new(&mut ui)?;
+    let root = mount_with_commands(
+        &mut ui,
+        song.clone(),
+        None,
+        None,
+        "studio".into(),
+        commands,
+        None,
+    )?;
+    let unapplied = || {
+        song.borrow()
+            .unapplied_scripts()
+            .map(|scripts| scripts.len())
+    };
     Driver::new(&mut ui).settle()?;
     let selected = |ui: &Runtime| {
         ui.inspect().components.into_iter().find_map(|c| {
@@ -116,6 +131,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     );
     Driver::new(&mut ui).click(&suggest)?;
     Driver::new(&mut ui).settle()?;
+    assert_eq!(unapplied()?, 1);
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
     let apply = ui
         .find(&session, &["editor", "actions", "apply-help", "apply"])?
@@ -127,6 +143,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
         Driver::new(&mut ui).semantics(&feedback)?.name.as_deref(),
         Some("Applied.")
     );
+    assert_eq!(unapplied()?, 0);
     // The editor reads the Script again: the document holds the source
     // and the binding, and the card the new parameter.
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
@@ -220,6 +237,18 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
             .unwrap_or_default()
             .starts_with("Script changed.")
     );
+    assert_eq!(unapplied()?, 1, "the project no longer holds the text");
+    // The first Apply and the Script itself can be undone too.
+    for _ in 0..2 {
+        driver.chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
+        driver.settle()?;
+        assert_eq!(unapplied()?, 1);
+    }
+    for _ in 0..2 {
+        let redo = pert_ui::KeyChord::primary('z').shifted();
+        driver.chord(redo, KeyCode::KeyZ)?;
+        driver.settle()?;
+    }
     assert!(status(&mut ui)?.starts_with("Line 1, column"));
 
     // Another Script opens without the first one's outcome.

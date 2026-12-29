@@ -3,6 +3,7 @@ mod audio;
 mod draft;
 mod fonts;
 mod window;
+use crate::app::files::recent::Recent;
 use crate::console::{Console, Source};
 use pert_ui::{Density, FontFamilyId, FontRole, ThemeMode, UiZoom, prelude::*};
 use serde::{Deserialize, Serialize};
@@ -61,14 +62,22 @@ impl Settings {
     }
 
     fn write(&self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-        let parent = path.parent().ok_or("Missing configuration directory")?;
-        std::fs::create_dir_all(parent)?;
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
-        serde_json::to_writer_pretty(&mut file, self)?;
-        file.as_file().sync_all()?;
-        file.persist(path)?;
-        Ok(())
+        write_json(path, self)
     }
+}
+
+/// Replaces a user file in one step, so that a crash never leaves half of it.
+pub(in crate::app) fn write_json(
+    path: &Path,
+    contents: &impl Serialize,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let parent = path.parent().ok_or("Missing configuration directory")?;
+    std::fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    serde_json::to_writer_pretty(&mut file, contents)?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    Ok(())
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -96,6 +105,7 @@ enum Saved {
 
 pub(crate) struct Preferences {
     pub(crate) audio: Rc<crate::app::playback::Coordinator>,
+    pub(in crate::app) recent: Recent,
     last_audio: std::cell::Cell<bool>,
     window: RefCell<Option<window::Open>>,
     catalog: RefCell<fonts::Catalog>,
@@ -111,6 +121,7 @@ impl Preferences {
     pub(in crate::app) fn new(ui: &Runtime, console: Console) -> Result<Rc<Self>, RuntimeError> {
         Ok(Rc::new(Self {
             audio: crate::app::playback::Coordinator::new(ui, console.clone()),
+            recent: Recent::new(ui, console.clone()),
             last_audio: Default::default(),
             window: RefCell::default(),
             catalog: RefCell::default(),
@@ -139,7 +150,7 @@ impl Preferences {
         }
         let Some(path) = path() else {
             self.warning(
-                "No configuration directory. Appearance changes will last for this session.",
+                "No configuration directory. Appearance changes and recent projects will last for this session.",
             );
             return;
         };
@@ -148,6 +159,9 @@ impl Preferences {
         self.audio.storage.replace(storage);
         if let Some(warning) = warning {
             self.warning(&warning);
+        }
+        if let Err(error) = self.recent.load(path.with_file_name("recent.json")) {
+            self.warning(&format!("Could not list recent projects. {error}"));
         }
         if let Err(error) = self.restore(ui, &path) {
             self.warning(&format!(

@@ -182,14 +182,21 @@ impl Palette {
                 reload()
             })
         };
-        script_editor::editor(
+        let (element, draft) = script_editor::editor(
             cx,
             graph,
             target.node,
             &names,
             &self.icons,
             script_editor::Actions { apply, revert },
-        )
+        )?;
+        (editor.song.borrow().script_draft).replace(Some(crate::song::drafts::ScriptDraft {
+            instrument: editor.id,
+            node: target.node,
+            text: draft.text,
+            bindings: draft.bindings,
+        }));
+        Ok(element)
     }
 
     /// Keep a private draft intact and flag changed source or bindings only

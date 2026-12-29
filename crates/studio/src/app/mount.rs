@@ -137,6 +137,15 @@ pub(super) fn mount_with_commands(
         nav.objects.pattern()?,
         patch.instruments.target(),
     )?;
+    let file_status = commands.console.status(ui, crate::console::Source::Project);
+    let opener = files::Opener::new(
+        ui,
+        owner.clone(),
+        nav.root.clone(),
+        file_status.clone(),
+        endpoint.clone(),
+        commands.clone(),
+    );
     let session = Rc::new(Session {
         samples: samples::Editor::new(
             ui,
@@ -156,6 +165,7 @@ pub(super) fn mount_with_commands(
         projection: patch.projection,
         instruments: patch.instruments,
         nav,
+        opener,
         palette: pert_ui::CommandPaletteController::new(ui),
     });
     let mut live = crate::views::module::Live::default();
@@ -190,7 +200,6 @@ pub(super) fn mount_with_commands(
             _ => {}
         }
     }
-    let file_status = commands.console.status(ui, crate::console::Source::Project);
     file_status.at(level, initial_status)?;
     let recovery_status = commands
         .console
@@ -225,14 +234,7 @@ pub(super) fn mount_with_commands(
         recovery_status: recovery_status.binding(),
     };
     let content = shell::build(ui, &session, &commands, tabs, file_items, messages)?;
-    let element = files.wrap(
-        ui,
-        content,
-        commands.clone(),
-        session.clone(),
-        endpoint.clone(),
-        root_key,
-    );
+    let element = files.wrap(ui, content, session.clone(), root_key);
     let prior = previous.as_ref().map(|(root, _)| layout::capture(ui, root));
     let root = ui.mount_tree(element)?;
     let mut warning = None;
@@ -297,6 +299,9 @@ pub(super) fn mount_with_commands(
         endpoint.attach(mcp_document);
     }
     session.nav.root.replace(Some(root.clone()));
+    if let Err(error) = session.opener.opened() {
+        eprintln!("[studio] The project is not listed among the recent ones: {error}");
+    }
     owner
         .borrow()
         .core

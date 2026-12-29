@@ -278,6 +278,7 @@ fn hosted_script_updates_its_declared_field_without_losing_siblings() -> Result<
         rejected: None,
         followers: Default::default(),
         note_drafts: Default::default(),
+        script_draft: Default::default(),
 
         case: None,
         core: crate::document::open_core(root.candidate, Default::default())?,

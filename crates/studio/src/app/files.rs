@@ -1,10 +1,13 @@
 //! Native project open and save actions for the Studio document owner.
 mod export;
 mod menu;
+mod open;
+pub(super) mod recent;
 pub(super) mod recovery;
 use super::*;
 use crate::document::packages::Selection;
 use crate::song::Song;
+pub(super) use open::Opener;
 use pert_ui::{
     Capacity, DirectoryResponse, FileDialog, FileDialogController, FileDialogMode,
     FileDialogOutcome, FileDialogRequest, Mailbox, MenuItem,
@@ -112,13 +115,11 @@ impl Files {
         self,
         ui: &Runtime,
         content: Element,
-        commands: super::commands::Commands,
         session: Rc<Session>,
-        endpoint: Option<Rc<crate::mcp::Endpoint>>,
         key: String,
     ) -> Element {
         let dialog =
-            FileDialog::in_window(ui, &self.dialog, content).on_outcome(move |cx, outcome| {
+            FileDialog::in_window(ui, &self.dialog, session.opener.asking(content)).on_outcome(move |cx, outcome| {
                 // Both endpoints belong to the mounted document.
                 let _services = (&self._listings, &self.mcp_document);
                 let FileDialogOutcome::Accepted(selection) = outcome else {
@@ -197,41 +198,13 @@ impl Files {
                                 ),
                             };
                             self.status.at(level, message)?;
+                            session.opener.saved(&path)?;
                             self.path.replace(Some(path));
                         }
                         Err(error) => self.status.error(format!("Save failed: {error}"))?,
                     }
                 } else {
-                    let expected=self.replacing.take();
-                    let owner=self.owner.clone();
-                    let commands = commands.clone();
-                    let previous = session.nav.root.borrow().clone().ok_or(RuntimeError::Unmounted)?;
-                    let status = self.status.clone();
-                    let endpoint = endpoint.clone();
-                    let audio = commands.preferences.audio.clone();
-                    cx.defer(move |ui| audio.after_stop(ui, move |ui| {
-                        let result = (|| {
-                            if Some(owner.borrow().core.snapshot().revision()) != expected {
-                                return Err(pert_ui::ApplicationError::from("The document changed while Open was pending. Select the project again.").into());
-                            }
-                            let close = owner.borrow().core.close_intent().map_err(crate::document::app_error)?;
-                            let workspace = owner.borrow().core.workspace.clone();
-                            let candidate = owner.borrow().core.stage_open(&path).map_err(crate::document::app_error)?;
-                            let active_path = Some(path);
-                            let id = candidate.id.clone();
-                            workspace.with_candidate(&id, false, || {
-                                let key = format!("studio-{}", candidate.snapshot().revision().instance());
-                                let song = Song::from_document(candidate)?;
-                                super::mount_with_commands(ui,Rc::new(RefCell::new(song)),active_path,endpoint,key,commands,Some((&previous,close)))?;
-                                Ok(())
-                            }).map_err(crate::document::app_error)?;
-                            Ok::<_, RuntimeError>(())
-                        })();
-                        if let Err(error) = result {
-                            status.error(format!("Open failed: {error}"))?;
-                        }
-                        Ok(())
-                    }))?;
+                    session.opener.open(cx, path, self.replacing.take())?;
                 }
                 Ok(())
             });

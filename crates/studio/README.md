@@ -264,11 +264,24 @@ and wide control rows horizontally to reach the remaining controls.
 
 ### Start
 
-**Start** links to every editor. **Instruments** at the left lists the instruments of the
-open project, with those chosen latest in this session first. The order stays as it is while
-Start is open. Clicking an instrument makes it active, as in the other lists. **Details** at
-the right shows its category, its number of modules and the tracks that use it, with a link to
-Patch Editor, and then the project's author, contents and description.
+**Start** links to the editors where a song is made. **Recent projects** at the left lists the
+20 projects opened or saved latest. Click one to read about it in **Details** at the right, and
+choose **Open** there. **Remove from list** leaves the project's file alone. Here and in
+**File → Open**, Studio asks before it discards unsaved changes or Script text that is not
+applied.
+
+**Instruments** below lists the instruments of the open project, with those chosen latest in
+this session first. The order is set each time Start is opened. Clicking an instrument makes it
+active, as in the other lists. **Details** then shows its category, its number of modules and the
+tracks that use it, with a link to Patch Editor, followed by the project's author, contents and
+description.
+
+Studio keeps the list in `recent.json` beside [`appearance.json`](#appearance-and-panels). It
+holds each project's path, when it was last opened or saved, and a summary from then, so Studio
+reads no archives to show it. Running Studios share the file, and each reads it again when Start
+is opened. The empty file `recent.lock` keeps them from writing at the same time. Labs keep
+their list in memory. A file that cannot be read is left untouched, and the list then lasts for
+the session.
 
 ### Note Grid and Mod Grid
 

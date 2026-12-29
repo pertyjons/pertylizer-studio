@@ -135,6 +135,19 @@ fn prepare(views: &mut Views, name: &str, editor: Editor) -> TestResult {
         }
         "automation-pattern" => automated(views, editor, crate::app::roll::LEFT)?,
         "mod-grid" => views.click(editor, "new-grid")?,
+        "start" => {
+            let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../assets/examples/native-projects");
+            let snapshot = views.session.owner.borrow().core.snapshot();
+            let summary = crate::app::files::recent::Summary::of(snapshot.document().data());
+            let recent = views.session.opener.recent();
+            for name in ["Sidechain Demo", "Neon Horizon"] {
+                let path = examples.join(format!("{name}.ptz.zip"));
+                recent.record(std::fs::canonicalize(path)?, summary.clone())?;
+            }
+            Driver::new(&mut views.ui).settle()?;
+            views.click(editor, "recent-1")?;
+        }
         _ => {}
     }
     Ok(())

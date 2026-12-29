@@ -1,7 +1,7 @@
 //! Studio document editing and native file operations.
 mod connections;
 pub(crate) use connections::check_cable;
-mod drafts;
+pub(crate) mod drafts;
 mod fields;
 mod followers;
 mod io;
@@ -60,6 +60,7 @@ pub(crate) struct Song {
     rejected: Option<perty_project::authoring::operations::OperationId>,
     followers: std::cell::RefCell<Followers>,
     pub(crate) note_drafts: NoteDrafts,
+    pub(crate) script_draft: std::cell::RefCell<Option<drafts::ScriptDraft>>,
     bindings:
         std::cell::RefCell<std::collections::HashMap<pert_ui::ParameterId, pert_ui::ParameterId>>,
     pub case: Option<ConnectionCase>,
@@ -104,6 +105,7 @@ impl Song {
             rejected: None,
             followers: Default::default(),
             note_drafts: Default::default(),
+            script_draft: Default::default(),
 
             case: None,
             core: crate::document::open_core(project, Default::default())?,

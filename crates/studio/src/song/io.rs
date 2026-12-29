@@ -31,6 +31,7 @@ impl Song {
             rejected: None,
             followers: Default::default(),
             note_drafts: Default::default(),
+            script_draft: Default::default(),
         })
     }
 
@@ -58,6 +59,7 @@ impl Song {
             rejected: None,
             followers: Default::default(),
             note_drafts: Default::default(),
+            script_draft: Default::default(),
             case: None,
             core,
         })

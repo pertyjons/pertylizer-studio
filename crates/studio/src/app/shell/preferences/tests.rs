@@ -117,9 +117,31 @@ fn labs_never_read_or_update_user_appearance() -> Result {
     std::fs::write(&path, &bytes)?;
     let audio = path.with_file_name("audio.json");
     std::fs::write(&audio, b"sentinel")?;
+    let recent = path.with_file_name("recent.json");
+    let listed = serde_json::to_vec(&serde_json::json!({"version": "1", "projects": [{
+        "path": "/songs/B.ptz.zip",
+        "used": 1,
+        "summary": {"name": "b", "author": "", "description": "", "tracks": 1,
+            "patterns": 1, "instruments": 1},
+    }]}))?;
+    std::fs::write(&recent, &listed)?;
     prefs.load_from(&ui, true, || Some(path.clone()));
+    assert!(prefs.recent.projects().get()?.is_empty());
     assert!(prefs.audio.storage.borrow().path.is_none());
     assert_eq!(std::fs::read(audio)?, b"sentinel");
+    let summary = crate::app::files::recent::Summary::of(
+        (crate::song::Song::connection_lab().map_err(|e| e.to_string())?)
+            .core
+            .snapshot()
+            .document()
+            .data(),
+    );
+    prefs.recent.record("/songs/A.ptz.zip".into(), summary)?;
+    assert_eq!(std::fs::read(&recent)?, listed);
+    // The same file is read outside a lab.
+    let user = Preferences::new(&ui, Console::new(&ui))?;
+    user.recent.load(recent)?;
+    assert_eq!(user.recent.projects().get()?.len(), 1);
     assert!(prefs.file.borrow().is_none());
     ui.ui_settings().set_zoom(UiZoom::new(1.25)?)?;
     prefs.save(&ui)?;

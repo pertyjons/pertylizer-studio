@@ -1,62 +1,67 @@
-//! The Start page: the editors between the project's instruments and details.
+//! The Start page: the editors between the lists of projects and instruments and the
+//! details of what is chosen there.
 mod details;
+mod recent;
 use super::{Session, preview::Workspace, roll::panels::source::BrowserRow, workspace::*};
 use crate::components::{panels, toolbar};
 use pert_ui::{Dynamic, Link, ToolWindow, ToolWindowController, prelude::*};
-use std::cell::{Cell, RefCell};
+use perty_project::identity::InstrumentId;
+use std::{path::PathBuf, rc::Rc};
 
 pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let controller = ToolWindowController::new();
     let icons = &session.nav.icons;
+    let picked = ui.signal(None);
+    let order = ui.signal(session.instruments.by_recency()?);
+    let (opener, context, sorted) = (
+        session.opener.clone(),
+        session.instruments.clone(),
+        order.clone(),
+    );
+    session.nav.on_start.replace(Some(Rc::new(move || {
+        opener.recent().refresh()?;
+        sorted.set(context.by_recency()?)
+    })));
     Ok(panels::editor(editors(&session.nav)?, &controller, icons)
         .detachable(false)
-        .window(instruments(ui, session, &controller)?.expanded(true))
-        .window(details::window(ui, session, &controller)?.expanded(true))
+        .window(recent::window(ui, session, &controller, &picked)?.expanded(true))
+        .window(instruments(ui, session, &controller, &picked, &order)?.expanded(true))
+        .window(details::window(ui, session, &controller, &picked)?.expanded(true))
         .key("start-layout"))
 }
 
-/// The project's instruments, the latest chosen first. The order holds still while
-/// Start is the current editor, so that a click never moves the rows under the pointer.
+/// The project's instruments, the latest chosen first. They are put in order when Start
+/// is opened, so that a click never moves the rows under the pointer.
 fn instruments(
     ui: &Runtime,
     session: &Session,
     controller: &ToolWindowController,
+    picked: &Signal<Option<PathBuf>>,
+    order: &Signal<Vec<InstrumentId>>,
 ) -> Result<ToolWindow, RuntimeError> {
-    let context = session.instruments.clone();
-    let choose = session.choose_instrument();
-    let history = session.nav.history.current();
-    let here = history.map(|entry| {
-        (entry.as_ref()).is_some_and(|entry| matches!(entry.value(), Editor::Start))
-    })?;
+    let context = &session.instruments;
+    let (choose, picked) = (session.choose_instrument(), picked.clone());
     let source = ReadSignal::combine(
         (
             &controller.expanded_binding(ui, "start-instruments")?,
-            &here,
+            &order.read_only(),
             &context.names(),
             &context.chosen(),
         ),
-        |(open, here, names, chosen)| open.then(|| (*here, names.clone(), *chosen)),
+        |(open, order, names, chosen)| open.then(|| (order.clone(), names.clone(), *chosen)),
     )?;
-    let order = RefCell::new(Vec::new());
-    let settled = Cell::new(false);
     let list = Dynamic::new(source, move |_, state| {
-        let Some((here, names, chosen)) = state else {
-            settled.set(false);
+        let Some((order, names, chosen)) = state else {
             return Label::new("").key("closed");
         };
         if names.is_empty() {
             return Label::new("No instruments").key("empty");
         }
-        if !(settled.replace(*here) && *here) {
-            match context.by_recency() {
-                Ok(ids) => order.replace(ids),
-                Err(error) => return Label::new(error.to_string()).key("order-error"),
-            };
-        }
-        let order = order.borrow();
-        let rows = order.iter().filter_map(|id| {
+        // An instrument added since then comes last.
+        let added = names.keys().filter(|id| !order.contains(id));
+        let rows = order.iter().chain(added).filter_map(|id| {
             let (id, name) = names.get_key_value(id)?;
-            let (id, choose) = (*id, choose.clone());
+            let (id, choose, picked) = (*id, choose.clone(), picked.clone());
             let row = BrowserRow {
                 transfer: None,
                 help: format!("Instrument {} · {name}", id.as_u64()),
@@ -66,6 +71,7 @@ fn instruments(
             };
             Some(
                 row.build(format!("start-instrument-{}", id.as_u64()), move || {
+                    picked.set(None)?;
                     choose(id)
                 }),
             )
@@ -80,7 +86,8 @@ fn instruments(
         "Instruments",
         ScrollArea::new(list.key("instrument-list")).key("instrument-scroll"),
         session.nav.icons.piano.clone(),
-    ))
+    )
+    .group(pert_ui::StripeGroup::End))
 }
 
 /// What each editor is for, and a way into it.

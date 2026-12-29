@@ -120,7 +120,11 @@ pub(in crate::app) struct Navigation {
     pub(in crate::app) window_status: Signal<String>,
     pub(in crate::app) history: NavigationHistory<Editor>,
     shown: Rc<std::cell::Cell<Option<pert_ui::HistoryEntryId>>>,
+    /// Runs each time Start is opened, also with Back and Forward.
+    pub(in crate::app) on_start: Rc<RefCell<Option<Arrival>>>,
 }
+
+pub(in crate::app) type Arrival = Rc<dyn Fn() -> Result<(), RuntimeError>>;
 
 impl Navigation {
     pub(in crate::app) fn new(
@@ -142,6 +146,7 @@ impl Navigation {
         let window_status = ui.signal(String::new());
         let history = NavigationHistory::new(ui)?;
         let shown = Rc::default();
+        let on_start = Rc::default();
         let around = move |grids| Self {
             grids,
             icons: icons.clone(),
@@ -153,6 +158,7 @@ impl Navigation {
             window_status: window_status.clone(),
             history: history.clone(),
             shown: Rc::clone(&shown),
+            on_start: Rc::clone(&on_start),
         };
         let nav = around(grids.clone());
         // The grids rebuild their toolbars themselves. They must not own the
@@ -183,10 +189,18 @@ impl Navigation {
         }
         Ok(editor)
     }
+    /// Keeps the shown entry, and tells Start if it was opened just now.
     fn remember(&self) -> Result<(), RuntimeError> {
-        self.shown
-            .set(self.history.current().get()?.map(|entry| entry.id()));
-        Ok(())
+        let entry = self.history.current().get()?;
+        let shown = entry.as_ref().map(|entry| entry.id());
+        let moved = self.shown.replace(shown) != shown;
+        let arrival = self.on_start.borrow().clone();
+        match arrival {
+            Some(arrival) if moved && entry.is_some_and(|e| *e.value() == Editor::Start) => {
+                arrival()
+            }
+            _ => Ok(()),
+        }
     }
 
     pub(in crate::app) fn open(

@@ -1,6 +1,10 @@
-//! The instrument chosen in the list, and what the open project holds.
+//! The instrument chosen in the list and what the open project holds, or the recent
+//! project picked instead.
+use super::recent;
 use crate::{
-    app::{Session, inspector::instrument::category_name, workspace::Editor},
+    app::{
+        Session, files::recent::Summary, inspector::instrument::category_name, workspace::Editor,
+    },
     components::{panels, toolbar},
 };
 use pert_ui::{
@@ -17,6 +21,7 @@ pub(super) fn window(
     ui: &Runtime,
     session: &Session,
     controller: &ToolWindowController,
+    picked: &Signal<Option<std::path::PathBuf>>,
 ) -> Result<ToolWindow, RuntimeError> {
     let (owner, nav) = (session.owner.clone(), session.nav.clone());
     let source = ReadSignal::combine(
@@ -24,14 +29,19 @@ pub(super) fn window(
             &controller.expanded_binding(ui, "start-details")?,
             &nav.objects.revision(),
             &session.instruments.chosen(),
+            &recent::shown(session, picked)?,
         ),
-        |(open, revision, chosen)| open.then_some((*revision, *chosen)),
+        |(open, revision, chosen, picked)| open.then(|| (*revision, *chosen, picked.clone())),
     )?;
     let icon = nav.icons.inspector.clone();
+    let opener = session.opener.clone();
     let body = Dynamic::new(source, move |_, state| {
-        let Some((_, chosen)) = state else {
+        let Some((_, chosen, picked)) = state else {
             return Label::new("").key("closed");
         };
+        if let Some((project, open)) = picked {
+            return panels::form(recent::describe(&opener, project, *open));
+        }
         let snapshot = owner.borrow().core.snapshot();
         let data = snapshot.document().data();
         let mut rows = Vec::new();
@@ -47,7 +57,7 @@ pub(super) fn window(
             rows.push(Row::new([link]).key("open"));
             rows.push(pert_ui::Divider::new().key("divider"));
         }
-        rows.extend(project(data));
+        rows.extend(project(&Summary::of(data)));
         panels::form(rows)
     });
     Ok(ToolWindow::new(
@@ -64,27 +74,22 @@ fn find(data: &ProjectCandidate, id: InstrumentId) -> Option<&InstrumentInstance
     data.instruments.iter().find(|entry| entry.id == id)
 }
 
-fn project(data: &ProjectCandidate) -> Vec<Element> {
-    let metadata = &data.metadata;
-    let author = match &metadata.author {
-        Some(author) if metadata.song_author.is_empty() => &author.name,
-        _ => &metadata.song_author,
-    };
+pub(super) fn project(summary: &Summary) -> Vec<Element> {
     let facts = [
-        ("author", "Author", author.clone()),
-        ("tracks", "Tracks", data.tracks.len().to_string()),
-        ("patterns", "Patterns", data.patterns.len().to_string()),
+        ("author", "Author", summary.author.clone()),
+        ("tracks", "Tracks", summary.tracks.to_string()),
+        ("patterns", "Patterns", summary.patterns.to_string()),
         (
             "instruments",
             "Instruments",
-            data.instruments.len().to_string(),
+            summary.instruments.to_string(),
         ),
     ];
-    let name = match metadata.name.as_str() {
+    let name = match summary.name.as_str() {
         "" => "Untitled project",
         name => name,
     };
-    section("project", name, &metadata.description, facts)
+    section("project", name, &summary.description, facts)
 }
 
 fn instrument(data: &ProjectCandidate, instrument: &InstrumentInstance) -> Vec<Element> {

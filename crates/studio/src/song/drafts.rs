@@ -1,6 +1,10 @@
 //! Note Script text not yet applied to the document.
-use pert_ui::{RuntimeError, Signal, StateOwner};
-use perty_project::identity::NodeId;
+use crate::{scripting::script::bound, views::module::script_editor::Bindings};
+use pert_ui::{ReadSignal, RuntimeError, Signal, StateOwner};
+use perty_project::{
+    graph::NodeDefinition,
+    identity::{InstrumentId, NodeId},
+};
 use std::{cell::RefCell, collections::BTreeMap};
 
 /// A card and its Inspector share one buffer even across canvas remounts.
@@ -13,6 +17,65 @@ pub(crate) struct NoteDraft {
     pub(crate) text: Signal<String>,
     pub(crate) base: Signal<String>,
     pub(crate) saved: Signal<String>,
+}
+
+/// The Script open in Patch Editor's Script editor.
+pub(crate) struct ScriptDraft {
+    pub(crate) instrument: InstrumentId,
+    pub(crate) node: NodeId,
+    pub(crate) text: ReadSignal<String>,
+    pub(crate) bindings: ReadSignal<Bindings>,
+}
+
+/// Script text that would be lost with the document, because no edit holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Unapplied {
+    node: NodeId,
+    text: String,
+    bindings: Bindings,
+}
+
+impl crate::song::Song {
+    pub(crate) fn unapplied_scripts(&self) -> Result<Vec<Unapplied>, RuntimeError> {
+        let mut unapplied = Vec::new();
+        for (node, draft) in &*self.note_drafts.0.borrow() {
+            let text = draft.text.get()?;
+            if text != draft.saved.get()? {
+                unapplied.push(Unapplied {
+                    node: *node,
+                    text,
+                    bindings: Bindings::new(),
+                });
+            }
+        }
+        if let Some(draft) = &*self.script_draft.borrow() {
+            let shown = (draft.text.get()?, draft.bindings.get()?);
+            // Undo changes or removes the project's Script but leaves the editor's text.
+            if self.script(draft).as_ref() != Some(&shown) {
+                let (text, bindings) = shown;
+                unapplied.push(Unapplied {
+                    node: draft.node,
+                    text,
+                    bindings,
+                });
+            }
+        }
+        Ok(unapplied)
+    }
+
+    /// The project's version of the Script, unless it has been removed.
+    fn script(&self, draft: &ScriptDraft) -> Option<(String, Bindings)> {
+        let snapshot = self.core.snapshot();
+        let instruments = &snapshot.document().data().instruments;
+        let instance = instruments.iter().find(|i| i.id == draft.instrument)?;
+        let mut nodes = (instance.patch.graph.nodes.iter()).chain(&instance.channel.inserts.nodes);
+        match &nodes.find(|node| node.id == draft.node)?.definition {
+            NodeDefinition::Script(script) => {
+                Some((script.source().as_str().to_owned(), bound(script)))
+            }
+            _ => None,
+        }
+    }
 }
 
 impl NoteDrafts {

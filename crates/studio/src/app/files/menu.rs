@@ -103,14 +103,6 @@ impl Files {
             if !save {
                 let current = owner.borrow().core.snapshot().revision();
                 replacing.set(Some(current));
-                if action == Action::Open
-                    && owner
-                        .borrow()
-                        .has_unsaved_changes()
-                        .map_err(pert_ui::ApplicationError::from)?
-                {
-                    request = request.accept_label("Discard edits and open");
-                }
             }
             let path = path.borrow();
             let folder = match path

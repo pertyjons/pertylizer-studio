@@ -39,7 +39,13 @@ pub(crate) struct Actions {
     pub revert: Revert,
 }
 
-/// The editor for one root Script of a graph.
+/// What the editor holds until Apply.
+pub(crate) struct Draft {
+    pub text: ReadSignal<String>,
+    pub bindings: ReadSignal<Bindings>,
+}
+
+/// The editor for one root Script of a graph, and what it holds.
 pub(crate) fn editor(
     cx: &DescribeContext<'_>,
     graph: &GraphDefinition,
@@ -47,7 +53,7 @@ pub(crate) fn editor(
     names: &PatchNames,
     icons: &Rc<crate::icons::Icons>,
     actions: Actions,
-) -> Result<Element, Error> {
+) -> Result<(Element, Draft), Error> {
     let NodeDefinition::Script(definition) = &graph
         .nodes
         .iter()
@@ -65,6 +71,10 @@ pub(crate) fn editor(
         draft,
     } = completion::source(cx, definition, graph, &offers, names.module(node)?, icons)?;
     let bindings = cx.signal(script::bound(definition));
+    let edited = Draft {
+        text: draft.clone(),
+        bindings: bindings.read_only(),
+    };
     let checked = draft.map(move |text| script::check(domain, text))?;
     let state = ReadSignal::combine((&checked, &bindings), |(check, bound)| {
         (summary(check, bound), references(check, bound))
@@ -131,7 +141,7 @@ pub(crate) fn editor(
     ])
     .gap(8)
     .key("content");
-    Ok(Column::new([
+    let editor = Column::new([
         pert_ui::ScrollArea::new(content)
             .key("script-scroll")
             .with_grow(1),
@@ -139,7 +149,8 @@ pub(crate) fn editor(
         Row::new([revert, apply]).gap(8).key("actions"),
     ])
     .gap(8)
-    .key("editor"))
+    .key("editor");
+    Ok((editor, edited))
 }
 
 /// One reference: its spelling and the menu that binds it, with its state

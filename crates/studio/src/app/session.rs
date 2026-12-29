@@ -19,6 +19,7 @@ pub(super) struct Session {
     pub(super) projection: Rc<canvas::Palette>,
     pub(super) instruments: context::Instruments,
     pub(super) nav: workspace::Navigation,
+    pub(super) opener: files::Opener,
     pub(super) palette: pert_ui::CommandPaletteController,
 }
 
