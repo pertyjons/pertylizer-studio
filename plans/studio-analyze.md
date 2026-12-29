@@ -218,7 +218,7 @@ New capabilities:
 - [x] **Follow balance over time.** **Stereo & Levels** draws left over right in dB,
   with that of A where it can be compared. The stereo values below it still cover
   the whole interval.
-- [x] **Read the measurements over MCP.** `ui_measure` in the
+- [x] **Read the measurements over MCP.** `studio_measure` (then `ui_measure`) in the
   [lab UI host](../docs/specs/spec-mcp-delivery.md#measurements) returns all
   readings and the comparison with A, and can save the audio as WAV.
 - [x] **Point out faults.** Jumps and offset stand beside clipped samples. A click

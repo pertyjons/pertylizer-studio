@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 10E |
 | Created | 2026-12-25 |
-| Last reviewed | 2026-12-25 |
+| Last reviewed | 2026-12-29 |
 | Related | ADR-0109, ADR-0108, ADR-0027 |
 | Supersedes | — (amends ADR-0109 for the `--mcp-ui` host only) |
 | Superseded by | — |
@@ -66,6 +66,24 @@ Recovery, preferences and installed fonts follow the normal desktop path.
 The explicit lab launch, private clipboard and capture limits remain in force.
 This amends the original file restriction and leaves the other MCP hosts alone.
 
+### Proposed amendment, 2026-12-29: pert-ui's tools
+
+**Awaits the maintainer's approval.** Until then this section describes a branch.
+
+1. Take a shipping dependency on `pert-ui-mcp`, without its own transport.
+   Studio's pipes, startup, private files and disconnect rules stay.
+2. Replace Studio's inspection, input, capture and check with pert-ui's tools.
+   This breaks the protocol: ids replace opaque handles, and errors have the
+   form `{"error": {"code", "message"}}`.
+3. Rename what remains Studio's own, because pert-ui reserves `ui_`:
+   `studio_activity`, `studio_playback` and `studio_measure`. Add
+   `studio_layout_check` for what pert-ui's check does not report. Earlier
+   versions of this decision did not list `ui_activity`.
+4. Give up four protections of the old input tool: the expected document
+   revision, the refusal of a target that moved since it was inspected, key
+   repeat, and a chosen physical key.
+5. Raise the reply limit of this host to 128 KiB and its time limit to 75 seconds.
+
 ## Options
 
 Classifying each control by its effect was rejected. A menu item, a shortcut
@@ -79,8 +97,7 @@ P10C-R001 covers external writes to project files. A client can change files
 with the permissions of the Studio process. Use a trusted client and disposable
 project copies for automation.
 
-The host asks pert-ui what a press would reach (`Runtime::press_target`, from
-`68b0c497`). It refuses a target that is hidden, behind a dialog or menu, or
+pert-ui's tools ask what a press would reach. They refuse a target that is hidden, behind a dialog or menu, or
 covered at the chosen point, and reports which control received a press. The
 answer describes the last completed layout. A misdirected press can only have
 effects the lab profile allows.

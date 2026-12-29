@@ -21,6 +21,18 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 | Controls shorten one-line captions | At 900 pixels and 125 %, the instrument selector shows "Oscillator and Fil…". It used to paint outside its own box. |
 | `ParameterSnapshot::preview_or_base`, `KeyTransition::is_down` | Used where Studio had its own expressions. |
 
+## pert-ui-mcp in the lab window · 2026-12-29
+
+`--mcp-ui` serves pert-ui's tools beside four of Studio's own. Remove these
+workarounds when pert-ui makes them unnecessary:
+
+| Workaround | Until pert-ui can |
+|---|---|
+| [`Window::follow`](../../crates/studio/src/mcp/ui/window.rs) attaches everything again when a project is opened | give a `ToolHost` a new root |
+| [`Taken`](../../crates/studio/src/mcp/ui/measure.rs) hands audio to the transport, which measures it after the tool has answered | let a tool finish outside the UI thread |
+| [`listed`](../../crates/studio/src/mcp/ui/server.rs) adds to the description of `ui_capture` that the answer has a path | — |
+| [`studio_layout_check`](../../crates/studio/src/mcp/ui/layout.rs) | report cut off controls and shortened texts in `ui_check` |
+
 ## Console severity icons · 2026-12-26
 
 At 94853fb3, `SelectableText` flattens rich content, including inline icons.
@@ -36,7 +48,7 @@ clipboard should contain only the selected text.
 | pert-ui addition | Use in Studio |
 |---|---|
 | `ToolGroup::shrink_to` | [`Tools::subject`](../../crates/studio/src/components/toolbar.rs) holds the name of the selected object. It takes at least 170 pixels, so ordinary names keep the next buttons still, and a longer name takes free space. Check `a_long_name_takes_free_space_and_shortens_before_a_group_leaves`. |
-| `Runtime::press_target` | [`ui_input`](../../crates/studio/src/mcp/ui/input.rs) refuses a covered target and names the receiver of a press. It no longer reads surface keys or profiling scopes. Check `an_open_menu_covers_what_a_press_would_not_reach`. |
+| `Runtime::press_target` | `ui_input` refused a covered target and named the receiver of a press. pert-ui-mcp does both now. |
 | `ComponentInspection::help_owner` | The help tests no longer look for a child called `help`. They still accept a `Tooltip` around a whole row, which `help_owner` leaves out. |
 | `ToolWindowLayout::option_icons` | Every row in the panel menus has an icon: Move, the edges, Overlay, Dock, Float and Open in window. |
 | `Label::reserve_line` | The status below the Project parameters tree no longer changes the tree's height. Transform keeps its hint in the message row, because the hint is useful there. |
