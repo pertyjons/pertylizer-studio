@@ -358,7 +358,6 @@ effects.
 
 | Question | Blocking? | Owner |
 |---|---|---|
-| Whether the lab host may follow pert-ui 0.3.229, which moves file errors from `code` to `reason` and shortens what inspection answers | Before merging | Maintainer |
 | Whether `--mcp` must follow this contract | Before offering it to untrusted clients | Maintainer |
 | Mapping UI controls to authorized effects and headless document custody | Before those effects | Maintainer |
 | Enabling jobs, retained results or asset transfer in a shipped host | Before submission or transfer | Maintainer |
