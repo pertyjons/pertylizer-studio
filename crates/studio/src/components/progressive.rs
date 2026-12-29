@@ -10,10 +10,13 @@
 mod input;
 mod paint;
 mod scale;
+use super::decimal;
 use pert_ui::{
-    ColorRole, LineCap, MetricRole, StrokeStyle,
+    ColorRole, LineCap, MetricRole, SemanticAction, StrokeStyle,
     component::*,
-    parameter::{AuthorityStatus, DeliveryStatus, EditOutcome, EditSession, Parameter},
+    parameter::{
+        AuthorityStatus, DeliveryStatus, EditOutcome, EditSession, Parameter, ParameterSpec,
+    },
 };
 pub(crate) use scale::LogScale;
 
@@ -249,30 +252,38 @@ impl Component for ProgressiveKnob {
         let mut details = ComponentDetails::default();
         details
             .properties
-            .insert("value".into(), InspectValue::Number(self.value.into()));
+            .insert("value".into(), InspectValue::Number(decimal(self.value)));
         details.properties.insert(
             "position".into(),
-            InspectValue::Number(self.scale.position(self.value).into()),
+            InspectValue::Number(decimal(self.scale.position(self.value))),
         );
         if let Some(reason) = &self.refused {
             details
                 .properties
                 .insert("edit_error".into(), InspectValue::Text(reason.clone()));
         }
-        let name = self
-            .parameter
-            .spec()
-            .map(|spec| spec.name().to_owned())
-            .unwrap_or_default();
+        // Where the turn begins and ends. The value can lie beyond.
+        for (name, end) in [
+            ("scale_low", self.scale.low),
+            ("scale_high", self.scale.high),
+        ] {
+            details
+                .properties
+                .insert(name.into(), InspectValue::Number(decimal(end as f32)));
+        }
+        let spec = self.parameter.spec().ok();
+        let bound = |of: fn(&ParameterSpec<f32>) -> f32| spec.as_ref().map(|s| decimal(of(s)));
+        let actions = self.editable.then_some(SemanticAction::SetValue);
         details.semantics = Some(
             Semantics::new(SemanticRole::Slider)
-                .name(name)
+                .name(spec.as_ref().map_or("", |spec| spec.name()))
                 .value(SemanticValue::Number {
-                    value: self.value.into(),
-                    minimum: Some(self.scale.low),
-                    maximum: Some(self.scale.high),
+                    value: decimal(self.value),
+                    minimum: bound(|spec| spec.minimum()),
+                    maximum: bound(|spec| spec.maximum()),
                 })
                 .invalid(self.refused.is_some())
+                .enabled_actions(actions)
                 .read_only(self.read_only)
                 .disabled(!self.editable && !self.read_only),
         );
@@ -303,6 +314,14 @@ impl Component for ProgressiveKnob {
         k: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         self.dial_key(cx, e, k)
+    }
+
+    fn set_number(
+        &mut self,
+        cx: &mut EventContext,
+        number: f64,
+    ) -> Result<SetNumberOutcome, RuntimeError> {
+        self.set_exact(cx, number)
     }
 }
 

@@ -1,21 +1,15 @@
 //! `studio_measure`: the UI thread hands over the audio, and the numbers are worked
-//! out afterwards on the SDK thread, so that the window goes on.
+//! out on the thread of the call, so that the window goes on.
 use super::{
-    Link, Refusal, capture,
-    capture::{Encoded, Images},
-    tools::refuse,
+    capture::{self, Encoded, Images},
+    tools::{self, INVALID, read},
 };
 use crate::app::{Automation, Interval, STEPS};
 use pert_ui::RuntimeError;
+use pert_ui_mcp::{ApplicationTool, ToolFailure, ToolWork, WorkStatus};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{
-    sync::{Arc, Mutex, PoisonError},
-    time::Instant,
-};
-
-pub(super) const NAME: &str = "studio_measure";
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -31,67 +25,69 @@ pub(super) struct Measure {
     pub save: bool,
 }
 
-/// The audio of the call that is under way. There is one call at a time.
-#[derive(Clone, Default)]
-pub(super) struct Taken(Arc<Mutex<Option<Work>>>);
+pub(super) fn tool(app: Automation, images: Images) -> ApplicationTool {
+    ApplicationTool::with_work(
+        "studio_measure",
+        "Measure the audio that Analyze shows: the frozen or inspected interval, or up to the last four seconds while playing. Open Analyze before playback starts, or use Render bars there to get the same bars every time. Returns levels, clipped samples, jumps in the waveform, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set compare to get the change from pinned capture A. If both show the same bars or note, it includes whether they are identical and the level of their difference. Set save to also get a WAV file. Files share the limit of 16 with ui_capture.",
+        move |_, arguments| {
+            let work = Work::take(&app, read(arguments)?)?;
+            let images = images.clone();
+            Ok(ToolWork::new(move |status| work.run(&images, status)))
+        },
+    )
+    .input_schema(tools::schema::<Measure>())
+    .read_only(true)
+}
 
 /// Audio to measure, and what was asked about it.
-pub(super) struct Work {
+struct Work {
     interval: Interval,
     steps: usize,
     request: Measure,
 }
 
-impl Taken {
-    fn put(&self, work: Work) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(work);
-    }
-
-    pub(super) fn take(&self) -> Option<Work> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
-    }
-}
-
-/// Takes the audio on the UI thread. The answer is worked out by [`Work::run`].
-pub(super) fn take(
-    app: &Automation,
-    taken: &Taken,
-    request: Measure,
-) -> Result<Value, RuntimeError> {
-    let steps = request.steps.unwrap_or(100);
-    if !(1..=STEPS).contains(&steps) {
-        return refuse(format!("steps must be from 1 to {STEPS}"));
-    }
-    let Some(interval) = app.interval()? else {
-        return refuse("Analyze has no audio. Open it, then play something");
-    };
-    if request.compare && !interval.has_reference() {
-        return refuse("Analyze has no capture A. Press Pin A first");
-    }
-    taken.put(Work {
-        interval,
-        steps,
-        request,
-    });
-    Ok(json!({}))
-}
-
 impl Work {
-    pub(super) fn run(self, images: &Images, link: &Link) -> Result<Value, Refusal> {
-        let failed =
-            |error: Box<dyn std::error::Error>| Refusal::new(capture::FAILED, error.to_string());
-        if self.request.save {
-            images.check()?;
+    fn take(app: &Automation, request: Measure) -> Result<Self, RuntimeError> {
+        let steps = request.steps.unwrap_or(100);
+        if !(1..=STEPS).contains(&steps) {
+            let message = format!("steps must be from 1 to {STEPS}");
+            return Err(ToolFailure::new(INVALID, message).into());
         }
-        let mut reply = self
-            .interval
-            .measure(self.steps, self.request.compare)
-            .map_err(failed)?;
-        if self.request.save {
-            capture::check_bytes("sound", self.interval.wav_bytes())?;
-            let end = Instant::now() + capture::TIME;
-            let sound = move || Encoded::sound(self.interval.wav().map_err(failed)?);
-            reply["path"] = json!(images.store(sound, end, link.clone())?);
+        let interval = app.interval()?.ok_or_else(|| {
+            ToolFailure::new(
+                "no_audio",
+                "Analyze has no audio. Open it, then play something",
+            )
+        })?;
+        if request.compare && !interval.has_reference() {
+            let message = "Analyze has no capture A. Press Pin A first";
+            return Err(ToolFailure::new("no_capture_a", message).into());
+        }
+        Ok(Self {
+            interval,
+            steps,
+            request,
+        })
+    }
+
+    fn run(self, images: &Images, status: &WorkStatus) -> Result<Value, RuntimeError> {
+        let Self {
+            interval,
+            steps,
+            request,
+        } = self;
+        if request.save {
+            images.check()?;
+            capture::check_bytes("sound", interval.wav_bytes())?;
+        }
+        let mut reply = interval
+            .measure(steps, request.compare)
+            .map_err(|error| ToolFailure::new("measure_failed", error.to_string()))?;
+        if request.save {
+            let wav = interval.wav();
+            let wav = wav.map_err(|error| ToolFailure::new(capture::FAILED, error.to_string()))?;
+            let sound = Encoded::sound(wav)?;
+            reply["path"] = json!(images.write(&sound, || !status.is_cancelled())?);
         }
         Ok(reply)
     }

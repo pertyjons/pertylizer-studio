@@ -1,5 +1,6 @@
 //! Pointer and keyboard gestures on the dial.
 use super::*;
+use pert_ui::parameter::EditError;
 
 impl ProgressiveKnob {
     pub(super) fn pointer_gesture(
@@ -119,5 +120,62 @@ impl ProgressiveKnob {
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
+    }
+
+    /// One whole edit to `number`, which can lie outside the scale as a typed value can.
+    pub(super) fn set_exact(
+        &mut self,
+        cx: &mut EventContext,
+        number: f64,
+    ) -> Result<SetNumberOutcome, RuntimeError> {
+        let snapshot = self.parameter.snapshot().get()?;
+        if !self.editable || self.active.is_some() || snapshot.edit_source.is_some() {
+            return Ok(SetNumberOutcome::Unavailable);
+        }
+        let spec = self.parameter.spec()?;
+        let value = number as f32;
+        // The bounds hold for what was asked, before it is rounded. Each is also the
+        // decimal it is shown as.
+        let both = |bound: f32| (f64::from(bound), decimal(bound));
+        let (low, high) = (both(spec.minimum()), both(spec.maximum()));
+        let range = low.0.min(low.1)..=high.0.max(high.1);
+        if !range.contains(&number) || spec.validate(&value).is_err() {
+            return Ok(SetNumberOutcome::Refused);
+        }
+        if snapshot.base == value {
+            return Ok(SetNumberOutcome::Set);
+        }
+        let Some(edit) = allowed(self.parameter.begin_edit(cx, snapshot.revision))? else {
+            return Ok(SetNumberOutcome::Unavailable);
+        };
+        let ended = match allowed(edit.update(value))? {
+            Some(_) => allowed(edit.commit(value))?,
+            // The host did not take the preview, which can end the edit.
+            None => None,
+        };
+        let ended = match ended {
+            Some(ended) => Some(ended),
+            None => edit.outcome()?,
+        };
+        Ok(match ended {
+            Some(EditOutcome::Committed { .. } | EditOutcome::Submitted { .. }) => {
+                self.refused = None;
+                cx.invalidate(Invalidation::Paint);
+                SetNumberOutcome::Set
+            }
+            Some(EditOutcome::Rejected(EditError::InvalidValue(_) | EditError::RejectedByHost)) => {
+                SetNumberOutcome::Refused
+            }
+            _ => SetNumberOutcome::Unavailable,
+        })
+    }
+}
+
+/// `None` when the parameter's binding refuses, which is no failure of the interface.
+fn allowed<T>(result: Result<T, RuntimeError>) -> Result<Option<T>, RuntimeError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(RuntimeError::Binding(_)) => Ok(None),
+        Err(error) => Err(error),
     }
 }

@@ -9,15 +9,15 @@ impl<A: Adapter> GraphCanvas<A> {
                 // Tell where the canvas is, and that what it cuts off can be reached.
                 (
                     "pan_x".to_owned(),
-                    InspectValue::Number(view.offset().x().into()),
+                    InspectValue::Number(crate::components::decimal(view.offset().x())),
                 ),
                 (
                     "pan_y".to_owned(),
-                    InspectValue::Number(view.offset().y().into()),
+                    InspectValue::Number(crate::components::decimal(view.offset().y())),
                 ),
                 (
                     "zoom".to_owned(),
-                    InspectValue::Number(view.scale().get().into()),
+                    InspectValue::Number(crate::components::decimal(view.scale().get())),
                 ),
                 (
                     "cable_count".to_owned(),

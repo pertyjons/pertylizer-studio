@@ -1,9 +1,9 @@
 //! `--mcp-ui`: lets one local client inspect and operate a Studio lab window.
 //!
 //! pert-ui's tools look at the interface and operate it, and Studio adds what only
-//! it knows. The pump thread owns the pipes, the SDK thread waits for the tools and
-//! writes files, and the UI thread alone reads or changes the interface. See the lab
-//! UI host in `docs/specs/spec-mcp-delivery.md`.
+//! it knows. The pump thread owns the pipes and the SDK thread waits for the tools.
+//! The UI thread alone reads or changes the interface, and hands long work to the
+//! thread of the call. See the lab UI host in `docs/specs/spec-mcp-delivery.md`.
 mod activity;
 mod capture;
 mod layout;
@@ -11,120 +11,99 @@ mod measure;
 mod playback;
 mod server;
 mod tools;
-mod window;
 
 pub(crate) use capture::{Images, holds};
 
 use super::pipes;
-use crate::document::Error;
-use pert_ui::{Capacity, Mailbox, Runtime, RuntimeError};
-use pert_ui_mcp::ToolSession;
-use serde_json::{Value, json};
-use std::{
-    sync::{Arc, Mutex, PoisonError},
-    time::Duration,
-};
-use window::{Command, Window};
+use crate::{app::Automation, document::Error};
+use pert_ui::{ApplicationError, Capacity, InspectValue, Mailbox, Runtime, RuntimeError, UiSender};
+use pert_ui_mcp::{HostKind, ToolGrants, ToolHost, ToolOptions, ToolSession};
+use std::{sync::Arc, time::Duration};
 
-/// The longest a request may take. `ui_wait` alone may be asked to take 50 seconds,
-/// and every tool answers soon after its own time is up.
-const REPLY: Duration = Duration::from_secs(75);
-/// The largest reply. The list of tools needs a part of it, and `ui_inspect` ends
-/// a page after 60 KB.
+/// The longest a request may take. Beside the longest wait it has room for the time
+/// that pert-ui gives the window to answer.
+const REPLY: Duration = ToolHost::MAX_WAIT.saturating_add(Duration::from_secs(25));
+/// The largest reply. The list of tools needs a part of it. `ui_inspect` ends a page
+/// after 24 KB, but a single component can have more.
 const OUTPUT: usize = 128 * 1024;
+/// How long input may stay held after the client's last step.
+const HOLD: Duration = Duration::from_secs(60);
+/// The client may look at the window and operate it.
+const GRANTS: ToolGrants = ToolGrants::new().images(true).input(true);
 
-/// The client's present session, which another one replaces when the window shows
-/// another project. Without one, the client may cause no further effect.
-#[derive(Clone)]
-struct Link(Arc<Mutex<Option<Arc<ToolSession>>>>);
-
-impl Link {
-    fn new(session: ToolSession) -> Self {
-        Self(Arc::new(Mutex::new(Some(Arc::new(session)))))
+/// Offers pert-ui's tools and Studio's own for whatever project the window shows.
+fn offer(
+    ui: &mut Runtime,
+    app: &Automation,
+    kind: HostKind,
+    images: &Images,
+) -> Result<ToolHost, RuntimeError> {
+    let options = ToolOptions::new("Pertylizer Studio", kind)
+        .grants(GRANTS)
+        .hold_timeout(HOLD);
+    let host = ToolHost::attach(ui, options)?;
+    let shown = app.clone();
+    host.set_application(move || {
+        let revision = shown.revision().unwrap_or_else(|e| e.to_string());
+        [("revision".into(), InspectValue::Text(revision))].into()
+    });
+    for tool in tools::all(app, images) {
+        host.add_tool(tool).map_err(ApplicationError::new)?;
     }
+    Ok(host)
+}
 
-    fn session(&self) -> Option<Arc<ToolSession>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
+/// Lets one client in. Once its session is closed, it causes no further effect.
+fn admit(host: &ToolHost) -> Result<Arc<ToolSession>, RuntimeError> {
+    let session = host.client().open_session(GRANTS);
+    Ok(Arc::new(session.map_err(ApplicationError::new)?))
+}
 
-    fn held(&self) -> bool {
-        self.session().is_some()
-    }
+/// Tells the window that the client has left, which it does once.
+struct Left;
 
-    /// Puts `session` in place of the present one, unless the client has left.
-    fn renew(&self, session: ToolSession) {
-        let mut present = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(present) = present.as_mut() {
-            *present = Arc::new(session);
+/// Stops playback when the client has left. Everything else stays as it is.
+fn farewell(ui: &Runtime, app: Automation) -> Result<Mailbox<Left>, RuntimeError> {
+    ui.mailbox(Capacity::new(1)?, move |_: &mut Runtime, Left| {
+        if let Err(error) = app.stop() {
+            eprintln!("Studio UI MCP: could not stop playback. {error}");
         }
-    }
+        Ok(())
+    })
+}
 
-    /// Withdraws what the client asked for and lets go of what it holds.
-    fn end(&self) {
-        let present = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(session) = present {
-            session.close();
-        }
+/// What ends with the connection, whoever closed it.
+fn leave(session: Arc<ToolSession>, window: UiSender<Left>) -> impl FnOnce() + Send {
+    move || {
+        session.close();
+        // Without a window there is no playback to stop.
+        drop(window.send(Left));
     }
 }
 
-/// Why a file could not be made, with a code as pert-ui's tools have.
-#[derive(Debug)]
-struct Refusal {
-    code: &'static str,
-    message: String,
-}
-
-impl Refusal {
-    fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-
-    fn body(&self) -> Value {
-        json!({"error": {"code": self.code, "message": self.message}})
-    }
-}
-
-/// The window's end of the session. Dropping it closes the queue.
+/// The window's end of the session. Dropping it ends the session.
 pub(crate) struct Host {
-    _commands: Mailbox<Command>,
+    _tools: ToolHost,
+    _left: Mailbox<Left>,
 }
 
 impl Host {
     /// Claims the inherited pipes and starts serving the mounted lab.
     pub(crate) fn start(
         ui: &mut Runtime,
-        app: crate::app::Automation,
+        app: Automation,
         pipes: Pipes,
         images: Images,
     ) -> Result<Self, RuntimeError> {
-        let taken = measure::Taken::default();
-        let (mut window, link) = Window::open(ui, app, pert_ui_mcp::HostKind::Native, &taken)?;
-        // One request at a time, and the end of the session.
-        let mailbox = ui.mailbox(
-            Capacity::new(4)?,
-            move |ui: &mut Runtime, command: Command| {
-                window.run(ui, command);
-                Ok(())
-            },
-        )?;
-        let sender = mailbox.sender();
-        let server = server::Server::new(sender.clone(), link.clone(), taken, images);
+        let host = offer(ui, &app, HostKind::Native, &images)?;
+        let session = admit(&host)?;
+        let left = farewell(ui, app)?;
+        let server = server::Server::new(session.clone(), images);
+        let leave = leave(session, left.sender());
         std::thread::Builder::new()
             .name("studio-ui-mcp".into())
             .spawn(move || {
-                let session = pipes::Session::live(REPLY, OUTPUT, move || {
-                    link.end();
-                    // A full queue has a request that finds the session ended, and a
-                    // closed one has no window.
-                    drop(sender.send(Command::Disconnect));
-                });
+                let session = pipes::Session::live(REPLY, OUTPUT, leave);
                 if let Err(error) = pipes.0.serve(server, session) {
                     eprintln!("Studio UI MCP: {error}");
                 }
@@ -133,8 +112,11 @@ impl Host {
                     eprintln!("Studio UI MCP: could not close the pipes. {error}");
                 }
             })
-            .map_err(pert_ui::ApplicationError::new)?;
-        Ok(Self { _commands: mailbox })
+            .map_err(ApplicationError::new)?;
+        Ok(Self {
+            _tools: host,
+            _left: left,
+        })
     }
 }
 

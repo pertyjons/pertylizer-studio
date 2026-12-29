@@ -32,18 +32,18 @@ STUDIO = ROOT / "target/debug/pertylizer-studio"
 
 
 class LabError(Exception):
-    """A tool refused a request, or a control was not as expected."""
+    """A tool refused a request, or a control was not as expected. `reason` is the code of the
+    refusal, such as `no_audio`, if a tool gave one."""
+
+    def __init__(self, message, reason=None):
+        super().__init__(message)
+        self.reason = reason
 
 
 def middle(control):
     """The middle of an inspected control, in window coordinates."""
     x, y, width, height = control["bounds"]
     return x + width / 2, y + height / 2
-
-
-def key_of(control):
-    """The key a control has in its parent."""
-    return control["path"][-1] if "path" in control else control.get("key")
 
 
 def _stop(process):
@@ -165,7 +165,8 @@ class Lab:
         result = self._request("tools/call", {"name": tool, "arguments": arguments})
         body = json.loads(result["content"][0]["text"])
         if result.get("isError"):
-            raise LabError(f"{tool} {arguments}: {body['error']}")
+            error = body["error"]
+            raise LabError(f"{tool} {arguments}: {error}", error.get("reason", error["code"]))
         return body
 
     def all(self, **query):
@@ -185,7 +186,7 @@ class Lab:
         if named is not None:
             found = [c for c in found if c.get("name", "").startswith(named)]
         if len(found) != 1:
-            names = [c.get("name") or key_of(c) for c in found]
+            names = [c.get("name") or c["key"] for c in found]
             raise LabError(f"{query} {named or ''}: {len(found)} matches {names[:20]}")
         return found[0]
 
@@ -215,6 +216,10 @@ class Lab:
             steps.append({"do": "key", "key": "Enter"})
         return self.send(*steps)
 
+    def set(self, control, value):
+        """Gives a slider, a dial or a number field an exact number, as one edit."""
+        return self.send({"do": "set_value", "id": control["id"], "value": value})
+
     def drag(self, surface, start, end):
         """Drags between two window positions on a surface, such as a canvas."""
         def inside(point):
@@ -237,8 +242,8 @@ class Lab:
 
     def stripe(self, name):
         """Opens or closes a tool window by its button at the window's edge."""
-        for stripe in self.all(role="Toolbar", items=True):
-            if any(row["name"] == name for row in stripe.get("items", [])):
+        for stripe in self.all(role="Toolbar", name_contains=name):
+            if any(row["name"] == name for row in stripe.get("matching_items", [])):
                 return self.send({"do": "click", "id": stripe["id"], "item_name": name})
         raise LabError(f"No tool window {name}")
 
@@ -371,8 +376,8 @@ class Lab:
         while True:
             try:
                 return self.measure(steps=1, compare=True)["reference"]
-            except LabError:
-                if time.monotonic() > deadline:
+            except LabError as error:
+                if error.reason != "no_capture_a" or time.monotonic() > deadline:
                     raise
             time.sleep(0.05)
 
@@ -408,7 +413,6 @@ def main():
         if options.view:
             lab.view(options.view)
         for control in lab.all():
-            control["key"] = key_of(control)
             print(*(f"{name}={control[name]!r}" for name in ("id", "key", "role", "name", "value")
                     if name in control))
         print("status:", lab.status())

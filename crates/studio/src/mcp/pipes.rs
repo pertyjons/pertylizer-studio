@@ -365,9 +365,10 @@ impl Totals {
                         .structured_content
                         .clone()
                         .or_else(|| serde_json::from_str(&text?.text).ok());
-                    let code = body
-                        .as_ref()
-                        .and_then(|v| v.get("error").unwrap_or(v).get("code")?.as_str());
+                    let error = body.as_ref().map(|v| v.get("error").unwrap_or(v));
+                    // The lab host tells more about its own errors in `reason`.
+                    let code =
+                        error.and_then(|error| error.get("reason").or(error.get("code"))?.as_str());
                     if matches!(
                         code,
                         Some(

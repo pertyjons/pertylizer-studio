@@ -299,6 +299,7 @@ fn the_catalog_has_the_tools_of_both() -> Checked {
     assert!(ok && page["entries"].is_array(), "{page}");
     let (ok, error) = window.call("studio_activity", json!({"offset":-1}))?;
     assert!(!ok && error["error"]["code"] == "application", "{error}");
+    assert_eq!(error["error"]["reason"], "invalid_arguments", "{error}");
     Ok(())
 }
 
@@ -336,7 +337,11 @@ fn a_captured_window_is_a_private_image() -> Checked {
         window.accept("ui_capture", json!({}))?;
     }
     let (accepted, body) = window.call("ui_capture", json!({}))?;
-    assert!(!accepted && body["error"]["code"] == "file_limit", "{body}");
+    assert!(
+        !accepted && body["error"]["code"] == "application",
+        "{body}"
+    );
+    assert_eq!(body["error"]["reason"], "file_limit", "{body}");
     let after = window.files()?;
     assert_eq!(after.len(), before.len() + 16);
     Ok(())
@@ -347,15 +352,16 @@ fn a_captured_window_is_a_private_image() -> Checked {
 fn a_measurement_needs_audio_and_valid_steps() -> Checked {
     let mut window = Window::open("--tracker-lab")?;
     let before = window.files()?;
-    for request in [
-        json!({"save":true}),
-        json!({"steps":0}),
-        json!({"steps":201}),
-        json!({"compare":true}),
+    for (request, expected) in [
+        (json!({"save":true}), "no_audio"),
+        (json!({"steps":0}), "invalid_arguments"),
+        (json!({"steps":201}), "invalid_arguments"),
+        (json!({"compare":true}), "no_audio"),
     ] {
         let (accepted, body) = window.call("studio_measure", request)?;
         let code = &body["error"]["code"];
         assert!(!accepted && code == "application", "{body}");
+        assert_eq!(body["error"]["reason"], expected, "{body}");
     }
     assert_eq!(window.files()?, before);
     Ok(())
@@ -370,6 +376,7 @@ fn playback_and_layout_are_reported() -> Checked {
         !accepted && body["error"]["code"] == "application",
         "{body}"
     );
+    assert_eq!(body["error"]["reason"], "no_playback", "{body}");
     window.sound_layout()?;
     let audio = window.find(json!({"key":"audio-status"}))?;
     if audio["value"] == true {

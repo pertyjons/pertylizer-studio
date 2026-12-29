@@ -1,16 +1,12 @@
 //! Images, sounds and projects in a private directory that ends with the session.
-use super::{Link, Refusal};
 use crate::document::Error;
+use pert_ui_mcp::ToolFailure;
 use std::{
     fs::{File, Metadata, OpenOptions, TryLockError},
     io::{Read, Seek, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
-    sync::{
-        Arc, Mutex, PoisonError,
-        mpsc::{SendError, sync_channel},
-    },
-    time::{Duration, Instant},
+    sync::{self, Arc, Mutex, PoisonError},
 };
 
 /// The code of a file that could not be made.
@@ -27,12 +23,10 @@ const FILE: usize = 8 * 1024 * 1024;
 const MARK: &str = "session.lock";
 /// The folder of the projects a session opens and saves.
 const PROJECTS: &str = "projects";
-/// How long a file may take to encode and write.
-pub(super) const TIME: Duration = Duration::from_secs(5);
 
-pub(super) fn check_bytes(what: &str, bytes: usize) -> Result<(), Refusal> {
+pub(super) fn check_bytes(what: &str, bytes: usize) -> Result<(), ToolFailure> {
     if bytes > FILE {
-        return Err(Refusal::new(
+        return Err(ToolFailure::new(
             LIMIT,
             format!("The {what} needs {bytes} bytes. The limit is {FILE}"),
         ));
@@ -50,7 +44,7 @@ pub(super) struct Encoded {
 }
 
 impl Encoded {
-    pub(super) fn image(png: Vec<u8>) -> Result<Self, Refusal> {
+    pub(super) fn image(png: Vec<u8>) -> Result<Self, ToolFailure> {
         check_bytes("image", png.len())?;
         Ok(Self {
             bytes: png,
@@ -58,7 +52,7 @@ impl Encoded {
         })
     }
 
-    pub(super) fn sound(wav: Vec<u8>) -> Result<Self, Refusal> {
+    pub(super) fn sound(wav: Vec<u8>) -> Result<Self, ToolFailure> {
         check_bytes("sound", wav.len())?;
         Ok(Self {
             bytes: wav,
@@ -76,6 +70,8 @@ struct Directory {
     /// Held while the process lives, which tells a later start to keep it.
     lock: File,
     written: Mutex<u32>,
+    /// Until the directory is removed. Held while a file is written.
+    open: Mutex<bool>,
 }
 
 impl Images {
@@ -132,6 +128,7 @@ impl Images {
             path,
             lock,
             written: Mutex::new(0),
+            open: Mutex::new(true),
         })))
     }
 
@@ -160,18 +157,18 @@ impl Images {
     }
 
     /// Refuses before the work when no file may be written.
-    pub(super) fn check(&self) -> Result<(), Refusal> {
+    pub(super) fn check(&self) -> Result<(), ToolFailure> {
         self.count(|written| *written).map(drop)
     }
 
-    fn count<T>(&self, next: impl FnOnce(&mut u32) -> T) -> Result<T, Refusal> {
+    fn count<T>(&self, next: impl FnOnce(&mut u32) -> T) -> Result<T, ToolFailure> {
         let mut written = self
             .0
             .written
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if *written >= IMAGES {
-            return Err(Refusal::new(
+            return Err(ToolFailure::new(
                 LIMIT,
                 format!("The session has written its {IMAGES} files"),
             ));
@@ -179,7 +176,28 @@ impl Images {
         Ok(next(&mut written))
     }
 
-    pub(super) fn write(&self, file: &Encoded) -> Result<PathBuf, Refusal> {
+    /// Writes a file that ends with the session, also if no reply names it. It does
+    /// not wait for an earlier file, so a slow file system collects no writers.
+    /// `wanted` is asked last, when nothing more delays the file.
+    pub(super) fn write(
+        &self,
+        file: &Encoded,
+        wanted: impl Fn() -> bool,
+    ) -> Result<PathBuf, ToolFailure> {
+        let refused = |message| Err(ToolFailure::new(FAILED, message));
+        let open = match self.0.open.try_lock() {
+            Ok(open) => open,
+            Err(sync::TryLockError::Poisoned(open)) => open.into_inner(),
+            Err(sync::TryLockError::WouldBlock) => {
+                return refused("An earlier file is still being written");
+            }
+        };
+        if !*open {
+            return refused("The session has ended");
+        }
+        if !wanted() {
+            return refused("Nobody waits for the file any more");
+        }
         // A failed write uses its number too, and never another file's name.
         let number = self.count(|written| {
             *written += 1;
@@ -200,49 +218,15 @@ impl Images {
             self.list(&Made::Output { name, identity })?;
             written
         };
-        write().map_err(|error| Refusal::new(FAILED, error.to_string()))?;
+        write().map_err(|error| ToolFailure::new(FAILED, error.to_string()))?;
         Ok(path)
     }
 
-    /// Encodes and writes on a thread of its own, so that a slow file system
-    /// cannot hold the session past `end`.
-    pub(super) fn store(
-        &self,
-        encode: impl FnOnce() -> Result<Encoded, Refusal> + Send + 'static,
-        end: Instant,
-        link: Link,
-    ) -> Result<PathBuf, Refusal> {
-        let late = || Refusal::new(FAILED, "The file was not ready in time");
-        // Without room in the channel a send succeeds only if it is received.
-        let (done, saved) = sync_channel(0);
-        let images = self.clone();
-        std::thread::Builder::new()
-            .name("studio-ui-image".into())
-            .spawn(move || {
-                let written = encode().and_then(|file| {
-                    if Instant::now() >= end || !link.held() {
-                        return Err(late());
-                    }
-                    images.write(&file)
-                });
-                if let Err(SendError(Ok(path))) = done.send(written) {
-                    images.discard(&path);
-                }
-            })
-            .map_err(|error| Refusal::new(FAILED, error.to_string()))?;
-        saved
-            .recv_timeout(end.saturating_duration_since(Instant::now()))
-            .map_err(|_| late())?
-    }
-
-    /// Removes a file that no reply names. Its number stays used.
-    pub(super) fn discard(&self, file: &Path) {
-        if let Err(error) = self.owned().and_then(|_| std::fs::remove_file(file)) {
-            eprintln!("Studio UI MCP: could not remove a file. {error}");
-        }
-    }
-
+    /// Removes what the session made. A file that is being written is finished and
+    /// listed first, and later ones are refused.
     pub(crate) fn remove(&self) -> Result<(), Error> {
+        let mut open = self.0.open.lock().unwrap_or_else(PoisonError::into_inner);
+        *open = false;
         clear(&self.0.path, &self.owned()?)?;
         Ok(())
     }

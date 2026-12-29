@@ -1,12 +1,27 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras and test-only Noto Sans at Git commit `94853fb3`
-(0.3.228). The commit matters because two source trees can report the same
+Studio targets the facade, extras and test-only Noto Sans at Git commit `ed577aaa`
+(0.3.229). The commit matters because two source trees can report the same
 version. See [Cargo.toml](../../crates/studio/Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
 The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
+
+## Upgrade from 94853fb3 to ed577aaa · 2026-12-29
+
+Most of this answers Studio's [feedback on pert-ui-mcp](../ui-tooling/pert-ui-mcp-feedback.md).
+
+| pert-ui addition | Use in Studio |
+|---|---|
+| `ToolHost::attach` without a root | The client has one session from start to end. `Window::follow` is gone, and so is the round trip before each call. Check `the_tools_follow_an_opened_project`. |
+| `ApplicationTool::with_work` | [`studio_measure`](../../crates/studio/src/mcp/ui/measure.rs) takes the audio on the UI thread and measures it on the thread of the call. `Taken` is gone. Check `rendered_audio_is_measured_and_saved`. |
+| `ToolFailure` | Studio's tools and files tell why they refuse in `reason`. Check `bad_requests_are_refused_with_a_reason` and `a_captured_window_is_a_private_image`. |
+| `ToolHost::INSTRUCTIONS`, `MAX_WAIT`, `ToolSession::is_closed` | Replace Studio's own text, number and flag. |
+| `Component::set_number` | pert-ui's sliders, knobs and number fields take an exact number without changes here. [`ProgressiveKnob`](../../crates/studio/src/components/progressive.rs) implements it. Check `an_exact_number_is_set_or_refused_whole`. |
+| Short decimals in inspection | Studio's own numbers go through [`decimal`](../../crates/studio/src/components.rs), because pert-ui keeps its conversion private. |
+| Items by name, and `key` instead of `path` | The [lab client](../../scripts/ui/studio_lab.py) finds tool windows by name, and needs no function for keys. |
+| Text for a focused number | Works without changes. Check `a_number_is_typed_over_and_escape_keeps_it`. |
 
 ## Upgrade from 68b0c497 to 94853fb3 · 2026-12-29
 
@@ -23,19 +38,16 @@ uses rustix for pipe handling and starts without mounting pert-ui.
 
 ## pert-ui-mcp in the lab window · 2026-12-29
 
-`--mcp-ui` serves pert-ui's tools beside four of Studio's own. Remove these
-workarounds when pert-ui makes them unnecessary:
+`--mcp-ui` serves pert-ui's tools beside four of Studio's own. What Studio still adds to them:
 
-| Workaround | Until pert-ui can |
+| Addition | Until pert-ui can |
 |---|---|
-| [`Window::follow`](../../crates/studio/src/mcp/ui/window.rs) attaches everything again when a project is opened | give a `ToolHost` a new root |
-| [`Taken`](../../crates/studio/src/mcp/ui/measure.rs) hands audio to the transport, which measures it after the tool has answered | let a tool finish outside the UI thread |
 | [`listed`](../../crates/studio/src/mcp/ui/server.rs) adds to the description of `ui_capture` that the answer has a path | — |
 | [`studio_layout_check`](../../crates/studio/src/mcp/ui/layout.rs) | report cut off controls and shortened texts in `ui_check` |
 
 ## Console severity icons · 2026-12-26
 
-At 94853fb3, `SelectableText` flattens rich content, including inline icons.
+At ed577aaa, `SelectableText` flattens rich content, including inline icons.
 [Console](../../crates/studio/src/console/gutter.rs) paints the three theme
 icons beside one selectable text block. It uses the same focus inset and
 wrap width to locate the first line of each entry. Check after toolkit
