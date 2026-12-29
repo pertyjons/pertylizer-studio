@@ -170,12 +170,13 @@ class Lab:
 
     def all(self, **query):
         """Every control in view that matches, over all pages. See `ui_inspect`."""
-        found, cursor = [], {}
-        while cursor is not None:
-            page = self.call("ui_inspect", geometry=True, limit=200, **query, **cursor)
+        found, wanted = [], {"geometry": True, **query}
+        while wanted:
+            page = self.call("ui_inspect", limit=200, **wanted)
             # A key also finds what is out of sight in another view.
             found += [c for c in page["components"] if c["placement"] != "hidden"]
-            cursor = {"cursor": page["next_cursor"]} if "next_cursor" in page else None
+            # The cursor stands for the whole question.
+            wanted = {"cursor": page["next_cursor"]} if "next_cursor" in page else None
         return found
 
     def find(self, *, named=None, **query):
@@ -259,9 +260,9 @@ class Lab:
         self.key("Enter")
 
     def status(self):
-        """The text in the status bar. Cards have labels with the same key above it."""
-        labels = self.all(key="status", role="Label")
-        return max(labels, key=lambda label: label["bounds"][1]).get("name", "")
+        """The text in the status bar. Cards have labels with the same key."""
+        bar = self.find(key="status-bar")["id"]
+        return self.find(within=bar, key="status").get("name", "")
 
     def wait(self, text, seconds=5):
         """Waits until the status bar contains `text` and returns the status."""
