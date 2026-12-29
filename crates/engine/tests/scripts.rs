@@ -753,9 +753,8 @@ fn control_out1_matches_bare_out_across_partitions_and_refuses_out2() {
         .compile_control("out2 = 0.5", SampleRate::new(48_000.0).expect("rate"), &[])
         .expect_err("out2 must be rejected for single-output Control scripts");
     assert!(
-        err.iter().any(|d| d
-            .message
-            .contains("exceeds its explicitly declared channel layout")),
+        err.iter()
+            .any(|d| d.message.contains("does not read `out2`")),
         "unexpected diagnostics: {err:?}"
     );
 }

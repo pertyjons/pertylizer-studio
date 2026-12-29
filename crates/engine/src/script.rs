@@ -476,7 +476,12 @@ impl PreparedScriptSource {
         rate: crate::quantities::SampleRate,
         domain: ScriptDomain,
     ) -> Result<Self, Vec<perty_script::diag::Diagnostic>> {
-        use perty_script::{compile::CompileOptions, diag::Diagnostic, span::Span};
+        use perty_script::{
+            compile::CompileOptions,
+            diag::Diagnostic,
+            playback::{OutputSlots, refused_outputs},
+            span::Span,
+        };
         if source.len() > perty_script::MAX_SOURCE_LEN {
             return Err(vec![Diagnostic::error(
                 Span::new(0, 0),
@@ -503,19 +508,14 @@ impl PreparedScriptSource {
         let Some(compiled) = compiled else {
             return Err(diagnostics);
         };
-        let output_slots = match domain {
-            ScriptDomain::Audio(crate::quantities::ChannelLayout::Stereo) => 2,
-            ScriptDomain::Note => 4,
-            _ => 1,
+        let slots = match domain {
+            ScriptDomain::Audio(crate::quantities::ChannelLayout::Stereo) => OutputSlots::STEREO,
+            ScriptDomain::Note => OutputSlots::NOTE,
+            ScriptDomain::Audio(crate::quantities::ChannelLayout::Mono) | ScriptDomain::Control => {
+                OutputSlots::ONE
+            }
         };
-        if compiled.script.code().iter().any(
-            |op| matches!(op, perty_script::RegOp::StoreOut { slot, .. } if *slot >= output_slots),
-        ) {
-            diagnostics.push(Diagnostic::error(
-                Span::new(0, 0),
-                "script output exceeds its explicitly declared channel layout",
-            ));
-        }
+        diagnostics.extend(refused_outputs(source, slots));
         Ok(Self {
             source: source.to_owned(),
             rate,

@@ -13,7 +13,7 @@ fn hints_follow_nested_arguments() {
         argument_hint(text, text.find('1').unwrap(), Dialect::Control).as_deref(),
         Some("sin(x) · Argument 1")
     );
-    assert!(argument_hint("# sin(", 6, Dialect::Audio).is_none());
+    assert!(argument_hint("# sin(", 6, Dialect::AudioStereo).is_none());
 }
 
 #[test]
@@ -23,7 +23,7 @@ fn calls_preserve_existing_arguments_and_complete_inside_words() -> Result<(), E
     let doc = ui.signal(TextDocument::new("")?);
     let editor = document_editor(
         doc.clone(),
-        Dialect::Audio,
+        Dialect::AudioStereo,
         Vec::new(),
         Icons::register(&ui)?,
     );
@@ -62,7 +62,7 @@ fn backspace_refreshes_members_only_while_open() -> Result<(), Box<dyn std::erro
         let doc = ui.signal(TextDocument::new("")?);
         let editor = document_editor(
             doc.clone(),
-            Dialect::Audio,
+            Dialect::AudioStereo,
             Vec::new(),
             Icons::register(&ui)?,
         );
@@ -90,7 +90,7 @@ fn short_popup_reaches_the_last_functions() -> Result<(), Box<dyn std::error::Er
         let doc = ui.signal(TextDocument::new("")?);
         let editor = document_editor(
             doc.clone(),
-            Dialect::Audio,
+            Dialect::AudioStereo,
             Vec::new(),
             Icons::register(&ui)?,
         )
@@ -119,7 +119,7 @@ fn exact_value_does_not_intercept_enter() -> Result<(), Error> {
                 &doc,
                 doc.len(),
                 CompletionTrigger::Word,
-                Dialect::Audio,
+                Dialect::AudioStereo,
                 &[],
                 &icons,
             )
@@ -132,7 +132,7 @@ fn exact_value_does_not_intercept_enter() -> Result<(), Error> {
             &doc,
             doc.len(),
             CompletionTrigger::Explicit,
-            Dialect::Audio,
+            Dialect::AudioStereo,
             &[],
             &icons,
         )

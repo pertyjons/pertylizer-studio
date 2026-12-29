@@ -143,7 +143,8 @@ pub(super) fn source(
     };
     let dialect = match definition.domain() {
         ScriptDomain::Control => Dialect::Control,
-        ScriptDomain::AudioMono | ScriptDomain::AudioStereo => Dialect::Audio,
+        ScriptDomain::AudioMono => Dialect::AudioMono,
+        ScriptDomain::AudioStereo => Dialect::AudioStereo,
     };
     let addresses = addresses(graph, offers)?;
     let document = cx.signal(document);

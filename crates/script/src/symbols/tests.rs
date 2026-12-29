@@ -149,3 +149,64 @@ fn docs_yams_context_table_matches_catalog() {
         "docs/yams.md `### Context` table drifted from CONTEXT_CATALOG"
     );
 }
+
+/// Every complete `yams` example of the guide compiles, and those that playback refuses
+/// say so. The guide names every function.
+#[test]
+fn docs_yams_examples_and_functions_are_current() {
+    let guide = include_str!("../../assets/yams.md");
+    for &(name, _, _) in FUNCTION_CATALOG {
+        assert!(
+            guide.contains(&format!("{name}(")),
+            "yams.md does not name `{name}`"
+        );
+    }
+    let mut complete = 0;
+    for example in guide.split("```yams\n").skip(1) {
+        let source = example.split("\n```").next().expect("a closing fence");
+        // A fragment shows one declaration, or reads a name it does not declare.
+        if !source.contains("out") || source.contains("lag(x,") {
+            continue;
+        }
+        complete += 1;
+        let note = ["note_pitch", "note_vel", "note_dur", "out.gate"]
+            .iter()
+            .any(|word| source.contains(word));
+        let compiled = if note {
+            crate::compile::compile_note_with_params(source, 48_000.0 / 64.0)
+        } else {
+            let compile = |audio_rate| {
+                let options = crate::CompileOptions {
+                    audio_rate,
+                    control_ports: !audio_rate,
+                    ..Default::default()
+                };
+                crate::compile(source, &options)
+            };
+            let control = compile(false);
+            if control.0.is_some() {
+                control
+            } else {
+                compile(true)
+            }
+        };
+        let (Some(program), _) = compiled else {
+            panic!("this example does not compile: {:?}\n{source}", compiled.1);
+        };
+        if !note {
+            let slots = if source.contains("out.right") {
+                crate::playback::OutputSlots::STEREO
+            } else {
+                crate::playback::OutputSlots::ONE
+            };
+            let mut refused = crate::playback::refused_sources(source, &program.inputs);
+            refused.extend(crate::playback::refused_outputs(source, slots));
+            let marked = source.contains("Not playable yet");
+            assert_eq!(!refused.is_empty(), marked, "{refused:?}\n{source}");
+        }
+    }
+    assert!(
+        complete > 12,
+        "only {complete} complete examples were found"
+    );
+}

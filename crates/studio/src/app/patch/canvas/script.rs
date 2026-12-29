@@ -55,6 +55,9 @@ impl Palette {
         Ok(if !check.compiled {
             "Applied. The source does not compile: the Script has no parameters and does not \
              run until it does."
+        } else if !check.plays {
+            "Applied. Playback refuses a source or an output that the Script uses. It does not \
+             run until you remove it."
         } else if check.references.iter().any(|r| !bindings.contains_key(r)) {
             "Applied. A reference is unbound: the Script does not run until it is bound."
         } else {

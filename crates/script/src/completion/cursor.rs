@@ -5,7 +5,8 @@ use super::*;
 pub enum Dialect {
     ModMatrix,
     Control,
-    Audio,
+    AudioMono,
+    AudioStereo,
     Note,
     NoteWithParams,
 }
@@ -16,7 +17,11 @@ impl Dialect {
     }
 
     pub(super) fn has_params(self) -> bool {
-        matches!(self, Self::Control | Self::Audio | Self::NoteWithParams)
+        matches!(self, Self::Control | Self::NoteWithParams) || self.is_audio()
+    }
+
+    pub(super) fn is_audio(self) -> bool {
+        matches!(self, Self::AudioMono | Self::AudioStereo)
     }
 }
 

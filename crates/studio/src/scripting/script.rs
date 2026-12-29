@@ -19,6 +19,7 @@ use perty_project::{
     scripts::{ScriptDefinition, ScriptDomain},
     values::ParameterKey,
 };
+use perty_script::playback::{OutputSlots, refused_outputs, refused_sources};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The source of a new control Script.
@@ -44,6 +45,8 @@ pub(crate) struct Check {
     /// parameters or references.
     pub problems: Vec<Problem>,
     pub compiled: bool,
+    /// Whether playback accepts its sources and outputs. `problems` says what it refuses.
+    pub plays: bool,
     /// The names its `param` lines declare, in source order.
     pub parameters: Vec<ParameterKey>,
     /// The module references it reads, each once, in selector order.
@@ -61,17 +64,15 @@ pub(crate) fn check(domain: ScriptDomain, text: &str) -> Check {
             ..Default::default()
         },
     );
-    let problems: Vec<Problem> = diagnostics
-        .iter()
-        .map(|diagnostic| {
-            let (line, column) = place(text, diagnostic.span.start);
-            Problem {
-                line,
-                column,
-                message: diagnostic.message.clone(),
-            }
-        })
-        .collect();
+    let problem = |diagnostic: &perty_script::Diagnostic| {
+        let (line, column) = place(text, diagnostic.span.start);
+        Problem {
+            line,
+            column,
+            message: diagnostic.message.clone(),
+        }
+    };
+    let problems: Vec<Problem> = diagnostics.iter().map(problem).collect();
     let Some(program) = program else {
         return Check {
             problems,
@@ -139,8 +140,16 @@ pub(crate) fn check(domain: ScriptDomain, text: &str) -> Check {
         }
     }
     let refused = problems.len() > reported;
+    let slots = match domain {
+        ScriptDomain::Control | ScriptDomain::AudioMono => OutputSlots::ONE,
+        ScriptDomain::AudioStereo => OutputSlots::STEREO,
+    };
+    let mut unplayed = refused_sources(text, &program.inputs);
+    unplayed.extend(refused_outputs(text, slots));
+    problems.extend(unplayed.iter().map(problem));
     Check {
         problems,
+        plays: !refused && unplayed.is_empty(),
         compiled: !refused,
         parameters: if refused { Vec::new() } else { parameters },
         references: if refused {
