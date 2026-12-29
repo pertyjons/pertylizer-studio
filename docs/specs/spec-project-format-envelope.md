@@ -3,10 +3,9 @@
 | Field | Value |
 |---|---|
 | Status | Current |
-| Phase | 0B/10D |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-11-12 |
-| Based on | ADR-0016, ADR-0017, ADR-0014, ADR-0035, ADR-0102 |
+| Last reviewed | 2026-12-29 |
+| Based on | ADR-0016, ADR-0017, ADR-0014, ADR-0035 |
 | Invariant prefix | FORMAT |
 | Supersedes | — |
 | Superseded by | — |
@@ -14,24 +13,22 @@
 ## Scope
 
 Native V3 container, strict envelope dispatch, canonical asset bytes, bounded
-decoding and separate best-effort V1 project conversion.
+decoding and atomic saving.
 
 ## Non-goals
 
-No complete canonical document field schema or production reader/writer implementation. 10A owns the closed
-document schema; 10D must implement it before a native V3 file can be accepted.
+No field-by-field document schema: `crates/project/src/document.rs` owns it. No
+V1 conversion: this repository recognises V1 projects only to refuse them.
 
 ## Terminology and accepted decisions
 
 A native project is a ZIP archive, including an asset-free project. Native file extension is `.ptz.zip`; its
-internal envelope, not the extension, chooses the decoder. V1 archives with that extension remain converter
-input with their own original meanings.
+internal envelope, not the extension, chooses the decoder.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
-contract. Acceptance of a specification is not implementation qualification.
-The approved native V3 publication change (`pertylizer@3363410e:plans/v2/phase-10d-recovery-publication-proposal.md`)
-owns the explicit publication-metadata determinism exception and native V2
-rejection. Recovery cache qualification remains separate from this envelope.
+contract. ADR-0016 chose version 2 without a publication field. The maintainer later
+approved native V3, which adds it and refuses version 2
+(`pertylizer@3363410e:plans/v2/phase-10d-recovery-publication-proposal.md`).
 
 ### Standalone package container
 
@@ -68,7 +65,7 @@ duplicate members, missing assets and undeclared members before insertion.
    encoding a 256-bit OS-random file-publication identity. It is required and
    is not an authored entity, timestamp or ordering counter. Native version 2
    explicitly refuses without conversion. Document is the closed canonical
-   10A schema. On 2026-11-20 the maintainer approved adding the `tilt_eq` node
+   schema. On 2026-11-20 the maintainer approved adding the `tilt_eq` node
    variant within version 3. Its required fields are `tilt`, `center_freq` (Hz)
    and `mix`. The same day the maintainer approved the `mid_side` variant with required
    normalized `width` and `mix`, bipolar `rotation`, and `mid_gain` and `side_gain` in dB
@@ -100,7 +97,7 @@ duplicate members, missing assets and undeclared members before insertion.
    * `shimmer_reverb` stores `room_size`, `decay`, `damping`, `pre_delay` (0–0.5 s), `pitch` (−12 to +24 semitones),
      `shimmer` and `mix`.
    * `vocoder` stores `order`, `window_size` (5–50 ms) and `mix`. The analysis uses the whole number of samples in that
-     duration at the rendering rate, bounded to 64–2048 samples as in V1.
+     duration at the rendering rate, bounded to 64–2048 samples.
    The voice module amendment adds ten closed node variants. Their required fields are listed below.
    * `sub_oscillator` stores `waveform`, `octave`, `level`, `glide_time`.
    * `additive_osc` stores `tilt`, `odd_even`, `brightness`, `stretch`, `randomize`, `level`, `glide_time`.
@@ -123,20 +120,21 @@ duplicate members, missing assets and undeclared members before insertion.
    Its waveform tokens are Sine, Triangle, Sawtooth, Square, Pulse and DsfSaw.
    Ladder cutoff spans 20–20000 Hz and formant cutoff 200–5000 Hz. Follower attack spans 0.1–100 ms,
    release 1–1000 ms and drift rate 0.01–5 Hz. These bounded domains check decimal limits before binary32 rounding.
-   The V1 descriptor ID for the native `sub_oscillator` is `sub_osc`.
-   Earlier readers reject unknown variants.
+   On 2026-11-21 the maintainer approved 23 more closed node variants: `beat_detector`, `chaotic_osc`, `convolver`,
+   `euclidean`, `fof`, `fooglers`, `fractal_osc`, `granular_osc`, `keyboard_panner`, `kinetic_modulator`, `la_synth`,
+   `math_oscillator`, `pad_synth`, `phase_vocoder`, `pitch_tracker`, `random_gates`, `sid_oscillator`,
+   `spatial_panner`, `spectral_blur`, `turing_machine`, `vector_mixer`, `vocal_tract` and `voice_synth`.
+   Their required fields and domains are defined in `crates/project/src/native.rs` and its submodules.
+   Readers reject unknown variants.
    Existing node encodings keep their meaning. Assets is an array sorted by ID.
    Reject duplicate keys, missing/unknown fields, null where not explicitly
    optional, non-finite/out-of-domain numbers and unknown versions before document
    decode. Optional fields are explicit in their owning schema, never implicit
    defaults for required fields. Before native-only archive member checks, inspect
    bounded `project.json` dispatch fields: the V3 format tag/version selects this
-   decoder, a declared V1 envelope selects the separate converter, and ambiguous
-   or unknown envelopes refuse. Never feed V1 members through V3's exact-entry
-   check first. For non-ZIP input, a bounded UTF-8/JSON dispatch read selects only
-   the explicitly declared V1 project, patch, group-template or recovery input
-   contract requested by that import/open operation. Unknown or ambiguous JSON
-   refuses; it never becomes native V3. An extension is only a picker hint.
+   decoder. A declared V1 project 1.0 or 1.1, in a ZIP or as plain JSON, is
+   recognised and refused as requiring import. Every other envelope refuses,
+   including native V3 JSON outside a ZIP. An extension is only a picker hint.
    Writers sort unordered keys/maps; authored arrays
    retain order. Native readers do not accept V1 as V3 or guess from extension.
 3. **FORMAT-INV-003** — Asset records have exactly required fields `id`, `path`,
@@ -162,51 +160,23 @@ duplicate members, missing assets and undeclared members before insertion.
 5. **FORMAT-INV-005** — A trusted FormatReadLimits profile is required before
    reading. Initial defaults: 100,000 entries, 64 MiB JSON, 8 GiB per asset,
    32 GiB total decoded bytes, 128 JSON nesting levels, 64 channels and 768,000 Hz
-   PCM rate. These are admission limits, not sample resampling/clamping rules.
+   PCM rate. Archive reading also limits ZIP metadata to 64 MiB and physical
+   input to 40 GiB. These are admission limits, not sample resampling/clamping rules.
    Validate checked size products, entry metadata and remaining decoded budgets
    before allocation; enforce limits while streaming even if archive headers lie.
    Reject trailing PCM bytes/invalid header, nested archive interpretation and
    excessive JSON structure before publishing. User-supplied files cannot raise
    their own limits. Platform address-space/allocation failure is also refusal.
-6. **FORMAT-INV-006** — Decode/convert/validate/open are separate phases over
-   immutable input. V1 project import is one-way best-effort conversion into
-   native V3, under ADR-0102 (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`).
-   Recognize ProjectFile 1.0 and 1.1 as read by the pinned current V1 loader;
-   refuse unknown versions/discriminators, malformed/duplicate input and trusted
-   resource-limit violations. Native V3 decoding remains strict.
-   Preserve supported authored values and ownership, including both gain stages,
-   all sends and valid editing-only content. A missing native execution law is
-   diagnosed, never implemented by a V1 runtime compatibility mode.
-   Report unknown source fields and unsupported objects before omitting them.
-   Preserve native raw-request types; otherwise apply the frozen source
-   catalogue's decoder/setter/default/clamp law first and report normalization.
-   For any remaining invalid value, use a declared native default, then permitted
-   absence, else omit its smallest owner and dependent references with reports.
-   Invalid required identity/discriminator/topology structure omits that object.
-   Missing/corrupt/mismatched assets omit their dependent source objects; never
-   substitute same-named bytes. No invented module approximation is permitted.
-   If no valid candidate or complete report fits trusted budgets, fail.
-   All reports use typed dispositions, source paths, original lost/replaced
-   values, reasons and resulting native identities where applicable. Unqualified
-   execution behavior is explicit; an empty loss report proves no audio parity.
-   The source-version-qualified catalogue covers defaults, lookup/choice rules,
-   setter/range/clamp laws and port names, checked against actual V1 in development
-   tests. Product import requires no V1 engine/module shipping dependency.
-   Validate one complete native candidate/assets before atomic open. Complete/
-   None operation effect is independent of reported conversion loss. Native
+6. **FORMAT-INV-006** — Decode, validate and open are separate phases over
+   immutable input. This repository has no V1 converter and no native salvage
+   flow. A V1 project is refused with `ImportRequired` and changes no open
+   document. The former best-effort importer is described by ADR-0102
+   (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`).
+   Validate one complete native candidate/assets before atomic open. Native
    compilation/admission failure permits editing-only open with diagnostics and
-   playback disabled. APP-INV-005 still governs previous-runtime retirement,
+   playback disabled. APP-INV-005 governs previous-runtime retirement,
    new-instance publication and failed transition; old audio never plays under
-   a new document. Original source paths are never implicit save destinations.
-   Every import is a new untitled unsaved native document; explicit Save As/export
-   may select any path, subject to ordinary host overwrite policy. Studio holds
-   the imported source as a session-owned input and refuses that destination and its aliases.
-   Keep the immutable conversion report and source as session/job data for the
-   opened import lifetime, available for inspection/export. Native saves do not
-   persist the report and native reopen does not recreate it; the UI states this.
-   V1 standalone patch/group-template imports retain their existing strict policy.
-   Native salvage remains a separate explicit flow with a validated untitled dirty
-   candidate and loss report. Neither native salvage nor V1 import claims parity.
+   a new document.
 7. **FORMAT-INV-007** — Save captures one immutable revision and asset closure,
    writes a temporary sibling file, verifies completion and atomically replaces
    the destination before updating the saved marker. Surface I/O, sync and rename
@@ -228,10 +198,9 @@ duplicate members, missing assets and undeclared members before insertion.
 
 ## Types and ownership
 
-Project Core supplies the closed document and typed asset references. Project I/O owns FormatVersion, AssetId,
-CanonicalAssetPath, ByteLength and FormatReadLimits validation. Host paths remain service configuration;
-provenance is inert authored text. Assets are immutable; jobs/history/recovery hold leases. Exact
-recovery-record fields are a 10C/10D consumer obligation.
+Project Core supplies the closed document, typed asset references and validation of the version, `AssetId`,
+`CanonicalAssetPath`, `ByteLength` and `FormatReadLimits`. Host paths remain service configuration;
+provenance is inert authored text. Assets are immutable; jobs/history/recovery hold leases.
 
 ## Lifecycle and timing
 
@@ -239,51 +208,36 @@ Bounded container dispatch, strict decode and complete authored-reference/asset
 validation precede one Application Core open commit. Attempt audio compilation
 and admission separately; their failure selects editing-only mode with playback
 disabled under APP-INV-005. File identity is distinct from runtime revision.
-V1 patch/group-template import remains separate strict content conversion using
-the same native owner-qualified identity rules; new standalone export schemas remain gated before use.
 
 ## Failure and diagnostics
 
-Native UnknownVersion, UnknownField, DuplicateKey, ArchivePathInvalid,
-ReadLimitExceeded, AssetMissing, AssetCorrupt and UnsupportedConversion refuse
-publication with typed diagnostics. V1 project source issues instead follow
-FORMAT-INV-006's explicit source policy before native validation. Resource or
+Unknown versions and fields, duplicate keys, invalid archive paths, exceeded read limits, and missing or corrupt
+assets refuse publication through `FormatError`, `FormatReadError` and `ArchiveError`. Resource or
 I/O failure never becomes fabricated samples/default projects. Preserve input
 and the prior project until the declared publication step.
 
 ## Real-time and resource constraints
 
 All archive/codec/hash/file operations run off audio. Limits apply before and during decode and use checked
-arithmetic. No absolute path is extracted from a project. Platform-safe atomic replacement/durability is
-tested per supported OS before cutover. Per Jonsson, the repository maintainer, owns the
-Windows and macOS qualification before the first supported Studio file workflow on each OS.
-Platform qualification (`pertylizer@3363410e:plans/v2/phase-10d-exit-audit.md#december-12-implementation-checkpoint`)
-records the Linux x86_64 evidence and current Windows and macOS behavior.
+arithmetic. No absolute path is extracted from a project. Atomic replacement and durability need
+qualification on each supported OS. Linux x86_64 is qualified
+(`pertylizer@3363410e:plans/v2/phase-10d-exit-audit.md#december-12-implementation-checkpoint`);
+Windows and macOS are not. Per Jonsson, the repository maintainer, owns that qualification
+before the first supported Studio file workflow on each system.
 
 ## Conformance tests
 
-| Invariant | Executable controls |
+| Invariant | Tests |
 |---|---|
-| FORMAT-INV-001 | Asset-free and embedded project ZIP round trips, illegal paths and undeclared members in [archive tests](../../crates/project/src/archive/tests.rs). |
-| FORMAT-INV-002 | Discriminator, version and closed-field handling in [envelope tests](../../crates/project/tests/format.rs) and [standalone dispatch](../../crates/project/tests/standalone_format.rs). |
-| FORMAT-INV-003 | Missing, excess and mismatched asset entries in [manifest tests](../../crates/project/tests/format.rs). |
-| FORMAT-INV-004 | Truncated PCM, invalid shape, digest mismatch and nonfinite samples in [bounded reader tests](../../crates/project/tests/format_read.rs). |
-| FORMAT-INV-005 | Compressed tails, archive input limits, CRC errors and ZIP64 metadata in [archive tests](../../crates/project/src/archive/tests.rs). |
-| FORMAT-INV-006 | [Editing-only replacement](../../crates/render/src/owned_patch/pcm/runtime/tests/replacement.rs), complete corpus and native reread (`pertylizer@3363410e:crates/pertylizer/tests/support/best_effort_corpus.rs`), and corrupt or aliased sample dependencies (`pertylizer@3363410e:crates/synth_v1_import/tests/support/project_complete_conversion.rs`). |
-| FORMAT-INV-007 | [Guarded saves, process exits and path ownership](../../crates/files/src/native_project/tests.rs) and [recovery capture, head ordering and cleanup](../../crates/files/src/io/native_recovery/tests.rs). |
+| FORMAT-INV-001 | `native_asset_free_and_sample_packages_round_trip_canonical_source_and_digest`, `native_unsafe_paths_symlinks_directories_and_encryption_refuse`, `duplicate_directory_names_and_undeclared_local_files_refuse`, `entropy_refusal_preserves_every_destination_and_existing_witness`, `repeated_manual_writes_mint_witnesses_without_changing_authored_content` |
+| FORMAT-INV-002 | `strict_envelope_rejects_missing_unknown_null_and_wrong_version_types`, `duplicate_keys_are_rejected_before_raw_values_can_erase_them`, `every_shape_round_trips_and_refuses_each_missing_or_unknown_field`, `every_populated_root_object_rejects_unknown_and_missing_fields`, `native_v2_archive_is_explicitly_refused_without_changing_an_open_document` |
+| FORMAT-INV-003 | `pcm_manifest_round_trip_rejects_missing_length_encoding_and_duplicate_changes`, `undeclared_unreferenced_or_noncanonical_assets_refuse`, `missing_payloads_name_the_referenced_asset_before_unexpected_payloads` |
+| FORMAT-INV-004 | `corrupt_digest_nonfinite_pcm_and_trailing_asset_bytes_refuse`, `short_pcm_headers_and_payloads_are_named_length_refusals`, `invalid_pcm_shape_is_rejected_after_header_without_reading_payload` |
+| FORMAT-INV-005 | `default_profile_matches_format_admission_contract`, `false_member_lengths_short_streams_and_trailing_bytes_poison_the_operation`, `native_depth_profile_accepts_128_and_rejects_129_before_dispatch`, `metadata_limits_refuse_without_reading_a_single_source_byte` |
+| FORMAT-INV-006 | `legacy_input_is_never_admitted_as_a_saved_native_document`, `dispatch_precedes_version_specific_schema_and_distinguishes_v1`, `managed_replacement_keeps_valid_unrenderable_successor_editable_and_silent` |
+| FORMAT-INV-007 | `replaced_active_file_cannot_become_clean_by_undo_or_clean_close`, `replaced_without_durability_reports_new_bytes_without_advancing_markers_or_cleanup`, `uncertain_distinct_destination_never_invalidates_the_incumbent_source_witness`, `guarded_manual_publication_survives_process_exit_before_and_after_replace` |
+| Standalone packages | `unknown_kind_or_version_refuses_before_body_and_manifest_decode`, `envelope_is_closed_required_object_and_never_cross_decodes_content_kinds`, `standalone_archive_refuses_missing_duplicate_foreign_and_undeclared_members` |
 
 ## Unresolved questions
 
-The project, preset and template envelope decisions are recorded above. Windows
-and macOS runtime qualification is pending. Changes to V1 export APIs outside
-the recorded approvals still require a separate decision.
-
-## Conversion diagnostic export
-
-The version 1 report export contract (`pertylizer@3363410e:plans/v2/phase-10d-report-export.md`) defines the
-10D candidate inspection/export shape. It has no native persistence or report
-reader authority; ADR-0102 still governs complete conversion and publication.
-
-The additional version 2 report contract (`pertylizer@3363410e:plans/v2/phase-10d-report-export-v2.md`)
-provides explicit intermediate native values and typed key-order changes through
-an independently selected builder. Report version 1 remains unchanged.
+Windows and macOS runtime qualification is pending.

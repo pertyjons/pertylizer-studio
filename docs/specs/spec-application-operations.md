@@ -3,10 +3,9 @@
 | Field | Value |
 |---|---|
 | Status | Current |
-| Phase | 0B/10A/10B/10C/10E |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-11-05 |
-| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0103 |
+| Last reviewed | 2026-12-29 |
+| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0103, ADR-0112, ADR-0113 |
 | Invariant prefix | APP |
 | Supersedes | — |
 | Superseded by | — |
@@ -19,7 +18,7 @@ Canonical mutation preconditions, revision identity, atomic publication, truthfu
 
 No concrete per-tool wire schema, general retry deduplication, durable history encoding or shared streaming-job
 implementation. Recording-specific retry custody is defined in TAKE, not inferred for ordinary operations.
-Shared jobs are governed by accepted ADR-0028 and the current JOB specification.
+Shared jobs are governed by ADR-0028 and the JOB specification.
 
 ## Terminology and accepted decisions
 
@@ -29,8 +28,7 @@ sequence numbers.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
 contract. [ADR-0103](../decisions/ADR-0103-recording-commit-custody-and-retries.md)
-selects the recording-specific prepared-publication consumer below. Acceptance
-of a specification is not implementation qualification.
+selects the recording-specific prepared-publication consumer below.
 
 ## Invariants
 
@@ -76,8 +74,9 @@ of a specification is not implementation qualification.
    include editor focus, group membership and exposed ports. A typed deletion
    operation may explicitly clear/update those editor references atomically with
    its history effect; ordinary deletion has no silent editor-reference exception.
-   Connection preview/admission share rules for unchanged state. 10B must supply
-   each concrete operation's payload schema and conformance tests before use.
+   Connection preview/admission share rules for unchanged state. Each concrete
+   operation has a typed payload in `ProjectOperation`, and tests of its admission,
+   rollback and history before a consumer uses it.
    Session commands, performance events and jobs are separate operation classes.
 5. **APP-INV-005** — Runtime activation is a separately observed result tied to
    document instance/revision and runtime session: pending, active, compile-failed,
@@ -101,8 +100,8 @@ of a specification is not implementation qualification.
    Failure of a post-commit notification reports its actual committed effect.
    Failed host transition preserves the old authored document and reports any
    interruption under the I/O contract. Opening is a document-lifecycle operation,
-   not an ordinary within-instance mutation; 10D/10E must declare its old-instance
-   precondition and new-instance/result diagnostics before exposing it.
+   not an ordinary within-instance mutation; it declares its old-instance
+   precondition and its new-instance/result diagnostics.
 6. **APP-INV-006** — Save captures a canonical revision and assets. Advance the
    shared saved-revision marker only after successful atomic persistence of that
    captured revision. Later edits stay dirty. Save As rebinds path only on success;
@@ -114,15 +113,16 @@ of a specification is not implementation qualification.
    and return ordered item outcomes, initial/final revisions and all committed IDs.
    Their Partial effect means at least one actual commit and at least one failed
    item; all-no-op is None. They cannot claim reconstruction rollback is atomic.
-   Initially expose atomic compound mutations; a bulk consumer must specify its
+   No non-atomic bulk operation exists, so no operation produces
+   `OperationEffect::Partial`. A bulk consumer must specify its
    concurrency/interleaving and revision policy before introduction.
 
 ## Types and ownership
 
-Application Core owns OpenInstanceId, RevisionOrdinal, OperationId, OperationEffect, CompileImpact and
-DomainRef/Diagnostic. Canonical content uses Project Core newtypes. Token strings are boundary serialization,
-not primitive domain parameters. 10C history records a committed change unit with base/result, affected
-identity closure and retained assets; inverse-vs-snapshot storage remains its own choice.
+Application Core owns `OpenInstanceId`, `RevisionOrdinal`, `OperationId`, `OperationEffect`, `CompileImpact`,
+`AffectedReference` and `OperationDiagnostic`. Canonical content uses Project Core newtypes. Token strings are
+boundary serialization, not primitive domain parameters. History records a committed change unit with
+base/result, affected identity closure and retained assets.
 
 ## Lifecycle and timing
 
@@ -168,6 +168,20 @@ attempt/result/quality acknowledgements and lifetime-close refusal, including
 the rule that only acknowledged known-no-effect results permit a fresh attempt.
 No runtime SampleTime, epoch or retry ledger enters native project content.
 
+## Project seed and node slots
+
+`SetProjectSeed` sets the project seed as one undoable operation. No operation
+removes a seed. Undo of the edit that set the first seed restores its absence
+([ADR-0112](../decisions/ADR-0112-setting-the-project-seed.md)).
+
+`CreateSlot` adds a node slot to a pattern with its first lane and exactly one
+binding for every placement of the pattern. A missing, repeated or unknown
+placement refuses. A binding may be explicitly empty. `BindSlot` sets one
+placement's binding to a module of the instrument its track plays; unbinding is
+always allowed. A module created earlier in the same edit cannot be bound.
+`DeleteSlot` removes a slot and its bindings, and refuses if a lane still uses
+the slot after the complete edit ([ADR-0113](../decisions/ADR-0113-node-slots-of-patterns.md)).
+
 ## Failure and diagnostics
 
 StaleRevision, StalePreparation, ForeignInstance, InvalidOperation, ReferenceMissing,
@@ -179,7 +193,8 @@ ReferenceMissing means
 the requested typed, role- and owner-qualified target is unavailable, including an ordinal declared under
 another kind or an entity lacking the required role or owner. Use the requested typed target as its
 diagnostic path. ReferenceInUse identifies a retained dependency that prevents an explicitly requested
-ordinary deletion; its path names that target, and the refusal publishes no part of the edit.
+ordinary deletion; its path names that target, and the refusal publishes no part of the edit. An editor layout
+that spans a deleted instrument is such a dependency; its path names the instrument.
 InternalFailure identifies preparation, encoding or capability failures which do not represent invalid
 caller intent. Declaration identities and ownership are prepared by the service rather than supplied
 by callers, so a declaration census failure is internal; user-supplied reference failures remain
@@ -197,24 +212,21 @@ Bounded operation record retention must precede any future retry deduplication p
 
 ## Conformance tests
 
-| Invariant | Named test obligation and first consumer |
+| Invariant | Tests |
 |---|---|
-| APP-INV-001 | reload_and_concurrent_open_reject_stale_revision; required before 10A/10B; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
-| APP-INV-002 | stale_invalid_last_item_and_exhaustion_publish_nothing; required before 10B; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
-| APP-INV-003 | effect_severity_and_noop_result_consistency; required before 10B; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
-| APP-INV-004 | adapter_operation_and_connection_validation_equivalence; required before 10B/10E; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
-| APP-INV-005 | same_instance_compile_failure_and_editable_open_without_old_audio; required before 10B/9; executed conformance and concrete test-name mapping in REV-P10B (`pertylizer@3363410e:plans/v2/reviews/phase-10b-exit-review.md#app-conformance-obligation-mapping`) |
-| APP-INV-006 | save_order_failure_and_later_edits_stay_dirty; required before 10C/10D; experimental SaveHost controls and actual atomic-writer qualification tracked in the save work record (`pertylizer@3363410e:plans/v2/phase-10c-save-coordinator-work.md`); product GUI/MCP and native codec are not qualified here |
-| APP-INV-007 | bulk_exact_item_effect_and_revision_reporting; required before first non-atomic 10B consumer; specified conformance, not an executed V2 claim |
+| APP-INV-001 | `a_reopened_identical_document_has_foreign_preconditions_and_separate_operation_ids`, `same_namespace_opens_have_distinct_instances_and_parsed_tokens_are_only_preconditions` |
+| APP-INV-002 | `invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids`, `stale_and_foreign_preconditions_report_actual_revision_without_publication` |
+| APP-INV-003 | `empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work`, `editor_history_reports_actual_effects_without_requesting_compilation` |
+| APP-INV-004 | `connection_preview_and_real_admission_share_structural_ownership_and_revision_rules`, `instrument_deletion_refuses_editor_focus_until_explicit_clear`, `module_positions_share_one_instrument_layout_and_survive_undo`, `a_slot_its_lane_and_every_binding_are_one_edit`, `a_new_slot_refuses_missing_repeated_unknown_and_foreign_bindings`, `the_seed_is_set_kept_when_equal_and_absent_again_after_undo` |
+| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `managed_replacement_keeps_valid_unrenderable_successor_editable_and_silent`, `managed_replacement_ends_actual_old_family_before_allocation_free_commit_and_new_activation` |
+| APP-INV-006 | `saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file`, `export_copy_refuses_every_live_active_alias_and_changes_no_marker` |
+| APP-INV-007 | None. No non-atomic bulk operation exists. |
 
 ## Unresolved questions
 
-10B defines concrete operations and any optional bulk interleaving contract before use; 10C chooses history
-representation; 10E defines exact protocol schemas and obtains approval for existing protocol breaks. These
-are consumer tasks, not holes in the initial result/revision contract. Shared streaming-job consumers
-follow accepted ADR-0028 and JOB; their implementation qualification remains separate.
+A bulk consumer needs its interleaving and revision policy before use (APP-INV-007).
 
-## Experimental transaction history (10C)
+## Transaction history
 
 The Application boundary retains an ordered sequence of committed whole
 transactions and an applied-prefix `HistoryPosition`. The suffix is available
@@ -268,6 +280,10 @@ undo/redo, no-op and gesture preparations from an older epoch are refused even
 when the canonical revision is unchanged. Foreign capabilities remain foreign
 and are returned unchanged before checking the epoch. This explicit metadata
 reclamation is non-undoable; it is not automatic eviction or orphan collection.
+A host may apply its own trim policy. After each successful edit Studio trims to
+at most 32 applied steps, and to fewer when its history byte target requires it,
+always keeping one. It gives no notice of the removed steps. Whether that bound
+and silence are right is an open owner decision.
 
 Explicit cold orphan collection uses a sealed dry-run with opaque owner
 provenance, expected revision and preparation epoch. Its bounded sorted report
@@ -290,7 +306,7 @@ cursor and redo never change. This releases registry ownership, never asset file
 Fully collected entries leave admission; a later reimport is fresh admission,
 with normal digest/byte/encoding checks against all still-retained entries.
 
-The experimental save authority below owns saved markers. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
+The save authority below owns saved markers. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
 accepts coherent local/external history. OperationOrigin is trusted host
 attribution (Local or External), never authorization or principal identity.
 The origin-aware prepare/execute, begin-gesture and history-preparation entry
@@ -307,8 +323,6 @@ preparation, explicit successor attempts and immutable historical replay. Its
 later commit caller cannot reclassify the request. Current offline job workers
 publish no canonical Application mutation; future mutating consumers must capture
 origin when accepting work rather than infer it from worker/join context.
-No remote adapter is added. Storage acceptance and these memory reclamation
-services do not qualify the remaining 10C work or frontend migration.
 
 ## Canonical capture and same-lifetime rollback
 
@@ -335,12 +349,10 @@ Failed/stale/foreign work cannot truncate redo or change canonical state.
 The capture survives explicit history trim; an already prepared rollback is
 fenced if reclamation advances its preparation epoch.
 
-Capture provides the common source capability for later save/recovery consumers;
-it does not itself persist anything, update a saved marker, qualify a cross-reload
-identity rule or migrate a frontend. Those consumers must actually use it before
-snapshot equivalence is claimed for their paths.
+Capture is the common source for save and recovery. It does not itself persist
+anything, update a saved marker or qualify a cross-reload identity rule.
 
-## Experimental ordered save authority (10C)
+## Ordered save authority
 
 The cold SaveHost owns one bounded registry of private-lifetime sessions, FIFO
 request queues and recovery heads. Its exclusive mutable borrow covers protected
@@ -359,16 +371,17 @@ refuses another live owner. Backend normalization and fresh filesystem alias
 checks precede publication. External filesystem mutation outside this authority
 is not fenced. The backend must preserve the previous file on write failure.
 
-Recovery offers come only from the trusted backend. A slot has one tracked head
-incarnation; distinct paths aliasing a tracked slot refuse. New successful
+Recovery offers come only from the trusted backend. Each session owns one
+backend-minted recovery line with one tracked head incarnation. New successful
 captures supersede old retirement capabilities explicitly, and stale cleanup IDs
 cannot authorize deletion. FIFO provides sequence order; a defensive frontier
 consistency guard does not replace exact incarnation checks. Successful manual
-save may separately report failed/deferred cleanup. Discard close also reports
-cleanup-discovery warnings without reversing close. Pending cleanup stays under
+save may separately report failed/deferred cleanup. Close reports the outcome of
+retiring its own recovery head, and a cleanup failure does not reverse close.
+Pending cleanup stays under
 bounded root custody after close; clean-close cache snapshots release their RAM
 pins because successful persistence already transferred durable asset ownership
-to the backend. Unanswered offers protect overwrite/deletion. Recovered sessions
+to the backend. An unanswered offer blocks autosave until it is answered. Recovered sessions
 have no saved marker and preserve their original path when supplied by the codec.
 Reopen advances the head incarnation and reports any superseded retirement.
 
@@ -383,8 +396,4 @@ requires unchanged canonical state and no incumbent runtime claims. One-call
 close/replace refuses active claims. The trusted host retires actual audio and
 confirms that retirement on ApplicationService before commit; no mutable root
 access is available while the guard exists. Dropping a guard preserves the file
-session, never restarting already retired audio. Product retirement integration
-and native decode/packaging remain separate prerequisites. No native
-format, protocol or product frontend is introduced by this experimental API.
-The save work record (`pertylizer@3363410e:plans/v2/phase-10c-save-coordinator-work.md`) owns implementation
-verification and its bounded consumer claims.
+session, never restarting already retired audio.

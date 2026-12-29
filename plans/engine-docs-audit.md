@@ -37,3 +37,89 @@ The checker reported 177 references on the same day that do not resolve here, an
 missing conformance row. Most name crates, tests and functions of the former
 repository, or fields that were removed. It joins the gates when the documents are
 corrected.
+
+## Steps 2 to 6: Findings
+
+Eight readers compared every specification, decision record and general document with
+the code on 2026-12-29. They read code and ran no tests. Clauses they could not trace
+are listed under [Not checked](#not-checked). Most differences are documents that
+still describe the former repository.
+
+### Code
+
+| Id | Finding | Outcome |
+|---|---|---|
+| C1 | Keys and knobs in the instrument preview and the pattern loop are stamped `Simulated`, which ADR-0053 forbids for a live source, so the renderer does not count them as unmeasured. Arrangement playback stamps its knobs correctly. No audible effect. | fixed |
+| C2 | Every shipped render is prepared through `HostProfile::harness`, so its report calls it a test fixture. | fixed |
+| C3 | Deleting an instrument with saved module positions is refused as `InvalidOperation` at the candidate, not `ReferenceInUse` at the instrument. | fixed |
+| C4 | When more than 128 key events wait for the worker, the take is marked as lossy but recording goes on. The user learns at review that nothing can be applied. | fixed |
+| C5 | A key that still waits for the worker at Stop is not recorded, and nothing says so. | fixed |
+| C6 | After an export, a close that something later stops leaves WAV export refused until restart. | fixed |
+| C7 | A plan with too many sends on a channel is refused without naming a node on that channel. | fixed |
+| C8 | Exhausted arbiter identities are reported as an event total. | fixed |
+| C9 | The Script editor says that a source compiles, and suggests names, when playback refuses it: `beat`, `age`, `gate`, `gate_on`, `note_hz`, `bar_phase`, `tempo`, `playing` and `out2` to `out4`. | fixed |
+
+### Missing tests
+
+| Id | Finding | Outcome |
+|---|---|---|
+| T1 | A live value beats compiled automation at the same sample. | test added |
+| T2 | Two automation lanes on one parameter: the later lane wins a tie. | test added |
+| T3 | The three limiting laws of the voice output, written twice in the kernel. | test added |
+| T4 | Gain reduction in the compressor: ratio, attack, release, makeup and detector high pass. | test added |
+| T5 | The scan for a second modulation law reads one kernel file only. | test added |
+| T6 | MCP `initialize` with a newer protocol version is answered with 2025-11-25. | test added |
+| T7 | The examples and function names in the YAMS guide. | test added |
+| T8 | `HeldNoteCount` and `VoiceCount` do not convert. The test compares two defaults. | test added |
+
+### Unused code
+
+| Id | Finding | Outcome |
+|---|---|---|
+| D1 | `SessionScheduler` in the engine. | removed |
+| D2 | The legacy input of the job registry. Only its own tests use it. | removed |
+| D3 | Four save errors and a close warning that are never produced. | removed |
+| D4 | `host::pulse` in the engine. ADR-0072 describes it. | kept, see Q13 |
+| D5 | `perty_script::REFERENCE`. | removed |
+
+### Decisions for the owner
+
+| Id | Question |
+|---|---|
+| Q1 | The specification says that the headroom policy, which all playback and export use, keeps levels above full scale. In fact each voice is clipped at full scale when the Limiter of its Stereo Output is off, and limited when it is on. Following the specification changes how saved projects sound. |
+| Q2 | Keep or remove the mixed-producer route: `engine/src/stream/mixed` with 71 000 lines, 45 800 of them tests, and the code that only serves it. No product code uses it. Removal needs a decision that retires about 14 records. |
+| Q3 | Voice continuation over a plan change (ADR-0083, 0085, 0087, 0091) works in engine tests. Studio always cuts the voices. Connect it, keep it or remove it? |
+| Q4 | Core Note scripts and `AuthoredNoteStream` (ADR-0060) have no user. Note Grids are expanded before playback. Keep or remove? |
+| Q5 | Solo is an edit of the other tracks' mutes and is saved. The specification calls it runtime state. |
+| Q6 | A take that lost keys can only be discarded. ADR-0024 asks for a choice to keep the rest. |
+| Q7 | Playing keys over a loop shipped with provisional event capacities. ADR-0054 asks for a new selection first. |
+| Q8 | Accept the built rules as records: ADR-0003 (event segmentation), ADR-0012 (the latest automation value wins) and ADR-0020 (seven crates)? Close ADR-0010 and ADR-0030? |
+| Q9 | The sampler plays a loop crossfade that ADR-0026 calls unread, and the exclusive loop accepts voice stealing that ADR-0065 refuses. Both need a recorded decision. |
+| Q10 | Should Scripts be able to read `beat`, `age`, `gate` and the other names in C9 during playback, and write `out2` to `out4`? The bundled projects "YAMS Script Demo" and "YAMS Script Lab" use them, so neither plays today. |
+| Q11 | `--mcp` edits projects without the grants and frame limits that the MCP specification requires of the bounded hosts. |
+| Q12 | `ui_activity` was added to the lab without the decision that ADR-0109 asks for. |
+| Q13 | `host::pulse` implements the count-in of ADR-0072, but Studio has its own metronome and nothing uses the engine's. Keep or remove? |
+| Q14 | A take that becomes full is labelled `Complete`. ADR-0024 asks for `Partial`. |
+| Q15 | ADR-0013 makes the keyboard octave a saved preference. Studio forgets it when it closes. |
+| Q16 | The finished take keeps the notes of each pass, not the raw events or the times of late keys, which ADR-0024 asks for. |
+
+### Documents
+
+- The host I/O specification spent about a third of its text on the application in the
+  former repository and did not describe Studio's own output or loop recorder.
+- The conformance tables of `SOUND` named more than 30 tests that are not here, and
+  those of `PID`, `STATE` and `APP` said that nothing was tested.
+- Rules from ADR-0105, ADR-0112 and ADR-0113 were in no specification.
+- Three documents described the former application only and were removed: its MCP
+  server, its release and its parameter kinds. So were two finished plans, for the
+  engine and for YAMS.
+- Ten records did not name the later records that amend them. An empty line in the
+  index ended its table before ADR-0065.
+
+### Not checked
+
+- Windows and macOS.
+- Numeric limits inside the mixed-producer route and in voice continuation.
+- Filter response figures and other measured evidence from the former repository.
+- Whether each algorithm still follows its source in `docs/references.md`.
+- Clause by clause: ADR-0023, 0024, 0028, 0033, 0036, 0038 and 0051.

@@ -9,7 +9,7 @@
 | Last reviewed | 2026-10-17 |
 | Related | ADR-0009, ADR-0047, ADR-0048, ADR-0050, ADR-0054, ADR-0064, ADR-0077 |
 | Supersedes | ADR-0077's playing-edit deferral for isolated compiled sessions only |
-| Superseded by | ADR-0083 for bounded compatible application selection |
+| Superseded by | ADR-0083 for bounded compatible application selection; [ADR-0111](ADR-0111-global-lfos-through-running-resets.md) amends it for global LFO state only |
 
 ## Boundary and evidence
 
@@ -19,7 +19,7 @@ extends ADR-0064's owning envelope to an isolated compiled-only running reset an
 applies ADR-0009's Q-frame fade without its external release obligations. It does
 not accept mixed production ingress, compatible voice migration or Phase 9 exit.
 The coherent current rule is the
-[running-reset specification](../specs/spec-host-io-lifecycle.md#experimental-running-compiled-reset).
+[running-reset specification](../specs/spec-host-io-lifecycle.md#running-compiled-reset).
 
 ## Decision
 

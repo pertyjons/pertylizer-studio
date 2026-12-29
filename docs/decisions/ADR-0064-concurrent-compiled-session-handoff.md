@@ -10,7 +10,7 @@
 | Related | ADR-0061, ADR-0063, ADR-0047, ADR-0048, ADR-0050, ADR-0082, IO-INV-002 |
 | Amends | ADR-0047 clause 8 solely for explicit isolated compiled-note retirement at stopped readmission; identities never migrate |
 | Supersedes | — |
-| Superseded by | — |
+| Superseded by | [ADR-0082](ADR-0082-running-compiled-plan-reset.md) extends the owning envelope to an isolated running reset |
 
 ## Current transition outcome — 2026-10-21
 

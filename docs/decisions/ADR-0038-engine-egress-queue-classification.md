@@ -9,8 +9,7 @@
 | Last reviewed | 2026-08-15                                                         |
 | Related       | P00A-T004, P00A-T005, LIMIT-0013, LIMIT-0014, LIMIT-0017, LIMIT-0076, EVD-0005 |
 | Supersedes    | **Three named ADR-0021 clauses, and no others**: (a) part 1's runtime-overflow paragraph; (b) part 3's `LIMIT-0013` bullet; (c) the decision driver stating that `LIMIT-0013` "has per-priority drop counters published on OSC". ADR-0021 keeps `Accepted` and carries `Superseded in part` |
-| Proposed successor | [ADR-0039](ADR-0039-multi-client-hub-delivery-contract.md) proposes replacing only the `LIMIT-0017`-specific applications named in its `Supersedes` field. That supersession takes effect only if ADR-0039 is accepted; the general condition 4 and every other clause here remain unchanged |
-| Superseded by | —                                                                  |
+| Superseded by | [ADR-0039](ADR-0039-multi-client-hub-delivery-contract.md) replaces only the `LIMIT-0017`-specific applications named in its `Supersedes` field |
 
 ## Context
 

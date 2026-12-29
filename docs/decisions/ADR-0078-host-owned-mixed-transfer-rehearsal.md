@@ -10,7 +10,7 @@
 | Related | ADR-0023, ADR-0032, ADR-0043, ADR-0046, ADR-0047, ADR-0050, ADR-0053, ADR-0054, ADR-0068, ADR-0072, ADR-0075, ADR-0076 |
 | Amends | ADR-0046 clause 6, ADR-0047 clause 7, ADR-0050 clause 8, ADR-0072's exclusive-live-owner exception and ADR-0076 decision 3, solely for the default-off rehearsal below |
 | Supersedes | — |
-| Superseded by | [ADR-0081](ADR-0081-combined-host-software-boundary.md) extends the bound default-off software host; production qualification remains gated |
+| Superseded by | [ADR-0081](ADR-0081-combined-host-software-boundary.md) extends the bound default-off software host; production qualification remains gated; [ADR-0092](ADR-0092-software-mixed-application-owner.md) amends the application refusal within its default-off software route |
 
 ## Decision boundary
 

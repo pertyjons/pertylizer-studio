@@ -10,6 +10,7 @@
 | Related | ADR-0032, ADR-0046, ADR-0047, ADR-0050, ADR-0051, ADR-0052, ADR-0055 |
 | Supersedes | ADR-0052; loop-owner scope of ADR-0032, ADR-0046, ADR-0047, ADR-0050 and ADR-0055 |
 | Superseded by | — |
+| Current behaviour | The loop owner accepts stealing plans: see [Exclusive compiled loops](../specs/spec-sound-core-render-contract.md#exclusive-compiled-loops); no decision record |
 
 ## Durable boundary and readiness
 

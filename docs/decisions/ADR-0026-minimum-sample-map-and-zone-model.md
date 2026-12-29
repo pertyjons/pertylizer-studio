@@ -10,6 +10,7 @@
 | Related | ADR-0025, ADR-0059, ADR-0058, `SOUND-INV-016`, `SOUND-INV-021`, `SOUND-INV-025`, `P06-S005`, `EVD-0007`, master plan question 26 |
 | Supersedes | — |
 | Superseded by | — |
+| Current behaviour | The sampler plays loop crossfades: see `SOUND-INV-026` in the [Sound Core specification](../specs/spec-sound-core-render-contract.md); no decision record |
 
 ## Durable boundary
 

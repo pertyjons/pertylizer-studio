@@ -46,7 +46,6 @@ explicitly rather than reinterpreting it silently.
 | Active Studio plans | [plans/studio/NEXT.md](plans/studio/NEXT.md) |
 | Gates and verification | [docs/workflow/gates.md](docs/workflow/gates.md) |
 | Review protocol | [docs/workflow/review.md](docs/workflow/review.md) |
-| Before using the synth MCP server | [docs/workflow/mcp.md](docs/workflow/mcp.md) |
 
 ## Verification workflow
 

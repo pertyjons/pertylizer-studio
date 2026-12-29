@@ -3,10 +3,9 @@
 | Field | Value |
 |---|---|
 | Status | Current |
-| Phase | 0B/10A/10C/10D |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-11-05 |
-| Based on | ADR-0014, ADR-0102 |
+| Last reviewed | 2026-12-29 |
+| Based on | ADR-0014 |
 | Invariant prefix | PID |
 | Supersedes | — |
 | Superseded by | — |
@@ -26,7 +25,7 @@ A project namespace qualifies document-local entity identities. A local ordinal 
 and storage order. A fork here means an explicitly independent project duplicate; Save As is a path operation.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
-contract. Acceptance of a specification is not implementation qualification.
+contract.
 
 ## Invariants
 
@@ -43,7 +42,7 @@ contract. Acceptance of a specification is not implementation qualification.
    mark; reload uses exactly the mark recorded in that file. Allocation history
    not included in a persisted capture is unsaved metadata: it may disappear
    at crash, explicit discard, or clean close/load after undo to the saved state.
-   No checkpoint or additional durable allocation ledger is required. Separately edited file copies and
+   There is no checkpoint or additional durable allocation ledger. Separately edited file copies and
    diverging saved versions follow PID-INV-004, with fresh open-instance fencing
    and no identity-preserving merge.
    Stage allocation privately; a failed operation publishes no candidates.
@@ -54,10 +53,6 @@ contract. Acceptance of a specification is not implementation qualification.
    targets. Cross-document external references need explicit typed bindings or
    permitted explicit absence; equal names/IDs never bind automatically.
    Unclassified native owned/reference fields refuse the entire operation.
-   V1 project import may omit unsupported raw source content under FORMAT-INV-006
-   before native remapping, with every loss and dependent omission reported.
-   The surviving native closure still obeys these injective, owner-qualified
-   rules; best effort never permits dangling or guessed references.
 4. **PID-INV-004** — Save As retains namespace, entity IDs, allocation mark and
    project seed; it changes the path, not musical identity. Reload/file copies
    may share namespace and IDs but always get fresh application instance tokens.
@@ -70,10 +65,7 @@ contract. Acceptance of a specification is not implementation qualification.
    voice and script-state identity; Note follows ADR-0060 authored occurrence law.
    Reordering/recompile/Save As preserves seed inputs. Independent copies create
    new inputs and may sound different. Hashing complete inputs for a PRNG seed
-   is allowed; compacting/truncating logical identity is not. V1 random-stream
-   equality is not required by native V2 or the best-effort project importer.
-   Differences or unevidenced equality are reported as unqualified behavior
-   under FORMAT-INV-006, never inferred from ID remapping.
+   is allowed; compacting/truncating logical identity is not.
 6. **PID-INV-006** — Validate uniqueness, positive entity ordinals, allocation
    bounds, declared reference kind and permitted ownership before publication.
    Namespace encoding is exactly 32 lowercase hex digits. Ordinals and high-water
@@ -96,48 +88,39 @@ cross-document live reference is accepted.
 Create/validate off audio; publish content and allocation atomically. History
 content restoration within an open lifetime never restores a lower high-water
 mark. Save captures both at its named revision; reload uses the persisted mark
-rather than reconstructing it from surviving entities. Converter uses
-(V1 kind, owner, old local ID) lookup and fresh V2 allocation, with no inference
-of deleted V1 history.
+rather than reconstructing it from surviving entities.
 
 ## Failure and diagnostics
 
-IdentityDuplicate, IdentityInvalid, AllocationExhausted, NamespaceUnavailable, ReferenceMissing,
-ReferenceKindMismatch and CopyBindingMissing refuse publication and preserve the old snapshot. Codes are
-semantic obligations; wire spelling belongs to 10E.
+Duplicate or invalid identities, an identity beyond the high-water mark, allocation exhaustion, namespace
+generation failure, missing or wrong-kind references and missing copy bindings refuse publication and preserve
+the old snapshot. The types are `IdentityTableError`, `AllocationError`, `NamespaceGenerationError` and
+`CopyReferenceError`.
 
 ## Real-time and resource constraints
 
 No allocation/lookup/remapping on audio. Canonical-to-runtime preparation admits mapping/storage against host
-limits. One counter replaces retained multi-origin history; retained history snapshots still obey 10C budgets.
+limits. Retained history snapshots obey the application history budgets.
 
 ## Conformance tests
 
-| Invariant | Named test obligation and first consumer |
+| Invariant | Tests |
 |---|---|
-| PID-INV-001 | identity_reorder_and_owner_qualification; required before 10A; specified conformance, not an executed V2 claim |
-| PID-INV-002 | within_open_monotonicity_and_reload_retains_persisted_mark; required before 10A/10C; specified conformance, not an executed V2 claim |
-| PID-INV-003 | copy_closure_and_missing_binding_atomicity; required before 10A; specified conformance, not an executed V2 claim |
-| PID-INV-004 | save_as_reload_and_independent_duplicate_identity; required before 10A/10D; specified conformance, not an executed V2 claim |
-| PID-INV-005 | full_logical_identity_seed_inputs_survive_reordering; required before 10A; specified conformance, not an executed V2 claim |
-| PID-INV-006 | identity_encoding_duplicates_and_exhaustion_rejected; required before 10A/10D; specified conformance, not an executed V2 claim |
+| PID-INV-001 | `ordinal_uniqueness_is_global_across_kinds_and_owners`, `a_reference_cannot_reinterpret_another_kinds_ordinal`, `reference_resolution_is_independent_of_traversal_order` |
+| PID-INV-002 | `undo_keeps_allocation_floors_and_branch_creation_mints_fresh_ids`, `explicit_trim_preserves_current_identity_floors_revision_capacity_and_redo`, `clean_close_after_undo_keeps_unsaved_floor_metadata_out_of_the_persisted_file`, `rollback_preserves_floors_and_fresh_creation_cannot_reuse_an_abandoned_id` |
+| PID-INV-003 | `custody_and_required_bindings_do_not_infer_equal_namespace_or_raw_tokens`, `missing_import_tuning_sidechain_and_sampler_bindings_each_refuse_before_publication`, `import_never_binds_equal_ids_or_tokens_and_pair_failures_preserve_valid_bindings`, `missing_optional_reference_bindings_refuse_instead_of_becoming_null` |
+| PID-INV-004 | `complete_copy_preserves_every_field_modulo_fresh_ids_and_exact_asset_leases`, `same_namespace_opens_have_distinct_instances_and_parsed_tokens_are_only_preconditions`, `native_copies_may_share_a_namespace_and_both_exclude_fresh_generation`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file` |
+| PID-INV-005 | `every_full_width_identity_component_and_project_seed_reaches_the_vm`, `full_identity_preserves_audio_under_ir_rebinding_recompile_and_partitioning`, `full_namespace_and_high_authored_ordinal_reach_the_lowered_graph_without_audio_changes` |
+| PID-INV-006 | `ordinal_encoding_rejects_numeric_zero_noncanonical_and_overflow`, `namespace_has_exact_lowercase_encoding_without_normalization`, `closed_allocation_schema_rejects_unknown_missing_duplicate_and_invalid_fields`, `exhaustion_aborts_the_entire_batch_without_publishing_earlier_candidates`, `pending_namespace_excludes_admitted_sources_and_pending_reservations_in_eight_attempts` |
 
 ## Unresolved questions
 
-No unresolved choice blocks this identity contract. Exact Rust field placement, traversal implementation and
-seed-byte mixer tests belong to 10A before canonical input is accepted. True branch merging or seed-preserving
-independent copies require a new decision.
+None block this contract. True branch merging or seed-preserving independent copies require a new decision.
 
-## Phase 10C scope clarification
+## Persisted allocation scope
 
 The maintainer approved persisted-file scope on 2026-11-05: reload preserves the
 file's recorded allocation floor; unpersisted allocation history may disappear
 when its open lifetime ends, including clean close after undo. Divergent copies
-retain PID-INV-004's restrictions. This clarifies
-PID-INV-002 without changing a serialized field or native input meaning. No extra
-ID log, save-on-discard checkpoint or global cross-copy allocator is introduced.
-The durability consultation (`pertylizer@3363410e:plans/v2/reviews/phase-10c-save-durability-consultation.txt`)
-records the ambiguity and rejected broader authority. The
-focused semantic review (`pertylizer@3363410e:plans/v2/reviews/phase-10c-save-coordinator-design-focused-review.txt`)
-passes after reconciling the ADR, historical summary and named conformance obligation.
-It accepts the scope clarification, not execution of the deferred native-format tests.
+retain PID-INV-004's restrictions. The consultation is
+`pertylizer@3363410e:plans/v2/reviews/phase-10c-save-durability-consultation.txt`.

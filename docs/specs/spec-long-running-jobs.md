@@ -5,32 +5,28 @@
 | Status | Current |
 | Phase | 10B/10E |
 | Created | 2026-10-27 |
-| Last reviewed | 2026-10-27 |
+| Last reviewed | 2026-12-29 |
 | Based on | ADR-0028, ADR-0027, ADR-0032, ADR-0035 |
 | Invariant prefix | JOB |
 | Supersedes | — |
 | Superseded by | — |
 
-This is the Current contract accepted by
-[ADR-0028](../decisions/ADR-0028-long-running-job-contract.md), supported by
-retained EVD-0028 (`pertylizer@3363410e:plans/v2/evidence/phase-10b/EVD-0028-external-mcp-client.md`) and the
-independent focused rereview (`pertylizer@3363410e:plans/v2/reviews/phase-10b-job-contract-rereview.txt`).
-Acceptance defines implementation obligations, not implementation qualification
-or Phase 10B exit.
+[ADR-0028](../decisions/ADR-0028-long-running-job-contract.md) accepted this
+contract. Its evidence is
+EVD-0028 (`pertylizer@3363410e:plans/v2/evidence/phase-10b/EVD-0028-external-mcp-client.md`).
 
 ## Scope
 
 Application-owned immutable job capture, admission, worker custody, progress,
 cancellation, publication, truthful results, retention and internal adapters.
-The same mechanism serves canonical and explicitly identified legacy inputs.
+Every job captures a canonical project snapshot.
 
 ## Non-goals
 
-No new external facade, protocol or serialized receipt is defined. Remote
-authorization and facade exports remain ADR-0029/ADR-0030 topics in the
-[ADR register](../decisions/INDEX.md). No durable job recovery, cross-file atomicity,
-hard interruption of blocking OS I/O, canonical document mutation on completion,
-or normal Sound Core/frontend dependency in Project Core is introduced.
+This contract defines no external facade, protocol, serialized receipt or remote
+authorization. It promises no durable job recovery, cross-file atomicity or hard
+interruption of blocking OS I/O. Completion does not mutate the canonical
+document. Project Core gains no normal Sound Core or frontend dependency.
 
 ## Terminology
 
@@ -64,7 +60,11 @@ records later custody observations/actions without rewriting an uncertain past.
    entropy attempts. Exhaustion refuses. Commit the next ordinal only
    on admission; identities are never reused. Neither document ID, collection
    position, output path, stream epoch nor OperationId substitutes for JobId.
-2. **JOB-INV-002** — Admission validates service authority and closed input kind,
+   As built, Analyze renders and exports on its own threads, and the one-shot
+   `--audition` command writes its own file. Neither uses the registry. Their
+   file writers use a temporary file and never replace an existing one. Whether
+   they must become jobs is an open decision.
+2. **JOB-INV-002** — Admission validates service authority and the input revision,
    captures exactly once, validates typed options and aggregate work bounds,
    then atomically reserves record, queue, capture/assets, result and destination
    capacity. A refused admission starts no worker and creates no output. Dispatch
@@ -76,20 +76,10 @@ records later custody observations/actions without rewriting an uncertain past.
    by the canonical owner; stale/foreign preconditions refuse before admission.
    Every status/result names the captured ProjectRevision. Later edits, project
    close, live-bank mutation or requester disconnect cannot alter that capture.
-4. **JOB-INV-004** — Legacy input retains an owned ProjectFile and immutable
-   metadata, shape and PCM for every referenced sample. Hold existing sample
-   library read custody throughout complete closure capture/validation and byte
-   accounting. Missing material or invalid capture conditions refuse. A separate
-   checked host-lifetime LegacyCaptureId identifies collected material; it is not
-   a ProjectRevision or an assertion of transactional coherence across V1 owners.
-   No worker receives mutable SharedSong/SampleLibrary as future input. Preserve
-   actual reconstruction diagnostics. A legacy CLI file capture hashes and
-   decodes the same retained input bytes; separately hashing and reopening its
-   path cannot establish the receipt's input identity under concurrent replacement.
-   Conversion returns proposed/output content
-   and never invents a canonical source revision.
+4. **JOB-INV-004** — Retired: it governed input captured from the V1 application,
+   which is not in this repository.
 5. **JOB-INV-005** — Reserve the entire declared output set before queue admission,
-   including each aggregate output and any actual legacy CLI companion receipt.
+   including each aggregate output.
    Use proven canonical parent-directory identity to cover filename case aliases
    and symlinked parent spellings. If the host lacks a proven directory-identity
    key, select one global destination lease that conflicts with every output job.
@@ -111,7 +101,7 @@ records later custody observations/actions without rewriting an uncertain past.
    Repeated cancellation does not mint work or change a terminal result.
 8. **JOB-INV-008** — Before replacing any destination, finalize, flush, sync and
    hash job-owned temporary outputs, then atomically check cancellation and
-   reserve Publishing for the same worker generation. If cancellation won, follow
+   reserve Publishing for the same worker. If cancellation won, follow
    JOB-INV-007. Otherwise later cancellation is TooLate and cannot select Cancelled,
    even when publication later fails. Perform OS I/O outside the record lock.
    Reservation alone does not prove any publication outcome, including absence
@@ -119,16 +109,15 @@ records later custody observations/actions without rewriting an uncertain past.
    successful finalize, replacement, durability or cleanup.
 9. **JOB-INV-009** — The owner retains a bounded publication journal naming every
    owned temporary and declared destination. Register each temporary path before
-   its creation attempt; no worker creates unjournaled custody. Record each observed replacement,
-   directory-durability and companion step separately. Publish WAV before its
-   actual legacy CLI receipt companion. After replacement, a later error yields
-   Failed with the actual known artifact/digest and failed stage, never a claim
-   that nothing was written. Preserve older companions without relabelling them.
-   No cross-file atomicity is asserted.
+   its creation attempt; no worker creates unjournaled custody. Record each observed replacement
+   and directory-durability step separately. After replacement, a later error
+   yields Failed with the actual known artifact/digest and failed stage, never a
+   claim that nothing was written. No cross-file atomicity is asserted.
 10. **JOB-INV-010** — A supervised worker panic is caught/joined off audio. If a
-    reserved publication step has no observed result, publish Failed with
-    PublicationOutcomeUnknown, known artifacts and possibly published destinations
-    separately. CleanupFailed and CleanupOutcomeUnknown retain paths/custody.
+    reserved publication step has no observed result, publish Failed and leave
+    that step `InFlight`, which `PublicationFact::has_unknown_outcome` reports.
+    Known artifacts and possibly published destinations stay separate.
+    `CleanupFailed` and `CreationUnknown` temporaries retain paths/custody.
     File existence, a matching old digest or an old receipt does not establish
     that this invocation published. No uncertain result becomes Succeeded.
 11. **JOB-INV-011** — Progress is shared bounded lossy telemetry: explicit stage,
@@ -136,20 +125,16 @@ records later custody observations/actions without rewriting an uncertain past.
     work never exceeds total or decreases within a stage; a stage change is
     explicit. Separate item/frame/byte counters rather than mixing units. Check
     all aggregate products and sums before work. Progress updates and cancellation
-    checks occur between render calls, outside DSP callbacks. Migrate/adapt GUI
-    ExportProgress under this mechanism rather than retaining an independent one.
+    checks occur between render calls, outside DSP callbacks.
 12. **JOB-INV-012** — A terminal typed envelope retains JobId, captured input
     identity, actual terminal state, ordered diagnostics, exact typed options,
     payload and artifact/custody facts. Render payloads name renderer identity,
     output digest/shape and effective mix. Analysis and conversion use domain
     payloads. Completion never changes a canonical revision, history, active
     path or saved marker. Stale results are labelled and remain retrievable.
-13. **JOB-INV-013** — Unchanged serialized RenderReceipt v1 may accompany only an
-    actual legacy CLI file invocation with its real input-file digest and argv.
-    GUI/MCP/canonical jobs invent neither file provenance nor argv; they initially
-    publish WAV only and retain their typed result in memory. A new serialized
-    companion or changed protocol/persisted meaning requires a separately approved
-    versioned closed schema. This contract grants no such approval.
+13. **JOB-INV-013** — Retired: it governed the V1 command-line render receipt.
+    Jobs publish WAV only and keep their typed result in memory. A serialized
+    companion needs a separately approved versioned closed schema.
 14. **JOB-INV-014** — Each offline child render uses an independently admitted
     prepared stream and the existing StreamEpoch authority. SampleTime starts
     at zero in that epoch; requested plan/musical range remains a separate typed
@@ -195,9 +180,7 @@ records later custody observations/actions without rewriting an uncertain past.
     remaining custody under JOB-INV-016, forget resolved records, and retry close.
     Ready requires all workers fenced/joined and all records/leases released.
     A blocking OS call may keep shutdown NotReady; do not detach its worker or
-    pretend it stopped. The optional exceptional whole-process abandonment below
-    is a separate authorized data-loss action, never implicit Quit or graceful
-    completion. Whole-process crash/abort loses the in-memory registry; durable
+    pretend it stopped. Whole-process crash/abort loses the in-memory registry; durable
     job recovery is not promised.
 19. **JOB-INV-019** — The host declares finite typed limits for retained records,
     queued/running workers, capture/asset/preparation bytes, aggregate items/frames,
@@ -215,30 +198,27 @@ records later custody observations/actions without rewriting an uncertain past.
     supported options distinct; never silently clamp invalid external input.
 21. **JOB-INV-021** — GUI polling, blocking CLI orchestration and short MCP job
     actions observe the same retained lifecycle/result. Adapter disconnection is
-    separate from job cancellation. Internal adapter conformance precedes any
-    new external facade. Apply authority checks to reads, cancellation, resolution
+    separate from job cancellation. Apply authority checks to reads, cancellation, resolution
     and release as well as start; do not use knowledge of JobId as authorization.
 
 ## Types and ownership
 
-The application owns JobRegistryInstanceId, JobOrdinal, JobId, LegacyCaptureId,
-TerminalResultId, ResolutionOrdinal, worker generations, typed budgets and
-destination leases. The terminal ID identifies one immutable terminal result;
-the current acknowledgement also names its latest resolution ordinal (initially
-zero). Resolution is append-only; it does not replace that terminal result.
-A resolution inventory distinguishes KnownPresent, KnownAbsent and PresenceUnknown
-for each owned/possibly remaining temporary, and records any explicit custody
-recipient or owner-authorized abandonment. Historical Failed/Unknown remains
-visible even after that custody is resolved for release.
-CloseResult is Ready or NotReady with exact retained-record/worker/custody
-inventory; neither branch is inferred from a timeout or transport failure.
+`JobRegistry` in `perty-project` owns the records. `JobRegistryInstanceId`,
+`JobOrdinal` and `JobId` identify them, and `JobLimits` holds the finite budgets.
+`ResultToken` names one job's terminal result and its latest `ResolutionOrdinal`,
+which starts at zero. Resolution is append-only; it does not replace that
+terminal result. `TemporaryFact` and `PublicationFact` form the custody journal.
+A `Resolution` records removal, transfer to a named owner or abandonment. The
+last two carry the presence as KnownPresent, KnownAbsent or PresenceUnknown.
+A historical failure or unknown outcome remains visible after its custody is
+resolved for release. `CloseResult` is Ready, or NotReady with the retained
+records; neither branch is inferred from a timeout or transport failure.
 
-The host owns a closed canonical-or-legacy capture enum and closed worker/result
-families. A generic cold registry may retain those host types without adding a
-normal V1, Sound Core or frontend dependency to Project Core. Worker access is
-immutable except for its own prepared renderer, temporary sink and bounded
-progress publication. The record retains custody independent of worker unwind.
-Do not expose a mutable canonical owner or mutable sample bank through a handle.
+The host supplies closed option and result families. The registry retains those
+types without a normal Sound Core or frontend dependency in Project Core. Worker
+access is immutable except for its own prepared renderer, temporary sink and
+bounded progress publication. The record retains custody independent of worker
+unwind. Do not expose a mutable canonical owner through a handle.
 
 ## Lifecycle and timing
 
@@ -246,7 +226,7 @@ Do not expose a mutable canonical owner or mutable sample bank through a handle.
 |---|---|
 | Refused admission | No worker/output/ID committed; existing records and documents unchanged |
 | Admitted Queued | Complete immutable capture, result capacity and output leases retained |
-| Running | One exact worker generation and permit; requested cancellation remains nonterminal |
+| Running | One worker and permit; requested cancellation remains nonterminal |
 | Discarding | Explicit cleanup in progress; no claim of Cancelled yet |
 | Publishing | Cancellation TooLate; each actual I/O outcome recorded independently |
 | Terminal | Exact immutable result retained with capture, leases and unresolved custody |
@@ -256,45 +236,23 @@ Do not expose a mutable canonical owner or mutable sample bank through a handle.
 
 ### Exceptional whole-process abandonment
 
-The internal contract permits a distinct exceptional action for an authorized
-owner who chooses to lose the in-memory runtime despite a stuck worker. Ordinary
-close never selects it, and no new GUI or wire action is introduced by this
-specification. It cannot masquerade as forgetting one unfenced job.
+Not implemented. Ordinary close is the only path. An action that ends the process
+despite a stuck worker needs its own approval. It must require the owner's
+acknowledgement of an exact current inventory of jobs, worker states, temporaries
+and possibly published outputs, and must not claim cleanup, success or a stopped
+worker. Under ADR-0028 clause 10 it must also:
 
-First stop admission/dispatch and freeze new ordinary registry actions and new
-worker temporary-path reservations under the same cold owner. Already reserved
-I/O may still finish; its paths and declared destinations are already journalled.
-Retain worker observations and take a versioned inventory naming every retained JobId,
-input/result identity, worker join state, temporary path with known/unknown
-presence, known artifact, possibly published destination, and unresolved cleanup
-or publication stage. The owner's explicit acknowledgement must name this exact
-inventory generation and state that results/custody will be lost and pending
-outputs may have been or may still be published before process termination.
-Compare that inventory generation and authorize abandonment atomically under
-that owner. If custody/result/worker facts changed before authorization, refuse
-its stale acknowledgement and require a new one. Lossy progress alone need not
-change this generation. After authorization, later observations remain journalled;
-only already inventoried I/O can finish, and its possible outcomes are covered
-by the explicit pending-output acknowledgement. No new custody is admitted.
-The bounded owner must pre-reserve inventory/failure capacity; inability to form
-that complete inventory refuses exceptional authorization, not its contents.
-
-Only after that separate exact acknowledgement may the host authorize actual
-whole-process termination. It never detaches a continuing worker or destroys a
-live registry while the process continues. Until termination, keep the registry
-and worker custody and report AbandonmentAuthorized/termination pending. No
-cleanup, terminal job success, stopped worker or graceful Ready is claimed.
-Process termination and OS side effects can still leave unknown output state;
-there is no durable recovery or atomic rollback promise. This exceptional loss
-is distinct from fenced terminal temporary-custody disposition in JOB-INV-016.
+- freeze new registry actions and reservations of temporary paths;
+- check the generation of the inventory and refuse an acknowledgement of an older one;
+- never detach a worker that continues, and keep custody until the process ends.
 
 ## Failure and diagnostics
 
 Boundary refusal names authority, precondition, unsupported request or exhausted
 resource and creates no job. Admitted work failures retain their captured input,
 stage and ordered diagnostics. Spawn failure, worker panic, cancellation,
-finalization failure, replacement failure, post-replacement durability failure,
-companion failure and cleanup failure have distinct observable outcomes.
+finalization failure, replacement failure, post-replacement durability failure
+and cleanup failure have distinct observable outcomes.
 Disposing/forgetting a result releases its in-memory capture/result custody; it
 never implicitly deletes a published user output. Job cleanup removes only its
 owned temporary files. Transferring/abandoning failed temporary custody records
@@ -308,37 +266,35 @@ Registry locks, capture/asset reads, sink I/O, hashing, spawn/join, retention an
 result disposal run off audio. Existing HostProfile admission governs each
 prepared renderer; the job adds whole-aggregate and retained-service budgets.
 The callback receives prepared bounded engine data, not a registry or sink.
-No shipping dependency, manifest, wire or persisted-format change is authorized.
 
 ## Conformance tests
 
-These are required falsifiers, not claims that a job implementation exists.
-
-| Invariants | Required executable witness |
+| Invariant | Tests |
 |---|---|
-| JOB-INV-001–004 | Refuse stale/foreign captures; pin a real render while authoring changes audible material; mutate/drop live legacy sample bank after admission |
-| JOB-INV-002,019–020 | Queue/record/worker/result/capture/aggregate/rate exhaustion and worker-spawn failure preserve state, name limits and permit healthy retry |
-| JOB-INV-005,015–017 | Case/symlink directory aliases conflict; a retained completed result blocks reuse; conflicting aggregate set leaves no partial lease |
-| JOB-INV-006–010 | Barrier before reservation lets cancellation win; barrier after reservation returns TooLate; no interleaving produces Cancelled with new output |
-| JOB-INV-008–010,016 | Real finalize/replace/durability/companion failures and injected removal failure retain exact artifacts; panic between I/O and journal acknowledgement remains unknown |
-| JOB-INV-011–014 | Aggregate progress is bounded; real typed render result has exact input/options/digest; genuine CLI receipt keeps v1 meaning; stream epochs remain engine-owned |
-| JOB-INV-015–018,021 | Lost start reply/disconnected-client retrieval; unresolved cleanup/publication blocks forget; exact owner transfer/abandonment resolves remaining custody without claiming cleanup; stale acknowledgement cannot release newer facts |
-| JOB-INV-018–019 | Normal close returns NotReady, keeps custody queryable and never blocks on a running worker; exact exceptional-loss inventory acknowledgements refuse stale generations; callback allocation/deallocation/lock witnesses remain clean |
-
-Named-client transport observations belong to
-EVD-0028 (`pertylizer@3363410e:plans/v2/evidence/phase-10b/EVD-0028-external-mcp-client.md`). They cannot prove
-the worker retention/cancellation contract by themselves. Existing bounded export
-safety tests are a sink control, not qualification of a job-service implementation.
+| JOB-INV-001 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody` checks increasing ordinals. Gaps: identity collision, ordinal exhaustion, and the open decision above. |
+| JOB-INV-002 | `failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_retry`, `invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage` |
+| JOB-INV-003 | `real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release`, `actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm`, `queued_native_render_cancels_without_output_and_stale_start_refuses` |
+| JOB-INV-004 | Retired. |
+| JOB-INV-005 | `worker_uses_admitted_paths_when_requested_output_parent_is_a_symlink`, `actual_publication_barriers_order_cancel_and_hold_destination_lease_through_result_release`. The registry uses the global destination lease. |
+| JOB-INV-006, 007 | `queued_native_render_cancels_without_output_and_stale_start_refuses`, `cancellation_at_each_worker_boundary_stays_cancelled_and_cleans_real_temporaries`, `cancellation_after_worker_outcome_is_fixed_is_too_late_before_join`, `only_actual_join_publishes_terminal_including_late_host_destructor_panic` |
+| JOB-INV-008 | `actual_publication_barriers_order_cancel_and_hold_destination_lease_through_result_release` |
+| JOB-INV-009 | `real_wav_export_keeps_pinned_pcm_and_records_actual_publication_and_sync`, `failed_directory_durability_keeps_known_replaced_artifact_and_failed_result` |
+| JOB-INV-010 | `failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution` |
+| JOB-INV-011 | `result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry` refuses progress beyond the admitted work. Gap: no test reports decreasing work within a stage. |
+| JOB-INV-012 | `actual_render_and_analysis_keep_captured_audio_after_later_edits`, `conversion_and_render_share_the_registry_and_keep_original_assets_after_edits`, `typed_failure_stage_survives_different_last_progress_stage` |
+| JOB-INV-013 | Retired. |
+| JOB-INV-014 | Gap: no job test asserts the stream epoch or zero-based sample time of a child render. |
+| JOB-INV-015 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody`, `disconnect_preserves_jobs_accounts_uncertain_submission_and_nonblocking_close` |
+| JOB-INV-016 | `failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution` |
+| JOB-INV-017 | `real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release` checks AlreadyReleased. Gap: no test presents a foreign registry identity. |
+| JOB-INV-018 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody`. Studio only asks whether it can quit and leaves admission open: `a_finished_export_makes_way_for_the_next_and_for_quitting` |
+| JOB-INV-019 | `result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry`, `exported_capture_options_and_result_keep_their_registry_byte_charges_until_released`, `bound_diagnostic_text_unconditionally_marks_truncation_for_ascii_and_utf8` |
+| JOB-INV-020 | `invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage`, `occupied_repeat_passes_match_explicit_requests_and_limit_refuses` |
+| JOB-INV-021 | `grants_revocation_operator_isolation_custody_stale_revision_and_lease_refusals`, `disconnect_preserves_jobs_accounts_uncertain_submission_and_nonblocking_close`. Both use the conformance host of the [MCP specification](spec-mcp-delivery.md). |
 
 ## Unresolved questions
 
-| Question | Blocking? | ADR or task |
+| Question | Blocking? | Owner |
 |---|---|---|
-| Executable qualification of the accepted lifecycle and actual host adapters | Yes before claiming those implementations or Phase 10B complete | ADR-0028 / JOB conformance witnesses |
-| Concrete finite host limit values and per-family output/diagnostic sizing | Yes before admitting that family; policy and failure behavior are decided above | First accepted job implementation witnesses |
-| New serialized companion, remote facade/authentication or shipping dependency edge | Not needed for the accepted internal contract; requires specific approval before introduction | ADR-0029/ADR-0030 and maintainer |
-
-There is no deferred choice of retention, cancellation winner, directory-lock
-fallback, cleanup custody, publication uncertainty or resolution acknowledgement:
-the invariants select those coupled policies together. A future repair that
-changes those boundaries requires the applicable focused independent review.
+| Whether Analyze's renders and exports and `--audition` must use the registry (JOB-INV-001) | No | Maintainer |
+| A serialized companion, a remote facade or a new shipping dependency | Before introducing one | Maintainer |

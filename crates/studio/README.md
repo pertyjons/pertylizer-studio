@@ -1522,11 +1522,8 @@ its parameter names, units and limits.
 ## Workspace and components
 
 Studio shares the root workspace's lockfile, build profiles, lints and CI.
-Studio is the development default. V1 remains the release application.
-Studio uses the V2 model, engine and script compiler directly and reaches V1 only through `synth_v1_import`.
-Studio and the legacy application share native file handling through
-`synth_native_files`. Studio and compiler tests use `synth_native_render`
-for offline rendering.
+Studio uses the project model (`perty-project`), the engine, the script compiler, the render
+crate and the native file handling (`perty-files`) of this workspace.
 
 Put reusable Studio controls in [src/components](src/components.rs).
 The progressive knob takes a parameter and a logarithmic scale. The module

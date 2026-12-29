@@ -9,7 +9,7 @@
 | Last reviewed | 2026-10-18 |
 | Related | ADR-0010, ADR-0048, ADR-0082, ADR-0083, ADR-0084 |
 | Supersedes | ADR-0083's exact whole-plan geometry restriction for this bounded global-path consumer |
-| Superseded by | ADR-0087 permits physical storage relocation for unchanged logical voice programs |
+| Superseded by | ADR-0087 permits physical storage relocation for unchanged logical voice programs; [ADR-0091](ADR-0091-authored-note-reindexing.md) amends the global note-driven refusal for its bounded isolated native case |
 
 ## Decision
 

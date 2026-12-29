@@ -9,7 +9,7 @@
 | Last reviewed | 2026-10-18 |
 | Related | ADR-0010, ADR-0048, ADR-0083, ADR-0084, ADR-0085 |
 | Supersedes | ADR-0085's fixed voice storage and numeric mixer-row requirements for this consumer |
-| Superseded by | — |
+| Superseded by | [ADR-0091](ADR-0091-authored-note-reindexing.md) amends the fixed logical note indices for its bounded isolated native case |
 
 ## Decision
 

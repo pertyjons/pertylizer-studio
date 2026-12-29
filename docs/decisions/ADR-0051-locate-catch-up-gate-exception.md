@@ -11,6 +11,7 @@
 | Supersedes | — |
 | Amends | ADR-0050 clauses 5, 7 and 8 |
 | Superseded by | [ADR-0081](ADR-0081-combined-host-software-boundary.md) selects target-sharing refusal and compiled-only restoration for the bound default-off combined host; other shared-gate cases remain refused |
+| Current behaviour | A crossing release can become several gate writes, and admission is repeated: see `SOUND-INV-018` in the [Sound Core specification](../specs/spec-sound-core-render-contract.md); no decision record |
 
 ## Durable boundary
 

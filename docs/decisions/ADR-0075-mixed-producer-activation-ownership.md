@@ -10,7 +10,7 @@
 | Related | ADR-0009, ADR-0022, ADR-0023, ADR-0046, ADR-0047, ADR-0048, ADR-0050, ADR-0051, ADR-0055, ADR-0058, ADR-0065, ADR-0072, ADR-0073, ADR-0074, EVD-0024 |
 | Amends | None while proposed. Acceptance requires explicit amendments to affected ownership, release and host-profile contracts. |
 | Supersedes | — |
-| Superseded by | [ADR-0081](ADR-0081-combined-host-software-boundary.md) accepts the bound default-off software law; complete production qualification remains deferred |
+| Superseded by | [ADR-0081](ADR-0081-combined-host-software-boundary.md) accepts the bound default-off software law; complete production qualification remains deferred; [ADR-0093](ADR-0093-real-mixed-producer-load-consumers.md) amends it for its two named mixed consumers |
 
 ## The deferral
 

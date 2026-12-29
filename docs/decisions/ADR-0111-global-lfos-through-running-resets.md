@@ -49,5 +49,5 @@ Grid LFO keeps its clock.
 - Pattern previews and the mixed owner do not name any pairs and reset as before.
 - An LFO listed for the same track twice has one identity. Its second copy starts fresh.
 
-The [host specification](../specs/spec-host-io-lifecycle.md#experimental-running-compiled-reset)
+The [host specification](../specs/spec-host-io-lifecycle.md#running-compiled-reset)
 holds the current rule.

@@ -266,7 +266,7 @@ for playback, linked copies and project reopen.
 ## Automation curves · 2026-12-26
 
 pert-ui has no curve editor for points in time. Its
-[wishlist](../../../pert-ui/WISHLIST.md#shared-curve-editing) already tracks shared
+wishlist (`WISHLIST.md` in the pert-ui repository) already tracks shared
 curve editing, so there is no new request. The Studio component in
 [src/app/curves/editor.rs](../../crates/studio/src/app/curves/editor.rs) composes what Studio has:
 

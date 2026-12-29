@@ -2,8 +2,8 @@
 
 ## Who may perform an independent review
 
-This governs every [gate row](gates.md#gate-selection) that requires an independent review. A
-targeted ordinary Rust change receives author diff review instead.
+Use this protocol when the user, an ADR or an active plan asks for an independent
+review. Other changes receive author diff review.
 A reader qualifies by two properties rather than by being a named tool:
 
 1. **It did not author the change.** A reader holding the session context in
@@ -39,22 +39,16 @@ protocol. Two rules apply to every review.
   invoked reader must not start a third agent to review on its behalf. Doing so
   returns the review to the author's family and can recurse between the two.
 - **If no qualifying reader is available**, property 1 still binds: run the
-  review with a reader of the author's own family. That is an approved gate
-  exception, not an independent review, and it satisfies the [gate table](gates.md#gate-selection)
-  requirement only as a waiver. Name the waiver and why no qualifying reader
-  was available in the commit message. The waiver is unavailable for a merge to
-  `main` and for a release; those stop until a qualifying reader is available.
+  review with a reader of the author's own family. That is not an independent
+  review. Name the exception and why no qualifying reader was available in the
+  commit message. The exception does not cover a merge to `main` that requires an
+  independent review; that merge stops until a qualifying reader is available.
 
 Read and report the findings before acting on them. One independent review
 covers one declared high-risk scope; a separate design and uncommitted review
 are not both required when the same read can inspect the final artifact. Follow
 the [review and design protocol](#review-and-design-protocol). Re-run every gate
-command affected by a repair. Reapply the [gate table](gates.md#gate-selection) to the repair and rerun
-the complete gate for changes to build or release behavior, cross-configuration
-contracts or dependencies covered by the complete gate row. Reuse a passing
-local JSON matrix after repairs that leave the code, tests, fixtures and
-dependency resolution covered by the [local matrix rules](gates.md#gate-selection)
-unchanged. CI selects its checks separately.
+command affected by a repair, as the [gate table](gates.md#gate-selection) says.
 
 ## Review and design protocol
 
@@ -68,9 +62,6 @@ They must remain independent and bounded.
    method has an unresolved asymmetry or the choice crosses a safety boundary.
 2. **Do not ask the reviewer to author the frames.** A reader who wrote the
    constraints cannot independently review them.
-   `plans/v2/PROCESS.md` requires a reader who did not author the durable
-   change; that is property 1 and it is the floor. Property 2 above is this
-   file's additional requirement and applies to every review it gates.
 3. **A criterion must be falsifiable.** State the observable symmetry,
    threshold, artifact, or failure that can violate it.
 4. **Verify factual claims while drafting.** Check them against the code or the
@@ -123,14 +114,11 @@ Check the exit status. Five details are load-bearing:
   Emitting both is the same rule `CLAUDE.md` already applies before a commit. The
   status block with `--untracked-files=all` covers the third case, new files,
   which no diff carries.
-- **MCP is switched off.** `--tools` restricts only the built-in set; the
-  servers in `.mcp.json` still load, and `.claude/settings.local.json`
-  preapproves mutating `synth` calls such as `save_project`. `--strict-mcp-config`
-  with an empty `--mcp-config` is what removes them. Verified: the reader then
-  reports no `mcp__` tool at all.
-- **The allowlist omits the shell.** `Bash` is not read-only here:
-  `.claude/settings.local.json` preauthorizes `git add` and `git commit`, so a
-  reader holding `Bash` can write. `Read`, `Grep` and `Glob` are enough to open
+- **MCP is switched off.** `--tools` restricts only the built-in set.
+  `--strict-mcp-config` with an empty `--mcp-config` removes every configured
+  server, including those that can write.
+- **The allowlist omits the shell.** Personal settings can preauthorize commands
+  that write, such as `git commit`. `Read`, `Grep` and `Glob` are enough to open
   the untracked files the status block names.
 - **No `--permission-mode plan`.** The reader then needs a tool the allowlist
   withholds and cannot finish. The allowlist is already the write barrier, and

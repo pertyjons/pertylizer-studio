@@ -10,7 +10,7 @@
 | Related | ADR-0073, ADR-0075, ADR-0078, EVD-0024 |
 | Amends | — |
 | Supersedes | — |
-| Superseded by | — |
+| Superseded by | [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) amends the simulated routing entry for its software consumer |
 
 ## Decision boundary
 

@@ -9,7 +9,7 @@
 | Last reviewed | 2026-10-19 |
 | Related | ADR-0022, ADR-0024, ADR-0074, ADR-0088, ADR-0094, ADR-0095 |
 | Supersedes | — |
-| Superseded by | — |
+| Superseded by | [ADR-0097](ADR-0097-mixed-pcm-nominal-rate-pairs.md) extends nominal rate admission; [ADR-0098](ADR-0098-native-mixed-pcm-input-custody.md) adds native ALSA custody |
 
 ## Extension
 

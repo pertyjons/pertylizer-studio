@@ -21,12 +21,11 @@ operations, validation, transactions, revisions, history, and concurrency rules.
 
 **Sound Core V2**
 
-The graph compiler and real-time/offline renderer. During coexistence its crate is expected to be named
-`synth_engine_v2`.
+The graph compiler and real-time/offline renderer. Its crate is `perty-engine`.
 
 **V1**
 
-The current production architecture and engine. V1 remains the production path until V2 passes the plan's cutover gates.
+The earlier Pertylizer application, frozen in its own repository at `pertylizer@3363410e`. It is not part of this one.
 
 ## Graph and rendering model
 
@@ -47,8 +46,8 @@ and bounded resources.
 
 **Render quantum**
 
-The engine's internal maximum processing unit. It is distinct from the host audio callback size and remains an open
-decision until accepted in an ADR.
+The engine's internal maximum processing unit. It is distinct from the host audio callback size. It is 64
+frames (`QUANTUM_FRAMES`, ADR-0001 and ADR-0037).
 
 **Host callback**
 
@@ -68,7 +67,7 @@ together with its epoch, and an event stamped in an earlier epoch is discarded r
 **Quantum offset**
 
 A position inside one render quantum, in the range `[0, Q)`. It is derived from a sample time when an event is
-scheduled, never stored in one. Named to avoid `synth_core::SampleOffset`, which is an unrelated V1 float.
+scheduled, never stored in one.
 
 **Host profile**
 
@@ -95,6 +94,16 @@ with an attributable diagnostic. Admission never truncates a plan to make it fit
 
 The compiler's account of the nodes, buffers, voices, events, taps, script work, and other bounded resources required by
 a plan.
+
+**Plan swap**
+
+Publication of a new complete render plan to the audio thread, activated at an internal quantum boundary. Latest
+complete revision wins; retired plans are reclaimed off-thread.
+
+**Tap and subscription**
+
+A tap is a compiler-declared stable observation point with a declared data rate and cost. A subscription is the
+host-owned bounded consumer of a tap. Neither may change rendered audio.
 
 ## Project and application model
 
@@ -138,7 +147,7 @@ criterion for round-trip, conversion, and frontend conformance tests, and is unr
 
 ## Project model nouns
 
-These five are distinct on purpose. Most V1-to-V2 confusion comes from collapsing them.
+These terms are distinct on purpose.
 
 **PatchDefinition**
 
@@ -203,28 +212,6 @@ events.
 The three YAMS execution domains. They share a language and compiler but have distinct interfaces, state scopes, and
 cost budgets: event transformation, one bounded evaluation per control segment, and per-sample processing.
 
-## Migration
-
-**LegacyProjectLowerer**
-
-The temporary adapter that converts the current `ProjectFile`/`Song` model into the V2 compiler IR. It holds all
-compatibility knowledge; the render plan holds none. It is expected to disappear after Phase 10D.
-
-**Capability ledger**
-
-The capability and reachability inventory. Every shipped or externally consumed capability carries one disposition:
-`Migrate`, `Replace`, `Remove`, `Defer`, or `Compatibility adapter`.
-
-**Plan swap**
-
-Publication of a new complete render plan to the audio thread, activated at an internal quantum boundary. Latest
-complete revision wins; retired plans are reclaimed off-thread.
-
-**Tap and subscription**
-
-A tap is a compiler-declared stable observation point with a declared data rate and cost. A subscription is the
-host-owned bounded consumer of a tap. Neither may change rendered audio.
-
 ## Documentation
 
 **ADR (Architecture Decision Record)**
@@ -235,17 +222,6 @@ A durable record of a considered decision, its context, evidence, alternatives, 
 
 A reproducible benchmark, experiment, code audit, workflow analysis, or test report used to support or challenge a
 decision or gate.
-
-**Inventory**
-
-An exhaustive ledger used to prevent V1 capabilities, state, identities, or limits from being silently lost or
-accidentally preserved.
-
-**Current-work record**
-
-`NOW.md`, the single operational record for active slices, blockers, and next
-actions. Phase outcomes and order belong to the roadmap; completed verdicts
-belong to exit reviews.
 
 **Specification**
 

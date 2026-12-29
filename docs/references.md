@@ -5,13 +5,12 @@
 - [Awesome Audio DSP](https://github.com/BillyDM/awesome-audio-dsp) — Curated list of audio DSP and plugin development
   resources, including tutorials, libraries, and tools for learning and building audio software.
 - [Music-DSP Source Code Archive](https://www.musicdsp.org/en/latest/index.html) — Community-driven collection of DSP
-  algorithms and code snippets for music applications. Covers filters, effects, synthesis, and analysis. Many individual
-  modules are implemented directly from specific archive entries; the in-code links point at the
-  [`bdejong/musicdsp`](https://github.com/bdejong/musicdsp) GitHub mirror. See the per-module map below.
+  algorithms and code snippets for music applications. Covers filters, effects, synthesis, and analysis. The
+  [`bdejong/musicdsp`](https://github.com/bdejong/musicdsp) GitHub mirror holds the entries listed below.
 
 ## SID (MOS 6581/8580) emulation
 
-References used for the `sid` oscillator module. Fidelity was measured against **reSID**; the combined-waveform and
+References used for the SID oscillator. Fidelity was measured against **reSID**; the combined-waveform and
 DAC-nonlinearity models follow **reSIDfp**'s parametric resistor-network approach — but the coefficients are
 independently derived from circuit analysis, with **no emulator tables copied** (license isolation).
 
@@ -28,70 +27,68 @@ independently derived from circuit analysis, with **no emulator tables copied** 
 ## Filters & EQ
 
 - [Audio EQ Cookbook (RBJ)](https://www.w3.org/TR/audio-eq-cookbook/) — Robert Bristow-Johnson's biquad coefficient
-  formulas. Source of the peaking / low-shelf / high-shelf EQ coefficients in `synth_dsp::filters` (and the gain
-  conversion helper in `synth_modules::math`).
+  formulas. Source of the peaking / low-shelf / high-shelf EQ coefficients.
 
 ## Voice & formant synthesis
 
 - **FOF / CHANT — Xavier Rodet, IRCAM (1984).** *Fonction d'Onde Formantique* (formant-wave-function) granular
   synthesis:
-  each formant is a short enveloped grain re-triggered once per F0. The model behind the `Fof` module (`fof.rs`).
+  each formant is a short enveloped grain re-triggered once per F0. The model behind the FOF module.
 - **Kelly–Lochbaum vocal-tract waveguide — Kelly & Lochbaum (1962).** 1-D scattering-junction waveguide where reflection
-  coefficients follow the cross-sectional area profile. Backs the `VocalTract` module (`synth_dsp::waveguide`).
+  coefficients follow the cross-sectional area profile. Backs the vocal tract module.
   Reference
   lineage also draws on [Pink Trombone (Neil Thapen)](https://dood.al/pinktrombone/) and Voc (Paul Batchelor).
 - [PADsynth — Paul Nasca (ZynAddSubFX)](https://zynaddsubfx.sourceforge.io/doc/PADsynth/PADsynth.htm) — Wavetable
-  synthesis by inverse-FFT of a per-harmonic bandwidth-spread spectrum. Behind the `PadSynth` module (`padsynth.rs`;
-  also
+  synthesis by inverse-FFT of a per-harmonic bandwidth-spread spectrum. Behind the PADsynth module (also
   mirrored as Music-DSP entry `Synthesis/213`).
 
 ## Tuning & microtonality
 
 - [Scala scale file format (Huygens-Fokker / Manuel Op de Coul)](https://www.huygens-fokker.org/scala/scl_format.html) —
-  The `.scl` scale and `.kbm` keyboard-mapping formats parsed by `synth_core::tuning` for arbitrary microtonal imports
+  The `.scl` scale and `.kbm` keyboard-mapping formats for arbitrary microtonal imports
   (alongside built-in equal-temperament, just-intonation, and Pythagorean tunings).
 
 ## Classic named techniques (cited by name)
 
-Well-known methods reproduced from their standard descriptions, referenced by name in the code comments:
+Well-known methods reproduced from their standard descriptions:
 
-- **Karplus–Strong** plucked-string physical modelling — `math_oscillator.rs`.
-- **Moog** transistor-ladder filter (4-pole, 24 dB/oct) — `filter.rs`.
-- **Voss–McCartney** pink-noise generator — `noise.rs`.
-- **Bode frequency shifter** — Hilbert-transform all-pass pair + single-sideband modulation — `frequency_shifter.rs`.
+- **Karplus–Strong** plucked-string physical modelling.
+- **Moog** transistor-ladder filter (4-pole, 24 dB/oct).
+- **Voss–McCartney** pink-noise generator.
+- **Bode frequency shifter** — Hilbert-transform all-pass pair + single-sideband modulation.
 - **Feedback Delay Network (FDN)** reverb with a Hadamard mixing matrix (successor to the classic Schroeder
   comb/all-pass
-  reverb) — `synth_dsp::fdn`, `effects/reverb.rs`.
-- **Weierstrass function** fractal additive synthesis — `fractal_osc.rs`.
+  reverb).
+- **Weierstrass function** fractal additive synthesis.
 
 ## Algorithm implementations from the Music-DSP archive
 
-Each of these modules is implemented from a specific
-[Music-DSP archive](https://github.com/bdejong/musicdsp/blob/master/source/) entry (path relative to `…/source/`; each
-file carries the exact link):
+The DSP was first written from these entries of the
+[Music-DSP archive](https://github.com/bdejong/musicdsp/blob/master/source/) (path relative to `…/source/`), in the
+earlier Pertylizer application:
 
-| Module                               | Technique                               | Archive entry                                                         |
-|--------------------------------------|-----------------------------------------|-----------------------------------------------------------------------|
-| `oscillator.rs`, `oscillators.rs`    | MinBLEP band-limited step               | `Synthesis/112-waveform-generator-using-minbleps`                     |
-| `oscillators.rs`, `sub_osc.rs`       | DSF (super-set of BLIT)                 | `Synthesis/140-dsf-super-set-of-blit`                                 |
-| `lfo.rs`                             | Smooth random LFO                       | `Synthesis/269-smooth-random-lfo-generator`                           |
-| `drift_generator.rs`                 | Drift generator                         | `Synthesis/183-drift-generator`                                       |
-| `chaotic_osc.rs`                     | Rössler & Lorenz oscillators            | `Synthesis/184-rossler-and-lorenz-oscillators`                        |
-| `am_formant.rs`                      | AM formantic synthesis                  | `Synthesis/224-am-formantic-synthesis`                                |
-| `padsynth.rs`                        | PADsynth method                         | `Synthesis/213-padsynth-synthesys-method`                             |
-| `fooglers.rs`                        | "Weird synthesis"                       | `Synthesis/11-weird-synthesis`                                        |
-| `math.rs`                            | Cubic / inverted-parabolic envelopes    | `Synthesis/15-…`, `Synthesis/14-inverted-parabolic-envelope`          |
-| `formant_filter.rs`                  | Formant filter                          | `Filters/110-formant-filter`                                          |
-| `filter.rs`, `synth_dsp::filters`    | Karlsen fast ladder                     | `Filters/240-karlsen-fast-ladder`                                     |
-| `crossover.rs`, `synth_dsp::filters` | 4th-order Linkwitz–Riley                | `Filters/266-4th-order-linkwitz-riley-filters`                        |
-| `tilt_eq.rs`                         | Simple tilt equalizer                   | `Filters/267-simple-tilt-equalizer`                                   |
-| `distortion.rs`, `math.rs`           | Variable-hardness clipping              | `Effects/104-variable-hardness-clipping-function`                     |
-| `mid_side.rs`                        | Stereo-field rotation matrix            | `Effects/255-stereo-field-rotation-via-transformation-matrix`         |
-| `univibe.rs`                         | Univibe emulator                        | `Effects/277-univox-univibe-emulator`                                 |
-| `math.rs`                            | Early-echo image-mirror technique       | `Effects/74-early-echo-s-with-image-mirror-technique`                 |
-| `math.rs`                            | Dynamic convolution                     | `Effects/207-dynamic-convolution`                                     |
-| `beat_detector.rs`                   | Beat-detector class                     | `Analysis/200-beat-detector-class`                                    |
-| `vocoder.rs`, `math.rs`              | LPC (autocorrelation / Levinson–Durbin) | `Analysis/137-lpc-analysis-autocorrelation-levinson-durbin-recursion` |
-| `math.rs`                            | Goertzel tone detection                 | `Analysis/107-tone-detection-with-goertzel`                           |
-| `math.rs`                            | Noise-shaping / dither                  | `Other/99-noise-shaping-class`                                        |
-| `math.rs`                            | Rational tanh approximation             | `Other/238-rational-tanh-approximation`                               |
+| Technique | Archive entry |
+|---|---|
+| MinBLEP band-limited step | `Synthesis/112-waveform-generator-using-minbleps` |
+| DSF (super-set of BLIT) | `Synthesis/140-dsf-super-set-of-blit` |
+| Smooth random LFO | `Synthesis/269-smooth-random-lfo-generator` |
+| Drift generator | `Synthesis/183-drift-generator` |
+| Rössler & Lorenz oscillators | `Synthesis/184-rossler-and-lorenz-oscillators` |
+| AM formantic synthesis | `Synthesis/224-am-formantic-synthesis` |
+| PADsynth method | `Synthesis/213-padsynth-synthesys-method` |
+| "Weird synthesis" | `Synthesis/11-weird-synthesis` |
+| Cubic / inverted-parabolic envelopes | `Synthesis/15-…`, `Synthesis/14-inverted-parabolic-envelope` |
+| Formant filter | `Filters/110-formant-filter` |
+| Karlsen fast ladder | `Filters/240-karlsen-fast-ladder` |
+| 4th-order Linkwitz–Riley | `Filters/266-4th-order-linkwitz-riley-filters` |
+| Simple tilt equalizer | `Filters/267-simple-tilt-equalizer` |
+| Variable-hardness clipping | `Effects/104-variable-hardness-clipping-function` |
+| Stereo-field rotation matrix | `Effects/255-stereo-field-rotation-via-transformation-matrix` |
+| Univibe emulator | `Effects/277-univox-univibe-emulator` |
+| Early-echo image-mirror technique | `Effects/74-early-echo-s-with-image-mirror-technique` |
+| Dynamic convolution | `Effects/207-dynamic-convolution` |
+| Beat-detector class | `Analysis/200-beat-detector-class` |
+| LPC (autocorrelation / Levinson–Durbin) | `Analysis/137-lpc-analysis-autocorrelation-levinson-durbin-recursion` |
+| Goertzel tone detection | `Analysis/107-tone-detection-with-goertzel` |
+| Noise-shaping / dither | `Other/99-noise-shaping-class` |
+| Rational tanh approximation | `Other/238-rational-tanh-approximation` |
