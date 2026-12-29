@@ -1,6 +1,6 @@
 //! The node registry: what a node kind declares, and which kernel runs it.
 //!
-//! [ADR-0004](../../plans/v2/decisions/ADR-0004-native-node-representation.md) selects a
+//! [ADR-0004](../../docs/decisions/ADR-0004-native-node-representation.md) selects a
 //! **closed kernel registry dispatched through a prepared function table**, and this is
 //! the table. Everything a node kind says about itself lives here — its ports, its
 //! controls, the prepared data admission builds for it, and the kernel that renders it —
@@ -136,7 +136,7 @@ impl Smoothing {
 
 /// How a parameter's layers combine into the one value a kernel reads.
 ///
-/// [ADR-0007](../../../plans/v2/decisions/ADR-0007-parameter-modulation-laws.md)'s closed
+/// [ADR-0007](../../../docs/decisions/ADR-0007-parameter-modulation-laws.md)'s closed
 /// set, stated by `SOUND-INV-023`. A declaration names exactly one per addressable
 /// parameter; the parameter slot applies it in one place — `render::slot` — and a kernel
 /// never composes. The arithmetic of each, over a resolved base `b` and a modulation sum

@@ -13,7 +13,7 @@
 //! file runs against the planar commit and this one.
 //!
 //! ```text
-//! taskset -c 10,11 cargo run --release -p perty_engine --example mono_path_cost -- 9 2000
+//! taskset -c 10,11 cargo run --release -p perty-engine --example mono_path_cost -- 9 2000
 //! ```
 //!
 //! Rounds first, then iterations per round. The estimator is EVD-0010's, and matching it

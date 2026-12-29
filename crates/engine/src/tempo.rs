@@ -8,7 +8,7 @@
 //!
 //! # A ramp interpolates the beat's length, not the tempo number
 //!
-//! `SOUND-INV-019`, from [ADR-0049](../../../plans/v2/decisions/ADR-0049-tempo-ramp-law.md).
+//! `SOUND-INV-019`, from [ADR-0049](../../../docs/decisions/ADR-0049-tempo-ramp-law.md).
 //! V1 ramps tempo linearly in tick space, which makes elapsed time the integral of
 //! `60/bpm` over a linear `bpm` — a logarithm. **ADR-0032 clause 15 forbids that**: the
 //! conversion law "must be expressible in operations whose results are identical on every

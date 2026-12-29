@@ -15,7 +15,7 @@
 //! # Regenerating
 //!
 //! ```text
-//! cargo test -p perty_engine --test layout_baseline -- --ignored regenerate
+//! cargo test -p perty-engine --test layout_baseline -- --ignored regenerate
 //! ```
 //!
 //! Only ever from the planar build, and only when this file's fixtures change. A
@@ -28,7 +28,7 @@
 //! one command away, on the baseline commit:
 //!
 //! ```text
-//! cargo test -p perty_engine --test layout_baseline -- --ignored dump_fixture_samples
+//! cargo test -p perty-engine --test layout_baseline -- --ignored dump_fixture_samples
 //! ```
 //!
 //! which writes every quantum of every fixture in the same format, so the two `# quantum

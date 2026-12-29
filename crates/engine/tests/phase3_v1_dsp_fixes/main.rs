@@ -1,6 +1,7 @@
 //! Phase 3 falsifier suite (A3.1–A3.15):
 //! Verifies every V1-inherited DSP bug fix directly against its falsifiable
-//! mathematical/acoustic criterion from `plans/v2-engine-audit-and-roadmap.md`.
+//! mathematical/acoustic criterion from
+//! `pertylizer@3363410e:plans/v2-engine-audit-and-roadmap.md`.
 
 use perty_engine::compile::{RenderConfig, compile};
 use perty_engine::controller::BipolarValue;

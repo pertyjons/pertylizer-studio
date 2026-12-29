@@ -11,7 +11,7 @@
 //!
 //! Phase 1's region was one file: `src/render/hot.rs`. Phase 2 dispatches through a
 //! prepared function table, so the loop reaches code that is not in it — and
-//! [ADR-0004](../../../plans/v2/decisions/ADR-0004-native-node-representation.md) clause
+//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md) clause
 //! 4 makes that a hard requirement rather than a preference: **every callee reachable
 //! from the loop must be enumerable from source**, because the phase's real-time
 //! guarantee is a source-level transitive check. A dispatch shape whose callee set could
@@ -1632,6 +1632,18 @@ fn a_kernel_composes_nothing_and_the_law_is_applied_in_one_place() {
             !kernels.contains(forbidden),
             "node/kernels.rs contains `{forbidden}`: a kernel is composing, which              `SOUND-INV-023` forbids"
         );
+    }
+
+    // Nor does any other file of the region outside the renderer. Those may use an
+    // exponential for a table, a signal inlet or an authored shape.
+    for (file, source) in region_sources() {
+        if file.contains("/render/") {
+            continue;
+        }
+        let code = strip_comments(&source);
+        for forbidden in ["ModulationLaw", "write_override", "hold_to_domain"] {
+            assert!(!code.contains(forbidden), "{file} contains `{forbidden}`");
+        }
     }
 
     // The control: the slot file does contain every one of those, so the scan above is

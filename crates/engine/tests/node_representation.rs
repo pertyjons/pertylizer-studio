@@ -1,6 +1,6 @@
 //! P02-T005: prepared data is separated from mutable state, and the loop dispatches.
 //!
-//! [ADR-0004](../../../plans/v2/decisions/ADR-0004-native-node-representation.md) clause
+//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md) clause
 //! 5 is the claim under test: a kernel takes prepared data, mutable state, and slots, and
 //! **never `&self`**. Two consequences follow, and neither is visible in a render that
 //! uses one plan once — which is why they are checked here rather than assumed:

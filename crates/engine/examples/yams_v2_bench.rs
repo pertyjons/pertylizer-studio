@@ -2,7 +2,7 @@
 //! distinct stereo L/R, local parameter ramps, resets, and native Rust baselines).
 //!
 //! Run with:
-//!   cargo run --release -p perty_engine --example yams_v2_bench
+//!   cargo run --release -p perty-engine --example yams_v2_bench
 
 use std::hint::black_box;
 use std::time::Instant;

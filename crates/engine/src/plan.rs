@@ -31,7 +31,7 @@ use crate::time::FrameCount;
 /// One buffer in the plan's arena, by index.
 ///
 /// An **identity**, not a position: since
-/// [ADR-0041](../../plans/v2/decisions/ADR-0041-interleaved-internal-channel-layout.md)
+/// [ADR-0041](../../docs/decisions/ADR-0041-interleaved-internal-channel-layout.md)
 /// clause 2 a signal occupies one region of `c * Q` samples, so slots are no longer
 /// uniform and a slot's place in the arena is the offset and length the plan records
 /// for it — [`CompiledPlan::region`]. Multiplying this index by the quantum was the
@@ -416,7 +416,7 @@ pub(crate) enum NodeRole {
 
 /// One step of the schedule: which kernel runs, over which slots.
 ///
-/// This is what [ADR-0004](../../plans/v2/decisions/ADR-0004-native-node-representation.md)
+/// This is what [ADR-0004](../../docs/decisions/ADR-0004-native-node-representation.md)
 /// means by a prepared function table. The kernel is resolved from the node's kind once,
 /// at admission; the render loop calls through the pointer and never learns what kind of
 /// node it just ran. Adding a node kind adds a kernel and a registry entry, and adds

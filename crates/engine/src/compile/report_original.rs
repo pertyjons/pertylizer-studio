@@ -348,7 +348,7 @@ pub(super) fn build_rows_original(
         ResourceField::MaxSendsPerChannel,
         ResourceAmount::Sends(sends_on_the_busiest_channel(ir)),
         ResourceAmount::Sends(limits.mixing().max_sends_per_channel()),
-        IrObject::Plan,
+        ir.busiest_send(),
     ));
 
     rows.extend(sampler_selection::rows(ir, profile));

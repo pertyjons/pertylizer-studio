@@ -824,12 +824,9 @@ fn an_inverted_voice_range_is_refused() {
 }
 
 #[test]
-fn held_notes_and_voices_do_not_convert() {
-    // `HeldNoteCount` and `VoiceCount` are deliberately unconvertible: a held
-    // note is a source obligation and a voice is a resource. Their equal
-    // default of 512 is a coincidence of value, not a derivation — nothing
-    // here can express "equal to `max_active_voices`", which is what keeps
-    // Phase 6 from inheriting a comment instead of a rule.
+fn held_notes_and_voices_have_equal_defaults() {
+    // A coincidence of value, not a derivation. The documentation tests of
+    // `HeldNoteCount` hold that neither converts to the other.
     let profile = harness_profile();
     assert_eq!(profile.limits().voices().max_held_notes().get(), 512);
     assert_eq!(profile.limits().voices().max_active_voices().get(), 512);

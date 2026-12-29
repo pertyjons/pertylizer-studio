@@ -330,7 +330,7 @@ fn p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier
     const STEP_AT: u64 = 256;
 
     // Exact pre-declared Hann-windowed 1024-sample DFT metric from
-    // `plans/v2/native-catalogue-completion.md`:
+    // `pertylizer@3363410e:plans/v2/native-catalogue-completion.md`:
     // summed |X[k]|^2 for freq > 4000 Hz divided by summed |X[k]|^2 for 1000 +- 300 Hz.
     let hf_ratio_db = |samples: &[f32]| -> f64 {
         assert_eq!(samples.len(), N);
@@ -806,5 +806,73 @@ fn voice_amplifier_auxiliary_stereo_outputs_carry_panned_left_and_right() {
         assert!((pair[0] - expected_l).abs() < 1e-6, "left {}", pair[0]);
         assert!((pair[1] - expected_r).abs() < 1e-6, "right {}", pair[1]);
         assert!(pair[1] > pair[0], "positive pan must favor right channel");
+    }
+}
+
+/// The three laws of the voice output, on the short path and on the one that events take.
+#[test]
+fn voice_output_limits_by_its_declared_law() {
+    use perty_engine::node::kernels::{
+        ControlIndex, InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode, TimedControl,
+        voice_output,
+    };
+    use perty_engine::output::OutputLimiting;
+    use perty_engine::time::{QuantumOffset, QuantumTimeline};
+    let knee = 10.0_f32.powf(-0.3 / 20.0);
+    let soft = |x: f32| {
+        let excess = (x.abs() - knee).max(0.0);
+        let bent = x.abs().min(knee) + (1.0 - knee) * (excess / (1.0 + excess)).tanh();
+        bent.copysign(x)
+    };
+    let samples = [0.0, 0.5, -0.5, 0.96, 0.97, -0.99, 1.0, 1.5, -1.5, 40.0];
+    let laws: [(OutputLimiting, &dyn Fn(f32) -> f32); 3] = [
+        (OutputLimiting::Unbounded, &|x| x),
+        (OutputLimiting::HardClamp, &|x| x.clamp(-1.0, 1.0)),
+        (OutputLimiting::SoftKnee, &soft),
+    ];
+    let reset = [TimedControl::parameter(
+        QuantumOffset::ZERO,
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
+    for (limiting, law) in laws {
+        let prepared = PreparedNode::VoiceOutput {
+            left: 1.0,
+            right: 1.0,
+            threshold: knee,
+            muted: false,
+            limiting,
+            dither: false,
+        };
+        for controls in [&[][..], &reset[..]] {
+            let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+            inputs[0] = InputBuffer::Patched(&samples);
+            let mut out = [0.0_f32; 10];
+            voice_output(
+                &prepared,
+                &mut NodeState::initial(&prepared),
+                &mut NodeIo {
+                    assignments: Default::default(),
+                    auxiliary: [None, None, None],
+                    sampler_maps: Default::default(),
+                    out: &mut out,
+                    channels: ChannelLayout::Stereo,
+                    inputs,
+                    timeline: QuantumTimeline::linear(None),
+                    controls,
+                    ramps: &[],
+                    samples: &[],
+                    scripts: perty_engine::script::ScriptResources::default(),
+                    history: &mut [],
+                },
+            );
+            for (sample, heard) in samples.iter().zip(out) {
+                let expected = law(*sample);
+                assert!(
+                    (heard - expected).abs() < 1e-6,
+                    "{limiting:?} of {sample}: {heard}, expected {expected}"
+                );
+            }
+        }
     }
 }

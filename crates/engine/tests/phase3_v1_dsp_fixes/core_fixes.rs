@@ -108,6 +108,107 @@ fn a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_res
     }
 }
 
+/// The gain of every frame against the law written out in `f64`: a peak detector with an
+/// optional high pass, one-pole attack and release in decibels, the ratio above the
+/// threshold, makeup and dry mix.
+#[test]
+fn compressor_follows_its_gain_law_with_both_detectors() {
+    let rate = SampleRate::DVD_QUALITY;
+    let (threshold, ratio, attack, release, makeup, mix) = (-24.0, 4.0, 2.0, 30.0, 3.0, 0.75);
+    let cutoff = 300.0;
+    // Loud, then quiet, so both time constants are heard.
+    let level = |frame: usize| if frame < 480 { 0.8_f32 } else { 0.02 };
+    let wave = |frame: usize| level(frame) * (0.2 * f32::from(u16::try_from(frame).unwrap())).sin();
+    for external in [false, true] {
+        let settings = CompressorSettings::new(
+            Decibels::new(threshold).unwrap(),
+            Ratio::new(ratio).unwrap(),
+            ms(attack),
+            ms(release),
+            Decibels::new(makeup).unwrap(),
+            norm(mix),
+            if external {
+                CompressorDetector::External {
+                    cutoff: perty_engine::quantities::CutoffFrequency::new(cutoff).unwrap(),
+                }
+            } else {
+                CompressorDetector::Internal
+            },
+        )
+        .unwrap();
+        let (prepared, mut state, mut history) = prepare_node(
+            IrNodeKind::Compressor { settings },
+            rate,
+            ExecutionScope::Global,
+            ChannelLayout::Stereo,
+        );
+        let step = 1.0 / 48_000.0_f64;
+        let pole = |ms: f32| (-step / (f64::from(ms) / 1000.0)).exp();
+        let rc = 1.0 / (std::f64::consts::TAU * f64::from(cutoff));
+        let (mut envelope, mut filtered, mut previous) = (-120.0_f64, 0.0_f64, 0.0_f64);
+        let mut reduced = 0.0_f64;
+        for block in 0..15 {
+            let mut main = [0.0_f32; 128];
+            let mut side = [0.0_f32; 128];
+            for frame in 0..64 {
+                let at = block * 64 + frame;
+                // The right channel is quieter, and one gain serves both.
+                (main[frame * 2], main[frame * 2 + 1]) = (wave(at), -0.5 * wave(at));
+                (side[frame * 2], side[frame * 2 + 1]) = (0.25 * wave(at + 3), wave(at + 3));
+            }
+            let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+            inputs[0] = InputBuffer::Patched(&main);
+            inputs[1] = InputBuffer::Patched(&side);
+            let mut out = [0.0_f32; 128];
+            kernels::compressor(
+                &prepared,
+                &mut state,
+                &mut NodeIo {
+                    assignments: Default::default(),
+                    auxiliary: [None, None, None],
+                    out: &mut out,
+                    inputs,
+                    channels: ChannelLayout::Stereo,
+                    history: &mut history,
+                    timeline: QuantumTimeline::linear(None),
+                    controls: &[],
+                    ramps: &[],
+                    samples: &[],
+                    scripts: Default::default(),
+                    sampler_maps: Default::default(),
+                },
+            );
+            for frame in 0..64 {
+                let heard = if external { &side } else { &main };
+                let mut peak = f64::from(heard[frame * 2].abs().max(heard[frame * 2 + 1].abs()));
+                if external {
+                    let next = rc / (rc + step) * (filtered + peak - previous);
+                    (previous, filtered) = (peak, next);
+                    peak = next.abs();
+                }
+                let peak_db = 20.0 * peak.max(1e-6).log10();
+                let kept = pole(if peak_db > envelope { attack } else { release });
+                envelope = kept * envelope + (1.0 - kept) * peak_db;
+                let over = (envelope - f64::from(threshold)).max(0.0);
+                let reduction = over * (1.0 - 1.0 / f64::from(ratio));
+                reduced = reduced.max(reduction);
+                let gain = 10.0_f64.powf((f64::from(makeup) - reduction) / 20.0);
+                let gain = 1.0 - f64::from(mix) + f64::from(mix) * gain;
+                for side in 0..2 {
+                    let index = frame * 2 + side;
+                    let expected = f64::from(main[index]) * gain;
+                    assert!(
+                        (f64::from(out[index]) - expected).abs() < 2e-4,
+                        "external {external}, block {block}, sample {index}: {} vs {expected}",
+                        out[index]
+                    );
+                }
+            }
+        }
+        assert!(reduced > 6.0, "external {external}: only {reduced} dB");
+    }
+}
+
 // ============================================================================
 // Falsifier 11 (A3.11–A3.15): ShimmerReverb, GranularFx, BbdDelay, MathOsc,
 // SidOscillator, Flanger, Waveshaper::Chebyshev, Foldback, Convolver stereo RMS

@@ -1,6 +1,6 @@
 //! The node kernels: the per-quantum work, and everything the render loop calls out to.
 //!
-//! [ADR-0004](../../../plans/v2/decisions/ADR-0004-native-node-representation.md) is what
+//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md) is what
 //! this file implements. A node kind contributes one free function with a single
 //! signature — prepared data, mutable state, and the arena slots it was assigned — and
 //! the compiler resolves it to a function pointer once, at admission. The render loop
@@ -3137,7 +3137,7 @@ impl TimedControl {
 /// chunk is reported as `None` rather than borrowed twice.
 ///
 /// `regions` is the plan's table: since
-/// [ADR-0041](../../../plans/v2/decisions/ADR-0041-interleaved-internal-channel-layout.md)
+/// [ADR-0041](../../../docs/decisions/ADR-0041-interleaved-internal-channel-layout.md)
 /// clause 2 a slot's place in the arena is an offset and a length the plan **records**,
 /// because a signal occupies `c * Q` samples and multiplying a slot index by the quantum
 /// no longer describes anything.
@@ -8448,20 +8448,7 @@ pub fn voice_output(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         };
         let gain = if channel == 0 { *left } else { *right };
         let value = if *muted { 0.0 } else { input * gain };
-        let limited = match limiting {
-            crate::output::OutputLimiting::Unbounded => value,
-            crate::output::OutputLimiting::HardClamp => value.clamp(-1.0, 1.0),
-            crate::output::OutputLimiting::SoftKnee => {
-                let magnitude = value.abs();
-                if magnitude > *threshold {
-                    let excess = magnitude - threshold;
-                    value.signum()
-                        * (threshold + (1.0 - threshold) * (excess / (1.0 + excess)).tanh())
-                } else {
-                    value
-                }
-            }
-        };
+        let limited = apply_output_limiting(value, *limiting, *threshold);
         let result = if *muted {
             memory.reset();
             0.0

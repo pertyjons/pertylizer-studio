@@ -1162,7 +1162,7 @@ impl LiveInputStream {
                                     crate::ingress::PerformanceIngress::envelope_for(
                                         self.renderer.epoch(),
                                         clock,
-                                        crate::ingress::PerformanceIngress::simulated_source(),
+                                        crate::time::TimeSource::Arrival,
                                     ),
                                     EventPayload::SetParameter {
                                         slot: cell.slot,

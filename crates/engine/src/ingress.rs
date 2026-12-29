@@ -1,7 +1,7 @@
 //! The performance-event ingress store: the live producer's bounded source storage.
 //!
 //! `HOST-INV-009`'s closed
-//! [renderer-ingress source-store registry](../../../plans/v2/specs/spec-host-profile-and-render-limits.md)
+//! [renderer-ingress source-store registry](../../../docs/specs/spec-host-profile-and-render-limits.md)
 //! has one row, and this is it: the performance-event ingress queue, marked *Live bounded
 //! queue*, which is what licenses a counted drop at this boundary and at no other.
 //! ADR-0072's finite audition owner holds the minter and this ingress exclusively on
@@ -10,7 +10,7 @@
 //!
 //! # What a note-on has to acquire, and why all three at once
 //!
-//! [ADR-0046](../../../plans/v2/decisions/ADR-0046-destination-quantum-admission.md)
+//! [ADR-0046](../../../docs/decisions/ADR-0046-destination-quantum-admission.md)
 //! clause 6 gives every non-compiled note-on a **release hold**, "because a future
 //! external note-off is not yet knowable", and clause 3 requires the hold to be acquired
 //! atomically with the event slot. `HOST-INV-009` adds the third: an identity from the
@@ -803,6 +803,26 @@ impl PerformanceIngress {
             renderer,
             false,
             Self::simulated_source(),
+        )
+    }
+
+    /// The store of a live host, whose keys have no driver timestamp of their own.
+    ///
+    /// ADR-0053 lets no live adapter stamp `Simulated`, so every event says `Arrival`.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn prepare_arrival(
+        profile: &HostProfile,
+        plan: &CompiledPlan,
+        producer: ProducerId,
+        renderer: &crate::render::PreparedRenderer,
+    ) -> Result<Self, IngressPrepareError> {
+        Self::prepare_for(
+            profile,
+            plan,
+            producer,
+            renderer,
+            false,
+            crate::time::TimeSource::Arrival,
         )
     }
 

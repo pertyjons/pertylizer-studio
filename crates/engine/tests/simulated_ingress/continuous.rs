@@ -61,6 +61,17 @@ fn render(live: &mut LiveInputStream, frames: usize) -> Vec<f32> {
     pcm
 }
 #[test]
+fn a_live_host_stamps_keys_as_arrivals() {
+    let source = source();
+    let plan = plan();
+    let mut live = live(plan, source, 4);
+    let _on = offer(&mut live, source, 1, 0, [0x90, 60, 100]);
+    let _off = offer(&mut live, source, 2, 17, [0x80, 60, 0]);
+    // The first quantum is the output carry, before any event.
+    let _pcm = render(&mut live, 128);
+    assert_eq!(live.diagnostics().arrival_stamped_events(), 2);
+}
+#[test]
 fn ten_thousand_cycles_reuse_storage_without_reusing_audition_ids_or_fifo_position() {
     let source = source();
     let mut live = live(plan(), source, 4);
@@ -1153,6 +1164,8 @@ fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
         live.parameter_status(gran_freeze),
         Some(UpdateStatus::Applied(UpdateVersion::new(1).unwrap()))
     );
+    // One key and three parameters.
+    assert_eq!(live.diagnostics().arrival_stamped_events(), 4);
     assert!(
         frozen_peak > 0.01,
         "live freeze=1.0 must sustain audible output while upstream input is muted (peak={frozen_peak})"

@@ -1,7 +1,7 @@
 //! P02-T007's conformance check: a note edge at its declared sample, and the complete
 //! voice rendered from it.
 //!
-//! [ADR-0001](../../plans/v2/decisions/ADR-0001-internal-render-quantum.md) clause 14 is
+//! [ADR-0001](../../docs/decisions/ADR-0001-internal-render-quantum.md) clause 14 is
 //! what this file proves. A sample-positioned effect — note-on, note-off, gate,
 //! retrigger — occurs at *the offset its render position names within the quantum that
 //! renders it*, while a control-rate response begins at the first boundary at or after

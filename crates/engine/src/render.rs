@@ -1678,6 +1678,7 @@ impl PreparedRenderer {
             .unwrap_or(&[])
     }
 
+    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn sampler_position(
         &self,
         node: crate::plan::NodeSlot,

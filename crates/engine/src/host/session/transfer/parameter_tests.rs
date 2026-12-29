@@ -724,6 +724,47 @@ fn seeded_parameter_applies_during_fade_even_when_catch_up_fills_session_share()
 }
 
 #[test]
+fn a_live_value_beats_the_timeline_in_the_same_quantum() {
+    let plan = trim_chain_plan(1);
+    let slot = plan
+        .resolve_parameter(NodeId::new(2), parameters::TRIM_LEVEL)
+        .unwrap();
+    let issuer = ExactNoteIssuer::new().unwrap();
+    let events = [64, 128].map(|at| {
+        ExactPlanEvent::new(
+            PlanPosition::new(at),
+            ExactCompiledPayload::SetParameter {
+                slot,
+                value: ParameterValue::new(0.9).unwrap(),
+            },
+        )
+    });
+    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &events).unwrap();
+    let (mut control, mut audio) =
+        SessionControl::prepare_exact(plan.into(), stream, stereo_profile(), limits()).unwrap();
+    audio
+        .prepare_parameters(&[slot], PreparedBytes::measured(64 * 1024))
+        .unwrap();
+    audio
+        .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
+        .unwrap();
+    // The carry and the quantum at 0.
+    render_zero_alloc_stereo(&mut audio, &mut [0.0; 128 * 2]);
+    audio
+        .update_parameter(
+            slot,
+            UpdateVersion::new(1).unwrap(),
+            ParameterValue::new(0.5).unwrap(),
+        )
+        .unwrap();
+    let mut tied = [0.0; 64 * 2];
+    render_zero_alloc_stereo(&mut audio, &mut tied);
+    let mut later = [0.0; 64 * 2];
+    render_zero_alloc_stereo(&mut audio, &mut later);
+    assert_eq!((tied[63 * 2], later[63 * 2]), (0.5, 0.9));
+}
+
+#[test]
 fn invalid_continuation_render_cancels_pending_parameter_updates() {
     let plan = trim_chain_plan(1);
     let slot = plan

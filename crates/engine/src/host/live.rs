@@ -238,7 +238,7 @@ impl LiveInputStream {
         )
         .map_err(preparation)?;
         let arbiter = PublicationArbiter::prepare_one_quantum(&profile).map_err(preparation)?;
-        let mut ingress = PerformanceIngress::prepare(
+        let mut ingress = PerformanceIngress::prepare_arrival(
             &profile,
             control.plan(),
             crate::identity::ProducerId::new(0),
@@ -285,7 +285,7 @@ impl LiveInputStream {
             bytes,
         })
     }
-    /// Queue a simulated MIDI 1 event with optional per-note articulation (`legato`,
+    /// Queue a MIDI 1 event, stamped as an arrival, with optional per-note articulation (`legato`,
     /// explicit `glide`, and `vibrato`). Resolves articulation coefficients off-thread
     /// against the target note slot's tuning and sample rate before admitting the cell.
     ///
@@ -323,7 +323,7 @@ impl LiveInputStream {
         self.queue_prepared(id, nominal, input, prepared, legato, None)
     }
 
-    /// Queue a simulated MIDI 1 `KeyRelease` targeting a specific prior onset `AuditionId`
+    /// Queue a MIDI 1 `KeyRelease` targeting a specific prior onset `AuditionId`
     /// from the same source. Preserves exact occurrence identity when same-key legato notes
     /// overlap or abut out of FIFO release order.
     pub fn queue_release_for(
@@ -358,6 +358,10 @@ impl LiveInputStream {
     }
     pub const fn clock(&self) -> SampleTime {
         self.renderer.clock()
+    }
+    /// What the renderer has counted since this stream was prepared.
+    pub const fn diagnostics(&self) -> &crate::diagnostics::DiagnosticsReport {
+        self.renderer.diagnostics()
     }
     pub fn outcomes(&self) -> impl Iterator<Item = (AuditionId, AuditionOutcome)> + '_ {
         self.entries

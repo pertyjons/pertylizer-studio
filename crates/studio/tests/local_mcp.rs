@@ -165,6 +165,22 @@ fn discovery_and_calls_obey_launch_grants() {
     }
 }
 
+/// ADR-0108: a session never speaks the newer version, and gives no cache hints.
+#[test]
+fn initialize_with_a_newer_version_is_answered_with_the_session_version() {
+    let mut client = Client::new(READ);
+    let info = client.ask(
+        0,
+        "initialize",
+        json!({"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"new","version":"1"}}),
+    );
+    assert_eq!(info["result"]["protocolVersion"], "2025-11-25");
+    client.send(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n");
+    let tools = client.ask(1, "tools/list", json!({}));
+    assert!(tools["result"]["tools"].is_array());
+    assert!(tools["result"].get("cacheScope").is_none());
+}
+
 #[test]
 fn inline_catalog_is_private_and_session_cannot_be_replaced() {
     let mut client = Client::new(READ);

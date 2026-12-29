@@ -1,6 +1,6 @@
 //! Prepared samples, sample zones and sample maps — ADR-0026.
 //!
-//! [ADR-0026](../../../plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md)
+//! [ADR-0026](../../../docs/decisions/ADR-0026-minimum-sample-map-and-zone-model.md)
 //! separates three things V1 kept in one place: the **audio** a sampler plays, the
 //! **mapping** that says which audio a note selects and how it is played, and the
 //! **prepared** form the audio thread reads. This module holds the first two as the
