@@ -1243,31 +1243,8 @@ impl SimulatedNoteRecorder {
     }
 }
 
-#[cfg(feature = "mixed-transfer-rehearsal")]
-impl CaptureStamp {
-    /// Unmeasured GUI dispatch observation. Sound scheduling lead is separate metadata.
-    pub fn software_arrival(
-        epoch: StreamEpoch,
-        at: SampleTime,
-        origin: super::CaptureInputOrigin,
-    ) -> Self {
-        Self {
-            source: crate::time::TimeSource::Arrival,
-            origin,
-            epoch,
-            nominal: at,
-            published_at: at,
-        }
-    }
-}
-
 impl AuditionTrace {
     pub(super) const fn pending(self) -> bool {
-        match self {
-            Self::Pending(_) => true,
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            Self::SoftwarePending(_) => true,
-            _ => false,
-        }
+        matches!(self, Self::Pending(_))
     }
 }

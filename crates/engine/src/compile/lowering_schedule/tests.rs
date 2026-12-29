@@ -133,7 +133,7 @@ fn graph_bounds_and_backing_cover_real_operations_and_separate_inputs() {
         feedback(),
         modulation(),
         tables::global_monitor(),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
     ] {
         let (v, p) = tables::analyzed(&ir);
         let (old, _) = parent(&ir);
@@ -360,7 +360,7 @@ fn full_lowering_faults_warnings_and_finite_positive_audio_match_parent() {
         feedback(),
         modulation(),
         tables::global_monitor(),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
     ] {
         let (v, p) = tables::analyzed(&ir);
         let (mut warnings, mut old_warnings) = (vec![], vec![]);

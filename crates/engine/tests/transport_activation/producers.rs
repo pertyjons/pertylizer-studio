@@ -293,6 +293,66 @@ fn empty_producer_then_sounding() -> CompiledPlan {
     common::admit(&ir, common::profile(TOTAL as u64, ChannelLayout::Mono))
 }
 
+/// A plan declaring one compiled note producer and one that is not, both admitting indices.
+fn compiled_and_live_producers() -> CompiledPlan {
+    let ir = GraphIr::builder()
+        .node(
+            SOURCE,
+            IrNodeKind::Constant {
+                level: Amplitude::new(1.0).expect("finite"),
+            },
+            ExecutionScope::Voice,
+        )
+        .node(
+            ENVELOPE,
+            IrNodeKind::Envelope {
+                attack: Seconds::new(0.0).expect("not negative"),
+                decay: Seconds::new(0.0).expect("not negative"),
+                sustain: NormalizedValue::FULL,
+                release: Seconds::new(0.0).expect("not negative"),
+                velocity_sensitivity: NormalizedValue::FULL,
+                shaping: perty_engine::voice::EnvelopeShaping::LINEAR,
+            },
+            ExecutionScope::Voice,
+        )
+        .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Voice)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (SOURCE, PortId::FIRST),
+            (AMPLIFIER, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (ENVELOPE, PortId::FIRST),
+            (AMPLIFIER, perty_engine::node::AMPLIFIER_CONTROL),
+            SignalDomain::Control,
+        )
+        .connect(
+            (AMPLIFIER, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .declaring(perty_engine::ir::PlanDeclarations {
+            note_producers: vec![
+                perty_engine::ir::NoteProducerDeclaration {
+                    compiled: true,
+                    simultaneous_notes: perty_engine::quantities::HeldNoteCount::measured(4),
+                    simultaneous_holds: EventCount::NONE,
+                },
+                perty_engine::ir::NoteProducerDeclaration {
+                    compiled: false,
+                    simultaneous_notes: perty_engine::quantities::HeldNoteCount::measured(4),
+                    simultaneous_holds: EventCount::measured(4),
+                },
+            ],
+            held_notes: perty_engine::quantities::HeldNoteCount::measured(8),
+            ..perty_engine::ir::PlanDeclarations::default()
+        })
+        .build()
+        .expect("a readable plan");
+    common::admit(&ir, common::profile(TOTAL as u64, ChannelLayout::Mono))
+}
+
 #[test]
 fn the_release_scope_is_the_compiled_producer_alone() {
     // ADR-0050 clause 5 ends the notes of "a producer whose schedule the activation

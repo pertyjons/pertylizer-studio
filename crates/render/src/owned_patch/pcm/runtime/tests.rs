@@ -202,7 +202,6 @@ pub(crate) fn configuration(policy: MixPolicy) -> NativeBackendConfiguration {
         host: profile(),
         limits: limits(),
         policy,
-        ownership: VoiceOwnership::Exclusive,
         transfers: transfers(),
         text: RuntimeDiagnosticTextLimit::try_new(1024).unwrap(),
         source_stop: perty_project::automation::SongTick::new(1000),

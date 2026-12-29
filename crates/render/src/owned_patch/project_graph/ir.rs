@@ -126,14 +126,7 @@ pub(crate) fn prepare(
     let mut payload_bytes = 0u64;
     for (ordinal, binding) in input.iter().enumerate() {
         let binding = binding?;
-        let part = lower_graph_ir(
-            snapshot,
-            &binding,
-            host,
-            limits,
-            policy,
-            VoiceOwnership::Exclusive,
-        )?;
+        let part = lower_graph_ir(snapshot, &binding, host, limits, policy)?;
         let instrument =
             LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())?;
         let scope = ExecutionScope::InstrumentVoice(instrument);
@@ -157,10 +150,7 @@ pub(crate) fn prepare(
                 ProducerId::new(0),
                 HeldNoteCount::measured(group_voices.get()),
             )?
-            .with_stealing(stealing_policy(
-                binding.instance,
-                VoiceOwnership::Exclusive,
-            )?),
+            .with_stealing(stealing_policy(binding.instance)?),
             "project voice grants",
         )?;
         let mut remap = NativeBindings::prepare(

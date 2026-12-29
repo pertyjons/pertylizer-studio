@@ -57,27 +57,15 @@ impl AudioBlockMut<'_> {
 }
 
 impl PreparedRenderer {
-    /// Seed only rows a compiled activation is allowed to restore in a mixed renderer.
-    /// Ordinary renderers retain the exclusive whole-table rule.
+    /// Seed every parameter row for an adopted activation.
     pub(crate) fn seed_for_adoption(&mut self) {
-        if let Some(partition) = &self.mixed_partition {
-            for row in partition.compiled_rows() {
-                if let Some(slot) = self.parameter_slots.get_mut(row.index()) {
-                    slot.seed();
-                }
-            }
-        } else {
-            for slot in &mut self.parameter_slots {
-                slot.seed();
-            }
+        for slot in &mut self.parameter_slots {
+            slot.seed();
         }
-        #[cfg(feature = "mixed-transfer-rehearsal")]
-        self.observe_rehearsal_seeds();
     }
 
-    /// Recheck either an admitted mixed span or a zero-only exclusive gate span.
-    /// Logical preparation markers never execute. Both scopes are checked against
-    /// this renderer and the actual first physical instance and group bounds.
+    /// Recheck a zero-only exclusive gate span against this renderer and the actual first
+    /// physical instance and group bounds. Logical preparation markers never execute.
     fn scoped_target(
         &self,
         restore: crate::render::ScopedParameterRestore,
@@ -87,7 +75,7 @@ impl PreparedRenderer {
         }
         let slot = restore.slot();
         if restore.is_exclusive_gate() {
-            if self.mixed_partition.is_some() || slot.plan() != self.plan.id() {
+            if slot.plan() != self.plan.id() {
                 return None;
             }
             let target = self.plan.parameter_targets().get(slot.index())?;
@@ -115,37 +103,7 @@ impl PreparedRenderer {
                 rows,
             });
         }
-        let partition = self.mixed_partition.as_ref()?;
-        if partition.plan_id() != self.plan.id() || slot.plan() != self.plan.id() {
-            return None;
-        }
-        let groups = partition.restoration_groups();
-        let group = groups
-            .binary_search_by_key(&slot.index(), |group| group.parameter().index())
-            .ok()
-            .and_then(|index| groups.get(index))?;
-        if group.parameter() != slot || group.instances() != restore.instances() {
-            return None;
-        }
-        let first = usize::try_from(restore.instances().first()).ok()?;
-        let rows = usize::try_from(restore.instances().count()).ok()?;
-        let target = self.plan.parameter_targets().get(slot.index())?;
-        if target.controller != restore.controller().is_some() {
-            return None;
-        }
-        let instances = usize::try_from(target.instances.get()).ok()?;
-        if rows == 0 || first.checked_add(rows)? > instances {
-            return None;
-        }
-        let absolute = slot.index().checked_add(first)?;
-        let end = absolute.checked_add(rows)?;
-        if end > self.plan.parameter_targets().len() || end > self.parameter_slots.len() {
-            return None;
-        }
-        Some(ResolvedTarget {
-            slot: absolute,
-            rows,
-        })
+        None
     }
 
     pub(crate) fn note_context(
@@ -196,13 +154,6 @@ impl PreparedRenderer {
         self.fault(output);
     }
 
-    /// End a private mixed rehearsal for a non-publication terminal cause.
-    /// The owner retains the exact cause and silences the complete callback.
-    #[allow(dead_code)] // Private mixed rendering is not exposed to production.
-    pub(crate) fn terminal_mixed_fault(&mut self, output: &mut AudioBlockMut<'_>) {
-        self.fault(output);
-    }
-
     /// The exclusive loop owner retains the exact terminal cause in its status.
     pub(crate) fn terminal_loop_fault(
         &mut self,
@@ -211,23 +162,6 @@ impl PreparedRenderer {
     ) {
         if matches!(fault, crate::looping::LoopFault::Publication(_)) {
             self.diagnostics.count_publication_fault();
-        }
-        self.fault(output);
-    }
-
-    pub(crate) fn terminal_producer_fault(
-        &mut self,
-        output: &mut AudioBlockMut<'_>,
-        class: crate::publish::ProducerClass,
-    ) {
-        match class {
-            crate::publish::ProducerClass::Internal => {
-                self.diagnostics.count_internal_producer_fault()
-            }
-            crate::publish::ProducerClass::AuthoredRuntime => {
-                self.diagnostics.count_authored_source_fault()
-            }
-            _ => self.diagnostics.count_publication_fault(),
         }
         self.fault(output);
     }
@@ -303,9 +237,8 @@ impl PreparedRenderer {
             self.diagnostics.count_late_activation();
         }
 
-        // `SOUND-INV-024`: an activation never ramps. The ordinary catch-up writes every
-        // prepared target; a mixed catch-up will write only the compiled partition's
-        // rows. Seed exactly that scope so a skipped live row's next write still ramps.
+        // `SOUND-INV-024`: an activation never ramps. The catch-up writes every
+        // prepared target, so every row is seeded.
         self.seed_for_adoption();
 
         self.adoption_gate_len = 0;
@@ -362,8 +295,6 @@ impl PreparedRenderer {
             *action = TimedControl::sampler(QuantumOffset::ZERO, context);
             *slot = row;
             self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
         }
     }
 
@@ -398,8 +329,6 @@ impl PreparedRenderer {
                         continue;
                     };
                     self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
-                    #[cfg(feature = "mixed-transfer-rehearsal")]
-                    self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
                     if let Some(entry) =
                         self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1)
                     {
@@ -433,8 +362,6 @@ impl PreparedRenderer {
                         continue;
                     };
                     self.adoption_gate_len = self.adoption_gate_len.saturating_add(1);
-                    #[cfg(feature = "mixed-transfer-rehearsal")]
-                    self.rehearsal_usage.adoption_gates(self.adoption_gate_len);
                     if let Some(entry) =
                         self.adoption_gate_slots.get_mut(self.adoption_gate_len - 1)
                     {
@@ -443,178 +370,6 @@ impl PreparedRenderer {
                 }
             }
         }
-    }
-
-    /// Preflight and end only the sounding compiled occurrences of a bound mixed renderer.
-    /// All target, span and queue checks happen before the registry is changed. The
-    /// bound mixed audio half owns the preallocated `ended_notes` passed by its private
-    /// adoption step. A mixed schedule must publish complete scoped restoration in
-    /// that boundary quantum: seeding marks every compiled row, while the queued
-    /// release writes only gate and trigger rows. A mark left for a later ordinary
-    /// write would make that write step instead of ramp. This helper alone grants
-    /// no activation path.
-    pub(crate) fn release_mixed_compiled_boundary(
-        &mut self,
-        producer: crate::identity::ProducerId,
-        ended_notes: &mut [Option<crate::identity::EndedNote>],
-    ) -> Result<crate::quantities::HeldNoteCount, crate::render::MixedBoundaryReleaseError> {
-        let released = self.end_mixed_compiled_producer(producer, ended_notes)?;
-        // SOUND-INV-024: the boundary ends compiled controls without a ramp. On a
-        // bound mixed renderer this seeds only compiled rows, leaving live ramps intact.
-        self.seed_for_adoption();
-        Ok(released)
-    }
-
-    /// A compiled-scoped Stop at the current quantum boundary: the same preflighted
-    /// release, but it seeds only the gate and trigger rows its queued writes spend in
-    /// this quantum. No compiled row keeps a mark, so the Stop leaves no restoration
-    /// obligation and no later ordinary write steps instead of ramping. Live rows, the
-    /// anchor and both carries are untouched.
-    pub(crate) fn stop_mixed_compiled_boundary(
-        &mut self,
-        producer: crate::identity::ProducerId,
-        effective: SampleTime,
-        ended_notes: &mut [Option<crate::identity::EndedNote>],
-    ) -> Result<crate::quantities::HeldNoteCount, crate::render::MixedBoundaryReleaseError> {
-        if effective != self.clock {
-            return Err(crate::render::MixedBoundaryReleaseError::ClockMismatch {
-                clock: self.clock,
-                offered: effective,
-            });
-        }
-        let released = self.end_mixed_compiled_producer(producer, ended_notes)?;
-        for index in 0..self.adoption_gate_len {
-            let Some(row) = self.adoption_gate_slots.get(index).copied() else {
-                break;
-            };
-            if let Some(slot) = self.parameter_slots.get_mut(row) {
-                slot.seed();
-            }
-        }
-        #[cfg(feature = "mixed-transfer-rehearsal")]
-        self.observe_rehearsal_seeds();
-        Ok(released)
-    }
-
-    /// The preflight, registry release and queued gate and trigger writes shared by
-    /// adoption and Stop. It seeds nothing; each caller marks the scope it writes.
-    fn end_mixed_compiled_producer(
-        &mut self,
-        producer: crate::identity::ProducerId,
-        ended_notes: &mut [Option<crate::identity::EndedNote>],
-    ) -> Result<crate::quantities::HeldNoteCount, crate::render::MixedBoundaryReleaseError> {
-        use crate::render::MixedBoundaryReleaseError as Refused;
-
-        let partition = self.mixed_partition.as_ref().ok_or(Refused::Unbound)?;
-        let expected = partition.compiled_producer();
-        if producer != expected {
-            return Err(Refused::WrongProducer {
-                expected,
-                offered: producer,
-            });
-        }
-        if self.adoption_gate_len != 0 {
-            return Err(Refused::PendingBoundary);
-        }
-        let compiled_span = partition.spans().0;
-        if ended_notes.len() < compiled_span.indices().len() {
-            return Err(Refused::EndedStorage);
-        }
-        let count = self
-            .live_notes
-            .preview_producer(producer, ended_notes)
-            .ok_or(Refused::EndedStorage)?;
-        let mut needed = 0_usize;
-        for index in 0..count.get() as usize {
-            let Some(Some(note)) = ended_notes.get(index).copied() else {
-                return Err(Refused::EndedStorage);
-            };
-            if note.note.plan() != self.plan.id() || !compiled_span.contains(note.index) {
-                return Err(Refused::UnboundTarget { note: note.note });
-            }
-            let Some(target) = self.plan.note_targets().get(note.note.index()) else {
-                return Err(Refused::UnboundTarget { note: note.note });
-            };
-
-            for voice in self.performance_span(note.note, note.index) {
-                let Some(gate_row) = self.voice_row(target.parameter.index(), voice) else {
-                    return Err(Refused::UnboundTarget { note: note.note });
-                };
-                let gate_row = crate::plan::ParameterRow::new(self.plan.id(), gate_row);
-                if partition.compiled_rows().binary_search(&gate_row).is_err() {
-                    return Err(Refused::UnboundTarget { note: note.note });
-                }
-                if target.delivery == crate::plan::NoteGateDelivery::ScalarGate {
-                    needed = needed.checked_add(1).ok_or(Refused::GateStorage {
-                        needed: usize::MAX,
-                        available: self.adoption_gates.len(),
-                    })?;
-                }
-                for magnitude in self.plan.note_magnitudes_of(note.note) {
-                    if magnitude.magnitude != crate::node::NoteMagnitude::Trigger {
-                        continue;
-                    }
-                    let Some(row) = self.voice_row(magnitude.parameter.index(), voice) else {
-                        return Err(Refused::UnboundTarget { note: note.note });
-                    };
-                    let row = crate::plan::ParameterRow::new(self.plan.id(), row);
-                    if partition.compiled_rows().binary_search(&row).is_err() {
-                        return Err(Refused::UnboundTarget { note: note.note });
-                    }
-                    needed = needed.checked_add(1).ok_or(Refused::GateStorage {
-                        needed: usize::MAX,
-                        available: self.adoption_gates.len(),
-                    })?;
-                }
-            }
-        }
-        needed = needed
-            .checked_add(self.control_fill.len())
-            .ok_or(Refused::GateStorage {
-                needed: usize::MAX,
-                available: self.adoption_gates.len(),
-            })?;
-        let available = self
-            .adoption_gates
-            .len()
-            .min(self.adoption_gate_slots.len());
-        if needed > available {
-            return Err(Refused::GateStorage { needed, available });
-        }
-        let released = self.live_notes.release_all(
-            crate::identity::ReleaseScope::Producer(producer),
-            ended_notes,
-        );
-        self.queue_ended_notes(ended_notes, released);
-        self.queue_sampler_cuts(producer);
-        Ok(released)
-    }
-
-    /// End the compiled partition and move the musical anchor as one boundary step.
-    /// The release preflight runs before either state change; after it succeeds, moving
-    /// the anchor cannot fail. The return gives the old anchor to the schedule owner,
-    /// which must retain it with the retired event list. The caller must publish the
-    /// complete scoped restoration in this quantum, before any destination suffix edge.
-    pub(crate) fn adopt_mixed_compiled_boundary(
-        &mut self,
-        producer: crate::identity::ProducerId,
-        effective: SampleTime,
-        position: PlanPosition,
-        ended_notes: &mut [Option<crate::identity::EndedNote>],
-    ) -> Result<crate::render::MixedBoundaryAdopted, crate::render::MixedBoundaryReleaseError> {
-        if effective != self.clock {
-            return Err(crate::render::MixedBoundaryReleaseError::ClockMismatch {
-                clock: self.clock,
-                offered: effective,
-            });
-        }
-        let retired_anchor = self.anchor;
-        let released = self.release_mixed_compiled_boundary(producer, ended_notes)?;
-        self.anchor = crate::time::StreamAnchor::new(effective, position);
-        Ok(crate::render::MixedBoundaryAdopted {
-            released,
-            retired_anchor,
-        })
     }
 
     /// How many quanta a call for `frames` frames will render.
@@ -713,11 +468,6 @@ impl PreparedRenderer {
                 }
                 EventPayload::Controller(change) => Some((change.slot().parameter(), true)),
                 EventPayload::RestoreController(restore) => Some((restore.slot.parameter(), true)),
-                EventPayload::ScopedRestore(restore) => Some((
-                    restore.slot(),
-                    restore.controller().is_some()
-                        || restore.value() != crate::quantities::ParameterValue::ZERO,
-                )),
                 _ => None,
             };
             if let Some((slot, nonzero)) = write
@@ -819,8 +569,6 @@ impl PreparedRenderer {
                 payload: event.payload(),
             };
             self.scratch_len += 1;
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            self.rehearsal_usage.payloads(self.scratch_len);
         }
 
         // Ascending render position, ties by arrival order. An in-place sort over the live
@@ -960,26 +708,8 @@ impl PreparedRenderer {
                     }
                 }
             }
-            EventPayload::ScopedRestore(restore) => {
-                let Some(target) = self.scoped_target(restore) else {
-                    return;
-                };
-                let Some(group) = self.plan.parameter_targets().get(restore.slot().index()) else {
-                    return;
-                };
-                if restore.controller().is_none() && matches!(group.rate, ControlRate::Sample) {
-                    return;
-                }
-                for row in target.slot..target.slot + target.rows {
-                    if let Some(composed) = self.parameter_slots.get_mut(row) {
-                        if let Some(controller) = restore.controller() {
-                            let _ = composed.restore(restore.value(), controller);
-                        } else {
-                            let _ = composed.write_override(restore.value());
-                        }
-                    }
-                }
-            }
+            // An exclusive gate is a sample-rate write, applied as a timed control.
+            EventPayload::ScopedRestore(_) => {}
             EventPayload::Controller(change) => {
                 let slot = change.slot().parameter();
                 let Some(target) = self.plan.parameter_targets().get(slot.index()) else {
@@ -1035,11 +765,8 @@ impl PreparedRenderer {
     /// the other by index alone. It also removes any dependence on the order node slots
     /// appear in the schedule, which is an invariant of lowering rather than of the plan.
     fn collect_timed_controls(&mut self, cursor: &mut usize) {
-        #[cfg(feature = "mixed-transfer-rehearsal")]
-        self.rehearsal_usage.begin_controls();
         self.control_starts.fill(0);
         self.control_fill.fill(0);
-        self.count_internal_controls();
 
         // `SOUND-INV-027`: a modulated sample-positioned row hands its composed value to the
         // quantum's first frame as one control, every quantum — the only path a value has
@@ -1049,8 +776,6 @@ impl PreparedRenderer {
                 if let Some(node) = self.modulated_sample_row_node(row)
                     && let Some(count) = self.control_starts.get_mut(node + 1)
                 {
-                    #[cfg(feature = "mixed-transfer-rehearsal")]
-                    self.rehearsal_usage.require_representable_add(*count, 1);
                     *count = count.saturating_add(1);
                 }
             }
@@ -1068,8 +793,6 @@ impl PreparedRenderer {
                 continue;
             };
             if let Some(count) = self.control_starts.get_mut(node + 1) {
-                #[cfg(feature = "mixed-transfer-rehearsal")]
-                self.rehearsal_usage.require_representable_add(*count, 1);
                 *count = count.saturating_add(1);
             }
         }
@@ -1098,8 +821,6 @@ impl PreparedRenderer {
                     if let Some(node) = self.slot_node(row)
                         && let Some(count) = self.control_starts.get_mut(node + 1)
                     {
-                        #[cfg(feature = "mixed-transfer-rehearsal")]
-                        self.rehearsal_usage.require_representable_add(*count, 1);
                         *count = count.saturating_add(1);
                     }
                 }
@@ -1115,8 +836,6 @@ impl PreparedRenderer {
                         && let Some(node) = self.slot_node(target.slot)
                         && let Some(count) = self.control_starts.get_mut(node + 1)
                     {
-                        #[cfg(feature = "mixed-transfer-rehearsal")]
-                        self.rehearsal_usage.require_representable_add(*count, 1);
                         *count = count.saturating_add(1);
                     }
                     for magnitude in self.plan.note_magnitudes_of(slot) {
@@ -1125,8 +844,6 @@ impl PreparedRenderer {
                             && let Some(node) = self.slot_node(row)
                             && let Some(count) = self.control_starts.get_mut(node + 1)
                         {
-                            #[cfg(feature = "mixed-transfer-rehearsal")]
-                            self.rehearsal_usage.require_representable_add(*count, 1);
                             *count = count.saturating_add(1);
                         }
                     }
@@ -1150,8 +867,6 @@ impl PreparedRenderer {
                             && let Some(node) = self.slot_node(row)
                             && let Some(count) = self.control_starts.get_mut(node + 1)
                         {
-                            #[cfg(feature = "mixed-transfer-rehearsal")]
-                            self.rehearsal_usage.require_representable_add(*count, 1);
                             *count = count.saturating_add(1);
                             if self
                                 .plan
@@ -1162,8 +877,6 @@ impl PreparedRenderer {
                                         == crate::plan::ParameterWritePolicy::NoteContext
                                 })
                             {
-                                #[cfg(feature = "mixed-transfer-rehearsal")]
-                                self.rehearsal_usage.require_representable_add(*count, 1);
                                 *count = count.saturating_add(1);
                             }
                         }
@@ -1183,8 +896,6 @@ impl PreparedRenderer {
                             };
                             let node = slot.index();
                             if let Some(count) = self.control_starts.get_mut(node + 1) {
-                                #[cfg(feature = "mixed-transfer-rehearsal")]
-                                self.rehearsal_usage.require_representable_add(*count, 1);
                                 *count = count.saturating_add(1);
                             }
                         }
@@ -1200,8 +911,6 @@ impl PreparedRenderer {
                             };
                             let node = slot.index();
                             if let Some(count) = self.control_starts.get_mut(node + 1) {
-                                #[cfg(feature = "mixed-transfer-rehearsal")]
-                                self.rehearsal_usage.require_representable_add(*count, 1);
                                 *count = count.saturating_add(1);
                             }
                         }
@@ -1228,8 +937,6 @@ impl PreparedRenderer {
                                 && let Some(node) = self.slot_node(row)
                                 && let Some(count) = self.control_starts.get_mut(node + 1)
                             {
-                                #[cfg(feature = "mixed-transfer-rehearsal")]
-                                self.rehearsal_usage.require_representable_add(*count, 1);
                                 *count = count.saturating_add(1);
                             }
                         }
@@ -1249,8 +956,6 @@ impl PreparedRenderer {
                                 && let Some(node) = self.slot_node(row)
                                 && let Some(count) = self.control_starts.get_mut(node + 1)
                             {
-                                #[cfg(feature = "mixed-transfer-rehearsal")]
-                                self.rehearsal_usage.require_representable_add(*count, 1);
                                 *count = count.saturating_add(1);
                             }
                         }
@@ -1263,15 +968,9 @@ impl PreparedRenderer {
 
         let mut running = 0_u32;
         for start in &mut self.control_starts {
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            self.rehearsal_usage
-                .require_representable_add(running, *start);
             running = running.saturating_add(*start);
             *start = running;
         }
-
-        #[cfg(feature = "mixed-transfer-rehearsal")]
-        self.rehearsal_usage.require_total(running);
 
         // The modulated rows' values first, at offset zero, composed by the pre-pass: a
         // positioned write later in the quantum composes with the same sum and lands after.
@@ -1723,33 +1422,23 @@ impl PreparedRenderer {
         self.push_node_action(node, TimedControl::sampler(offset, context));
     }
     fn push_node_action(&mut self, node: usize, action: TimedControl) {
-        #[cfg(feature = "mixed-transfer-rehearsal")]
-        self.rehearsal_usage.require_control();
         let (Some(base), Some(end), Some(filled)) = (
             self.control_starts.get(node).copied(),
             self.control_starts.get(node.saturating_add(1)).copied(),
             self.control_fill.get(node).copied(),
         ) else {
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            self.rehearsal_usage.reject_control();
             return;
         };
         if filled >= end.saturating_sub(base) {
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            self.rehearsal_usage.reject_control();
             return;
         }
         let Some(slot) = self
             .timed_controls
             .get_mut(base.saturating_add(filled) as usize)
         else {
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            self.rehearsal_usage.reject_control();
             return;
         };
         *slot = action;
-        #[cfg(feature = "mixed-transfer-rehearsal")]
-        self.rehearsal_usage.wrote_control();
         if let Some(fill) = self.control_fill.get_mut(node) {
             *fill = fill.saturating_add(1);
         }
@@ -1833,16 +1522,7 @@ impl PreparedRenderer {
                         slot: slot.index(),
                         rows: row.instances.get() as usize,
                     }),
-                EventPayload::ScopedRestore(restore) => {
-                    let group = self.plan.parameter_targets().get(restore.slot().index());
-                    if restore.controller().is_none()
-                        && group.is_some_and(|row| matches!(row.rate, ControlRate::Sample))
-                    {
-                        self.scoped_target(restore)
-                    } else {
-                        None
-                    }
-                }
+                EventPayload::ScopedRestore(restore) => self.scoped_target(restore),
                 // ADR-0058 clause 5: the taken note is ended as its fade begins. Its own
                 // release, should one reach the loop, is then an orphan; the compiled path
                 // drops it at preparation and counts it there. The fade and the reset land
@@ -1955,9 +1635,7 @@ impl PreparedRenderer {
         match payload {
             EventPayload::Note { edge, .. } => Some(edge.value()),
             EventPayload::SetParameter { value, .. } => Some(value),
-            EventPayload::ScopedRestore(restore) => {
-                restore.controller().is_none().then_some(restore.value())
-            }
+            EventPayload::ScopedRestore(_) => Some(crate::quantities::ParameterValue::ZERO),
             EventPayload::ReleaseGroup(_)
             | EventPayload::RestoreController(_)
             | EventPayload::Controller(_)
@@ -2519,8 +2197,6 @@ enum TimelineSource<'a> {
     Anchor,
     /// The exclusive loop owner's map for exactly one new quantum.
     Mapped(&'a [PlanPosition; QUANTUM_FRAMES as usize]),
-    /// A stopped transport's position, for every quantum the call renders.
-    Held(Option<PlanPosition>),
 }
 
 impl Renderer for PreparedRenderer {
@@ -2677,25 +2353,6 @@ impl PreparedRenderer {
         self.render_with_timeline(output, events, observers, TimelineSource::Mapped(positions))
     }
 
-    /// Render with every new quantum held at `position`: the stopped mixed owner's
-    /// timeline, which stands still while live notes and tails keep rendering. The
-    /// anchor is untouched, so engine time keeps advancing under the held playhead.
-    pub(crate) fn render_held_observed(
-        &mut self,
-        output: AudioBlockMut<'_>,
-        events: TimedEvents<'_>,
-        position: Option<PlanPosition>,
-        observers: Option<&mut crate::observe::ObservationSubscriptions>,
-    ) -> Result<(), RenderError> {
-        self.render_with_timeline(output, events, observers, TimelineSource::Held(position))
-    }
-
-    /// The plan position the anchor maps the next unrendered sample to, which a
-    /// Stop applied at this boundary holds.
-    pub(crate) fn plan_position_at_clock(&self) -> Option<PlanPosition> {
-        self.plan_position_of(self.clock)
-    }
-
     fn render_with_timeline(
         &mut self,
         mut output: AudioBlockMut<'_>,
@@ -2746,7 +2403,6 @@ impl PreparedRenderer {
                 TimelineSource::Mapped(positions) => {
                     crate::time::QuantumTimeline::mapped(positions)
                 }
-                TimelineSource::Held(position) => crate::time::QuantumTimeline::held(position),
             };
             cursor = self.apply_control_events(boundary, cursor);
             // `SOUND-INV-027`: the modulation sources and every composition run **before**
@@ -2756,16 +2412,8 @@ impl PreparedRenderer {
             // After the boundary controls and before the quantum: the edges are a property
             // of the samples about to be written, and the kernel that writes them is what
             // places each one.
-            if let Err(error) = self.generate_internal_records() {
-                self.fault(&mut output);
-                return Err(error);
-            }
             self.prepare_quantum_articulation(timed);
             self.collect_timed_controls(&mut timed);
-            if let Err(error) = self.merge_internal_controls() {
-                self.fault(&mut output);
-                return Err(error);
-            }
             if let Err(error) = self.render_quantum(timeline) {
                 if matches!(error, RenderError::ClockExhausted(_)) {
                     self.diagnostics.count_clock_exhaustion();
@@ -2807,11 +2455,8 @@ impl PreparedRenderer {
         self.live_notes.has_live()
     }
 
-    /// The stopped session may retire its compiled registry, never a mixed/live one.
+    /// The stopped session may retire its compiled registry, never a live one.
     pub(crate) fn has_readmission_obligations(&self) -> bool {
-        if self.mixed_partition.is_some() {
-            return true;
-        }
         match self.plan.compiled_note_producer() {
             Some(producer) => self.live_notes.has_live_outside(producer),
             None => self.live_notes.has_live(),
@@ -2906,6 +2551,3 @@ impl crate::render::DueEvent {
         ))
     }
 }
-
-#[cfg(all(test, feature = "mixed-transfer-rehearsal"))]
-mod rehearsal_tests;

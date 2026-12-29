@@ -63,8 +63,8 @@ fn fork(reverse: bool) -> GraphIr {
 fn full_lowering_records_faults_and_warnings_match_parent_hashmaps() {
     let profile = post_lowering_tests::profile();
     for ir in [
-        post_lowering_tests::fixture(0, false, false, false),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(0, false),
+        post_lowering_tests::fixture(2, true),
         fork(false),
         fork(true),
         feedback(),
@@ -143,7 +143,7 @@ fn full_lowering_records_faults_and_warnings_match_parent_hashmaps() {
 #[test]
 fn lookup_values_order_replacement_and_backing_match_direct_parent_maps() {
     for ir in [
-        post_lowering_tests::fixture(2, false, false, false),
+        post_lowering_tests::fixture(2, false),
         fork(false),
         fork(true),
     ] {
@@ -228,10 +228,7 @@ fn lookup_values_order_replacement_and_backing_match_direct_parent_maps() {
 #[test]
 fn every_primary_reservation_refuses_once_and_sticky_without_retained_owners() {
     use crate::compile::storage::faults;
-    for ir in [
-        post_lowering_tests::fixture(2, false, false, false),
-        fork(false),
-    ] {
+    for ir in [post_lowering_tests::fixture(2, false), fork(false)] {
         let (validated, paths) = analyzed(&ir);
         let mut roles = vec![];
         if paths
@@ -472,10 +469,7 @@ fn missing_tuning() -> GraphIr {
 fn real_compiler_lookup_refusals_return_estimated_report_and_drop_every_owner() {
     use crate::compile::storage::faults;
     let config = RenderConfig::new(post_lowering_tests::profile());
-    for ir in [
-        fork(false),
-        post_lowering_tests::fixture(2, false, false, false),
-    ] {
+    for ir in [fork(false), post_lowering_tests::fixture(2, false)] {
         let (validated, paths) = analyzed(&ir);
         let count = usize::from(
             paths

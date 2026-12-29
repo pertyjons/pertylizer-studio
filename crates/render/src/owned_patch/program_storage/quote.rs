@@ -44,14 +44,7 @@ impl NativeProgramStorageQuote {
         limits: NativeLimits,
         policy: MixPolicy,
     ) -> StorageResult<Self> {
-        Ok(price(
-            snapshot,
-            requests,
-            limits,
-            policy,
-            VoiceOwnership::Exclusive,
-        )?
-        .quote)
+        Ok(price(snapshot, requests, limits, policy)?.quote)
     }
     pub const fn construction_backing_bound(self) -> RuntimeBytes {
         self.construction
@@ -110,27 +103,24 @@ fn prefix(
     requests: &[PlacementSourceRequest],
     limits: &NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<CompilerStorage> {
     let bindings = compiler_bindings(snapshot, requests, limits)?;
     let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, limits)?;
     let binding = match bindings {
         CompilerBindings::Single(binding) => binding,
         CompilerBindings::Project(input) => {
-            let graph =
-                project_graph::ProjectGraphQuote::for_compiler(input, limits, policy, ownership)?;
+            let graph = project_graph::ProjectGraphQuote::prepare(input, limits, policy)?;
             let sources =
                 SourceAssemblyStorageQuote::for_project(snapshot, requests, limits, timing, graph)?;
             return Ok(CompilerStorage::Project(sources, graph));
         }
     };
-    let sources = SourceAssemblyStorageQuote::for_binding(
-        snapshot, &binding, requests, limits, timing, ownership,
-    )?;
+    let sources =
+        SourceAssemblyStorageQuote::for_binding(snapshot, &binding, requests, limits, timing)?;
     let _ = BindingTableQuote::for_binding(snapshot, &binding, limits, policy)?;
     let _ = GraphAuxiliaryStorageQuote::for_binding(snapshot, &binding)?;
-    let graph = NativeGraphArrayStorageQuote::for_binding(snapshot, &binding, policy, ownership)?;
-    let core = NativeCoreStorageQuote::for_binding(snapshot, &binding, graph, ownership)?;
+    let graph = NativeGraphArrayStorageQuote::for_binding(snapshot, &binding, policy)?;
+    let core = NativeCoreStorageQuote::for_binding(snapshot, &binding, graph)?;
     Ok(CompilerStorage::Single(sources, graph, core))
 }
 
@@ -139,7 +129,6 @@ pub(super) fn price(
     requests: &[PlacementSourceRequest],
     limits: NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> StorageResult<Priced> {
     // These copied graph records must never acquire unpriced owned descendants.
     fn copy_record<T: Copy>() {}
@@ -164,7 +153,7 @@ pub(super) fn price(
         plan_view: RuntimeBytes::new(0),
         input_view: RuntimeBytes::new(0),
     };
-    let (sources, graph, core) = match prefix(snapshot, requests, &limits, policy, ownership) {
+    let (sources, graph, core) = match prefix(snapshot, requests, &limits, policy) {
         Ok(CompilerStorage::Single(sources, graph, core)) => (sources, graph, core),
         Ok(CompilerStorage::Project(sources, graph)) => {
             let edges = sources

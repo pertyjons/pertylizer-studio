@@ -361,12 +361,6 @@ impl PublicationStorageShape {
 }
 
 impl PublicationArbiter {
-    /// Pure one-quantum storage geometry used by mixed and exclusive loop owners.
-    pub fn preparation_one_quantum_backing_bound(
-        profile: &HostProfile,
-    ) -> Result<crate::quantities::PreparedBytes, crate::profile::ProfileError> {
-        Ok(PublicationStorageShape::for_window(profile, QuantumCount::limit(1)?)?.backing)
-    }
     /// Actual capacities of all publication arrays, excluding the inline owner.
     pub fn retained_backing_bytes(
         &self,

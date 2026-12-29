@@ -7,15 +7,13 @@ pub(super) fn lower_graph_original_sampler(
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<GraphProduct> {
     let data = snapshot.document().data();
     let instance = binding.instance;
     let graph = &instance.patch.graph;
     let binding_quote = BindingTableQuote::for_binding(snapshot, binding, limits, policy)?;
     let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
-    let graph_quote =
-        NativeGraphArrayStorageQuote::for_binding(snapshot, binding, policy, ownership)?;
+    let graph_quote = NativeGraphArrayStorageQuote::for_binding(snapshot, binding, policy)?;
     require_no_stealing(instance)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
@@ -332,7 +330,7 @@ pub(super) fn lower_graph_original_sampler(
     let ir = ir_storage::checked_ir(
         builder
             .tuning(ExecutionScope::Voice, prepared_tuning)
-            .declaring(ownership.declarations(voices, StealingPolicy::None)?)
+            .declaring(declarations(voices, StealingPolicy::None)?)
             .build(),
     )?;
     let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;

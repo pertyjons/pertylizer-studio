@@ -74,11 +74,6 @@
 
 use thiserror::Error;
 
-#[cfg(any(
-    all(test, feature = "simulated-ingress"),
-    feature = "mixed-transfer-rehearsal"
-))]
-use crate::identity::LiveRangeMinter;
 use crate::identity::{NoteIdentity, ProducerId};
 #[cfg(feature = "simulated-ingress")]
 use crate::plan::CompiledPlan;
@@ -98,8 +93,6 @@ pub use storage::IngressStorageQuote;
 mod storage_original;
 #[cfg(all(test, feature = "simulated-ingress"))]
 mod storage_tests;
-#[cfg(all(test, feature = "simulated-ingress"))]
-pub(crate) use offers::MixedBendOrigin;
 pub(crate) use release::RELEASE_GROUP_CAPACITY;
 pub use release::{ReleaseCause, ReleaseGroup};
 
@@ -204,33 +197,6 @@ pub enum IngressRefused {
         /// The plan target whose allocation requires occurrence tracking.
         slot: crate::plan::NoteSlot,
     },
-    /// The private mixed owner has faulted and cannot service another callback.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    #[error("private mixed audio owner is terminally faulted")]
-    TerminalOwner,
-    /// The separate private live probe already owns this audio half.
-    #[cfg(all(test, feature = "simulated-ingress"))]
-    #[error("private test live and mixed ingress cannot share one audio half")]
-    MixedTestConflict,
-    /// A private mixed channel bend named more members than one group, or one twice.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    #[error("mixed channel bend is not a distinct set of at most eight live notes")]
-    MixedBendFanout,
-    /// Private mixed bend entries would exceed the bend-credit budget. The merger
-    /// reserves a credit for every entry before it mints the command, so this is an
-    /// accounting defect, reported rather than dropped. Nothing was written.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    #[error("mixed bend entries would exceed the bend-credit budget")]
-    MixedBendCredit,
     /// Invalid, oversized or deferred group; no obligation is changed.
     #[error("release group is not a distinct owned set of at most eight non-deferred notes")]
     ReleaseGroup,
@@ -366,20 +332,6 @@ pub enum IngressRefused {
 struct IngressEntry {
     event: TimedEvent,
     redeems_hold: bool,
-    /// A private mixed bend an onset inherited at its own stamp.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    inherited_bend: bool,
-    /// The entry is a private mixed bend charged to the bend-credit budget rather than
-    /// to ordinary room. Draining it returns its credit, whether or not its note has
-    /// since retired.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    bend_credit: bool,
 }
 
 /// A note that took a voice by ADR-0058's fade-then-start and has not yet started, or has
@@ -506,31 +458,6 @@ impl IngressCounters {
     }
 }
 
-/// Constructor-only provenance; no physical clock can be asserted by this route.
-#[cfg(any(
-    all(test, feature = "simulated-ingress"),
-    feature = "mixed-transfer-rehearsal"
-))]
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum IngressOrigin {
-    Simulated,
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    Arrival,
-}
-#[cfg(any(
-    all(test, feature = "simulated-ingress"),
-    feature = "mixed-transfer-rehearsal"
-))]
-impl IngressOrigin {
-    const fn time_source(self) -> crate::time::TimeSource {
-        match self {
-            Self::Simulated => PerformanceIngress::simulated_source(),
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            Self::Arrival => crate::time::TimeSource::Arrival,
-        }
-    }
-}
-
 /// One live producer's bounded ingress store.
 ///
 /// Preallocated to `performance_ingress_capacity` and written by index. It is a ring:
@@ -573,12 +500,11 @@ pub struct PerformanceIngress {
     /// the newtype rule exists to prevent, and an independent review found the raw one here.
     holds_outstanding: EventCount,
     epoch: StreamEpoch,
-    /// The clock the drain last saw, or the private mixed owner's current opening boundary.
+    /// The clock the drain last saw.
     ///
     /// What `admit` measures the forward horizon against: the horizon is measured
     /// from a clock this half does not own, and the ordinary drain is where it can
-    /// record one. The private mixed owner records the renderer's clock before serving
-    /// commands at that same boundary. It is this rather than a caller's notion of "now",
+    /// record one. It is this rather than a caller's notion of "now",
     /// which would let a caller name a later one and smuggle an entry past. A store whose
     /// drain has not run measures from its origin, which admits less rather than more.
     clock: SampleTime,
@@ -617,24 +543,6 @@ pub struct PerformanceIngress {
     stolen_transferred: Vec<Option<NoteIdentity>>,
     /// Where the next transferred record goes when the list is full.
     stolen_next: usize,
-    /// The private mixed owner's bend-credit budget `B`, withheld from ordinary traffic.
-    ///
-    /// For depth `C` and hold entitlement `H`, `B = max(H, C - 2H)` when `H > 0` and zero
-    /// otherwise; every other store has none. The queue keeps
-    /// `(len - mixed_bend_queued) + holds_outstanding + B <= capacity` and
-    /// `mixed_bend_queued <= B`, so ordinary entries and holds share `C - B` places and
-    /// each bend entry occupies one of the `B` withheld places.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    mixed_bend_budget: usize,
-    /// Undrained entries charged to the bend-credit budget.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    mixed_bend_queued: usize,
 }
 
 /// Why a store could not be prepared.
@@ -717,13 +625,6 @@ pub enum IngressPrepareError {
         /// The plan the renderer renders.
         renderer: crate::plan::PlanId,
     },
-    /// The private mixed store must use the renderer's own live range.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    #[error("the private mixed ingress minter is not the renderer's live producer range")]
-    ForeignLiveRange,
     /// A whole queued release backlog can converge on one quantum.
     #[error("release share {share} cannot cover ingress depth {capacity}")]
     ReleaseBacklogShare {
@@ -798,14 +699,7 @@ impl PerformanceIngress {
         producer: ProducerId,
         renderer: &crate::render::PreparedRenderer,
     ) -> Result<Self, IngressPrepareError> {
-        Self::prepare_for(
-            profile,
-            plan,
-            producer,
-            renderer,
-            false,
-            Self::simulated_source(),
-        )
+        Self::prepare_for(profile, plan, producer, renderer, Self::simulated_source())
     }
 
     /// The store of a live host, whose keys have no driver timestamp of their own.
@@ -823,44 +717,7 @@ impl PerformanceIngress {
             plan,
             producer,
             renderer,
-            false,
             crate::time::TimeSource::Arrival,
-        )
-    }
-
-    /// The same registered queue, bound to the private mixed audio owner only.
-    /// No production path can lift `MixedProducerPlan` through this constructor.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    pub(crate) fn prepare_mixed(
-        profile: &HostProfile,
-        plan: &CompiledPlan,
-        minter: &LiveRangeMinter,
-        renderer: &crate::render::PreparedRenderer,
-        origin: IngressOrigin,
-    ) -> Result<Self, IngressPrepareError> {
-        let producer = minter.producer();
-        let index = usize::from(producer.as_u16());
-        let ranges = plan.note_producer_ranges();
-        let expected = ranges.get(index).and_then(|count| {
-            let start = ranges
-                .get(..index)?
-                .iter()
-                .try_fold(0_u32, |sum, range| sum.checked_add(range.get()))?;
-            crate::identity::Range::checked(start, count.get())
-        });
-        if minter.id() != renderer.table_id() || expected != Some(minter.span()) {
-            return Err(IngressPrepareError::ForeignLiveRange);
-        }
-        Self::prepare_for(
-            profile,
-            plan,
-            producer,
-            renderer,
-            true,
-            origin.time_source(),
         )
     }
 
@@ -870,7 +727,6 @@ impl PerformanceIngress {
         plan: &CompiledPlan,
         producer: ProducerId,
         renderer: &crate::render::PreparedRenderer,
-        mixed_rehearsal: bool,
         time_source: crate::time::TimeSource,
     ) -> Result<Self, IngressPrepareError> {
         Self::prepare_with_id(
@@ -878,7 +734,6 @@ impl PerformanceIngress {
             plan,
             producer,
             renderer,
-            mixed_rehearsal,
             time_source,
             issue_ingress_store_id,
         )
@@ -890,7 +745,6 @@ impl PerformanceIngress {
         plan: &CompiledPlan,
         producer: ProducerId,
         renderer: &crate::render::PreparedRenderer,
-        mixed_rehearsal: bool,
         time_source: crate::time::TimeSource,
         issue: impl FnOnce() -> Option<IngressStoreId>,
     ) -> Result<Self, IngressPrepareError> {
@@ -918,9 +772,7 @@ impl PerformanceIngress {
         {
             return Err(IngressPrepareError::AuthoredProducer { producer });
         }
-        if let Some(compiled) = plan.compiled_note_producer()
-            && !mixed_rehearsal
-        {
+        if let Some(compiled) = plan.compiled_note_producer() {
             return Err(IngressPrepareError::MixedProducerPlan { compiled });
         }
 
@@ -982,20 +834,6 @@ impl PerformanceIngress {
             stolen_with_hold: buffers.held,
             stolen_transferred: buffers.transferred,
             stolen_next: 0,
-            #[cfg(any(
-                all(test, feature = "simulated-ingress"),
-                feature = "mixed-transfer-rehearsal"
-            ))]
-            mixed_bend_budget: if mixed_rehearsal {
-                Self::mixed_bend_budget_for(quote.depth.get(), hold_entitlement)
-            } else {
-                0
-            },
-            #[cfg(any(
-                all(test, feature = "simulated-ingress"),
-                feature = "mixed-transfer-rehearsal"
-            ))]
-            mixed_bend_queued: 0,
             producer,
             hold_entitlement,
             forward_event_horizon: profile.limits().events().forward_event_horizon(),
@@ -1009,48 +847,9 @@ impl PerformanceIngress {
         })
     }
 
-    /// `B = max(H, C - 2H)` for depth `C` and `H > 0` holds, zero for none. The private
-    /// arm separately requires `C >= 2H + 1`; a shallower store gets `B = H` and is
-    /// refused there.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    fn mixed_bend_budget_for(depth: usize, holds: EventCount) -> usize {
-        let holds = holds.get() as usize;
-        if holds == 0 {
-            return 0;
-        }
-        holds.max(depth.saturating_sub(holds.saturating_mul(2)))
-    }
-
     /// The producer this store belongs to.
     pub const fn producer(&self) -> ProducerId {
         self.producer
-    }
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    pub(crate) fn bind_mixed_stealing(
-        &mut self,
-        plan: &crate::plan::CompiledPlan,
-        target: crate::plan::NoteSlot,
-    ) {
-        self.stealing = plan.stealing_for_producer(target, Some(self.producer));
-        if self.stealing.steals()
-            || plan
-                .note_targets()
-                .get(target.index())
-                .is_some_and(|target| {
-                    target.articulation != crate::schedule::exact::notes::Articulation::Polyphonic
-                })
-        {
-            // Reserve ordinary room for fade/reset/on or a monophonic note change
-            // and its new channel pitch, even for an instrument with one live hold.
-            let holds = self.hold_entitlement.get() as usize;
-            self.mixed_bend_budget = self.mixed_bend_budget.saturating_sub(3).max(holds);
-        }
     }
 
     /// This store's identity, which the stream adopts on first use.
@@ -1101,15 +900,6 @@ impl PerformanceIngress {
     /// starts and releases retain their existing separate reservation accounting.
     pub const fn len(&self) -> usize {
         self.len.saturating_add(self.expression_len)
-    }
-
-    /// The storage length used by the private journal.
-    #[cfg(any(
-        all(test, feature = "simulated-ingress"),
-        feature = "mixed-transfer-rehearsal"
-    ))]
-    pub(crate) fn queue_capacity(&self) -> usize {
-        self.entries.len()
     }
 
     /// Whether both event rings are empty; deferred note reservations are separate.

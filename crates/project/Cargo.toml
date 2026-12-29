@@ -9,8 +9,6 @@ repository.workspace = true
 description = "Canonical authoring project model, operations, history, and archive format for Pertylizer Studio"
 
 [features]
-# Opt-in conformance only: the Core edge remains a development dependency.
-mixed-source-rehearsal = ["perty-engine/mixed-transfer-rehearsal"]
 # Shared test documents for sibling crates. Enable only from [dev-dependencies].
 test-fixtures = []
 

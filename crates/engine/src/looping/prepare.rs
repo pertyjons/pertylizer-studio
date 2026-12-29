@@ -521,8 +521,8 @@ pub(super) fn admit_programs(
 }
 
 /// One loop's Session and Compiled charges, as frame offsets from its entry boundary
-/// and from each wrap. Shared by the exclusive owner and the mixed owner's loop offer.
-pub(crate) struct LoopAdmissionShape<'a> {
+/// and from each wrap.
+struct LoopAdmissionShape<'a> {
     /// Frames in one pass; positive.
     pub(crate) length: u64,
     /// Frames from the entry boundary to the first wrap.
@@ -542,7 +542,7 @@ pub(crate) struct LoopAdmissionShape<'a> {
 /// Admit a loop's periodic steady state and its entry junction against `profile`'s
 /// Session and Compiled shares. The windows slide, so the result holds for every
 /// quantum alignment the entry boundary or a wrap can take.
-pub(crate) fn admit_loop_shape(
+fn admit_loop_shape(
     shape: &LoopAdmissionShape<'_>,
     profile: &HostProfile,
 ) -> Result<(), LoopPrepareError> {

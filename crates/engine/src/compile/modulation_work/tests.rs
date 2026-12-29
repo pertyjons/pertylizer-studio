@@ -257,7 +257,7 @@ fn complete_lowering_matches_frozen_parent_with_own_and_deferred_voice_compositi
         graph(1, true, false, false),
         graph(3, true, true, true),
         tables::global_monitor(),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
     ] {
         let (v, p) = tables::analyzed(&ir);
         let (mut warnings, mut old_warnings) = (vec![], vec![]);

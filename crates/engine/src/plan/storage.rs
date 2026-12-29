@@ -68,7 +68,6 @@ impl CompiledPlan {
         for map in &self.prepared_sampler_maps {
             bytes = STORAGE.add(bytes, map.storage_backing_bytes()?)?;
         }
-        bytes = STORAGE.add(bytes, self.producer_programs.storage_backing_bytes()?)?;
         STORAGE.add(bytes, self.path_latencies.storage_backing_bytes()?)
     }
 }

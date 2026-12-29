@@ -219,22 +219,13 @@ fn actual_channel_master_effect_graphs_match_frozen_auxiliary_compiler_audio() {
     );
     assert!(quote.construction_backing_bound().as_u64() >= quote.prepared_backing_bound().as_u64());
     for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let new = sources::compile(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap();
+        let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
         let old = sources::aux_original::compile_original_aux(
             &snapshot,
             &selected,
             profile(),
             limits(),
             policy,
-            VoiceOwnership::Exclusive,
         )
         .unwrap();
         source_storage::tests::compare(&new, &old);

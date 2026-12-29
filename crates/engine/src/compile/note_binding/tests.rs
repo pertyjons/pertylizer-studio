@@ -515,7 +515,7 @@ fn full_lowered_plans_first_faults_and_warnings_match_parent() {
 #[test]
 fn empty_and_unplayed_binding_prices_spare_output_and_skips_zero_reservations() {
     for ir in [
-        post_lowering_tests::fixture(0, false, false, false),
+        post_lowering_tests::fixture(0, false),
         graph(true, true, false),
     ] {
         let plan = old_plan(&ir);

@@ -9,7 +9,7 @@ impl CompilationStorageQuote {
         let routing = RoutingStorageQuote::for_graph(ir)?;
         let samples = SampleSelectionStorageQuote::for_graph(ir)?;
         let warnings = CompilerWarningStorageQuote::for_graph(ir)?;
-        let tail = PostLoweringStorageQuote::for_graph(ir, c.steps)?;
+        let tail = PostLoweringStorageQuote::for_graph(ir)?;
         let mut construction = PreparedBytes::NONE;
         for term in [
             validation.construction_backing_bound(),

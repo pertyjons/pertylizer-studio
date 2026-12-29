@@ -103,7 +103,6 @@ pub(crate) struct NativeBackend {
     pub(crate) host: HostProfile,
     pub(crate) limits: NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
     transfers: SessionTransferLimits,
     text: RuntimeDiagnosticTextLimit,
     source_stop: perty_project::automation::SongTick,
@@ -125,7 +124,6 @@ pub(crate) struct NativeBackendConfiguration {
     pub(crate) host: HostProfile,
     pub(crate) limits: NativeLimits,
     pub(crate) policy: MixPolicy,
-    pub(crate) ownership: VoiceOwnership,
     pub(crate) transfers: SessionTransferLimits,
     pub(crate) text: RuntimeDiagnosticTextLimit,
     pub(crate) source_stop: perty_project::automation::SongTick,
@@ -141,7 +139,6 @@ impl NativeBackend {
             host,
             limits,
             policy,
-            ownership,
             transfers,
             text,
             source_stop,
@@ -185,7 +182,6 @@ impl NativeBackend {
             host,
             limits,
             policy,
-            ownership,
             transfers,
             text,
             source_stop,
@@ -558,7 +554,6 @@ impl CaptureRuntimeBackend<ManagedNativeProgram> for NativeBackend {
                 self.host,
                 self.limits,
                 self.policy,
-                self.ownership,
             )
             .map_err(Self::quote_error)?;
             compiler.reserve_wrapper(bytes::<CompilationGrant>()?)?;

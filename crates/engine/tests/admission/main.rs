@@ -24,9 +24,9 @@ use perty_engine::compile::{RenderConfig, compile};
 use perty_engine::diagnostics::{CompileError, CompileWarning};
 use perty_engine::identity::ProducerId;
 use perty_engine::ir::{
-    AuthoredSourceDeclaration, ChannelTag, ExecutionScope, GraphIr, InternalProducerDeclaration,
-    IrNodeKind, IrObject, IrProgram, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit,
-    NodeId, NoteProducerDeclaration, PlanDeclarations, PortId, ProgramId, SignalDomain, parameters,
+    AuthoredSourceDeclaration, ChannelTag, ExecutionScope, GraphIr, IrNodeKind, IrObject,
+    IrProgram, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit, NodeId,
+    NoteProducerDeclaration, PlanDeclarations, PortId, ProgramId, SignalDomain, parameters,
 };
 use perty_engine::profile::{
     CostBudget, EventLimits, GraphLimits, HostProfile, MemoryLimits, MixingLimits,

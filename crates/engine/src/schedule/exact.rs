@@ -13,7 +13,7 @@
 //! uses. Victim selection is the policy's and never reads a reference. Preparation produces
 //! an ordinary [`CompiledEventScheduler`] with `Compiled` provenance, publishing through the
 //! stream's one arbiter on the existing hot path; no reference reaches the audio thread,
-//! [`EventPayload`](crate::render::EventPayload) or any mixed payload.
+//! [`EventPayload`](crate::render::EventPayload).
 //!
 //! # References are transient labels
 //!
@@ -51,10 +51,7 @@
 //! preparation, while each actual pass mints fresh runtime note identities. It retains the
 //! loop owner's profile, storage, density and no-stealing requirements.
 //!
-//! Mixed target admission accepts the original exact stream through
-//! [`crate::host::mixed_targets::MixedTargetAdmission::admit_exact`]. Shared cold pairing
-//! resolves references to the existing mixed tokens; seeks and fixed-content loops omit
-//! crossing releases while preserving live ownership. Compatible continuation refuses
+//! Compatible continuation refuses
 //! exact input until reference-pairing equivalence has an explicit proof.
 //!
 //! **Excluded by type**, never converted to keyed input: an exact stream is not an
@@ -838,19 +835,6 @@ impl CompiledEventScheduler {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(feature = "mixed-transfer-rehearsal")]
-impl AdmittedExactCompiledStream {
-    pub(crate) fn owned_heap_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
-        let bytes = self
-            .events
-            .capacity()
-            .checked_mul(size_of::<ExactPlanEvent>())?;
-        Some(crate::quantities::PreparedBytes::measured(
-            u64::try_from(bytes).ok()?,
-        ))
-    }
-}
 
 #[cfg(test)]
 mod storage_original;

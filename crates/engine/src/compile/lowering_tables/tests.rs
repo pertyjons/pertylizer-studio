@@ -262,7 +262,7 @@ fn helper_algorithms_values_order_and_actual_backing_match_parent() {
     for ir in [
         graph(3, true, false, false),
         graph(1, false, false, true),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
         global_monitor(),
     ] {
         let (v, p) = analyzed(&ir);
@@ -397,7 +397,7 @@ fn complete_plan_fault_warning_and_valid_fixture_audio_match_parent() {
         graph(1, false, false, true),
         graph(0, false, false, false),
         graph(3, true, true, false),
-        post_lowering_tests::fixture(2, false, false, true),
+        post_lowering_tests::fixture(2, true),
         global_monitor(),
     ] {
         let (v, p) = analyzed(&ir);

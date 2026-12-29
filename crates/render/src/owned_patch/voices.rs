@@ -1,126 +1,44 @@
-//! Splits voices between compiled and live notes.
+//! Voice counts, stealing and allocation of one instrument.
 use super::*;
 
-/// A host resource partition; never canonical instrument data.
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
-#[derive(Debug, Clone, Copy)]
-#[must_use]
-pub struct MixedVoiceSplit {
-    pub(super) compiled: HeldNoteCount,
-    pub(super) live: HeldNoteCount,
-}
-
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
-impl MixedVoiceSplit {
-    pub fn new(compiled: HeldNoteCount, live: HeldNoteCount) -> Result<Self> {
-        if compiled.get() == 0
-            || live.get() == 0
-            || compiled.get().checked_add(live.get()).is_none()
-        {
-            return Err(Fault::InvalidMixedVoiceSplit { compiled, live });
-        }
-        Ok(Self { compiled, live })
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum VoiceOwnership {
-    Exclusive,
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-    Mixed(MixedVoiceSplit),
-}
-
+/// The compiled note producer's admitted range, one voice per simultaneous note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ProducerShape {
-    Exclusive([HeldNoteCount; 1]),
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-    Mixed([HeldNoteCount; 2]),
-}
+pub(super) struct ProducerShape([HeldNoteCount; 1]);
 
 impl ProducerShape {
-    pub(super) fn ranges(&self) -> &[HeldNoteCount] {
-        match self {
-            Self::Exclusive(ranges) => ranges,
-            #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-            Self::Mixed(ranges) => ranges,
-        }
+    pub(super) const fn for_voices(voices: VoiceCount) -> Self {
+        Self([HeldNoteCount::measured(voices.get())])
     }
-    pub(super) fn compiled(self) -> HeldNoteCount {
-        match self {
-            Self::Exclusive([compiled]) => compiled,
-            #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-            Self::Mixed([compiled, _]) => compiled,
-        }
+    pub(super) const fn ranges(&self) -> &[HeldNoteCount] {
+        &self.0
+    }
+    pub(super) const fn compiled(self) -> HeldNoteCount {
+        let [compiled] = self.0;
+        compiled
     }
 }
 
-impl VoiceOwnership {
-    pub(super) fn producer_shape(self, voices: VoiceCount) -> ProducerShape {
-        match self {
-            Self::Exclusive => ProducerShape::Exclusive([HeldNoteCount::measured(voices.get())]),
-            #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-            Self::Mixed(split) => ProducerShape::Mixed([split.compiled, split.live]),
-        }
-    }
-    pub(super) fn declarations(
-        self,
-        voices: VoiceCount,
-        stealing: StealingPolicy,
-    ) -> Result<PlanDeclarations> {
-        let compiled = |count| NoteProducerDeclaration {
+pub(super) fn declarations(
+    voices: VoiceCount,
+    stealing: StealingPolicy,
+) -> Result<PlanDeclarations> {
+    let mut producers = source_storage::reserve(SourceStorageEntries::new(1), "note producers")?;
+    source_storage::push(
+        &mut producers,
+        NoteProducerDeclaration {
             compiled: true,
-            simultaneous_notes: count,
+            simultaneous_notes: ProducerShape::for_voices(voices).compiled(),
             simultaneous_holds: EventCount::NONE,
-        };
-        let producers = match self.producer_shape(voices) {
-            ProducerShape::Exclusive([capacity]) => {
-                let mut producers =
-                    source_storage::reserve(SourceStorageEntries::new(1), "note producers")?;
-                source_storage::push(&mut producers, compiled(capacity), "note producers")?;
-                producers
-            }
-            #[cfg(all(test, feature = "mixed-source-rehearsal"))]
-            ProducerShape::Mixed([compiled_capacity, live_capacity]) => {
-                let total = compiled_capacity
-                    .get()
-                    .checked_add(live_capacity.get())
-                    .ok_or(Fault::InvalidMixedVoiceSplit {
-                        compiled: compiled_capacity,
-                        live: live_capacity,
-                    })?;
-                if total != voices.get() {
-                    return Err(Fault::MixedVoiceTotal {
-                        total: HeldNoteCount::measured(total),
-                        authored: voices,
-                    });
-                }
-                let mut producers =
-                    source_storage::reserve(SourceStorageEntries::new(2), "note producers")?;
-                source_storage::push(
-                    &mut producers,
-                    compiled(compiled_capacity),
-                    "note producers",
-                )?;
-                source_storage::push(
-                    &mut producers,
-                    NoteProducerDeclaration {
-                        compiled: false,
-                        simultaneous_notes: live_capacity,
-                        simultaneous_holds: EventCount::measured(live_capacity.get()),
-                    },
-                    "note producers",
-                )?;
-                producers
-            }
-        };
-        Ok(PlanDeclarations {
-            note_producers: producers,
-            held_notes: HeldNoteCount::measured(voices.get()),
-            voices_per_instrument: voices,
-            stealing,
-            ..PlanDeclarations::default()
-        })
-    }
+        },
+        "note producers",
+    )?;
+    Ok(PlanDeclarations {
+        note_producers: producers,
+        held_notes: HeldNoteCount::measured(voices.get()),
+        voices_per_instrument: voices,
+        stealing,
+        ..PlanDeclarations::default()
+    })
 }
 
 #[cfg(test)]
@@ -143,10 +61,7 @@ pub(super) fn stealing_disposition(instance: &InstrumentInstance) -> Option<Disp
     })
 }
 
-pub(super) fn stealing_policy(
-    instance: &InstrumentInstance,
-    _ownership: VoiceOwnership,
-) -> Result<StealingPolicy> {
+pub(super) fn stealing_policy(instance: &InstrumentInstance) -> Result<StealingPolicy> {
     let fade = perty_engine::time::FrameCount::new(128);
     Ok(match instance.performance.stealing_strategy {
         StealingStrategy::None => StealingPolicy::None,

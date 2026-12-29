@@ -11,7 +11,7 @@ impl StreamControl {
     /// Offer a live note-on into a producer's ingress store.
     ///
     /// Articulated targets require physical key occurrences, channel ownership and
-    /// recall. The mixed live owner under `mixed-transfer-rehearsal` tracks these.
+    /// recall, which [`crate::host::live::LiveInputStream`] tracks.
     ///
     /// The off-thread half owns the minter, so the offer is made here rather than on the
     /// store: an identity minted from any other table is one the renderer refuses as

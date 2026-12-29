@@ -11,14 +11,10 @@
 //! capacity reaching the audio thread without having passed admission is a defect
 //! rather than a fallback.
 
-#[cfg(feature = "mixed-transfer-rehearsal")]
-pub(crate) mod binding;
 #[cfg(feature = "simulated-ingress")]
 pub(crate) mod continuation;
 #[cfg(feature = "simulated-ingress")]
 pub(crate) mod note_binding;
-#[cfg(feature = "mixed-transfer-rehearsal")]
-pub(crate) mod prospective_binding;
 #[cfg(feature = "simulated-ingress")]
 pub use continuation::ContinuationError;
 
@@ -262,10 +258,6 @@ impl ParameterInstanceSpan {
     /// The number of instance rows in the span.
     pub const fn count(self) -> u32 {
         self.len
-    }
-
-    pub(crate) fn indices(self) -> std::ops::Range<u32> {
-        self.first..self.first + self.len
     }
 }
 
@@ -1192,10 +1184,6 @@ impl LocalVoiceIndex {
     pub(crate) const fn as_usize(self) -> usize {
         self.0 as usize
     }
-
-    pub(crate) const fn as_u32(self) -> u32 {
-        self.0 as u32
-    }
 }
 
 /// One global logical identity index's compiled mapping to `(group, local_instance)`.
@@ -1338,7 +1326,7 @@ impl SampleSlot {
 /// A note destination's shared record, bound to its owning plan and state node.
 ///
 /// Unlike a bare [`PreparedSlot`], this binding retains its plan and node when copied.
-/// A mixed binding is detected and refused when used. Private fields keep owner, node
+/// A binding that combines two owners is detected and refused when used. Private fields keep owner, node
 /// and address together; host continuation normalizes a checked binding only for comparison.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -1598,7 +1586,6 @@ pub struct CompiledPlan {
     /// review found exactly that: the authored link proved the index resolved and was
     /// non-compiled, which is not the same as proving it was *unclaimed*.
     authored_sources: Vec<crate::ir::AuthoredSourceDeclaration>,
-    pub(crate) producer_programs: crate::producer_programs::ProducerPrograms,
     compiled_note_producer: Option<crate::identity::ProducerId>,
     forward_event_horizon: FrameCount,
     path_latencies: crate::latency::PathLatencies,
@@ -1682,41 +1669,12 @@ impl CompiledPlan {
             .map_or(self.stealing(), |grant| grant.stealing())
     }
 
-    /// Build a synthetic future declaration for the mixed binding refusal test.
-    #[cfg(test)]
-    pub(crate) fn set_parameter_rate_for_test(
-        &mut self,
-        slot: ParameterSlot,
-        rate: ControlRate,
-    ) -> bool {
-        if slot.plan() != self.id {
-            return false;
-        }
-        let Some(first) = self.parameter_targets.get(slot.index()) else {
-            return false;
-        };
-        let Some(count) = first.instances.as_usize() else {
-            return false;
-        };
-        for target in self
-            .parameter_targets
-            .iter_mut()
-            .skip(slot.index())
-            .take(count)
-        {
-            target.rate = rate;
-        }
-        true
-    }
-
     /// Additional retained table capacity for an owning host. Compiler resource rows
     /// cover DSP payloads/scratch, not every Vec backing and the shared plan container.
     /// Some outer tables overlap those rows; charging both is deliberately conservative.
     #[cfg(feature = "simulated-ingress")]
     pub(crate) fn host_table_bytes(&self) -> Option<u64> {
-        let mut bytes = u64::try_from(size_of::<Self>() + 256)
-            .ok()?
-            .checked_add(self.producer_programs.heap_bytes())?;
+        let mut bytes = u64::try_from(size_of::<Self>() + 256).ok()?;
         bytes = bytes.checked_add(
             u64::try_from(self.ops.capacity().checked_mul(size_of::<PlanOp>())?).ok()?,
         )?;
@@ -1948,7 +1906,7 @@ impl CompiledPlan {
     {
         use crate::compile::storage::{PreparationStage, StorageContext};
         let s = StorageContext::new(PreparationStage::Finalization);
-        let mut bytes = self.producer_programs.storage_backing_bytes()?;
+        let mut bytes = crate::quantities::PreparedBytes::NONE;
         for term in [
             s.bytes::<HeldNoteCount>(self.note_producer_ranges.capacity())?,
             s.bytes::<EventCount>(self.note_producer_holds.capacity())?,
@@ -2073,7 +2031,6 @@ impl CompiledPlan {
             voice_group_grants,
             grouped_voice_policy,
             authored_sources,
-            producer_programs: crate::producer_programs::ProducerPrograms::default(),
             compiled_note_producer,
             forward_event_horizon,
             path_latencies,
@@ -2246,23 +2203,6 @@ impl CompiledPlan {
             .max(1)
     }
 
-    /// Map `(instance_groups[position], local)` back to its global logical identity
-    /// index (cold helper; returns `None` if the group carries zero producer grants).
-    pub(crate) fn instance_group_logical_voice(
-        &self,
-        position: usize,
-        local: LocalVoiceIndex,
-    ) -> Option<usize> {
-        if self.voice_identity_map.is_empty() {
-            let index = local.as_usize();
-            return (index < self.voice_instances().get() as usize).then_some(index);
-        }
-        let owner = self.instance_group_owners.get(position).copied()?;
-        self.voice_identity_map
-            .iter()
-            .position(|entry| entry.group() == owner && entry.local() == local)
-    }
-
     /// The renderer's side of [`crate::ir::GraphIr::steal_expansion`]: a reset writes one
     /// control per instance group belonging to the taken voice's instrument.
     pub fn steal_expansion(&self) -> crate::quantities::WritesPerNote {
@@ -2318,14 +2258,9 @@ impl CompiledPlan {
         &self.non_voice_state_nodes
     }
 
+    #[cfg(test)]
     pub(crate) fn authored_steps(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
         &self.authored_state_nodes
-    }
-
-    /// Admitted maximum full-history clear writes, excluded from the uncalibrated
-    /// advisory CPU ratio. These first consumers are load tooling only.
-    pub const fn internal_clear_sample_writes_per_quantum(&self) -> crate::quantities::SampleCount {
-        self.producer_programs.internal_clear_work
     }
 
     /// The operations, in execution order.
@@ -2424,7 +2359,7 @@ impl CompiledPlan {
     }
 
     /// Resolve one occurrence's destination inside an addressable parameter group.
-    /// The renderer and off-thread mixed target binding use this one mapping.
+    /// The renderer uses this one mapping.
     pub(crate) fn parameter_row_for_identity(
         &self,
         first: ParameterSlot,
@@ -3030,9 +2965,6 @@ impl CompiledPlan {
 mod sampler_storage_tests;
 
 mod sampler_hot;
-
-#[cfg(test)]
-mod producer_proof_tests;
 
 #[cfg(test)]
 mod step_input_original;

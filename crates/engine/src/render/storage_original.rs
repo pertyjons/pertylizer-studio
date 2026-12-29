@@ -1,7 +1,7 @@
 //! Complete d967b4da constructor; only its associated function name/visibility changes.
 use super::*;
 impl PreparedRenderer {
-    pub(super) fn prepare_mixed_original(
+    pub(super) fn prepare_original(
         plan: std::sync::Arc<CompiledPlan>,
         anchor: StreamAnchor,
         epoch: StreamEpoch,
@@ -177,8 +177,13 @@ impl PreparedRenderer {
         // What the widest of this plan's events writes: a note-on's expansion, gate included,
         // or a sample-positioned parameter write fanned out over the instances of the widest
         // group such a write can address (`P06-S001`).
-        let writes_per_note =
-            usize::try_from(widest_event_writes(&plan).get()).unwrap_or(usize::MAX);
+        let writes_per_note = usize::try_from(
+            release_group_writes(plan.max_writes_per_note())
+                .fanned_out(plan.sample_positioned_fan_out())
+                .widest(plan.steal_expansion())
+                .get(),
+        )
+        .unwrap_or(usize::MAX);
         // A mass release writes the gate and trigger destinations of each ended note.
         // It does not expand a release group, fan a parameter across voices or steal.
         let boundary_writes_per_note = plan.max_writes_per_note().get() as usize;
@@ -217,14 +222,10 @@ impl PreparedRenderer {
                 });
 
         Ok(Self {
-            producer_runtime: crate::producer_programs::ProducerRuntime::prepare(
-                &plan.producer_programs,
-            )?,
             // ADR-0041 clause 13: the arena is one allocation of variable-width regions,
             // sized by the extent the assignment reached rather than by a count of
             // uniform slots.
             buffers: vec![0.0; plan.arena_samples()],
-            mixed_partition: None,
             output_carry,
             // Primed: `Q` frames of silence are already available to serve.
             carry_frames: quantum,
@@ -275,7 +276,6 @@ impl PreparedRenderer {
                 events_per_quantum
                     .saturating_mul(writes_per_note)
                     .saturating_add(identity_indices.saturating_mul(boundary_writes_per_note))
-                    .saturating_add(plan.producer_programs.internal_bound.get() as usize)
                     .saturating_add(plan.modulated_sample_positioned_rows() as usize)
                     .saturating_add(records)
             ],
@@ -302,8 +302,6 @@ impl PreparedRenderer {
             clock: SampleTime::ZERO,
             channels,
             diagnostics: DiagnosticsReport::default(),
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            rehearsal_usage: rehearsal::RehearsalCounters::default(),
         })
     }
 }

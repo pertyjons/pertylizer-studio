@@ -20,19 +20,13 @@ pub(super) fn build_rows_original(
     // the record width unless the tables outweigh every node's records, in which case no
     // single authored object is responsible and the plan is — which is what `IrObject::Plan`
     // means in this report.
-    let program_bytes = crate::producer_programs::declaration_bytes(declarations);
-    let prepared_bytes = PreparedBytes::measured(
-        node_prepared_bytes
-            .get()
-            .saturating_add(tuning_bytes)
-            .saturating_add(program_bytes),
-    );
-    let prepared_contributor =
-        if tuning_bytes.saturating_add(program_bytes) > node_prepared_bytes.get() {
-            IrObject::Plan
-        } else {
-            node_contributor
-        };
+    let prepared_bytes =
+        PreparedBytes::measured(node_prepared_bytes.get().saturating_add(tuning_bytes));
+    let prepared_contributor = if tuning_bytes > node_prepared_bytes.get() {
+        IrObject::Plan
+    } else {
+        node_contributor
+    };
     let (mutable_bytes, mutable_contributor) =
         ir.mutable_bytes(inserted_records, capabilities.sample_rate());
     let mutable_bytes =
@@ -69,21 +63,6 @@ pub(super) fn build_rows_original(
         ir.voice_instances(),
     );
 
-    let internal_bound = declarations
-        .internal_producers
-        .iter()
-        .fold(0_u32, |count, producer| {
-            count.saturating_add(producer.per_quantum().get())
-        });
-    let scratch_bytes = PreparedBytes::measured(scratch_bytes.get().saturating_add(
-        crate::producer_programs::internal_scratch_bytes(EventCount::measured(internal_bound)),
-    ));
-    let scratch_bytes = PreparedBytes::measured(
-        scratch_bytes.get().saturating_add(
-            (declarations.runtime_parameters.len() as u64)
-                .saturating_mul(size_of::<EventCount>() as u64),
-        ),
-    );
     let node_count = NodeCount::measured(u32::try_from(ir.nodes().len()).unwrap_or(u32::MAX));
     // A modulation edge is an edge of the plan (`SOUND-INV-027`): it is walked by the
     // schedule and read every quantum, so it is admitted against the same count.
@@ -419,16 +398,10 @@ pub(super) fn build_rows_original(
     // mutually exclusive"; no such proof exists and none is built here, so every declared
     // source counts. Summing is the conservative direction: it can refuse a plan whose
     // sources never actually coincide, never admit one whose sources do.
-    let parameter_authored = declarations
-        .runtime_parameters
-        .iter()
-        .fold(0_u64, |sum, program| {
-            sum.saturating_add(u64::from(program.destination_occupancy().get()))
-        });
     let authored = declarations
         .authored_sources
         .iter()
-        .fold(parameter_authored, |total, source| {
+        .fold(0_u64, |total, source| {
             total.saturating_add(u64::from(source.destination_occupancy.get()))
         });
     rows.push(ResourceRow::new(
@@ -490,20 +463,10 @@ pub(super) fn build_rows_original(
         IrObject::Plan,
     ));
 
-    // ADR-0046 clause 1: "the internal share covers the sum of every **admitted** internal
-    // producer's declared per-quantum maximum, which is a complete bound only because clause
-    // 2 confines an internal emission to the quantum that generates it". The confinement is
-    // why one number per producer suffices; without it a per-quantum rate would say nothing
-    // about occupancy at a destination admitted earlier.
-    let internal = declarations
-        .internal_producers
-        .iter()
-        .fold(0_u64, |total, producer| {
-            total.saturating_add(u64::from(producer.per_quantum().get()))
-        });
+    // No renderer-internal producer exists, so the plan requests nothing of this share.
     rows.push(ResourceRow::new(
         ResourceField::InternalEventShare,
-        events_requested(internal),
+        ResourceAmount::Events(EventCount::NONE),
         ResourceAmount::Events(limits.events().shares().internal_event_share()),
         IrObject::Plan,
     ));

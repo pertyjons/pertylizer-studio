@@ -12,8 +12,6 @@
 //!   drop counters existed for years and reached no consumer at all, which is the
 //!   specific failure the report is the control against.
 
-mod hot;
-
 use thiserror::Error;
 
 use crate::ir::{IrError, IrObject};
@@ -91,8 +89,6 @@ pub enum CompileError {
         node: crate::ir::NodeId,
         message: &'static str,
     },
-    #[error("mixed producer program: {reason}")]
-    ProducerProgram { reason: &'static str },
     /// No process-local plan identity remains; no plan may alias an older one.
     #[error("plan identity space is exhausted")]
     PlanIdentityExhausted,
@@ -979,10 +975,6 @@ pub enum CompileWarning {
     WarningStorageUnavailable {
         cause: crate::compile::storage::PreparationStorageError,
     },
-    /// Periodic full-history clears have no calibrated CPU coefficient.
-    InternalClearCostUnqualified {
-        samples_per_quantum: crate::quantities::SampleCount,
-    },
     /// Audio-rate work at maximum configured polyphony exceeds the static advisory threshold.
     AudioScriptWork {
         estimate: crate::script::AudioScriptCost,
@@ -1035,13 +1027,6 @@ impl std::fmt::Display for CompileWarning {
                 f,
                 "warning details are incomplete because diagnostic storage is unavailable: {cause}"
             ),
-            Self::InternalClearCostUnqualified {
-                samples_per_quantum,
-            } => write!(
-                f,
-                "internal clears require at most {} sample writes/quantum excluded from predicted_quantum_cost_ratio; load tooling only, no CPU admission bound",
-                samples_per_quantum.as_usize()
-            ),
             Self::AudioScriptWork { estimate } => write!(
                 f,
                 "{} audio script: {} VM work units/evaluation x {} frames x {} voices = {} units/quantum (advisory threshold {}); this is not a CPU-time estimate",
@@ -1086,16 +1071,6 @@ pub enum RenderError {
         "parameter {slot:?} permits only zero scalar writes; positive gates require note context"
     )]
     NoteContextWrite { slot: crate::plan::ParameterSlot },
-    #[error("{class} producer runtime storage is inconsistent")]
-    ProducerStorage {
-        class: crate::publish::ProducerClass,
-    },
-    #[error("{class} producer exceeded its admitted envelope")]
-    ProducerBound {
-        class: crate::publish::ProducerClass,
-    },
-    #[error(transparent)]
-    ProducerPublication(crate::publish::PublicationFault),
     /// A prepared note target cannot fit the group's cached index representation.
     #[error("prepared note target index {index} is not representable")]
     NoteTargetUnrepresentable { index: usize },
@@ -1247,7 +1222,6 @@ pub struct DiagnosticsReport {
     oversized_callback_faults: u64,
     clock_exhaustion_faults: u64,
     publication_faults: u64,
-    internal_producer_faults: u64,
     authored_source_faults: u64,
     displacement_faults: u64,
     late_activations: u64,
@@ -1449,11 +1423,6 @@ impl DiagnosticsReport {
     /// Times the render clock could not advance.
     pub const fn clock_exhaustion_faults(&self) -> u64 {
         self.clock_exhaustion_faults
-    }
-
-    /// Terminal renderer-internal producer failures, separate from external publication.
-    pub const fn internal_producer_faults(&self) -> u64 {
-        self.internal_producer_faults
     }
 
     /// Terminal authored-source failures; the owning source retains their kind.

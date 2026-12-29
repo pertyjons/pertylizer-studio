@@ -54,8 +54,7 @@ use crate::render::{EventEnvelope, EventPayload, NoteEdge, TimedEvent};
 use crate::stream::StreamControl;
 use crate::time::{Located, PlanPosition, SampleTime, StreamAnchor, StreamEpoch, TimeSource};
 
-/// Internal minter operations used by off-thread stamping. A mixed owner does not
-/// stamp: its audio half mints compiled occurrences from pairing tokens.
+/// Internal minter operations used by off-thread stamping.
 pub(crate) trait StampMinter {
     fn table_id(&self) -> crate::identity::TableId;
     fn mint_keyed(
@@ -422,21 +421,6 @@ pub enum SchedulePrepareError {
     /// Cold identity-copy storage could not be reserved; no state was published.
     #[error(transparent)]
     IdentityStorage(#[from] crate::identity::IdentityStorageError),
-    /// The plan's compiled producer and capacity do not match a mixed owner's
-    /// compiled span.
-    #[error(
-        "compiled {producer} plans {planned} indices, but this span holds {actual} for {owned}"
-    )]
-    CompiledRangeMismatch {
-        /// The producer named by the compiled plan.
-        producer: crate::identity::ProducerId,
-        /// The producer whose span the mixed owner pairs.
-        owned: crate::identity::ProducerId,
-        /// The held-note capacity declared by the plan.
-        planned: crate::quantities::HeldNoteCount,
-        /// The extent of the compiled span.
-        actual: crate::quantities::HeldNoteCount,
-    },
     /// A release names a node with no unreleased note-on before it.
     ///
     /// A compiled list is authored, so this is a malformed plan rather than a runtime
@@ -1246,19 +1230,10 @@ impl<T: Copy> OpenNotes<T> {
     /// held. The victim is the policy's: a reference never decides which voice is taken.
     #[cfg(test)]
     pub(crate) fn open_at(&mut self, now: u64, address: NoteAddress, tag: T) -> Opened<T> {
-        match self.open_at_with::<storage::Grow>(now, address, tag) {
+        match self.open_for_plan_with::<storage::Grow>(now, address, tag, None) {
             Ok(opened) => opened,
             Err(never) => match never {},
         }
-    }
-
-    pub(crate) fn open_at_with<P: storage::BookStorage>(
-        &mut self,
-        now: u64,
-        address: NoteAddress,
-        tag: T,
-    ) -> Result<Opened<T>, P::Error> {
-        self.open_for_plan_with::<P>(now, address, tag, None)
     }
 
     pub(crate) fn open_for_plan_with<P: storage::BookStorage>(
@@ -1421,38 +1396,6 @@ impl<T: Copy> OpenNotes<T> {
             .copied()
             .filter(|open| open.ends.is_none())
             .collect()
-    }
-
-    /// Borrow unreleased entries in the same oldest-first order as entries(),
-    /// without allocating a snapshot.
-    pub(crate) fn unreleased(&self) -> impl Iterator<Item = &OpenNote<T>> {
-        self.entries.iter().filter(|open| open.ends.is_none())
-    }
-
-    /// Copy the complete scratch allocation cold, preserving its capacity and policy.
-    pub(crate) fn try_copy(&self) -> Result<Self, ScheduleStorageError> {
-        let mut entries = storage::reserve(self.entries.capacity(), "copied note book")?;
-        for entry in &self.entries {
-            storage::push(&mut entries, *entry, "copied note book")?;
-        }
-        let mut stolen = storage::reserve(self.stolen.capacity(), "copied stolen book")?;
-        for entry in &self.stolen {
-            storage::push(&mut stolen, *entry, "copied stolen book")?;
-        }
-        Ok(Self {
-            entries,
-            stolen,
-            capacity: self.capacity,
-            policy: self.policy,
-        })
-    }
-    pub(crate) fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
-        storage::add(
-            storage::bytes::<OpenNote<T>>(self.entries.capacity())?,
-            storage::bytes::<OpenNote<T>>(self.stolen.capacity())?,
-        )
     }
 
     /// Record a refused note without erasing its exact occurrence address.
@@ -2165,16 +2108,6 @@ impl AdmittedCompiledStream {
         &self,
     ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
         storage::bytes::<PlanEvent>(self.events.capacity())
-    }
-}
-
-#[cfg(feature = "mixed-transfer-rehearsal")]
-impl AdmittedCompiledStream {
-    pub(crate) fn owned_heap_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
-        let bytes = self.events.capacity().checked_mul(size_of::<PlanEvent>())?;
-        Some(crate::quantities::PreparedBytes::measured(
-            u64::try_from(bytes).ok()?,
-        ))
     }
 }
 

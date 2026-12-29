@@ -50,11 +50,10 @@ pub(crate) fn compile_original(
     host: HostProfile,
     limits: NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<NativeProgram> {
     let binding = binding(snapshot, requests, &limits)?;
     let timing_quote = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
-    let mut graph = lower_graph(snapshot, &binding, host, &limits, policy, ownership)?;
+    let mut graph = lower_graph(snapshot, &binding, host, &limits, policy)?;
     let map = tempo(snapshot, host, limits.clock)?;
     let mut contexts = Vec::new();
     let mut native_timing_sites =
@@ -166,7 +165,6 @@ pub(crate) fn compile_original(
     Ok(NativeProgram {
         snapshot: snapshot.clone(),
         plan: std::sync::Arc::new(graph.plan),
-        #[cfg(feature = "mixed-source-rehearsal")]
         target: Some(graph.target),
         notes,
         contexts,

@@ -1,5 +1,5 @@
 //! Conservative, off-thread matching for stopped-session non-voice DSP migration.
-//! This is not voice/identity migration or a mixed-reset policy.
+//! This is not voice/identity migration.
 mod hot;
 #[cfg(test)]
 mod tests;

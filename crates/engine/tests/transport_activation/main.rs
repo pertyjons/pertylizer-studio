@@ -7,15 +7,10 @@
 #[path = "../common/mod.rs"]
 mod common;
 
-use std::collections::BTreeSet;
-
 use perty_engine::admit::AdmissionError;
-use perty_engine::host::mixed_targets::{
-    MixedCompiledInput, MixedTargetAdmission, MixedTargetError,
-};
 use perty_engine::identity::ProducerId;
 use perty_engine::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
-use perty_engine::plan::{CompiledPlan, NodeSlot, PlanOp};
+use perty_engine::plan::CompiledPlan;
 use perty_engine::publish::{ProducerClass, PublicationArbiter};
 use perty_engine::quantities::{
     Amplitude, ChannelLayout, EventCount, MidiNote, NormalizedValue, Seconds, Velocity,
@@ -24,10 +19,7 @@ use perty_engine::render::{AudioBlockMut, PreparedRenderer};
 use perty_engine::schedule::{
     AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent,
 };
-use perty_engine::stream::{
-    ActivationBuildError, ActivationRequest, MixedInitialPrepareError, MixedJoinedStream,
-    StreamControl,
-};
+use perty_engine::stream::{ActivationBuildError, ActivationRequest, StreamControl};
 use perty_engine::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor};
 use perty_engine::transport::{ActivationRefused, ActivationSequence, LoopInterval};
 
@@ -37,8 +29,6 @@ mod fixtures;
 use fixtures::*;
 mod histories;
 mod loops;
-mod mixed_targets;
-use mixed_targets::*;
 mod offers;
 mod producers;
 use producers::*;

@@ -72,15 +72,7 @@ fn readonly_native_ir_shape_actual_array_backing_and_returned_records_fit_quote(
                 quote.own_array_backing_bound().as_u64()
             );
             drop(arrays);
-            let graph = lower_graph(
-                &snapshot,
-                &binding,
-                profile(),
-                &limits(),
-                policy,
-                VoiceOwnership::Exclusive,
-            )
-            .unwrap();
+            let graph = lower_graph(&snapshot, &binding, profile(), &limits(), policy).unwrap();
             assert!(
                 returned_backing(&graph).unwrap().as_u64()
                     <= quote.returned_backing_bound().as_u64()
@@ -90,22 +82,13 @@ fn readonly_native_ir_shape_actual_array_backing_and_returned_records_fit_quote(
                     >= quote.own_array_backing_bound().as_u64()
                         + quote.ir_quote().construction_backing_bound().get()
             );
-            let new = sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-                VoiceOwnership::Exclusive,
-            )
-            .unwrap();
+            let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
             let old = sources::ir_original::compile_original_ir(
                 &snapshot,
                 &selected,
                 profile(),
                 limits(),
                 policy,
-                VoiceOwnership::Exclusive,
             )
             .unwrap();
             source_storage::tests::compare(&new, &old);
@@ -122,73 +105,4 @@ fn readonly_native_ir_shape_actual_array_backing_and_returned_records_fit_quote(
         ))
     });
     assert_eq!(info.count_total, 0);
-}
-#[cfg(feature = "mixed-source-rehearsal")]
-#[test]
-fn mixed_native_ir_storage_keeps_producer_ranges_audio_and_late_split_validation() {
-    let (data, assets) = fixture();
-    let snapshot = capture(data, assets);
-    let selected = requests(&snapshot);
-    let split =
-        MixedVoiceSplit::new(HeldNoteCount::measured(1), HeldNoteCount::measured(1)).unwrap();
-    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let quote = NativeProgram::mixed_graph_array_storage_quote(
-            &snapshot,
-            &selected,
-            limits(),
-            policy,
-            split,
-        )
-        .unwrap();
-        assert_eq!(quote.producer_entries().get(), 2);
-        let new = sources::compile(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Mixed(split),
-        )
-        .unwrap();
-        let old = sources::ir_original::compile_original_ir(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Mixed(split),
-        )
-        .unwrap();
-        source_storage::tests::compare(&new, &old);
-    }
-    let invalid =
-        MixedVoiceSplit::new(HeldNoteCount::measured(2), HeldNoteCount::measured(1)).unwrap();
-    let quote = NativeProgram::mixed_graph_array_storage_quote(
-        &snapshot,
-        &selected,
-        limits(),
-        MixPolicy::FloatHeadroom,
-        invalid,
-    )
-    .unwrap();
-    assert_eq!(quote.producer_entries().get(), 2);
-    let new = sources::compile(
-        &snapshot,
-        &selected,
-        profile(),
-        limits(),
-        MixPolicy::FloatHeadroom,
-        VoiceOwnership::Mixed(invalid),
-    )
-    .unwrap_err();
-    let old = sources::ir_original::compile_original_ir(
-        &snapshot,
-        &selected,
-        profile(),
-        limits(),
-        MixPolicy::FloatHeadroom,
-        VoiceOwnership::Mixed(invalid),
-    )
-    .unwrap_err();
-    assert_eq!(new.to_string(), old.to_string());
 }

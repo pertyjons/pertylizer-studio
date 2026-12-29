@@ -8,9 +8,7 @@
 use crate::compile::{RenderConfig, compile};
 #[cfg(feature = "simulated-ingress")]
 use crate::identity::ProducerId;
-use crate::identity::{
-    CompiledRangeMinter, IdentityTable, LiveRangeMinter, OrphanCause, Resolution,
-};
+use crate::identity::Resolution;
 #[cfg(feature = "simulated-ingress")]
 use crate::ingress::{ExhaustedResource, IngressRefused, PerformanceIngress};
 use crate::ir::{

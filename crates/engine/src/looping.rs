@@ -3,7 +3,6 @@
 mod hot;
 pub mod journal;
 mod prepare;
-pub(crate) use prepare::{LoopAdmissionShape, admit_loop_shape};
 #[cfg(test)]
 mod tests;
 
@@ -68,7 +67,7 @@ impl LoopSettings {
 pub enum LoopPrepareError {
     #[error("live release groups cannot enter a compiled loop template")]
     LiveReleaseGroup,
-    #[error("scoped mixed restoration cannot enter an exclusive compiled loop")]
+    #[error("a scoped restoration outside its crossing gate cannot enter a compiled loop")]
     ScopedRestore,
     #[error("loop entry lies outside the interval")]
     Entry,

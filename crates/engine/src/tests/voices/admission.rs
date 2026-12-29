@@ -168,50 +168,6 @@ fn the_voice_count_is_admitted_as_derived_from_the_producers() {
     assert!(compile(&voice(2), &RenderConfig::new(host)).plan().is_ok());
 }
 
-#[test]
-fn compiled_and_live_ranges_mint_disjointly_from_one_split_table() {
-    let plan = admit(&voice(4));
-    let slot = plan.resolve_note(ENVELOPE).expect("playable envelope");
-    let key = MidiNote::new(60).expect("keyboard key");
-    let table = IdentityTable::from_admitted_ranges(&[
-        HeldNoteCount::measured(4),
-        HeldNoteCount::measured(4),
-    ])
-    .expect("disjoint ranges");
-    let (first, second) = table.split_fresh_two().expect("fresh table");
-    let mut compiled = CompiledRangeMinter::from_partition(first);
-    let mut live = LiveRangeMinter::from_partition(second);
-    let old_live = live.mint_keyed(slot, key).expect("live room");
-
-    let first_note = compiled.mint_keyed(slot, key).expect("compiled room");
-    assert_eq!(compiled.release(first_note), Resolution::Live);
-    assert_eq!(live.release(old_live), Resolution::Live);
-    let new_live = live
-        .mint_keyed(slot, key)
-        .expect("live index reuses safely");
-    let second_note = compiled.mint_keyed(slot, key).expect("compiled reuse");
-
-    assert!(first_note.index() < 4 && second_note.index() < 4);
-    assert!(old_live.index() >= 4 && new_live.index() >= 4);
-    assert_eq!(first_note.index(), second_note.index());
-    assert_ne!(first_note, second_note);
-    assert_eq!(compiled.live_identities(), vec![second_note]);
-    assert_eq!(
-        compiled.resolve(first_note),
-        Resolution::Orphan(OrphanCause::SupersededGeneration)
-    );
-    assert_eq!(compiled.resolve(second_note), Resolution::Live);
-    assert_eq!(
-        compiled.resolve(new_live),
-        Resolution::Orphan(OrphanCause::FreeIndex)
-    );
-    assert_eq!(live.resolve(new_live), Resolution::Live);
-    assert_eq!(
-        live.resolve(old_live),
-        Resolution::Orphan(OrphanCause::SupersededGeneration)
-    );
-}
-
 #[cfg(feature = "simulated-ingress")]
 #[test]
 fn exclusive_live_identity_cannot_bypass_articulated_occurrence_tracking() {

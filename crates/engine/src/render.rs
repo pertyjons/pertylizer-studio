@@ -15,11 +15,6 @@
 //! [`RenderError`]; a `debug_assert` cannot define release behaviour because it
 //! compiles out of the build that runs.
 
-#[cfg(feature = "mixed-transfer-rehearsal")]
-mod rehearsal;
-#[cfg(feature = "mixed-transfer-rehearsal")]
-pub use rehearsal::{RehearsalRendererStorage, RehearsalRendererUsage, RehearsalUsageError};
-
 #[cfg(feature = "simulated-ingress")]
 pub(crate) mod migration;
 #[cfg(feature = "simulated-ingress")]
@@ -36,112 +31,6 @@ use crate::node::kernels::{NodeState, TimedControl};
 use crate::plan::{CompiledPlan, PlanOp};
 use crate::quantities::{ChannelLayout, EventCount, ParameterValue, RecordCount};
 use crate::time::{FrameCount, QUANTUM_FRAMES, SampleTime, StreamAnchor, StreamEpoch, TimeSource};
-
-/// Why a bound mixed renderer could not release its sounding compiled producer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum MixedBoundaryReleaseError {
-    #[error("renderer has no mixed instance partition")]
-    Unbound,
-    #[error("producer {offered} is not the bound compiled producer {expected}")]
-    WrongProducer {
-        expected: crate::identity::ProducerId,
-        offered: crate::identity::ProducerId,
-    },
-    #[error("a previous boundary release is still queued")]
-    PendingBoundary,
-    #[error("mixed boundary {offered} is not the renderer clock {clock}")]
-    ClockMismatch {
-        clock: SampleTime,
-        offered: SampleTime,
-    },
-    #[error("the ended-note buffer is shorter than the compiled producer span")]
-    EndedStorage,
-    #[error("sounding note {note:?} has a destination outside compiled-owned rows")]
-    UnboundTarget { note: crate::plan::NoteSlot },
-    #[error("{needed} boundary controls exceed {available} prepared slots")]
-    GateStorage { needed: usize, available: usize },
-}
-
-/// Why a stopped mixed renderer cannot prove boundary storage before arm.
-/// Every variant is defensive for a valid bound owner prepared from one plan;
-/// tests shorten actual storage to verify that preflight itself does not mutate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum MixedBoundaryStorageError {
-    #[error("renderer has no matching mixed partition and registry range")]
-    Partition,
-    #[error("a prior boundary release is still queued")]
-    PendingBoundary,
-    #[error("mixed boundary storage extent cannot be represented")]
-    ExtentUnrepresentable,
-    #[error("compiled boundary needs {needed} ended-note cells, but has {available}")]
-    Ended { needed: usize, available: usize },
-    #[error("compiled boundary needs {needed} gate and trigger cells, but has {available}")]
-    Gate { needed: usize, available: usize },
-    #[error("prepared timed-control storage needs {needed} cells, but has {available}")]
-    Timed { needed: usize, available: usize },
-}
-
-/// The compiled release and the mapping the boundary replaced.
-/// The private mixed schedule keeps the retired anchor with its old event list
-/// until that list can be reclaimed off the audio thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub(crate) struct MixedBoundaryAdopted {
-    released: crate::quantities::HeldNoteCount,
-    retired_anchor: StreamAnchor,
-}
-
-/// A stopped mixed renderer's sounding occurrences, by producer range.
-/// Minted reservations that never reached the renderer are absent.
-#[derive(Debug)]
-#[must_use]
-#[allow(dead_code)] // The private mixed teardown has no production caller yet.
-pub(crate) struct MixedSoundingSnapshot {
-    compiled: Vec<crate::identity::EndedNote>,
-    live: Vec<crate::identity::EndedNote>,
-}
-
-#[allow(dead_code)] // Private snapshot accessors are exercised by mixed tests.
-impl MixedSoundingSnapshot {
-    pub(crate) fn compiled(&self) -> &[crate::identity::EndedNote] {
-        &self.compiled
-    }
-
-    pub(crate) fn live(&self) -> &[crate::identity::EndedNote] {
-        &self.live
-    }
-}
-
-/// Defensive refusal while collecting sounding identities off the audio thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[allow(dead_code)] // The private mixed teardown has no production caller yet.
-pub(crate) enum MixedSoundingSnapshotError {
-    #[error("renderer has no matching mixed registry partition")]
-    Partition,
-    #[error("mixed sounding preview refused producer {producer}")]
-    Preview {
-        producer: crate::identity::ProducerId,
-    },
-    #[error("mixed sounding preview count is not indexable")]
-    Count,
-    #[error("mixed sounding preview omitted an identity for producer {producer}")]
-    Missing {
-        producer: crate::identity::ProducerId,
-    },
-}
-
-#[allow(dead_code)] // The private mixed callback has no production caller yet.
-impl MixedBoundaryAdopted {
-    /// Sounding compiled notes ended at the boundary.
-    pub(crate) const fn released(self) -> crate::quantities::HeldNoteCount {
-        self.released
-    }
-
-    /// The musical mapping that owned the old compiled event list.
-    pub(crate) const fn retired_anchor(self) -> StreamAnchor {
-        self.retired_anchor
-    }
-}
 
 /// How many bytes preparing a renderer will allocate for one call's event
 /// resolution, given a plan's capacities.
@@ -201,13 +90,6 @@ pub fn release_group_writes(
     writes: crate::quantities::WritesPerNote,
 ) -> crate::quantities::WritesPerNote {
     crate::quantities::WritesPerNote::at_least(writes.get().saturating_mul(8))
-}
-
-/// The preparation bound for one external event's sample-positioned writes.
-fn widest_event_writes(plan: &CompiledPlan) -> crate::quantities::WritesPerNote {
-    release_group_writes(plan.max_writes_per_note())
-        .fanned_out(plan.sample_positioned_fan_out())
-        .widest(plan.steal_expansion())
 }
 
 /// How many bytes preparing a renderer will allocate for the sample-positioned
@@ -523,12 +405,6 @@ pub struct ScopedParameterRestore(RestoreScope);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum RestoreScope {
-    Mixed {
-        slot: crate::plan::ParameterSlot,
-        instances: crate::plan::ParameterInstanceSpan,
-        value: ParameterValue,
-        controller: Option<Option<ParameterValue>>,
-    },
     ExclusiveGate {
         slot: crate::plan::ParameterSlot,
         instances: crate::plan::ParameterInstanceSpan,
@@ -540,31 +416,6 @@ enum RestoreScope {
     },
 }
 impl ScopedParameterRestore {
-    #[must_use = "the scoped restoration must be retained until its event is handled"]
-    pub const fn override_for(
-        group: crate::host::mixed_targets::MixedRestorationGroup,
-        value: ParameterValue,
-    ) -> Self {
-        Self(RestoreScope::Mixed {
-            slot: group.parameter(),
-            instances: group.instances(),
-            value,
-            controller: None,
-        })
-    }
-    #[must_use = "the scoped restoration must be retained until its event is handled"]
-    pub const fn controller_for(
-        group: crate::host::mixed_targets::MixedRestorationGroup,
-        override_value: ParameterValue,
-        controller: Option<ParameterValue>,
-    ) -> Self {
-        Self(RestoreScope::Mixed {
-            slot: group.parameter(),
-            instances: group.instances(),
-            value: override_value,
-            controller: Some(controller),
-        })
-    }
     pub(crate) const fn exclusive_gate(
         slot: crate::plan::ParameterSlot,
         instances: crate::plan::ParameterInstanceSpan,
@@ -596,28 +447,15 @@ impl ScopedParameterRestore {
     }
     pub(crate) const fn slot(self) -> crate::plan::ParameterSlot {
         match self.0 {
-            RestoreScope::Mixed { slot, .. }
-            | RestoreScope::ExclusiveGate { slot, .. }
-            | RestoreScope::CrossingGate { slot, .. } => slot,
+            RestoreScope::ExclusiveGate { slot, .. } | RestoreScope::CrossingGate { slot, .. } => {
+                slot
+            }
         }
     }
     pub(crate) const fn instances(self) -> crate::plan::ParameterInstanceSpan {
         match self.0 {
-            RestoreScope::Mixed { instances, .. }
-            | RestoreScope::ExclusiveGate { instances, .. }
+            RestoreScope::ExclusiveGate { instances, .. }
             | RestoreScope::CrossingGate { instances, .. } => instances,
-        }
-    }
-    pub(crate) const fn value(self) -> ParameterValue {
-        match self.0 {
-            RestoreScope::Mixed { value, .. } => value,
-            _ => ParameterValue::ZERO,
-        }
-    }
-    pub(crate) const fn controller(self) -> Option<Option<ParameterValue>> {
-        match self.0 {
-            RestoreScope::Mixed { controller, .. } => controller,
-            _ => None,
         }
     }
 }
@@ -656,7 +494,7 @@ pub enum EventPayload {
     Controller(crate::controller::ControllerChange),
     /// Restore both layers of a controller source at an activation boundary.
     RestoreController(crate::controller::ControllerRestore),
-    /// Restore only the compiled instances of one admitted mixed parameter group.
+    /// Lower the gates of one admitted parameter group at a boundary of an exclusive loop.
     ScopedRestore(ScopedParameterRestore),
     /// Set one compiled parameter slot.
     ///
@@ -907,8 +745,6 @@ pub struct PreparedRenderer {
     /// be memory admission never accounted for — and the `Arc` is cloned once at
     /// preparation, never on the audio thread.
     plan: std::sync::Arc<CompiledPlan>,
-    /// Bound off-thread for mixed streams; ordinary streams have no scoped-restore authority.
-    mixed_partition: Option<std::sync::Arc<crate::host::mixed_targets::MixedInstancePartition>>,
     epoch: StreamEpoch,
     anchor: StreamAnchor,
     clock: SampleTime,
@@ -1021,21 +857,10 @@ pub struct PreparedRenderer {
     control_starts: Vec<u32>,
     /// How far each node's run has been filled, while it is being built.
     control_fill: Vec<u32>,
-    producer_runtime: crate::producer_programs::ProducerRuntime,
     diagnostics: DiagnosticsReport,
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    rehearsal_usage: rehearsal::RehearsalCounters,
 }
 
 impl PreparedRenderer {
-    /// Actual producer runtime backing; other renderer owners are separate.
-    pub fn producer_runtime_storage_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
-    {
-        self.producer_runtime.storage_backing_bytes()
-    }
-
     /// Prepare an admitted plan for one already-issued stream epoch.
     ///
     /// Everything the render loop touches is allocated here. The output carry is
@@ -1054,23 +879,9 @@ impl PreparedRenderer {
         epoch: StreamEpoch,
         minter: crate::identity::TableId,
     ) -> Result<Self, CompileError> {
-        if plan.producer_programs.present() {
-            return Err(CompileError::ProducerProgram {
-                reason: "producer programs require the mixed owner",
-            });
-        }
-        Self::prepare_mixed(plan, anchor, epoch, minter)
-    }
-
-    pub(crate) fn prepare_mixed(
-        plan: std::sync::Arc<CompiledPlan>,
-        anchor: StreamAnchor,
-        epoch: StreamEpoch,
-        minter: crate::identity::TableId,
-    ) -> Result<Self, CompileError> {
         #[cfg(test)]
         if storage_original::enabled() {
-            return Self::prepare_mixed_original(plan, anchor, epoch, minter);
+            return Self::prepare_original(plan, anchor, epoch, minter);
         }
         let quote = storage::RendererStorageQuote::for_plan(&plan)?;
         let shape = quote.shape;
@@ -1329,14 +1140,10 @@ impl PreparedRenderer {
                 });
 
         Ok(Self {
-            producer_runtime: crate::producer_programs::ProducerRuntime::prepare(
-                &plan.producer_programs,
-            )?,
             // ADR-0041 clause 13: the arena is one allocation of variable-width regions,
             // sized by the extent the assignment reached rather than by a count of
             // uniform slots.
             buffers: storage.filled(shape.arena.get(), 0.0, "renderer arena samples")?,
-            mixed_partition: None,
             output_carry,
             // Primed: `Q` frames of silence are already available to serve.
             carry_frames: quantum,
@@ -1421,183 +1228,7 @@ impl PreparedRenderer {
             clock: SampleTime::ZERO,
             channels,
             diagnostics: DiagnosticsReport::default(),
-            #[cfg(feature = "mixed-transfer-rehearsal")]
-            rehearsal_usage: rehearsal::RehearsalCounters::default(),
         })
-    }
-
-    /// Bind the immutable mixed partition before this renderer reaches an audio callback.
-    pub(crate) fn bind_mixed_partition(
-        &mut self,
-        partition: std::sync::Arc<crate::host::mixed_targets::MixedInstancePartition>,
-    ) -> bool {
-        if self.mixed_partition.is_some() || partition.plan_id() != self.plan.id() {
-            return false;
-        }
-        self.mixed_partition = Some(partition);
-        true
-    }
-
-    /// Write `change` into its controller source's layer before this renderer reaches
-    /// an audio callback, exactly as a controller event at the first quantum would.
-    /// `false`, changing nothing, for a source of another plan or a rendered renderer.
-    pub(crate) fn seed_controller(&mut self, change: crate::controller::ControllerChange) -> bool {
-        let slot = change.slot().parameter();
-        let Some(target) = self.plan.parameter_targets().get(slot.index()) else {
-            return false;
-        };
-        let rows = slot.index()..slot.index().saturating_add(target.instances.get() as usize);
-        if slot.plan() != self.plan.id()
-            || !target.controller
-            || self.clock != self.anchor.time()
-            || self.parameter_slots.get(rows.clone()).is_none()
-        {
-            return false;
-        }
-        for row in rows {
-            if let Some(composed) = self.parameter_slots.get_mut(row) {
-                let _ = composed.control(change.value());
-            }
-        }
-        true
-    }
-
-    /// Parameter rows whose next write would still be a seeded step.
-    #[cfg(test)]
-    pub(crate) fn seeded_row_count(&self) -> usize {
-        self.parameter_slots
-            .iter()
-            .filter(|slot| slot.is_seeded())
-            .count()
-    }
-
-    /// Snapshot the stopped registry by producer for off-thread mixed teardown.
-    /// This reads sounding generations, not the minters' future reservations, and
-    /// never uses the compiled-only boundary release buffer for live identities.
-    #[allow(dead_code)] // The private mixed teardown has no production caller yet.
-    pub(crate) fn snapshot_mixed_sounding(
-        &self,
-    ) -> Result<MixedSoundingSnapshot, MixedSoundingSnapshotError> {
-        use MixedSoundingSnapshotError as Refused;
-
-        let partition = self.mixed_partition.as_ref().ok_or(Refused::Partition)?;
-        let (compiled_span, live_span) = partition.spans();
-        let compiled = partition.compiled_producer();
-        let live = partition.live_producer();
-        if partition.plan_id() != self.plan.id()
-            || self.live_notes.producer_range(compiled) != Some(compiled_span)
-            || self.live_notes.producer_range(live) != Some(live_span)
-        {
-            return Err(Refused::Partition);
-        }
-        let snapshot = |producer, span: crate::identity::Range| {
-            let mut scratch = vec![None; span.indices().len()];
-            let count = self
-                .live_notes
-                .preview_producer(producer, &mut scratch)
-                .ok_or(Refused::Preview { producer })?
-                .as_usize()
-                .ok_or(Refused::Count)?;
-            if count > scratch.len() {
-                return Err(Refused::Count);
-            }
-            scratch
-                .into_iter()
-                .take(count)
-                .map(|note| note.ok_or(Refused::Missing { producer }))
-                .collect::<Result<Vec<_>, _>>()
-        };
-        Ok(MixedSoundingSnapshot {
-            compiled: snapshot(compiled, compiled_span)?,
-            live: snapshot(live, live_span)?,
-        })
-    }
-
-    /// Prove stopped mixed boundary storage against the registry's own producer range.
-    /// This checks the release queue and storage sized for one full external quantum.
-    /// The combined boundary event count and its fanout remain separate proof obligations
-    /// before any private mixed render path can use that storage.
-    pub(crate) fn check_mixed_boundary_storage(
-        &self,
-        ended_notes_len: usize,
-    ) -> Result<(), MixedBoundaryStorageError> {
-        use MixedBoundaryStorageError as Refused;
-
-        let partition = self.mixed_partition.as_ref().ok_or(Refused::Partition)?;
-        let compiled = partition.compiled_producer();
-        let span = partition.spans().0;
-        if partition.plan_id() != self.plan.id()
-            || self.live_notes.producer_range(compiled) != Some(span)
-        {
-            return Err(Refused::Partition);
-        }
-        if self.adoption_gate_len != 0 {
-            return Err(Refused::PendingBoundary);
-        }
-        let notes = span.indices().len();
-        if ended_notes_len < notes {
-            return Err(Refused::Ended {
-                needed: notes,
-                available: ended_notes_len,
-            });
-        }
-        // A release writes a gate plus only Trigger magnitudes. The plan's gate
-        // plus *all* magnitudes is a conservative bound for every compiled slot.
-        let note_writes = usize::try_from(self.plan.max_writes_per_note().get())
-            .map_err(|_| Refused::ExtentUnrepresentable)?;
-        let boundary_writes = notes
-            .checked_mul(note_writes)
-            .and_then(|writes| writes.checked_add(self.control_fill.len()))
-            .ok_or(Refused::ExtentUnrepresentable)?;
-        let gate_available = self
-            .adoption_gates
-            .len()
-            .min(self.adoption_gate_slots.len());
-        if gate_available < boundary_writes {
-            return Err(Refused::Gate {
-                needed: boundary_writes,
-                available: gate_available,
-            });
-        }
-        let event_count = self
-            .plan
-            .max_events_per_quantum()
-            .as_usize()
-            .ok_or(Refused::ExtentUnrepresentable)?;
-        let event_writes = usize::try_from(widest_event_writes(&self.plan).get())
-            .map_err(|_| Refused::ExtentUnrepresentable)?;
-        let modulation_writes = usize::try_from(self.plan.modulated_sample_positioned_rows())
-            .map_err(|_| Refused::ExtentUnrepresentable)?;
-        let timed_needed = event_count
-            .checked_mul(event_writes)
-            .and_then(|count| count.checked_add(boundary_writes))
-            .and_then(|count| count.checked_add(modulation_writes))
-            .ok_or(Refused::ExtentUnrepresentable)?;
-        if self.timed_controls.len() < timed_needed {
-            return Err(Refused::Timed {
-                needed: timed_needed,
-                available: self.timed_controls.len(),
-            });
-        }
-        Ok(())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn shorten_mixed_registry_range_for_test(&mut self) {
-        if let Some(partition) = &self.mixed_partition {
-            self.live_notes
-                .shorten_producer_range_for_test(partition.compiled_producer());
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn restore_mixed_registry_range_for_test(&mut self) {
-        if let Some(partition) = &self.mixed_partition {
-            self.live_notes.restore_producer_range_for_test(
-                partition.compiled_producer(),
-                partition.spans().0,
-            );
-        }
     }
 
     /// This stream's epoch.
@@ -1728,16 +1359,6 @@ impl PreparedRenderer {
         self.clock
     }
 
-    /// The stopped renderer's current musical anchor for mixed owner promotion.
-    pub(crate) const fn mixed_anchor(&self) -> StreamAnchor {
-        self.anchor
-    }
-
-    #[cfg(test)]
-    pub(crate) const fn anchor_for_test(&self) -> StreamAnchor {
-        self.anchor
-    }
-
     /// How many rendered frames are waiting to be served.
     ///
     /// Crate-private, and its one caller is ADR-0050 clause 4's split: the frame a crossing
@@ -1847,9 +1468,6 @@ impl PreparedRenderer {
     }
 }
 
-#[cfg(test)]
-mod mixed_restoration_tests;
-
 /// The hot path: everything that runs on the audio thread.
 ///
 /// It is a separate file so that the real-time rules have an unambiguous region to be
@@ -1874,18 +1492,3 @@ mod tap_tests;
 
 #[cfg(test)]
 mod idle_tests;
-
-#[cfg(feature = "mixed-transfer-rehearsal")]
-mod bindings;
-
-#[cfg(feature = "mixed-transfer-rehearsal")]
-impl PreparedRenderer {
-    pub(crate) const fn plan_arc(&self) -> &std::sync::Arc<CompiledPlan> {
-        &self.plan
-    }
-}
-
-mod producer_hot;
-
-#[cfg(test)]
-mod producer_tests;

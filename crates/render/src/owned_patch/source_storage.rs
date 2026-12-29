@@ -79,16 +79,13 @@ impl SourceAssemblyStorageQuote {
         requests: &[PlacementSourceRequest],
         limits: &NativeLimits,
         timing: TimingSiteStorageQuote,
-        ownership: VoiceOwnership,
     ) -> Result<Self> {
         #[cfg(test)]
         if pipeline_reference::active() {
-            return Self::for_binding_parent(
-                snapshot, binding, requests, limits, timing, ownership,
-            );
+            return Self::for_binding_parent(snapshot, binding, requests, limits, timing);
         }
         let data = snapshot.document().data();
-        let shape = ownership.producer_shape(VoiceCount::measured(
+        let shape = ProducerShape::for_voices(VoiceCount::measured(
             binding.instance.performance.max_voices.as_u32(),
         ));
         let dispositions = 1usize
@@ -110,7 +107,7 @@ impl SourceAssemblyStorageQuote {
             requests,
             limits,
             timing,
-            (shape, stealing_policy(binding.instance, ownership)?),
+            (shape, stealing_policy(binding.instance)?),
             SourceStorageEntries::new(dispositions),
         )
     }
@@ -128,7 +125,7 @@ impl SourceAssemblyStorageQuote {
             .and_then(|n| n.checked_add(1))
             .and_then(|n| n.checked_add(timing.global_entries().get()))
             .ok_or(SourceStorageError::Layout("project source dispositions"))?;
-        let shape = VoiceOwnership::Exclusive.producer_shape(graph.voices);
+        let shape = ProducerShape::for_voices(graph.voices);
         let mut quote = Self::for_shape(
             snapshot,
             requests,

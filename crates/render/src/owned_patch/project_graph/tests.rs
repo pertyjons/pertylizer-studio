@@ -67,15 +67,7 @@ fn assert_reference_graph(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot, poli
     let mut expected_routes = 0;
     for binding in input.iter() {
         let binding = binding.unwrap();
-        let part = lower_graph_ir(
-            snapshot,
-            &binding,
-            profile(),
-            &limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap();
+        let part = lower_graph_ir(snapshot, &binding, profile(), &limits(), policy).unwrap();
         let identity =
             LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())
                 .unwrap();
@@ -491,10 +483,7 @@ fn grouped_instruments_keep_separate_stealing_policies() {
             .iter()
             .find(|grant| grant.instrument() == owner)
             .unwrap();
-        assert_eq!(
-            grant.stealing(),
-            stealing_policy(instance, VoiceOwnership::Exclusive).unwrap()
-        );
+        assert_eq!(grant.stealing(), stealing_policy(instance).unwrap());
     }
 }
 
@@ -952,36 +941,4 @@ fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_comp
         }
     }
     assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
-}
-
-#[cfg(feature = "mixed-source-rehearsal")]
-#[test]
-fn whole_project_mixed_preflight_requires_explicit_live_binding_before_any_core_entry() {
-    let snapshot = grouped();
-    let selected = requests(&snapshot);
-    let split =
-        MixedVoiceSplit::new(HeldNoteCount::measured(2), HeldNoteCount::measured(2)).unwrap();
-    let mut result = None;
-    let measured = allocation_counter::measure(|| {
-        result = Some(core_storage::hooks::with(None, false, || {
-            super::super::compile_mixed(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                MixPolicy::FloatHeadroom,
-                split,
-            )
-        }));
-    });
-    let (result, entries) = result.unwrap();
-    assert_eq!(entries, 0);
-    assert_eq!(measured.count_total, 0);
-    assert!(matches!(
-        result,
-        Err(Fault::Project {
-            field: "multi-instrument live binding and source grants",
-            ..
-        })
-    ));
 }

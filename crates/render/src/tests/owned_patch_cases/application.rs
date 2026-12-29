@@ -1,16 +1,13 @@
 //! Real compiler/exact-renderer witness for application revision telemetry.
 //!
-//! The default witness owns an exact StreamControl/PreparedRenderer pair. With
-//! mixed-source-rehearsal, the same tests use the real SessionControl/SessionAudio
-//! owning packet, acknowledgement and retirement path with original exact input.
+//! The tests use the real SessionControl/SessionAudio owning packet, acknowledgement
+//! and retirement path with exact input.
 //! The running-replacement test also exercises actual fade completion and cold
 //! collection before acknowledging the application token. These are software
 //! renderer acknowledgements, not OS device/presentation or hardware guarantees.
 
 use super::*;
 use owned_patch::NativeProgram;
-#[cfg(not(feature = "mixed-source-rehearsal"))]
-use perty_engine::render::PreparedRenderer;
 use perty_project::authoring::{
     application::ApplicationService,
     compilation::{
@@ -24,63 +21,10 @@ use perty_project::authoring::{
     },
 };
 
-#[cfg(not(feature = "mixed-source-rehearsal"))]
-struct ExactDevelopmentHost {
-    program: NativeProgram,
-    // Retain the original cold owner alongside its prepared exact scheduler.
-    control: StreamControl,
-    renderer: PreparedRenderer,
-    scheduler: CompiledEventScheduler,
-    arbiter: PublicationArbiter,
-}
-#[cfg(not(feature = "mixed-source-rehearsal"))]
-impl ExactDevelopmentHost {
-    fn prepare(program: NativeProgram) -> Self {
-        let (mut control, renderer) = StreamControl::open(
-            program.plan().clone(),
-            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
-        )
-        .unwrap();
-        let scheduler =
-            CompiledEventScheduler::prepare_exact(&mut control, program.notes().stream()).unwrap();
-        Self {
-            program,
-            control,
-            renderer,
-            scheduler,
-            arbiter: PublicationArbiter::prepare(&profile()).unwrap(),
-        }
-    }
-    fn render(&mut self) -> Vec<f32> {
-        let mut samples = vec![0.0; 512];
-        let block = AudioBlockMut::new(&mut samples, 256, ChannelLayout::Stereo).unwrap();
-        let measured = allocation_counter::measure(|| {
-            self.scheduler
-                .render(&mut self.renderer, &mut self.arbiter, block)
-                .unwrap()
-        });
-        assert_eq!(measured.count_total, 0, "actual exact callback allocated");
-        // With zero allocations, a zero net count also excludes deallocations
-        // of heap objects allocated before the measured callback.
-        assert_eq!(
-            measured.count_current, 0,
-            "actual exact callback reclaimed heap storage"
-        );
-        assert_eq!(measured.bytes_current, 0);
-        assert!(
-            samples.iter().any(|s| s.abs() > 0.1),
-            "fixture must remain audible"
-        );
-        samples
-    }
-}
-
-#[cfg(feature = "mixed-source-rehearsal")]
 use perty_engine::host::session::{
     PlaybackState, SessionCommandCapacity, SessionLimits, SessionOutcome,
     transfer::{SessionAudio, SessionControl, SessionTransferLimits},
 };
-#[cfg(feature = "mixed-source-rehearsal")]
 fn transfer_limits() -> SessionTransferLimits {
     SessionTransferLimits {
         session: SessionLimits {
@@ -90,13 +34,11 @@ fn transfer_limits() -> SessionTransferLimits {
         control_bytes: perty_engine::quantities::PreparedBytes::limit(1_000_000).unwrap(),
     }
 }
-#[cfg(feature = "mixed-source-rehearsal")]
 struct ExactDevelopmentHost {
     program: NativeProgram,
     control: SessionControl,
     audio: SessionAudio,
 }
-#[cfg(feature = "mixed-source-rehearsal")]
 impl ExactDevelopmentHost {
     fn prepare(program: NativeProgram) -> Self {
         let (mut control, mut audio) = SessionControl::prepare_exact(
@@ -397,7 +339,6 @@ fn queued_and_superseded_real_compiles_cannot_replace_current_exact_sound() {
     assert_eq!(host.render(), control.render());
 }
 
-#[cfg(feature = "mixed-source-rehearsal")]
 #[test]
 fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collection() {
     use perty_engine::{
@@ -518,7 +459,6 @@ fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collecti
     assert!(future[512..].iter().any(|sample| sample.abs() > 0.1));
 }
 
-#[cfg(feature = "mixed-source-rehearsal")]
 fn replacement_song(before: &ProjectSnapshot) -> Vec<ProjectOperation> {
     use perty_project::authoring::operations::*;
     let data = before.document().data();
@@ -573,7 +513,6 @@ fn replacement_song(before: &ProjectSnapshot) -> Vec<ProjectOperation> {
     ]
 }
 
-#[cfg(feature = "mixed-source-rehearsal")]
 fn replacement_patch(before: &ProjectSnapshot) -> Vec<ProjectOperation> {
     use perty_project::authoring::operations::*;
     let data = before.document().data();
@@ -642,7 +581,6 @@ fn replacement_patch(before: &ProjectSnapshot) -> Vec<ProjectOperation> {
     operations
 }
 
-#[cfg(feature = "mixed-source-rehearsal")]
 fn install_replacement(
     service: &mut ApplicationService<NativeProgram>,
     host: &mut ExactDevelopmentHost,
@@ -713,7 +651,6 @@ fn install_replacement(
     assert!(!host.control.has_replacements());
 }
 
-#[cfg(feature = "mixed-source-rehearsal")]
 #[test]
 fn patch_and_song_replacement_use_real_running_session_retirement_and_successor_pcm() {
     for replace_song in [false, true] {

@@ -26,45 +26,6 @@ use crate::render::{TimedEvent, TimedEvents};
 use crate::time::SampleTime;
 
 impl PublicationArbiter {
-    /// The mixed rehearsal opens exactly one destination quantum at a time. An
-    /// empty/carry-only window is absent, so its old ledger cannot look like a new
-    /// observation. Read the actual ledger rather than differences of lifetime peaks.
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    pub(crate) fn rehearsal_quantum(&self) -> Option<(SampleTime, [EventCount; 6])> {
-        if self.open_quanta == 1 {
-            Some((
-                self.start,
-                ProducerClass::ALL.map(|class| self.spent_in(WindowRow::new(0), class)),
-            ))
-        } else {
-            None
-        }
-    }
-
-    /// Forget an already rendered window before a plan continuation installs. Those
-    /// events were applied under the outgoing plan; this makes their non-authority hold
-    /// at the install itself rather than only at the next `open`.
-    #[cfg(feature = "mixed-transfer-rehearsal")]
-    pub(crate) fn retire_consumed_window(&mut self) {
-        // Exhaustive: only `events` holds plan-relative slots; the rest are counts,
-        // shares, marks and the window origin, none of which names a plan.
-        let Self {
-            events: _,
-            len: _,
-            ledger: _,
-            totals: _,
-            high_water: _,
-            high_water_external_total: _,
-            start: _,
-            shares: _,
-            max_events_per_quantum: _,
-            max_quanta_per_callback: _,
-            open_quanta: _,
-            id: _,
-        } = self;
-        self.len = 0;
-    }
-
     /// Open a window of `quanta` quanta whose first row is `start`'s quantum.
     ///
     /// Clearing is bounded work over the prepared ledger and touches no allocation. The
@@ -384,7 +345,7 @@ impl<'a> Publication<'a> {
 
     /// One class's per-quantum share, so a producer can preflight a multi-event
     /// operation before it changes its own custody.
-    #[cfg(any(feature = "simulated-ingress", feature = "mixed-transfer-rehearsal"))]
+    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn share(&self, class: ProducerClass) -> EventCount {
         self.arbiter
             .shares
@@ -446,12 +407,5 @@ impl SealedBatch<'_> {
     /// the reason [`Self::len`] gives.
     pub fn external_total(&self, quantum: WindowRow) -> EventCount {
         self.arbiter.external_total_in(quantum)
-    }
-}
-
-#[cfg(all(test, feature = "mixed-transfer-rehearsal"))]
-impl super::PublicationArbiter {
-    pub(crate) fn published_for_test(&self) -> &[crate::render::TimedEvent] {
-        self.events.get(..self.len).unwrap_or(&[])
     }
 }

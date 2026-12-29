@@ -1073,7 +1073,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
     let expected_last = (2.0 * (0.5 + 63.0 * sync_step) - 1.0) as f32;
     assert!((out[Q - 1] - expected_last).abs() < 1e-6);
 
-    // Transitioning directly from playing to held must advance on frame 0 without
+    // Transitioning directly from a positioned quantum to an unpositioned one must advance on frame 0 without
     // repeating the last locked sample.
     let mut transition_out = vec![0.0_f32; Q];
     let mut transition_io = NodeIo {
@@ -1083,7 +1083,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         out: &mut transition_out,
         channels: ChannelLayout::Mono,
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
-        timeline: crate::time::QuantumTimeline::held(Some(PlanPosition::new(12_064))),
+        timeline: crate::time::QuantumTimeline::linear(None),
         controls: &[],
         ramps: &ramps,
         samples: &[],
@@ -1094,12 +1094,12 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
     let expected_next = (2.0 * (0.5 + 64.0 * sync_step) - 1.0) as f32;
     assert!(
         (transition_out[0] - expected_next).abs() < 1e-6,
-        "playing->held must advance cleanly to frame 64 ({expected_next}), got {}",
+        "losing the position must advance cleanly to frame 64 ({expected_next}), got {}",
         transition_out[0]
     );
     assert_ne!(transition_out[0].to_bits(), out[Q - 1].to_bits());
 
-    // Fresh held (stopped) timeline accumulates from phase 0 at sync_step.
+    // A fresh state with no plan position accumulates from phase 0 at sync_step.
     let mut held_state = NodeState::initial(&prepared);
     let mut held_out = vec![0.0_f32; Q];
     let mut held_io = NodeIo {
@@ -1109,7 +1109,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
         out: &mut held_out,
         channels: ChannelLayout::Mono,
         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
-        timeline: crate::time::QuantumTimeline::held(Some(PlanPosition::new(12_000))),
+        timeline: crate::time::QuantumTimeline::linear(None),
         controls: &[],
         ramps: &ramps,
         samples: &[],

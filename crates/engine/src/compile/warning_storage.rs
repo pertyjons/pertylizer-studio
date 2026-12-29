@@ -48,8 +48,7 @@ impl CompilerWarningStorageQuote {
             .iter()
             .filter(|field| field.is_advisory())
             .count();
-        let internal = usize::from(!ir.declarations().internal_producers.is_empty());
-        let mut entries = add(add(ir.scripts().len(), outputs)?, add(advisory, internal)?)?;
+        let mut entries = add(add(ir.scripts().len(), outputs)?, advisory)?;
         for edge in ir.edges() {
             let Some(target) = ir.node(edge.to().0) else {
                 continue;

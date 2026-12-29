@@ -129,7 +129,7 @@ impl InstrumentTargets {
             )),
         }
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     fn live_target(&self) -> Option<NoteSlot> {
         match self {
             Self::Single { slot, .. } => Some(*slot),
@@ -144,7 +144,6 @@ pub(super) fn compile(
     host: HostProfile,
     limits: NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<NativeProgram> {
     check_pcm_profile(host, &limits)?;
     let bindings = compiler_bindings(snapshot, requests, &limits)?;
@@ -157,18 +156,18 @@ pub(super) fn compile(
                 requests,
                 &limits,
                 timing_quote,
-                ownership,
             )?;
-            let graph = lower_graph(snapshot, &binding, host, &limits, policy, ownership)?
-                .map_target(|slot| InstrumentTargets::Single {
-                    instrument: binding.instance.id,
-                    slot,
+            let graph =
+                lower_graph(snapshot, &binding, host, &limits, policy)?.map_target(|slot| {
+                    InstrumentTargets::Single {
+                        instrument: binding.instance.id,
+                        slot,
+                    }
                 });
             (source_quote, graph)
         }
         CompilerBindings::Project(input) => {
-            let quote =
-                project_graph::ProjectGraphQuote::for_compiler(input, &limits, policy, ownership)?;
+            let quote = project_graph::ProjectGraphQuote::prepare(input, &limits, policy)?;
             let sources = SourceAssemblyStorageQuote::for_project(
                 snapshot,
                 requests,
@@ -349,7 +348,7 @@ pub(super) fn compile(
     Ok(NativeProgram {
         snapshot: snapshot.clone(),
         plan: std::sync::Arc::new(graph.plan),
-        #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+        #[cfg(test)]
         target: graph.target.live_target(),
         notes,
         contexts,

@@ -6,8 +6,8 @@
 //! The exclusive authored source also uses bounded `mint_keyed` there.
 
 use super::{
-    CompiledRangeMinter, INDEX_SPACE, IdentityError, IdentityTable, LiveNotes, LiveRangeMinter,
-    NoteIdentity, PRODUCER_SPACE, ProducerId, Range, RangeMinter, Slot, TableId, issue_table_id,
+    INDEX_SPACE, IdentityError, IdentityTable, LiveNotes, NoteIdentity, PRODUCER_SPACE, ProducerId,
+    Range, Slot, TableId, issue_table_id,
 };
 use super::{IdentityStorageError, storage};
 use crate::quantities::HeldNoteCount;
@@ -40,65 +40,6 @@ impl IdentityTable {
     pub(crate) fn set_generation_ceiling_for_test(&mut self, ceiling: u32) {
         assert_eq!(self.minted, 0, "set the test ceiling before minting");
         self.generation_ceiling = ceiling;
-    }
-
-    /// Split only a fresh two-producer table into disjoint absolute-index minters.
-    /// A refusal returns the intact table, including any outstanding obligations.
-    /// The caller must choose which producer is compiled before exposing either owner.
-    pub(crate) fn split_fresh_two(
-        self,
-    ) -> Result<(RangeMinter, RangeMinter), (super::IdentitySplitError, Self)> {
-        let [first, second] = self.ranges.as_slice() else {
-            return Err((super::IdentitySplitError::Partition, self));
-        };
-        let Some(first_end) = first.start.checked_add(first.len) else {
-            return Err((super::IdentitySplitError::Partition, self));
-        };
-        let Some(second_end) = second.start.checked_add(second.len) else {
-            return Err((super::IdentitySplitError::Partition, self));
-        };
-        let Ok(end) = usize::try_from(second_end) else {
-            return Err((super::IdentitySplitError::Partition, self));
-        };
-        if self.live != 0
-            || self.retired != 0
-            || self.minted != 0
-            || first.start != 0
-            || first.len == 0
-            || second.len == 0
-            || second.start != first_end
-            || second_end > INDEX_SPACE
-            || end != self.slots.len()
-        {
-            return Err((super::IdentitySplitError::Partition, self));
-        }
-        let Ok(split) = usize::try_from(second.start) else {
-            return Err((super::IdentitySplitError::Partition, self));
-        };
-        let Some(suffix) = self.slots.get(split..) else {
-            return Err((super::IdentitySplitError::Partition, self));
-        };
-        let second_slots = match storage::copy(suffix, "split identity slots") {
-            Ok(slots) => slots,
-            Err(error) => return Err((super::IdentitySplitError::Storage(error), self)),
-        };
-        let mut first_slots = self.slots;
-        first_slots.truncate(split);
-        let make = |producer, span, slots| RangeMinter {
-            group_policy: self.group_policy.as_ref().map(std::sync::Arc::clone),
-            id: self.id,
-            producer,
-            span,
-            slots,
-            generation_ceiling: self.generation_ceiling,
-            retired: 0,
-            live: 0,
-            minted: 0,
-        };
-        Ok((
-            make(ProducerId::new(0), *first, first_slots),
-            make(ProducerId::new(1), *second, second_slots),
-        ))
     }
 
     /// Build a table whose producers get disjoint ranges, in the order given.
@@ -338,156 +279,7 @@ impl IdentityTable {
     }
 }
 
-impl RangeMinter {
-    #[cfg(test)]
-    fn untouched_for_test(&self) -> bool {
-        self.minted == 0
-            && self.live == 0
-            && self.retired == 0
-            && self
-                .slots
-                .iter()
-                .all(|slot| *slot == Slot::Free { next_generation: 0 })
-    }
-
-    pub(super) fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        storage::add(
-            storage::bytes::<Slot>(self.slots.capacity())?,
-            self.group_policy
-                .as_ref()
-                .map_or(Ok(crate::quantities::PreparedBytes::NONE), |policy| {
-                    policy.retained_backing_bytes()
-                })?,
-        )
-    }
-
-    /// Off-thread classification of the occurrences this range still holds.
-    fn live_identities(&self) -> Vec<NoteIdentity> {
-        self.slots
-            .iter()
-            .enumerate()
-            .filter_map(|(offset, slot)| {
-                let Slot::Live { generation, .. } = slot else {
-                    return None;
-                };
-                let absolute = self.span.start.checked_add(u32::try_from(offset).ok()?)?;
-                Some(NoteIdentity {
-                    table: self.id,
-                    index: u16::try_from(absolute).ok()?,
-                    generation: *generation,
-                })
-            })
-            .collect()
-    }
-}
-
-impl CompiledRangeMinter {
-    /// Complete slot and immutable policy backing for this independent source
-    /// view. Inline headers belong to the enclosing owner; sharing gives no discount.
-    pub fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        self.0.retained_backing_bytes()
-    }
-
-    pub(crate) const fn from_partition(partition: RangeMinter) -> Self {
-        Self(partition)
-    }
-
-    /// The compiled occurrences still minted, for off-thread teardown classification.
-    /// There is no copy: in a mixed owner this value stays with the audio half.
-    pub(crate) fn live_identities(&self) -> Vec<NoteIdentity> {
-        self.0.live_identities()
-    }
-
-    /// Whether this range has never minted: every index free at its first generation.
-    /// A withdrawn or refused mixed candidate must leave it so.
-    #[cfg(test)]
-    pub(crate) fn untouched_for_test(&self) -> bool {
-        self.0.untouched_for_test()
-    }
-
-    /// This mixed stream's table identity.
-    pub const fn id(&self) -> TableId {
-        self.0.id
-    }
-
-    /// The producer whose range this minter alone owns.
-    pub const fn producer(&self) -> ProducerId {
-        self.0.producer
-    }
-
-    pub(crate) const fn span(&self) -> Range {
-        self.0.span
-    }
-}
-
-impl LiveRangeMinter {
-    #[cfg(all(test, feature = "mixed-transfer-rehearsal"))]
-    pub(crate) fn untouched_for_test(&self) -> bool {
-        self.0.untouched_for_test()
-    }
-
-    /// Complete slot and immutable policy backing for this independent source
-    /// view. Inline headers belong to the enclosing owner; sharing gives no discount.
-    pub fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        self.0.retained_backing_bytes()
-    }
-
-    pub(crate) const fn from_partition(partition: RangeMinter) -> Self {
-        Self(partition)
-    }
-
-    /// This mixed stream's table identity.
-    pub const fn id(&self) -> TableId {
-        self.0.id
-    }
-
-    /// The producer whose range this minter alone owns.
-    pub const fn producer(&self) -> ProducerId {
-        self.0.producer
-    }
-
-    pub(crate) const fn span(&self) -> Range {
-        self.0.span
-    }
-
-    /// Off-thread classification of occurrences still held by the private rehearsal.
-    #[cfg(all(test, feature = "simulated-ingress"))]
-    pub(crate) fn live_identities_for_test(&self) -> Vec<NoteIdentity> {
-        self.0.live_identities()
-    }
-
-    /// Force the first released generation to retire for a bounded rehearsal.
-    #[cfg(all(test, feature = "simulated-ingress"))]
-    pub(crate) fn retire_first_generation_for_test(&mut self) {
-        assert_eq!(
-            self.0.minted, 0,
-            "generation ceiling changes only before mint"
-        );
-        self.0.generation_ceiling = 0;
-    }
-}
-
 impl LiveNotes {
-    #[cfg(test)]
-    pub(crate) fn shorten_producer_range_for_test(&mut self, producer: ProducerId) {
-        if let Some(range) = self.ranges.get_mut(usize::from(producer.as_u16())) {
-            range.len = range.len.saturating_sub(1);
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn restore_producer_range_for_test(&mut self, producer: ProducerId, span: Range) {
-        if let Some(range) = self.ranges.get_mut(usize::from(producer.as_u16())) {
-            *range = span;
-        }
-    }
-
     /// A registry for the occurrences a table with these ranges can mint.
     ///
     /// Takes the minting table's [`TableId`] rather than issuing one: an occurrence carries

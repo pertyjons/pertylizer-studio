@@ -15,29 +15,10 @@ impl ManagedNativeProgram {
         limits: NativeLimits,
         policy: MixPolicy,
     ) -> StorageResult<Self> {
-        Self::compile_with_ownership(
-            storage,
-            snapshot,
-            requests,
-            host,
-            limits,
-            policy,
-            VoiceOwnership::Exclusive,
+        Ok(
+            NativeCompilerGrant::reserve(storage, snapshot, requests, host, limits, policy)?
+                .compile(),
         )
-    }
-    pub(in super::super) fn compile_with_ownership(
-        storage: &RuntimeStorage,
-        snapshot: &ProjectSnapshot,
-        requests: &[PlacementSourceRequest],
-        host: HostProfile,
-        limits: NativeLimits,
-        policy: MixPolicy,
-        ownership: VoiceOwnership,
-    ) -> StorageResult<Self> {
-        Ok(NativeCompilerGrant::reserve(
-            storage, snapshot, requests, host, limits, policy, ownership,
-        )?
-        .compile())
     }
     pub fn charged_bytes(&self) -> RuntimeBytes {
         self.0.charged_bytes()
@@ -73,7 +54,7 @@ impl ManagedNativeProgram {
     ) -> std::result::Result<(), RuntimeStorageError> {
         self.0.promote_live()
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(in super::super) fn matches_runtime(
         &self,
         token: &ActivationToken,
@@ -88,7 +69,7 @@ impl ManagedNativeProgram {
                 && self.outcome().is_ok()
         })
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(in super::super) fn matches_prepared(
         input: &RuntimePreparedInput<'_, Self>,
         current: &RuntimeObservation,
@@ -102,7 +83,7 @@ impl ManagedNativeProgram {
                 && program.outcome().is_ok()
         })
     }
-    #[cfg(all(test, feature = "mixed-source-rehearsal"))]
+    #[cfg(test)]
     pub(in super::super) fn matches_confirmation(&self, notice: &ConfirmedActivation) -> bool {
         self.0.payload().seal.as_ref().is_some_and(|seal| {
             &seal.owner == notice.owner_identity()

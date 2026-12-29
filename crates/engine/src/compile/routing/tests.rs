@@ -201,7 +201,7 @@ fn whole_lowering_records_faults_warnings_and_finite_audio_match_parent() {
         rich(false, false),
         rich(true, false),
         rich(false, true),
-        post_lowering_tests::fixture(0, false, false, false),
+        post_lowering_tests::fixture(0, false),
     ] {
         let (validated, paths) = analyzed(&ir);
         let mut warnings = vec![];

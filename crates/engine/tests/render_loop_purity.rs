@@ -51,15 +51,9 @@ use std::path::{Path, PathBuf};
 /// `ordered/transfer/hot.rs` adds owning packet handoff around that same serial runtime.
 /// ADR-0069 adds synthetic input admission, clock arithmetic and callback delegation.
 /// ADR-0070 adds the borrowed terminal signal and split input/audio callback wrapper.
-/// The private mixed boundary operation joins when the bound audio half first moves
-/// its compiled anchor and release state together. Its live command service joins
-/// with the occurrence table that resolves live handles on the audio half. The private
-/// whole-owner reset joins with its boundary decision, cross-fade and discarded quantum.
-/// Rehearsal counter mutations and the seed-row walk have their own checked hot file;
-/// off-thread usage and storage snapshots remain outside this region.
-/// Structural continuation's authored note and parameter-group lookups join with their
-/// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 98] = [
+/// Structural continuation's authored note and parameter-group lookups are scanned;
+/// their cold preparation stays outside.
+const REGION: [&str; 81] = [
     "src/articulation/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
@@ -89,20 +83,11 @@ const REGION: [&str; 98] = [
     "src/host/session/transfer/replacement/running/hot.rs",
     "src/host/session/source/hot.rs",
     "src/render/hot.rs",
-    "src/render/producer_hot.rs",
-    "src/ir/producer_programs/hot.rs",
-    "src/diagnostics/hot.rs",
     "src/render/migration/hot.rs",
     "src/render/continuation.rs",
-    "src/render/bindings.rs",
-    "src/plan/binding.rs",
     "src/plan/note_binding/hot.rs",
     "src/plan/prospective_binding/hot.rs",
-    "src/controller/hot.rs",
-    "src/host/mixed_targets/hot.rs",
-    "src/stream/mixed/transfer/continuation/hot.rs",
     "src/host/session/transfer/replacement/continuation/hot.rs",
-    "src/render/rehearsal/hot.rs",
     "src/render/slot.rs",
     "src/observe/hot.rs",
     "src/observe/transport/hot.rs",
@@ -114,14 +99,6 @@ const REGION: [&str; 98] = [
     "src/ingress/offers.rs",
     "src/ingress/release.rs",
     "src/stream/live.rs",
-    "src/stream/mixed/hot.rs",
-    "src/stream/mixed/occurrence/hot.rs",
-    "src/stream/mixed/reset/hot.rs",
-    "src/stream/mixed/reset/host/publication_hot.rs",
-    "src/stream/mixed/reset/host/continuation_hot.rs",
-    "src/stream/mixed/transfer/publication.rs",
-    "src/stream/mixed/transfer/publication/mailbox/hot.rs",
-    "src/host/mixed_input/hot.rs",
     "src/host/live/hot.rs",
     "src/host/live/parameter_hot.rs",
     "src/host/live/swap_hot.rs",
@@ -516,26 +493,6 @@ fn the_check_is_reading_the_file_it_thinks_it_is() {
         );
     }
 
-    let rehearsal = read_region_file("src/render/rehearsal/hot.rs");
-    for expected in [
-        "fn increment",
-        "fn begin_controls",
-        "fn require_total",
-        "fn require_control",
-        "fn wrote_control",
-        "fn reject_control",
-        "fn payloads",
-        "fn seeded_rows",
-        "fn adoption_gates",
-        "fn observe_rehearsal_seeds",
-        "for slot in &self.parameter_slots",
-    ] {
-        assert!(
-            rehearsal.contains(expected),
-            "the checked rehearsal counter/seed path moved: {expected}"
-        );
-    }
-
     let scheduler = scheduler_hot_path_source();
     assert!(
         scheduler.len() > 1_000,
@@ -642,31 +599,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         .collect::<Vec<_>>()
         .join("\n");
 
-    // The private mixed audio path publishes terminal command-order and
-    // result-push faults. The reset pair also halts its active owner and the
-    // secondary owner on a terminal callback fault. An installed continuation
-    // also publishes a terminal post-install fault. Keep these `store`
-    // exceptions tied to the exact Release atomic writes.
-    assert_eq!(
-        source
-            .matches("self.ingress_halt.store(true, Ordering::Release);")
-            .count(),
-        3
-    );
-    for receiver in ["self.active", "successor", "old"] {
-        assert_eq!(
-            source
-                .matches(&format!(
-                    "{receiver}.ingress_halt.store(true, Ordering::Release);"
-                ))
-                .count(),
-            1
-        );
-    }
-    assert_eq!(source.matches("seal.reset_seal_state(").count(), 1);
-    assert_eq!(source.matches("seal.reset_seal_decide(").count(), 1);
-    assert_eq!(source.matches("seal.reset_seal_decline(").count(), 1);
-
     let defined: Vec<String> = source
         .lines()
         .filter_map(|line| {
@@ -678,7 +610,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
                 .or_else(|| trimmed.strip_prefix("const fn "))
                 .or_else(|| trimmed.strip_prefix("pub(crate) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(super) fn "))
-                .or_else(|| trimmed.strip_prefix("pub(in crate::stream::mixed) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::host) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::identity) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::identity) const fn "))
@@ -695,7 +626,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // `#[derive(..)]` and `#[cfg(..)]` are each an identifier followed by a parenthesis and
     // are neither reachable code nor nameable as a function. `cfg` is here because the slot
     // module compiles its modulation seam for tests only, until Phase 7 gives it a caller.
-    // `not` is the `cfg` predicate in the private mixed ingress accounting branch.
+    // `not` is a `cfg` predicate.
     let syntax = [
         "if", "while", "for", "match", "return", "loop", "else", "fn", "let", "move", "pub",
         "derive", "cfg", "not", "allow",
@@ -724,8 +655,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "sin_cos",
         "powi",
         // ADR-0070's prepared AtomicU8 terminal signal: a load and one bounded
-        // exchange, no reset, allocation, lock or retry loop. The one Release
-        // `AtomicBool::store` above publishes private mixed terminal faults.
+        // exchange, no reset, allocation, lock or retry loop. Telemetry's `store` calls
+        // are single atomic writes.
         // Arc is only borrowed.
         "load",
         "compare_exchange",
@@ -985,14 +916,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // slot lookup that follows is fallible too — chaining is what keeps both bounds
         // checks rather than indexing past one. The closure is a slice `get`.
         "and_then",
-        // `ringbuf`'s single-producer single-consumer `try_pop` and `try_push`, in the
-        // private mixed owner's live command service. Both rings are allocated with their
-        // fixed capacity at arm, off-thread; each call moves one owned value through
-        // that storage and one atomic index, and returns `None` or the rejected value
-        // rather than waiting, growing or panicking. The service's allocation test covers
-        // them behaviourally.
-        "try_pop",
-        "try_push",
     ];
 
     // This crate's own `const fn` accessors and `Copy` constructors: field reads on the
@@ -1004,21 +927,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // multiplies by the stream rate and rounds to an integer sample count.
         "size",
         "to_samples",
-        // The private mixed owner returns bend credits through an Arc<AtomicUsize>:
-        // `give_back` performs one Release fetch_add and no allocation or lock.
-        // `written` walks at most eight prepared Option cells without allocation.
-        "give_back",
-        "written",
-        // MixedResetSeal::reset_seal_state reads three atomics and checked Copy IDs;
-        // the exact call site above keeps this exception local to reset admission.
-        "reset_seal_state",
-        // MixedResetSeal::reset_seal_decide is audio's one decision at `B`: an Acquire
-        // load of the phase, a Relaxed load of the sealed successor and one AcqRel
-        // `compare_exchange` on the phase, with no retry loop. reset_seal_decline is one Release store
-        // of that phase. Neither allocates, locks or can panic; the exact call sites
-        // above keep both local to the reset boundary.
-        "reset_seal_decide",
-        "reset_seal_decline",
         // HostProfile::capabilities is a Copy field read. AudioBlockMut::samples_mut
         // borrows its already validated, bounded sample slice without allocation.
         "capabilities",
@@ -1038,13 +946,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // `requested` is the candidate's immutable stamp. `count_late_activation` is a
         // saturating add on the diagnostics report, exactly like the counters already here.
         "carry_frames",
-        // The private mixed owner reads checked timing and the boundary
-        // operation's Copy return. These const accessors only return fields.
-        // Its effective-event get/shifted methods live in the scanned mixed/hot.rs.
-        "effective",
-        "shift",
-        "retired_anchor",
-        "released",
         "split_at_frame",
         "requested",
         "count_late_activation",
@@ -1075,10 +976,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "stealing",
         "producer",
         "stealing_for_producer",
-        // Mixed phrase recall walks the preallocated occurrence cells. These
-        // iterator reductions return one copied identity or held key.
-        "max_by_key",
-        "find_map",
         // Local FnOnce in finish_steal; callers replace an identity in the fixed minter.
         "replace_victim_identity",
         // StealingPolicy Copy variant/field reads and Midi1Input's validated enum read.
@@ -1142,25 +1039,12 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "out_layout",
         "channels",
         "parameter_targets",
-        // The bound mixed partition is immutable and prepared off-thread. These two
-        // accessors borrow sorted slices; the binary search reads at most log2(groups)
-        // entries and neither allocates nor locks. `instances` and `controller` are
-        // Copy field reads on the checked group/span and scoped payload.
-        "restoration_groups",
-        "compiled_rows",
-        "binary_search_by_key",
         // Binary search over the immutable tempo segments with a scalar predicate.
         "partition_point",
-        // The mixed boundary preflight reads the prepared compiled producer and its
-        // checked identity span. `indices` builds a stack-only Range, and the search
-        // reads the already sorted compiled-row slice without allocation or locking.
-        // A foreign row returns an error before the sounding registry is mutated.
-        "compiled_producer",
-        "spans",
+        // `indices` builds a stack-only Range over a checked span; `instances` is a
+        // Copy field read on the parameter group or span.
         "indices",
-        "binary_search",
         "instances",
-        "controller",
         // `CompiledPlan::parameter_row_for_identity` centralizes the note-instance row
         // calculation shared by admission and rendering. It reads two immutable plan
         // rows with `get`, checks the voice index and uses checked addition. It allocates,
@@ -1470,9 +1354,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "checked lock-free atomic stores in src/observe/transport/hot.rs"
     );
     assert_eq!(
-        store_calls,
-        8 + telemetry_store_calls,
-        "the five terminal-fault stores, two Panic stores, continuation terminal halt, and lock-free telemetry stores remain in the scanned region"
+        store_calls, telemetry_store_calls,
+        "only the lock-free telemetry stores remain in the scanned region"
     );
     assert!(
         unresolved.is_empty(),

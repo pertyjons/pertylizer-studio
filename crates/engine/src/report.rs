@@ -426,16 +426,15 @@ impl ResourceField {
     ///   statically knowable declaration is compiled work and is checked against
     ///   `compiled_event_share`; the cap cannot be exceeded without a share being exceeded
     ///   first, because the shares sum to at most the cap.
-    /// - **Two of ADR-0046's seven producer fields**, and only these two. Five have left this
+    /// - **Three of ADR-0046's seven producer fields**, and only these three. Four have left this
     ///   list, each because a plan states the quantity the share bounds:
     ///   `compiled_event_share`, against the statically knowable events a plan declares;
     ///   `release_hold_capacity`, against its note-on producers' hold entitlements;
     ///   `session_event_share`, against the prepared targets a locate restores at once plus
     ///   ADR-0050 clause 5's boundary mass release; and — since `PlanDeclarations` gained
-    ///   [`crate::ir::AuthoredSourceDeclaration`] and
-    ///   [`crate::ir::InternalProducerDeclaration`] — `authored_runtime_event_share`, against
-    ///   ADR-0046 clause 5's summed destination envelopes, and `internal_event_share`,
-    ///   against clause 1's sum of admitted per-quantum maxima.
+    ///   [`crate::ir::AuthoredSourceDeclaration`] — `authored_runtime_event_share`, against
+    ///   ADR-0046 clause 5's summed destination envelopes.
+    /// - The **internal** share stays because no plan can declare a renderer-internal producer.
     /// - The **live** and **release** shares stay, for a reason a declaration would not
     ///   remove: they bound a runtime queue rather than a plan. ADR-0046 clause 6 charges
     ///   them at publication, where `Publication::charge` refuses above the share. That is
@@ -446,7 +445,7 @@ impl ResourceField {
     /// `HOST-INV-007`'s conformance row unsatisfiable: six of the remaining fields
     /// compare a value against itself, and no plan can be built that exceeds one.
     ///
-    /// Twenty-four fields are excluded and thirty-four qualify; capture settings are checked separately.
+    /// Twenty-five of the sixty-two fields are excluded and thirty-seven qualify; capture settings are checked separately.
     #[must_use]
     pub const fn is_admission_checked(self) -> bool {
         !matches!(
@@ -465,6 +464,7 @@ impl ResourceField {
                 | Self::PredictedQuantumCostRatio
                 | Self::MaxEventsPerQuantum
                 | Self::LiveEventShare
+                | Self::InternalEventShare
                 | Self::ReleaseEventShare
                 | Self::PerformanceIngressCapacity
                 | Self::MaxTrackedInputNotes

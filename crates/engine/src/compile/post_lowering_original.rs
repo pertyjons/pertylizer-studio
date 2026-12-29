@@ -82,7 +82,6 @@ pub(super) fn prepare_original(
     ir: &GraphIr,
     profile: &HostProfile,
     paths: crate::latency::PathLatencies,
-    warnings: &mut Vec<CompileWarning>,
 ) -> Result<CompiledPlan, CompileError> {
     let mut plan = lowered.into_plan_original(profile, ir.declarations(), paths);
     match ir
@@ -93,25 +92,11 @@ pub(super) fn prepare_original(
     {
         Ok(scripts) => {
             plan.install_scripts_original(scripts);
-            match crate::producer_programs::ProducerPrograms::prepare_original(
-                ir.declarations(),
-                &plan,
-            ) {
-                Ok(programs) => {
-                    if !programs.internal.is_empty() {
-                        warnings.push(CompileWarning::InternalClearCostUnqualified {
-                            samples_per_quantum: programs.internal_clear_work,
-                        });
-                    }
-                    plan.producer_programs = programs;
-                    let predicted = ir
-                        .predicted_quantum_cost_ratio(profile.capabilities().sample_rate())
-                        .unwrap_or(profile.limits().cost().predicted_quantum_cost_ratio());
-                    plan.set_predicted_quantum_cost_ratio(predicted);
-                    Ok(plan)
-                }
-                Err(error) => Err(error),
-            }
+            let predicted = ir
+                .predicted_quantum_cost_ratio(profile.capabilities().sample_rate())
+                .unwrap_or(profile.limits().cost().predicted_quantum_cost_ratio());
+            plan.set_predicted_quantum_cost_ratio(predicted);
+            Ok(plan)
         }
         Err(error) => Err(error),
     }

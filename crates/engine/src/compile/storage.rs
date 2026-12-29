@@ -17,7 +17,6 @@ pub use super::sample_selection::SampleSelectionStorageQuote;
 pub use super::warning_storage::CompilerWarningStorageQuote;
 pub use crate::arena::storage::ArenaStorageQuote;
 pub use crate::plan::step_storage::NodeStepStorageQuote;
-pub use crate::producer_programs::storage::{ProducerRuntimeStorageQuote, ProducerStorageQuote};
 use crate::quantities::PreparedBytes;
 use std::alloc::Layout;
 use thiserror::Error;
@@ -28,7 +27,6 @@ pub enum PreparationStage {
     Arena,
     Report,
     Finalization,
-    ProducerRuntime,
     Lowering,
     LoweringLookup,
     SampleSelection,
@@ -40,11 +38,7 @@ pub enum PreparationStage {
     LoweringInputs,
     Warnings,
     Renderer,
-    MixedTargetBinding,
-    MixedStream,
     Ingress,
-    MixedOccurrence,
-    MixedArm,
     PlanView,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

@@ -68,12 +68,11 @@ use route::{
 };
 use sockets::{authored_outlet, control_mixer_input_port, oscillator_audio_modulation_port};
 use thiserror::Error;
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
-pub use voices::MixedVoiceSplit;
-pub(crate) use voices::VoiceOwnership;
 #[cfg(test)]
 use voices::require_no_stealing;
-use voices::{ProducerShape, stealing_disposition, stealing_policy, voice_allocation};
+use voices::{
+    ProducerShape, declarations, stealing_disposition, stealing_policy, voice_allocation,
+};
 mod automation;
 mod bindings;
 use bindings::NativeSet;
@@ -102,7 +101,7 @@ mod program_storage;
 pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
 #[cfg(test)]
 mod core_original;
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
+#[cfg(test)]
 pub(crate) mod pcm;
 
 #[cfg(test)]
@@ -155,7 +154,6 @@ fn compile_route(
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-    ownership: VoiceOwnership,
 ) -> Result<GraphProduct> {
     let instance = route.instance();
     if let GraphRoute::Arrangement(binding) = &route
@@ -177,7 +175,7 @@ fn compile_route(
             "sidechain source outside the single instrument",
         ));
     }
-    let ready = lower_graph_ir(snapshot, route, host, limits, policy, ownership)?;
+    let ready = lower_graph_ir(snapshot, route, host, limits, policy)?;
     #[cfg(test)]
     core_storage::hooks::core_entry();
     let plan = compile_core(&ready.ir, &RenderConfig::new(host)).into_plan()?;
@@ -203,33 +201,7 @@ pub fn compile(
     limits: NativeLimits,
     policy: MixPolicy,
 ) -> Result<NativeProgram> {
-    sources::compile(
-        snapshot,
-        requests,
-        host,
-        limits,
-        policy,
-        VoiceOwnership::Exclusive,
-    )
-}
-
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
-pub fn compile_mixed(
-    snapshot: &ProjectSnapshot,
-    requests: &[PlacementSourceRequest],
-    host: HostProfile,
-    limits: NativeLimits,
-    policy: MixPolicy,
-    split: MixedVoiceSplit,
-) -> Result<NativeProgram> {
-    sources::compile(
-        snapshot,
-        requests,
-        host,
-        limits,
-        policy,
-        VoiceOwnership::Mixed(split),
-    )
+    sources::compile(snapshot, requests, host, limits, policy)
 }
 
 pub mod jobs;

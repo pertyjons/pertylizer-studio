@@ -4,12 +4,12 @@ mod grant;
 mod managed;
 mod quote;
 use super::*;
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
+#[cfg(test)]
 use grant::NativeCompilationSeal;
 use grant::NativeCompilePayload;
 pub(super) use grant::NativeCompilerGrant;
 pub use managed::ManagedNativeProgram;
-#[cfg(all(test, feature = "mixed-source-rehearsal"))]
+#[cfg(test)]
 use perty_project::authoring::compilation::{
     ActivationToken, CompilationSequence, CompilationTicket, ConfirmedActivation,
     RuntimeCompilationInput, RuntimeObservation, RuntimeOwnerIdentity, RuntimePreparedInput,

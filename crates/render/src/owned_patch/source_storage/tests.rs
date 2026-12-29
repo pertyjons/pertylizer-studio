@@ -190,15 +190,7 @@ fn native_source_quote_is_readonly_and_matches_actual_retained_arrays_and_metada
         quote.construction_backing_bound().as_u64() >= quote.own_array_backing_bound().as_u64()
     );
     for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let program = sources::compile(
-            &snapshot,
-            &requests,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap();
+        let program = sources::compile(&snapshot, &requests, profile(), limits(), policy).unwrap();
         quote.validate_plan(program.plan()).unwrap();
         assert_eq!(program.contexts.capacity(), quote.context_entries().get());
         assert_eq!(
@@ -209,15 +201,9 @@ fn native_source_quote_is_readonly_and_matches_actual_retained_arrays_and_metada
             program.source_retained_backing_bytes().unwrap().as_u64()
                 <= quote.retained_backing_bound().as_u64()
         );
-        let old = sources::original::compile_original(
-            &snapshot,
-            &requests,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap();
+        let old =
+            sources::original::compile_original(&snapshot, &requests, profile(), limits(), policy)
+                .unwrap();
         compare(&program, &old);
         assert!(render(&program, 512).iter().any(|v| *v != 0.0));
         let notes = program.notes().projection().dispositions();
@@ -283,7 +269,6 @@ fn all_four_assembly_arrays_have_exact_measured_backing_and_clean_up_each_fault(
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap(),
     );
@@ -296,8 +281,7 @@ fn all_four_assembly_arrays_have_exact_measured_backing_and_clean_up_each_fault(
                     &requests,
                     profile(),
                     limits(),
-                    MixPolicy::FloatHeadroom,
-                    VoiceOwnership::Exclusive
+                    MixPolicy::FloatHeadroom
                 )),
                 Err(Fault::SourceStorage(SourceStorageError::Allocation { .. }))
             ));
@@ -349,21 +333,13 @@ fn source_boundaries_empty_material_and_first_semantic_refusals_match_parent() {
                 cap.source.material = NoteMaterialCount::new(0);
             }
             for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-                let new = sources::compile(
-                    &snapshot,
-                    &selected,
-                    profile(),
-                    cap,
-                    policy,
-                    VoiceOwnership::Exclusive,
-                );
+                let new = sources::compile(&snapshot, &selected, profile(), cap, policy);
                 let old = sources::original::compile_original(
                     &snapshot,
                     &selected,
                     profile(),
                     cap,
                     policy,
-                    VoiceOwnership::Exclusive,
                 );
                 match (new, old) {
                     (Ok(new), Ok(old)) => compare(&new, &old),
@@ -375,21 +351,13 @@ fn source_boundaries_empty_material_and_first_semantic_refusals_match_parent() {
         for count in [0, 1, 2] {
             let mut cap = limits();
             cap.source.material = NoteMaterialCount::new(count);
-            let new = sources::compile(
-                &snapshot,
-                &base,
-                profile(),
-                cap,
-                MixPolicy::FloatHeadroom,
-                VoiceOwnership::Exclusive,
-            );
+            let new = sources::compile(&snapshot, &base, profile(), cap, MixPolicy::FloatHeadroom);
             let old = sources::original::compile_original(
                 &snapshot,
                 &base,
                 profile(),
                 cap,
                 MixPolicy::FloatHeadroom,
-                VoiceOwnership::Exclusive,
             );
             match (new, old) {
                 (Ok(new), Ok(old)) => compare(&new, &old),
@@ -439,90 +407,28 @@ fn real_layout_allocator_grant_full_and_readonly_overflow_refusals_are_typed() {
     });
     assert_eq!(info.count_total, 0);
 }
-#[cfg(feature = "mixed-source-rehearsal")]
+
 #[test]
-fn mixed_preplan_quote_uses_compiled_span_preserves_total_validation_and_rejects_wrong_shape() {
+fn a_plan_with_another_producer_range_is_refused() {
     let snapshot = with_tempo();
     let requests = requests(&snapshot);
-    let split =
-        MixedVoiceSplit::new(HeldNoteCount::measured(1), HeldNoteCount::measured(1)).unwrap();
-    let mut quote = None;
-    let info = allocation_counter::measure(|| {
-        quote = Some(
-            NativeProgram::mixed_source_storage_quote(&snapshot, &requests, limits(), split)
-                .unwrap(),
-        );
-    });
-    assert_eq!(info.count_total, 0);
-    let quote = quote.unwrap();
-    assert_eq!(quote.shape.compiled().get(), 1);
-    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let new = sources::compile(
-            &snapshot,
-            &requests,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Mixed(split),
-        )
-        .unwrap();
-        let old = sources::original::compile_original(
-            &snapshot,
-            &requests,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Mixed(split),
-        )
-        .unwrap();
-        compare(&new, &old);
-        quote.validate_plan(new.plan()).unwrap();
-        assert!(
-            new.source_retained_backing_bytes().unwrap().as_u64()
-                <= quote.retained_backing_bound().as_u64()
-        );
-        let exclusive = sources::compile(
-            &snapshot,
-            &requests,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap();
-        assert!(matches!(
-            quote.validate_plan(exclusive.plan()),
-            Err(Fault::SourceStorage(SourceStorageError::ProducerMetadata))
-        ));
-    }
-    let invalid =
-        MixedVoiceSplit::new(HeldNoteCount::measured(2), HeldNoteCount::measured(1)).unwrap();
-    // Quotation must not move the existing semantic validation ahead of graph lowering.
-    let unvalidated =
-        NativeProgram::mixed_source_storage_quote(&snapshot, &requests, limits(), invalid).unwrap();
-    assert_eq!(
-        unvalidated.shape.ranges(),
-        &[HeldNoteCount::measured(2), HeldNoteCount::measured(1)]
-    );
-    let new = sources::compile(
+    let mut quote = NativeProgram::source_storage_quote(&snapshot, &requests, limits()).unwrap();
+    let program = compile(
         &snapshot,
         &requests,
         profile(),
         limits(),
         MixPolicy::FloatHeadroom,
-        VoiceOwnership::Mixed(invalid),
     )
-    .unwrap_err();
-    let old = sources::original::compile_original(
-        &snapshot,
-        &requests,
-        profile(),
-        limits(),
-        MixPolicy::FloatHeadroom,
-        VoiceOwnership::Mixed(invalid),
-    )
-    .unwrap_err();
-    assert_eq!(new.to_string(), old.to_string());
+    .unwrap();
+    quote.validate_plan(program.plan()).unwrap();
+    quote.shape = ProducerShape::for_voices(VoiceCount::measured(
+        quote.shape.compiled().get().checked_add(1).unwrap(),
+    ));
+    assert!(matches!(
+        quote.validate_plan(program.plan()),
+        Err(Fault::SourceStorage(SourceStorageError::ProducerMetadata))
+    ));
 }
 
 #[test]
@@ -578,22 +484,13 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
         let selected = requests(&snapshot);
         let quote = NativeProgram::source_storage_quote(&snapshot, &selected, limits()).unwrap();
         for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-            let new = sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-                VoiceOwnership::Exclusive,
-            )
-            .unwrap();
+            let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
             let old = sources::original::compile_original(
                 &snapshot,
                 &selected,
                 profile(),
                 limits(),
                 policy,
-                VoiceOwnership::Exclusive,
             )
             .unwrap();
             compare(&new, &old);
@@ -618,7 +515,7 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
 }
 
 #[test]
-fn actual_native_sampler_graph_audio_matches_frozen_bank_under_both_ownership_modes() {
+fn actual_native_sampler_graph_audio_matches_frozen_bank() {
     use crate::owned_patch::{self, MixPolicy};
     use crate::tests::owned_patch_cases::{
         capture, fixture as native_fixture, limits, profile, requests,
@@ -627,52 +524,17 @@ fn actual_native_sampler_graph_audio_matches_frozen_bank_under_both_ownership_mo
     let snapshot = capture(data, assets);
     let selected = requests(&snapshot);
     for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let new = owned_patch::sources::compile(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-            owned_patch::VoiceOwnership::Exclusive,
-        )
-        .unwrap();
+        let new = owned_patch::sources::compile(&snapshot, &selected, profile(), limits(), policy)
+            .unwrap();
         let old = owned_patch::sources::sampler_original::compile_original_sampler(
             &snapshot,
             &selected,
             profile(),
             limits(),
             policy,
-            owned_patch::VoiceOwnership::Exclusive,
         )
         .unwrap();
         owned_patch::source_storage::tests::compare(&new, &old);
-        #[cfg(feature = "mixed-source-rehearsal")]
-        {
-            let split = owned_patch::MixedVoiceSplit::new(
-                HeldNoteCount::measured(1),
-                HeldNoteCount::measured(1),
-            )
-            .unwrap();
-            let new = owned_patch::sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-                owned_patch::VoiceOwnership::Mixed(split),
-            )
-            .unwrap();
-            let old = owned_patch::sources::sampler_original::compile_original_sampler(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-                owned_patch::VoiceOwnership::Mixed(split),
-            )
-            .unwrap();
-            owned_patch::source_storage::tests::compare(&new, &old);
-        }
     }
 }
 
@@ -694,25 +556,9 @@ fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_error
             > old_quote.construction_backing_bound().as_u64()
     );
     for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let current = sources::compile(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-            VoiceOwnership::Exclusive,
-        )
-        .unwrap();
+        let current = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
         let parent = source_storage::pipeline_reference::with_parent(|| {
-            sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-                VoiceOwnership::Exclusive,
-            )
-            .unwrap()
+            sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap()
         });
         let a = render(&current, 512);
         let b = render(&parent, 512);
@@ -745,7 +591,6 @@ fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_error
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap_err();
         let parent = source_storage::pipeline_reference::with_parent(|| {
@@ -755,7 +600,6 @@ fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_error
                 profile(),
                 limits(),
                 MixPolicy::FloatHeadroom,
-                VoiceOwnership::Exclusive,
             )
         })
         .unwrap_err();
@@ -777,7 +621,6 @@ fn upfront_pipeline_quote_defers_tempo_and_multi_request_failures() {
         profile(),
         capacity,
         MixPolicy::FloatHeadroom,
-        VoiceOwnership::Exclusive,
     )
     .unwrap_err();
     let parent = source_storage::pipeline_reference::with_parent(|| {
@@ -787,7 +630,6 @@ fn upfront_pipeline_quote_defers_tempo_and_multi_request_failures() {
             profile(),
             capacity,
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
     })
     .unwrap_err();
@@ -809,7 +651,6 @@ fn upfront_pipeline_quote_defers_tempo_and_multi_request_failures() {
             profile(),
             capacity,
             MixPolicy::FloatHeadroom,
-            VoiceOwnership::Exclusive,
         )
         .unwrap_err();
         let parent = source_storage::pipeline_reference::with_parent(|| {
@@ -819,7 +660,6 @@ fn upfront_pipeline_quote_defers_tempo_and_multi_request_failures() {
                 profile(),
                 capacity,
                 MixPolicy::FloatHeadroom,
-                VoiceOwnership::Exclusive,
             )
         })
         .unwrap_err();

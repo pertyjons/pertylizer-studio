@@ -216,41 +216,6 @@ fn actual_compiler_targets_and_grants_enforce_group_shares_before_mint() {
     assert_eq!(table.resolve(second), Resolution::Live);
 }
 #[test]
-fn split_sources_keep_original_policy_and_cannot_spend_each_others_groups() {
-    let plan = grouped_plan();
-    let a = plan.resolve_note(NodeId::new(2)).unwrap();
-    let b = plan.resolve_note(NodeId::new(12)).unwrap();
-    let (compiled, live) = IdentityTable::from_admitted_plan(&plan)
-        .unwrap()
-        .split_fresh_two()
-        .unwrap();
-    let mut compiled = crate::identity::CompiledRangeMinter::from_partition(compiled);
-    let mut live = crate::identity::LiveRangeMinter::from_partition(live);
-    let key = MidiNote::new(60).unwrap();
-    let (mut a0, mut a1) = (None, None);
-    let measured = crate::tests::render_allocation::measure_allocations(|| {
-        a0 = Some(compiled.mint_keyed(a, key).unwrap());
-        a1 = Some(live.mint_keyed(a, key).unwrap());
-    });
-    assert_eq!(measured.count_total, 0);
-    assert_eq!(measured.count_current, 0);
-    let (a0, a1) = (a0.unwrap(), a1.unwrap());
-    assert_ne!(a0.index(), a1.index());
-    let before = format!("{compiled:?}");
-    assert!(matches!(
-        compiled.mint_keyed(a, key),
-        Err(IdentityError::GroupCapacity { .. })
-    ));
-    assert_eq!(format!("{compiled:?}"), before);
-    let before = format!("{live:?}");
-    assert!(matches!(
-        live.mint_keyed(b, key),
-        Err(IdentityError::GroupNotGranted { .. })
-    ));
-    assert_eq!(format!("{live:?}"), before);
-    assert!(compiled.mint_keyed(b, key).is_ok());
-}
-#[test]
 fn construction_quote_covers_actual_policy_allocation_and_working_view() {
     let plan = grouped_plan();
     let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
@@ -303,7 +268,7 @@ fn foreign_targets_and_eroded_group_ranges_do_not_change_the_book_or_borrow_idle
 }
 
 #[test]
-fn group_preparation_and_split_failures_release_new_backing_and_return_original_owners() {
+fn group_preparation_failures_release_new_backing_and_leave_the_plan() {
     let plan = grouped_plan();
     let before = plan.clone();
     let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
@@ -322,18 +287,10 @@ fn group_preparation_and_split_failures_release_new_backing_and_return_original_
     }
     // There are exactly five positive-sized local reservations, not merely at
     // least five: adding a sixth without extending coverage fails this control.
-    let table =
+    assert!(
         crate::identity::storage::faults::after(5, || IdentityTable::from_admitted_plan(&plan))
-            .unwrap();
-    let before = format!("{table:?}");
-    let (error, returned) =
-        crate::identity::storage::faults::after(0, || table.split_fresh_two()).unwrap_err();
-    assert!(matches!(
-        error,
-        crate::identity::IdentitySplitError::Storage(_)
-    ));
-    assert_eq!(format!("{returned:?}"), before);
-    assert!(returned.split_fresh_two().is_ok());
+            .is_ok()
+    );
 }
 #[test]
 fn group_rebuild_requires_a_plan_and_preserves_the_original_owner() {
@@ -409,108 +366,4 @@ fn source_fixture_variants_build_and_price_the_actual_plan_bound_table() {
                 <= quote.table_retained_backing_bound()
         );
     }
-}
-
-#[test]
-fn split_quote_counts_full_capacity_and_every_policy_alias_without_allocating() {
-    for plan in [grouped_plan(), grouped_mixed_groups_plan()] {
-        let mut quote = None;
-        assert_eq!(
-            crate::tests::render_allocation::count_allocs(|| {
-                quote = Some(super::super::IdentitySplitStorageQuote::for_plan(&plan).unwrap());
-            }),
-            0
-        );
-        let quote = quote.unwrap();
-        let mut parts = None;
-        let measured = crate::tests::render_allocation::measure_allocations(|| {
-            parts = Some(
-                IdentityTable::from_admitted_plan(&plan)
-                    .unwrap()
-                    .split_fresh_two()
-                    .unwrap(),
-            );
-        });
-        assert!(measured.bytes_max <= quote.construction_backing_bound().get());
-        let (first, second) = parts.unwrap();
-        quote.check_retained(&first, &second).unwrap();
-        assert_eq!(
-            first.retained_backing_bytes().unwrap(),
-            quote.first_minter_backing_bound()
-        );
-        assert_eq!(
-            second.retained_backing_bytes().unwrap(),
-            quote.second_minter_backing_bound()
-        );
-        let charged = first.retained_backing_bytes().unwrap().get()
-            + second.retained_backing_bytes().unwrap().get();
-        assert_eq!(charged, quote.retained_backing_bound().get());
-        let policy = IdentityGroupStorageQuote::for_plan(&plan)
-            .unwrap()
-            .retained_view_backing_bound()
-            .get();
-        assert_eq!(
-            u64::try_from(measured.bytes_current).unwrap() + policy,
-            charged,
-            "the second alias pays the entire shared policy"
-        );
-        let legacy =
-            super::super::IdentitySplitStorageQuote::for_ranges(plan.note_producer_ranges())
-                .unwrap();
-        assert_eq!(
-            quote.retained_backing_bound().get() - legacy.retained_backing_bound().get(),
-            2 * policy
-        );
-        assert_eq!(
-            quote.construction_backing_bound().get() - legacy.construction_backing_bound().get(),
-            2 * policy
-                + IdentityGroupStorageQuote::for_plan(&plan)
-                    .unwrap()
-                    .construction_backing_bound()
-                    .get()
-        );
-    }
-}
-#[test]
-fn legacy_split_quote_matches_actual_backing_and_bad_shapes_refuse_before_allocating() {
-    let ranges = [HeldNoteCount::measured(2), HeldNoteCount::measured(3)];
-    let quote = super::super::IdentitySplitStorageQuote::for_ranges(&ranges).unwrap();
-    let mut parts = None;
-    let measured = crate::tests::render_allocation::measure_allocations(|| {
-        parts = Some(
-            IdentityTable::from_admitted_ranges(&ranges)
-                .unwrap()
-                .split_fresh_two()
-                .unwrap(),
-        );
-    });
-    assert!(measured.bytes_max <= quote.construction_backing_bound().get());
-    assert_eq!(
-        u64::try_from(measured.bytes_current).unwrap(),
-        quote.retained_backing_bound().get()
-    );
-    let (first, second) = parts.unwrap();
-    assert!(first.slots.capacity() > first.slots.len());
-    quote.check_retained(&first, &second).unwrap();
-    assert_eq!(
-        crate::tests::render_allocation::count_allocs(|| {
-            for ranges in [
-                &[][..],
-                &[HeldNoteCount::measured(2)][..],
-                &[HeldNoteCount::measured(0), HeldNoteCount::measured(1)][..],
-                &[HeldNoteCount::measured(1), HeldNoteCount::measured(0)][..],
-                &[
-                    HeldNoteCount::measured(1),
-                    HeldNoteCount::measured(1),
-                    HeldNoteCount::measured(1),
-                ][..],
-            ] {
-                assert!(matches!(
-                    super::super::IdentitySplitStorageQuote::for_ranges(ranges),
-                    Err(crate::identity::IdentitySplitError::Partition)
-                ));
-            }
-        }),
-        0
-    );
 }
