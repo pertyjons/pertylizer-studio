@@ -293,9 +293,6 @@ pub(super) fn resolve_mod_target(
                     _ => None,
                 })
                 .ok_or(ModGridRefusal::NotInstrumentTrack)?;
-            if track_shares_instrument(snapshot, track_id) {
-                return Err(ModGridRefusal::SharedInstrument { track: track_id }.into());
-            }
             let (param, unit, scale) = match key {
                 "volume" => (parameters::BALANCE_LEVEL, ModulationUnit::Decibels, 24.0),
                 "pan" => (parameters::BALANCE_PAN, ModulationUnit::Bipolar, 1.0),
@@ -490,17 +487,22 @@ pub(super) fn resolve_mod_target(
                         },
                     ))?)
                     .ok_or(ModGridRefusal::Destination)?;
-                source_storage::push(
-                    out,
-                    (
-                        core,
-                        parameters::TRIM_LEVEL,
-                        ModulationUnit::Decibels,
-                        24.0,
-                        ModGridTargetIdentity::InstanceTrim(*id),
-                    ),
-                    "mod grid resolved targets",
-                )?;
+                for core in [core]
+                    .into_iter()
+                    .chain(send_chains::trims(snapshot, derived, *id)?)
+                {
+                    source_storage::push(
+                        out,
+                        (
+                            core,
+                            parameters::TRIM_LEVEL,
+                            ModulationUnit::Decibels,
+                            24.0,
+                            ModGridTargetIdentity::InstanceTrim(*id),
+                        ),
+                        "mod grid resolved targets",
+                    )?;
+                }
                 Ok(())
             }
             TargetOwner::Patch(id) => {
@@ -534,11 +536,16 @@ pub(super) fn resolve_mod_target(
                 let node = find_authored_node(snapshot, *id).ok_or(ModGridRefusal::Destination)?;
                 let core = *authored.get(id).ok_or(ModGridRefusal::Destination)?;
                 let (param, unit, scale) = node_mod_spec(node, &abs.parameter)?;
-                source_storage::push(
-                    out,
-                    (core, param, unit, scale, ModGridTargetIdentity::Node(*id)),
-                    "mod grid resolved targets",
-                )?;
+                for core in [core]
+                    .into_iter()
+                    .chain(send_chains::inserts(snapshot, derived, *id)?)
+                {
+                    source_storage::push(
+                        out,
+                        (core, param, unit, scale, ModGridTargetIdentity::Node(*id)),
+                        "mod grid resolved targets",
+                    )?;
+                }
                 Ok(())
             }
         },

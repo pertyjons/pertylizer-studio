@@ -80,7 +80,7 @@ fn mini_and_full_mixer_share_edits_and_focus() -> TestResult {
 }
 
 #[test]
-fn mini_send_commits_once_and_refuses_both_shared_members() -> TestResult {
+fn mini_send_commits_once_and_stays_when_the_instrument_is_shared() -> TestResult {
     use perty_project::{
         authoring::operations::{ProjectOperation, TrackEdit},
         document::TrackSendBinding,
@@ -150,8 +150,7 @@ fn mini_send_commits_once_and_refuses_both_shared_members() -> TestResult {
     Driver::new(&mut lab.ui).settle()?;
     for id in [track, other] {
         let strip = format!("mini-{}", id.key());
-        assert!(within(&lab.ui, &lab.root, &strip, "shared-send")?.is_some());
-        assert!(within(&lab.ui, &lab.root, &strip, "send-level")?.is_none());
+        assert!(within(&lab.ui, &lab.root, &strip, "send-level")?.is_some());
     }
     Ok(())
 }

@@ -27,7 +27,7 @@ impl NativeGraphArrayStorageQuote {
         let instance = route.instance();
         let graph = &instance.patch.graph;
         let stage8 = scripts::counts(graph)?;
-        let stages = route.stages(policy).count();
+        let stages = route.stage_counts(policy);
         let effect_nodes = instance
             .channel
             .inserts
@@ -42,7 +42,7 @@ impl NativeGraphArrayStorageQuote {
             .and_then(|n| n.checked_add(stage8.macro_nodes))
             .and_then(|n| n.checked_add(stage8.fan_in_nodes))
             .and_then(|n| n.checked_add(effect_nodes))
-            .and_then(|n| n.checked_add(stages))
+            .and_then(|n| n.checked_add(stages.nodes))
             .ok_or(source_storage::SourceStorageError::Layout("IR nodes"))?;
         let edges = graph
             .edges
@@ -51,7 +51,7 @@ impl NativeGraphArrayStorageQuote {
             .and_then(|n| n.checked_add(stage8.script_edges))
             .and_then(|n| n.checked_add(stage8.fan_in_nodes))
             .and_then(|n| n.checked_add(effect_nodes))
-            .and_then(|n| n.checked_add(stages))
+            .and_then(|n| n.checked_add(stages.edges))
             .ok_or(source_storage::SourceStorageError::Layout("IR edges"))?;
         let auxiliary = GraphAuxiliaryStorageQuote::for_binding(snapshot, route)?;
         let modulations = auxiliary.route_entries();
@@ -114,6 +114,7 @@ impl NativeGraphArrayStorageQuote {
                 ),
                 derived: BindingEntries::new(
                     stages
+                        .derived
                         .checked_add(stage8.macro_nodes)
                         .ok_or(Fault::BindingLayout)?,
                 ),

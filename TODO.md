@@ -19,8 +19,6 @@ Ideas that no plan has picked up yet. Active work is in
   - Decide what a grid does that reaches both its own track and others, that listens to
     another track through an **Audio Tap**, or that changes a return or the master.
   - Decide where **Transport** and free-running LFOs start when there is no song position.
-  - Tracks that share an instrument cannot be moved one by one, so Chrome & Graph Teaching
-    Demo would still be refused. See [the open question](plans/studio/NEXT.md#mod-grid).
   - From reading the code, not tried: the plan of a single instrument could be extended
     with the track mix and its grids without changing the real-time engine. Playing live
     in the plan of the whole project is larger, since that plan only takes compiled notes.

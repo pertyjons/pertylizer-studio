@@ -126,6 +126,22 @@ impl LiveParameterTable {
         self.insert_single_bounded(target, slot, unit, nyquist_guarded, None);
     }
 
+    /// Lets a field reach the same parameter of further nodes.
+    pub(super) fn extend_slots(
+        &mut self,
+        plan: &CompiledPlan,
+        target: &LiveParameterTarget,
+        nodes: &[CoreNode],
+        parameter: ParameterId,
+    ) {
+        if let Some(entry) = self.entries.get_mut(target) {
+            let slots = nodes
+                .iter()
+                .filter_map(|node| plan.resolve_parameter(*node, parameter));
+            entry.slots.extend(slots);
+        }
+    }
+
     pub(super) fn insert_single_bounded(
         &mut self,
         target: LiveParameterTarget,
@@ -147,6 +163,7 @@ impl LiveParameterTable {
         plan: &CompiledPlan,
         authored: &NativeBindings<NodeId, CoreNode>,
         node: &GraphNode,
+        copies: &[CoreNode],
     ) {
         let Some(&core_node) = authored.get(&node.id) else {
             return;
@@ -157,7 +174,8 @@ impl LiveParameterTable {
             {
                 let target = LiveParameterTarget::node_field(node, path);
                 let guarded = target.cutoff_node().is_some();
-                self.insert_single(target, slot, unit, guarded);
+                self.insert_single(target.clone(), slot, unit, guarded);
+                self.extend_slots(plan, &target, copies, param_id);
             }
         };
         for &(path, parameter) in bindings(&node.definition) {

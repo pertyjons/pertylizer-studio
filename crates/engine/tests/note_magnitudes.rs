@@ -1144,9 +1144,14 @@ fn one_key_under_two_tunings_sounds_two_pitches() {
             .iter()
             .find(|entry| entry.magnitude == NoteMagnitude::Pitch)
             .expect("the voice scope has a pitch destination");
-        plan.magnitude_value(&magnitude, key, perty_engine::quantities::Velocity::FULL)
-            .expect("the destination resolves")
-            .as_f32()
+        plan.magnitude_value(
+            &magnitude,
+            key,
+            perty_engine::quantities::Velocity::FULL,
+            perty_engine::articulation::NoteLane::FIRST,
+        )
+        .expect("the destination resolves")
+        .as_f32()
     };
     let (twelve_hz, nineteen_hz) = (resolved(twelve_tet()), resolved(nineteen_tet()));
     assert!(

@@ -10,6 +10,7 @@ use super::super::{
     LogicalInstrumentIdentity, LogicalPatchIdentity, LogicalTrackIdentity, NativeBindings,
     NodeDefinition, namespace,
 };
+use crate::owned_patch::send_chains;
 use perty_core::DeviceSampleRate;
 pub use perty_engine::quantities::ParameterValue;
 use perty_engine::{
@@ -116,23 +117,21 @@ impl LiveParameterTable {
 
         // 1. Authored nodes across instruments, returns, and master.
         for inst in &data.instruments {
-            for node in inst
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .chain(inst.channel.inserts.nodes.iter())
-            {
-                table.collect_node(plan, authored, node);
+            for node in &inst.patch.graph.nodes {
+                table.collect_node(plan, authored, node, &[]);
+            }
+            for node in &inst.channel.inserts.nodes {
+                let copies = send_chains::inserts(snapshot, derived, node.id).unwrap_or_default();
+                table.collect_node(plan, authored, node, &copies);
             }
         }
         for bus in &data.returns {
             for node in &bus.effects.nodes {
-                table.collect_node(plan, authored, node);
+                table.collect_node(plan, authored, node, &[]);
             }
         }
         for node in &data.master.effects.nodes {
-            table.collect_node(plan, authored, node);
+            table.collect_node(plan, authored, node, &[]);
         }
 
         // 2. Derived mix, send, bus, and trim stages.
@@ -170,7 +169,7 @@ impl LiveParameterTable {
                 || (required_cutoff == Some(node.id)
                     && matches!(node.definition, NodeDefinition::Filter(_)))
             {
-                table.collect_node(plan, authored, node);
+                table.collect_node(plan, authored, node, &[]);
             }
         }
 
@@ -179,10 +178,10 @@ impl LiveParameterTable {
             table.entries.retain(|target, _| *target == required);
         } else {
             for node in &instance.channel.inserts.nodes {
-                table.collect_node(plan, authored, node);
+                table.collect_node(plan, authored, node, &[]);
             }
             for node in &snapshot.document().data().master.effects.nodes {
-                table.collect_node(plan, authored, node);
+                table.collect_node(plan, authored, node, &[]);
             }
             table.collect_derived_mix(snapshot, plan, derived, Some(instance.id));
         }

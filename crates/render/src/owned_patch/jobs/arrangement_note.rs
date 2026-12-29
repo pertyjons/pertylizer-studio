@@ -181,10 +181,14 @@ fn solo_note(
         .tracks
         .iter()
         .filter_map(|track| match track {
-            Track::Instrument(track) if track.instrument == Some(instrument.id) => Some(track.id),
+            Track::Instrument(track) if track.instrument == Some(instrument.id) => {
+                Some((track.mix.mute, track.id))
+            }
             _ => None,
         })
+        // A track that is heard, if there is one.
         .min()
+        .map(|(_, track)| track)
         .ok_or_else(|| {
             preparation("A note with a Mod Grid needs a track that plays this instrument")
         })?;

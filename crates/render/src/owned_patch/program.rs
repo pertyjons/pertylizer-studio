@@ -31,8 +31,8 @@ impl BindingTableQuote {
             .and_then(|n| n.checked_add(snapshot.document().data().master.effects.nodes.len()))
             .ok_or(Fault::BindingLayout)?;
         let derived = route
-            .stages(policy)
-            .count()
+            .stage_counts(policy)
+            .derived
             .checked_add(stage8.macro_nodes)
             .ok_or(Fault::BindingLayout)?;
         let quote = Self {

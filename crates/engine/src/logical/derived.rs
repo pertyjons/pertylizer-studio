@@ -85,9 +85,14 @@ pub enum DerivedNodeRole {
     TrackPerformanceMix {
         owner: LogicalTrackIdentity,
     },
-    /// One equal-control stage shared by every track bound to this instance.
-    SharedInstanceTrackMix {
-        owner: LogicalInstrumentIdentity,
+    /// The instance trim on the way to the sends of a track that shares its instrument.
+    TrackSendTrim {
+        owner: LogicalTrackIdentity,
+    },
+    /// A copy of the instrument's insert on the way to such a track's sends.
+    TrackSendInsert {
+        owner: LogicalTrackIdentity,
+        insert: super::LogicalNodeIdentity,
     },
     TrackSend {
         owner: LogicalTrackIdentity,
@@ -144,11 +149,11 @@ impl DerivedNodeRole {
             Self::InstanceTrim { owner }
             | Self::InstrumentVelocity { owner }
             | Self::InstrumentNoteSource { owner, .. }
-            | Self::InstrumentController { owner, .. }
-            | Self::SharedInstanceTrackMix { owner } => owner.namespace(),
-            Self::TrackPerformanceMix { owner } | Self::TrackSend { owner, .. } => {
-                owner.namespace()
-            }
+            | Self::InstrumentController { owner, .. } => owner.namespace(),
+            Self::TrackPerformanceMix { owner }
+            | Self::TrackSendTrim { owner }
+            | Self::TrackSendInsert { owner, .. }
+            | Self::TrackSend { owner, .. } => owner.namespace(),
             Self::ModGridSignal { owner, .. } | Self::ModGridLfo { owner, .. } => owner.namespace(),
             Self::ChannelMix { owner } | Self::ChannelLimiter { owner } => owner.namespace(),
             Self::ReturnInputSum { owner }

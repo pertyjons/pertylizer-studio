@@ -471,6 +471,9 @@ catalog! {
     IrNodeKind::Mix => IrNodeKind::Mix,
     IrNodeKind::MonoSum => IrNodeKind::MonoSum,
     IrNodeKind::ControlSum => IrNodeKind::ControlSum,
+    IrNodeKind::LaneGate {
+        lane: perty_engine::articulation::NoteLane::FIRST,
+    } => IrNodeKind::LaneGate { .. },
     IrNodeKind::Balance {
         level: level(1.0),
         pan: perty_engine::controller::BipolarValue::ZERO,
@@ -934,6 +937,7 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::FeedbackDelay
                 | IrNodeKind::StereoMonitor
                 | IrNodeKind::StereoVelocityScaler { .. }
+                | IrNodeKind::LaneGate { .. }
         ) {
             ChannelLayout::Stereo
         } else {

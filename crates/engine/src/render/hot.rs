@@ -612,6 +612,7 @@ impl PreparedRenderer {
         crate::plan::NoteSlot,
         crate::quantities::MidiNote,
         crate::quantities::Velocity,
+        crate::articulation::NoteLane,
         bool,
     )> {
         match event.payload {
@@ -622,13 +623,25 @@ impl PreparedRenderer {
                         slot,
                         key,
                         velocity,
-                        ..
+                        articulation,
                     },
-            } => Some((identity, slot, key, velocity, true)),
+            } => Some((identity, slot, key, velocity, articulation.lane, true)),
             EventPayload::Expression {
                 identity,
-                expression: crate::controller::NoteExpression::Legato { key, velocity, .. },
-            } => Some((identity, event.note_of()?, key, velocity, false)),
+                expression:
+                    crate::controller::NoteExpression::Legato {
+                        key,
+                        velocity,
+                        articulation,
+                    },
+            } => Some((
+                identity,
+                event.note_of()?,
+                key,
+                velocity,
+                articulation.lane,
+                false,
+            )),
             _ => None,
         }
     }
@@ -637,8 +650,8 @@ impl PreparedRenderer {
     /// before the quantum passes. Sample-positioned magnitudes use the other collection.
     fn apply_note_sources(&mut self, event: DueEvent) {
         let (identity, slot, note, expression) =
-            if let Some((identity, slot, key, velocity, attack)) = Self::played_note(event) {
-                (identity, slot, Some((key, velocity, attack)), None)
+            if let Some((identity, slot, key, velocity, lane, attack)) = Self::played_note(event) {
+                (identity, slot, Some((key, velocity, lane, attack)), None)
             } else if let EventPayload::Expression {
                 identity,
                 expression,
@@ -658,7 +671,7 @@ impl PreparedRenderer {
                 let crate::node::NoteMagnitude::Source(source) = target.magnitude else {
                     continue;
                 };
-                let value = if let Some((key, velocity, attack)) = note {
+                let value = if let Some((key, velocity, lane, attack)) = note {
                     if !attack
                         && !matches!(
                             source,
@@ -668,7 +681,7 @@ impl PreparedRenderer {
                     {
                         continue;
                     }
-                    self.plan.magnitude_value(&target, key, velocity)
+                    self.plan.magnitude_value(&target, key, velocity, lane)
                 } else {
                     expression.and_then(|value| value.control_value(source))
                 };
@@ -854,7 +867,7 @@ impl PreparedRenderer {
             // other than the gate's, which is why the count is per magnitude rather than a
             // multiple of the gate's. Counted in the same window as pass two writes in, so
             // the two cannot disagree about how much room a node's run needs.
-            if let Some((identity, slot, _, _, attack)) = Self::played_note(*event) {
+            if let Some((identity, slot, _, _, _, attack)) = Self::played_note(*event) {
                 for voice in self.performance_span(slot, identity.index()) {
                     for magnitude in self.plan.note_magnitudes_of(slot) {
                         if matches!(magnitude.magnitude, crate::node::NoteMagnitude::Source(_))
@@ -1065,7 +1078,7 @@ impl PreparedRenderer {
             // the sample is emitted, after every control due at that frame. The order is kept
             // because it costs nothing and it is the one that stays correct if a kernel ever
             // does read a magnitude while handling its own edge.
-            if let Some((identity, slot, key, velocity, attack)) = Self::played_note(event) {
+            if let Some((identity, slot, key, velocity, lane, attack)) = Self::played_note(event) {
                 for voice in self.performance_span(slot, identity.index()) {
                     for position in 0..self.plan.note_magnitudes_of(slot).len() {
                         let Some(magnitude) =
@@ -1135,7 +1148,7 @@ impl PreparedRenderer {
                         {
                             continue;
                         }
-                        let selected = self.plan.magnitude_value(&magnitude, key, velocity);
+                        let selected = self.plan.magnitude_value(&magnitude, key, velocity, lane);
                         let Some(value) = selected else {
                             // ADR-0026 clause 2: a trigger the note's key or velocity does not
                             // select is written nothing and the note is counted as outside

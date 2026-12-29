@@ -86,33 +86,6 @@ fn removing_a_return_removes_every_send_to_it_and_nothing_else() -> Result<(), E
     Ok(())
 }
 
-/// The warning says what the renderer says.
-#[test]
-fn tracks_with_one_instrument_conflict_when_their_sends_differ() -> Result<(), Error> {
-    let (mut song, strips) = with_returns(&[None])?;
-    let [first, second, bus] = strips[..] else {
-        return Err("strips".into());
-    };
-    let (StripId::Track(a), StripId::Track(b)) = (first, second) else {
-        return Err("tracks".into());
-    };
-    let s = song.core.snapshot();
-    assert!(conflicts(&s, a)?.is_empty(), "different instruments");
-    let instrument = track(&s, a)?.instrument;
-    song.apply(Op::Track(TrackEdit::BindInstrument {
-        track: b,
-        instrument,
-    }))?;
-    assert!(conflicts(&song.core.snapshot(), a)?.is_empty());
-    for (strip, expected) in [(first, 1), (second, 0)] {
-        song.apply(strip.set_sends(vec![send(bus_of(bus)?)]))?;
-        let s = song.core.snapshot();
-        assert_eq!(conflicts(&s, a)?.len(), expected);
-        assert_eq!(conflicts(&s, b)?.len(), expected);
-    }
-    Ok(())
-}
-
 #[test]
 fn a_return_in_use_is_kept_and_says_why() -> Result<(), Error> {
     use perty_project::document::{AudioTap, AudioTapOwner, TapPosition};

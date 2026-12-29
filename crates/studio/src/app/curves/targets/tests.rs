@@ -80,7 +80,6 @@ fn diagnostic(refusal: Refusal, target: &Target) -> Checked<&'static str> {
         return Err("an absolute target".into());
     };
     Ok(match (refusal, &target.owner) {
-        (Refusal::Shared, _) => "shared-instrument track mix automation",
         (Refusal::Silent, TargetOwner::Track(_)) => "automation track mix outside compiled graph",
         (Refusal::Silent, TargetOwner::Channel(_)) => "automation channel mix",
         (Refusal::Silent, TargetOwner::Instance(_)) => "automation instance trim",
@@ -197,17 +196,14 @@ fn a_parameter_that_is_not_offered_does_not_play() -> Checked {
 }
 
 #[test]
-fn tracks_that_share_an_instrument_have_no_mix_of_their_own() -> Checked {
-    let mut song = open("Chrome & Graph Teaching Demo")?;
-    assert!(agrees(&mut song)?.contains(Refusal::Shared.text()));
+fn tracks_that_share_an_instrument_have_a_mix_each() -> Checked {
+    agrees(&mut open("Chrome & Graph Teaching Demo")?)?;
     Ok(())
 }
 
-/// A track that lost its clips takes its instrument with it.
-#[test]
-fn a_track_without_clips_is_silent() -> Checked {
+/// Removes the clips of the first track.
+fn silence_first_track(song: &mut Song) -> Checked<TrackId> {
     use perty_project::authoring::operations::DeleteEntity;
-    let mut song = open("Expression & Note-Processor Demo")?;
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
     let track = (instrument_tracks(data).next()).ok_or("track")?.id;
@@ -216,6 +212,14 @@ fn a_track_without_clips_is_silent() -> Checked {
         .map(|placement| Op::Delete(DeleteEntity::Placement(placement.id())))
         .collect();
     song.apply_all(AtomicEdit::new(clips))?;
+    Ok(track)
+}
+
+/// A track that lost its clips takes its instrument with it.
+#[test]
+fn a_track_without_clips_is_silent() -> Checked {
+    let mut song = open("Expression & Note-Processor Demo")?;
+    let _track = silence_first_track(&mut song)?;
     assert!(agrees(&mut song)?.contains(Refusal::Silent.text()));
     Ok(())
 }
@@ -223,18 +227,18 @@ fn a_track_without_clips_is_silent() -> Checked {
 /// A lane without points stops nothing, whatever it is for.
 #[test]
 fn an_empty_lane_never_stops_the_arrangement() -> Checked {
-    let mut song = open("Chrome & Graph Teaching Demo")?;
+    let mut song = open("Expression & Note-Processor Demo")?;
+    let track = silence_first_track(&mut song)?;
     let snapshot = song.core.snapshot();
-    let track = (instrument_tracks(snapshot.document().data()).next()).ok_or("track")?;
-    let owner = Owner::Track(track.id);
+    let owner = Owner::Track(track);
     let sections = sections(&snapshot, owner)?;
-    let shared = (sections.iter().flat_map(|section| &section.choices))
-        .find(|choice| choice.refusal == Some(Refusal::Shared))
-        .ok_or("shared")?;
+    let silent = (sections.iter().flat_map(|section| &section.choices))
+        .find(|choice| choice.refusal.is_some())
+        .ok_or("refused")?;
     assert_eq!(
         refused(
             &mut song,
-            vec![owner.create(snapshot.document().data(), shared.target.clone())?]
+            vec![owner.create(snapshot.document().data(), silent.target.clone())?]
         )?,
         None
     );

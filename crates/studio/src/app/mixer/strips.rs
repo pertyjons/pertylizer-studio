@@ -110,28 +110,6 @@ impl StripId {
         }
     }
 
-    pub(in crate::app) fn shared_warning(
-        self,
-        s: &ProjectSnapshot,
-    ) -> Result<Option<String>, Error> {
-        let Self::Track(id) = self else {
-            return Ok(None);
-        };
-        let Some(instrument) = track(s, id)?.instrument else {
-            return Ok(None);
-        };
-        let members: Vec<_> = tracks(s)
-            .filter(|t| t.instrument == Some(instrument))
-            .map(|t| format!("{} (#{})", t.metadata.name, t.id.as_u64()))
-            .collect();
-        Ok((members.len() > 1).then(|| {
-            format!(
-                "Send level is shared by {}. Individual changes are unavailable.",
-                members.join(", ")
-            )
-        }))
-    }
-
     /// The sends in one form. A return always sends after its fader.
     pub fn sends(self, s: &ProjectSnapshot) -> Result<Vec<TrackSendBinding>, Error> {
         Ok(match self {
@@ -191,19 +169,6 @@ fn leads_to(data: &ProjectCandidate, from: BusId, to: BusId) -> bool {
         }
     }
     false
-}
-
-/// The tracks that keep `id` from playing. The renderer gives an instrument one
-/// mix stage, so every track that plays it needs the same mix and sends.
-pub(in crate::app) fn conflicts(
-    s: &ProjectSnapshot,
-    id: TrackId,
-) -> Result<Vec<&InstrumentTrack>, Error> {
-    let own = track(s, id)?;
-    Ok(tracks(s)
-        .filter(|t| own.instrument.is_some() && t.instrument == own.instrument)
-        .filter(|t| t.mix != own.mix || t.sends != own.sends)
-        .collect())
 }
 
 #[cfg(test)]

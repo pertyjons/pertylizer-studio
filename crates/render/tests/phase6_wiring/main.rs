@@ -8,6 +8,7 @@ mod mod_grid_identity;
 mod mod_grids;
 mod review;
 mod sampler;
+mod shared_tracks;
 
 use perty_core::{Cents, DeviceSampleRate, Gain, MidiNote};
 use perty_project::{

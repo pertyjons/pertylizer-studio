@@ -6,6 +6,7 @@ mod limits;
 mod lower;
 mod program;
 mod route;
+mod send_chains;
 mod sockets;
 pub use cables::VoiceCables;
 mod voices;
@@ -22,6 +23,7 @@ use lower::{GraphProduct, lower_graph, lower_graph_ir};
 #[cfg(test)]
 use lower::{active_nodes, simple_kind};
 use perty_engine::{
+    articulation::NoteLane,
     compile::{RenderConfig, compile as compile_core},
     controller::BipolarValue,
     diagnostics::CompileError,
@@ -64,7 +66,7 @@ pub use program::{BindingTableQuote, NativeProgram};
 use route::{
     Binding, CompilerBindings, GraphRoute, PerformanceStage, bind_instance, binding,
     compiler_bindings, master_gain, master_gain_for_route, performance_stages, source_placement,
-    validate_settings,
+    track_lane, validate_settings,
 };
 use sockets::{authored_outlet, control_mixer_input_port, oscillator_audio_modulation_port};
 use thiserror::Error;
@@ -145,7 +147,7 @@ fn compile_route(
     let instance = route.instance();
     if let GraphRoute::Arrangement(binding) = &route
         && (!snapshot.document().data().returns.is_empty()
-            || !binding.track.sends.is_empty()
+            || binding.tracks().any(|track| !track.sends.is_empty())
             || mod_grids::has_general_mod_grids(snapshot))
     {
         return Err(unsupported(

@@ -29,6 +29,7 @@ impl NativeIntent {
         placed: &PatternPlacement,
         instance: &InstrumentInstance,
         target: NoteSlot,
+        lane: NoteLane,
     ) -> Result<Self> {
         let mut filter = None;
         let target = if let NoteIntervalDisposition::Interval(note) = &source {
@@ -71,7 +72,10 @@ impl NativeIntent {
                                 .as_f32(),
                         ))?,
                     )
-                    .with_articulation(articulation),
+                    .with_articulation(NoteArticulation {
+                        lane,
+                        ..articulation
+                    }),
                 )
             } else {
                 filter = Some(VoiceFilter::InstanceTranspose);

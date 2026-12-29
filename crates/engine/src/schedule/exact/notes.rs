@@ -706,7 +706,11 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                         let Some(cand_target) = targets[candidate.input.get()] else {
                             continue;
                         };
-                        if cand_target.slot != target.slot {
+                        // A note never continues one from another track of the instrument.
+                        if cand_target.slot != target.slot
+                            || cand_target.articulation_intent.lane
+                                != target.articulation_intent.lane
+                        {
                             continue;
                         }
                         if let Some(book) = steal_book.as_mut()

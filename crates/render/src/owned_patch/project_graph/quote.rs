@@ -124,7 +124,22 @@ impl ProjectGraphQuote {
                 effects::detector_edge_count(binding.instance),
                 "project sidechain edges",
             )?;
-            let track_sends = binding.track.sends.len();
+            let send_chains = send_chains::tracks(data, binding.instance.id).count();
+            if send_chains > 0 {
+                let inserts = binding.instance.channel.inserts.nodes.len();
+                let detectors = effects::detector_edge_count(binding.instance);
+                // A trim, the inserts and a strip, each with one cable in.
+                let nodes = send_chains.saturating_mul(inserts.saturating_add(2));
+                shape.nodes =
+                    IrStorageEntries::new(sum(shape.nodes.get(), nodes, "track send chains")?);
+                shape.edges = IrStorageEntries::new(sum(
+                    shape.edges.get(),
+                    nodes.saturating_add(send_chains.saturating_mul(detectors)),
+                    "track send chains",
+                )?);
+                derived = sum(derived, nodes - send_chains, "track send chains")?;
+            }
+            let track_sends = binding.tracks().map(|track| track.sends.len()).sum();
             if track_sends > 0 {
                 shape.nodes =
                     IrStorageEntries::new(sum(shape.nodes.get(), track_sends, "track send nodes")?);

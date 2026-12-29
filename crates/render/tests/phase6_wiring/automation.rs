@@ -425,8 +425,7 @@ fn review_regression_automation_bounds_endpoints_origins_and_shared_tracks() {
         "unbounded repeating automation clip exceeding event budget must be refused before allocation"
     );
 
-    // 3. Shared-instrument tracks must refuse independent track-mix automation rather than
-    //    silently aliasing SharedInstanceTrackMix.
+    // 3. A track that shares its instrument has its own mix to automate.
     let mut shared_cand = base_cand;
     let auth = AllocationAuthority::open(shared_cand.allocation.clone());
     let mut batch = auth.begin();
@@ -464,10 +463,9 @@ fn review_regression_automation_bounds_endpoints_origins_and_shared_tracks() {
     }));
     shared_cand.allocation = batch.candidate_snapshot(&auth).unwrap();
     let shared_snap = registry.open(shared_cand, assets).unwrap().snapshot();
-    assert!(
-        ArrangementPreview::prepare(&shared_snap, DeviceSampleRate::DVD_QUALITY, || false).is_err(),
-        "shared-instrument track mix automation must be refused rather than aliasing sibling tracks"
-    );
+    ArrangementPreview::prepare(&shared_snap, DeviceSampleRate::DVD_QUALITY, || false)
+        .unwrap()
+        .unwrap();
 }
 
 /// The later lane wins where two lanes write one parameter at one tick.

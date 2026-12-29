@@ -9,9 +9,7 @@ use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     document::Track,
 };
-use perty_render::owned_patch::{
-    MixChannel, ModGridRefusal, jobs::inspect_arrangement, mod_grid_channels,
-};
+use perty_render::owned_patch::{MixChannel, jobs::inspect_arrangement, mod_grid_channels};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -100,12 +98,8 @@ impl Demo {
                 }
                 let error = (self.refused(&[build(&choice.token, 900_000)?])?)
                     .ok_or_else(|| format!("{path} plays, but is refused: {reason}"))?;
-                let expected = match refusal {
-                    ModGridRefusal::SharedInstrument { .. } => SHARED,
-                    _ => reason.as_str(),
-                };
-                assert!(error.contains(expected), "{path}: {error}, not {reason}");
-                seen.insert(expected.to_owned());
+                assert!(error.contains(&reason), "{path}: {error}, not {reason}");
+                seen.insert(reason);
             }
             assert!(!playing.is_empty());
             for chunk in playing.chunks(12) {
@@ -129,7 +123,6 @@ macro_rules! song {
 const SILENT: &str = "points at something that does not play in the arrangement";
 const UNHEARD: &str = "listens to something that does not play in the arrangement";
 const GLOBAL: &str = "follows the assigned track, but this grid is global";
-const SHARED: &str = "other tracks play the same";
 
 #[test]
 fn a_song_with_inserts_agrees_with_its_choices() -> Checked {
@@ -167,7 +160,7 @@ fn tracks_with_one_instrument_agree_with_its_choices() -> Checked {
     let song = song!("Chrome & Graph Teaching Demo");
     let track = song.project["tracks"][0]["instrument"]["id"].clone();
     for tracks in [&[][..], &[track.as_str().ok_or("track")?]] {
-        assert!(song.agrees("Shared", tracks)?.contains(SHARED));
+        let _refused = song.agrees("Shared", tracks)?;
     }
     Ok(())
 }

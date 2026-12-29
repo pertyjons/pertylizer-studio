@@ -159,6 +159,8 @@ pub const COPY: Kernel = Kernel(copy);
 pub const ACCUMULATE: Kernel = Kernel(accumulate);
 /// [`velocity_scaler`].
 pub const VELOCITY_SCALER: Kernel = Kernel(velocity_scaler);
+/// [`lane_gate`].
+pub const LANE_GATE: Kernel = Kernel(lane_gate);
 /// The sampler's kernel (ADR-0026).
 pub const SAMPLER: Kernel = Kernel(sampler);
 /// The monitor's kernel: its input, unchanged.
@@ -682,6 +684,10 @@ pub enum PreparedNode {
     VelocityScaler {
         /// The base its sensitivity slot starts from.
         sensitivity: NormalizedValue,
+    },
+    /// The lane that a lane gate lets through.
+    LaneGate {
+        lane: crate::articulation::NoteLane,
     },
     /// A mix channel's authored fader, pan and mute (`SOUND-INV-031`): the bases its three
     /// slots start from.
@@ -1523,6 +1529,8 @@ pub enum NodeState {
         /// The velocity last written, applied to every sample.
         velocity: Velocity,
     },
+    /// The lane of the note a lane gate's voice plays, as the note wrote it.
+    LaneGate { lane: f32 },
     /// A send's mute, held between quanta (`SOUND-INV-034`); its level is a quantum-rate
     /// slot read from the ramp.
     Send {
@@ -1992,6 +2000,7 @@ impl NodeState {
             PreparedNode::VelocityScaler { .. } => Self::Scaled {
                 velocity: Velocity::FULL,
             },
+            PreparedNode::LaneGate { .. } => Self::LaneGate { lane: 0.0 },
             PreparedNode::Channel { muted, .. } => Self::Channel { muted: *muted },
             PreparedNode::VectorMixer { .. } => Self::Stateless,
             PreparedNode::Mix => Self::Stateless,
@@ -2293,6 +2302,10 @@ impl NodeState {
             },
             Self::Scaled { velocity } => match control {
                 VELOCITY_SCALER_VELOCITY => ParameterValue::new(velocity.as_f32()).ok(),
+                _ => None,
+            },
+            Self::LaneGate { lane } => match control {
+                LANE_GATE_LANE => ParameterValue::new(*lane).ok(),
                 _ => None,
             },
             Self::Channel { muted } => match control {
@@ -2614,6 +2627,10 @@ pub(crate) fn authored_value(
             _ => None,
         },
         PreparedNode::Mix => None,
+        PreparedNode::LaneGate { .. } => match control {
+            LANE_GATE_LANE => Some(ParameterValue::ZERO),
+            _ => None,
+        },
         PreparedNode::Balance { level, pan, muted } => match control {
             BALANCE_LEVEL => Some(ParameterValue::from_amplitude(*level)),
             BALANCE_PAN => Some(ParameterValue::from_bipolar(*pan)),
@@ -2880,6 +2897,8 @@ pub const FILTER_RESONANCE: ControlIndex = ControlIndex::new(1);
 /// The velocity scaler's velocity destination (ADR-0059): `SOUND-INV-021`'s second velocity
 /// write, held as a level like the envelope's.
 pub const VELOCITY_SCALER_VELOCITY: ControlIndex = ControlIndex::new(0);
+/// The lane of the note that a lane gate's voice plays.
+pub const LANE_GATE_LANE: ControlIndex = ControlIndex::new(0);
 
 /// The velocity scaler's sensitivity, `s` in V1's `(1 − s) + s × v` (ADR-0059).
 pub const VELOCITY_SCALER_SENSITIVITY: ControlIndex = ControlIndex::new(1);
@@ -7280,6 +7299,38 @@ pub fn velocity_scaler(_prepared: &PreparedNode, state: &mut NodeState, io: &mut
         }
     }
     *velocity = held;
+}
+
+/// Passes the voice while the note it plays belongs to the gate's own lane.
+pub fn lane_gate(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::LaneGate { lane: own }, NodeState::LaneGate { lane: held }) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let own = own.as_f32().to_bits();
+    let channels = io.channels.channels().max(1);
+    let source = io.inputs[0];
+    let mut due = 0_usize;
+    for frame in 0..io.out.len() / channels {
+        while let Some(control) = io.controls.get(due) {
+            if control.frame() != frame {
+                break;
+            }
+            due += 1;
+            if let Some(control) = control.scalar()
+                && control.control == LANE_GATE_LANE
+            {
+                *held = control.value.as_f32();
+            }
+        }
+        for index in frame * channels..(frame + 1) * channels {
+            let input = stage_input(source, io.out, index);
+            if let Some(sample) = io.out.get_mut(index) {
+                *sample = if held.to_bits() == own { input } else { 0.0 };
+            }
+        }
+    }
 }
 
 /// A declared latency as a node, and the compiler's compensation step (`SOUND-INV-035`):

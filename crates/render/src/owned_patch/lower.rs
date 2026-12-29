@@ -195,6 +195,23 @@ fn simple_kind_with_transport(
     }))
 }
 
+fn track_mix(
+    ns: CoreNamespace,
+    track: &InstrumentTrack,
+) -> Result<(DerivedNodeIdentity, IrNodeKind)> {
+    let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;
+    Ok((
+        checked(DerivedNodeIdentity::new(
+            DerivedNodeRole::TrackPerformanceMix { owner },
+        ))?,
+        IrNodeKind::Balance {
+            level: amplitude(track.mix.volume.as_normalized().as_f32())?,
+            pan: pan(track.mix.pan.as_f32())?,
+            muted: track.mix.mute,
+        },
+    ))
+}
+
 pub(super) struct GraphProduct<Target = NoteSlot> {
     pub(super) plan: CompiledPlan,
     pub(super) target: Target,
@@ -856,6 +873,61 @@ pub(super) fn lower_graph_ir<'a>(
     ))?;
     let master_owner = checked(LogicalBusIdentity::new(ns, data.master.id.as_u64()))?;
     for stage in route.stages(policy) {
+        if let (PerformanceStage::TrackMix, GraphRoute::Arrangement(binding)) = (stage, route)
+            && binding.shares_instrument()
+        {
+            // Every voice runs into one gate per track. The gate of the note's own track
+            // lets it through, so each track has its own mix before the shared effects.
+            let sum = CoreNode::new(next);
+            next = next
+                .checked_add(1)
+                .ok_or(Fault::Overflow("track sum node address"))?;
+            builder = builder.node(sum, IrNodeKind::Mix, ExecutionScope::InstrumentInstance);
+            // The order of the sum must not follow the order of the project.
+            let mut tracks: Vec<_> = binding.tracks().collect();
+            tracks.sort_unstable_by_key(|track| track.id);
+            for track in tracks {
+                let gate = CoreNode::new(next);
+                let mix = CoreNode::new(
+                    next.checked_add(1)
+                        .ok_or(Fault::Overflow("track mix node address"))?,
+                );
+                next = next
+                    .checked_add(2)
+                    .ok_or(Fault::Overflow("track mix node address"))?;
+                let (identity, kind) = track_mix(ns, track)?;
+                builder = builder
+                    .node(
+                        gate,
+                        IrNodeKind::LaneGate {
+                            lane: track_lane(snapshot, track)?,
+                        },
+                        ExecutionScope::Voice,
+                    )
+                    .derived_node(mix, identity, kind, ExecutionScope::Voice)
+                    .connect(
+                        (previous, previous_port),
+                        (gate, PortId::FIRST),
+                        SignalDomain::Audio,
+                    )
+                    .connect(
+                        (gate, PortId::FIRST),
+                        (mix, PortId::FIRST),
+                        SignalDomain::Audio,
+                    )
+                    .connect(
+                        (mix, PortId::FIRST),
+                        (sum, PortId::FIRST),
+                        SignalDomain::Audio,
+                    );
+                if derived.insert(identity, mix)?.is_some() {
+                    return Err(unsupported(track.id, "duplicate derived identity"));
+                }
+            }
+            previous = sum;
+            previous_port = PortId::FIRST;
+            continue;
+        }
         let (role, kind, scope) = match stage {
             PerformanceStage::PatchTrim => (
                 DerivedNodeRole::PatchOutputTrim { owner: patch_owner },
@@ -883,23 +955,10 @@ pub(super) fn lower_graph_ir<'a>(
                 let GraphRoute::Arrangement(binding) = route else {
                     return Err(unsupported(instance.id, "audition track mix"));
                 };
-                let track_owner =
-                    checked(LogicalTrackIdentity::new(ns, binding.track.id.as_u64()))?;
-                (
-                    if binding.shared_tracks {
-                        DerivedNodeRole::SharedInstanceTrackMix {
-                            owner: instance_owner,
-                        }
-                    } else {
-                        DerivedNodeRole::TrackPerformanceMix { owner: track_owner }
-                    },
-                    IrNodeKind::Balance {
-                        level: amplitude(binding.track.mix.volume.as_normalized().as_f32())?,
-                        pan: pan(binding.track.mix.pan.as_f32())?,
-                        muted: binding.track.mix.mute,
-                    },
-                    ExecutionScope::Voice,
-                )
+                let track = (binding.tracks().next())
+                    .ok_or_else(|| unsupported(instance.id, "source track"))?;
+                let (identity, kind) = track_mix(ns, track)?;
+                (identity.role(), kind, ExecutionScope::Voice)
             }
             PerformanceStage::InstanceTrim => (
                 DerivedNodeRole::InstanceTrim {
@@ -991,7 +1050,14 @@ pub(super) fn lower_graph_ir<'a>(
     if instance.performance.sidechain.as_ref().is_some_and(|tap| {
         tap.owner == perty_project::document::AudioTapOwner::Channel(instance.channel.id)
     }) {
-        builder = effects::connect_detectors(builder, snapshot, instance, &authored, &derived)?;
+        builder = effects::connect_detectors(
+            builder,
+            snapshot,
+            instance,
+            &authored,
+            &derived,
+            effects::Detectors::Instrument,
+        )?;
     }
     let voices = route.voices();
     let mut declarations = match route {

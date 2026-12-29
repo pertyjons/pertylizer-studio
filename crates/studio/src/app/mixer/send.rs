@@ -14,9 +14,6 @@ impl Route {
             return Err("Project changed during send edit".into());
         }
         let Self(strip, target) = self;
-        if let Some(reason) = strip.shared_warning(&s)? {
-            return Err(reason.into());
-        }
         let mut sends = strip.sends(&s)?;
         let send = sends
             .iter_mut()

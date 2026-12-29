@@ -43,6 +43,8 @@ pub enum NoteMagnitude {
     Pitch,
     /// The velocity, as the normalized magnitude it was validated as.
     Velocity,
+    /// Which lane of a shared instrument the note belongs to.
+    Lane,
     /// The note's edges through its expansion. An ordinary sampler receives them
     /// indirectly; an explicitly addressed NoteSampler uses the same trigger and
     /// suppresses a separate scalar gate (ADR-0026).
@@ -57,6 +59,7 @@ impl std::fmt::Display for NoteMagnitude {
             Self::KeyNumber => f.write_str("key number"),
             Self::Pitch => f.write_str("pitch"),
             Self::Velocity => f.write_str("velocity"),
+            Self::Lane => f.write_str("lane"),
             Self::Trigger => f.write_str("trigger"),
             Self::Source(source) => write!(f, "{source:?} source"),
         }
@@ -1653,6 +1656,8 @@ pub enum NodeKindId {
     VelocityScaler,
     /// Stereo velocity stage.
     StereoVelocityScaler,
+    /// Lets through the voices of one lane.
+    LaneGate,
     /// V1 mono amplifier output.
     VoiceAmplifier,
     /// V1 terminating stereo stage.
@@ -2987,7 +2992,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 115] = [
+static DECLARED: [&NodeDeclaration; 116] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -3009,6 +3014,7 @@ static DECLARED: [&NodeDeclaration; 115] = [
     &STEREO_MONITOR,
     &STEREO_TO_MONO,
     &STEREO_VELOCITY_SCALER,
+    &LANE_GATE,
     &VOICE_AMPLIFIER,
     &VOICE_OUTPUT,
     &VELOCITY_SCALER,
@@ -7590,6 +7596,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::StereoMonitor => Some(&STEREO_MONITOR),
         IrNodeKind::StereoToMono => Some(&STEREO_TO_MONO),
         IrNodeKind::StereoVelocityScaler { .. } => Some(&STEREO_VELOCITY_SCALER),
+        IrNodeKind::LaneGate { .. } => Some(&LANE_GATE),
         IrNodeKind::VoiceAmplifier { .. } => Some(&VOICE_AMPLIFIER),
         IrNodeKind::VoiceOutput { .. } => Some(&VOICE_OUTPUT),
         IrNodeKind::Gain { .. } => Some(&GAIN),
@@ -7744,6 +7751,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Gain { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::StereoVelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::LaneGate { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Channel { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Mix => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MonoSum => declared.map(NodeDeclaration::descriptor),
@@ -8100,6 +8108,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::LaneGate { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Mix => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MonoSum => return declared.map_or(0, |d| d.prepared_bytes),
@@ -8279,6 +8288,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::LaneGate { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Mix => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MonoSum => return declared.map_or(0, |d| d.state_bytes),
@@ -8540,6 +8550,46 @@ pub(crate) static STEREO_VELOCITY_SCALER: NodeDeclaration = NodeDeclaration {
     prepared_bytes: VELOCITY_SCALER.prepared_bytes,
     state_bytes: VELOCITY_SCALER.state_bytes,
 };
+
+/// One lane's way out of the voices that several lanes share.
+///
+/// Every voice runs through one gate per lane, and only the gate of the voice's own lane
+/// passes it on. What follows the gate therefore treats that lane alone.
+pub(crate) static LANE_GATE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::LaneGate,
+    name: "lane_gate",
+    kernel: kernels::LANE_GATE,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::LANE_GATE_LANE,
+        name: "lane",
+        default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::MIN),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::LANE_GATE_LANE,
+        rate: ControlRate::Sample,
+        magnitude: Some(NoteMagnitude::Lane),
+    }],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_lanegate,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::articulation::NoteLane>() as u64,
+    state_bytes: size_of::<f32>() as u64,
+};
+
+fn prepare_lanegate(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::LaneGate { lane } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::LaneGate { lane })
+}
 
 fn prepare_stereomonitor(
     node: NodeId,

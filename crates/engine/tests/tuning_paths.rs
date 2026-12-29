@@ -370,7 +370,12 @@ fn the_sequenced_offline_and_live_paths_render_one_key_the_same_under_nineteen_t
         .expect("the voice declares a pitch destination");
     let resolved = |raw: u8| {
         nineteen
-            .magnitude_value(&pitch, key(raw), Velocity::FULL)
+            .magnitude_value(
+                &pitch,
+                key(raw),
+                Velocity::FULL,
+                perty_engine::articulation::NoteLane::FIRST,
+            )
             .expect("the plan resolves its own key")
             .as_f32()
     };

@@ -477,18 +477,10 @@ fn shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_iden
         program.notes().references()[1]
     );
     assert_eq!(program.notes().stream().events().len(), 4);
-    assert!(
-        program
-            .derived()
-            .keys()
-            .any(|id| matches!(id.role(), DerivedNodeRole::SharedInstanceTrackMix { .. }))
-    );
-    assert!(
-        !program
-            .derived()
-            .keys()
-            .any(|id| matches!(id.role(), DerivedNodeRole::TrackPerformanceMix { .. }))
-    );
+    let mixes = (program.derived().keys())
+        .filter(|id| matches!(id.role(), DerivedNodeRole::TrackPerformanceMix { .. }))
+        .count();
+    assert_eq!(mixes, 2);
     let audio = render(&program, 256);
     let mut reordered = snapshot.document().candidate();
     reordered.tracks.reverse();
@@ -509,12 +501,10 @@ fn shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_iden
     let Track::Instrument(track) = &mut differing.tracks[1] else {
         unreachable!()
     };
-    let owner = track.id;
     track.mix.mute = true;
     let differing = capture(differing, snapshot.assets().clone());
-    assert!(
-        matches!(owned_patch::compile(&differing, &requests(&differing), profile(), limits(), MixPolicy::FloatHeadroom), Err(owned_patch::Fault::Unsupported { owner: found, field: "differing shared-instance controls/sends" }) if found == perty_project::identity_table::EntityIdentity::of(owner))
-    );
+    let differing = render(&compile(&differing, MixPolicy::FloatHeadroom), 256);
+    assert_eq!(differing, single);
 }
 
 #[test]

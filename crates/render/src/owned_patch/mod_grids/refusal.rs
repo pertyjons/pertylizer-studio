@@ -6,8 +6,6 @@ use perty_project::identity::GraphId;
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[non_exhaustive]
 pub enum ModGridRefusal {
-    #[error("cannot change one track that shares its instrument with other tracks")]
-    SharedInstrument { track: TrackId },
     #[error("points at a track that does not play an instrument")]
     NotInstrumentTrack,
     #[error("follows the assigned track, but this grid is global")]

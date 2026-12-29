@@ -124,9 +124,6 @@ the audio behind the tap.
 
 No further building step is planned here. Open questions:
 
-- Tracks that share an instrument also share one mix stage, so a grid cannot move
-  one of them. Chrome & Graph Teaching Demo is refused for this reason. Investigate
-  why the engine is built this way before changing it.
 - Pattern loops and playing a single instrument are refused while a project has a
   Mod Grid, except for a lone macro on the master volume.
 

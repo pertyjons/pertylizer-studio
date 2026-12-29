@@ -289,12 +289,10 @@ Try the three detached playback labs from the workspace root. They reuse the
 bundled arrangements with project seed 73. The original archives stay unchanged.
 
 - `cargo run --locked -- --note-grid-lab` opens Chrome & Graph Teaching Demo
-  without its Mod Grids. They move single tracks that share one instrument,
-  which cannot play. In Patterns choose **03 Ratchet pulse** (bar 5), follow the Note Grid
+  without its Mod Grids. In Patterns choose **03 Ratchet pulse** (bar 5), follow the Note Grid
   link and change Ratchet count from 4 to 2.
-- `cargo run --locked -- --mod-grid-lab` opens the same demo with its three Mod Grids
-  and a separate copy of the instrument for each track, so that they play. In
-  **Mod Grid**, browse them with **Previous** and **Next**. They change the volume in
+- `cargo run --locked -- --mod-grid-lab` opens the same demo with its three Mod Grids.
+  In **Mod Grid**, browse them with **Previous** and **Next**. They change the volume in
   bars 3 and 4, the pan in bar 5 and the volume in bar 6. Change **Depth** on a
   Target and play again to compare.
 - `cargo run --locked -- --note-fx-lab` opens Expression & Note-Processor Demo
@@ -1246,8 +1244,7 @@ strip between the tracks and the master, with mute, pan and volume but no solo.
 Its first effect starts with only the wet sound, if it has a **Mix**. To send a track to it, select the track and
 choose **Inspector → Routing → Add send**. A send starts at half level.
 Drag **Level** and release to commit one edit. Escape cancels it. Any
-intervening document edit also cancels the drag. Shared channels list the
-tracks that prevent individual level edits. **Enabled** switches the send
+intervening document edit also cancels the drag. **Enabled** switches the send
 on or off and the bin removes it. **Pre-fader** takes
 the sound before the fader of the instrument's channel. The volume, pan and mute
 of the track always come first, so the notes of a
@@ -1257,9 +1254,9 @@ A return can send to another return unless that would lead back to itself.
 as one undo step. It is refused while automation, a Mod Grid or a sidechain still
 points at the return.
 
-Tracks that play the same instrument share one mix stage. The song does not play
-until they have the same volume, pan, mute and sends. **Routing** names the
-tracks that differ.
+Tracks that play the same instrument share its voices and effects, but each has
+its own volume, pan, mute and sends. What a track sends passes its own copy of
+the effects, so only that track is heard in the return.
 
 ### Effects and Mod Grids of a strip
 

@@ -160,14 +160,6 @@ fn sends(bank: &Rc<Mixer>, s: &ProjectSnapshot, id: StripId) -> Result<Vec<Eleme
     if sends.is_empty() {
         return Ok(items);
     }
-    if let Some(reason) = id.shared_warning(s)? {
-        items.push(
-            Label::new(reason)
-                .overflow(pert_ui::TextOverflow::Wrap)
-                .key("shared-send"),
-        );
-        return Ok(items);
-    }
     for send in sends {
         let bus = strips::bus(s.document().data(), send.target)?;
         let name = format!(
