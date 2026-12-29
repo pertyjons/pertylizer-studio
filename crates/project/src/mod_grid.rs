@@ -1,9 +1,6 @@
 //! Canonical Mod Grid authoring definitions with local checks and root traversal.
 //! A checked local shape is not a complete document census or an admitted source.
 
-#[path = "snapshot_storage/mod_grid.rs"]
-mod snapshot_backing;
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use perty_core::MidiCcNumber;

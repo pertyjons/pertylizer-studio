@@ -1,7 +1,7 @@
 //! Headers, declarations, bindings and module addresses.
 use super::*;
 
-impl<S: ParserStorage> Parser<S> {
+impl Parser {
     /// Parse the header section: `src` bindings, `arr` const-table declarations,
     /// `state` cell declarations, `param` knob declarations, and `delay` line
     /// declarations, in any order, until the body (`let` / assignment / `out`) begins.
@@ -15,34 +15,34 @@ impl<S: ParserStorage> Parser<S> {
         Vec<ParamDecl>,
         Vec<DelayDecl>,
     ) {
-        let mut bindings = self.storage.root(Root::Bindings);
-        let mut arrays = self.storage.root(Root::Arrays);
-        let mut states = self.storage.root(Root::States);
-        let mut params = self.storage.root(Root::Params);
-        let mut delays = self.storage.root(Root::Delays);
+        let mut bindings = Vec::new();
+        let mut arrays = Vec::new();
+        let mut states = Vec::new();
+        let mut params = Vec::new();
+        let mut delays = Vec::new();
         loop {
             match self.cur_kind() {
                 TokenKind::Src => match self.parse_binding() {
-                    Some(b) => self.storage.push_root(&mut bindings, b),
+                    Some(b) => bindings.push(b),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::Arr => match self.parse_array_decl() {
-                    Some(a) => self.storage.push_root(&mut arrays, a),
+                    Some(a) => arrays.push(a),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::State => match self.parse_state_decl() {
-                    Some(s) => self.storage.push_root(&mut states, s),
+                    Some(s) => states.push(s),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::Param => match self.parse_param_decl() {
-                    Some(p) => self.storage.push_root(&mut params, p),
+                    Some(p) => params.push(p),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::Ident(name)
                     if name == "delay" && matches!(self.peek_kind(1), TokenKind::Ident(_)) =>
                 {
                     match self.parse_delay_decl() {
-                        Some(d) => self.storage.push_root(&mut delays, d),
+                        Some(d) => delays.push(d),
                         None => self.recover_to_sep(),
                     }
                 }
@@ -189,7 +189,7 @@ impl<S: ParserStorage> Parser<S> {
         if !self.is(&TokenKind::RBracket) {
             loop {
                 let expr = self.expr();
-                self.storage.push_list(&mut elements, expr);
+                elements.push(expr);
                 if self.eat(&TokenKind::Comma) {
                     continue;
                 }

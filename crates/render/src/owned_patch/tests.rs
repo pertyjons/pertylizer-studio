@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn audition_quotes_omit_exactly_the_track_stage() {
+fn audition_omits_exactly_the_track_stage() {
     use crate::tests::owned_patch_cases::{capture, fixture, limits, profile};
     let (data, assets) = fixture();
     let snapshot = capture(data, assets);
@@ -9,16 +9,12 @@ fn audition_quotes_omit_exactly_the_track_stage() {
     let track = bind_instance(&snapshot, instance.id).unwrap();
     let preview = GraphRoute::Audition(instance);
     let policy = MixPolicy::FloatHeadroom;
-    let quote =
-        |route| NativeGraphArrayStorageQuote::for_binding(&snapshot, route, policy).unwrap();
-    let full = quote(GraphRoute::Arrangement(&track));
-    let live = quote(preview);
-    assert_eq!(live.node_entries().get() + 1, full.node_entries().get());
-    assert_eq!(live.edge_entries().get() + 1, full.edge_entries().get());
-    let graph = lower_graph_ir(&snapshot, preview, profile(), &limits(), policy).unwrap();
-    assert_eq!(graph.ir.voice_instances(), preview.voices());
-    assert_eq!(graph.ir.nodes().len(), live.node_entries().get());
-    assert_eq!(graph.ir.edges().len(), live.edge_entries().get());
+    let lower = |route| lower_graph_ir(&snapshot, route, profile(), &limits(), policy).unwrap();
+    let full = lower(GraphRoute::Arrangement(&track));
+    let live = lower(preview);
+    assert_eq!(live.ir.voice_instances(), preview.voices());
+    assert_eq!(live.ir.nodes().len() + 1, full.ir.nodes().len());
+    assert_eq!(live.ir.edges().len() + 1, full.ir.edges().len());
 }
 
 #[test]

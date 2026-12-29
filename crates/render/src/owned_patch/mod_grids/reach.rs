@@ -1,5 +1,5 @@
 //! Answers what a Mod Grid can change or listen to without compiling the project.
-use super::{quote::target_slot_count, *};
+use super::{size::target_slot_count, *};
 use crate::owned_patch::{lower::active_nodes, modulation};
 use perty_project::{
     document::InstrumentInstance,

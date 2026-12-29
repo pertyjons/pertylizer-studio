@@ -159,8 +159,8 @@ pub(super) fn node_mod_spec(
 pub(super) fn resolve_audio_tap(
     snapshot: &ProjectSnapshot,
     source: &ModGridAudioTap,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
 ) -> Lowered<CoreNode> {
     let data = snapshot.document().data();
     let ns = namespace(snapshot);
@@ -289,8 +289,8 @@ pub(super) fn resolve_mod_target(
     snapshot: &ProjectSnapshot,
     target: &ModGridTarget,
     assigned_track: Option<TrackId>,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     out: &mut ResolvedTargetList,
 ) -> Lowered<()> {
     out.clear();
@@ -317,17 +317,13 @@ pub(super) fn resolve_mod_target(
             };
             let id = checked(DerivedNodeIdentity::new(role))?;
             let core = *derived.get(&id).ok_or(ModGridRefusal::Destination)?;
-            source_storage::push(
-                out,
-                (
-                    core,
-                    param,
-                    unit,
-                    scale,
-                    ModGridTargetIdentity::TrackMix(track_id),
-                ),
-                "mod grid resolved targets",
-            )?;
+            out.push((
+                core,
+                param,
+                unit,
+                scale,
+                ModGridTargetIdentity::TrackMix(track_id),
+            ));
             Ok(())
         };
     let resolve_channel =
@@ -360,17 +356,13 @@ pub(super) fn resolve_mod_target(
             let core = *derived
                 .get(&checked(DerivedNodeIdentity::new(role))?)
                 .ok_or(ModGridRefusal::Destination)?;
-            source_storage::push(
-                out,
-                (
-                    core,
-                    param,
-                    unit,
-                    scale,
-                    ModGridTargetIdentity::ChannelMix(ch_id),
-                ),
-                "mod grid resolved targets",
-            )?;
+            out.push((
+                core,
+                param,
+                unit,
+                scale,
+                ModGridTargetIdentity::ChannelMix(ch_id),
+            ));
             if let Some(inst) = data.instruments.iter().find(|i| i.channel.id == ch_id) {
                 for t in &data.tracks {
                     if let Track::Instrument(it) = t
@@ -392,20 +384,16 @@ pub(super) fn resolve_mod_target(
                                     target: target_owner,
                                 }))?;
                             if let Some(&send_node) = derived.get(&send_id) {
-                                source_storage::push(
-                                    out,
-                                    (
-                                        send_node,
-                                        send_param,
-                                        unit,
-                                        scale,
-                                        ModGridTargetIdentity::TrackSend {
-                                            track: it.id,
-                                            target: send.target,
-                                        },
-                                    ),
-                                    "mod grid resolved targets",
-                                )?;
+                                out.push((
+                                    send_node,
+                                    send_param,
+                                    unit,
+                                    scale,
+                                    ModGridTargetIdentity::TrackSend {
+                                        track: it.id,
+                                        target: send.target,
+                                    },
+                                ));
                             }
                         }
                     }
@@ -429,17 +417,13 @@ pub(super) fn resolve_mod_target(
                 ))?)
                 .ok_or(ModGridRefusal::Destination)?;
             // Linear-additive law on MasterGain matching static master_gain() folding.
-            source_storage::push(
-                out,
-                (
-                    core,
-                    parameters::TRIM_LEVEL,
-                    ModulationUnit::Physical,
-                    1.0,
-                    ModGridTargetIdentity::BusMix(bus_id),
-                ),
-                "mod grid resolved targets",
-            )?;
+            out.push((
+                core,
+                parameters::TRIM_LEVEL,
+                ModulationUnit::Physical,
+                1.0,
+                ModGridTargetIdentity::BusMix(bus_id),
+            ));
             return Ok(());
         }
         let (param, unit, scale) = match key {
@@ -453,17 +437,13 @@ pub(super) fn resolve_mod_target(
                 DerivedNodeRole::ReturnMix { owner },
             ))?)
             .ok_or(ModGridRefusal::Destination)?;
-        source_storage::push(
-            out,
-            (
-                core,
-                param,
-                unit,
-                scale,
-                ModGridTargetIdentity::BusMix(bus_id),
-            ),
-            "mod grid resolved targets",
-        )?;
+        out.push((
+            core,
+            param,
+            unit,
+            scale,
+            ModGridTargetIdentity::BusMix(bus_id),
+        ));
         Ok(())
     };
     match target {
@@ -504,17 +484,13 @@ pub(super) fn resolve_mod_target(
                     .into_iter()
                     .chain(send_chains::trims(snapshot, derived, *id)?)
                 {
-                    source_storage::push(
-                        out,
-                        (
-                            core,
-                            parameters::TRIM_LEVEL,
-                            ModulationUnit::Decibels,
-                            24.0,
-                            ModGridTargetIdentity::InstanceTrim(*id),
-                        ),
-                        "mod grid resolved targets",
-                    )?;
+                    out.push((
+                        core,
+                        parameters::TRIM_LEVEL,
+                        ModulationUnit::Decibels,
+                        24.0,
+                        ModGridTargetIdentity::InstanceTrim(*id),
+                    ));
                 }
                 Ok(())
             }
@@ -532,17 +508,13 @@ pub(super) fn resolve_mod_target(
                         },
                     ))?)
                     .ok_or(ModGridRefusal::Destination)?;
-                source_storage::push(
-                    out,
-                    (
-                        core,
-                        parameters::TRIM_LEVEL,
-                        ModulationUnit::Decibels,
-                        24.0,
-                        ModGridTargetIdentity::PatchTrim(*id),
-                    ),
-                    "mod grid resolved targets",
-                )?;
+                out.push((
+                    core,
+                    parameters::TRIM_LEVEL,
+                    ModulationUnit::Decibels,
+                    24.0,
+                    ModGridTargetIdentity::PatchTrim(*id),
+                ));
                 Ok(())
             }
             TargetOwner::Node(id) => {
@@ -553,11 +525,7 @@ pub(super) fn resolve_mod_target(
                     .into_iter()
                     .chain(send_chains::inserts(snapshot, derived, *id)?)
                 {
-                    source_storage::push(
-                        out,
-                        (core, param, unit, scale, ModGridTargetIdentity::Node(*id)),
-                        "mod grid resolved targets",
-                    )?;
+                    out.push((core, param, unit, scale, ModGridTargetIdentity::Node(*id)));
                 }
                 Ok(())
             }

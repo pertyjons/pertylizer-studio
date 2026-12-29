@@ -211,19 +211,19 @@ pub enum Expr {
     Var { name: String, span: Span },
     Unary {
         op: UnaryOp,
-        rhs: ExprChild,
+        rhs: Box<Expr>,
         span: Span,
     },
     Binary {
         op: BinaryOp,
-        lhs: ExprChild,
-        rhs: ExprChild,
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
         span: Span,
     },
     Ternary {
-        cond: ExprChild,
-        then: ExprChild,
-        els: ExprChild,
+        cond: Box<Expr>,
+        then: Box<Expr>,
+        els: Box<Expr>,
         span: Span,
     },
     Call {
@@ -235,7 +235,7 @@ pub enum Expr {
     /// resolved to an array (not a scalar) by the compiler; the result is `f32`.
     Index {
         name: String,
-        index: ExprChild,
+        index: Box<Expr>,
         span: Span,
     },
     /// Parse-error placeholder.
@@ -256,44 +256,5 @@ impl Expr {
             | Self::Index { span, .. }
             | Self::Error { span } => *span,
         }
-    }
-}
-
-/// One owned expression child. Portable construction reserves its single slot
-/// fallibly; ordinary Host construction keeps its growing allocation policy.
-#[derive(Clone, PartialEq)]
-#[must_use]
-pub struct ExprChild(Vec<Expr>);
-impl ExprChild {
-    pub fn new(expr: Expr) -> Self {
-        Self(vec![expr])
-    }
-    pub(crate) fn try_new(expr: Expr) -> Result<Self, crate::PortableScriptStorageError> {
-        let mut child = crate::portable_storage::reserve(1, "AST child")?;
-        crate::portable_storage::push(&mut child, expr, "AST child")?;
-        Ok(Self(child))
-    }
-    // Only first-error-latched parser recovery constructs this sentinel. The
-    // portable Result boundary rejects the whole Program before exposing it.
-    pub(crate) fn failed() -> Self {
-        Self(Vec::new())
-    }
-    #[cfg(test)]
-    pub(crate) fn capacity(&self) -> usize {
-        self.0.capacity()
-    }
-}
-const FAILED_EXPRESSION: Expr = Expr::Error {
-    span: Span { start: 0, end: 0 },
-};
-impl std::ops::Deref for ExprChild {
-    type Target = Expr;
-    fn deref(&self) -> &Self::Target {
-        self.0.first().unwrap_or(&FAILED_EXPRESSION)
-    }
-}
-impl std::fmt::Debug for ExprChild {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(&**self, f)
     }
 }

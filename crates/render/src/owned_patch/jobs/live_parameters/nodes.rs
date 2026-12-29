@@ -169,7 +169,7 @@ impl LiveParameterTable {
     pub(super) fn collect_node(
         &mut self,
         plan: &CompiledPlan,
-        authored: &NativeBindings<NodeId, CoreNode>,
+        authored: &BTreeMap<NodeId, CoreNode>,
         node: &GraphNode,
         copies: &[CoreNode],
     ) {

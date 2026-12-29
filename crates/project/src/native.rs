@@ -1,9 +1,6 @@
 //! Reference-free authored configurations, not renderer admission or V1 conversion.
 //! Physical values may exceed an initial renderer's supported execution subset.
 
-#[path = "snapshot_storage/native.rs"]
-mod snapshot_backing;
-
 pub(crate) mod decimal;
 mod values;
 use crate::{
@@ -165,7 +162,6 @@ macro_rules! definition {
         #[derive(Debug,Clone,PartialEq,Serialize,Deserialize)]
         #[serde(deny_unknown_fields)]
         pub struct $name { $(pub $field:$ty),+ }
-        crate::snapshot_storage::fields!($name { $($field),+ });
         impl $name {
             pub(crate) fn copy_authoring(&self)->Self { Self { $($field:clone_plain(&self.$field)),+ } }
         }

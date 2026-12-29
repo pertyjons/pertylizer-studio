@@ -1,6 +1,5 @@
 //! Actual authored patch -> captured source -> exact admission -> rendered audio.
 pub(crate) mod application;
-mod binding_storage;
 use super::*;
 use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
 use perty_core::DeviceSampleRate;
@@ -224,15 +223,7 @@ pub(crate) fn requests(snapshot: &ProjectSnapshot) -> Vec<PlacementSourceRequest
 }
 pub(crate) fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_patch::NativeProgram {
     let requests = requests(snapshot);
-    let quote =
-        owned_patch::NativeProgram::binding_table_quote(snapshot, &requests, limits(), policy)
-            .unwrap();
-    let program = owned_patch::compile(snapshot, &requests, profile(), limits(), policy).unwrap();
-    assert_eq!(
-        quote.heap_bytes().unwrap(),
-        program.binding_heap_bytes().unwrap()
-    );
-    program
+    owned_patch::compile(snapshot, &requests, profile(), limits(), policy).unwrap()
 }
 pub(crate) fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
     render_at(program, frames, profile())

@@ -1,13 +1,12 @@
 //! Off-thread, whole-batch interval projection through one owned tempo map.
 //! This is neither event admission nor a seek, loop or publication operation.
 
+use std::collections::BTreeMap;
+
 use thiserror::Error;
 
-use super::{MusicalTick, TempoError, TempoMap, TempoStorageError, storage};
-#[path = "projection_storage.rs"]
-mod projection_storage;
+use super::{MusicalTick, TempoError, TempoMap};
 use crate::{quantities::SampleRate, time::PlanPosition};
-pub use projection_storage::{IntervalProjectionStorageQuote, ProjectionPointCount};
 
 /// Positive absolute source interval. The recording interval is feature-gated
 /// with simulated ingress; projection must also work without that feature.
@@ -163,12 +162,6 @@ impl<T> PreparedIntervalProjection<T> {
     pub fn dispositions(&self) -> &[IntervalProjectionDisposition<T>] {
         &self.dispositions
     }
-    /// Newly owned disposition backing; retained map and nested payloads are separate.
-    pub fn disposition_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, TempoStorageError> {
-        storage::bytes::<IntervalProjectionDisposition<T>>(self.dispositions.capacity())
-    }
     pub const fn work(&self) -> ProjectionWork {
         self.work
     }
@@ -184,8 +177,6 @@ pub struct ProjectionOrderInversion {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum IntervalProjectionError {
-    #[error(transparent)]
-    Storage(#[from] TempoStorageError),
     #[error("interval projection requires a supported arithmetic environment: {0}")]
     Environment(#[from] perty_script::PortableNoteEvaluationError),
     #[error("projection needs {required:?} inputs, capacity is {capacity:?}")]
@@ -237,12 +228,8 @@ pub fn project_intervals<T>(
         .ok_or(IntervalProjectionError::Work {
             capacity: limits.work,
         })?;
-    let quote = IntervalProjectionStorageQuote::for_shape::<T>(
-        ProjectionInputCount::new(inputs.len()),
-        ProjectionInputCount::new(positive),
-    )?;
-    let mut points = OrderedPoints::prepare(quote.point_slots())?;
-    let mut dispositions = storage::reserve(inputs.len(), "projection dispositions")?;
+    let mut points = OrderedPoints::default();
+    let mut dispositions = Vec::with_capacity(inputs.len());
     for (index, input) in inputs.into_iter().enumerate() {
         let disposition = match input {
             IntervalProjectionInput::Omitted(payload) => {
@@ -270,7 +257,7 @@ pub fn project_intervals<T>(
                 }
             }
         };
-        storage::push(&mut dispositions, disposition, "projection dispositions")?;
+        dispositions.push(disposition);
     }
     Ok(PreparedIntervalProjection {
         tempo,
@@ -279,84 +266,54 @@ pub fn project_intervals<T>(
     })
 }
 
-struct OrderedPoints(Vec<(MusicalTick, PlanPosition)>);
-#[derive(Debug, thiserror::Error)]
-enum PointError {
-    #[error("{0:?}")]
-    Order(ProjectionOrderInversion),
-    #[error(transparent)]
-    Storage(#[from] TempoStorageError),
-}
+#[derive(Default)]
+struct OrderedPoints(BTreeMap<MusicalTick, PlanPosition>);
 impl OrderedPoints {
-    fn prepare(count: ProjectionPointCount) -> Result<Self, TempoStorageError> {
-        Ok(Self(storage::reserve(count.get(), "projection points")?))
-    }
-    fn get(&self, tick: MusicalTick) -> Option<PlanPosition> {
-        self.0
-            .binary_search_by_key(&tick, |(tick, _)| *tick)
-            .ok()
-            .and_then(|index| self.0.get(index))
-            .map(|(_, frame)| *frame)
-    }
     fn query(
         &mut self,
         tempo: &TempoMap,
         tick: MusicalTick,
         input: ProjectionInputIndex,
     ) -> Result<PlanPosition, IntervalProjectionError> {
-        if let Some(position) = self.get(tick) {
+        if let Some(&position) = self.0.get(&tick) {
             return Ok(position);
         }
         let position = tempo
             .position_of(tick)
             .map_err(|cause| IntervalProjectionError::Tempo { input, cause })?;
-        self.record(tick, position).map_err(|error| match error {
-            PointError::Order(inversion) => IntervalProjectionError::Order { input, inversion },
-            PointError::Storage(error) => IntervalProjectionError::Storage(error),
-        })?;
+        self.record(tick, position)
+            .map_err(|inversion| IntervalProjectionError::Order { input, inversion })?;
         Ok(position)
     }
-    fn record(&mut self, tick: MusicalTick, frame: PlanPosition) -> Result<(), PointError> {
-        let found = self.0.binary_search_by_key(&tick, |(tick, _)| *tick);
-        let index = match found {
-            Ok(index) | Err(index) => index,
-        };
-        if let Some(&(earlier_tick, earlier_frame)) =
-            index.checked_sub(1).and_then(|i| self.0.get(i))
+    fn record(
+        &mut self,
+        tick: MusicalTick,
+        frame: PlanPosition,
+    ) -> Result<(), ProjectionOrderInversion> {
+        if let Some((&earlier_tick, &earlier_frame)) = self.0.range(..tick).next_back()
             && earlier_frame > frame
         {
-            return Err(PointError::Order(ProjectionOrderInversion {
+            return Err(ProjectionOrderInversion {
                 earlier_tick,
                 earlier_frame,
                 later_tick: tick,
                 later_frame: frame,
-            }));
+            });
         }
-        if let Some(&(later_tick, later_frame)) = self.0.get(index)
+        if let Some((&later_tick, &later_frame)) = self.0.range(tick..).next()
             && frame > later_frame
         {
-            return Err(PointError::Order(ProjectionOrderInversion {
+            return Err(ProjectionOrderInversion {
                 earlier_tick: tick,
                 earlier_frame: frame,
                 later_tick,
                 later_frame,
-            }));
+            });
         }
-        if found.is_ok() {
-            let value = self
-                .0
-                .get_mut(index)
-                .ok_or(TempoStorageError::Capacity("projection point index"))?;
-            *value = (tick, frame);
-        } else {
-            storage::insert(&mut self.0, index, (tick, frame), "projection points")?;
-        }
+        self.0.insert(tick, frame);
         Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod storage_tests;

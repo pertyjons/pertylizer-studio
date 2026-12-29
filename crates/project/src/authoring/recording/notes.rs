@@ -35,7 +35,7 @@ impl RecordingContext for ArmContext {
             acknowledge_original_tempo: _,
             recovery: _,
         } = draft;
-        note_pin_bytes(base)
+        Ok(note_pin_bytes(base))
     }
     fn projection_retained_bytes(
         projection: &OwnedNoteProjection,
@@ -203,12 +203,10 @@ fn note_context_pin(context: &ArmContext) -> Result<RecordingBytes, RecordingErr
         mode: _,
         quantization: _,
     } = context;
-    note_pin_bytes(base)
+    Ok(note_pin_bytes(base))
 }
-pub(super) fn note_pin_bytes(snapshot: &ProjectSnapshot) -> Result<RecordingBytes, RecordingError> {
-    retained_pin_bytes(snapshot)
-        .map(RecordingBytes::new)
-        .ok_or(RecordingError::Capacity("note snapshot pin arithmetic"))
+pub(super) fn note_pin_bytes(snapshot: &ProjectSnapshot) -> RecordingBytes {
+    RecordingBytes::new(retained_pin_bytes(snapshot))
 }
 
 impl CommitDraft {

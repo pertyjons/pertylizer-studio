@@ -213,10 +213,7 @@ fn a_bend_of_a_note_that_took_a_voice_is_displaced_with_its_start() {
             )
         })
         .collect();
-    let mut minter = control
-        .minter_mut()
-        .working_copy()
-        .expect("working identity storage");
+    let mut minter = control.minter_mut().working_copy();
     let (stamped, _) = crate::schedule::stamp_into(&mut minter, &plan, control.epoch(), &placed)
         .expect("the list stamps");
     let bends: Vec<(u64, u16)> = stamped

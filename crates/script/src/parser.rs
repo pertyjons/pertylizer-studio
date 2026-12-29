@@ -13,9 +13,7 @@ use crate::ast::{
     ModuleRef, OutChannel, Output, ParamDecl, Program, StateDecl, UnaryOp,
 };
 use crate::diag::Diagnostic;
-use crate::lexer::{Token, TokenKind, lex, lex_bounded_note};
-use crate::parser_storage::{Bounded, Host, ParserStorage, PortableParserStorageQuote, Root};
-use crate::portable_storage::PortableScriptStorageError;
+use crate::lexer::{Token, TokenKind, lex};
 use crate::span::Span;
 
 mod declarations;
@@ -26,51 +24,38 @@ mod statements;
 #[must_use]
 pub fn parse(src: &str) -> (Program, Vec<Diagnostic>) {
     let (tokens, diags) = lex(src);
-    match parse_tokens(tokens, diags, false, Host) {
-        Ok(output) => output,
-        Err(error) => match error {},
-    }
+    parse_tokens(tokens, diags, false)
 }
 
-/// Parse the portable Note profile with bounded AST storage. Syntax errors
-/// stay in diagnostics; resource failures return Err without a partial Program.
-pub fn parse_note_portable(
-    src: &str,
-) -> Result<(Program, Vec<Diagnostic>), PortableScriptStorageError> {
-    let quote = PortableParserStorageQuote::for_source(src)?;
-    let (tokens, diags) = lex_bounded_note(src)?;
-    let (storage, diags) = Bounded::new(quote, diags)?;
-    parse_tokens(tokens, diags, true, storage)
+/// Parse the portable Note profile, which allows less nesting than [`parse`].
+pub(crate) fn parse_note_portable(src: &str) -> (Program, Vec<Diagnostic>) {
+    let (tokens, diags) = lex(src);
+    parse_tokens(tokens, diags, true)
 }
-fn parse_tokens<S: ParserStorage>(
+fn parse_tokens(
     tokens: Vec<Token>,
     diags: Vec<Diagnostic>,
     bounded: bool,
-    storage: S,
-) -> Result<(Program, Vec<Diagnostic>), S::Error> {
+) -> (Program, Vec<Diagnostic>) {
     let mut parser = Parser {
         tokens,
         pos: 0,
         diags,
         bounded,
         descent: 0,
-        storage,
     };
     let program = parser.program();
-    let diags = parser.storage.compact(parser.diags);
-    parser.storage.finish()?;
-    Ok((program, diags))
+    (program, parser.diags)
 }
-struct Parser<S: ParserStorage> {
+struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     diags: Vec<Diagnostic>,
     bounded: bool,
     descent: usize,
-    storage: S,
 }
 
-impl<S: ParserStorage> Parser<S> {
+impl Parser {
     fn abort_bounded(&mut self, message: &'static str) {
         self.error_here(message);
         self.pos = self.tokens.len().saturating_sub(1);
@@ -79,16 +64,10 @@ impl<S: ParserStorage> Parser<S> {
     // ---- cursor -----------------------------------------------------------
 
     fn cur_kind(&self) -> &TokenKind {
-        if self.storage.failed() {
-            return &TokenKind::Eof;
-        }
         &self.tokens[self.pos].kind
     }
 
     fn peek_kind(&self, offset: usize) -> &TokenKind {
-        if self.storage.failed() {
-            return &TokenKind::Eof;
-        }
         self.tokens
             .get(self.pos.saturating_add(offset))
             .map_or(&TokenKind::Eof, |t| &t.kind)
@@ -123,7 +102,7 @@ impl<S: ParserStorage> Parser<S> {
     }
 
     fn error(&mut self, span: Span, message: &'static str) {
-        self.storage.diagnostic(&mut self.diags, span, message);
+        self.diags.push(Diagnostic::error(span, message));
     }
 
     fn error_here(&mut self, message: &'static str) {
@@ -185,13 +164,13 @@ impl<S: ParserStorage> Parser<S> {
         }
     }
 
-    fn copy_current_text(&mut self) -> String {
+    fn copy_current_text(&self) -> String {
         let kind = &self.tokens[self.pos].kind;
         let source = match kind {
             TokenKind::Str(value) => value.as_str(),
             _ => kind.ident_text().unwrap_or(""),
         };
-        self.storage.text(source)
+        source.to_owned()
     }
     // ---- program / statements --------------------------------------------
 
@@ -220,6 +199,3 @@ impl<S: ParserStorage> Parser<S> {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod storage_tests;

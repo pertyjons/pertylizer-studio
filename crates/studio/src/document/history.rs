@@ -6,14 +6,7 @@ pub(super) fn reclaim(core: &Document, target: HistoryByteCount) -> Result<(), E
     loop {
         let app = files.application(&core.id)?;
         let applied = app.history_position().get();
-        if applied <= 1
-            || (applied <= RETAINED_HISTORY
-                && app
-                    .retained_history_bytes()
-                    .ok_or("Unknown history storage charge")?
-                    .as_u64()
-                    <= target.as_u64())
-        {
+        if applied <= 1 || (applied <= RETAINED_HISTORY && app.retained_history_bytes() <= target) {
             break;
         }
         let _report = files.trim_history(&core.id, HistoryUnitCount::new(1))?;

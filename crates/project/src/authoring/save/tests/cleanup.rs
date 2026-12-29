@@ -343,7 +343,6 @@ fn recovery_queue_and_closed_failed_cleanup_keep_large_pcm_pinned_until_actual_r
     let _trimmed = a.trim_history(HistoryUnitCount::new(2)).unwrap();
     let collection = AssetCollectionLimits {
         entries: AssetCollectionEntryCount::new(8),
-        storage: SnapshotStorageBytes::new(4096),
     };
     let check_pin = |a: &ApplicationService<()>| {
         a.prepare_asset_collection(a.read().snapshot().revision().expected(), collection)

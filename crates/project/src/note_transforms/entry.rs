@@ -133,16 +133,14 @@ impl ProjectDocument {
             .iter()
             .find(|p| p.id == placed.pattern)
             .ok_or(NoteTransformError::Placement)?;
-        let quote = self.note_preparation_storage_quote(placement, limits)?;
-        let mut controls = ControlCache::prepare(quote.cache_entries(), "control cache")?;
+        let mut controls = ControlCache::new();
         for graph in pattern
             .note_graph
             .into_iter()
             .chain(pattern.notes.iter().filter_map(|n| n.note_graph))
         {
-            if !controls.contains_key(&graph) {
-                let _previous =
-                    controls.insert(graph, self.prepare_control_graph(graph, limits.graph)?)?;
+            if let Entry::Vacant(slot) = controls.entry(graph) {
+                let _added = slot.insert(self.prepare_control_graph(graph, limits.graph)?);
             }
         }
         let (material, probability_rejections, _) = self

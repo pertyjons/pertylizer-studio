@@ -138,7 +138,7 @@ impl<E: RecordedPcmEvidence> OwnedAudioProjection<E> {
         let inline = u64::try_from(size_of::<E>()).map_err(|_| arithmetic())?;
         let lease = InsertRecordedSampler::canonical_lease_bytes(pcm)?.as_u64();
         super::types::retained_pin_bytes(source)
-            .and_then(|n| n.checked_add(inline))
+            .checked_add(inline)
             .and_then(|n| n.checked_add(lease))
             .map(RecordingBytes::new)
             .ok_or_else(arithmetic)
@@ -239,7 +239,7 @@ impl<E: RecordedPcmEvidence> AudioArmContext<E> {
         creation_limit: RecordingBytes,
     ) -> Result<ImportRecordedAudio, RecordingError> {
         let metadata = self.material.metadata_copy_bytes()?.as_u64();
-        let bytes = super::types::retained_pin_bytes(&base)
+        let bytes = Some(super::types::retained_pin_bytes(&base))
             .and_then(|n| n.checked_add(u64::try_from(size_of::<ImportRecordedAudio>()).ok()?))
             .and_then(|n| n.checked_add(metadata))
             .ok_or_else(arithmetic)?;
@@ -424,7 +424,7 @@ fn arithmetic() -> RecordingError {
 }
 fn retention(base: &ProjectSnapshot, metadata: u64) -> Result<RecordingBytes, RecordingError> {
     super::types::retained_pin_bytes(base)
-        .and_then(|n| n.checked_add(metadata))
+        .checked_add(metadata)
         .map(RecordingBytes::new)
         .ok_or_else(arithmetic)
 }

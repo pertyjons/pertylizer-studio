@@ -131,10 +131,7 @@ impl ApplicationCore {
             .try_reserve_exact(limits.history_units.get())
             .map_err(|_| OperationAdmissionError::HistoryCapacity)?;
         let initial = owner.snapshot();
-        if initial.retained_storage_bytes()?.as_u64() > limits.restoration_bytes.as_u64()
-            || history::capacity_bytes(&history)
-                .is_none_or(|bytes| bytes > limits.history_bytes.as_u64())
-        {
+        if initial.retained_bytes() > limits.restoration_bytes {
             return Err(OperationAdmissionError::InitialHistoryLimit);
         }
         Ok(Self {

@@ -1,8 +1,5 @@
 //! Explicit track/project automation, separate from reusable clip-relative data.
 
-#[path = "snapshot_storage/automation.rs"]
-mod snapshot_backing;
-
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 

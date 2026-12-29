@@ -83,13 +83,7 @@ pub(super) fn track_lane(snapshot: &ProjectSnapshot, track: &InstrumentTrack) ->
     ))
 }
 
-pub(super) struct StageCounts {
-    pub(super) nodes: usize,
-    pub(super) edges: usize,
-    pub(super) derived: usize,
-}
-
-/// The same route determines the storage quotes and the emitted signal path.
+/// The same route selects and emits the signal path.
 #[derive(Clone, Copy)]
 pub(super) enum GraphRoute<'a> {
     Arrangement(&'a Binding<'a>),
@@ -119,27 +113,6 @@ impl<'a> GraphRoute<'a> {
         })
     }
 
-    /// Storage of the stages: nodes, edges and nodes with an identity. Each track of a
-    /// shared instrument has a gate and a mix stage, and one sum joins them.
-    pub(super) fn stage_counts(self, policy: MixPolicy) -> StageCounts {
-        let stages = self.stages(policy).count();
-        match self {
-            Self::Arrangement(binding) if binding.shares_instrument() => {
-                let lanes = binding.tracks().count();
-                StageCounts {
-                    nodes: stages + 2 * lanes,
-                    edges: stages + 3 * lanes - 1,
-                    derived: stages + lanes - 1,
-                }
-            }
-            _ => StageCounts {
-                nodes: stages,
-                edges: stages,
-                derived: stages,
-            },
-        }
-    }
-
     pub(super) fn voices(self) -> VoiceCount {
         VoiceCount::measured(self.instance().performance.max_voices.as_u32())
     }
@@ -163,21 +136,7 @@ pub(super) fn source_placement<'a>(
 
 pub(super) enum CompilerBindings<'a> {
     Single(Binding<'a>),
-    Project(project_graph::ProjectBindings<'a>),
-}
-
-pub(super) fn binding<'a>(
-    snapshot: &'a ProjectSnapshot,
-    requests: &'a [PlacementSourceRequest],
-    limits: &NativeLimits,
-) -> Result<Binding<'a>> {
-    match compiler_bindings(snapshot, requests, limits)? {
-        CompilerBindings::Single(binding) => Ok(binding),
-        CompilerBindings::Project(_) => Err(Fault::Project {
-            namespace: snapshot.document().data().allocation.namespace(),
-            field: "single-instrument component quote for a whole project",
-        }),
-    }
+    Project,
 }
 
 pub(super) fn compiler_bindings<'a>(
@@ -193,9 +152,7 @@ pub(super) fn compiler_bindings<'a>(
         });
     }
     if requests.is_empty() {
-        return Ok(CompilerBindings::Project(
-            project_graph::ProjectBindings::prepare(snapshot, requests, limits)?,
-        ));
+        return Ok(CompilerBindings::Project);
     }
     let first = requests.first().ok_or(Fault::Project {
         namespace: data.allocation.namespace(),
@@ -243,9 +200,7 @@ pub(super) fn compiler_bindings<'a>(
         field: "missing instance",
     })?;
     if multiple || !data.returns.is_empty() || mod_grids::has_general_mod_grids(snapshot) {
-        Ok(CompilerBindings::Project(
-            project_graph::ProjectBindings::prepare(snapshot, requests, limits)?,
-        ))
+        Ok(CompilerBindings::Project)
     } else {
         Ok(CompilerBindings::Single(bind_instance(snapshot, id)?))
     }

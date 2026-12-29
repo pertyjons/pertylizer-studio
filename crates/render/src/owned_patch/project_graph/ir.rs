@@ -3,62 +3,15 @@ use super::*;
 
 pub(crate) struct ProjectGraphIr {
     pub(crate) ir: GraphIr,
-    pub(crate) gates: NativeBindings<InstrumentId, CoreNode>,
-    pub(crate) authored: NativeBindings<NodeId, CoreNode>,
-    pub(crate) derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
+    pub(crate) gates: BTreeMap<InstrumentId, CoreNode>,
+    pub(crate) authored: BTreeMap<NodeId, CoreNode>,
+    pub(crate) derived: BTreeMap<DerivedNodeIdentity, CoreNode>,
     pub(crate) modulations: Vec<LoweredModulation>,
     pub(crate) dispositions: Vec<Disposition>,
-    pub(super) quote: ProjectGraphQuote,
 }
 
-impl ProjectGraphIr {
-    /// One complete returned raw owner; no Core plan or captured bank survives.
-    pub(super) fn retained_backing_bytes(&self) -> Result<RuntimeBytes> {
-        let mut total = amount::<Self>(1, "project IR owner header")?;
-        for term in [
-            RuntimeBytes::new(self.ir.storage_backing_bytes()?.get()),
-            self.gates.heap_bytes()?,
-            self.authored.heap_bytes()?,
-            self.derived.heap_bytes()?,
-            amount::<LoweredModulation>(self.modulations.capacity(), "project modulation records")?,
-            amount::<Disposition>(self.dispositions.capacity(), "project dispositions")?,
-            amount::<VoiceGroup>(
-                self.ir.declarations().voice_groups.capacity(),
-                "project voice groups",
-            )?,
-            amount::<VoiceGroupGrant>(
-                self.ir.declarations().voice_group_grants.capacity(),
-                "project voice grants",
-            )?,
-            amount::<NoteProducerDeclaration>(
-                self.ir.declarations().note_producers.capacity(),
-                "project compiled producer",
-            )?,
-        ] {
-            total = add(total, term)?;
-        }
-        for map in self.ir.maps() {
-            total = add(total, RuntimeBytes::new(map.storage_backing_bytes()?.get()))?;
-        }
-        for sample in self.ir.samples() {
-            total = add(
-                total,
-                RuntimeBytes::new(sample.storage_backing_bytes()?.get()),
-            )?;
-        }
-        Ok(total)
-    }
-    #[cfg(test)]
-    pub(crate) const fn retained_backing_bound(&self) -> RuntimeBytes {
-        self.quote.retained
-    }
-}
-
-fn relocated_map(
-    map: &SampleMap,
-    samples: &NativeBindings<SampleRef, SampleRef>,
-) -> Result<SampleMap> {
-    let mut zones = source_storage::reserve(entries(map.zones().len()), "relocated sampler zones")?;
+fn relocated_map(map: &SampleMap, samples: &BTreeMap<SampleRef, SampleRef>) -> Result<SampleMap> {
+    let mut zones = Vec::new();
     for zone in map.zones() {
         let sample = samples
             .get(&zone.sample())
@@ -72,7 +25,7 @@ fn relocated_map(
         if let Some(region) = zone.loop_region() {
             copy = copy.looping(region);
         }
-        source_storage::push(&mut zones, copy, "relocated sampler zones")?;
+        zones.push(copy);
     }
     Ok(match map.selection_policy() {
         SampleSelectionPolicy::Singleton => SampleMap::new(zones),
@@ -98,22 +51,17 @@ pub(crate) fn prepare(
         });
     }
     let input = ProjectBindings::prepare(snapshot, requests, limits)?;
-    let quote = ProjectGraphQuote::prepare(input, limits, policy)?;
-    let mut builder = GraphIr::builder_with_storage(quote.shape)?;
-    let mut authored = NativeBindings::prepare(quote.authored, "project authored bindings")?;
-    let mut derived = NativeBindings::prepare(quote.derived, "project derived bindings")?;
-    let mut gates = NativeBindings::prepare(
-        BindingEntries::new(quote.groups.get()),
-        "project instrument gates",
-    )?;
-    let mut groups = source_storage::reserve(quote.groups, "project voice groups")?;
-    let mut grants = source_storage::reserve(quote.groups, "project voice grants")?;
-    let mut outputs = source_storage::reserve(quote.outputs, "project channel outputs")?;
-    let mut samples =
-        source_storage::reserve(entries(quote.shape.samples.get()), "project PCM references")?;
-    let mut modulations =
-        source_storage::reserve(quote.modulation_records, "project modulation identities")?;
-    let mut dispositions = source_storage::reserve(quote.dispositions, "project dispositions")?;
+    let stealing = check_project(input, limits)?;
+    let mut builder = GraphIr::builder();
+    let mut authored = BTreeMap::new();
+    let mut derived = BTreeMap::new();
+    let mut gates = BTreeMap::new();
+    let mut groups = Vec::new();
+    let mut grants = Vec::new();
+    let mut outputs = Vec::new();
+    let mut samples = Vec::new();
+    let mut modulations = Vec::new();
+    let mut dispositions = Vec::new();
     let mut next = 1u32;
     let mut map_base = 0usize;
     let mut master_input = None;
@@ -134,29 +82,17 @@ pub(crate) fn prepare(
         voices = voices
             .checked_add(group_voices.get())
             .ok_or(Fault::Overflow("project voices"))?;
-        source_storage::push(
-            &mut groups,
-            VoiceGroup::new(instrument, group_voices)?,
-            "project voice groups",
-        )?;
-        source_storage::push(
-            &mut grants,
+        groups.push(VoiceGroup::new(instrument, group_voices)?);
+        grants.push(
             VoiceGroupGrant::new(
                 instrument,
                 ProducerId::new(0),
                 HeldNoteCount::measured(group_voices.get()),
             )?
             .with_stealing(stealing_policy(binding.instance)?),
-            "project voice grants",
-        )?;
-        let mut remap = NativeBindings::prepare(
-            BindingEntries::new(part.ir.nodes().len()),
-            "project node relocation",
-        )?;
-        let mut sample_remap = NativeBindings::prepare(
-            BindingEntries::new(part.ir.samples().len()),
-            "project sample relocation",
-        )?;
+        );
+        let mut remap = BTreeMap::new();
+        let mut sample_remap = BTreeMap::new();
         for (index, sample) in part.ir.samples().iter().enumerate() {
             let existing = samples
                 .iter()
@@ -190,7 +126,7 @@ pub(crate) fn prepare(
                         });
                     }
                     let index = samples.len();
-                    source_storage::push(&mut samples, sample.clone(), "project PCM references")?;
+                    samples.push(sample.clone());
                     builder = builder.sample(sample.clone());
                     index
                 }
@@ -204,7 +140,7 @@ pub(crate) fn prepare(
                         u32::try_from(global)
                             .map_err(|_| Fault::Overflow("project sample index"))?,
                     ),
-                )?
+                )
                 .is_some()
             {
                 return Err(Fault::ProjectGraph("duplicate part sample index"));
@@ -221,7 +157,7 @@ pub(crate) fn prepare(
             next = next
                 .checked_add(1)
                 .ok_or(Fault::Overflow("project Core node address"))?;
-            if remap.insert(node.id(), id)?.is_some() {
+            if remap.insert(node.id(), id).is_some() {
                 return Err(Fault::ProjectGraph("duplicate part node address"));
             }
             if matches!(
@@ -302,11 +238,7 @@ pub(crate) fn prepare(
                 edge.domain(),
             );
         }
-        source_storage::push(
-            &mut outputs,
-            output.ok_or(Fault::ProjectGraph("missing instrument output"))?,
-            "project channel outputs",
-        )?;
+        outputs.push(output.ok_or(Fault::ProjectGraph("missing instrument output"))?);
         for route in &part.modulations {
             let ir = route.ir();
             builder = match ir.source_kind() {
@@ -328,19 +260,15 @@ pub(crate) fn prepare(
                     ir.depth(),
                 ),
             };
-            source_storage::push(
-                &mut modulations,
-                route.identity(),
-                "project modulation identities",
-            )?;
+            modulations.push(route.identity());
         }
         for (key, value) in part.authored.iter() {
             if let Some(value) = remap.get(value).copied()
-                && authored.insert(*key, value)?.is_some()
+                && authored.insert(*key, value).is_some()
             {
                 return Err(unsupported(*key, "duplicate project authored identity"));
             }
-            if remap.get(value).is_none()
+            if !remap.contains_key(value)
                 && !(ordinal > 0
                     && part
                         .ir
@@ -352,14 +280,14 @@ pub(crate) fn prepare(
         }
         for (key, value) in part.derived.iter() {
             if let Some(value) = remap.get(value).copied()
-                && derived.insert(*key, value)?.is_some()
+                && derived.insert(*key, value).is_some()
             {
                 return Err(unsupported(
                     binding.instance.id,
                     "duplicate project derived identity",
                 ));
             }
-            if remap.get(value).is_none()
+            if !remap.contains_key(value)
                 && !(ordinal > 0
                     && part
                         .ir
@@ -370,7 +298,7 @@ pub(crate) fn prepare(
             }
         }
         if gates
-            .insert(binding.instance.id, address(part.gate)?)?
+            .insert(binding.instance.id, address(part.gate)?)
             .is_some()
         {
             return Err(unsupported(
@@ -392,15 +320,14 @@ pub(crate) fn prepare(
         );
         for disposition in part.dispositions {
             if !dispositions.contains(&disposition) {
-                source_storage::push(&mut dispositions, disposition, "project dispositions")?;
+                dispositions.push(disposition);
             }
         }
         map_base = sum(map_base, part.ir.maps().len(), "project sampler map base")?;
     }
     let data = snapshot.document().data();
     let ns = namespace(snapshot);
-    let mut return_sums =
-        NativeBindings::<BusId, CoreNode>::prepare(quote.returns, "project return bus sums")?;
+    let mut return_sums = BTreeMap::<BusId, CoreNode>::new();
     for (bus_ordinal, bus) in data.returns.iter().enumerate() {
         let bus_tag = BusTag::new(
             u16::try_from(bus_ordinal)
@@ -418,10 +345,10 @@ pub(crate) fn prepare(
             IrNodeKind::Mix,
             ExecutionScope::Bus(bus_tag),
         );
-        if derived.insert(sum_identity, sum_node)?.is_some() {
+        if derived.insert(sum_identity, sum_node).is_some() {
             return Err(unsupported(bus.id, "duplicate return bus sum identity"));
         }
-        if return_sums.insert(bus.id, sum_node)?.is_some() {
+        if return_sums.insert(bus.id, sum_node).is_some() {
             return Err(unsupported(bus.id, "duplicate return bus identity"));
         }
     }
@@ -441,7 +368,7 @@ pub(crate) fn prepare(
         builder = next_builder;
         for item in chain.dispositions() {
             if !dispositions.contains(item) {
-                source_storage::push(&mut dispositions, item.clone(), "project dispositions")?;
+                dispositions.push(item.clone());
             }
         }
         let mix_identity = DerivedNodeIdentity::new(DerivedNodeRole::ReturnMix { owner })?;
@@ -465,7 +392,7 @@ pub(crate) fn prepare(
                 (mix_node, PortId::FIRST),
                 SignalDomain::Audio,
             );
-        if derived.insert(mix_identity, mix_node)?.is_some() {
+        if derived.insert(mix_identity, mix_node).is_some() {
             return Err(unsupported(bus.id, "duplicate return bus mix identity"));
         }
         let terminal = if policy == MixPolicy::V1Saturation {
@@ -487,14 +414,14 @@ pub(crate) fn prepare(
                     (limiter_node, PortId::FIRST),
                     SignalDomain::Audio,
                 );
-            if derived.insert(limiter_identity, limiter_node)?.is_some() {
+            if derived.insert(limiter_identity, limiter_node).is_some() {
                 return Err(unsupported(bus.id, "duplicate return bus limiter identity"));
             }
             limiter_node
         } else {
             mix_node
         };
-        source_storage::push(&mut outputs, terminal, "project channel outputs")?;
+        outputs.push(terminal);
         for send in &bus.sends {
             let target_sum = *return_sums
                 .get(&send.target)
@@ -528,7 +455,7 @@ pub(crate) fn prepare(
                     (target_sum, PortId::FIRST),
                     SignalDomain::Audio,
                 );
-            if derived.insert(send_identity, send_node)?.is_some() {
+            if derived.insert(send_identity, send_node).is_some() {
                 return Err(unsupported(bus.id, "duplicate return send identity"));
             }
         }
@@ -612,7 +539,7 @@ pub(crate) fn prepare(
                         (target_sum, PortId::FIRST),
                         SignalDomain::Audio,
                     );
-                if derived.insert(send_identity, send_node)?.is_some() {
+                if derived.insert(send_identity, send_node).is_some() {
                     return Err(unsupported(track.id, "duplicate track send identity"));
                 }
             }
@@ -680,7 +607,7 @@ pub(crate) fn prepare(
             &mut dispositions,
         )?;
     }
-    if derived.insert(sum_identity, sum_node)?.is_some() {
+    if derived.insert(sum_identity, sum_node).is_some() {
         return Err(Fault::ProjectGraph("duplicate project master sum"));
     }
     builder = mod_grids::emit(
@@ -690,25 +617,13 @@ pub(crate) fn prepare(
         &authored,
         &mut derived,
         &mut modulations,
-        mod_grids::ModGridQuote {
-            watched: if watched {
-                quote.mod_grids.watched
-            } else {
-                mod_grids::ModGridQuote::default().watched
-            },
-            ..quote.mod_grids
-        },
+        watched,
     )?;
-    let mut producers = source_storage::reserve(entries(1), "project compiled producer")?;
-    source_storage::push(
-        &mut producers,
-        NoteProducerDeclaration {
-            compiled: true,
-            simultaneous_notes: HeldNoteCount::measured(voices),
-            simultaneous_holds: EventCount::NONE,
-        },
-        "project compiled producer",
-    )?;
+    let producers = vec![NoteProducerDeclaration {
+        compiled: true,
+        simultaneous_notes: HeldNoteCount::measured(voices),
+        simultaneous_holds: EventCount::NONE,
+    }];
     let delay_clock = if builder.needs_delay_clock() {
         Some(std::sync::Arc::new(sources::tempo(
             snapshot,
@@ -718,59 +633,35 @@ pub(crate) fn prepare(
     } else {
         None
     };
-    let ir = ir_storage::checked_ir(
+    let ir = checked(
         builder
             .declaring(PlanDeclarations {
                 delay_clock,
                 note_producers: producers,
                 held_notes: HeldNoteCount::measured(voices),
                 voices_per_instrument: maximum,
-                stealing: quote.stealing,
+                stealing,
                 voice_groups: groups,
                 voice_group_grants: grants,
                 ..PlanDeclarations::default()
             })
             .build(),
     )?;
-    if quote.core.shape().ir().scripts.get() > 0 {
-        quote.core.check_graph_allowing_scripts(&ir)?;
-    } else {
-        quote.core.check_graph(&ir)?;
-    }
-    #[cfg(test)]
-    {
-        let actual = perty_engine::compile::storage::CompilationStorageQuote::for_graph(&ir)?;
-        assert!(
-            quote.core.construction_backing_bound().get()
-                >= actual.construction_backing_bound().get()
-        );
-        assert!(quote.core.retained_backing_bound().get() >= actual.retained_backing_bound().get());
-    }
     if modulations.len() != ir.modulations().len() {
         return Err(Fault::ProjectGraph("project modulation metadata"));
     }
-    let mut lowered =
-        source_storage::reserve(quote.modulation_records, "project lowered modulations")?;
+    let mut lowered = Vec::new();
     for (identity, route) in modulations.into_iter().zip(ir.modulations()) {
-        source_storage::push(
-            &mut lowered,
-            LoweredModulation::new(identity, *route),
-            "project lowered modulations",
-        )?;
+        lowered.push(LoweredModulation::new(identity, *route));
     }
-    let result = ProjectGraphIr {
+    Ok(ProjectGraphIr {
         ir,
         gates,
         authored,
         derived,
         modulations: lowered,
         dispositions,
-        quote,
-    };
-    if result.retained_backing_bytes()?.as_u64() > quote.retained.as_u64() {
-        return Err(Fault::ProjectGraph("returned IR backing exceeds quote"));
-    }
-    Ok(result)
+    })
 }
 
 // An empty arrangement still has its real authored master. No voice, instrument
@@ -782,8 +673,8 @@ fn empty_master(
     snapshot: &ProjectSnapshot,
     policy: MixPolicy,
     bindings: (
-        &mut NativeBindings<NodeId, CoreNode>,
-        &mut NativeBindings<DerivedNodeIdentity, CoreNode>,
+        &mut BTreeMap<NodeId, CoreNode>,
+        &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
     ),
     dispositions: &mut Vec<Disposition>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
@@ -798,16 +689,12 @@ fn empty_master(
     )?;
     let (mut builder, mut previous) = chain.emit(builder, input, next, authored)?;
     let (gain, disposition) = master_gain(snapshot)?;
-    source_storage::push(
-        dispositions,
-        Disposition::UnqualifiedWholePerformance,
-        "empty master dispositions",
-    )?;
+    dispositions.push(Disposition::UnqualifiedWholePerformance);
     for item in chain.dispositions() {
-        source_storage::push(dispositions, item.clone(), "empty master dispositions")?;
+        dispositions.push(item.clone());
     }
     if let Some(item) = disposition {
-        source_storage::push(dispositions, item, "empty master dispositions")?;
+        dispositions.push(item);
     }
     for stage in performance_stages(policy) {
         let (role, kind) = match stage {
@@ -850,7 +737,7 @@ fn empty_master(
                 (id, PortId::FIRST),
                 SignalDomain::Audio,
             );
-        if derived.insert(identity, id)?.is_some() {
+        if derived.insert(identity, id).is_some() {
             return Err(Fault::ProjectGraph("duplicate empty master identity"));
         }
         previous = id;

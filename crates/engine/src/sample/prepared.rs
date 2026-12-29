@@ -105,13 +105,6 @@ impl PreparedSamplerMap {
         zones: Box<[PreparedSamplerZone]>,
         map: &SampleMap,
     ) -> Result<Self, super::selection::SelectionError> {
-        Self::first_match_with(zones, map, &mut super::selection::NativeReservations)
-    }
-    pub(crate) fn first_match_with(
-        zones: Box<[PreparedSamplerZone]>,
-        map: &SampleMap,
-        reservations: &mut impl super::selection::Reservations,
-    ) -> Result<Self, super::selection::SelectionError> {
         let required = super::selection::SelectionRequirements::for_map(map)?;
         let limits = super::selection::SelectionLimits::new(
             required.zones(),
@@ -122,7 +115,7 @@ impl PreparedSamplerMap {
         Ok(Self {
             zones,
             selector: Some(std::sync::Arc::new(
-                super::selection::FirstMatchSelector::prepare_with(map, limits, reservations)?,
+                super::selection::FirstMatchSelector::prepare(map, limits)?,
             )),
         })
     }
@@ -242,30 +235,4 @@ pub(crate) enum SamplerContextKind {
     Selected(SamplerCursor),
     Miss,
     Cut,
-}
-
-impl PreparedSamplerMap {
-    /// Resolved zones and complete shared selector view, excluding this inline map.
-    pub fn storage_backing_bytes(
-        &self,
-    ) -> Result<PreparedBytes, crate::compile::storage::PreparationStorageError> {
-        use crate::compile::storage::{PreparationStage, StorageContext};
-        let store = StorageContext::new(PreparationStage::PlanView);
-        let mut bytes = store.bytes::<PreparedSamplerZone>(self.zones.len())?;
-        bytes = store.add(bytes, self.selector_view_backing_bytes()?)?;
-        Ok(bytes)
-    }
-    pub(crate) fn selector_view_backing_bytes(
-        &self,
-    ) -> Result<PreparedBytes, crate::compile::storage::PreparationStorageError> {
-        self.selector
-            .as_ref()
-            .map_or(Ok(PreparedBytes::NONE), |selector| {
-                selector.retained_view_backing_bytes().map_err(|_| {
-                    crate::compile::storage::PreparationStorageError::Layout {
-                        stage: crate::compile::storage::PreparationStage::PlanView,
-                    }
-                })
-            })
-    }
 }

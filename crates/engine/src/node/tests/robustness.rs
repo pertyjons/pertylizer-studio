@@ -326,7 +326,6 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
         let channels = layout.channels();
         let sample_len = frames * channels;
         let mut sampler_maps = Vec::new();
-        let mut sampler_preparation = crate::sample::preparation::NativeSamplerPreparation;
         let mut ctx = PrepareContext {
             base_rate: rate,
             rate,
@@ -335,7 +334,6 @@ fn all_stateful_voice_and_insert_kernels_survive_nonfinite_and_extreme_inputs() 
             plan: crate::plan::PlanId::FILL,
             tuning: None,
             sampler_maps: &mut sampler_maps,
-            sampler_preparation: &mut sampler_preparation,
         };
         let prepared = prepare(NodeId::new(1), kind, &mut ctx)
             .unwrap_or_else(|e| panic!("prepare {name}: {e:?}"));

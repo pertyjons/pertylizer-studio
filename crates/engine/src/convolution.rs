@@ -104,7 +104,7 @@ pub(crate) struct Channel<'a> {
     im: &'a mut [f32],
 }
 /// Cold preparation only. The mutable FFT scratch already belongs to the
-/// renderer's quoted allocation. The callback never regenerates these spectra.
+/// renderer's prepared buffer. The callback never regenerates these spectra.
 pub(crate) fn initialize(
     settings: ConvolverSettings,
     rate: SampleRate,

@@ -550,8 +550,7 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
         .unwrap()
         .history
         .after
-        .retained_storage_bytes()
-        .unwrap()
+        .retained_bytes()
         .as_u64();
     let restoration_limit = core.limits.restoration_bytes;
     core.limits.restoration_bytes = super::super::HistoryByteCount::new(reconciled_quote - 1);

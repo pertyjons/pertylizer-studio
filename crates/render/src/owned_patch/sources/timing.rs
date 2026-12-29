@@ -1,5 +1,8 @@
 //! Tempo and note timing sites.
 use super::*;
+use perty_project::note_grid::NoteGridConfig;
+
+type NativeTimingSite = (NoteId, GraphId, NodeId);
 
 pub(in super::super) fn tempo(
     snapshot: &ProjectSnapshot,
@@ -26,18 +29,14 @@ pub(in super::super) fn tempo(
             limit,
         });
     }
-    let mut changes = source_storage::reserve(
-        source_storage::SourceStorageEntries::new(transport.tempo_changes.len()),
-        "tempo changes",
-    )?;
+    let mut changes = Vec::new();
     for change in &transport.tempo_changes {
         let at = MusicalTick::new(change.at.as_u64());
         let bpm = checked(Bpm::new(change.bpm.as_f64()))?;
-        let change = match change.shape {
+        changes.push(match change.shape {
             TempoShape::Step => TempoChange::step(at, bpm),
             TempoShape::LinearPeriod => TempoChange::ramp(at, bpm),
-        };
-        source_storage::push(&mut changes, change, "tempo changes")?;
+        });
     }
     checked(TempoMap::new(
         checked(Bpm::new(transport.default_tempo.as_f64()))?,
@@ -56,9 +55,8 @@ pub(super) fn note_timing_sites(
     snapshot: &ProjectSnapshot,
     placed: &PatternPlacement,
     limits: &NativeLimits,
-) -> Result<NativeSet<NativeTimingSite>> {
-    let entries = TimingSiteStorageQuote::placement_entries(snapshot, placed, limits)?;
-    let mut sites = NativeSet::prepare(entries, "placement timing sites")?;
+) -> Result<BTreeSet<NativeTimingSite>> {
+    let mut sites = BTreeSet::new();
     let data = snapshot.document().data();
     let pattern = checked(
         snapshot
@@ -86,9 +84,16 @@ pub(super) fn note_timing_sites(
                 .find(|n| n.id == *node)
                 .ok_or_else(|| unsupported(*node, "note graph node"))?;
             if is_timing_site(&config.config) {
-                sites.insert((source.note, graph_id, *node))?;
+                sites.insert((source.note, graph_id, *node));
             }
         }
     }
     Ok(sites)
+}
+
+fn is_timing_site(config: &NoteGridConfig) -> bool {
+    matches!(
+        config,
+        NoteGridConfig::Delay { .. } | NoteGridConfig::Ratchet { .. }
+    )
 }

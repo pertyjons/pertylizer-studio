@@ -1,7 +1,7 @@
 //! Compile locals, assignments and output channels.
 use super::*;
 
-impl<S: Storage> Compiler<S> {
+impl Compiler {
     pub(super) fn compile_local(&mut self, l: &Local, stmt_idx: usize, program: &Program) {
         let name = &l.name.name;
         self.check_unique_name(name, l.name.span);
@@ -12,8 +12,8 @@ impl<S: Storage> Compiler<S> {
                 // allocating a physical local slot or emitting StoreLocal.
                 self.local_consts.push(Some(v));
                 self.local_phys.push(0);
-                let owned = self.storage.text(name);
-                self.storage.push(&mut self.locals, owned);
+                let owned = name.clone();
+                self.locals.push(owned);
                 if self.locals.len() > MAX_LOCALS {
                     self.error(l.span, format_args!("too many locals (max {MAX_LOCALS})"));
                 }
@@ -29,11 +29,11 @@ impl<S: Storage> Compiler<S> {
             if let Some(entry) = self.live_slots.get_mut(usize::from(phys)) {
                 *entry = Some(last_use);
             }
-            self.storage.push(&mut self.code, Op::StoreLocal(phys));
+            self.code.push(Op::StoreLocal(phys));
             self.local_consts.push(None);
             self.local_phys.push(phys);
-            let owned = self.storage.text(name);
-            self.storage.push(&mut self.locals, owned);
+            let owned = name.clone();
+            self.locals.push(owned);
             if self.locals.len() > MAX_LOCALS {
                 self.error(l.span, format_args!("too many locals (max {MAX_LOCALS})"));
             }
@@ -41,9 +41,9 @@ impl<S: Storage> Compiler<S> {
         }
         self.compile_expr(&l.expr, 0);
         let slot = self.locals.len() as u16;
-        self.storage.push(&mut self.code, Op::StoreLocal(slot));
-        let name = self.storage.text(name);
-        self.storage.push(&mut self.locals, name);
+        self.code.push(Op::StoreLocal(slot));
+        let name = name.clone();
+        self.locals.push(name);
         if self.locals.len() > MAX_LOCALS {
             self.error(l.span, format_args!("too many locals (max {MAX_LOCALS})"));
         }
@@ -84,7 +84,7 @@ impl<S: Storage> Compiler<S> {
             return;
         };
         self.compile_expr(&a.expr, 0);
-        self.storage.push(&mut self.code, Op::StoreState(cell));
+        self.code.push(Op::StoreState(cell));
     }
 
     /// Compile the program's output statement(s), validating the channel mix.
@@ -107,16 +107,12 @@ impl<S: Storage> Compiler<S> {
                 OutChannel::Mono => {}
                 // Audio left / note pitch share output slot 0; right / vel slot 1.
                 // A script is a single dialect, so the slot is unambiguous.
-                OutChannel::Left | OutChannel::Pitch => {
-                    self.storage.push(&mut self.code, Op::StoreOut(0))
-                }
-                OutChannel::Right | OutChannel::Vel => {
-                    self.storage.push(&mut self.code, Op::StoreOut(1))
-                }
-                OutChannel::Dur => self.storage.push(&mut self.code, Op::StoreOut(2)),
-                OutChannel::Gate => self.storage.push(&mut self.code, Op::StoreOut(3)),
+                OutChannel::Left | OutChannel::Pitch => self.code.push(Op::StoreOut(0)),
+                OutChannel::Right | OutChannel::Vel => self.code.push(Op::StoreOut(1)),
+                OutChannel::Dur => self.code.push(Op::StoreOut(2)),
+                OutChannel::Gate => self.code.push(Op::StoreOut(3)),
                 // Numbered CV output `out1..out4` → slot `0..3`.
-                OutChannel::Out(slot) => self.storage.push(&mut self.code, Op::StoreOut(slot)),
+                OutChannel::Out(slot) => self.code.push(Op::StoreOut(slot)),
             }
         }
     }

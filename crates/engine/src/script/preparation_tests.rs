@@ -1,17 +1,100 @@
 use super::*;
 use crate::{
-    compile::{
-        RenderConfig, compile,
-        post_lowering_tests::{fixture, profile},
-        storage::{PreparationStage, PreparationStorageError, faults},
+    compile::{RenderConfig, compile},
+    ir::{
+        ExecutionScope, GraphIr, IrNodeKind, NodeId, PlanDeclarations, PortId, SignalDomain,
+        parameters,
     },
-    ir::{NodeId, parameters},
-    quantities::{ChannelLayout, ParameterValue},
-    tests::render_allocation::measure_allocations,
+    profile::HostProfile,
+    quantities::{
+        Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, HeldNoteCount,
+        NormalizedValue, ParameterValue, SampleRate,
+    },
+    time::FrameCount,
 };
+fn profile() -> HostProfile {
+    HostProfile::harness(
+        SampleRate::new(48_000.0).unwrap(),
+        FrameCount::new(256),
+        ChannelLayout::Stereo,
+    )
+    .unwrap()
+}
+fn fixture() -> GraphIr {
+    let declarations = PlanDeclarations {
+        note_producers: vec![
+            crate::ir::NoteProducerDeclaration {
+                compiled: false,
+                simultaneous_notes: HeldNoteCount::measured(2),
+                simultaneous_holds: if false {
+                    EventCount::NONE
+                } else {
+                    EventCount::measured(2)
+                },
+            },
+            crate::ir::NoteProducerDeclaration {
+                compiled: !false,
+                simultaneous_notes: HeldNoteCount::measured(3),
+                simultaneous_holds: if false {
+                    EventCount::measured(3)
+                } else {
+                    EventCount::NONE
+                },
+            },
+        ],
+        authored_sources: vec![crate::ir::AuthoredSourceDeclaration {
+            producer: crate::identity::ProducerId::new(u16::from(false)),
+            destination_occupancy: EventCount::measured(1),
+            retained_future: EventCount::measured(1),
+            simultaneous_holds: EventCount::measured(1),
+        }],
+        held_notes: HeldNoteCount::measured(5),
+        ..PlanDeclarations::default()
+    };
+    let global = ExecutionScope::Global;
+    let mut builder = GraphIr::builder().declaring(declarations).node(
+        NodeId::new(1),
+        IrNodeKind::Constant {
+            level: Amplitude::UNITY,
+        },
+        global,
+    );
+    for id in 2..=4 {
+        builder = builder.node(
+            NodeId::new(id),
+            IrNodeKind::Trim {
+                level: Amplitude::UNITY,
+            },
+            global,
+        );
+    }
+    builder = builder
+        .node(
+            NodeId::new(5),
+            IrNodeKind::Delay {
+                sync_division: None,
+                mode: crate::inserts::DelayMode::Mono,
+                time_left: DelayTime::new(0.001).unwrap(),
+                time_right: DelayTime::new(0.002).unwrap(),
+                feedback: DelayFeedback::new(0.3).unwrap(),
+                mix: NormalizedValue::FULL,
+                tone: NormalizedValue::FULL,
+            },
+            global,
+        )
+        .node(NodeId::new(6), IrNodeKind::Output, global);
+    for a in 1..6 {
+        builder = builder.connect(
+            (NodeId::new(a), PortId::FIRST),
+            (NodeId::new(a + 1), PortId::FIRST),
+            SignalDomain::Audio,
+        );
+    }
+    builder.build().unwrap()
+}
 #[test]
 fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
-    let ir = fixture(0, false);
+    let ir = fixture();
     let plan = compile(&ir, &RenderConfig::new(profile()))
         .into_plan()
         .unwrap();
@@ -71,31 +154,7 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
         program.spans = (0..u32::try_from(program.inputs.len()).unwrap())
             .map(|n| perty_script::span::Span::new(n, n + 1))
             .collect();
-        let mut actual = None;
-        let info = measure_allocations(|| actual = Some(program.prepare(&ir, &plan)));
-        let actual = actual.unwrap();
-        let actual = actual.unwrap();
-        assert_eq!(
-            info.bytes_current,
-            i64::try_from(actual.storage_backing_bytes().unwrap().get()).unwrap()
-        );
-        assert_eq!(
-            info.bytes_max,
-            program.preparation_backing_bound().unwrap().get()
-        );
-        let roles = ["Script inputs", "Script bytecode", "Script constants"];
-        for (rank, role) in roles.into_iter().enumerate() {
-            let mut result = None;
-            let info = measure_allocations(|| {
-                result = Some(faults::after(PreparationStage::Finalization, rank, || {
-                    program.prepare(&ir, &plan)
-                }))
-            });
-            assert!(
-                matches!(result.unwrap(),Err(crate::diagnostics::CompileError::PreparationStorage(PreparationStorageError::Allocation {stage:PreparationStage::Finalization,role:actual})) if actual==role)
-            );
-            assert_eq!(info.bytes_current, 0);
-        }
+        assert!(program.prepare(&ir, &plan).is_ok());
         for (index, node) in [(1, 777), (3, 888)] {
             program.inputs[index] = ProgramInput::External(ScriptSource::Parameter {
                 node: NodeId::new(node),
@@ -107,45 +166,4 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
             matches!(program.prepare(&ir,&plan),Err(crate::diagnostics::CompileError::ScriptBinding {span,reason:ScriptBindingFault::MissingParameter {source_node,..},..}) if span==program.spans[1] && source_node==NodeId::new(777))
         );
     }
-}
-#[test]
-fn stateful_script_copies_counts_and_prices_lengths_beside_surplus_source_capacity() {
-    let ir = fixture(0, false);
-    let plan = compile(&ir, &RenderConfig::new(profile()))
-        .into_plan()
-        .unwrap();
-    let mut program = ScriptIdentity::new(
-        NodeId::new(100),
-        ScriptStateId::new(9),
-        ProjectSeed::new(11),
-    )
-    .compile_control(
-        "state y = 0\ny = y + sr\nout = y",
-        profile().capabilities().sample_rate(),
-        &[],
-    )
-    .unwrap();
-    assert!(program.code.source_count() > 0);
-    assert!(program.code.state_count() > 0);
-    let mut code = Vec::with_capacity(program.code.code().len() + 17);
-    code.extend_from_slice(program.code.code());
-    let mut constants = Vec::with_capacity(program.code.constants().len() + 23);
-    constants.extend_from_slice(program.code.constants());
-    let expected = [
-        std::alloc::Layout::array::<perty_script::RegOp>(code.capacity()).unwrap(),
-        std::alloc::Layout::array::<f32>(constants.capacity()).unwrap(),
-    ];
-    program.code = program.code.clone_with_backings(code, constants);
-    assert_eq!(program.code.storage_layouts(), Some(expected));
-    let mut actual = None;
-    let info = measure_allocations(|| actual = Some(program.prepare(&ir, &plan).unwrap()));
-    let actual = actual.unwrap();
-    assert_eq!(
-        info.bytes_max,
-        program.preparation_backing_bound().unwrap().get()
-    );
-    assert_eq!(
-        info.bytes_current,
-        i64::try_from(actual.storage_backing_bytes().unwrap().get()).unwrap()
-    );
 }

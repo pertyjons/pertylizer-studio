@@ -1,12 +1,5 @@
 //! Signal-path latency and scheduled compensation (`SOUND-INV-035`).
 
-use crate::compile::storage::{
-    PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
-};
-mod storage;
-pub use storage::{LatencyStorageQuote, LatencyStorageShape};
-const STORAGE: StorageContext = StorageContext::new(PreparationStage::Latency);
-
 use crate::diagnostics::CompileError;
 use crate::ir::{EdgeId, GraphIr, IrEdge, IrNodeKind, NodeId, SignalDomain};
 use crate::quantities::SampleRate;
@@ -95,58 +88,6 @@ impl Default for PathLatencies {
 }
 
 impl PathLatencies {
-    /// Actual owned backing, separate from the historical length-based report field.
-    pub fn storage_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, PreparationStorageError> {
-        self.storage_backing_bytes_with(STORAGE)
-    }
-
-    pub(crate) fn storage_backing_bytes_with(
-        &self,
-        storage: StorageContext,
-    ) -> Result<crate::quantities::PreparedBytes, PreparationStorageError> {
-        storage.add(
-            storage.add(
-                storage.bytes::<NodeId>(self.feedback.capacity())?,
-                storage.bytes::<PathLatency>(self.paths.capacity())?,
-            )?,
-            storage.bytes::<EdgeLatency>(self.edges.capacity())?,
-        )
-    }
-
-    /// Copy diagnostics into an independently owned report using exact checked grants.
-    pub(crate) fn try_copy_for_report(&self) -> Result<Self, PreparationStorageError> {
-        let storage = StorageContext::new(PreparationStage::Report);
-        let _quote = crate::report::ReportStorageQuote::for_shape(LatencyStorageShape {
-            nodes: PreparationEntries::new(self.paths.len()),
-            edges: PreparationEntries::new(self.edges.len()),
-            feedback: PreparationEntries::new(self.feedback.len()),
-        })?;
-        let mut feedback = storage.reserve(self.feedback.len(), "report feedback")?;
-        let mut paths = storage.reserve(self.paths.len(), "report paths")?;
-        let mut edges = storage.reserve(self.edges.len(), "report edges")?;
-        for value in &self.feedback {
-            storage.push(&mut feedback, *value, "report feedback")?;
-        }
-        for value in &self.paths {
-            storage.push(&mut paths, *value, "report paths")?;
-        }
-        for value in &self.edges {
-            storage.push(&mut edges, *value, "report edges")?;
-        }
-        Ok(Self {
-            policy: self.policy,
-            feedback,
-            paths,
-            edges,
-            output: self.output,
-            voice_groups: self.voice_groups,
-            compensation_records: self.compensation_records,
-            compensation_history: self.compensation_history,
-        })
-    }
-
     pub const fn policy(&self) -> CompensationPolicy {
         self.policy
     }
@@ -194,20 +135,10 @@ pub(crate) fn analyze(
     rate: SampleRate,
     policy: CompensationPolicy,
 ) -> Result<PathLatencies, CompileError> {
-    let _quote = LatencyStorageQuote::for_graph(ir)?;
-    let mut index = LatencyIndex::new(ir)?;
+    let mut index = LatencyIndex::new(ir);
     let voices = ir.voice_instances().get();
     let mut result = PathLatencies {
         policy,
-        feedback: STORAGE.reserve(
-            ir.nodes()
-                .iter()
-                .filter(|node| matches!(node.kind(), IrNodeKind::FeedbackDelay))
-                .count(),
-            "feedback diagnostics",
-        )?,
-        paths: STORAGE.reserve(ir.nodes().len(), "path diagnostics")?,
-        edges: STORAGE.reserve(ir.edges().len(), "edge diagnostics")?,
         ..PathLatencies::default()
     };
     for id in order {
@@ -284,18 +215,14 @@ pub(crate) fn analyze(
                     ),
                 );
             }
-            STORAGE.push(
-                &mut result.edges,
-                EdgeLatency {
-                    edge: edge.id(),
-                    skew,
-                    compensation: if align { skew } else { FrameCount::ZERO },
-                },
-                "edge diagnostics",
-            )?;
+            result.edges.push(EdgeLatency {
+                edge: edge.id(),
+                skew,
+                compensation: if align { skew } else { FrameCount::ZERO },
+            });
         }
         let own = if matches!(kind, IrNodeKind::FeedbackDelay) {
-            STORAGE.push(&mut result.feedback, *id, "feedback diagnostics")?;
+            result.feedback.push(*id);
             FrameCount::ZERO
         } else {
             let factor = ir.scope_rate(node.scope());
@@ -341,14 +268,12 @@ pub(crate) fn analyze(
                 .ok_or(CompileError::PathLatencyOverflow { node: *id })?;
             result.output = path.latest;
         }
-        let position = index
+        if let Some(slot) = index
             .slot(*id)
-            .ok_or_else(|| STORAGE.capacity("path identity"))?;
-        let slot = index
-            .paths
-            .get_mut(position)
-            .ok_or_else(|| STORAGE.capacity("path slot"))?;
-        *slot = Some(path);
+            .and_then(|position| index.paths.get_mut(position))
+        {
+            *slot = Some(path);
+        }
     }
     // Vec allocations must fit isize::MAX bytes, even when a profile permits u64::MAX.
     // Saturation here is a lower bound that necessarily exceeds the platform ceiling;
@@ -362,7 +287,7 @@ pub(crate) fn analyze(
     result.feedback.sort_unstable();
     for (_, position) in &index.nodes {
         if let Some(path) = index.paths.get(*position).copied().flatten() {
-            STORAGE.push(&mut result.paths, path, "path diagnostics")?;
+            result.paths.push(path);
         }
     }
     result.edges.sort_unstable_by_key(|edge| edge.edge);
@@ -376,17 +301,17 @@ struct LatencyIndex<'a> {
     paths: Vec<Option<PathLatency>>,
 }
 impl<'a> LatencyIndex<'a> {
-    fn new(ir: &'a GraphIr) -> Result<Self, PreparationStorageError> {
-        let mut nodes = STORAGE.reserve(ir.nodes().len(), "latency identities")?;
+    fn new(ir: &'a GraphIr) -> Self {
+        let mut nodes = Vec::new();
         for (position, node) in ir.nodes().iter().enumerate() {
-            STORAGE.push(&mut nodes, (node.id(), position), "latency identities")?;
+            nodes.push((node.id(), position));
         }
         nodes.sort_unstable_by_key(|entry| entry.0);
         let mut out = Self {
             ir,
             nodes,
-            incoming: STORAGE.reserve(ir.edges().len(), "latency incoming")?,
-            paths: STORAGE.filled(ir.nodes().len(), None, "latency path slots")?,
+            incoming: Vec::new(),
+            paths: vec![None; ir.nodes().len()],
         };
         for (position, edge) in ir.edges().iter().enumerate() {
             if edge.domain() != SignalDomain::Event
@@ -394,12 +319,12 @@ impl<'a> LatencyIndex<'a> {
                     .node(edge.to().0)
                     .is_some_and(|node| matches!(node.kind(), IrNodeKind::FeedbackDelay))
             {
-                STORAGE.push(&mut out.incoming, (position, edge), "latency incoming")?;
+                out.incoming.push((position, edge));
             }
         }
         out.incoming
             .sort_unstable_by_key(|(position, edge)| (edge.to().0, *position));
-        Ok(out)
+        out
     }
     fn slot(&self, id: NodeId) -> Option<usize> {
         self.nodes
@@ -422,9 +347,6 @@ impl<'a> LatencyIndex<'a> {
         self.incoming.get(start..end).unwrap_or(&[])
     }
 }
-
-#[cfg(test)]
-mod storage_tests;
 
 fn guarded_history_bytes(
     ir: &GraphIr,

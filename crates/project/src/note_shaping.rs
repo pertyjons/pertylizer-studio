@@ -1,8 +1,5 @@
 //! Post-graph note-shape scalars, with input intent separate from effective data.
 
-#[cfg(test)]
-mod pipeline_parent;
-
 use perty_core::MidiNote;
 
 use crate::{
@@ -163,8 +160,6 @@ impl PreparedShapedNoteTransforms {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteShapeError {
-    #[error(transparent)]
-    Storage(#[from] crate::note_intervals::NoteIntervalStorageError),
     #[error("native note shaping requires a supported arithmetic environment: {0}")]
     Environment(#[from] perty_script::PortableNoteEvaluationError),
     #[error("pre-expression note transformation failed: {0}")]
@@ -245,15 +240,10 @@ impl ProjectDocument {
             .and_then(|n| n.checked_add(input.notes.len()))
             .filter(|n| *n <= limits.work.get())
             .ok_or_else(work_error)?;
-        let mut notes = crate::note_intervals::storage::reserve(
-            NoteMaterialCount::new(input.notes.len()),
-            "shaped notes",
-        )?;
+        let mut notes = Vec::with_capacity(input.notes.len());
         for note in input.notes {
-            let arithmetic = || match crate::note_intervals::storage::copy_error(note.occurrence())
-            {
-                Ok(occurrence) => NoteShapeError::Arithmetic { occurrence },
-                Err(error) => NoteShapeError::Storage(error),
+            let arithmetic = || NoteShapeError::Arithmetic {
+                occurrence: crate::note_intervals::NoteOccurrenceDiagnostic::new(note.occurrence()),
             };
             let expression = note.expression();
             let mut operations = 0usize;
@@ -278,15 +268,11 @@ impl ProjectDocument {
                 }
                 (duration, _) => duration,
             };
-            crate::note_intervals::storage::push(
-                &mut notes,
-                ShapedNoteRecord {
-                    input: note,
-                    velocity: EffectiveNoteVelocity(velocity),
-                    duration: EffectiveNoteDuration(duration),
-                },
-                "shaped notes",
-            )?;
+            notes.push(ShapedNoteRecord {
+                input: note,
+                velocity: EffectiveNoteVelocity(velocity),
+                duration: EffectiveNoteDuration(duration),
+            });
         }
         Ok(PreparedShapedNoteTransforms {
             stream_rejections: input.stream_rejections,

@@ -749,7 +749,7 @@ pub struct FractalOscSettings {
 pub struct KeyboardPannerState {
     pub(crate) pan: crate::dsp::StereoBalance,
 }
-/// The partial phases live in the voice's quoted history.
+/// The partial phases live in the voice's prepared history.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractalOscState {
     pub(crate) pitch: crate::quantities::Hertz,

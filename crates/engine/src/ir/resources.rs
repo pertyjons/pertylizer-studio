@@ -1,6 +1,7 @@
 //! Immutable derived resource analysis. Authored inputs and their nested leases are separate.
 use super::*;
 use crate::quantities::{FanOut, SendCount};
+use std::collections::BTreeMap;
 
 /// An ephemeral component label, preserving the original saturated node-position law.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -9,9 +10,6 @@ pub(crate) struct NoteIsland(u32);
 impl NoteIsland {
     fn for_position(position: usize) -> Self {
         Self(u32::try_from(position).unwrap_or(u32::MAX))
-    }
-    pub(crate) const fn as_u32(self) -> u32 {
-        self.0
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -32,56 +30,6 @@ struct InputCable {
     widens: bool,
     summed: bool,
     instances: u32,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct IrResourceStorageQuote {
-    construction: PreparedBytes,
-    retained: PreparedBytes,
-}
-impl IrResourceStorageQuote {
-    /// New analysis backing only; existing IR/build workspace and inline headers are separate.
-    pub fn for_shape(shape: IrStorageShape) -> Result<Self, IrStorageError> {
-        let n = shape.nodes.get();
-        let fanouts = shape
-            .edges
-            .get()
-            .checked_add(shape.modulations.get())
-            .ok_or(IrStorageError::Layout)?;
-        let mut retained = PreparedBytes::NONE;
-        for bytes in [
-            storage::bytes::<(NodeId, usize)>(n)?,
-            storage::bytes::<NoteIsland>(n)?,
-            storage::bytes::<ScopeSummary>(n)?,
-            storage::bytes::<NodeId>(n)?,
-        ] {
-            retained = storage::add(retained, bytes)?;
-        }
-        let mut construction = retained;
-        for bytes in [
-            storage::bytes::<usize>(n)?,
-            storage::bytes::<Option<usize>>(n)?,
-            storage::bytes::<usize>(shape.tunings.get())?,
-            storage::bytes::<usize>(shape.samples.get())?,
-            storage::bytes::<(NodeId, PortId)>(fanouts)?,
-            storage::bytes::<(NodeId, ParameterId)>(shape.modulations.get())?,
-            storage::bytes::<(ExecutionScope, NodeId)>(n)?,
-            storage::bytes::<InputCable>(shape.edges.get())?,
-            storage::bytes::<NodeId>(shape.edges.get())?,
-        ] {
-            construction = storage::add(construction, bytes)?;
-        }
-        Ok(Self {
-            construction,
-            retained,
-        })
-    }
-    pub const fn construction_backing_bound(self) -> PreparedBytes {
-        self.construction
-    }
-    pub const fn retained_backing_bound(self) -> PreparedBytes {
-        self.retained
-    }
 }
 #[derive(Clone)]
 pub(super) struct Resources {
@@ -175,49 +123,20 @@ impl Resources {
             .saturating_add(ir.decimator_ports() as u64)
             .saturating_add(self.input_records.0)
     }
-    pub(super) fn backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {
-        let mut bytes = PreparedBytes::NONE;
-        for term in [
-            storage::bytes::<(NodeId, usize)>(self.index.capacity())?,
-            storage::bytes::<NoteIsland>(self.islands.capacity())?,
-            storage::bytes::<ScopeSummary>(self.summaries.capacity())?,
-            storage::bytes::<NodeId>(self.voice_sources.capacity())?,
-        ] {
-            bytes = storage::add(bytes, term)?;
-        }
-        Ok(bytes)
-    }
-    pub(super) fn build(ir: &GraphIr, shape: IrStorageShape) -> Result<Self, IrStorageError> {
-        let quote = IrResourceStorageQuote::for_shape(shape)?;
-        let n = shape.nodes.get();
-        let mut out = Self {
-            index: storage::reserve(n, "resource identities")?,
-            islands: storage::reserve(n, "resource islands")?,
-            summaries: storage::reserve(n, "resource summaries")?,
-            voice_sources: storage::reserve(n, "resource voice sources")?,
-            ..Self::default()
-        };
-        let mut parent = storage::reserve(n, "resource parents")?;
-        let mut summary_positions = storage::reserve(n, "resource summary positions")?;
-        let mut tunings: Vec<usize> = storage::reserve(shape.tunings.get(), "resource tuning set")?;
-        let mut samples: Vec<usize> = storage::reserve(shape.samples.get(), "resource sample set")?;
-        let mut fanouts = storage::reserve(
-            shape
-                .edges
-                .get()
-                .checked_add(shape.modulations.get())
-                .ok_or(IrStorageError::Layout)?,
-            "resource fanout ports",
-        )?;
-        let mut targets = storage::reserve(shape.modulations.get(), "resource modulation targets")?;
-        let mut sends = storage::reserve(n, "resource send scopes")?;
-        let mut inputs: Vec<InputCable> =
-            storage::reserve(shape.edges.get(), "resource input cables")?;
-        let mut boundary = storage::reserve(shape.edges.get(), "resource boundary sources")?;
+    pub(super) fn build(ir: &GraphIr) -> Self {
+        let mut out = Self::default();
+        let mut parent = Vec::new();
+        let mut summary_positions: BTreeMap<NoteIsland, usize> = BTreeMap::new();
+        let mut tunings: Vec<usize> = Vec::new();
+        let mut samples: Vec<usize> = Vec::new();
+        let mut fanouts = Vec::new();
+        let mut targets = Vec::new();
+        let mut sends = Vec::new();
+        let mut inputs: Vec<InputCable> = Vec::new();
+        let mut boundary = Vec::new();
         for (position, node) in ir.nodes.iter().enumerate() {
-            storage::push(&mut out.index, (node.id(), position), "resource identities")?;
-            storage::push(&mut parent, position, "resource parents")?;
-            storage::push(&mut summary_positions, None, "resource summary positions")?;
+            out.index.push((node.id(), position));
+            parent.push(position);
         }
         out.index.sort_unstable_by_key(|entry| entry.0);
         for (from, to) in ir
@@ -286,36 +205,27 @@ impl Resources {
         }
         for (position, node) in ir.nodes.iter().enumerate() {
             let island = NoteIsland::for_position(root(&mut parent, position));
-            storage::push(&mut out.islands, island, "resource islands")?;
-            let key = usize::try_from(island.as_u32()).map_err(|_| IrStorageError::Layout)?;
-            let slot = summary_positions
-                .get_mut(key)
-                .ok_or(IrStorageError::Capacity("resource summary positions"))?;
-            let index = match *slot {
+            out.islands.push(island);
+            let index = match summary_positions.get(&island).copied() {
                 Some(index) => index,
                 None => {
                     let index = out.summaries.len();
-                    storage::push(
-                        &mut out.summaries,
-                        ScopeSummary {
-                            scope: node.scope(),
-                            playable: false,
-                            magnitudes: 0,
-                            pitch_destinations: 0,
-                        },
-                        "resource summaries",
-                    )?;
-                    *slot = Some(index);
+                    out.summaries.push(ScopeSummary {
+                        scope: node.scope(),
+                        playable: false,
+                        magnitudes: 0,
+                        pitch_destinations: 0,
+                    });
+                    summary_positions.insert(island, index);
                     index
                 }
             };
             let Some(descriptor) = ir.descriptor(node.kind()) else {
                 continue;
             };
-            let summary = out
-                .summaries
-                .get_mut(index)
-                .ok_or(IrStorageError::Capacity("resource summaries"))?;
+            let Some(summary) = out.summaries.get_mut(index) else {
+                continue;
+            };
             if descriptor.note_control.is_some() {
                 summary.playable = true;
             }
@@ -360,7 +270,7 @@ impl Resources {
                     .get(*index)
                     .is_some_and(|earlier| earlier.tuning() == tuning.tuning())
             }) {
-                storage::push(&mut tunings, position, "resource tuning set")?;
+                tunings.push(position);
             }
         }
         out.tuning_bytes = PreparedBytes::measured(
@@ -376,11 +286,7 @@ impl Resources {
                 node.kind(),
                 IrNodeKind::Send { .. } | IrNodeKind::PostFaderSend { .. }
             ) {
-                storage::push(
-                    &mut sends,
-                    (node.scope(), node.id()),
-                    "resource send scopes",
-                )?;
+                sends.push((node.scope(), node.id()));
             }
             let (IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. }) =
                 node.kind()
@@ -399,7 +305,7 @@ impl Resources {
                     .iter()
                     .any(|index| ir.samples.get(*index) == Some(sample))
                 {
-                    storage::push(&mut samples, zone.sample().index(), "resource sample set")?;
+                    samples.push(zone.sample().index());
                 }
             }
         }
@@ -430,7 +336,7 @@ impl Resources {
         }
         out.sends = SendCount::measured(maximum);
         for edge in &ir.edges {
-            storage::push(&mut fanouts, edge.from(), "resource fanout ports")?;
+            fanouts.push(edge.from());
             let (Some(source), Some(target)) =
                 (out.node(ir, edge.from().0), out.node(ir, edge.to().0))
             else {
@@ -455,7 +361,7 @@ impl Resources {
                 out.reached_mono_output = true;
             }
             if source.scope().is_voice() && !target.scope().is_voice() {
-                storage::push(&mut boundary, source.id(), "resource boundary sources")?;
+                boundary.push(source.id());
             }
             if let Some(port) = ir.descriptor(target.kind()).and_then(|descriptor| {
                 descriptor.ports.iter().find(|port| {
@@ -463,23 +369,19 @@ impl Resources {
                         && port.direction() == crate::validate::PortDirection::Input
                 })
             }) {
-                storage::push(
-                    &mut inputs,
-                    InputCable {
-                        target: edge.to(),
-                        widens: source_layout != port.layout(),
-                        summed: port.fan_in() == crate::validate::FanIn::Summed,
-                        instances: ir.scope_voice_instances(target.scope()).get(),
-                    },
-                    "resource input cables",
-                )?;
+                inputs.push(InputCable {
+                    target: edge.to(),
+                    widens: source_layout != port.layout(),
+                    summed: port.fan_in() == crate::validate::FanIn::Summed,
+                    instances: ir.scope_voice_instances(target.scope()).get(),
+                });
             }
         }
         for edge in &ir.modulations {
             if let Some(signal) = edge.source_signal() {
-                storage::push(&mut fanouts, signal, "resource fanout ports")?;
+                fanouts.push(signal);
             }
-            storage::push(&mut targets, edge.target(), "resource modulation targets")?;
+            targets.push(edge.target());
         }
         fanouts.sort_unstable();
         let mut run = 0u32;
@@ -514,9 +416,7 @@ impl Resources {
         out.modulated_rows = ModulatedControlRowCount(rows);
         boundary.sort_unstable();
         boundary.dedup();
-        for node in boundary {
-            storage::push(&mut out.voice_sources, node, "resource voice sources")?;
-        }
+        out.voice_sources = boundary;
         inputs.sort_unstable_by_key(|input| input.target);
         let mut cursor = 0usize;
         let mut total = 0u64;
@@ -545,10 +445,7 @@ impl Resources {
             cursor = end;
         }
         out.input_records = InputExpansionRecords(total);
-        if out.backing_bytes()? > quote.retained_backing_bound() {
-            return Err(IrStorageError::Capacity("resource retention"));
-        }
-        Ok(out)
+        out
     }
 }
 fn root(parent: &mut [usize], mut at: usize) -> usize {

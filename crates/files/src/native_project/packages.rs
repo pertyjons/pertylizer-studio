@@ -58,7 +58,7 @@ impl NativeProjectFiles {
         let capture = self
             .document(id)?
             .application
-            .capture(expected, self.capture_storage)
+            .capture(expected)
             .map_err(SaveError::from)?;
         let prepared = match selection {
             PackageSelection::Preset(preset) => {

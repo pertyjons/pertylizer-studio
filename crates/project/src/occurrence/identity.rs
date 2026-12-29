@@ -102,52 +102,10 @@ impl LogicalNoteOccurrence {
     pub fn path(&self) -> &[EmissionStep] {
         &self.path
     }
-    pub(crate) fn path_capacity(&self) -> usize {
-        self.path.capacity()
-    }
-    pub(crate) fn try_copy(&self) -> Result<Self, OccurrenceError> {
-        self.copy_with_step(None)
-    }
-    pub(super) fn copy_with_step(
-        &self,
-        step: Option<EmissionStep>,
-    ) -> Result<Self, OccurrenceError> {
-        self.copy_with_allocator(step, |path, count| path.try_reserve_exact(count))
-    }
-    pub(super) fn copy_with_allocator(
-        &self,
-        step: Option<EmissionStep>,
-        allocate: impl FnOnce(
-            &mut Vec<EmissionStep>,
-            usize,
-        ) -> Result<(), std::collections::TryReserveError>,
-    ) -> Result<Self, OccurrenceError> {
-        let count = self
-            .path
-            .len()
-            .checked_add(usize::from(step.is_some()))
-            .ok_or(OccurrenceError::StorageLayout)?;
-        let _layout = path_layout(count)?;
-        let mut path = Vec::new();
-        allocate(&mut path, count).map_err(|_| OccurrenceError::StorageAllocation)?;
-        if !path.is_empty() || path.capacity() != count {
-            return Err(OccurrenceError::StorageCapacity);
-        }
-        for item in self.path.iter().copied().chain(step) {
-            if path.len() == path.capacity() {
-                return Err(OccurrenceError::StorageCapacity);
-            }
-            path.push(item);
-        }
-        Ok(Self {
-            namespace: self.namespace,
-            placement: self.placement,
-            pattern: self.pattern,
-            placement_pass: self.placement_pass,
-            transport_pass: self.transport_pass,
-            origin: self.origin,
-            path,
-        })
+    pub(super) fn with_step(&self, step: EmissionStep) -> Self {
+        let mut next = self.clone();
+        next.path.push(step);
+        next
     }
 }
 
@@ -175,10 +133,4 @@ pub enum OccurrenceError {
     Ordinal,
     #[error("emission step violates note-before-pattern source staging")]
     Stage,
-    #[error("occurrence path storage layout overflows")]
-    StorageLayout,
-    #[error("occurrence path allocation refused")]
-    StorageAllocation,
-    #[error("occurrence path storage grant/capacity violated")]
-    StorageCapacity,
 }

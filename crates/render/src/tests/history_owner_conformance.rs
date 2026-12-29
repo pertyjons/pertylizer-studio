@@ -7,7 +7,6 @@ use perty_project::{
     authoring::{application::ApplicationService, operations::*},
     document::ProjectCandidate,
     sampling::{SampleAsset, SamplingData},
-    snapshot_storage::SnapshotStorageBytes,
 };
 
 pub(crate) fn large_pcm(data: &mut ProjectCandidate, assets: &mut CanonicalAssets) -> AssetId {
@@ -98,7 +97,6 @@ pub(crate) fn collect<P>(
             service.read().snapshot().revision().expected(),
             AssetCollectionLimits {
                 entries: AssetCollectionEntryCount::new(16),
-                storage: SnapshotStorageBytes::new(8192),
             },
         )
         .unwrap();
@@ -135,7 +133,6 @@ pub(crate) fn collect<P>(
             service.read().snapshot().revision().expected(),
             AssetCollectionLimits {
                 entries: AssetCollectionEntryCount::new(16),
-                storage: SnapshotStorageBytes::new(8192),
             },
         )
         .unwrap();

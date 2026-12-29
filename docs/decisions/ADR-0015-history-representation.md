@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 10C |
 | Created | 2026-11-05 |
-| Last reviewed | 2026-11-05 |
+| Last reviewed | 2026-12-29 |
 | Related | EVD-0029, APP |
 | Supersedes | — |
 | Superseded by | — |
@@ -36,93 +36,54 @@ is claimed.
 
 ## Decision
 
-Select option 4 with the qualified retained backing admission implemented in
-`9dc5cb01bfa0a8c0c25d22ad08522b245b2205a7`.
+Select option 4. Each entry holds the complete document before and after its
+transaction. Three limits apply:
 
-`history_units` bounds retained whole transactions. Construction reserves the
-entry array once. `history_bytes` separately charges its full capacity, every
-entry's affected-reference capacity, and both before/after snapshot storage
-quotes. Snapshot quotes include typed backing and encoded document bytes.
-Every pin independently charges its reachable owners, including shared PCM;
-inline handles are also overcharged alongside the entry array. This deliberately
-conservative charge grants no sharing credit and is not unique retained memory.
-It does not copy immutable asset bytes. The independent still-admitted payload budget remains in force. Explicit orphan
-collection can end admission only after final exclusive release; pinned objects
-receive no budget credit.
+- `history_units` is the number of retained transactions.
+- `history_bytes` is the estimated memory of all retained entries, undo and redo.
+- `restoration_bytes` is the estimated memory of the current project, also after
+  undo or redo.
 
-`restoration_bytes` separately admits the current capture, including actual
-allocation/Script-floor reconciliation. Forward edits and restorations check
-it in preparation and reservation. Undo/redo retains all original history
-entries. Forward edits charge the retained prefix and new entry; the redo suffix
-is discarded only after successful publication. Refusal preserves canonical
-content, identity floors, position and redo. The history grant is post-publication
-retention, not a transient peak bound while old and new captures coexist.
+The estimate for one snapshot is eight times its encoded document plus the size of
+its audio. Every entry counts both of its snapshots, also when they share audio.
+The estimate is not a measurement, and it does not promise what the process uses.
 
-Existing encoded-document, logical preparation and admitted-asset limits remain independent. An
-insufficient current-capture grant may refuse a larger historical restoration. A full history still
-permits undo/redo and valid branch replacement when their separate grants suffice.
-Saved/recovery/external preparations and compiler/runtime/job captures retain separate host
-ownership and budgets. These grants exclude allocator overhead and RSS. Snapshot quoting uses the
-supported-build Arc model and its allocation witnesses.
+A new edit counts the applied entries and itself. The redo entries disappear only
+after the edit is published. A refusal changes neither the document, the identity
+floors, the position nor redo. A full history still permits undo, redo and a new
+edit after undo. At the tip, a full history refuses new edits; it removes nothing
+by itself. A host may trim, as Studio does.
 
-No automatic eviction or asset collection is implied. Reclamation must preserve all
-current/history/save/recovery/compiler/runtime/job asset owners and retain stable saved-state
-identities before it is introduced.
+The limits on encoded documents, preparations and admitted assets are independent
+of these. Captures for saving, recovery, compilation and jobs belong to their
+hosts, which limit them by number. They share memory with the project, so their
+bytes have no limit. A save is never refused because of a memory estimate.
 
-## Evidence and acceptance prerequisites
+No automatic asset collection is implied. An asset that the current project, the
+history, a save or a job still holds must not be released.
 
-The admission qualification (`pertylizer@3363410e:plans/v2/phase-10c-retained-admission.md`) retains the complete repository
-gate, affected repair rechecks and independent read-only reviews. The final production read found no
-blocking defect. Exact grants and one-byte-under refusals cover initial capacity, forward history,
-nonempty prefix/redo branch replacement and actual undo/redo candidates. Script-name and
-entity-floor refusals, reconciled Script restoration, full physical capacity, shared assets and
-allocation-free publication are also tested.
+## Amendment 2026-12-29
 
-The complete candidate was committed before EVD-0029's
-rerun (`pertylizer@3363410e:plans/v2/evidence/phase-10c/EVD-0029-history-retention.md`). The collector verified all measured
-source hashes against that unchanged revision before and after running. All 27 cases repeat three
-times with identical complete observations, and both asset drop orders pass. Lifecycle net backing
-returns to zero. At 2048 notes and 32 edits without PCM, added bytes per edit are 610,024 B against
-an open-owner 618,728 B (98.59%, above the 80% indicator). That result characterizes the tested
-full-snapshot cost, not typical workloads.
+The first version computed the memory of every snapshot from the layout and
+capacity of each value, in code for every document type, and gave save captures,
+receipts and asset reports byte limits of their own. The computation needed
+upkeep for each new field and did not protect the user from anything the simple
+estimate misses. The estimate replaces it. The number of undo steps in a very
+large project can differ slightly.
 
-The ordered prerequisites are now:
+## Evidence
 
-1. Qualified admission and restoration allowance: complete.
-2. Complete candidate committed at the exact revision above: complete.
-3. Committed-source collection, normalized result and independent semantic read:
-   complete. The focused read (`pertylizer@3363410e:plans/v2/reviews/phase-10c-storage-focused-review.txt`)
-   found no blocking issue after the charge/measurement attribution repair.
-4. Decision accepted and APP/current authorities reconciled. This is storage
-   acceptance only, not Phase 10C exit.
+`crates/project/src/authoring/operations/history/tests/grants.rs` covers the exact
+limit and one byte less for new edits, for an edit after undo, and for undo and
+redo. EVD-0029 (`pertylizer@3363410e:plans/v2/evidence/phase-10c/EVD-0029-history-retention.md`)
+measured the cost of full snapshots: with 2048 notes and 32 edits without audio,
+each edit added 610,024 B to an open project of 618,728 B.
 
 ## Consequences and revisit condition
 
-Small scalar edits can retain a full typed document and its encoding. The fixed entry array is paid
-at open. Restoration may retain an additional unshared current snapshot; it has a separate grant.
-Shared PCM still consumes one actual payload, even though the conservative quote may charge it many
-times.
+A small edit keeps a full document and its encoding. Audio that all entries share
+exists once but is counted in every snapshot: 32 entries that reach 8 MiB of audio
+count at least 512 MiB. A host must choose its limits with that in mind.
 
-That overcharge directly limits editing depth. With N retained entries whose two pins each reach the
-same PCM payload of size P, the payload component alone charges 2 × N × P, although the actual
-payload is shared once. For example, 32 such entries reaching an 8 MiB payload charge at least 512
-MiB for that payload, before typed/encoded backing and metadata. This is arithmetic from the policy,
-not an observed charge in EVD-0029. At the history tip, exhausting the grant refuses new forward
-edits; it does not evict entries or promise additional editing depth merely because unique live
-bytes are small. Undo/redo and branch replacement remain subject to their actual grants. EVD-0029
-records actual requested backing with permissive grants and does not measure this charge or qualify
-a product budget/depth. Accepting this conservative policy is a deliberate simplicity tradeoff,
-supported separately by code review and admission tests.
-
-The separate current/restoration quote also reaches visible PCM. Its grant must cover that payload
-as well as typed/encoded backing, in addition to the separate still-admitted payload budget and
-per-history-pin charges. All three grants can therefore charge the same physical payload; none is an
-RSS or unique-byte claim.
-
-Revisit when representative projects cannot retain useful history depth within a selected product
-budget, or preparation cost becomes unacceptable. Measure fragments or persistent structures against
-the same restoration and asset-owner controls before replacing the implementation.
-
-Stopping rule: a false conclusion-affecting premise, ownership/identity hole, unsound charge or
-inadequate evidence blocks acceptance. Optional implementation detail does not. Storage acceptance
-does not complete other 10C obligations.
+Revisit when representative projects cannot keep a useful number of undo steps, or
+when the preparation of an edit becomes too slow.

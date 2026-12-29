@@ -1,7 +1,4 @@
 //! Checked authoring quantities; runtime capability admission is separate.
-#[path = "../snapshot_storage/native/values.rs"]
-mod snapshot_backing;
-
 use crate::{
     sampling::UnitValue,
     values::{BipolarAmount, ValueError, parse_scalar, scalar, scalar_unit},
@@ -31,7 +28,6 @@ macro_rules! bounded_effect_value {
         #[derive(Debug, Clone, Copy, PartialEq)]
         #[must_use]
         pub struct $name($unit);
-        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn $get(self) -> $unit {
                 self.0
@@ -64,7 +60,6 @@ macro_rules! bounded_effect_value {
         #[derive(Debug, Clone, Copy, PartialEq)]
         #[must_use]
         pub struct $name($unit);
-        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn $get(self) -> $unit {
                 self.0
@@ -187,7 +182,6 @@ bounded_effect_value!(EnsembleDelay, Milliseconds, as_milliseconds, 5.0, 20.0);
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct MidSideGain(Decibels);
-crate::snapshot_storage::scalar!(MidSideGain);
 impl MidSideGain {
     pub const fn as_decibels(self) -> Decibels {
         self.0
@@ -227,7 +221,6 @@ impl<'de> Deserialize<'de> for MidSideGain {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct TiltCenterFrequency(Hertz);
-crate::snapshot_storage::scalar!(TiltCenterFrequency);
 impl TiltCenterFrequency {
     pub const fn as_hertz(self) -> Hertz {
         self.0
@@ -263,7 +256,6 @@ scalar_unit!(SignedAmplitude, Gain, as_gain, |_: f32| true, true);
 #[serde(transparent)]
 #[must_use]
 pub struct AuthoredBeatDivision(f32);
-crate::snapshot_storage::scalar!(AuthoredBeatDivision);
 impl AuthoredBeatDivision {
     pub const fn as_f32(self) -> f32 {
         self.0
@@ -298,7 +290,6 @@ impl<'de> Deserialize<'de> for AuthoredBeatDivision {
 #[serde(transparent)]
 #[must_use]
 pub struct Octaves(i32);
-crate::snapshot_storage::scalar!(Octaves);
 impl Octaves {
     pub const ZERO: Self = Self(0);
     pub const fn new(octaves: i32) -> Self {
@@ -325,7 +316,6 @@ macro_rules! positive {
         #[serde(transparent)]
         #[must_use]
         pub struct $name(f32);
-        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn as_f32(self) -> f32 {
                 self.0
@@ -442,7 +432,6 @@ macro_rules! checked_integer {
         #[serde(try_from=$serde_type,into=$serde_type)]
         #[must_use]
         pub struct $name($raw);
-        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn $accessor(self) -> $raw {
                 self.0
@@ -476,7 +465,6 @@ scalar_unit!(
 #[serde(transparent)]
 #[must_use]
 pub struct GateSeed(u32);
-crate::snapshot_storage::scalar!(GateSeed);
 impl GateSeed {
     pub const fn new(value: u32) -> Self {
         Self(value)
@@ -502,7 +490,6 @@ bounded_effect_value!(
 #[serde(transparent)]
 #[must_use]
 pub struct ConvolverDecay(f32);
-crate::snapshot_storage::scalar!(ConvolverDecay);
 impl ConvolverDecay {
     pub const fn as_f32(self) -> f32 {
         self.0
@@ -637,12 +624,6 @@ sid_register!(SidSequenceLength, u8, "u8", as_u8, 0, 16, 0);
 sid_register!(SidSequenceRate, u8, "u8", as_u8, 1, 16, 1);
 sid_register!(SidWaveformMask, u8, "u8", as_u8, 0, 15, 0);
 sid_register!(SidFrequencyMask, u32, "u32", as_u32, 0, 65535, 0);
-crate::snapshot_storage::scalar!(SidFrequencyRegister);
-crate::snapshot_storage::scalar!(SidPulseWidthRegister);
-crate::snapshot_storage::scalar!(SidSequenceLength);
-crate::snapshot_storage::scalar!(SidSequenceRate);
-crate::snapshot_storage::scalar!(SidWaveformMask);
-crate::snapshot_storage::scalar!(SidFrequencyMask);
 checked_integer!(TuringLength, u8, "u8", as_u8, |v: u8| matches!(v, 8 | 16));
 // These are fixed parameter roles/counts, not globally allocated entity identities.
 checked_integer!(MsegSegmentSlot, u8, "u8", as_u8, |v: u8| v < 16);

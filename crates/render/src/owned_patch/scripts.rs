@@ -1,8 +1,6 @@
 //! Stage 8 (ADR-0104): derived MacroSource nodes and canonical hosted/standalone Script lowering.
-mod counts;
 mod sockets;
 use super::*;
-pub(super) use counts::counts;
 use perty_engine::{
     controller::{ControllerKind, NoteSource},
     ir::{IrNodeKind, ParameterId, PortId, SignalDomain},
@@ -17,7 +15,6 @@ use perty_project::{
     choices::MacroSource,
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
-    mod_matrix::ModulationSource,
     script_bindings::{
         ScriptAudioChannel, ScriptAudioLayout, ScriptBindingTarget, ScriptModuleInstance,
         ScriptModuleSelector, ScriptParameterRepresentation,
@@ -85,8 +82,8 @@ pub(super) fn prepare_source(
 pub(super) struct ScriptGraph<'a> {
     pub snapshot: &'a ProjectSnapshot,
     pub graph: &'a GraphDefinition,
-    pub active: &'a NativeSet<NodeId>,
-    pub authored: &'a NativeBindings<NodeId, CoreNode>,
+    pub active: &'a BTreeSet<NodeId>,
+    pub authored: &'a BTreeMap<NodeId, CoreNode>,
     pub macros: &'a [Option<CoreNode>; 6],
     pub script_input_sums: &'a [((NodeId, &'a str), CoreNode)],
 }

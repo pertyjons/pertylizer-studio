@@ -1,13 +1,10 @@
 //! Compile expressions and resolve variables.
 use super::*;
 
-impl<S: Storage> Compiler<S> {
+impl Compiler {
     // ---- expressions ------------------------------------------------------
 
     pub(super) fn compile_expr(&mut self, e: &Expr, depth: usize) {
-        if self.storage.failed() {
-            return;
-        }
         if depth > MAX_NESTING_DEPTH {
             if !self.depth_error {
                 self.error(
@@ -27,18 +24,15 @@ impl<S: Storage> Compiler<S> {
             Expr::Var { name, span } => self.resolve_var(name, *span),
             Expr::Unary { op, rhs, .. } => {
                 self.compile_expr(rhs, depth + 1);
-                self.storage.push(
-                    &mut self.code,
-                    match op {
-                        UnaryOp::Neg => Op::Neg,
-                        UnaryOp::Not => Op::Not,
-                    },
-                );
+                self.code.push(match op {
+                    UnaryOp::Neg => Op::Neg,
+                    UnaryOp::Not => Op::Not,
+                });
             }
             Expr::Binary { op, lhs, rhs, .. } => {
                 self.compile_expr(lhs, depth + 1);
                 self.compile_expr(rhs, depth + 1);
-                self.storage.push(&mut self.code, binary_op(*op));
+                self.code.push(binary_op(*op));
             }
             Expr::Ternary {
                 cond, then, els, ..
@@ -46,7 +40,7 @@ impl<S: Storage> Compiler<S> {
                 self.compile_expr(cond, depth + 1);
                 self.compile_expr(then, depth + 1);
                 self.compile_expr(els, depth + 1);
-                self.storage.push(&mut self.code, Op::Select);
+                self.code.push(Op::Select);
             }
             Expr::Call { name, args, span } => self.compile_call(name, args, *span, depth),
             Expr::Index { name, index, span } => self.compile_index(name, index, *span, depth),
@@ -65,15 +59,15 @@ impl<S: Storage> Compiler<S> {
                     return;
                 }
                 let phys = self.local_phys.get(idx).copied().unwrap_or(idx as u16);
-                self.storage.push(&mut self.code, Op::LoadLocal(phys));
+                self.code.push(Op::LoadLocal(phys));
                 return;
             }
-            self.storage.push(&mut self.code, Op::LoadLocal(idx as u16));
+            self.code.push(Op::LoadLocal(idx as u16));
             return;
         }
         // A bare `state` name reads the cell's current value (`Op::LoadState`).
         if let Some(cell) = self.states.iter().find(|s| s.name == name).map(|s| s.cell) {
-            self.storage.push(&mut self.code, Op::LoadState(cell));
+            self.code.push(Op::LoadState(cell));
             return;
         }
         if self.find_delay(name).is_some() {
@@ -88,9 +82,9 @@ impl<S: Storage> Compiler<S> {
         }
         if let Some(b) = self.bindings.iter().find(|b| b.alias == name) {
             let input = SourceInput::Module {
-                module: self.storage.text(&b.module),
+                module: b.module.clone(),
                 instance: b.instance,
-                member: self.storage.text(&b.member),
+                member: b.member.clone(),
             };
             self.push_source(input);
             return;
@@ -98,7 +92,7 @@ impl<S: Storage> Compiler<S> {
         // A declared `param` knob reads its own source register (the voice fills
         // it from the host module's stored knob value each block).
         if self.params.iter().any(|p| p.name == name) {
-            let param_name = self.storage.text(name);
+            let param_name = name.to_owned();
             self.push_source(SourceInput::LocalParam(param_name));
             return;
         }
@@ -260,18 +254,14 @@ impl<S: Storage> Compiler<S> {
             );
         }
         self.compile_expr(index, depth + 1);
-        self.storage
-            .push(&mut self.code, Op::IndexConst { base, len });
+        self.code.push(Op::IndexConst { base, len });
     }
 
     pub(super) fn push_source(&mut self, input: SourceInput) {
         let slot = if let Some(i) = self.inputs.iter().position(|x| *x == input) {
             i as u16
         } else {
-            self.storage.push(&mut self.inputs, input);
-            if self.storage.failed() {
-                return;
-            }
+            self.inputs.push(input);
             let i = (self.inputs.len() - 1) as u16;
             if self.inputs.len() > MAX_SOURCES {
                 self.error(
@@ -281,7 +271,7 @@ impl<S: Storage> Compiler<S> {
             }
             i
         };
-        self.storage.push(&mut self.code, Op::PushSource(slot));
+        self.code.push(Op::PushSource(slot));
     }
 }
 

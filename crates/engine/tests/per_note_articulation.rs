@@ -56,7 +56,6 @@ struct TestIntent {
 }
 
 impl ProjectedNoteIntent for TestIntent {
-    const ADMITS_MONOPHONIC: bool = true;
     type LogicalKey = u32;
     fn logical_key(&self) -> &u32 {
         &self.id

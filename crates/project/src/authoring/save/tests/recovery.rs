@@ -36,7 +36,7 @@ fn unavailable_cache_does_not_enter_manual_save_or_unrelated_close() {
 }
 
 #[test]
-fn unrelated_recovery_files_do_not_consume_manual_path_storage() {
+fn unrelated_recovery_files_do_not_affect_a_manual_save() {
     let mut host = host();
     let application = application();
     let id = host.register_new(&application).unwrap();
@@ -45,26 +45,16 @@ fn unrelated_recovery_files_do_not_consume_manual_path_storage() {
         &SavePath::try_from(old.as_path().to_path_buf()).unwrap(),
         &application,
     );
-    let before = host.retained_storage_bytes().unwrap();
     let destination = path("independent-manual");
-    // Manual publication reserves one destination witness before the write,
-    // even when a durable result will let the host discard that reservation.
-    let exact = before
-        .add(destination.storage().unwrap())
-        .unwrap()
-        .add(bytes::<(SavePath, Option<crate::format::PublicationId>)>(1).unwrap())
-        .unwrap();
     let _request = request(
         &mut host,
         &id,
         &application,
         SaveIntent::SaveAs(destination),
     );
-    host.limits.storage = exact;
     let published = publish(&mut host, &id);
     assert!(published.cleanup.is_empty());
     assert!(host.backend.files.contains_key(old.as_path()));
-    assert!(host.retained_storage_bytes().unwrap() <= exact);
 }
 
 #[test]

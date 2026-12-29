@@ -8,7 +8,7 @@ pub(super) fn start_exact(
 ) -> std::result::Result<(SessionControl, SessionAudio), JobError> {
     let (mut control, mut audio) = SessionControl::prepare_exact(
         std::sync::Arc::clone(program.shared_plan()),
-        program.notes().stream().try_copy().map_err(preparation)?,
+        program.notes().stream().clone(),
         host,
         transfers,
     )

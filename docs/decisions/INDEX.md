@@ -64,7 +64,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0012 | Automation conflict policy | Proposed | 10 | — | No record |
 | ADR-0013 | Project/session/settings boundary cases | Accepted | 0B/10A | [ADR](ADR-0013-project-session-settings-boundaries.md) | Canonical ownership; STATE contract |
 | ADR-0014 | Persistent ID generation and encoding | Accepted | 0B/10A | [ADR](ADR-0014-persistent-id-generation-and-encoding.md) | Project-local counter model; PID contract |
-| ADR-0015 | History representation | Accepted | 10C | [ADR](ADR-0015-history-representation.md) | Bounded complete-document snapshots; conservative grants for retained history and the current capture; the committed evidence qualifies storage only |
+| ADR-0015 | History representation | Accepted | 10C | [ADR](ADR-0015-history-representation.md) | Complete-document snapshots, limited by number and by a simple memory estimate |
 | ADR-0016 | Known-version unknown-field policy | Accepted | 0B/10D | [ADR](ADR-0016-strict-versioned-project-envelope.md) | One strict versioned ZIP format; the current version is 3, with its fields in FORMAT-INV-002 |
 | ADR-0017 | Asset identity and external references | Accepted | 0B/10D | [ADR](ADR-0017-canonical-embedded-assets.md) | SHA-256 canonical embedded assets; FORMAT contract |
 | ADR-0018 | Editor metadata persistence scope | Accepted | 0B/10A | [ADR](ADR-0018-editor-metadata-persistence.md) | Editor metadata scope and canvas-size disposition; STATE contract |

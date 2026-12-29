@@ -1,10 +1,6 @@
 //! Cold, derived renderer PCM. Never canonical bytes or a native asset encoding.
 use super::*;
-use crate::{
-    sampling::SampleRegion,
-    snapshot_storage::{SnapshotStorageBytes, SnapshotStorageError, bytes},
-};
-use perty_core::SampleCount;
+use crate::sampling::SampleRegion;
 
 mod geometry;
 pub use geometry::{DerivedPcmFrame, DerivedPcmRegion, PcmPreparationGeometry, PreparedFrameCount};
@@ -69,27 +65,6 @@ impl std::hash::Hash for PcmPreparationKey {
     }
 }
 
-/// One work unit is one output scalar evaluation, with at most two source reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[must_use]
-pub struct PcmPreparationWork(u64);
-impl PcmPreparationWork {
-    pub const fn new(value: u64) -> Self {
-        Self(value)
-    }
-    pub const fn get(self) -> u64 {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-#[must_use]
-pub struct PcmPreparationLimits {
-    /// Inline result, actual output capacity and independently priced source lease.
-    pub storage: SnapshotStorageBytes,
-    pub work: PcmPreparationWork,
-}
-
 #[derive(Debug, Error)]
 pub enum PcmPreparationError {
     #[error("PCM preparation requires a positive integer target rate")]
@@ -100,83 +75,12 @@ pub enum PcmPreparationError {
     Geometry,
     #[error("PCM preparation subregion contains no derived grid positions")]
     CollapsedRegion,
-    #[error("PCM preparation storage requires {required:?}, available {available:?}")]
-    StorageLimit {
-        required: SnapshotStorageBytes,
-        available: SnapshotStorageBytes,
-    },
-    #[error("PCM preparation work requires {required:?}, available {available:?}")]
-    WorkLimit {
-        required: PcmPreparationWork,
-        available: PcmPreparationWork,
-    },
     #[error("PCM preparation interpolation exceeds the finite f32 domain")]
     Numeric,
     #[error(transparent)]
     Asset(#[from] AssetError),
-    #[error(transparent)]
-    Storage(#[from] SnapshotStorageError),
     #[error("PCM preparation allocation: {0}")]
     Allocation(#[from] std::collections::TryReserveError),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct PcmPreparationQuote {
-    geometry: PcmPreparationGeometry,
-    values: SampleCount,
-    work: PcmPreparationWork,
-    source: SnapshotStorageBytes,
-    storage: SnapshotStorageBytes,
-}
-impl PcmPreparationQuote {
-    /// Advisory price; preparation recomputes it for its actual source lease.
-    pub fn for_source(
-        shape: PcmShape,
-        region: SampleRegion,
-        profile: PcmPreparationProfile,
-    ) -> Result<Self, PcmPreparationError> {
-        let geometry = PcmPreparationGeometry::for_source(shape, region, profile)?;
-        let values = geometry
-            .frames()
-            .as_usize()
-            .checked_mul(
-                usize::try_from(shape.channels().as_u32())
-                    .map_err(|_| PcmPreparationError::Geometry)?,
-            )
-            .ok_or(PcmPreparationError::Geometry)?;
-        let work = match profile.algorithm {
-            PcmPreparationAlgorithm::LinearClampedV1 => PcmPreparationWork::new(
-                u64::try_from(values).map_err(|_| PcmPreparationError::Geometry)?,
-            ),
-        };
-        let source = CanonicalPcmStorageQuote::for_shape(shape)?.retained_bytes();
-        let storage = bytes::<DerivedPcm>(1)?
-            .add(source)?
-            .add(bytes::<f32>(values)?)?;
-        Ok(Self {
-            geometry,
-            values: SampleCount::new(values),
-            work,
-            source,
-            storage,
-        })
-    }
-    pub const fn frames(self) -> PreparedFrameCount {
-        self.geometry.frames()
-    }
-    pub const fn geometry(self) -> PcmPreparationGeometry {
-        self.geometry
-    }
-    pub const fn values(self) -> SampleCount {
-        self.values
-    }
-    pub const fn work(self) -> PcmPreparationWork {
-        self.work
-    }
-    pub const fn storage_bytes(self) -> SnapshotStorageBytes {
-        self.storage
-    }
 }
 
 /// Owns its precise source lease and derived interleaved PCM. Callers separately
@@ -186,7 +90,6 @@ pub struct DerivedPcm {
     source: CanonicalAssetLease,
     geometry: PcmPreparationGeometry,
     values: Vec<f32>,
-    storage: SnapshotStorageBytes,
 }
 impl DerivedPcm {
     pub fn source(&self) -> &CanonicalAssetLease {
@@ -207,8 +110,6 @@ impl DerivedPcm {
     }
     /// Cold cache-hit validation. A lookup key alone never proves byte equality;
     /// independently admitted sources with an equal digest still compare bytes.
-    /// The source comparison is bounded by the caller's admitted source size,
-    /// separately from the output-scalar preparation work quote.
     pub fn can_reuse_for(
         &self,
         source: &CanonicalAssetLease,
@@ -233,9 +134,6 @@ impl DerivedPcm {
     }
     pub fn interleaved(&self) -> &[f32] {
         &self.values
-    }
-    pub const fn storage_bytes(&self) -> SnapshotStorageBytes {
-        self.storage
     }
     /// Transfers the owned image without copying its scalar buffer. The source
     /// lease and admitted geometry travel with it; consumers price any further
@@ -271,10 +169,9 @@ pub fn prepare_derived_pcm(
     source: &CanonicalAssetLease,
     region: SampleRegion,
     profile: PcmPreparationProfile,
-    limits: PcmPreparationLimits,
 ) -> Result<DerivedPcm, PcmPreparationError> {
     match profile.algorithm {
-        PcmPreparationAlgorithm::LinearClampedV1 => prepare_linear(source, region, profile, limits),
+        PcmPreparationAlgorithm::LinearClampedV1 => prepare_linear(source, region, profile),
     }
 }
 
@@ -282,37 +179,22 @@ fn prepare_linear(
     source: &CanonicalAssetLease,
     region: SampleRegion,
     profile: PcmPreparationProfile,
-    limits: PcmPreparationLimits,
 ) -> Result<DerivedPcm, PcmPreparationError> {
     let asset = source.asset();
     if asset.encoding() != AssetEncoding::PcmF32LeV1 {
         return Err(PcmPreparationError::Encoding);
     }
     let shape = asset.pcm_shape().ok_or(PcmPreparationError::Geometry)?;
-    let quote = PcmPreparationQuote::for_source(shape, region, profile)?;
-    if quote.storage > limits.storage {
-        return Err(PcmPreparationError::StorageLimit {
-            required: quote.storage,
-            available: limits.storage,
-        });
-    }
-    if quote.work > limits.work {
-        return Err(PcmPreparationError::WorkLimit {
-            required: quote.work,
-            available: limits.work,
-        });
-    }
+    let geometry = PcmPreparationGeometry::for_source(shape, region, profile)?;
+    let channels =
+        usize::try_from(shape.channels().as_u32()).map_err(|_| PcmPreparationError::Geometry)?;
+    let values = geometry
+        .frames()
+        .as_usize()
+        .checked_mul(channels)
+        .ok_or(PcmPreparationError::Geometry)?;
     let mut output = Vec::new();
-    output.try_reserve_exact(quote.values.as_usize())?;
-    let storage = bytes::<DerivedPcm>(1)?
-        .add(quote.source)?
-        .add(bytes::<f32>(output.capacity())?)?;
-    if storage > limits.storage {
-        return Err(PcmPreparationError::StorageLimit {
-            required: storage,
-            available: limits.storage,
-        });
-    }
+    output.try_reserve_exact(values)?;
     let payload = asset
         .bytes()
         .get(24..)
@@ -321,13 +203,11 @@ fn prepare_linear(
     if !trailing.is_empty() {
         return Err(PcmPreparationError::Geometry);
     }
-    let channels =
-        usize::try_from(shape.channels().as_u32()).map_err(|_| PcmPreparationError::Geometry)?;
     let start =
         usize::try_from(region.start().as_u64()).map_err(|_| PcmPreparationError::Geometry)?;
     let end = usize::try_from(region.end().as_u64()).map_err(|_| PcmPreparationError::Geometry)?;
     let target_rate = profile.rate.as_u32();
-    for frame in 0..quote.frames().as_usize() {
+    for frame in 0..geometry.frames().as_usize() {
         let phase = u128::try_from(frame)
             .map_err(|_| PcmPreparationError::Geometry)?
             .checked_mul(u128::from(shape.rate().as_device_rate().as_u32()))
@@ -363,9 +243,8 @@ fn prepare_linear(
     }
     Ok(DerivedPcm {
         source: source.clone(),
-        geometry: quote.geometry(),
+        geometry,
         values: output,
-        storage,
     })
 }
 

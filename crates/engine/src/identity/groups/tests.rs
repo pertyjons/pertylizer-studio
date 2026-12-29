@@ -1,7 +1,7 @@
 mod indexed;
 use super::*;
 use crate::{
-    identity::{IdentityConstructionStorageQuote, IdentityTable, Resolution},
+    identity::{IdentityTable, Resolution},
     ir::{
         ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations,
         PortId, SignalDomain, VoiceGroup, VoiceGroupGrant,
@@ -9,7 +9,7 @@ use crate::{
     logical::ProjectNamespace,
     quantities::{
         Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
-        SampleRate, Seconds, VoiceCount,
+        PreparedBytes, SampleRate, Seconds, VoiceCount,
     },
     time::FrameCount,
 };
@@ -216,24 +216,6 @@ fn actual_compiler_targets_and_grants_enforce_group_shares_before_mint() {
     assert_eq!(table.resolve(second), Resolution::Live);
 }
 #[test]
-fn construction_quote_covers_actual_policy_allocation_and_working_view() {
-    let plan = grouped_plan();
-    let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
-    let mut table = None;
-    let measured = crate::tests::render_allocation::measure_allocations(|| {
-        table = Some(IdentityTable::from_admitted_plan(&plan).unwrap())
-    });
-    assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
-    let table = table.unwrap();
-    assert_eq!(
-        table.retained_backing_bytes().unwrap(),
-        quote.table_retained_backing_bound()
-    );
-    let bound = table.working_copy_backing_bound().unwrap();
-    let copy = table.working_copy().unwrap();
-    assert_eq!(copy.retained_backing_bytes().unwrap(), bound);
-}
-#[test]
 fn foreign_targets_and_eroded_group_ranges_do_not_change_the_book_or_borrow_idle_indices() {
     let plan = grouped_plan();
     let other = grouped_plan();
@@ -267,31 +249,6 @@ fn foreign_targets_and_eroded_group_ranges_do_not_change_the_book_or_borrow_idle
     );
 }
 
-#[test]
-fn group_preparation_failures_release_new_backing_and_leave_the_plan() {
-    let plan = grouped_plan();
-    let before = plan.clone();
-    let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
-    for after in 0..5 {
-        let mut refusal = None;
-        let measured = crate::tests::render_allocation::measure_allocations(|| {
-            refusal = Some(crate::identity::storage::faults::after(after, || {
-                IdentityTable::from_admitted_plan(&plan)
-            }))
-        });
-        assert!(matches!(refusal.unwrap(), Err(IdentityError::Storage(_))));
-        assert_eq!(measured.count_current, 0);
-        assert_eq!(measured.bytes_current, 0);
-        assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
-        assert_eq!(plan, before);
-    }
-    // There are exactly five positive-sized local reservations, not merely at
-    // least five: adding a sixth without extending coverage fails this control.
-    assert!(
-        crate::identity::storage::faults::after(5, || IdentityTable::from_admitted_plan(&plan))
-            .is_ok()
-    );
-}
 #[test]
 fn group_rebuild_requires_a_plan_and_preserves_the_original_owner() {
     let plan = grouped_plan();
@@ -353,17 +310,8 @@ fn mass_release_keeps_other_producers_live_and_preserves_group_partitions() {
 }
 
 #[test]
-fn source_fixture_variants_build_and_price_the_actual_plan_bound_table() {
+fn source_fixture_variants_build_the_plan_bound_table() {
     for plan in [grouped_live_plan(), grouped_mixed_groups_plan()] {
-        let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
-        let mut table = None;
-        let measured = crate::tests::render_allocation::measure_allocations(|| {
-            table = Some(IdentityTable::from_admitted_plan(&plan).unwrap());
-        });
-        assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
-        assert!(
-            table.unwrap().retained_backing_bytes().unwrap()
-                <= quote.table_retained_backing_bound()
-        );
+        assert!(IdentityTable::from_admitted_plan(&plan).is_ok());
     }
 }

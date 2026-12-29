@@ -38,8 +38,7 @@ fn exact(plan: &CompiledPlan) -> AdmittedExactCompiledStream {
 fn setup_exact() -> (SessionControl, SessionAudio) {
     let (plan, _) = notes_plan();
     let stream = exact(&plan);
-    SessionControl::prepare_exact(plan.into(), stream.try_copy().unwrap(), profile(), limits())
-        .unwrap()
+    SessionControl::prepare_exact(plan.into(), stream.clone(), profile(), limits()).unwrap()
 }
 fn render(audio: &mut SessionAudio, samples: &mut [f32]) {
     let frames = samples.len();

@@ -131,61 +131,29 @@ fn playing() -> (SessionControl, SessionAudio) {
 }
 
 #[test]
-fn exact_reset_preflight_is_pure_and_its_quote_covers_actual_native_construction() {
+fn cancelling_an_exact_reset_returns_its_credit_and_leaves_the_audio() {
     use crate::schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer};
     let (mut control, mut audio) = playing();
     let plan = std::sync::Arc::new(constant(crate::quantities::Amplitude::new(0.75).unwrap()));
     let issuer = ExactNoteIssuer::new().unwrap();
     let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
     let at = audio.clock();
-    let before = (
-        control.snapshot(),
-        control.publication_serial,
-        control.replacement_credits,
-    );
-    let mut quote = None;
-    let allocation = crate::tests::render_allocation::measure_allocations(|| {
-        quote = Some(
-            control
-                .preflight_running_exact_replacement(&plan, &stream, request(None), at)
-                .unwrap(),
-        );
-    });
-    assert_eq!(allocation.count_total, 0);
-    assert_eq!(
-        (
-            control.snapshot(),
-            control.publication_serial,
-            control.replacement_credits
-        ),
-        before
-    );
-    let quote = quote.unwrap();
-    let mut packet = None;
-    let allocation = crate::tests::render_allocation::measure_allocations(|| {
-        packet = Some(
-            control
-                .prepare_running_exact_replacement(
-                    std::sync::Arc::clone(&plan),
-                    stream.try_copy().unwrap(),
-                    request(None),
-                    |_| Some(at),
-                )
-                .unwrap(),
-        );
-    });
-    assert!(allocation.bytes_max <= quote.construction_backing_bound().get());
-    assert!(
-        u64::try_from(allocation.bytes_current).unwrap() <= quote.retained_backing_bound().get()
-    );
-    let receipt = control.cancel_replacement(packet.unwrap()).unwrap();
+    let packet = control
+        .prepare_running_exact_replacement(
+            std::sync::Arc::clone(&plan),
+            stream.clone(),
+            request(None),
+            |_| Some(at),
+        )
+        .unwrap();
+    let receipt = control.cancel_replacement(packet).unwrap();
     assert!(matches!(receipt.outcome, PlanReplacementOutcome::Cancelled));
     assert!(!control.has_replacements());
     assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
 }
 
 #[test]
-fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio() {
+fn exact_reset_with_a_crossing_note_plays_only_the_boundary_onset() {
     use crate::schedule::exact::{
         AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
     };
@@ -196,7 +164,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
         },
     ] {
         let (mut control, mut audio) = playing();
-        let plan = std::sync::Arc::new(crate::schedule::storage_fixture::plan(policy, 2));
+        let plan = std::sync::Arc::new(crate::schedule::fixture::plan(policy, 2));
         let mut issuer = ExactNoteIssuer::new().unwrap();
         let note = issuer.issue().unwrap();
         let later = issuer.issue().unwrap();
@@ -244,35 +212,15 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
             ),
         ];
         let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &events).unwrap();
-        let mut quote = None;
-        assert_eq!(
-            crate::tests::render_allocation::count_allocs(|| quote = Some(
-                control
-                    .preflight_running_exact_replacement(&plan, &stream, request(None), at)
-                    .unwrap()
-            )),
-            0
-        );
-        let quote = quote.unwrap();
-        let mut packet = None;
-        let allocation = crate::tests::render_allocation::measure_allocations(|| {
-            packet = Some(
-                control
-                    .prepare_running_exact_replacement(
-                        std::sync::Arc::clone(&plan),
-                        stream.try_copy().unwrap(),
-                        request(None),
-                        |_| Some(at),
-                    )
-                    .unwrap(),
+        let packet = control
+            .prepare_running_exact_replacement(
+                std::sync::Arc::clone(&plan),
+                stream,
+                request(None),
+                |_| Some(at),
             )
-        });
-        assert!(allocation.bytes_max <= quote.construction_backing_bound().get());
-        assert!(
-            u64::try_from(allocation.bytes_current).unwrap()
-                <= quote.retained_backing_bound().get()
-        );
-        let mut packet = begin(&mut audio, packet.unwrap());
+            .unwrap();
+        let mut packet = begin(&mut audio, packet);
         let output = fade(&mut audio, &mut packet, 64);
         assert_eq!(*output.last().unwrap(), 1.0);
         let receipt = control.collect_replacement(packet).unwrap();
@@ -309,13 +257,6 @@ fn incoming_external_note_ranges_refuse_before_native_build_or_credit_mutation()
     let issuer = ExactNoteIssuer::new().unwrap();
     let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
     let at = audio.clock();
-    assert_eq!(
-        crate::tests::render_allocation::count_allocs(|| assert!(matches!(
-            control.preflight_running_exact_replacement(&plan, &stream, request(None), at),
-            Err(PlanReplacementError::NoteObligations)
-        ))),
-        0
-    );
     assert_eq!(
         crate::tests::render_allocation::count_allocs(|| assert!(matches!(
             control.prepare_running_exact_replacement(
@@ -376,17 +317,6 @@ fn incoming_note_script_without_an_authored_source_refuses_before_any_native_all
     let issuer = ExactNoteIssuer::new().unwrap();
     let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
     let at = audio.clock();
-    let expected = |result: Result<RunningExactResetStorageQuote, PlanReplacementError>| {
-        assert!(
-            matches!(result, Err(PlanReplacementError::Prepare(HostError::Compile(crate::diagnostics::CompileError::Script { node: found, fault: crate::script::ScriptFault::NoteSourceRequired }))) if found == node)
-        );
-    };
-    assert_eq!(
-        crate::tests::render_allocation::count_allocs(|| expected(
-            control.preflight_running_exact_replacement(&plan, &stream, request(None), at)
-        )),
-        0
-    );
     let mut result = None;
     assert_eq!(
         crate::tests::render_allocation::count_allocs(|| result =
@@ -406,7 +336,7 @@ fn incoming_note_script_without_an_authored_source_refuses_before_any_native_all
 }
 
 #[test]
-fn exact_reset_static_limit_and_boundary_refusals_allocate_nothing_or_consume_credits() {
+fn exact_reset_limit_and_boundary_refusals_consume_no_credits() {
     use crate::schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer};
     let (mut control, audio) = playing();
     let plan = std::sync::Arc::new(constant(crate::quantities::Amplitude::new(0.75).unwrap()));
@@ -446,28 +376,30 @@ fn exact_reset_static_limit_and_boundary_refusals_allocate_nothing_or_consume_cr
             control.publication_serial,
             control.replacement_credits,
         );
-        let allocation = crate::tests::render_allocation::measure_allocations(|| {
-            let error = control
-                .preflight_running_exact_replacement(&plan, &stream, request, boundary)
-                .unwrap_err();
-            match pressure {
-                Pressure::Control | Pressure::Commands => assert!(matches!(
-                    error,
-                    PlanReplacementError::Prepare(crate::host::HostError::Session(
-                        SessionError::ByteBudget { .. }
-                    ))
-                )),
-                Pressure::Scratch => assert!(matches!(error, PlanReplacementError::RunningBytes)),
-                Pressure::Timeline => assert!(matches!(
-                    error,
-                    PlanReplacementError::RunningTimeline { .. }
-                )),
-                Pressure::Boundary => {
-                    assert!(matches!(error, PlanReplacementError::RunningBoundary))
-                }
+        let error = control
+            .prepare_running_exact_replacement(
+                std::sync::Arc::clone(&plan),
+                stream.clone(),
+                request,
+                |_| Some(boundary),
+            )
+            .unwrap_err();
+        match pressure {
+            Pressure::Control | Pressure::Commands => assert!(matches!(
+                error,
+                PlanReplacementError::Prepare(crate::host::HostError::Session(
+                    SessionError::ByteBudget { .. }
+                ))
+            )),
+            Pressure::Scratch => assert!(matches!(error, PlanReplacementError::RunningBytes)),
+            Pressure::Timeline => assert!(matches!(
+                error,
+                PlanReplacementError::RunningTimeline { .. }
+            )),
+            Pressure::Boundary => {
+                assert!(matches!(error, PlanReplacementError::RunningBoundary))
             }
-        });
-        assert_eq!(allocation.count_total, 0);
+        }
         assert_eq!(
             (
                 control.snapshot(),
@@ -480,26 +412,26 @@ fn exact_reset_static_limit_and_boundary_refusals_allocate_nothing_or_consume_cr
     let packet = control
         .prepare_running_exact_replacement(
             std::sync::Arc::clone(&plan),
-            stream.try_copy().unwrap(),
+            stream.clone(),
             request(None),
             |_| Some(at),
         )
         .unwrap();
-    assert_eq!(
-        crate::tests::render_allocation::count_allocs(|| {
-            assert!(matches!(
-                control.preflight_running_exact_replacement(&plan, &stream, request(None), at),
-                Err(PlanReplacementError::RunningTransport)
-            ));
-        }),
-        0
-    );
+    assert!(matches!(
+        control.prepare_running_exact_replacement(
+            std::sync::Arc::clone(&plan),
+            stream,
+            request(None),
+            |_| Some(at)
+        ),
+        Err(PlanReplacementError::RunningTransport)
+    ));
     let receipt = control.cancel_replacement(packet).unwrap();
     assert!(matches!(receipt.outcome, PlanReplacementOutcome::Cancelled));
 }
 
 #[test]
-fn exact_reset_preflight_checks_the_incoming_play_cost_before_any_native_preparation() {
+fn exact_reset_refuses_an_incoming_play_cost_above_the_session_share() {
     use crate::{
         profile::{EventLimits, ProducerShares, RenderLimits},
         schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer},
@@ -560,17 +492,17 @@ fn exact_reset_preflight_checks_the_incoming_play_cost_before_any_native_prepara
         control.publication_serial,
         control.replacement_credits,
     );
-    assert_eq!(
-        crate::tests::render_allocation::count_allocs(|| {
-            assert!(matches!(
-                control.preflight_running_exact_replacement(&plan, &stream, request, at),
-                Err(PlanReplacementError::Prepare(
-                    crate::host::HostError::Session(SessionError::SessionShare)
-                ))
-            ));
-        }),
-        0
-    );
+    assert!(matches!(
+        control.prepare_running_exact_replacement(
+            std::sync::Arc::clone(&plan),
+            stream,
+            request,
+            |_| Some(at)
+        ),
+        Err(PlanReplacementError::Prepare(
+            crate::host::HostError::Session(SessionError::SessionShare)
+        ))
+    ));
     assert_eq!(
         (
             control.snapshot(),
@@ -579,19 +511,6 @@ fn exact_reset_preflight_checks_the_incoming_play_cost_before_any_native_prepara
         ),
         before
     );
-    // The actual constructor has the same typed refusal, but the managed caller
-    // can now discover it before taking its coordinator activation token.
-    assert!(matches!(
-        control.prepare_running_exact_replacement(
-            std::sync::Arc::clone(&plan),
-            stream.try_copy().unwrap(),
-            request,
-            |_| Some(at)
-        ),
-        Err(PlanReplacementError::Prepare(
-            crate::host::HostError::Session(SessionError::SessionShare)
-        ))
-    ));
     assert!(!control.has_replacements());
     assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
 }

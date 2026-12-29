@@ -136,9 +136,9 @@ impl ProjectDocument {
             self.check_emission(source, &source.path, step)?,
             EmissionAction::Preserve
         ) {
-            return source.copy_with_step(None);
+            return Ok(source.clone());
         }
-        source.copy_with_step(Some(step))
+        Ok(source.with_step(step))
     }
     fn occurrence_pattern(
         &self,
@@ -346,8 +346,5 @@ impl ProjectDocument {
 #[cfg(test)]
 mod random_profile_tests;
 
-fn path_layout(count: usize) -> Result<std::alloc::Layout, OccurrenceError> {
-    std::alloc::Layout::array::<EmissionStep>(count).map_err(|_| OccurrenceError::StorageLayout)
-}
 #[cfg(test)]
-mod storage_tests;
+mod emission_tests;

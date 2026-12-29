@@ -149,7 +149,7 @@ fn quantization_ties_down_once_and_refuses_outside_closed_selection() {
 fn attempt_copy_budget_and_successor_settings_are_checked_without_implicit_changes() {
     let core = crate::authoring::operations::tests::core();
     let context = context(&core, RecordingQuantization::Off);
-    let required = super::super::types::retained_pin_bytes(&core.snapshot()).unwrap()
+    let required = super::super::types::retained_pin_bytes(&core.snapshot())
         + u64::try_from(size_of::<ImportRecordedAudio>()).unwrap()
         + context.material.metadata_copy_bytes().unwrap().as_u64();
     let measured = allocation_counter::measure(|| {

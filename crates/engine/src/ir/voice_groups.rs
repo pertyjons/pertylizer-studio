@@ -1,10 +1,10 @@
 //! Cold instrument policies and disjoint producer grants. Public execution admits
 //! an exclusive compiled source; other source populations remain unavailable.
-use super::{ExecutionScope, GraphIr, IrObject, IrStorageEntries, IrStorageError, storage};
+use super::{ExecutionScope, GraphIr, IrObject};
 use crate::{
     identity::ProducerId,
     logical::LogicalInstrumentIdentity,
-    quantities::{HeldNoteCount, PreparedBytes, VoiceCount},
+    quantities::{HeldNoteCount, VoiceCount},
 };
 
 /// A positive authored instrument limit, independent of physical replica width.
@@ -130,29 +130,7 @@ pub enum VoiceGroupError {
     Stealing,
 }
 
-/// Both flat declaration arrays, excluding inline owner headers and allocator overhead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct VoiceGroupStorageQuote(PreparedBytes);
-impl VoiceGroupStorageQuote {
-    /// Price capacity ceilings before allocating the caller-owned declaration arrays.
-    /// The enclosing IR owner prices headers separately; this quote neither reserves
-    /// a ledger grant nor certifies an existing Vec with larger capacity.
-    pub fn for_shape(
-        groups: IrStorageEntries,
-        grants: IrStorageEntries,
-    ) -> Result<Self, IrStorageError> {
-        Ok(Self(storage::add(
-            storage::bytes::<VoiceGroup>(groups.get())?,
-            storage::bytes::<VoiceGroupGrant>(grants.get())?,
-        )?))
-    }
-    pub const fn backing_bound(self) -> PreparedBytes {
-        self.0
-    }
-}
-
-/// No scratch, allocation, identity issuance or source mutation.
+/// Whether the declared groups, grants and producers agree with each other and the graph.
 pub(crate) fn validate(ir: &GraphIr) -> Result<(), VoiceGroupError> {
     let declarations = ir.declarations();
     let groups = &declarations.voice_groups;
@@ -404,103 +382,55 @@ pub(crate) fn logical_identity_of(
 
 /// Build the flat global-logical-identity -> `(group, local_instance)` table for a grouped plan.
 /// Empty for ungrouped plans.
-pub(crate) fn build_identity_map(
-    ir: &GraphIr,
-) -> Result<Vec<crate::plan::VoiceIdentityEntry>, crate::compile::storage::PreparationStorageError>
-{
-    use crate::compile::storage::{PreparationStage, StorageContext};
+pub(crate) fn build_identity_map(ir: &GraphIr) -> Vec<crate::plan::VoiceIdentityEntry> {
     if !has_local_voice_groups(ir) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let declarations = ir.declarations();
-    let total = usize::try_from(ir.identity_indices()).map_err(|_| {
-        crate::compile::storage::PreparationStorageError::Layout {
-            stage: PreparationStage::LoweringTables,
-        }
-    })?;
-    let storage = StorageContext::new(PreparationStage::LoweringTables);
-    let mut map = storage.reserve(total, "voice identity map")?;
-    for _ in 0..total {
-        storage.push(
-            &mut map,
-            crate::plan::VoiceIdentityEntry::EMPTY,
-            "voice identity map",
-        )?;
-    }
-    let mut global_start = 0_u32;
-    for (producer, decl) in declarations.note_producers.iter().enumerate() {
+    let total = usize::try_from(ir.identity_indices()).unwrap_or(usize::MAX);
+    let mut map = vec![crate::plan::VoiceIdentityEntry::EMPTY; total];
+    let notes = |producer: usize, instrument: LogicalInstrumentIdentity| {
+        declarations
+            .voice_group_grants
+            .iter()
+            .find(|grant| {
+                usize::from(grant.producer().as_u16()) == producer
+                    && grant.instrument() == instrument
+            })
+            .map_or(0, |grant| grant.notes().get() as usize)
+    };
+    let mut global_start = 0_usize;
+    for (producer, declaration) in declarations.note_producers.iter().enumerate() {
         for group in &declarations.voice_groups {
             let instrument = group.instrument();
-            let Some(group_idx) = group_index_of(ir, instrument) else {
+            let Some(group_index) = group_index_of(ir, instrument) else {
                 continue;
             };
-            let mut grant_start = global_start;
-            let mut grant_count = 0_u32;
-            for grant in &declarations.voice_group_grants {
-                if usize::from(grant.producer().as_u16()) != producer {
-                    continue;
+            let grant_start = declarations
+                .voice_group_grants
+                .iter()
+                .filter(|grant| {
+                    usize::from(grant.producer().as_u16()) == producer
+                        && grant.instrument() < instrument
+                })
+                .fold(global_start, |start, grant| {
+                    start + grant.notes().get() as usize
+                });
+            let local_base: usize = (0..producer)
+                .map(|earlier| notes(earlier, instrument))
+                .sum();
+            for offset in 0..notes(producer, instrument) {
+                if let Some(slot) = map.get_mut(grant_start + offset)
+                    && let Ok(local) = u16::try_from(local_base + offset)
+                {
+                    *slot = crate::plan::VoiceIdentityEntry::new(
+                        group_index,
+                        crate::plan::LocalVoiceIndex::new(local),
+                    );
                 }
-                if grant.instrument() < instrument {
-                    grant_start = grant_start.checked_add(grant.notes().get()).ok_or(
-                        crate::compile::storage::PreparationStorageError::Layout {
-                            stage: PreparationStage::LoweringTables,
-                        },
-                    )?;
-                } else if grant.instrument() == instrument {
-                    grant_count = grant.notes().get();
-                }
-            }
-            if grant_count == 0 {
-                continue;
-            }
-            let mut local_base = 0_u32;
-            for earlier_producer in 0..producer {
-                for grant in &declarations.voice_group_grants {
-                    if usize::from(grant.producer().as_u16()) == earlier_producer
-                        && grant.instrument() == instrument
-                    {
-                        local_base = local_base.checked_add(grant.notes().get()).ok_or(
-                            crate::compile::storage::PreparationStorageError::Layout {
-                                stage: PreparationStage::LoweringTables,
-                            },
-                        )?;
-                    }
-                }
-            }
-            for offset in 0..grant_count {
-                let global_idx = usize::try_from(grant_start.checked_add(offset).ok_or(
-                    crate::compile::storage::PreparationStorageError::Layout {
-                        stage: PreparationStage::LoweringTables,
-                    },
-                )?)
-                .map_err(|_| {
-                    crate::compile::storage::PreparationStorageError::Layout {
-                        stage: PreparationStage::LoweringTables,
-                    }
-                })?;
-                let local_idx = crate::plan::LocalVoiceIndex::new(
-                    u16::try_from(local_base.checked_add(offset).ok_or(
-                        crate::compile::storage::PreparationStorageError::Layout {
-                            stage: PreparationStage::LoweringTables,
-                        },
-                    )?)
-                    .map_err(|_| {
-                        crate::compile::storage::PreparationStorageError::Layout {
-                            stage: PreparationStage::LoweringTables,
-                        }
-                    })?,
-                );
-                let slot = map
-                    .get_mut(global_idx)
-                    .ok_or_else(|| storage.capacity("voice identity map"))?;
-                *slot = crate::plan::VoiceIdentityEntry::new(group_idx, local_idx);
             }
         }
-        global_start = global_start
-            .checked_add(decl.simultaneous_notes.get())
-            .ok_or(crate::compile::storage::PreparationStorageError::Layout {
-                stage: PreparationStage::LoweringTables,
-            })?;
+        global_start += declaration.simultaneous_notes.get() as usize;
     }
-    Ok(map)
+    map
 }

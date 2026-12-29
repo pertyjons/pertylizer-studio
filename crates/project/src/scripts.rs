@@ -1,9 +1,6 @@
 //! Authored Control/Audio Script content and retained local parameter identities.
 //! No parser, bytecode, host geometry or mutable VM state participates in validity.
 
-#[path = "snapshot_storage/scripts.rs"]
-mod snapshot_backing;
-
 use crate::{
     identity::ScriptStateId,
     schema::required_option,

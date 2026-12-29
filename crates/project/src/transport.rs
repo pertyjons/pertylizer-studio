@@ -2,9 +2,6 @@
 //! Native ramps explicitly interpolate period under ADR-0049. This module
 //! validates declarations only; it performs no sample-time conversion.
 
-#[path = "snapshot_storage/transport.rs"]
-mod snapshot_backing;
-
 use std::num::NonZeroU16;
 
 use serde::{Deserialize, Serialize};
@@ -70,7 +67,6 @@ macro_rules! meter_unit {
         #[serde(transparent)]
         #[must_use]
         pub struct $name(NonZeroU16);
-        crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn as_u16(self) -> u16 {
                 self.0.get()

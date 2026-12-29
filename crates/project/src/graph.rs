@@ -3,9 +3,6 @@
 //! This initial vocabulary is not the complete retained 10A catalog. No native
 //! project reader or canonical renderer is enabled by these data definitions.
 
-#[path = "snapshot_storage/graph.rs"]
-mod snapshot_backing;
-
 use crate::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
 use serde::{Deserialize, Serialize};
 

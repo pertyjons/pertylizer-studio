@@ -7,8 +7,8 @@ use crate::{
     document::ProjectDocument,
     identity::PlacementId,
     note_clock::{
-        NoteClockError, NoteClockSegmentCount, NoteClockStorageQuote, PreparedProjectNoteClock,
-        ProjectClockPoint, ProjectClockSeconds, SignedSongTick,
+        NoteClockError, NoteClockSegmentCount, PreparedProjectNoteClock, ProjectClockPoint,
+        ProjectClockSeconds, SignedSongTick,
     },
     occurrence::{LocalNoteTick, PlacementPass},
     patterns::ClipLength,
@@ -243,17 +243,6 @@ impl ProjectDocument {
             .find(|p| p.id == placed.pattern)
             .ok_or(PlacementNoteClockError::Placement { placement })?;
         placed.clock_binding(pattern.length, pass)
-    }
-
-    pub fn placement_note_clock_storage_quote(
-        &self,
-        placement: PlacementId,
-        pass: PlacementPass,
-        capacity: NoteClockSegmentCount,
-    ) -> Result<NoteClockStorageQuote, PlacementNoteClockError> {
-        let binding = self.placement_clock_binding(placement, pass)?;
-        let _origin_point = binding.at_tick(LocalNoteTick::new(0))?;
-        Ok(self.project_note_clock_storage_quote(capacity)?)
     }
 
     pub fn prepare_placement_note_clock(

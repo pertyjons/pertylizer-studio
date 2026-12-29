@@ -3,19 +3,15 @@ use super::{
     ApplicationCore, HistoryControlError, HistoryStateId, OperationAdmissionError, OperationOrigin,
     PreparedOperation, history::HistoryMovement, revision_diagnostic,
 };
-use crate::{
-    authoring::revision::{ExpectedRevision, ProjectSnapshot, RevisionError},
-    snapshot_storage::{SnapshotStorageBytes, SnapshotStorageError, bytes},
-};
+use crate::authoring::revision::{ExpectedRevision, ProjectSnapshot, RevisionError};
 
 /// Application-issued canonical content, identity and asset pin. Hosts bound all
-/// retained captures and any snapshot clones independently of this per-pin grant.
+/// retained captures and any snapshot clones themselves.
 #[derive(Debug)]
 #[must_use]
 pub struct CanonicalCapture {
     snapshot: ProjectSnapshot,
     state: HistoryStateId,
-    storage: SnapshotStorageBytes,
 }
 impl CanonicalCapture {
     pub fn snapshot(&self) -> &ProjectSnapshot {
@@ -23,10 +19,6 @@ impl CanonicalCapture {
     }
     pub const fn history_state(&self) -> HistoryStateId {
         self.state
-    }
-    /// Conservative requested backing, including inline handles without sharing credit.
-    pub const fn storage_bytes(&self) -> SnapshotStorageBytes {
-        self.storage
     }
 }
 
@@ -36,32 +28,14 @@ pub enum CaptureError {
     Revision(#[from] RevisionError),
     #[error(transparent)]
     History(#[from] HistoryControlError),
-    #[error(transparent)]
-    Storage(#[from] SnapshotStorageError),
-    #[error("canonical capture exceeds its retained backing grant")]
-    StorageLimit,
 }
 
 impl ApplicationCore {
-    pub fn capture(
-        &self,
-        expected: ExpectedRevision,
-        storage: SnapshotStorageBytes,
-    ) -> Result<CanonicalCapture, CaptureError> {
+    pub fn capture(&self, expected: ExpectedRevision) -> Result<CanonicalCapture, CaptureError> {
         self.owner.check_expected(expected)?;
         let snapshot = self.snapshot();
         let state = self.history_state()?;
-        let required = snapshot
-            .retained_storage_bytes()?
-            .add(bytes::<CanonicalCapture>(1)?)?;
-        if required > storage {
-            return Err(CaptureError::StorageLimit);
-        }
-        Ok(CanonicalCapture {
-            snapshot,
-            state,
-            storage: required,
-        })
+        Ok(CanonicalCapture { snapshot, state })
     }
 
     pub fn prepare_rollback(

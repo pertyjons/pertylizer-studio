@@ -1,7 +1,7 @@
 //! Expressions by precedence, with bounded nesting.
 use super::*;
 
-impl<S: ParserStorage> Parser<S> {
+impl Parser {
     // Bound recursive expression descent and constructed subtree depth in both
     // portable (descent 64, tree 32) and Host (descent 128, tree 64) modes so
     // adversarial inputs cannot overflow the call stack while valid 32-deep
@@ -42,8 +42,8 @@ impl<S: ParserStorage> Parser<S> {
         let span = lhs.span().to(rhs.span());
         Expr::Binary {
             op,
-            lhs: self.storage.child(lhs),
-            rhs: self.storage.child(rhs),
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
             span,
         }
     }
@@ -73,9 +73,9 @@ impl<S: ParserStorage> Parser<S> {
             let els = self.ternary();
             let span = cond.span().to(els.span());
             Expr::Ternary {
-                cond: self.storage.child(cond),
-                then: self.storage.child(then),
-                els: self.storage.child(els),
+                cond: Box::new(cond),
+                then: Box::new(then),
+                els: Box::new(els),
                 span,
             }
         } else {
@@ -199,7 +199,7 @@ impl<S: ParserStorage> Parser<S> {
             let span = start.to(rhs.span());
             Expr::Unary {
                 op,
-                rhs: self.storage.child(rhs),
+                rhs: Box::new(rhs),
                 span,
             }
         } else {
@@ -245,7 +245,7 @@ impl<S: ParserStorage> Parser<S> {
                     }
                     Expr::Index {
                         name,
-                        index: self.storage.child(index),
+                        index: Box::new(index),
                         span: span.to(end),
                     }
                 } else {
@@ -275,7 +275,7 @@ impl<S: ParserStorage> Parser<S> {
         if !self.is(&TokenKind::RParen) {
             loop {
                 let expr = self.expr();
-                self.storage.push_list(&mut args, expr);
+                args.push(expr);
                 if self.eat(&TokenKind::Comma) {
                     continue;
                 }

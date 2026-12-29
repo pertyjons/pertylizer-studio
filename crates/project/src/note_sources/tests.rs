@@ -1,4 +1,4 @@
-//! Complete source-body accounting and frozen-algorithm comparisons.
+//! Authored notes and their ornaments.
 use super::*;
 use crate::canonical_test_fixture as fixture;
 use crate::{authoring::AllocationAuthority, notes::ClipTick, values::PitchOffset};
@@ -35,7 +35,7 @@ fn prep(
     doc: &ProjectDocument,
     placement: PlacementId,
     capacity: NoteSourceCount,
-    seeded: Option<&SelectedNoteIds>,
+    seeded: Option<&BTreeSet<NoteId>>,
 ) -> Result<PreparedNoteSources, NoteSourceError> {
     doc.prepare_selected_sources(
         placement,
@@ -45,54 +45,8 @@ fn prep(
         seeded,
     )
 }
-fn measure(doc: &ProjectDocument, placement: PlacementId, seeded: Option<&SelectedNoteIds>) {
-    let cap = NoteSourceCount::new(1024);
-    let mut quote = None;
-    let counted = allocation_counter::measure(|| {
-        quote = Some(doc.selected_source_storage_quote(placement, cap, seeded));
-    });
-    assert_eq!(counted.count_total, 0);
-    let mut result = None;
-    let built = allocation_counter::measure(|| {
-        result = Some(prep(doc, placement, cap, seeded));
-    });
-    let result = result.unwrap();
-    match result {
-        Ok(source) => {
-            let quote = quote.unwrap().unwrap();
-            assert_eq!(built.bytes_total, quote.peak_backing_bytes().as_u64());
-            assert_eq!(built.bytes_max, quote.peak_backing_bytes().as_u64());
-            assert_eq!(
-                u64::try_from(built.bytes_current).unwrap(),
-                quote.retained_backing_bytes().as_u64()
-            );
-            assert_eq!(
-                source.backing_bytes().unwrap(),
-                quote.retained_backing_bytes()
-            );
-            for record in source.ornamented() {
-                assert_eq!(
-                    record.occurrence.path_capacity(),
-                    record.occurrence.path().len()
-                );
-                assert!(record.occurrence.path().len() <= 1);
-            }
-        }
-        Err(error) => {
-            assert_eq!(built.bytes_current, 0);
-            assert_eq!(built.count_current, 0);
-            match quote.unwrap() {
-                Ok(quote) => assert!(built.bytes_max <= quote.peak_backing_bytes().as_u64()),
-                Err(count_error) => {
-                    assert_eq!(error, count_error);
-                    assert_eq!(built.count_total, 0);
-                }
-            }
-        }
-    }
-}
 #[test]
-fn source_body_mode_matrix_matches_frozen_records_errors_and_allocation_bounds() {
+fn every_ornament_shape_expands_to_its_hits_in_onset_order_or_is_refused() {
     let (base, assets, placement) = setup();
     for curve in [
         OrnamentSpacing::Even,
@@ -137,10 +91,24 @@ fn source_body_mode_matrix_matches_frozen_records_errors_and_allocation_bounds()
                                 });
                             }
                             let doc = data.validate(&assets).unwrap();
-                            let empty = SelectedNoteIds::prepare(NoteSourceCount::new(0)).unwrap();
-                            let selected = selected([doc.data().patterns[0].notes[0].id]);
+                            let empty = BTreeSet::new();
+                            let selected = BTreeSet::from([doc.data().patterns[0].notes[0].id]);
                             for seeds in [None, Some(&empty), Some(&selected)] {
-                                measure(&doc, placement, seeds);
+                                let sources =
+                                    prep(&doc, placement, NoteSourceCount::new(1024), seeds);
+                                let expands = seeds.is_none_or(|ids| !ids.is_empty());
+                                assert!(sources.is_ok() || (expands && count > 1));
+                                if expands && count == 65 {
+                                    assert!(matches!(
+                                        sources,
+                                        Err(NoteSourceError::OrnamentCapacity { .. })
+                                    ));
+                                } else if let Ok(sources) = sources {
+                                    let hosts = seeds.map_or(3, BTreeSet::len);
+                                    let hits = usize::try_from(count.max(1)).unwrap();
+                                    assert_eq!(sources.ornamented().len(), hosts * hits);
+                                    assert!(sources.ornamented().is_sorted_by_key(|n| n.onset()));
+                                }
                             }
                         }
                     }
@@ -156,27 +124,19 @@ fn source_caps_ties_hidden_notes_and_selected_ceiling_refusals_keep_exact_behavi
     let expected = prep(&doc, placement, NoteSourceCount::new(6), None).unwrap();
     assert_eq!(&expected.ornamented()[..2], &expected.raw()[1..]);
     assert_eq!(expected.ornamented()[2], expected.raw()[0]);
-    assert_eq!(
-        doc.note_source_storage_quote(placement, NoteSourceCount::new(6))
-            .unwrap(),
-        doc.selected_source_storage_quote(placement, NoteSourceCount::new(6), None)
-            .unwrap()
-    );
     let mut empty = doc.candidate();
     empty.patterns[0].notes.clear();
     empty.patterns[0].note_order.clear();
     let empty = empty.validate(&assets).unwrap();
-    measure(&empty, placement, None);
-    let counted = allocation_counter::measure(|| {
-        assert_eq!(
-            prep(&doc, placement, NoteSourceCount::new(5), None),
-            Err(NoteSourceError::Capacity {
-                required: NoteSourceCount::new(6),
-                capacity: NoteSourceCount::new(5)
-            })
-        );
-    });
-    assert_eq!(counted.count_total, 0);
+    let nothing = prep(&empty, placement, NoteSourceCount::new(0), None).unwrap();
+    assert!(nothing.raw().is_empty() && nothing.ornamented().is_empty());
+    assert_eq!(
+        prep(&doc, placement, NoteSourceCount::new(5), None),
+        Err(NoteSourceError::Capacity {
+            required: NoteSourceCount::new(6),
+            capacity: NoteSourceCount::new(5)
+        })
+    );
     assert!(expected.raw()[0].onset().get() > 960);
     let mut reverse = doc.candidate();
     reverse.patterns[0].notes.reverse();
@@ -185,15 +145,13 @@ fn source_caps_ties_hidden_notes_and_selected_ceiling_refusals_keep_exact_behavi
         prep(&reversed, placement, NoteSourceCount::new(6), None).unwrap(),
         expected
     );
-    let empty = SelectedNoteIds::prepare(NoteSourceCount::new(0)).unwrap();
+    let empty = BTreeSet::new();
     let raw = prep(&doc, placement, NoteSourceCount::new(3), Some(&empty)).unwrap();
     assert_eq!(raw.raw(), expected.raw());
     assert!(raw.ornamented().is_empty());
-    measure(&doc, placement, None);
-    measure(&doc, placement, Some(&empty));
 }
 #[test]
-fn stack_onsets_match_original_rational_arithmetic_and_reject_invalid_private_inputs() {
+fn onsets_rise_strictly_from_zero_to_the_whole_span() {
     for curve in [
         OrnamentSpacing::Even,
         OrnamentSpacing::Accelerate,
@@ -202,24 +160,14 @@ fn stack_onsets_match_original_rational_arithmetic_and_reject_invalid_private_in
         for count in 2_u32..=64 {
             for spacing in [1, 2, u64::MAX / u64::from(count - 1)] {
                 let span = u64::from(count - 1) * spacing;
-                let mut result = None;
-                let counted = allocation_counter::measure(|| {
-                    result = Some(ornament_onsets(curve, count, span).unwrap());
-                });
-                assert_eq!(counted.count_total, 0);
+                let onsets = ornament_onsets(curve, count, span).unwrap();
+                let onsets = onsets.as_slice();
+                assert_eq!((onsets[0], onsets[onsets.len() - 1]), (0, span));
+                assert!(onsets.windows(2).all(|pair| pair[0] < pair[1]));
             }
         }
     }
     for (count, span) in [(0, 0), (1, 0), (65, 64), (2, 0)] {
         assert!(ornament_onsets(OrnamentSpacing::Even, count, span).is_err());
     }
-}
-
-fn selected(ids: impl IntoIterator<Item = NoteId>) -> SelectedNoteIds {
-    let ids: Vec<_> = ids.into_iter().collect();
-    let mut out = SelectedNoteIds::prepare(NoteSourceCount::new(ids.len())).unwrap();
-    for id in ids {
-        out.insert(id).unwrap();
-    }
-    out
 }

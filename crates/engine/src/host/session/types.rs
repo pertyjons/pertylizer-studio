@@ -99,8 +99,6 @@ pub struct SessionReceipt {
 
 #[derive(Debug, Error)]
 pub enum SessionError {
-    #[error(transparent)]
-    Storage(#[from] crate::schedule::ScheduleStorageError),
     #[error("prepared plan replacements must be resolved before transport commands")]
     ReplacementOutstanding,
     #[error("session profile differs from the compiled plan geometry or publication limits")]

@@ -1,7 +1,4 @@
 //! Saved channel requests and the separately derived V1 cell selection.
-#[path = "../snapshot_storage/mod_grid/midi.rs"]
-mod snapshot_backing;
-
 use perty_core::MidiChannel;
 use serde::{Deserialize, Serialize};
 

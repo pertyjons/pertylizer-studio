@@ -3,7 +3,7 @@ use super::*;
 
 fn resolve_derived_slot(
     plan: &CompiledPlan,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     role: DerivedNodeRole,
     param: perty_engine::ir::ParameterId,
     owner: impl PersistentId,
@@ -21,14 +21,14 @@ fn push_slot(
     out: &mut Vec<(ParameterSlot, ValueMap)>,
     entry: (ParameterSlot, ValueMap),
 ) -> Result<usize> {
-    source_storage::push(out, entry, "automation target slots")?;
+    out.push(entry);
     Ok(1)
 }
 
 fn resolve_track_mix(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     track_id: TrackId,
     key: &str,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
@@ -56,7 +56,7 @@ fn resolve_track_mix(
 fn resolve_channel_mix(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     channel_id: ChannelId,
     key: &str,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
@@ -130,7 +130,7 @@ fn resolve_channel_mix(
 fn resolve_bus(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     bus_id: BusId,
     key: &str,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
@@ -172,7 +172,7 @@ fn resolve_bus(
 fn resolve_instance_trim(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     inst_id: InstrumentId,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
 ) -> Result<usize> {
@@ -200,7 +200,7 @@ fn resolve_instance_trim(
 fn resolve_patch_trim(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     patch_id: PatchId,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
 ) -> Result<usize> {
@@ -221,8 +221,8 @@ fn resolve_patch_trim(
 fn resolve_node_target(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     node_id: NodeId,
     selector: &ParameterSelector,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
@@ -261,8 +261,8 @@ fn resolve_node_target(
 pub(super) fn resolve_absolute_target(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     target: &AbsoluteTarget,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
 ) -> Result<usize> {
@@ -326,8 +326,8 @@ fn mix_param_key(param: MixParameter) -> &'static str {
 pub(super) fn resolve_clip_lane(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     placement_id: perty_project::identity::PlacementId,
     lane: &ClipLane,
     out: &mut Vec<(ParameterSlot, ValueMap)>,

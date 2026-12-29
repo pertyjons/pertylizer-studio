@@ -34,8 +34,7 @@ impl ProjectDocument {
                     )?,
             },
         };
-        let quote = NotePreparationStorageQuote::for_pattern(self, pattern, limits)?;
-        let raw_onsets = prepare_raw_onsets(&sources, input.controls.is_some())?;
+        let raw_onsets = prepare_raw_onsets(&sources, input.controls.is_some());
         let requires_seeded = if input.generation.is_some() {
             match pattern.note_graph {
                 Some(graph) => {
@@ -50,7 +49,6 @@ impl ProjectDocument {
         let programs = self.prepare_program_cache(
             pattern,
             requires_seeded,
-            quote.cache_entries(),
             limits.graph,
             input.controls,
             ProgramCapabilities {
@@ -60,17 +58,9 @@ impl ProjectDocument {
                 scripts: input.scripts,
             },
         )?;
-        let _material_quote = NoteMaterialStorageQuote::for_limits(limits)?;
         let mut ledger = Ledger {
             stream_domain: input.stream_domain,
-            stream_rejections: reserve_metadata(
-                if input.stream_domain.is_some() {
-                    limits.material.get()
-                } else {
-                    0
-                },
-                "stream rejections",
-            )?,
+            stream_rejections: Vec::new(),
             limits,
             work: input
                 .scripts
@@ -82,8 +72,8 @@ impl ProjectDocument {
             arpeggiation: input.arpeggiation,
         };
         ledger.material(sources.ornamented().len(), None)?;
-        let mut by_note = SourcePartition::prepare(&sources, &mut ledger)?;
-        let mut seeded = MaterialBuffer::prepare(limits.material)?;
+        let mut by_note = partition(&sources, &mut ledger)?;
+        let mut seeded = Vec::new();
         for source in sources.raw().iter().filter(|_| requires_seeded) {
             let NoteOrigin::Authored(id) = source.occurrence().origin() else {
                 return Err(NoteTransformError::Placement.into());
@@ -96,7 +86,7 @@ impl ProjectDocument {
                         .ok_or(NoteGridAnalysisError::NotNoteGraph(graph))
                 })
                 .transpose()?;
-            let mut notes = match by_note.take(id)? {
+            let mut notes = match by_note.remove(&id) {
                 Some(notes) => notes,
                 None if program.is_some_and(|p| !p.requires_seeded) => Vec::new(),
                 None => return Err(NoteTransformError::SourcePartition { note: id }.into()),
@@ -126,7 +116,7 @@ impl ProjectDocument {
                 ledger.emit(&mut seeded, note, None)?;
             }
         }
-        let seeded = seeded.finish()?;
+        let seeded = in_onset_order(seeded);
         let notes = if let Some(graph) = pattern.note_graph {
             let program = programs
                 .get(&graph)
@@ -157,12 +147,11 @@ impl ProjectDocument {
         &'a self,
         pattern: &crate::patterns::Pattern,
         requires_seeded: bool,
-        entries: NotePreparationEntries,
         limits: NoteGridAnalysisLimits,
         controls: Option<&ControlCache<'a>>,
         capability: ProgramCapabilities<'a>,
-    ) -> Result<FixedMap<GraphId, Program<'a>>, NoteTransformError> {
-        let mut programs = FixedMap::prepare(entries, "program cache")?;
+    ) -> Result<BTreeMap<GraphId, Program<'a>>, NoteTransformError> {
+        let mut programs = BTreeMap::new();
         for graph in pattern.note_graph.into_iter().chain(
             pattern
                 .notes
@@ -170,16 +159,13 @@ impl ProjectDocument {
                 .filter(|_| requires_seeded)
                 .filter_map(|note| note.note_graph),
         ) {
-            if !programs.contains_key(&graph) {
-                let _previous = programs.insert(
+            if let Entry::Vacant(slot) = programs.entry(graph) {
+                let _added = slot.insert(self.prepare_transform_program(
                     graph,
-                    self.prepare_transform_program(
-                        graph,
-                        limits,
-                        controls.and_then(|cache| cache.get(&graph)),
-                        capability,
-                    )?,
-                )?;
+                    limits,
+                    controls.and_then(|cache| cache.get(&graph)),
+                    capability,
+                )?);
             }
         }
         Ok(programs)
@@ -199,7 +185,7 @@ impl ProjectDocument {
             .iter()
             .find(|g| g.id == graph)
             .ok_or(NoteGridAnalysisError::NotNoteGraph(graph))?;
-        let mut stages = reserve_metadata(graph_data.nodes.len(), "program stages")?;
+        let mut stages = Vec::new();
         let mut generator = None;
         for node in analysis.stream_spine() {
             let config = graph_config(graph_data, *node)?;
@@ -259,17 +245,30 @@ impl ProjectDocument {
                     capacity: NoteMaterialCount::new(capacity),
                 });
             }
-            push_metadata(&mut stages, (*node, config), "program stages")?;
+            stages.push((*node, config));
         }
         Ok(Program {
             stages,
-            controls: controls
-                .map(ControlGraph::try_copy)
-                .transpose()?
-                .unwrap_or_else(ControlGraph::empty),
+            controls: controls.cloned().unwrap_or_default(),
             generator,
             requires_seeded: analysis.seeded_input() == NoteGridSeedInput::Required,
             scripts: capability.scripts,
         })
     }
+}
+
+/// The expanded notes of each authored note.
+fn partition(
+    sources: &PreparedNoteSources,
+    ledger: &mut Ledger<'_>,
+) -> Result<BTreeMap<NoteId, Vec<NoteSourceRecord>>, NoteTransformError> {
+    let mut by_note = BTreeMap::<_, Vec<_>>::new();
+    for note in sources.ornamented() {
+        ledger.charge(None)?;
+        let NoteOrigin::Authored(id) = note.occurrence().origin() else {
+            return Err(NoteTransformError::Placement);
+        };
+        by_note.entry(id).or_default().push(note.clone());
+    }
+    Ok(by_note)
 }

@@ -5,18 +5,10 @@
 //! and requested/returned vector layouts, not allocator metadata or wall time.
 use super::{SampleMap, SampleZone};
 use crate::quantities::{MidiNote, PreparedBytes, SamplerSelectionWork, SamplerZoneCount};
-use std::{collections::TryReserveError, mem::size_of};
 use thiserror::Error;
 const KEYS: usize = 128;
 const ONE_CODE: u32 = 1.0_f32.to_bits();
 
-/// Which logical allocation/limit is being checked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SelectionStorage {
-    Zones,
-    Runs,
-    Boundaries,
-}
 /// Selection failures, including internal storage/foreign-owner faults distinct from no-match.
 #[derive(Debug, Error)]
 pub enum SelectionError {
@@ -48,12 +40,6 @@ pub enum SelectionError {
     ScratchLimit {
         required: PreparedBytes,
         limit: PreparedBytes,
-    },
-    #[error("cannot reserve selector {storage:?}")]
-    Allocation {
-        storage: SelectionStorage,
-        #[source]
-        error: TryReserveError,
     },
     #[error("selector storage invariant was violated")]
     InvalidStorage,
@@ -144,8 +130,6 @@ pub struct SelectionRequirements {
     work: SamplerSelectionWork,
     scratch: PreparedBytes,
     prepared: PreparedBytes,
-    boundaries: usize,
-    runs: usize,
 }
 fn add(a: u64, b: u64) -> Result<u64, SelectionError> {
     a.checked_add(b).ok_or(SelectionError::SizeOverflow)
@@ -197,8 +181,6 @@ impl SelectionRequirements {
             work,
             scratch,
             prepared,
-            boundaries,
-            runs,
         })
     }
     pub const fn zones(self) -> SamplerZoneCount {
@@ -213,41 +195,6 @@ impl SelectionRequirements {
     pub const fn prepared(self) -> PreparedBytes {
         self.prepared
     }
-    /// Physical backing retained by one Arc-owned selector, excluding resolved map zones.
-    /// Logical admission figures and inline scratch headers remain unchanged.
-    pub fn retained_backing_bound(self) -> Result<PreparedBytes, SelectionError> {
-        use std::{alloc::Layout, sync::atomic::AtomicUsize};
-        let shared = Layout::new::<[AtomicUsize; 2]>()
-            .extend(Layout::new::<FirstMatchSelector>())
-            .map_err(|_| SelectionError::SizeOverflow)?
-            .0
-            .pad_to_align();
-        let zones = usize::try_from(self.zones.get()).map_err(|_| SelectionError::SizeOverflow)?;
-        let zone_layout =
-            Layout::array::<SampleZone>(zones).map_err(|_| SelectionError::SizeOverflow)?;
-        let run_layout =
-            Layout::array::<VelocityRun>(self.runs).map_err(|_| SelectionError::SizeOverflow)?;
-        let bytes = [shared.size(), zone_layout.size(), run_layout.size()]
-            .into_iter()
-            .try_fold(0_u64, |sum, n| {
-                add(
-                    sum,
-                    u64::try_from(n).map_err(|_| SelectionError::SizeOverflow)?,
-                )
-            })?;
-        Ok(PreparedBytes::measured(bytes))
-    }
-    /// Conservative selector construction overlap, including boundary payload scratch.
-    /// The selector's stack value and the scratch Vec header are not heap allocations.
-    pub fn construction_backing_bound(self) -> Result<PreparedBytes, SelectionError> {
-        let scratch = std::alloc::Layout::array::<u32>(self.boundaries)
-            .map_err(|_| SelectionError::SizeOverflow)?;
-        Ok(PreparedBytes::measured(add(
-            self.retained_backing_bound()?.get(),
-            u64::try_from(scratch.size()).map_err(|_| SelectionError::SizeOverflow)?,
-        )?))
-    }
-
     /// Full retained map layout: selector, resolved zones and map header.
     /// Shared ownership control blocks and allocator metadata are excluded.
     /// # Errors
@@ -321,73 +268,16 @@ pub struct SelectedZone<'a> {
     owner: &'a FirstMatchSelector,
     zone: ZoneOrdinal,
 }
-fn reserve<T>(
-    values: &mut Vec<T>,
-    count: usize,
-    storage: SelectionStorage,
-) -> Result<(), SelectionError> {
-    values
-        .try_reserve_exact(count)
-        .map_err(|error| SelectionError::Allocation { storage, error })
-}
-// Keep fault qualification on the real cold constructor, without a public or
-// global fault switch. Production monomorphizes this to the native reservation.
-pub(crate) trait Reservations {
-    fn reserve<T>(
-        &mut self,
-        values: &mut Vec<T>,
-        count: usize,
-        storage: SelectionStorage,
-    ) -> Result<(), SelectionError>;
-}
-pub(crate) struct NativeReservations;
-impl Reservations for NativeReservations {
-    fn reserve<T>(
-        &mut self,
-        values: &mut Vec<T>,
-        count: usize,
-        storage: SelectionStorage,
-    ) -> Result<(), SelectionError> {
-        reserve(values, count, storage)
-    }
-}
 impl FirstMatchSelector {
-    /// Prepare on the control thread. Check requested layouts before reserving,
-    /// then returned capacities before copying/building; retain capacity, never shrink.
+    /// Prepare on the control thread, within explicit limits.
     /// # Errors
-    /// Refuses limits, overflow, reservation/capacity excess or internal invariants.
+    /// Refuses limits, overflow or internal invariants.
     pub fn prepare(map: &SampleMap, limits: SelectionLimits) -> Result<Self, SelectionError> {
-        Self::prepare_with(map, limits, &mut NativeReservations)
-    }
-    pub(crate) fn prepare_with(
-        map: &SampleMap,
-        limits: SelectionLimits,
-        reservations: &mut impl Reservations,
-    ) -> Result<Self, SelectionError> {
         let requirements = SelectionRequirements::for_map(map)?;
         limits.admit(requirements)?;
-        let mut zones = Vec::new();
+        let mut zones = Vec::with_capacity(map.zones().len());
         let mut runs = Vec::new();
         let mut boundaries = Vec::new();
-        reservations.reserve(&mut zones, map.zones().len(), SelectionStorage::Zones)?;
-        reservations.reserve(&mut runs, requirements.runs, SelectionStorage::Runs)?;
-        reservations.reserve(
-            &mut boundaries,
-            requirements.boundaries,
-            SelectionStorage::Boundaries,
-        )?;
-        let prepared = PreparedBytes::measured(add(
-            bytes::<Self>(1)?,
-            add(
-                bytes::<SampleZone>(zones.capacity())?,
-                bytes::<VelocityRun>(runs.capacity())?,
-            )?,
-        )?);
-        let scratch = PreparedBytes::measured(add(
-            bytes::<Vec<u32>>(1)?,
-            bytes::<u32>(boundaries.capacity())?,
-        )?);
-        limits.admit_bytes(prepared, scratch)?;
         let mut work = Work {
             used: 0,
             bound: requirements.work,
@@ -416,16 +306,16 @@ impl FirstMatchSelector {
             zones,
             runs,
             rows,
-            prepared,
-            scratch,
+            prepared: requirements.prepared,
+            scratch: requirements.scratch,
             work: SamplerSelectionWork::measured(work.used),
         })
     }
-    /// Measured retained logical layout, including vector capacity, not allocator RSS.
+    /// Upper bound on the retained logical layout.
     pub const fn prepared_bytes(&self) -> PreparedBytes {
         self.prepared
     }
-    /// Measured peak temporary boundary layout; it was dropped before return.
+    /// Upper bound on the temporary boundary layout.
     pub const fn scratch_bytes(&self) -> PreparedBytes {
         self.scratch
     }
@@ -521,29 +411,3 @@ fn sort_boundaries(values: &mut [u32], work: &mut Work) -> Result<(), SelectionE
 mod tests;
 
 mod hot;
-
-impl FirstMatchSelector {
-    /// Full shared body and actual array capacities for one retained selector view.
-    pub(crate) fn retained_view_backing_bytes(&self) -> Result<PreparedBytes, SelectionError> {
-        use std::{alloc::Layout, sync::atomic::AtomicUsize};
-        let body = Layout::new::<[AtomicUsize; 2]>()
-            .extend(Layout::new::<Self>())
-            .map_err(|_| SelectionError::SizeOverflow)?
-            .0
-            .pad_to_align();
-        let layouts = [
-            body,
-            Layout::array::<SampleZone>(self.zones.capacity())
-                .map_err(|_| SelectionError::SizeOverflow)?,
-            Layout::array::<VelocityRun>(self.runs.capacity())
-                .map_err(|_| SelectionError::SizeOverflow)?,
-        ];
-        let bytes = layouts.into_iter().try_fold(0_u64, |n, layout| {
-            add(
-                n,
-                u64::try_from(layout.size()).map_err(|_| SelectionError::SizeOverflow)?,
-            )
-        })?;
-        Ok(PreparedBytes::measured(bytes))
-    }
-}

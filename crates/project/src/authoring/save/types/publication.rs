@@ -10,14 +10,6 @@ pub enum SaveIntent {
     ExportPortable(SavePath, crate::sampling::SourceProvenancePolicy),
     Autosave,
 }
-impl SaveIntent {
-    pub(in super::super) fn storage(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
-        match self {
-            Self::SaveAs(p) | Self::ExportCopy(p) | Self::ExportPortable(p, _) => p.storage(),
-            Self::Save | Self::Autosave => Ok(SnapshotStorageBytes::NONE),
-        }
-    }
-}
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct SaveLimits {
@@ -26,11 +18,6 @@ pub struct SaveLimits {
     /// Session-owned lines and pending cleanup; inspection cannot consume these slots.
     pub recovery_slots: RecoverySlotCount,
     pub recovery_inspections: RecoverySlotCount,
-    /// Retained host registry, path and capture backing; no sharing credit.
-    pub storage: SnapshotStorageBytes,
-    pub capture_storage: SnapshotStorageBytes,
-    /// Returned receipts have their own grant; callers bound concurrently held receipts.
-    pub receipt_storage: SnapshotStorageBytes,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirtyState {

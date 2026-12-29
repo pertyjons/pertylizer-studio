@@ -92,27 +92,6 @@ impl LoopInput for AdmittedExactCompiledStream {
 }
 
 impl CompiledLoopStream {
-    /// Cold aggregate for an owner retaining the complete exclusive loop.
-    /// The nonzero storage reservation is a pre-allocation estimate. The
-    /// other terms use retained capacities, so the sum is a budget bound.
-    /// Both shared plan views pay their full charge. The containing owner
-    /// accounts for inline storage and the separate journal.
-    pub fn retained_backing_bound(&self) -> Result<PreparedBytes, LoopPrepareError> {
-        let mut bytes = self.storage_bytes.get();
-        for part in [
-            self.source.control.loop_backing_bytes()?,
-            self.renderer
-                .retained_backing_bytes()
-                .map_err(preparation)?,
-            self.arbiter.retained_backing_bytes().map_err(preparation)?,
-        ] {
-            bytes = bytes
-                .checked_add(part.get())
-                .ok_or(LoopPrepareError::Layout)?;
-        }
-        PreparedBytes::limit(bytes).map_err(preparation)
-    }
-
     /// Prepare a standalone compiled loop. This constructor exposes neither raw
     /// ingress nor ordinary TransportActivation. A plan that steals voices is accepted.
     pub fn prepare(

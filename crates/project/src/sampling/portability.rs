@@ -1,9 +1,6 @@
 //! Explicit portable-export image; no file, Application or saved-marker authority.
 use super::*;
-use crate::{
-    document::{DocumentError, ProjectCandidate, ProjectDocument},
-    snapshot_storage::{HeapBacking, SnapshotStorageBytes, SnapshotStorageError, bytes},
-};
+use crate::document::{DocumentError, ProjectCandidate, ProjectDocument};
 
 /// Required at each call: preservation is never an implicit packaging default.
 /// Package export also classifies historical source-context seed provenance;
@@ -37,12 +34,6 @@ pub enum PortableProjectError {
     Sampling(#[from] SamplingError),
     #[error(transparent)]
     Asset(#[from] AssetError),
-    #[error(transparent)]
-    Storage(#[from] SnapshotStorageError),
-    #[error("portable export exceeds its retained-output grant")]
-    StorageLimit,
-    #[error("portable export report allocation: {0}")]
-    Allocation(#[from] std::collections::TryReserveError),
 }
 
 /// A separate validated image, never an Application-issued canonical capture.
@@ -52,7 +43,6 @@ pub struct PreparedPortableProject {
     assets: CanonicalAssets,
     redactions: Vec<ProvenanceRedaction>,
     policy: SourceProvenancePolicy,
-    storage: SnapshotStorageBytes,
 }
 impl PreparedPortableProject {
     pub fn document(&self) -> &ProjectDocument {
@@ -64,27 +54,17 @@ impl PreparedPortableProject {
     pub fn redactions(&self) -> &[ProvenanceRedaction] {
         &self.redactions
     }
-    pub(crate) fn redaction_backing(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
-        bytes::<ProvenanceRedaction>(self.redactions.capacity())
-    }
     pub(crate) fn into_redactions(self) -> Vec<ProvenanceRedaction> {
         self.redactions
     }
     pub const fn policy(&self) -> SourceProvenancePolicy {
         self.policy
     }
-    pub const fn storage_bytes(&self) -> SnapshotStorageBytes {
-        self.storage
-    }
 }
 
 /// Consume a separately owned DTO, validate its original sample/source references
 /// before redaction, and produce a validated export image with its exact asset
-/// closure. The caller admits any DTO cloning and validation scratch separately.
-/// `storage` covers retained output, without sharing credit for asset leases;
-/// it is not a hard cap on transient cold allocations. No file is read or written.
-/// Conservative preflight also requires the incoming DTO and maximum report to
-/// fit; a smaller eventual redacted image alone does not guarantee admission.
+/// closure. No file is read or written.
 /// Ordinary Save must still serialize its unchanged canonical capture.
 /// This policy classifies sample-source metadata only. New provenance carriers
 /// elsewhere in the root schema require a corresponding export-policy review;
@@ -93,28 +73,11 @@ pub fn prepare_portable_project(
     mut candidate: ProjectCandidate,
     assets: &CanonicalAssets,
     policy: SourceProvenancePolicy,
-    storage: SnapshotStorageBytes,
 ) -> Result<PreparedPortableProject, PortableProjectError> {
-    let changes = match policy {
-        SourceProvenancePolicy::Preserve => 0,
-        SourceProvenancePolicy::Redact => candidate
-            .sampling
-            .samples
-            .len()
-            .checked_mul(2)
-            .ok_or(SnapshotStorageError)?,
-    };
-    let preflight = bytes::<PreparedPortableProject>(1)?
-        .add(candidate.heap_backing()?)?
-        .add(bytes::<ProvenanceRedaction>(changes)?)?;
-    if preflight > storage {
-        return Err(PortableProjectError::StorageLimit);
-    }
     // Redaction must not turn missing/corrupt original references into a valid
     // apparently clean native input. Other root fields are not modified.
     candidate.sampling.validate(&candidate.allocation, assets)?;
     let mut redactions = Vec::new();
-    redactions.try_reserve_exact(changes)?;
     if policy == SourceProvenancePolicy::Redact {
         redact_source_provenance(&mut candidate.sampling, |change| redactions.push(change));
     }
@@ -122,19 +85,11 @@ pub fn prepare_portable_project(
     let document = candidate
         .validate(&selected)
         .map_err(|error| PortableProjectError::Document(Box::new(error)))?;
-    let required = bytes::<PreparedPortableProject>(1)?
-        .add(document.heap_backing()?)?
-        .add(selected.heap_backing()?)?
-        .add(bytes::<ProvenanceRedaction>(redactions.capacity())?)?;
-    if required > storage {
-        return Err(PortableProjectError::StorageLimit);
-    }
     Ok(PreparedPortableProject {
         document,
         assets: selected,
         redactions,
         policy,
-        storage: required,
     })
 }
 

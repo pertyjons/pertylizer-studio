@@ -31,12 +31,6 @@
 //! released note.
 
 mod groups;
-mod storage;
-pub use groups::IdentityGroupStorageQuote;
-pub use storage::{
-    IdentityConstructionStorageQuote, IdentityProducerCount, IdentitySlotCount,
-    IdentityStorageError,
-};
 use thiserror::Error;
 
 use crate::quantities::HeldNoteCount;
@@ -224,8 +218,6 @@ pub enum IdentityError {
         producer: ProducerId,
         instrument: crate::logical::LogicalInstrumentIdentity,
     },
-    #[error(transparent)]
-    Storage(#[from] IdentityStorageError),
     /// The table identity space is spent.
     #[error("the identity-table space is exhausted")]
     TableSpaceExhausted,
@@ -477,20 +469,7 @@ mod hot;
 mod tests;
 
 #[cfg(test)]
-mod storage_tests;
-
-#[cfg(test)]
-mod copy_tests;
-
-#[cfg(test)]
-pub(crate) fn fail_storage_after<T>(count: usize, body: impl FnOnce() -> T) -> T {
-    storage::faults::after(count, body)
-}
-
-#[cfg(test)]
 pub(crate) use groups::tests::grouped_plan as grouped_plan_for_tests;
 
 #[cfg(all(test, feature = "simulated-ingress"))]
 pub(crate) use groups::tests::grouped_live_plan;
-#[cfg(test)]
-pub(crate) use groups::tests::grouped_mixed_groups_plan;

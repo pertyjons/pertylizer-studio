@@ -1,7 +1,7 @@
 //! Fold and intern constant expressions.
 use super::*;
 
-impl<S: Storage> Compiler<S> {
+impl Compiler {
     pub(super) fn const_eval(&self, expr: &Expr) -> Option<f32> {
         if self.optimize {
             self.const_eval_host(expr, 0)
@@ -76,7 +76,7 @@ impl<S: Storage> Compiler<S> {
 
     pub(super) fn emit_const(&mut self, v: f32) {
         let idx = self.intern_const(v);
-        self.storage.push(&mut self.code, Op::PushConst(idx));
+        self.code.push(Op::PushConst(idx));
     }
 
     pub(super) fn intern_const(&mut self, v: f32) -> u16 {
@@ -88,7 +88,7 @@ impl<S: Storage> Compiler<S> {
             return i as u16;
         }
         let index = self.constants.len() as u16;
-        self.storage.push(&mut self.constants, v);
+        self.constants.push(v);
         index
     }
 }

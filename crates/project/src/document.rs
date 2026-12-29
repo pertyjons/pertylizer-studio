@@ -4,9 +4,6 @@
 //! exposes immutable access or transfers its data back into a candidate; the
 //! native file service keeps application identity and runtime ownership separate.
 
-#[path = "snapshot_storage/document.rs"]
-mod snapshot_backing;
-
 use std::collections::BTreeSet;
 
 use perty_core::MidiChannel;

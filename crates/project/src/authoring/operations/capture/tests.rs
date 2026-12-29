@@ -24,11 +24,7 @@ fn matching_header_core() -> ApplicationCore {
     ApplicationCore::new(owner, core.limits).unwrap()
 }
 fn capture(core: &ApplicationCore) -> CanonicalCapture {
-    core.capture(
-        core.snapshot().revision().expected(),
-        SnapshotStorageBytes::new(u64::MAX),
-    )
-    .unwrap()
+    core.capture(core.snapshot().revision().expected()).unwrap()
 }
 fn pitch(core: &ApplicationCore, value: u8) -> AtomicEdit {
     let snapshot = core.snapshot();
@@ -80,33 +76,20 @@ fn travel(core: &mut ApplicationCore, direction: HistoryDirection) {
 }
 
 #[test]
-fn capture_checks_exact_grant_and_expected_revision_without_admitting_an_operation() {
+fn capture_checks_the_expected_revision_without_admitting_an_operation() {
     let mut core = core();
     let initial = core.snapshot();
     let operation = core.last_operation;
     let captured = capture(&core);
     assert_eq!(core.last_operation, operation);
     assert_eq!(captured.history_state(), core.history_state().unwrap());
-    let exact = core
-        .capture(initial.revision().expected(), captured.storage_bytes())
-        .unwrap();
-    assert_eq!(exact.snapshot().document(), initial.document());
-    assert!(matches!(
-        core.capture(
-            initial.revision().expected(),
-            SnapshotStorageBytes::new(captured.storage_bytes().as_u64() - 1)
-        ),
-        Err(CaptureError::StorageLimit)
-    ));
+    assert_eq!(captured.snapshot().document(), initial.document());
     assert_eq!(core.last_operation, operation);
     commit(&mut core, 62);
     assert_eq!(captured.snapshot().revision(), initial.revision());
     assert_eq!(captured.snapshot().document(), initial.document());
     assert!(matches!(
-        core.capture(
-            initial.revision().expected(),
-            SnapshotStorageBytes::new(u64::MAX)
-        ),
+        core.capture(initial.revision().expected()),
         Err(CaptureError::Revision(RevisionError::StaleRevision { .. }))
     ));
 }

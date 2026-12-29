@@ -10,8 +10,6 @@ mod exact_tests;
 #[cfg(test)]
 mod parameter_tests;
 pub mod replacement;
-mod storage;
-pub use storage::{SessionPreparationStorageError, SessionPreparationStorageQuote};
 #[cfg(test)]
 mod tests;
 
@@ -232,12 +230,6 @@ impl SessionControl {
             }
             .into());
         }
-        let mut credits = crate::schedule::storage::reserve(count, "session command credits")
-            .map_err(SessionError::from)?;
-        for _ in 0..count {
-            crate::schedule::storage::push(&mut credits, None, "session command credits")
-                .map_err(SessionError::from)?;
-        }
         let (generation, mut control, renderer) = if let Some(previous) = previous {
             let (control, renderer) = previous.control.replace_compiled_shared(plan)?;
             (previous.origin.generation, control, renderer)
@@ -275,7 +267,7 @@ impl SessionControl {
             family,
             pcm_custody: previous
                 .and_then(|owner| owner.pcm_custody.as_ref().map(std::sync::Arc::clone)),
-            credits: credits.into_boxed_slice(),
+            credits: vec![None; count].into_boxed_slice(),
             held: 0,
             serial: 0,
             last_offer: None,

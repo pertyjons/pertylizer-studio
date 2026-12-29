@@ -236,17 +236,15 @@ no-op, dropped preparation and stale/foreign capabilities preserve both position
 and suffix. Undo/redo never append another transaction or consume a history
 slot; they remain available at the retained-transaction limit. Restoration must
 satisfy the document, logical preparation and retained-asset budgets after floor
-reconciliation. `history_bytes` conservatively charges the fixed reserved entry
-array, affected-reference capacities and both before/after snapshot storage
-quotes per entry, without sharing credit for captures or PCM. Forward edits
-charge the retained prefix and new entry; undo/redo charges every retained entry.
-`restoration_bytes` separately admits the actual current capture after floor
-reconciliation, including its reachable PCM. Both grants are checked during
-preparation and reservation. An insufficient grant refuses publication without
-changing canonical state, position or redo; reaching the tip's history-byte
-grant refuses new edits rather than evicting undo data. These requested-backing
-grants are not unique memory, transient preparation peaks, allocator overhead or
-RSS limits. All fallible work precedes the final publication capability.
+reconciliation. `history_bytes` limits the estimated memory of the entries: for
+each of an entry's two snapshots, eight times the encoded document plus its audio
+([ADR-0015](../decisions/ADR-0015-history-representation.md)). A new edit counts
+the applied entries and itself; undo and redo count every entry.
+`restoration_bytes` limits the same estimate for the current project after floor
+reconciliation. Both are checked during preparation and reservation. A refusal
+changes neither canonical state, position nor redo, and a full history refuses new
+edits rather than removing undo data. All fallible work precedes the final
+publication capability.
 
 An opaque Application gesture retains its original owner token, expected revision
 and preparation epoch. The token retains no document or asset content. Each update
@@ -277,10 +275,8 @@ and silence are right is an open owner decision.
 Explicit cold orphan collection uses a sealed dry-run with opaque owner
 provenance, expected revision and preparation epoch. Its bounded sorted report
 classifies current/history references, pinned orphans and eligible registry
-entries without retaining document/asset pins of its own. Entry-count and
-requested-backing limits are prechecked, actual reserved capacity is verified
-before returning the report, and report allocation is fallible. These per-request
-limits do not replace the trusted host's bound on outstanding plans/reports.
+entries without retaining document/asset pins of its own. The caller limits the
+number of entries, and the trusted host bounds outstanding plans and reports.
 
 Collection consumes the sealed plan, checks private ownership first, then checks
 revision and epoch. A foreign plan is returned unchanged; stale plans refuse
@@ -317,10 +313,8 @@ origin when accepting work rather than infer it from worker/join context.
 
 Application issues an opaque CanonicalCapture containing one immutable canonical
 ProjectSnapshot, its stable history-state identity and visible asset pins. A
-capture validates the expected revision and its explicit conservative retained
-storage grant without admitting an operation or changing history. Its quote
-includes reachable snapshot backing and inline handles without sharing credit;
-it is not RSS or a transient-peak guarantee. Trusted hosts bound concurrent
+capture validates the expected revision without admitting an operation or changing
+history. It shares its memory with the project. Trusted hosts bound concurrent
 captures and any separately retained snapshot clones. Only Application constructs
 the capability; public revision fields do not confer source authority.
 
@@ -375,8 +369,7 @@ have no saved marker and preserve their original path when supplied by the codec
 Reopen advances the head incarnation and reports any superseded retirement.
 
 The backend owns separate bounded buffers, errors and durable asset storage.
-Host grants cover actual retained registry/queue backing, paths and conservative
-capture quotes; returned receipts and caller/worker clones have separate grants.
+The host limits the number of open documents, queued saves and recovery rows.
 Preflight failures precede file publication. Private-lifetime provenance refuses
 foreign or expired sessions independently of public namespace/revision fields.
 Closing refuses while the runtime session is active or a write is queued. The host

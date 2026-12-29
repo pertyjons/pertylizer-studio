@@ -5,15 +5,12 @@
 //! readers must enforce trusted streaming/read/allocation budgets before owning
 //! source bytes. This module does not read files, extract archives or relink paths.
 
-mod pcm_storage;
 mod preparation;
 pub use preparation::{
     DerivedPcm, DerivedPcmFrame, DerivedPcmRegion, PcmPreparationAlgorithm, PcmPreparationError,
-    PcmPreparationGeometry, PcmPreparationKey, PcmPreparationLimits, PcmPreparationProfile,
-    PcmPreparationQuote, PcmPreparationWork, PreparedFrameCount, prepare_derived_pcm,
+    PcmPreparationGeometry, PcmPreparationKey, PcmPreparationProfile, PreparedFrameCount,
+    prepare_derived_pcm,
 };
-mod snapshot_backing;
-pub use pcm_storage::CanonicalPcmStorageQuote;
 
 use std::{
     fmt,
@@ -35,13 +32,6 @@ mod pcm;
 pub use pcm::*;
 #[derive(Debug, Error)]
 pub enum AssetError {
-    #[error("canonical PCM storage requires {required:?}, available {available:?}")]
-    StorageBudget {
-        required: crate::snapshot_storage::SnapshotStorageBytes,
-        available: crate::snapshot_storage::SnapshotStorageBytes,
-    },
-    #[error("canonical PCM allocation capacity exceeds its admitted backing quote")]
-    StorageCapacity,
     #[error("an asset ID must be sha256: followed by 64 lowercase hexadecimal digits")]
     InvalidId,
     #[error("canonical PCM has an invalid or truncated PTYPCM2 header")]
@@ -130,26 +120,6 @@ impl CanonicalAsset {
     /// supplies that layout; a count alone cannot distinguish planar input.
     /// Shape, interleaved sample count and length must agree.
     pub fn from_pcm(shape: PcmShape, samples: &[f32]) -> Result<Self, AssetError> {
-        Self::encode_pcm(shape, samples, false)
-    }
-    /// Bounded cold conversion into a canonical lease. The caller must reserve
-    /// the quoted construction grant before calling; this records no native
-    /// source, revision or capture authority.
-    pub fn pcm_lease_bounded(
-        shape: PcmShape,
-        samples: &[f32],
-        limit: crate::snapshot_storage::SnapshotStorageBytes,
-    ) -> Result<CanonicalAssetLease, AssetError> {
-        let quote = CanonicalPcmStorageQuote::for_shape(shape)?;
-        if quote.construction_bytes() > limit {
-            return Err(AssetError::StorageBudget {
-                required: quote.construction_bytes(),
-                available: limit,
-            });
-        }
-        Ok(Self::encode_pcm(shape, samples, true)?.into_lease())
-    }
-    fn encode_pcm(shape: PcmShape, samples: &[f32], bounded: bool) -> Result<Self, AssetError> {
         let expected = shape.byte_length()?;
         let actual = u64::try_from(samples.len())
             .ok()
@@ -167,9 +137,6 @@ impl CanonicalAsset {
         let length = usize::try_from(expected).map_err(|_| AssetError::LengthOverflow)?;
         let mut bytes = Vec::new();
         bytes.try_reserve_exact(length)?;
-        if bounded && bytes.capacity() > length {
-            return Err(AssetError::StorageCapacity);
-        }
         bytes.extend_from_slice(b"PTYPCM2\0");
         bytes.extend_from_slice(&shape.rate.as_device_rate().as_u32().to_le_bytes());
         bytes.extend_from_slice(&shape.channels.as_u32().to_le_bytes());

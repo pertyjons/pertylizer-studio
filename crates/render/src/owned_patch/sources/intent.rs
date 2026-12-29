@@ -93,7 +93,6 @@ impl NativeIntent {
 }
 
 impl ProjectedNoteIntent for NativeIntent {
-    const ADMITS_MONOPHONIC: bool = true;
     type LogicalKey = LogicalNoteOccurrence;
     fn logical_key(&self) -> &Self::LogicalKey {
         self.source.shaped_intent().occurrence()

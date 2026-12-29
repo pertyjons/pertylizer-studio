@@ -10,7 +10,7 @@ fn history_reclaims_applied_entries_under_byte_pressure() -> Result<(), Error> {
         .into_iter()
         .find(|(_, _, kind)| kind == "envelope")
         .ok_or("envelope")?;
-    let charge = song.core.snapshot().retained_storage_bytes()?.as_u64();
+    let charge = song.core.snapshot().retained_bytes().as_u64();
     let base = song
         .core
         .workspace
@@ -18,7 +18,6 @@ fn history_reclaims_applied_entries_under_byte_pressure() -> Result<(), Error> {
         .borrow()
         .application(&song.core.id)?
         .retained_history_bytes()
-        .ok_or("history charge")?
         .as_u64();
     let target = HistoryByteCount::new(base + 3 * charge);
     for attack in ["1.25", "2.25", "3.25"] {
@@ -45,7 +44,7 @@ fn history_refusal_keeps_the_applied_prefix() -> Result<(), Error> {
         .into_iter()
         .find(|(_, _, kind)| kind == "envelope")
         .ok_or("envelope")?;
-    let charge = song.core.snapshot().retained_storage_bytes()?.as_u64();
+    let charge = song.core.snapshot().retained_bytes().as_u64();
     let base = song
         .core
         .workspace
@@ -53,7 +52,6 @@ fn history_refusal_keeps_the_applied_prefix() -> Result<(), Error> {
         .borrow()
         .application(&song.core.id)?
         .retained_history_bytes()
-        .ok_or("history charge")?
         .as_u64();
     let mut limits = Workspace::limits()?;
     limits.application.history_bytes = HistoryByteCount::new(base + 3 * charge);

@@ -53,9 +53,6 @@ impl SavePath {
     pub fn as_path(&self) -> &Path {
         &self.0
     }
-    pub(in super::super) fn storage(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
-        bytes::<u8>(self.0.capacity())
-    }
     pub(in super::super) fn try_clone(&self) -> Result<Self, TryReserveError> {
         let mut path = PathBuf::new();
         path.try_reserve_exact(self.0.as_os_str().len())?;

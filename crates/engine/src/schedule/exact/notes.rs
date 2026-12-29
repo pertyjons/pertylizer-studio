@@ -1,6 +1,8 @@
 //! Whole-batch projected note edges, on the ordinary exact compiled lifecycle.
 //! This note-only builder does not qualify native source context or voice intent.
 
+use std::collections::BTreeMap;
+
 use thiserror::Error;
 
 use super::{
@@ -10,8 +12,8 @@ use super::{
 use crate::{
     articulation::{ArticulationError, NoteArticulation, PreparedVoiceArticulation},
     plan::{CompiledPlan, NoteSlot, PlanId},
-    quantities::{HeldNoteCount, MidiNote, SampleRate, Velocity},
-    schedule::{NoteAddress, OpenNotes, Opened, ScheduleEventCount, compiled_capacity},
+    quantities::{MidiNote, SampleRate, Velocity},
+    schedule::{NoteAddress, OpenNotes, Opened, compiled_capacity},
     tempo::{
         MusicalTick,
         projection::{
@@ -71,19 +73,12 @@ impl ExactNoteTarget {
     }
 }
 
-#[path = "notes_storage.rs"]
-mod storage;
-use crate::schedule::{ScheduleStorageError, storage as arrays};
-pub use storage::ProjectedNoteStorageQuote;
-
 /// Read the identity from the source itself, never from a second copied header.
 /// Keys must be stable, with lawful full-identity ordering during preparation.
 /// Methods run off-thread; target() is snapshotted once per input.
 /// Ordering traversal/count is private. Targets must not derive identity from it.
 /// Callback/comparator allocation and side effects are the caller's responsibility.
 pub trait ProjectedNoteIntent {
-    /// Include capacity for held-note fallback in the pre-projection quote.
-    const ADMITS_MONOPHONIC: bool = false;
     type LogicalKey: Ord + ?Sized;
     fn logical_key(&self) -> &Self::LogicalKey;
     fn target(&self) -> Option<ExactNoteTarget>;
@@ -157,18 +152,6 @@ impl<T> AdmittedProjectedNotes<T> {
     pub const fn stream(&self) -> &AdmittedExactCompiledStream {
         &self.stream
     }
-    /// New retained arrays only; projection/map/payload owners remain inherited.
-    pub fn additional_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
-        arrays::add(
-            arrays::add(
-                arrays::bytes::<Option<ExactNoteReference>>(self.references.capacity())?,
-                arrays::bytes::<ExactEventOrigin>(self.event_inputs.capacity())?,
-            )?,
-            self.stream.retained_backing_bytes()?,
-        )
-    }
     pub const fn work(&self) -> ProjectionWork {
         self.work
     }
@@ -194,8 +177,6 @@ impl ExactNoteAdmissionFailure {
 pub enum ExactNoteBuildError {
     #[error("projected tempo map differs from the synchronized delay clock")]
     PlanTempoMismatch,
-    #[error(transparent)]
-    Storage(#[from] ScheduleStorageError),
     #[error("projection rate {projected:?} differs from plan rate {planned:?}")]
     SampleRate {
         projected: SampleRate,
@@ -227,8 +208,6 @@ pub enum ExactNoteBuildError {
     Reference(#[from] ExactReferenceError),
     #[error(transparent)]
     Admission(#[from] ExactNoteAdmissionFailure),
-    #[error("input {input:?} requests monophonic priority without declaring construction capacity")]
-    UnquotedMono { input: ProjectionInputIndex },
     #[error("inconsistent prepared note input {input:?}")]
     InconsistentInput { input: ProjectionInputIndex },
     #[error("invalid per-note articulation at input {input:?}: {source}")]
@@ -335,12 +314,6 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
     let count = positive
         .checked_mul(2)
         .ok_or(ExactNoteBuildError::EventCountOverflow)?;
-    if !T::ADMITS_MONOPHONIC && count > limits.events.get() {
-        return Err(ExactNoteBuildError::Events {
-            required: ExactNoteEventCount::new(count),
-            capacity: limits.events,
-        });
-    }
     let work = dispositions
         .len()
         .checked_mul(2)
@@ -352,35 +325,23 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
         .ok_or(ExactNoteBuildError::Work {
             capacity: limits.work,
         })?;
-    let _quote = ProjectedNoteStorageQuote::for_projection(plan, &projection)?;
-    let mut targets = arrays::reserve(dispositions.len(), "projected targets")?;
+    let mut targets = Vec::new();
     let mut logical_rank: Vec<usize> = Vec::new();
     let mut needs_phrase_expansion = false;
     let mut has_poly_legato = false;
     {
-        let mut keys: Vec<(&T::LogicalKey, ProjectionInputIndex)> =
-            arrays::reserve(dispositions.len(), "projected logical keys")?;
+        let mut keys: BTreeMap<&T::LogicalKey, ProjectionInputIndex> = BTreeMap::new();
         for (index, disposition) in dispositions.iter().enumerate() {
             let input = ProjectionInputIndex::new(index);
             let source = intent(disposition);
             let key = source.logical_key();
-            match keys.binary_search_by(|(stored, _)| (*stored).cmp(key)) {
-                Ok(position) => {
-                    let (_, first) = keys
-                        .get(position)
-                        .ok_or(ScheduleStorageError::Capacity("projected key lookup"))?;
-                    return Err(ExactNoteBuildError::Duplicate {
-                        first: *first,
-                        duplicate: input,
-                    });
-                }
-                Err(position) => super::storage::insert(
-                    &mut keys,
-                    position,
-                    (key, input),
-                    "projected logical keys",
-                )?,
+            if let Some(&first) = keys.get(key) {
+                return Err(ExactNoteBuildError::Duplicate {
+                    first,
+                    duplicate: input,
+                });
             }
+            keys.insert(key, input);
             let mut target = source.target();
             if let Some(target) = &mut target {
                 if target.slot.plan() != plan.id() {
@@ -405,9 +366,6 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                 .map_err(|source| ExactNoteBuildError::Articulation { input, source })?;
                 let wants_phrase = target.articulation != Articulation::Polyphonic
                     || target.articulation_intent.legato;
-                if wants_phrase && !T::ADMITS_MONOPHONIC {
-                    return Err(ExactNoteBuildError::UnquotedMono { input });
-                }
                 if wants_phrase {
                     needs_phrase_expansion = true;
                 }
@@ -419,48 +377,36 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
             } else if matches!(disposition, IntervalProjectionDisposition::Interval(_)) {
                 return Err(ExactNoteBuildError::MissingTarget { input });
             }
-            arrays::push(&mut targets, target, "projected targets")?;
+            targets.push(target);
         }
         if needs_phrase_expansion {
-            logical_rank = arrays::filled(dispositions.len(), 0, "projected logical ranks")?;
-            for (rank, &(_, input)) in keys.iter().enumerate() {
+            logical_rank = vec![0; dispositions.len()];
+            for (rank, input) in keys.values().enumerate() {
                 logical_rank[input.get()] = rank;
             }
         }
     }
-    let mut edges = arrays::reserve(count, "projected edges")?;
-    let mut references = arrays::reserve(dispositions.len(), "projected references")?;
+    let mut edges = Vec::new();
+    let mut references = Vec::new();
     let mut issuer = ExactNoteIssuer::new()?;
     for (index, disposition) in dispositions.iter().enumerate() {
         if let IntervalProjectionDisposition::Interval(note) = disposition {
             let input = ProjectionInputIndex::new(index);
-            arrays::push(
-                &mut references,
-                Some(issuer.issue()?),
-                "projected references",
-            )?;
-            arrays::push(
-                &mut edges,
-                Edge {
-                    position: note.start(),
-                    tick: note.musical_interval().start(),
-                    kind: EdgeKind::Start,
-                    input,
-                },
-                "projected edges",
-            )?;
-            arrays::push(
-                &mut edges,
-                Edge {
-                    position: note.end(),
-                    tick: note.musical_interval().end(),
-                    kind: EdgeKind::Release,
-                    input,
-                },
-                "projected edges",
-            )?;
+            references.push(Some(issuer.issue()?));
+            edges.push(Edge {
+                position: note.start(),
+                tick: note.musical_interval().start(),
+                kind: EdgeKind::Start,
+                input,
+            });
+            edges.push(Edge {
+                position: note.end(),
+                tick: note.musical_interval().end(),
+                kind: EdgeKind::Release,
+                input,
+            });
         } else {
-            arrays::push(&mut references, None, "projected references")?;
+            references.push(None);
         }
     }
     // The input position makes this a total key; stability of the sort is not
@@ -477,28 +423,15 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
     let mut work = work;
     // At most an off and an on per authored edge. Count the actual output
     // before reserving so an event limit equal to the exact count succeeds.
-    let mut expanded = if mono {
-        arrays::reserve(
-            count
-                .checked_mul(2)
-                .ok_or(ExactNoteBuildError::EventCountOverflow)?,
-            "mono transitions",
-        )?
-    } else {
-        Vec::new()
-    };
+    let mut expanded = Vec::new();
     if mono {
-        let mut held: Vec<HeldPhrase> = arrays::reserve(positive, "mono held notes")?;
-        let mut retired = arrays::filled(dispositions.len(), false, "retired legato predecessors")?;
-        let mut consumed = arrays::filled(edges.len(), false, "consumed batch edges")?;
+        let mut held: Vec<HeldPhrase> = Vec::new();
+        let mut retired = vec![false; dispositions.len()];
+        let mut consumed = vec![false; edges.len()];
         let mut steal_book: Option<OpenNotes<ProjectionInputIndex>> =
             if has_poly_legato && plan.stealing().steals() {
                 let (_, cap) = compiled_capacity(plan);
-                Some(arrays::fixed_book_for(
-                    ScheduleEventCount::new(count),
-                    HeldNoteCount::measured(cap),
-                    plan.stealing(),
-                )?)
+                Some(OpenNotes::new(cap, plan.stealing()))
             } else {
                 None
             };
@@ -554,16 +487,12 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                 });
                 let entry = held.remove(index);
                 if target.articulation == Articulation::Polyphonic {
-                    arrays::push(
-                        expanded,
-                        Edge {
-                            position: edge.position,
-                            tick: edge.tick,
-                            kind: EdgeKind::PhraseEnd(entry.anchor),
-                            input,
-                        },
-                        "mono transitions",
-                    )?;
+                    expanded.push(Edge {
+                        position: edge.position,
+                        tick: edge.tick,
+                        kind: EdgeKind::PhraseEnd(entry.anchor),
+                        input,
+                    });
                     if let Some(book) = steal_book.as_mut()
                         && let Some(root) = targets[entry.anchor.get()]
                         && let Some(reference) = references[entry.anchor.get()]
@@ -587,64 +516,44 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                     if target.articulation == Articulation::Legato {
                         if let Some(r_idx) = resumed_idx {
                             let resumed_input = held[r_idx].input;
-                            arrays::push(
-                                expanded,
-                                Edge {
-                                    position: edge.position,
-                                    tick: edge.tick,
-                                    kind: EdgeKind::Repitch(entry.anchor),
-                                    input: resumed_input,
-                                },
-                                "mono transitions",
-                            )?;
+                            expanded.push(Edge {
+                                position: edge.position,
+                                tick: edge.tick,
+                                kind: EdgeKind::Repitch(entry.anchor),
+                                input: resumed_input,
+                            });
                         } else {
-                            arrays::push(
-                                expanded,
-                                Edge {
-                                    position: edge.position,
-                                    tick: edge.tick,
-                                    kind: EdgeKind::PhraseEnd(entry.anchor),
-                                    input,
-                                },
-                                "mono transitions",
-                            )?;
-                        }
-                    } else if target.articulation == Articulation::Mono {
-                        arrays::push(
-                            expanded,
-                            Edge {
+                            expanded.push(Edge {
                                 position: edge.position,
                                 tick: edge.tick,
                                 kind: EdgeKind::PhraseEnd(entry.anchor),
                                 input,
-                            },
-                            "mono transitions",
-                        )?;
+                            });
+                        }
+                    } else if target.articulation == Articulation::Mono {
+                        expanded.push(Edge {
+                            position: edge.position,
+                            tick: edge.tick,
+                            kind: EdgeKind::PhraseEnd(entry.anchor),
+                            input,
+                        });
                         if let Some(r_idx) = resumed_idx {
                             let resumed_input = held[r_idx].input;
                             held[r_idx].anchor = resumed_input;
-                            arrays::push(
-                                expanded,
-                                Edge {
-                                    position: edge.position,
-                                    tick: edge.tick,
-                                    kind: EdgeKind::Start,
-                                    input: resumed_input,
-                                },
-                                "mono transitions",
-                            )?;
-                        }
-                    } else {
-                        arrays::push(
-                            expanded,
-                            Edge {
+                            expanded.push(Edge {
                                 position: edge.position,
                                 tick: edge.tick,
-                                kind: EdgeKind::PhraseEnd(entry.anchor),
-                                input,
-                            },
-                            "mono transitions",
-                        )?;
+                                kind: EdgeKind::Start,
+                                input: resumed_input,
+                            });
+                        }
+                    } else {
+                        expanded.push(Edge {
+                            position: edge.position,
+                            tick: edge.tick,
+                            kind: EdgeKind::PhraseEnd(entry.anchor),
+                            input,
+                        });
                     }
                 }
                 Ok(())
@@ -763,16 +672,12 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                             claimed_at_pos: true,
                             stolen: false,
                         };
-                        arrays::push(
-                            &mut expanded,
-                            Edge {
-                                position: s_edge.position,
-                                tick: s_edge.tick,
-                                kind: EdgeKind::Repitch(pred.anchor),
-                                input,
-                            },
-                            "mono transitions",
-                        )?;
+                        expanded.push(Edge {
+                            position: s_edge.position,
+                            tick: s_edge.tick,
+                            kind: EdgeKind::Repitch(pred.anchor),
+                            input,
+                        });
                     }
                 } else {
                     // Only the latest held entry in a Mono/Legato/Unison phrase is actively
@@ -799,29 +704,21 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                             held.remove(prev_idx);
                             retired[prev.input.get()] = true;
                         }
-                        arrays::push(
-                            &mut held,
-                            HeldPhrase {
-                                input,
-                                anchor: prev.anchor,
-                                start_tick: succ_start_tick,
-                                end_tick: succ_end_tick,
-                                rank: logical_rank[input.get()],
-                                claimed_at_pos: true,
-                                stolen: false,
-                            },
-                            "mono held notes",
-                        )?;
-                        arrays::push(
-                            &mut expanded,
-                            Edge {
-                                position: s_edge.position,
-                                tick: s_edge.tick,
-                                kind: EdgeKind::Repitch(prev.anchor),
-                                input,
-                            },
-                            "mono transitions",
-                        )?;
+                        held.push(HeldPhrase {
+                            input,
+                            anchor: prev.anchor,
+                            start_tick: succ_start_tick,
+                            end_tick: succ_end_tick,
+                            rank: logical_rank[input.get()],
+                            claimed_at_pos: true,
+                            stolen: false,
+                        });
+                        expanded.push(Edge {
+                            position: s_edge.position,
+                            tick: s_edge.tick,
+                            kind: EdgeKind::Repitch(prev.anchor),
+                            input,
+                        });
                     }
                 }
             }
@@ -862,19 +759,15 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                 charge_work(&mut work, held.len())?;
 
                 if target.articulation == Articulation::Polyphonic {
-                    arrays::push(
-                        &mut expanded,
-                        Edge {
-                            position: s_edge.position,
-                            tick: s_edge.tick,
-                            kind: EdgeKind::Start,
-                            input,
-                        },
-                        "mono transitions",
-                    )?;
+                    expanded.push(Edge {
+                        position: s_edge.position,
+                        tick: s_edge.tick,
+                        kind: EdgeKind::Start,
+                        input,
+                    });
                     if let Some(book) = steal_book.as_mut()
                         && let Some(reference) = references[input.get()]
-                        && let Opened::Stole(victim) = book.open_for_plan_with::<arrays::Fixed>(
+                        && let Opened::Stole(victim) = book.open_for_plan(
                             pos.as_u64(),
                             NoteAddress {
                                 slot: target.slot,
@@ -883,7 +776,7 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                             },
                             input,
                             Some(plan),
-                        )?
+                        )
                     {
                         for entry in &mut held {
                             if entry.anchor == victim.tag {
@@ -891,19 +784,15 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                             }
                         }
                     }
-                    arrays::push(
-                        &mut held,
-                        HeldPhrase {
-                            input,
-                            anchor: input,
-                            start_tick,
-                            end_tick,
-                            rank: logical_rank[input.get()],
-                            claimed_at_pos: false,
-                            stolen: false,
-                        },
-                        "mono held notes",
-                    )?;
+                    held.push(HeldPhrase {
+                        input,
+                        anchor: input,
+                        start_tick,
+                        end_tick,
+                        rank: logical_rank[input.get()],
+                        claimed_at_pos: false,
+                        stolen: false,
+                    });
                     continue;
                 }
 
@@ -915,108 +804,76 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                 if target.articulation == Articulation::Unison {
                     if let Some(prev_idx) = previous {
                         let old = held.remove(prev_idx);
-                        arrays::push(
-                            &mut expanded,
-                            Edge {
-                                position: s_edge.position,
-                                tick: s_edge.tick,
-                                kind: EdgeKind::PhraseEnd(old.anchor),
-                                input: old.input,
-                            },
-                            "mono transitions",
-                        )?;
-                        retired[old.input.get()] = true;
-                    }
-                    arrays::push(
-                        &mut held,
-                        HeldPhrase {
-                            input,
-                            anchor: input,
-                            start_tick,
-                            end_tick,
-                            rank: logical_rank[input.get()],
-                            claimed_at_pos: false,
-                            stolen: false,
-                        },
-                        "mono held notes",
-                    )?;
-                    arrays::push(
-                        &mut expanded,
-                        Edge {
+                        expanded.push(Edge {
                             position: s_edge.position,
                             tick: s_edge.tick,
-                            kind: EdgeKind::Start,
-                            input,
-                        },
-                        "mono transitions",
-                    )?;
+                            kind: EdgeKind::PhraseEnd(old.anchor),
+                            input: old.input,
+                        });
+                        retired[old.input.get()] = true;
+                    }
+                    held.push(HeldPhrase {
+                        input,
+                        anchor: input,
+                        start_tick,
+                        end_tick,
+                        rank: logical_rank[input.get()],
+                        claimed_at_pos: false,
+                        stolen: false,
+                    });
+                    expanded.push(Edge {
+                        position: s_edge.position,
+                        tick: s_edge.tick,
+                        kind: EdgeKind::Start,
+                        input,
+                    });
                     continue;
                 }
                 if target.articulation == Articulation::Legato {
-                    arrays::push(
-                        &mut held,
-                        HeldPhrase {
-                            input,
-                            anchor,
-                            start_tick,
-                            end_tick,
-                            rank: logical_rank[input.get()],
-                            claimed_at_pos: false,
-                            stolen: false,
-                        },
-                        "mono held notes",
-                    )?;
+                    held.push(HeldPhrase {
+                        input,
+                        anchor,
+                        start_tick,
+                        end_tick,
+                        rank: logical_rank[input.get()],
+                        claimed_at_pos: false,
+                        stolen: false,
+                    });
                     if previous.is_some() {
-                        arrays::push(
-                            &mut expanded,
-                            Edge {
-                                position: s_edge.position,
-                                tick: s_edge.tick,
-                                kind: EdgeKind::Repitch(anchor),
-                                input,
-                            },
-                            "mono transitions",
-                        )?;
+                        expanded.push(Edge {
+                            position: s_edge.position,
+                            tick: s_edge.tick,
+                            kind: EdgeKind::Repitch(anchor),
+                            input,
+                        });
                         continue;
                     }
                 } else {
                     if let Some(prev_idx) = previous {
                         let old = held[prev_idx];
-                        arrays::push(
-                            &mut expanded,
-                            Edge {
-                                position: s_edge.position,
-                                tick: s_edge.tick,
-                                kind: EdgeKind::PhraseEnd(old.anchor),
-                                input: old.input,
-                            },
-                            "mono transitions",
-                        )?;
+                        expanded.push(Edge {
+                            position: s_edge.position,
+                            tick: s_edge.tick,
+                            kind: EdgeKind::PhraseEnd(old.anchor),
+                            input: old.input,
+                        });
                     }
-                    arrays::push(
-                        &mut held,
-                        HeldPhrase {
-                            input,
-                            anchor: input,
-                            start_tick,
-                            end_tick,
-                            rank: logical_rank[input.get()],
-                            claimed_at_pos: false,
-                            stolen: false,
-                        },
-                        "mono held notes",
-                    )?;
-                }
-                arrays::push(
-                    &mut expanded,
-                    Edge {
-                        position: s_edge.position,
-                        tick: s_edge.tick,
-                        kind: EdgeKind::Start,
+                    held.push(HeldPhrase {
                         input,
-                    },
-                    "mono transitions",
-                )?;
+                        anchor: input,
+                        start_tick,
+                        end_tick,
+                        rank: logical_rank[input.get()],
+                        claimed_at_pos: false,
+                        stolen: false,
+                    });
+                }
+                expanded.push(Edge {
+                    position: s_edge.position,
+                    tick: s_edge.tick,
+                    kind: EdgeKind::Start,
+                    input,
+                });
             }
 
             for entry in &mut held {
@@ -1033,15 +890,15 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
             capacity: limits.events,
         });
     }
-    let mut events = arrays::reserve(count, "projected events")?;
-    let mut event_inputs = arrays::reserve(count, "projected origins")?;
+    let mut events = Vec::new();
+    let mut event_inputs = Vec::new();
     let mut current = if mono {
-        arrays::filled(dispositions.len(), None, "mono sounding references")?
+        vec![None; dispositions.len()]
     } else {
         Vec::new()
     };
     let mut used_initial = if mono {
-        arrays::filled(dispositions.len(), false, "mono initial reference flags")?
+        vec![false; dispositions.len()]
     } else {
         Vec::new()
     };
@@ -1117,16 +974,8 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                 note,
             },
         };
-        arrays::push(
-            &mut events,
-            ExactPlanEvent::new(edge.position, payload),
-            "projected events",
-        )?;
-        arrays::push(
-            &mut event_inputs,
-            ExactEventOrigin::Note(edge.input),
-            "projected origins",
-        )?;
+        events.push(ExactPlanEvent::new(edge.position, payload));
+        event_inputs.push(ExactEventOrigin::Note(edge.input));
     }
     let (stream, event_inputs) = if controls.is_empty() {
         match AdmittedExactCompiledStream::admit(plan, &issuer, &events) {
@@ -1150,45 +999,29 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
                 capacity: limits.events,
             });
         }
-        let mut merged = arrays::reserve(total, "merged exact events")?;
-        let mut merged_origins = arrays::reserve(total, "merged exact origins")?;
+        let mut merged = Vec::new();
+        let mut merged_origins = Vec::new();
         let mut ni = 0usize;
         let mut ci = 0usize;
         while ni < events.len() && ci < controls.len() {
             if controls[ci].position() <= events[ni].position() {
-                arrays::push(&mut merged, controls[ci], "merged exact events")?;
-                arrays::push(
-                    &mut merged_origins,
-                    ExactEventOrigin::Control(ci),
-                    "merged exact origins",
-                )?;
+                merged.push(controls[ci]);
+                merged_origins.push(ExactEventOrigin::Control(ci));
                 ci += 1;
             } else {
-                arrays::push(&mut merged, events[ni], "merged exact events")?;
-                arrays::push(
-                    &mut merged_origins,
-                    event_inputs[ni],
-                    "merged exact origins",
-                )?;
+                merged.push(events[ni]);
+                merged_origins.push(event_inputs[ni]);
                 ni += 1;
             }
         }
         while ci < controls.len() {
-            arrays::push(&mut merged, controls[ci], "merged exact events")?;
-            arrays::push(
-                &mut merged_origins,
-                ExactEventOrigin::Control(ci),
-                "merged exact origins",
-            )?;
+            merged.push(controls[ci]);
+            merged_origins.push(ExactEventOrigin::Control(ci));
             ci += 1;
         }
         while ni < events.len() {
-            arrays::push(&mut merged, events[ni], "merged exact events")?;
-            arrays::push(
-                &mut merged_origins,
-                event_inputs[ni],
-                "merged exact origins",
-            )?;
+            merged.push(events[ni]);
+            merged_origins.push(event_inputs[ni]);
             ni += 1;
         }
         match AdmittedExactCompiledStream::admit(plan, &issuer, &merged) {
@@ -1210,6 +1043,3 @@ pub fn admit_projected_notes_with_controls<T: ProjectedNoteIntent>(
         work,
     })
 }
-
-#[cfg(test)]
-mod storage_tests;

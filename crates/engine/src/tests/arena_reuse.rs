@@ -100,7 +100,7 @@ fn no_two_overlapping_lives_share_a_slot() {
                 .iter()
                 .map(|region| region.length())
                 .collect();
-            let assignment = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[]).unwrap();
+            let assignment = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[]);
             assert_eq!(
                 assignment.regions.len(),
                 plan.buffer_count(),
@@ -117,7 +117,7 @@ fn no_two_overlapping_lives_share_a_slot() {
                 "and it must reach the same extent for {name}"
             );
             assert!(
-                overlapping_chains(&assignment).unwrap().is_none(),
+                overlapping_chains(&assignment).is_none(),
                 "the {name} plan in {layout} gave two live values regions that intersect"
             );
         }
@@ -435,7 +435,7 @@ fn the_structural_check_can_fail() {
         ],
     };
     assert!(
-        overlapping_chains(&overlapping).unwrap().is_some(),
+        overlapping_chains(&overlapping).is_some(),
         "two lives sharing one region while both are live is what this check exists for"
     );
 
@@ -468,7 +468,7 @@ fn the_structural_check_can_fail() {
         ],
     };
     assert!(
-        overlapping_chains(&partial).unwrap().is_some(),
+        overlapping_chains(&partial).is_some(),
         "two live values in different slots whose samples overlap is the defect mixed \
          widths introduce"
     );
@@ -673,7 +673,7 @@ fn a_tapped_signal_stays_live_to_the_end_of_the_quantum() {
             _ => None,
         })
         .expect("the monitor is scheduled");
-    let unpinned = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[]).unwrap();
+    let unpinned = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[]);
     let monitor_physical = unpinned.mapping[monitor_virtual.index()];
     let reused_later = virtual_ops.ops()[monitor_at + 1..]
         .iter()

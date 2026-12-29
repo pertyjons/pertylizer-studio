@@ -1,8 +1,8 @@
-//! Cold constructors, error types, and backing inspection; no renderer or VM
+//! Cold constructors and error types; no renderer or VM
 //! execution calls this module.
 use super::{
     AudioBindings, AudioBlockInputs, AudioBlockOutputs, AudioBlockState, CompiledScript,
-    EvalContext, EvalWorkspace, Op, RegOp, RegVerifyError, RegisterFile,
+    EvalContext, EvalWorkspace, Op, RegVerifyError, RegisterFile,
 };
 
 /// Error returned when [`CompiledScript::eval_block`] or
@@ -112,16 +112,6 @@ impl CompiledScript {
             history: &mut [],
         };
         self.eval_block_with_history(sources, bindings, inputs, outputs, &mut state, ctx)
-    }
-
-    /// Actual heap backing layouts, including unused code and constant capacity.
-    /// Returns `None` if either layout cannot be represented.
-    #[must_use]
-    pub fn storage_layouts(&self) -> Option<[std::alloc::Layout; 2]> {
-        Some([
-            std::alloc::Layout::array::<RegOp>(self.code.capacity()).ok()?,
-            std::alloc::Layout::array::<f32>(self.constants.capacity()).ok()?,
-        ])
     }
 }
 

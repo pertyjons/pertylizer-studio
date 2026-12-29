@@ -133,8 +133,7 @@ pub(super) fn map_admission_error(error: OperationAdmissionError) -> ServiceErro
         | OperationAdmissionError::InitialDocumentLimit
         | OperationAdmissionError::InitialAssetLimit
         | OperationAdmissionError::InitialHistoryLimit
-        | OperationAdmissionError::HistoryCapacity
-        | OperationAdmissionError::InitialStorageQuote(_) => {
+        | OperationAdmissionError::HistoryCapacity => {
             ServiceError::Execution(bounded_error_text(error.to_string()))
         }
     }

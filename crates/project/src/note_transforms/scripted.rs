@@ -100,7 +100,7 @@ impl ProjectDocument {
                     }),
                 },
             )?;
-        let diagnostics = scripts.into_diagnostics()?;
+        let diagnostics = scripts.into_diagnostics();
         Ok(PreparedScriptedNoteTransforms {
             material: PreparedSeededNoteTransforms {
                 material,
@@ -117,9 +117,7 @@ impl ProjectDocument {
         graph_limits: NoteGridAnalysisLimits,
         source_work: NoteTransformWork,
     ) -> Result<CheckedImportedNoteSources, ScriptedNoteTransformError> {
-        let quote = NoteScriptCacheStorageQuote::for_iter(self, graphs(), graph_limits)?;
-        let mut inactive_scripts =
-            reserve_metadata(quote.program_entries().get(), "inactive scripts")?;
+        let mut inactive_scripts = Vec::new();
         for graph in graphs() {
             let analysis = self
                 .analyze_note_graph(graph, graph_limits)
@@ -139,19 +137,15 @@ impl ProjectDocument {
                 if matches!(node.config, NoteGridConfig::Script { .. })
                     && !analysis.stream_spine().contains(&node.id)
                 {
-                    push_metadata(
-                        &mut inactive_scripts,
-                        crate::note_script::InactiveNoteScript {
-                            graph,
-                            node: node.id,
-                        },
-                        "inactive scripts",
-                    )?;
+                    inactive_scripts.push(crate::note_script::InactiveNoteScript {
+                        graph,
+                        node: node.id,
+                    });
                 }
             }
         }
         let cache = self.prepare_script_cache(graphs, graph_limits, source_work)?;
-        let diagnostics = cache.into_diagnostics()?;
+        let diagnostics = cache.into_diagnostics();
         Ok(CheckedImportedNoteSources {
             diagnostics,
             inactive_scripts,
@@ -164,9 +158,8 @@ impl ProjectDocument {
         graph_limits: NoteGridAnalysisLimits,
         source_work: NoteTransformWork,
     ) -> Result<ScriptCache<'_>, ScriptedNoteTransformError> {
-        let quote = NoteScriptCacheStorageQuote::for_iter(self, graphs(), graph_limits)?;
         let mut cache = ScriptCache {
-            programs: FixedMap::prepare(quote.program_entries(), "script cache")?,
+            programs: BTreeMap::new(),
             work: NoteTransformWork::new(0),
         };
         for graph in graphs() {
@@ -255,9 +248,28 @@ impl ProjectDocument {
                         cause,
                     }
                 })?;
-                let _replaced = cache.programs.insert(*node, script)?;
+                let _replaced = cache.programs.insert(*node, script);
             }
         }
         Ok(cache)
+    }
+}
+
+impl ScriptCache<'_> {
+    fn into_diagnostics(self) -> Vec<NoteScriptDiagnostic> {
+        self.programs
+            .into_iter()
+            .flat_map(|(node, script)| {
+                let graph = script.graph;
+                script
+                    .diagnostics
+                    .into_iter()
+                    .map(move |diagnostic| NoteScriptDiagnostic {
+                        graph,
+                        node,
+                        diagnostic,
+                    })
+            })
+            .collect()
     }
 }

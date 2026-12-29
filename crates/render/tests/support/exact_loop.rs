@@ -77,23 +77,8 @@ fn prepare(
         rate,
         PreparedBytes::limit(LOOP_STORAGE).map_err(failure)?,
     )?;
-    // RAW covers the inline session and its projection scratch. Charge the
-    // renderer, both plan views, routing, minter and publication arrays too.
-    let shared = std::alloc::Layout::new::<[std::sync::atomic::AtomicUsize; 2]>()
-        .extend(std::alloc::Layout::new::<Mutex<Option<Box<Capture>>>>())
-        .map_err(failure)?
-        .0
-        .pad_to_align();
-    let headers =
-        size_of::<Source>() + size_of::<Capture>() + shared.size() + size_of::<ExactLoopProducer>();
-    let charge = stream
-        .retained_backing_bound()
-        .map_err(failure)?
-        .get()
-        .checked_add(RAW + JOURNAL)
-        .and_then(|bytes| bytes.checked_add(u64::try_from(headers).ok()?))
-        .map(RecordingBytes::new)
-        .ok_or(BackendError::State("Loop storage overflow"))?;
+    // RAW covers the capture and its projection, LOOP_STORAGE the renderer.
+    let charge = RecordingBytes::new(RAW + JOURNAL + LOOP_STORAGE);
     let passes = u32::try_from(arm.max_passes.get()).map_err(failure)?;
     let capture = CaptureLimits::new(CaptureLimitsInput {
         max_tracked_input_notes: TrackedInputNoteCount::limit(128).map_err(failure)?,

@@ -41,7 +41,7 @@ impl Route {
 
 fn is_active_hosted_script(
     graph: &GraphDefinition,
-    audible: &NativeSet<NodeId>,
+    audible: &BTreeSet<NodeId>,
     script_id: NodeId,
 ) -> bool {
     for candidate in &graph.nodes {
@@ -64,15 +64,13 @@ fn is_active_hosted_script(
 
 pub(in super::super) fn routes(
     graph: &GraphDefinition,
-    active: &mut NativeSet<NodeId>,
+    active: &mut BTreeSet<NodeId>,
     ns: CoreNamespace,
     limits: &NativeLimits,
     extra_edges: EdgeCount,
 ) -> Result<Vec<Route>> {
-    let quote = RouteStorageQuote::for_graph(graph, active.storage_entries())?;
-    let mut audible = active.try_copy()?;
-    let mut routes = source_storage::reserve(quote.entries, "modulation routes")?;
-    let mut scratch = source_storage::reserve(quote.entries, "modulation sort scratch")?;
+    let mut audible = active.clone();
+    let mut routes = Vec::new();
     // Fixed-point expansion (in-place on `audible`, zero extra allocation): pull in
     // sources of active Mod Matrix routes, Script binding targets, and upstream cables
     // feeding any newly-activated modulator (e.g. LFO -> LFO.rate or Envelope -> LFO.rate_cv).
@@ -97,7 +95,7 @@ pub(in super::super) fn routes(
                 if let Some(hosted) = &slot.script {
                     for target in hosted.definition().bindings().referenced_nodes() {
                         if graph.nodes.iter().any(|n| n.id == target) {
-                            audible.insert(target)?;
+                            audible.insert(target);
                         }
                     }
                     continue;
@@ -107,12 +105,12 @@ pub(in super::super) fn routes(
                         if let Some(src) = graph.nodes.iter().find(|n| n.id == *node)
                             && is_control_modulation_source(&src.definition)
                         {
-                            audible.insert(src.id)?;
+                            audible.insert(src.id);
                         }
                     }
                     Some(ModulationSource::Parameter { address, .. }) => {
                         if graph.nodes.iter().any(|n| n.id == address.node) {
-                            audible.insert(address.node)?;
+                            audible.insert(address.node);
                         }
                     }
                     Some(ModulationSource::Macro(_)) | None => {}
@@ -125,14 +123,14 @@ pub(in super::super) fn routes(
             {
                 for target in script.bindings().referenced_nodes() {
                     if graph.nodes.iter().any(|n| n.id == target) {
-                        audible.insert(target)?;
+                        audible.insert(target);
                     }
                 }
             }
         }
         for edge in &graph.edges {
             if audible.contains(&edge.to.node) {
-                audible.insert(edge.from.node)?;
+                audible.insert(edge.from.node);
             }
         }
         if audible.len() == before {
@@ -215,30 +213,21 @@ pub(in super::super) fn routes(
                 };
                 (resolved_source, slot.amount.as_bipolar().as_f32() * scale)
             };
-            source_storage::push(
-                &mut routes,
-                Route {
-                    identity: NativeModulationIdentity::new(
-                        checked(LogicalNodeIdentity::new(ns, matrix.id.as_u64()))?,
-                        slot.position,
-                    ),
-                    matrix: matrix.id,
-                    source,
-                    target: destination.node,
-                    parameter,
-                    depth: checked(ModulationDepth::new(unit, depth_amount))?,
-                },
-                "modulation routes",
-            )?;
+            routes.push(Route {
+                identity: NativeModulationIdentity::new(
+                    checked(LogicalNodeIdentity::new(ns, matrix.id.as_u64()))?,
+                    slot.position,
+                ),
+                matrix: matrix.id,
+                source,
+                target: destination.node,
+                parameter,
+                depth: checked(ModulationDepth::new(unit, depth_amount))?,
+            });
         }
     }
-    for id in audible.iter() {
-        active.insert(*id)?;
-    }
-    for route in &routes {
-        source_storage::push(&mut scratch, *route, "modulation sort scratch")?;
-    }
-    stable_sort_routes(&mut routes, &mut scratch)?;
+    *active = audible;
+    routes.sort_by_key(|route| route.identity);
     let combined = graph
         .edges
         .len()
@@ -255,81 +244,4 @@ pub(in super::super) fn routes(
         });
     }
     Ok(routes)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub(in super::super) struct RouteStorageQuote {
-    pub(in super::super) entries: SourceStorageEntries,
-    pub(in super::super) construction: perty_project::authoring::recording::RuntimeBytes,
-    pub(in super::super) prepared: perty_project::authoring::recording::RuntimeBytes,
-}
-
-impl RouteStorageQuote {
-    pub(in super::super) fn for_graph(
-        graph: &GraphDefinition,
-        audible_entries: BindingEntries,
-    ) -> Result<Self> {
-        let count = graph.nodes.iter().try_fold(0usize, |sum, node| {
-            let count = match &node.definition {
-                NodeDefinition::ModMatrix(definition) => definition.slots().len(),
-                _ => 0,
-            };
-            sum.checked_add(count)
-                .ok_or(source_storage::SourceStorageError::Layout(
-                    "modulation slots",
-                ))
-        })?;
-        Self::for_entries(SourceStorageEntries::new(count), audible_entries)
-    }
-    pub(in super::super) fn for_entries(
-        entries: SourceStorageEntries,
-        audible_entries: BindingEntries,
-    ) -> Result<Self> {
-        let prepared = source_storage::bytes::<Route>(entries, "modulation routes")?;
-        let construction = source_storage::add(
-            source_storage::add(prepared, prepared)?,
-            NativeBindings::<NodeId, ()>::required_heap(audible_entries)?,
-        )?;
-        Ok(Self {
-            entries,
-            construction,
-            prepared,
-        })
-    }
-}
-
-pub(super) fn stable_sort_routes(routes: &mut [Route], scratch: &mut [Route]) -> Result<()> {
-    if routes.len() != scratch.len() {
-        return Err(source_storage::SourceStorageError::Capacity {
-            name: "modulation sort scratch",
-            limit: SourceStorageEntries::new(scratch.len()),
-        }
-        .into());
-    }
-    let n = routes.len();
-    let mut width = 1usize;
-    while width < n {
-        let mut left = 0usize;
-        while left < n {
-            let mid = left.saturating_add(width).min(n);
-            let end = mid.saturating_add(width).min(n);
-            let (mut a, mut b) = (left, mid);
-            for out in &mut scratch[left..end] {
-                // Each output consumes a remaining record from [left, mid) or [mid, end).
-                // If the left side is exhausted, the right side still has a record.
-                if a < mid && (b >= end || routes[a].identity <= routes[b].identity) {
-                    *out = routes[a];
-                    a += 1;
-                } else {
-                    *out = routes[b];
-                    b += 1;
-                }
-            }
-            left = end;
-        }
-        routes.copy_from_slice(scratch);
-        width = width.saturating_mul(2);
-    }
-    Ok(())
 }

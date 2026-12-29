@@ -61,8 +61,6 @@ fn nonzero(field: &'static str, value: u64) -> Result<(), ProfileError> {
 /// *both* fields, because naming one leaves the reader guessing which to change.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum ProfileError {
-    #[error("publication backing: {0}")]
-    PublicationStorage(#[from] crate::schedule::ScheduleStorageError),
     /// The tracker includes captured notes as well as pre-capture held state.
     #[error("max_tracked_input_notes {tracked} is below max_held_notes_per_take {held}")]
     CaptureTrackerBelowHeld {

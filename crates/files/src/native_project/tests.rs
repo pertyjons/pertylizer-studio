@@ -8,7 +8,6 @@ use perty_project::{
         revision::OpenInstanceCount,
     },
     format::{ByteLength, FormatReadLimits},
-    snapshot_storage::SnapshotStorageBytes,
 };
 use std::{fs, io::Cursor, path::Path};
 
@@ -50,9 +49,6 @@ fn limits() -> NativeFileLimits {
             queued_per_session: SaveQueueCount::new(1),
             recovery_slots: RecoverySlotCount::new(0),
             recovery_inspections: RecoverySlotCount::new(0),
-            storage: SnapshotStorageBytes::new(128 * 1024 * 1024),
-            capture_storage: SnapshotStorageBytes::new(128 * 1024 * 1024),
-            receipt_storage: SnapshotStorageBytes::new(1_000_000),
         },
         instances: OpenInstanceCount::new(32),
     }

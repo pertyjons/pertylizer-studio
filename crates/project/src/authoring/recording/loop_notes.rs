@@ -135,11 +135,11 @@ impl RecordingContext for LoopNoteArmContext {
             quantization: _,
             max_passes: _,
         } = self;
-        note_pin_bytes(base)
+        Ok(note_pin_bytes(base))
     }
 
     fn first_draft_retained_bytes(&self) -> Result<RecordingBytes, RecordingError> {
-        let base_bytes = note_pin_bytes(&self.base)?.as_u64();
+        let base_bytes = note_pin_bytes(&self.base).as_u64();
         let selection_bytes = self
             .max_passes
             .get()
@@ -165,7 +165,7 @@ impl RecordingContext for LoopNoteArmContext {
             acknowledge_original_tempo: _,
             recovery: _,
         } = draft;
-        let base_bytes = note_pin_bytes(base)?.as_u64();
+        let base_bytes = note_pin_bytes(base).as_u64();
         let selection_bytes = passes
             .retained_bytes()
             .ok_or(RecordingError::Capacity("loop pass selection arithmetic"))?;

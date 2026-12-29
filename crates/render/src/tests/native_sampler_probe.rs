@@ -12,7 +12,8 @@ use perty_engine::{
 use perty_project::choices::{PlayDirection, SamplerPlayMode};
 use perty_project::{
     assets::{
-        AssetEncoding, CanonicalAsset, CanonicalAssets, PcmPreparationProfile, PcmPreparationQuote,
+        AssetEncoding, CanonicalAsset, CanonicalAssets, PcmPreparationGeometry,
+        PcmPreparationProfile,
     },
     authoring::revision::ProjectSnapshot,
     format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
@@ -60,20 +61,23 @@ fn assert_pcm_binding(
         zone.settings().region().end().as_u64(),
         shape.frames().as_u64()
     );
-    let quote = PcmPreparationQuote::for_source(
+    let geometry = PcmPreparationGeometry::for_source(
         shape,
         zone.settings().region(),
         PcmPreparationProfile::linear_clamped_v1(host.rate()).unwrap(),
     )
     .unwrap();
-    assert_eq!(actual.frames().len(), quote.values().as_usize());
+    assert_eq!(
+        actual.frames().len(),
+        geometry.frames().as_usize() * actual.channels().channels()
+    );
     assert_eq!(
         actual.channels().channels(),
         usize::try_from(shape.channels().as_u32()).unwrap()
     );
     assert_eq!(
         u64::from(actual.frame_count().as_u32()),
-        u64::try_from(quote.frames().as_usize()).unwrap()
+        u64::try_from(geometry.frames().as_usize()).unwrap()
     );
     assert_eq!(actual.rate(), profile(host).capabilities().sample_rate());
     assert!(

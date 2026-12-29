@@ -120,13 +120,6 @@ fn zero_group_and_grant_refuse_before_allocating_or_entering_an_ir() {
                 producer: ProducerId::new(0)
             })
         );
-        assert!(
-            VoiceGroupStorageQuote::for_shape(
-                IrStorageEntries::new(usize::MAX),
-                IrStorageEntries::new(1)
-            )
-            .is_err()
-        );
     });
     assert_eq!(count, 0);
 }
@@ -354,47 +347,6 @@ fn compiled_and_live_grants_partition_one_group_instead_of_each_claiming_its_max
             instrument: instrument(1)
         })
     );
-}
-
-#[test]
-fn declaration_quote_covers_actual_reserved_array_construction_and_retention() {
-    for (group_count, grant_count) in [(0, 0), (1, 1), (2, 3), (17, 29)] {
-        let quote = VoiceGroupStorageQuote::for_shape(
-            IrStorageEntries::new(group_count),
-            IrStorageEntries::new(grant_count),
-        )
-        .unwrap();
-        let (mut groups, mut grants) = (Vec::new(), Vec::new());
-        let info = crate::tests::render_allocation::measure_allocations(|| {
-            groups.try_reserve_exact(group_count).unwrap();
-            grants.try_reserve_exact(grant_count).unwrap();
-            assert_eq!(groups.capacity(), group_count);
-            assert_eq!(grants.capacity(), grant_count);
-            for index in 0..group_count {
-                groups.push(
-                    VoiceGroup::new(
-                        instrument(u64::try_from(index).unwrap() + 1),
-                        VoiceCount::measured(1),
-                    )
-                    .unwrap(),
-                );
-            }
-            for index in 0..grant_count {
-                grants.push(
-                    VoiceGroupGrant::new(
-                        instrument(u64::try_from(index).unwrap() + 1),
-                        ProducerId::new(0),
-                        HeldNoteCount::measured(1),
-                    )
-                    .unwrap(),
-                );
-            }
-        });
-        assert!(info.bytes_max <= quote.backing_bound().get());
-        assert!(u64::try_from(info.bytes_current).unwrap() <= quote.backing_bound().get());
-        assert_eq!(groups.len(), group_count);
-        assert_eq!(grants.len(), grant_count);
-    }
 }
 
 #[test]
@@ -671,7 +623,7 @@ fn grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_f
             LoopSettings::new(
                 LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(1024)).unwrap(),
                 PlanPosition::ZERO,
-                PreparedBytes::limit(1_000_000).unwrap(),
+                crate::quantities::PreparedBytes::limit(1_000_000).unwrap(),
             )
             .unwrap(),
         )
@@ -999,7 +951,7 @@ fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
         LoopSettings::new(
             LoopInterval::new(PlanPosition::new(64), PlanPosition::new(512)).unwrap(),
             PlanPosition::new(64),
-            PreparedBytes::limit(1_000_000).unwrap(),
+            crate::quantities::PreparedBytes::limit(1_000_000).unwrap(),
         )
         .unwrap(),
     )

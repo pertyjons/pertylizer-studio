@@ -118,10 +118,6 @@ refusing it with an attributable diagnostic.
 
    `IrObject::Plan` is the contributor only when no single object dominates. The row for `max_sends_per_channel` names
    a send node of the channel or bus with the most sends.
-
-   Warning storage can fail. If it cannot be reserved or its bound is exceeded, the warnings are marked incomplete and
-   no plan is admitted. An error found before that keeps its priority. This storage failure is not enforcement of an
-   advisory budget.
 7. **HOST-INV-007.** A plan that exceeds a render limit is refused with a `CompileError` that names the field, both
    amounts and the responsible object. Admission never truncates, clamps or drops to make a plan fit.
 
@@ -197,7 +193,7 @@ refusing it with an attributable diagnostic.
 14. **HOST-INV-014.** Memory budgets are checked against the compiler's aggregate over prepared nodes, not against
     process memory.
 15. **HOST-INV-015.** An advisory budget never refuses a plan. It gives a `CompileWarning` with the predicted and
-    permitted values. A failure of the warning storage is HOST-INV-006's refusal.
+    permitted values.
 16. **HOST-INV-016.** A profile whose fields are mutually inconsistent fails at construction and names the fields that
     disagree. There is no partially valid profile and no clamping constructor. `sample_rate` must lie inside
     `accepted_sample_rates`, whose endpoints are inclusive.
@@ -690,7 +686,6 @@ scratch budget is larger because the event scratch grows with `max_events_per_qu
 | A plan exceeds an admission-checked limit | `CompileError` with field, both amounts and responsible object | Report and error |
 | A plan exceeds a node's intrinsic capacity | `CompileError` that names the node. No profile setting raises it | Report and error |
 | The predicted cost exceeds the advisory budget | `CompileWarning`, and compilation continues | Report |
-| Warning storage cannot be reserved or is exceeded | The warnings are marked incomplete. The first error is kept, otherwise the plan is refused | Report and error |
 | The live queue is full, or a note-on finds no hold or identity | Dropped before acceptance and counted by missing resource | Diagnostics report |
 | A release, expression or bend names no live note | Refused and counted as an orphan | Diagnostics report |
 | A note is stolen while an update waits, or its release arrives later | No effect on the new note, counted under its own name | Diagnostics report |
@@ -741,7 +736,7 @@ A gap means that no test covers that part of the rule.
 | HOST-INV-003 | `the_report_says_whether_the_capabilities_were_queried_or_declared` (declared only). Gap: no test checks the source that `offline` or `from_device` reports |
 | HOST-INV-004 | `no_profile_field_carries_a_quantum`, and a compile-time assertion that `QUANTUM_FRAMES` fits `QuantumOffset`. Whether a default was reasoned from the number is a review check |
 | HOST-INV-005 | `every_field_is_admitted_by_exactly_one_rule` |
-| HOST-INV-006 | `each_refusal_names_its_field_both_amounts_and_the_responsible_object`, `a_memory_refusal_names_the_node_rather_than_the_plan`, `zero_overflow_and_explicit_marker_never_allocate_or_admit_incomplete_findings`, `late_capacity_failure_vetoes_success_but_preserves_an_established_error_and_cold_drops` |
+| HOST-INV-006 | `each_refusal_names_its_field_both_amounts_and_the_responsible_object`, `a_memory_refusal_names_the_node_rather_than_the_plan` |
 | HOST-INV-007 | `every_limit_a_plan_can_exceed_has_a_refusal_case` requires the cases to equal the 38 checked fields |
 | HOST-INV-008 | Gap: no test raises every profile field against a node's own bound |
 | HOST-INV-009 | `a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_named`, `the_live_boundary_s_drops_reach_the_structured_report_with_the_cause_kept`, `an_orphan_release_reaches_the_structured_report_and_not_the_drop_count`, `a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name`, `late_live_input_keeps_actual_time_and_refused_on_tombstones_do_not_release_another_note`. Gap: ADR-0047's never-minted counter |

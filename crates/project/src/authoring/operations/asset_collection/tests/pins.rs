@@ -303,12 +303,7 @@ fn a_mixed_candidate_set_releases_only_the_still_exclusive_payload() {
 fn canonical_capture_pins_removed_pcm_through_trim_collection_and_rollback() {
     let mut core = core();
     let id = import(&mut core, 0.25);
-    let capture = core
-        .capture(
-            core.snapshot().revision().expected(),
-            SnapshotStorageBytes::new(u64::MAX),
-        )
-        .unwrap();
+    let capture = core.capture(core.snapshot().revision().expected()).unwrap();
     let original = capture
         .snapshot()
         .assets()
@@ -405,13 +400,9 @@ fn portable_export_images_pin_only_their_selected_asset_closure_until_drop() {
             assert_eq!(result.effect(), OperationEffect::Complete);
         }
         let snapshot = core.snapshot();
-        let image = prepare_portable_project(
-            snapshot.document().candidate(),
-            snapshot.assets(),
-            policy,
-            SnapshotStorageBytes::new(64 * 1024 * 1024),
-        )
-        .unwrap();
+        let image =
+            prepare_portable_project(snapshot.document().candidate(), snapshot.assets(), policy)
+                .unwrap();
         drop(snapshot);
         remove_references(&mut core);
         let count = core.history_position().get();
