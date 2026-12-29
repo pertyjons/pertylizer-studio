@@ -34,6 +34,8 @@ const STALL: Duration = Duration::from_secs(5);
 pub(super) struct Session {
     /// The longest a request may run before the connection closes.
     reply: Duration,
+    /// The largest reply. A larger one is replaced by an error.
+    output: usize,
     /// How often a hangup is looked for while a request runs.
     watch: Duration,
     /// Withdraws queued work. Runs once, before the worker is joined.
@@ -45,15 +47,21 @@ impl Session {
     pub(super) fn snapshot() -> Self {
         Self {
             reply: STALL,
+            output: OUTPUT,
             watch: STALL,
             revoke: Box::new(|| {}),
         }
     }
 
     /// A session whose requests change a live window.
-    pub(super) fn live(reply: Duration, revoke: impl FnOnce() + Send + 'static) -> Self {
+    pub(super) fn live(
+        reply: Duration,
+        output: usize,
+        revoke: impl FnOnce() + Send + 'static,
+    ) -> Self {
         Self {
             reply,
+            output,
             watch: Duration::from_millis(50),
             revoke: Box::new(revoke),
         }
@@ -263,7 +271,7 @@ impl Connection {
                         rmcp::ErrorData::invalid_request("Session already initialized", None),
                         Some(id.clone()),
                     );
-                    totals.deliver(&mut self, denied, id)?;
+                    totals.deliver(&mut self, denied, id, session.output)?;
                     continue;
                 }
                 // rmcp commits an inline session before dispatch, even if the
@@ -287,7 +295,7 @@ impl Connection {
                     .blocking_send(message)
                     .map_err(|_| "Local MCP service stopped")?;
                 let output = self.answer(&results, &session)?;
-                totals.deliver(&mut self, output, id)?;
+                totals.deliver(&mut self, output, id, session.output)?;
             }
             Ok(())
         })();
@@ -340,6 +348,7 @@ impl Totals {
         connection: &mut Connection,
         output: Output,
         id: RequestId,
+        limit: usize,
     ) -> Result<(), Error> {
         match &output {
             Output::Error(r) if r.error.message == "tool not found" => {
@@ -356,14 +365,18 @@ impl Totals {
                         .structured_content
                         .clone()
                         .or_else(|| serde_json::from_str(&text?.text).ok());
-                    let code = body.as_ref().and_then(|v| v.get("code")?.as_str());
+                    let code = body
+                        .as_ref()
+                        .and_then(|v| v.get("error").unwrap_or(v).get("code")?.as_str());
                     if matches!(
                         code,
                         Some(
                             "invalid_cursor"
                                 | "invalid_selection"
-                                | "stale_target"
-                                | "stale_revision"
+                                | "invalid_arguments"
+                                | "expired_cursor"
+                                | "expired_observation"
+                                | "gone"
                         )
                     ) {
                         self.invalid = self.invalid.saturating_add(1);
@@ -374,7 +387,7 @@ impl Totals {
             }
             _ => return Err("Unexpected server message".into()),
         }
-        let bytes = encode(output, id)?;
+        let bytes = encode(output, id, limit)?;
         if !connection.connected()? {
             return Err("MCP peer disconnected".into());
         }
@@ -411,7 +424,7 @@ fn decode(line: &[u8]) -> Result<Option<(RequestId, Input)>, Error> {
     }
 }
 
-fn encode(message: Output, id: RequestId) -> Result<Vec<u8>, Error> {
+fn encode(message: Output, id: RequestId, limit: usize) -> Result<Vec<u8>, Error> {
     let matches = match &message {
         Output::Response(r) => r.id == id,
         Output::Error(r) => r.id.as_ref() == Some(&id),
@@ -420,8 +433,8 @@ fn encode(message: Output, id: RequestId) -> Result<Vec<u8>, Error> {
     if !matches {
         return Err("Unexpected local MCP outcome".into());
     }
-    let mut bytes = vec![0; OUTPUT];
-    let mut writer = io::Cursor::new(&mut bytes[..OUTPUT - 1]);
+    let mut bytes = vec![0; limit];
+    let mut writer = io::Cursor::new(&mut bytes[..limit - 1]);
     if let Err(error) = serde_json::to_writer(&mut writer, &message) {
         if !error.is_io() {
             return Err(error.into());

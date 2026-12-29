@@ -14,6 +14,8 @@ pert-ui repository is an update to its `plans/ui-tooling/README.md` plan.
 Leave its code, tests, other documents and local wishlist to pert-ui.
 Studio owns application changes, dependency adoption and verification here.
 
+The [feedback on pert-ui-mcp](pert-ui-mcp-feedback.md) of 2026-12-29 is written for that team.
+
 ## Existing building blocks
 
 - [Studio tests and capture](../../crates/studio/src/app.rs) already mount

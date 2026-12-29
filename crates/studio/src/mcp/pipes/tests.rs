@@ -49,6 +49,7 @@ fn short_write_keeps_the_whole_frame_and_oversized_errors_keep_the_id() -> Resul
                 Some(id.clone()),
             ),
             id.clone(),
+            OUTPUT,
         )
     };
     let reply = frame(OUTPUT - 512)?;
@@ -87,7 +88,7 @@ fn connection() -> Result<(Connection, File, File), Error> {
 fn a_live_wait_ends_on_hangup_before_the_reply_deadline() -> Result<(), Error> {
     let (connection, reader, writer) = connection()?;
     let (_reply, results) = sync_channel(1);
-    let session = Session::live(Duration::from_secs(30), || {});
+    let session = Session::live(Duration::from_secs(30), OUTPUT, || {});
     let client = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(200));
         drop((reader, writer));
@@ -104,7 +105,7 @@ fn a_live_wait_ends_on_hangup_before_the_reply_deadline() -> Result<(), Error> {
 fn a_stalled_window_ends_the_wait_at_the_reply_deadline() -> Result<(), Error> {
     let (connection, _reader, _writer) = connection()?;
     let (_reply, results) = sync_channel(1);
-    let session = Session::live(Duration::from_millis(200), || {});
+    let session = Session::live(Duration::from_millis(200), OUTPUT, || {});
     let start = Instant::now();
     let error = connection.answer(&results, &session).unwrap_err();
     assert_eq!(error.to_string(), "Local MCP reply unavailable");

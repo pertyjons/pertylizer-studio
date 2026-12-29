@@ -1,29 +1,26 @@
-//! The owner against a mounted Tracker Lab, without a window or a transport.
-use super::{
-    owner::Hold,
-    request::{Detail, Input, Inspect},
-    *,
-};
+//! The tools against a mounted lab, without a window or a transport.
+use super::*;
 use pert_ui::{Viewport, host::HostIntegration};
-use std::sync::mpsc::{Receiver, channel, sync_channel};
+use pert_ui_mcp::{HostKind, ToolError};
+use std::time::Instant;
 
 mod aborts;
-mod limits;
 mod panels;
-mod refusals;
+mod tools_of_studio;
 mod tracker;
 
-type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-struct Lab {
+pub(super) struct Lab {
     ui: Runtime,
-    owner: Owner,
-    lease: Lease,
-    timer: Receiver<Hold>,
+    window: Window,
+    pub(super) link: Link,
+    app: crate::app::Automation,
+    taken: measure::Taken,
 }
 
 impl Lab {
-    fn new() -> Checked<Self> {
+    pub(super) fn new() -> Checked<Self> {
         let song = crate::app::tracker_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
         Self::open(song, true)
     }
@@ -33,137 +30,122 @@ impl Lab {
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
         let (app, _) = crate::app::mount_automated(&mut ui, song, None, tracker)?;
         ui.flush_windows(ui.now())?;
-        let lease = Lease::new();
-        let (sender, timer) = channel();
-        let owner = Owner::new(app, lease.clone(), || true, sender);
+        let taken = measure::Taken::default();
+        let (window, link) = Window::open(&mut ui, app.clone(), HostKind::Headless, &taken)?;
         Ok(Self {
             ui,
-            owner,
-            lease,
-            timer,
+            window,
+            link,
+            app,
+            taken,
         })
     }
 
-    /// A new session on the same window, to look at what the last one left.
+    /// A new client on the same window, to look at what the last one left.
     fn renew(&mut self) -> Checked {
-        self.lease = Lease::new();
-        let (sender, timer) = channel();
-        self.timer = timer;
-        let app = self.owner.app.clone();
-        self.owner = Owner::new(app, self.lease.clone(), || true, sender);
+        let app = self.app.clone();
+        let (window, link) = Window::open(&mut self.ui, app, HostKind::Headless, &self.taken)?;
+        (self.window, self.link) = (window, link);
         Ok(())
     }
 
-    fn inspect(&mut self, request: Inspect) -> Checked<Value> {
-        let (reply, answer) = sync_channel(1);
-        self.owner
-            .run(&mut self.ui, Command::Inspect(request, reply));
-        answer.try_recv()?.map_err(|r| format!("{r:?}").into())
+    /// Calls a tool as the server does, and flushes as the window does.
+    fn tool(&mut self, name: &str, arguments: Value) -> Checked<Result<Value, ToolError>> {
+        let (ready, _answer) = tokio::sync::oneshot::channel();
+        self.window.run(&mut self.ui, Command::Follow(ready));
+        let Some(session) = self.link.session() else {
+            return Ok(Err(ToolError::Closed));
+        };
+        let mut call = session.call(name, arguments);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(15) {
+            // pert-ui waits out the time of a double click before it clicks again.
+            let step = Duration::from_millis(5);
+            self.ui.flush_windows(self.ui.now() + step)?;
+            if let Some(outcome) = call.try_result() {
+                return Ok(outcome.map(|output| output.structured));
+            }
+            std::thread::yield_now();
+        }
+        Err(format!("{name} did not answer").into())
+    }
+
+    fn inspect(&mut self, mut filter: Value) -> Checked<Vec<Value>> {
+        for part in ["geometry", "items", "properties"] {
+            filter[part] = true.into();
+        }
+        let mut found = self.tool("ui_inspect", filter)??;
+        whole(&mut found);
+        Ok(found["components"].as_array().ok_or("components")?.clone())
     }
 
     /// The only visible control with this key.
     fn control(&mut self, key: &str) -> Checked<Value> {
-        let found = self.inspect(Inspect {
-            key: Some(key.into()),
-            detail: Detail::Full,
-            ..Inspect::default()
-        })?;
-        assert_eq!(found["matched"], 1, "{key}: {found}");
-        Ok(found["controls"][0].clone())
-    }
-
-    fn target(&mut self, key: &str) -> Checked<String> {
-        let control = self.control(key)?;
-        Ok(control["target"].as_str().ok_or("target")?.to_owned())
+        let mut found = self.inspect(json!({"key": key}))?;
+        // Another view can have one with the same key that is out of sight.
+        found.retain(|control| control["placement"] != "hidden");
+        let [one] = found.as_slice() else {
+            return Err(format!("{key}: {found:?}").into());
+        };
+        Ok(one.clone())
     }
 
     fn revision(&self) -> Checked<String> {
-        Ok(self.owner.app.revision()?)
-    }
-
-    fn send(&mut self, target: &str, revision: &str, steps: Value) -> Checked<Reply> {
-        let request: Input =
-            serde_json::from_value(json!({"target":target,"revision":revision,"steps":steps}))?;
-        let (reply, answer) = sync_channel(1);
-        self.owner.run(&mut self.ui, Command::Input(request, reply));
-        Ok(answer.try_recv()?)
+        Ok(self.app.revision()?)
     }
 
     /// Sends steps that must succeed.
-    fn input(&mut self, target: &str, steps: Value) -> Checked<Value> {
-        let revision = self.revision()?;
-        self.send(target, &revision, steps)?
-            .map_err(|r| format!("{r:?}").into())
+    fn input(&mut self, steps: Value) -> Checked<Value> {
+        Ok(self.tool("ui_input", json!({"steps": steps}))??)
     }
 
-    /// Sends steps that must be refused, and returns the code.
-    fn refused(&mut self, target: &str, steps: Value) -> Checked<Code> {
-        let revision = self.revision()?;
-        match self.send(target, &revision, steps)? {
-            Ok(reply) => Err(format!("accepted: {reply}").into()),
-            Err(refusal) => Ok(refusal.code),
-        }
+    fn click(&mut self, key: &str) -> Checked<Value> {
+        let id = self.control(key)?["id"].clone();
+        self.input(json!([{"do":"click","id":id}]))
+    }
+
+    fn press(&mut self, key: &str) -> Checked<Value> {
+        self.input(json!([{"do":"key","key":key}]))
     }
 
     fn tracker(&mut self) -> Checked<Value> {
-        Ok(self.control("note-editor")?["state"]["tracker"].clone())
+        Ok(self.control("note-editor")?["properties"]["tracker"].clone())
     }
 
     /// Clicks a tab, a stripe button or another row that a control draws itself.
     fn pick(&mut self, key: &str, name: &str) -> Checked {
-        let control = self.control(key)?;
-        let item = control["items"]
-            .as_array()
-            .and_then(|items| items.iter().find(|item| item["name"] == name))
-            .ok_or_else(|| format!("{name} in {key}"))?;
-        let target = control["target"].as_str().ok_or("target")?;
-        self.input(target, json!([{"do":"click","at":item["at"]}]))?;
+        let id = self.control(key)?["id"].clone();
+        self.input(json!([{"do":"click","id":id,"item_name":name}]))?;
         Ok(())
     }
 
     /// Clicks an empty cell, which also gives the editor keyboard focus.
-    fn focus_tracker(&mut self) -> Checked<String> {
-        let roll = self.target("note-editor")?;
-        let state = self.tracker()?;
+    fn focus_tracker(&mut self) -> Checked {
+        let editor = self.control("note-editor")?;
+        let state = &editor["properties"]["tracker"];
         let x = state["voices"][0]["fields_x"][0].as_f64().ok_or("x")? + 4.;
         let y = state["first_row_y"].as_f64().ok_or("y")? + 4.;
-        self.input(&roll, json!([{"do":"click","at":{"x":x,"y":y}}]))?;
-        Ok(roll)
+        self.input(json!([{"do":"click","id":editor["id"],"at":at(&editor, x, y)?}]))?;
+        Ok(())
     }
 }
 
-#[test]
-fn activity_reads_hidden_console_without_changing_ui_or_revision() -> Checked {
-    let mut lab = Lab::open(
-        crate::song::Song::phrase_lab().map_err(crate::document::app_error)?,
-        false,
-    )?;
-    let play = lab.target("play")?;
-    lab.input(&play, json!([{"do":"click"}]))?;
-    let (before, revision) = (lab.ui.inspect(), lab.revision()?);
-    let read = |lab: &mut Lab| -> Checked<Reply> {
-        let (reply, answer) = sync_channel(1);
-        lab.owner.run(
-            &mut lab.ui,
-            Command::Activity(request::Activity::default(), reply),
-        );
-        Ok(answer.try_recv()?)
-    };
-    let page = read(&mut lab)?.map_err(|r| r.message)?;
-    assert!(
-        page["entries"]
-            .as_array()
-            .ok_or("entries")?
-            .iter()
-            .any(|e| e["level"] == "Error"
-                && e["source"] == "Audio"
-                && e["elapsed_ms"].is_u64()
-                && e["message"].as_str().is_some_and(|s| !s.is_empty())),
-        "{page}"
-    );
-    assert_eq!(lab.ui.inspect(), before);
-    assert_eq!(lab.revision()?, revision);
-    lab.lease.revoke();
-    assert_eq!(read(&mut lab)?.unwrap_err().code, Code::Unavailable);
-    Ok(())
+/// Writes 4.0 as 4, so that tests can compare counts.
+fn whole(value: &mut Value) {
+    match value {
+        Value::Array(values) => values.iter_mut().for_each(whole),
+        Value::Object(fields) => fields.values_mut().for_each(whole),
+        Value::Number(number) => {
+            if let Some(exact) = number.as_f64().filter(|n| n.fract() == 0.) {
+                *value = json!(exact as i64);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A place in logical pixels from a control's top left corner, as `ui_input` takes it.
+fn at(control: &Value, x: f64, y: f64) -> Checked<Value> {
+    let [_, _, width, height]: [f64; 4] = serde_json::from_value(control["bounds"].clone())?;
+    Ok(json!([x / width, y / height]))
 }

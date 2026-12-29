@@ -1,7 +1,6 @@
 //! Images, sounds and projects in a private directory that ends with the session.
-use super::{Code, Lease, Refusal, owner::Owner, request::Capture};
+use super::{Link, Refusal};
 use crate::document::Error;
-use pert_ui::{CaptureRequest, CaptureTarget, InspectionQuery, Pending, Runtime};
 use std::{
     fs::{File, Metadata, OpenOptions, TryLockError},
     io::{Read, Seek, Write},
@@ -14,80 +13,27 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// The code of a file that could not be made.
+pub(super) const FAILED: &str = "file_failed";
+/// The code of a file beyond the session's limits.
+pub(super) const LIMIT: &str = "file_limit";
 const PREFIX: &str = "pertylizer-studio-ui-";
 /// The most files one process may write.
 const IMAGES: u32 = 16;
 /// The largest file.
 const FILE: usize = 8 * 1024 * 1024;
-/// The largest image in pixels, enough for a 4K window at its native scale.
-const PIXELS: u64 = 16_000_000;
 /// Names the file that marks a directory as this module's own and lists what the
 /// session made in it.
 const MARK: &str = "session.lock";
 /// The folder of the projects a session opens and saves.
 const PROJECTS: &str = "projects";
-/// How long a capture may take, from the request to its reply.
+/// How long a file may take to encode and write.
 pub(super) const TIME: Duration = Duration::from_secs(5);
-
-type Drawing = Pending<Result<pert_ui::Capture, pert_ui::CaptureError>>;
-
-/// A requested image and the document it was requested for.
-pub(super) struct Shot {
-    pub drawing: Drawing,
-    pub revision: String,
-}
-
-pub(super) fn request(
-    owner: &Owner,
-    ui: &Runtime,
-    request: &Capture,
-    end: Instant,
-) -> Result<Shot, Refusal> {
-    owner.connected()?;
-    // The client already has its refusal, so do not draw for nobody.
-    if Instant::now() >= end {
-        return Err(Refusal::new(Code::CaptureFailed, "The window was busy"));
-    }
-    let (window, target) = match &request.target {
-        Some(handle) => {
-            let (component, _) = owner.issued.resolve(ui, handle)?;
-            (component.window, CaptureTarget::Component(component.id))
-        }
-        None => {
-            let window = ui.primary_window();
-            (window.id(), CaptureTarget::window(&window))
-        }
-    };
-    // The host renders the whole window even for a small target.
-    let frame = ui
-        .query(&InspectionQuery::new().windows())
-        .windows
-        .into_iter()
-        .flatten()
-        .find(|w| w.id == window)
-        .map(|w| w.viewport.frame_extent())
-        .ok_or_else(|| Refusal::new(Code::StaleTarget, "The window closed"))?;
-    check_pixels(frame.width(), frame.height())?;
-    Ok(Shot {
-        drawing: ui.request_capture(CaptureRequest::new(target).include_overlay(true)),
-        revision: owner.app.revision()?,
-    })
-}
-
-fn check_pixels(width: u32, height: u32) -> Result<(), Refusal> {
-    if u64::from(width) * u64::from(height) > PIXELS {
-        return Err(Refusal::new(
-            Code::CaptureLimit,
-            format!("{width}×{height} exceeds {PIXELS} pixels. Make the window smaller"),
-        ));
-    }
-    Ok(())
-}
 
 pub(super) fn check_bytes(what: &str, bytes: usize) -> Result<(), Refusal> {
     if bytes > FILE {
         return Err(Refusal::new(
-            Code::CaptureLimit,
+            LIMIT,
             format!("The {what} needs {bytes} bytes. The limit is {FILE}"),
         ));
     }
@@ -104,9 +50,7 @@ pub(super) struct Encoded {
 }
 
 impl Encoded {
-    pub(super) fn new(image: &pert_ui::host::FrameImage) -> Result<Self, Refusal> {
-        check_pixels(image.width(), image.height())?;
-        let png = image.encode_png();
+    pub(super) fn image(png: Vec<u8>) -> Result<Self, Refusal> {
         check_bytes("image", png.len())?;
         Ok(Self {
             bytes: png,
@@ -228,7 +172,7 @@ impl Images {
             .unwrap_or_else(PoisonError::into_inner);
         if *written >= IMAGES {
             return Err(Refusal::new(
-                Code::CaptureLimit,
+                LIMIT,
                 format!("The session has written its {IMAGES} files"),
             ));
         }
@@ -256,17 +200,8 @@ impl Images {
             self.list(&Made::Output { name, identity })?;
             written
         };
-        write().map_err(|error| Refusal::new(Code::CaptureFailed, error.to_string()))?;
+        write().map_err(|error| Refusal::new(FAILED, error.to_string()))?;
         Ok(path)
-    }
-
-    pub(super) fn save(
-        &self,
-        image: pert_ui::host::FrameImage,
-        end: Instant,
-        lease: Lease,
-    ) -> Result<PathBuf, Refusal> {
-        self.store(move || Encoded::new(&image), end, lease)
     }
 
     /// Encodes and writes on a thread of its own, so that a slow file system
@@ -275,9 +210,9 @@ impl Images {
         &self,
         encode: impl FnOnce() -> Result<Encoded, Refusal> + Send + 'static,
         end: Instant,
-        lease: Lease,
+        link: Link,
     ) -> Result<PathBuf, Refusal> {
-        let late = || Refusal::new(Code::CaptureFailed, "The file was not ready in time");
+        let late = || Refusal::new(FAILED, "The file was not ready in time");
         // Without room in the channel a send succeeds only if it is received.
         let (done, saved) = sync_channel(0);
         let images = self.clone();
@@ -285,7 +220,7 @@ impl Images {
             .name("studio-ui-image".into())
             .spawn(move || {
                 let written = encode().and_then(|file| {
-                    if Instant::now() >= end || !lease.held() {
+                    if Instant::now() >= end || !link.held() {
                         return Err(late());
                     }
                     images.write(&file)
@@ -294,7 +229,7 @@ impl Images {
                     images.discard(&path);
                 }
             })
-            .map_err(|error| Refusal::new(Code::CaptureFailed, error.to_string()))?;
+            .map_err(|error| Refusal::new(FAILED, error.to_string()))?;
         saved
             .recv_timeout(end.saturating_duration_since(Instant::now()))
             .map_err(|_| late())?

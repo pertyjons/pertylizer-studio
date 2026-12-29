@@ -97,7 +97,7 @@ still describe the former repository.
 | Q9 | The sampler plays a loop crossfade that ADR-0026 calls unread, and the exclusive loop accepts voice stealing that ADR-0065 refuses. Both need a recorded decision. |
 | Q10 | Should Scripts be able to read `beat`, `age`, `gate` and the other names in C9 during playback, and write `out2` to `out4`? The bundled projects "YAMS Script Demo" and "YAMS Script Lab" use them, so neither plays today. |
 | Q11 | `--mcp` edits projects without the grants and frame limits that the MCP specification requires of the bounded hosts. |
-| Q12 | `ui_activity` was added to the lab without the decision that ADR-0109 asks for. |
+| Q12 | `ui_activity` was added to the lab without the decision that ADR-0109 asks for. **Answered 2026-12-29: approved** as `studio_activity`, see [ADR-0110](../docs/decisions/ADR-0110-lab-ui-automation.md). |
 | Q13 | `host::pulse` implements the count-in of ADR-0072, but Studio has its own metronome and nothing uses the engine's. Keep or remove? |
 | Q14 | A take that becomes full is labelled `Complete`. ADR-0024 asks for `Partial`. |
 | Q15 | ADR-0013 makes the keyboard octave a saved preference. Studio forgets it when it closes. |

@@ -2086,6 +2086,7 @@ version = "0.3.228"
 source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "loom",
+ "serde",
  "thiserror 2.0.24",
 ]
 
@@ -2110,6 +2111,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-mcp"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
+dependencies = [
+ "base64",
+ "pert-ui",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "pert-ui-noto"
 version = "0.3.228"
 source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
@@ -2122,6 +2135,7 @@ dependencies = [
  "parley",
  "pert-ui-core",
  "pert-ui-scene",
+ "serde",
  "skrifa",
  "swash",
  "thiserror 2.0.24",
@@ -2134,6 +2148,7 @@ version = "0.3.228"
 source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "miniz_oxide",
+ "serde",
  "thiserror 2.0.24",
 ]
 
@@ -2265,6 +2280,7 @@ dependencies = [
  "hound",
  "pert-ui",
  "pert-ui-extras",
+ "pert-ui-mcp",
  "pert-ui-noto",
  "perty-core",
  "perty-engine",

@@ -216,68 +216,64 @@ recovery folder. Compare the file itself, because a second mount gives it anothe
 | Quit Studio, start or contact another program, anything unlisted | No tool provides it. |
 
 The client can read and write files accessible to Studio through its controls.
-The dedicated `ui_capture` and `ui_measure` tools still write their bounded
+The dedicated `ui_capture` and `studio_measure` tools still write their bounded
 outputs to the private session directory.
 
 ### Session
 
 One slot of the 32 permitted reservations. The next frame is read after
 the previous reply reached the OS, so an in-band cancellation has no pending
-work to cancel. Hangup is watched while a request runs. The owner checks the
-connection again on the UI thread before any effect. After a hangup, a timeout
+work to cancel. Hangup is watched while a request runs. pert-ui checks its
+session again on the UI thread before any effect. After a hangup, a timeout
 or a protocol error the session is revoked: a queued request has no effect,
 held input is aborted and playback stops. The document, its history and the
-window stay open, and the client reads the end of the stream. A request unanswered after 15 seconds ends the session.
+window stay open, and the client reads the end of the stream. A request unanswered after
+75 seconds ends the session; `ui_wait` alone may take 50.
 
-Input frames are limited to 64 KiB and complete replies to 16 KiB, as in the
-snapshot host. A reply the host shortens says `truncated`. Tool errors carry
-one of the codes `invalid_request`, `stale_target`, `target_unavailable`,
-`blocked_by_dialog`, `stale_revision`, `input_failed`, `not_settled`,
-`capture_failed`, `capture_limit` and `unavailable`.
+Input frames are limited to 64 KiB, as in the snapshot host, and complete replies
+to 128 KiB. An answer is one text with JSON. A tool error is
+`{"error": {"code", "message"}}` with pert-ui's code. Studio's own tools answer
+`application`, and a file that could not be made `file_failed` or `file_limit`.
+
+pert-ui's tools are attached to the root of the interface, which opening another
+project replaces. Before each call the UI thread compares the roots. If they
+differ, it attaches the tools again and opens a new session. Ids of the earlier
+project answer `gone`, and its observations and cursors have expired.
 
 ### Console activity
 
-`ui_activity` reads the live, bounded Console history across the lab session.
+`studio_activity` reads the live, bounded Console history across the lab session.
 It does not change focus, filters, pause state, playback or the document.
 An omitted or zero `offset` replaces the client's previous snapshot. Entries
 are newest first. Each reports `elapsed_ms` since session start, `source`,
 `level`, `message` and `continued`. A true `continued` joins this message
 to the next part, including across pages. A truncated page returns
 `next_offset` for the same snapshot. A nonzero offset outside that snapshot
-is an `invalid_request`. Each page requires an active connection.
-ADR-0110 does not list this tool. Its recorded approval is an open decision.
+is refused. Each page requires an active connection.
+ADR-0110 lists this tool in its amendment of 2026-12-29.
 
 ### Targets and input
 
-`ui_inspect` issues opaque handles. A handle names one mounted component in one
-window of one session. A remounted control needs a new handle. Input states the
-document revision it expects, and a pointer target must still have the bounds
-last inspected. A later inspection page needs the revision of the first.
-Keys, text and releases of keys held since an earlier request require focus on or inside the named
-target. Check every
-precondition before the first event. A dialog can be operated; controls behind
-it cannot. Refuse a pointer step where the toolkit reports that a press would
-not reach the target: `blocked_by_dialog` when a dialog or another open surface,
-such as a menu, takes it, and `target_unavailable` when another control covers the point.
+pert-ui's tools own inspection and input: ids, filters, pages, steps, and the
+refusal of a target that is gone, hidden, covered, disabled or without focus.
+Studio relies on them and tests what matters to a document:
 
-One request carries at most 64 steps. Keys follow native routing: physical key,
-base and shifted characters, and text only when no command took the key. Input
-methods are unsupported. A reply describes the state after a completed flush, or
-reports `not_settled`. It names the component that received a press, or null.
+- Input held at the end of a request stays held for at most 60 seconds.
+- `cancel`, expiry, a new session and a disconnect abort held input. They never
+  synthesize a release, because a release can commit an edit.
+- A request that was queued when the client left has no effect.
 
-Input held at the end of a request stays held for at most 60 seconds. A failed
-or refused input request, disconnect or expiry aborts it as a cancellation. Never
-synthesize a release for an abort: a release can commit an edit. An abort also
-ends input the person at the window holds.
+The tools take no expected document revision and do not notice that a target has
+moved since it was inspected. `ui_info` reports the revision as `state.revision`.
 
 ### Captures
 
-Request a capture on the UI thread and encode it elsewhere. Write PNG files with
+pert-ui takes and encodes the image. Write PNG files with
 mode 0600 in a new directory with mode 0700 under the system temporary
 directory. Limits are 16 files per process, shared with
-measured audio, 8 MiB per file, 16 megapixels per
-image and 5 seconds from request to reply. The reply holds the path, size and document
-revision before and after. If these differ, the image can show either.
+measured audio, 8 MiB per file and 5 seconds to write one. An image has at most
+10 megapixels. The reply holds the path and what pert-ui tells about the image, and never
+the image itself.
 Remove the directory when the process exits normally. Remove directories left by
 dead processes of the same user at the next start. A mark in the directory names the
 directory itself. Without it, whatever its name and files are, a directory stays.
@@ -289,9 +285,9 @@ else was saved beside it, keep the whole project folder.
 
 ### Measurements
 
-`ui_measure` reads the audio that Analyze shows: the inspected interval, or the
+`studio_measure` reads the audio that Analyze shows: the inspected interval, or the
 latest capture while it is live. It changes neither the source nor the freeze.
-Without audio it answers `target_unavailable`. The source can be a Mod Grid signal.
+Without audio it is refused. The source can be a Mod Grid signal.
 Its reply has the lowest, highest, mean, first and last value, the repetition rate
 when it is regular, and a curve of values. It has no levels, loudness or pitch,
 which say nothing about a control signal. Take the interval on the UI
@@ -305,7 +301,7 @@ dropped earlier audio. A value that does not apply is null: loudness until its
 window is full, stereo for a mono source or silence, and pitch when it is unclear.
 
 With `compare` the reply also has the levels of pinned capture A and the change
-from A to the shown audio. Without A it answers `target_unavailable`. Compare
+from A to the shown audio. Without A it is refused. Compare
 sample by sample, and step by step, only when both show the same bars of the
 arrangement at the same tempo, or the same rendered note. Otherwise `same_place`
 is null and the curve of changes is left out. Between a control signal and audio
@@ -318,21 +314,20 @@ that has a non-finite sample.
 
 ### Playback load
 
-`ui_playback` reports the latest rendered playback, during it and after its end. That
+`studio_playback` reports the latest rendered playback, during it and after its end. That
 leaves out previews of samples and captures. It tells how long blocks took to render
 against the time they play, how many took longer, and how many frames the device
 lacked. A playback without a rendered block has no times. The thread that renders
 counts the blocks, and the device callback does no extra work. Missing frames are null
-without a device. Before the first playback it answers `target_unavailable`.
+without a device. Before the first playback it is refused.
 
 ### Layout check
 
-`ui_check` lists what the toolkit's development checks report for all mounted
-windows, plus controls that are partly cut off where no scrolling can show the rest.
-What is wholly out of sight inside something that scrolls is not judged. Advisories,
-such as small targets and shortened texts, are counted and listed on request. A
-release build has no checks and says so with `available`. The check covers only what
-is mounted. It does not judge what a control paints inside itself.
+pert-ui's `ui_check` lists what the toolkit's development checks report. A release
+build has no checks and says so with the status `disabled`. `studio_layout_check` adds
+controls that are partly cut off where no scrolling can show the rest, and texts that
+are shortened. What is wholly out of sight inside something that scrolls is not judged.
+Both cover only what is mounted, and not what a control paints inside itself.
 
 ## Conformance tests
 
@@ -352,9 +347,9 @@ effects.
 | MCP-INV-004 | `mcp_inv_004_short_write_disconnect_after_peek_preserves_commit_and_reconciliation_state`, `abandoned_partial_request_is_reported_separately`. Gap: reconciliation with older and newer recovery copies. |
 | Startup negotiation | `initialize_with_a_newer_version_is_answered_with_the_session_version` |
 | Lab startup and profile | `every_other_flag_combination_is_refused_before_a_window`, `a_project_is_opened_as_a_copy`, `a_project_that_a_start_would_remove_is_recognized`, `copied_text_returns_from_the_clipboard_in_memory`, `the_lab_can_import_a_wav_outside_its_working_directory` |
-| Lab session and activity | `a_revoked_session_changes_nothing`, `a_disconnected_client_leaves_the_window_open`, `a_broken_frame_ends_the_stream_but_not_the_window`, `activity_paging_preserves_escaped_messages_and_rejects_bad_offsets` |
-| Lab targets and input | `stale_targets_and_revisions_send_nothing`, `keys_need_focus_and_points_need_a_visible_place`, `an_open_menu_covers_what_a_press_would_not_reach`, `every_abort_cancels_a_chord_without_writing_it`, `a_drag_cut_anywhere_is_whole_or_absent` |
-| Lab captures and measurements | `images_are_private_counted_and_removed`, `a_removal_cut_short_never_takes_a_later_file`, `only_the_copy_of_a_project_ends_with_the_session`, `a_measurement_needs_audio_and_valid_steps` |
+| Lab session and activity | `the_catalog_has_the_tools_of_both`, `the_tools_follow_an_opened_project`, `a_client_that_left_changes_nothing`, `a_disconnected_client_leaves_the_window_open`, `a_broken_frame_ends_the_stream_but_not_the_window`, `activity_paging_preserves_escaped_messages_and_rejects_bad_offsets` |
+| Lab targets and input | `every_abort_cancels_a_chord_without_writing_it`, `a_drag_is_whole_or_absent`, `the_tools_follow_an_opened_project`. pert-ui tests its own refusals of targets. |
+| Lab captures and measurements | `a_captured_window_is_a_private_image`, `images_are_private_counted_and_removed`, `a_removal_cut_short_never_takes_a_later_file`, `only_the_copy_of_a_project_ends_with_the_session`, `a_measurement_needs_audio_and_valid_steps`, `bad_requests_are_refused_with_a_reason` |
 | Lab playback load and layout check | `playback_and_layout_are_reported`, `deliberate_mistakes_are_found`, `what_no_scrolling_can_show_is_cut_off` |
 
 ## Unresolved questions
@@ -362,6 +357,5 @@ effects.
 | Question | Blocking? | Owner |
 |---|---|---|
 | Whether `--mcp` must follow this contract | Before offering it to untrusted clients | Maintainer |
-| Recorded approval of `ui_activity` | No | Maintainer |
 | Mapping UI controls to authorized effects and headless document custody | Before those effects | Maintainer |
 | Enabling jobs, retained results or asset transfer in a shipped host | Before submission or transfer | Maintainer |

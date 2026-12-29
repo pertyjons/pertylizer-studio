@@ -31,6 +31,7 @@ perty-engine = { path = "../engine", default-features = false }
 perty-script = { path = "../script" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+pert-ui-mcp.workspace = true
 rustix = { workspace = true, features = ["event", "fs", "pipe", "stdio"] }
 
 [dev-dependencies]

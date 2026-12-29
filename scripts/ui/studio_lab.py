@@ -41,6 +41,11 @@ def middle(control):
     return x + width / 2, y + height / 2
 
 
+def key_of(control):
+    """The key a control has in its parent."""
+    return control["path"][-1] if "path" in control else control.get("key")
+
+
 def _stop(process):
     """Ends a process and its children, and waits until all are gone."""
     # Each process leads its own session, so this reaches only what we started.
@@ -77,7 +82,7 @@ class Lab:
             source = [f"--{lab.removeprefix('--')}"] if lab else [
                 "--project", str(Path(project).resolve())]
             self._open(source, visible, size, studio)
-            if not audio and self.find(key="audio-status")["value"]:
+            if not audio and self.find(key="audio-status").get("value"):
                 self.click(key="audio-status")
         except BaseException:
             self.close()
@@ -156,21 +161,22 @@ class Lab:
         return reply["result"]
 
     def call(self, tool, **arguments):
-        """Calls one of the ui_ tools and returns its reply."""
+        """Calls one of the tools and returns its reply."""
         result = self._request("tools/call", {"name": tool, "arguments": arguments})
         body = json.loads(result["content"][0]["text"])
         if result.get("isError"):
-            raise LabError(f"{tool} {arguments}: {body}")
+            raise LabError(f"{tool} {arguments}: {body['error']}")
         return body
 
     def all(self, **query):
-        """Every control that matches, over all pages."""
-        page = self.call("ui_inspect", **query)
-        found = page["controls"]
-        while page.get("next_offset") is not None:
-            page = self.call("ui_inspect", offset=page["next_offset"],
-                             revision=page["revision"], **query)
-            found += page["controls"]
+        """Every control in view that matches, over all pages. See `ui_inspect`."""
+        found, wanted = [], {"geometry": True, **query}
+        while wanted:
+            page = self.call("ui_inspect", limit=200, **wanted)
+            # A key also finds what is out of sight in another view.
+            found += [c for c in page["components"] if c["placement"] != "hidden"]
+            # The cursor stands for the whole question.
+            wanted = {"cursor": page["next_cursor"]} if "next_cursor" in page else None
         return found
 
     def find(self, *, named=None, **query):
@@ -179,86 +185,84 @@ class Lab:
         if named is not None:
             found = [c for c in found if c.get("name", "").startswith(named)]
         if len(found) != 1:
-            names = [c.get("name") or c.get("key") for c in found]
+            names = [c.get("name") or key_of(c) for c in found]
             raise LabError(f"{query} {named or ''}: {len(found)} matches {names[:20]}")
         return found[0]
 
-    def send(self, control, *steps):
-        """Runs input steps on a control. See `Step` in mcp/ui/request.rs."""
-        revision = self.call("ui_inspect", key="none")["revision"]
-        return self.call("ui_input", target=control["target"], revision=revision,
-                         steps=list(steps))
+    def send(self, *steps):
+        """Runs input steps, at most 20 at a time. See `ui_input`."""
+        for at in range(0, len(steps), 20):
+            reply = self.call("ui_input", steps=list(steps[at:at + 20]))
+        return reply
+
+    def press(self, control):
+        """Clicks an inspected control."""
+        return self.send({"do": "click", "id": control["id"]})
 
     def click(self, **query):
-        return self.send(self.find(**query), {"do": "click"})
+        return self.press(self.find(**query))
 
-    def key(self, control, code, /, **held):
-        """Taps a key, for example `lab.key(field, "KeyA", control=True)`."""
-        return self.send(control, {"do": "key", "code": code, "with": held})
+    def key(self, chord, count=1):
+        """Taps a key where the focus is, for example `lab.key("Primary+A")`."""
+        return self.send({"do": "key", "key": chord, "count": count})
 
     def type(self, control, text, *, enter=True):
         """Replaces the text of a field."""
-        steps = [{"do": "click"}, {"do": "click"},
-                 {"do": "key", "code": "KeyA", "with": {"control": True}},
-                 {"do": "text", "text": text}]
+        steps = [{"do": "click", "id": control["id"]},
+                 {"do": "key", "key": "Primary+A"},
+                 {"do": "text", "id": control["id"], "text": text}]
         if enter:
-            steps.append({"do": "key", "code": "Enter"})
-        return self.send(control, *steps)
+            steps.append({"do": "key", "key": "Enter"})
+        return self.send(*steps)
 
     def drag(self, surface, start, end):
         """Drags between two window positions on a surface, such as a canvas."""
-        x, y, _, _ = surface["bounds"]
-        return self.send(surface, {"do": "drag",
-                                   "from": {"x": start[0] - x, "y": start[1] - y},
-                                   "to": {"x": end[0] - x, "y": end[1] - y}})
+        def inside(point):
+            x, y, width, height = surface["bounds"]
+            return [(point[0] - x) / width, (point[1] - y) / height]
+        return self.send({"do": "drag", "id": surface["id"], "at": inside(start), "to": inside(end)})
 
     def view(self, name):
         """Opens a view by its tab."""
-        tabs = self.find(key="views", detail="full")
+        tabs = self.find(key="views", items=True)
         names = [row["name"] for row in tabs["items"]]
-        for at, row in enumerate(tabs["items"]):
-            if row["name"] == name and "at" in row:
-                return self.send(tabs, {"do": "click", "at": row["at"]})
-        shown = [at for at, row in enumerate(tabs["items"]) if "at" in row]
-        if name in names and shown:
-            # Tabs outside a narrow window are reached with the keyboard.
-            wanted = names.index(name)
-            start = min(shown, key=lambda at: abs(at - wanted))
-            arrow = "ArrowRight" if wanted > start else "ArrowLeft"
-            return self.send(tabs, {"do": "click", "at": tabs["items"][start]["at"]},
-                             *[{"do": "key", "code": arrow}] * abs(wanted - start))
-        raise LabError(f"No visible tab {name}: {[row['name'] for row in tabs['items']]}")
+        if name not in names:
+            raise LabError(f"No tab {name}: {names}")
+        wanted, shown = names.index(name), tabs["value"]["selected"]
+        if "bounds" in tabs["items"][wanted]:
+            return self.send({"do": "click", "id": tabs["id"], "item_name": name})
+        # Tabs outside a narrow window are reached with the keyboard.
+        self.send({"do": "click", "id": tabs["id"], "item": shown})
+        return self.key("ArrowRight" if wanted > shown else "ArrowLeft", abs(wanted - shown))
 
     def stripe(self, name):
         """Opens or closes a tool window by its button at the window's edge."""
-        for stripe in self.all(role="toolbar", detail="full"):
-            for row in stripe.get("items", []):
-                if row["name"] == name and "at" in row:
-                    return self.send(stripe, {"do": "click", "at": row["at"]})
+        for stripe in self.all(role="Toolbar", items=True):
+            if any(row["name"] == name for row in stripe.get("items", [])):
+                return self.send({"do": "click", "id": stripe["id"], "item_name": name})
         raise LabError(f"No tool window {name}")
 
     def choose(self, row_name, /, **trigger):
         """Opens a menu or list by its button and picks the row named `row_name`, or
         else the last one starting with it."""
         opened = self.click(**trigger)["focused"]
-        menu = self.find(within=opened["target"], role=opened["role"], detail="full")
+        menu = self.find(id=opened["id"], items=True)
         names = [row["name"] for row in menu["items"]]
         rows = [at for at, row in enumerate(names) if row == row_name]
         rows = rows or [at for at, row in enumerate(names) if row.startswith(row_name)]
         if not rows:
-            self.key(menu, "Escape")
+            self.key("Escape")
             raise LabError(f"No row {row_name}: {names}")
-        move = rows[-1] - (menu["value"].get("selected") or 0)
-        arrow = {"do": "key", "code": "ArrowDown" if move > 0 else "ArrowUp"}
-        steps = [arrow] * abs(move) + [{"do": "key", "code": "Enter"}]
-        # One request holds at most 64 steps.
-        for at in range(0, len(steps), 64):
-            self.send(menu, *steps[at:at + 64])
+        value = menu.get("value")
+        move = rows[-1] - ((value.get("selected") if isinstance(value, dict) else 0) or 0)
+        if move:
+            self.key("ArrowDown" if move > 0 else "ArrowUp", abs(move))
+        self.key("Enter")
 
     def status(self):
-        """The text in the status bar. Cards have labels with the same key above it."""
-        labels = self.all(key="status", role="label")
-        return max(labels, key=lambda label: label["bounds"][1]).get("name", "")
+        """The text in the status bar. Cards have labels with the same key."""
+        bar = self.find(key="status-bar")["id"]
+        return self.find(within=bar, key="status").get("name", "")
 
     def wait(self, text, seconds=5):
         """Waits until the status bar contains `text` and returns the status."""
@@ -277,12 +281,12 @@ class Lab:
         two renders can be compared.
         """
         self.view("Analyze")
-        if not self.all(key="render-first-bar", role="text_input"):
+        if not self.all(key="render-first-bar", role="TextInput"):
             self.stripe("Render")
         self.choose(source, key="render-source")
         for key, value in (("render-first-bar", first), ("render-bars", bars)):
-            self.type(self.find(key=key, role="text_input"), str(value), enter=False)
-        self.click(key="render-arrangement", role="button")
+            self.type(self.find(key=key, role="TextInput"), str(value), enter=False)
+        self.click(key="render-arrangement", role="Button")
         deadline = time.monotonic() + seconds
         while True:
             notice = self.find(key="notice")["name"]
@@ -300,17 +304,17 @@ class Lab:
         """Saves the project in the lab's own folder, which ends with the lab."""
         self.choose("Save", key="title/file")
         self._stay_home()
-        self.type(self.find(key="name", role="text_input"), name, enter=False)
-        self.click(key="accept", role="button")
-        for again in self.all(name="Replace", role="button"):
-            self.send(again, {"do": "click"})
+        self.type(self.find(key="name", role="TextInput"), name, enter=False)
+        self.click(key="accept", role="Button")
+        for again in self.all(name="Replace", role="Button"):
+            self.press(again)
         return self.wait(f"/{name}.")
 
     def _stay_home(self):
         """Closes the file dialog and fails if it shows a folder outside the lab."""
-        browser = self.find(key="browser", role="group")
+        browser = self.find(key="browser", name="File browser")
         if not Path(browser["value"]).resolve().is_relative_to(self.home.resolve()):
-            self.key(browser, "Escape")
+            self.key("Escape")
             raise LabError(f"The project is in {browser['value']}, outside the lab")
 
     def open(self, name="Project.ptz.zip"):
@@ -318,15 +322,15 @@ class Lab:
         self.choose("Open", key="title/file")
         self._stay_home()
         deadline = time.monotonic() + 5
-        while not (rows := [row for row in self.all(within=self.find(key="entries")["target"],
-                            key="name", role="label") if row["name"] == name]):
+        while not (rows := [row for row in self.all(within=self.find(key="entries")["id"],
+                            key="name", role="Label") if row["name"] == name]):
             if time.monotonic() > deadline:
                 raise LabError(f"No project {name} in the lab's folder")
             time.sleep(0.05)
-        self.send(rows[0], {"do": "click"})
-        self.click(key="accept", role="button")
+        self.press(rows[0])
+        self.click(key="accept", role="Button")
         deadline = time.monotonic() + 10
-        while self.all(key="accept", role="button"):
+        while self.all(key="accept", role="Button"):
             if time.monotonic() > deadline:
                 raise LabError(f"{name} did not open")
             time.sleep(0.05)
@@ -337,15 +341,18 @@ class Lab:
     def check(self, *, advisories=False):
         """What is wrong with the shown layout, such as overlaps and cut off controls."""
         report = self.call("ui_check", advisories=advisories)
-        if not report["available"]:
+        if report["status"] == "disabled":
             raise LabError("This build has no layout checks. Use a debug build")
-        if report["truncated"]:
-            raise LabError(f"Too many issues to list: {report['issues'][:3]}")
-        return report["issues"]
+        issues = report["errors"] + report.get("advisories", [])
+        own = self.call("studio_layout_check")
+        issues += [dict(cut, code="CutOff") for cut in own["cut_off"]]
+        if advisories:
+            issues += [dict(text, code="ShortenedText") for text in own["shortened"]]
+        return issues
 
     def layout(self, *, advisories=False):
         """Opens every view and returns its issues by the name of the view."""
-        names = [row["name"] for row in self.find(key="views", detail="full")["items"]]
+        names = [row["name"] for row in self.find(key="views", items=True)["items"]]
         found = {}
         for name in names:
             self.view(name)
@@ -354,15 +361,24 @@ class Lab:
 
     def playback(self):
         """How long blocks take to render, and what the audio device lacked."""
-        return self.call("ui_playback")
+        return self.call("studio_playback")
 
     def pin(self):
         """Keeps the shown audio as capture A for `measure(compare=True)`."""
-        self.click(key="pin-a", role="button")
+        self.click(key="pin-a", role="Button")
+        # Analyze keeps it a moment after the click.
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                return self.measure(steps=1, compare=True)["reference"]
+            except LabError:
+                if time.monotonic() > deadline:
+                    raise
+            time.sleep(0.05)
 
     def measure(self, path=None, *, steps=100, compare=False):
         """Measures the audio that Analyze shows, and saves it as WAV if given a path."""
-        reading = self.call("ui_measure", steps=steps, compare=compare, save=path is not None)
+        reading = self.call("studio_measure", steps=steps, compare=compare, save=path is not None)
         if path is not None:
             shutil.copyfile(reading["path"], path)
         return reading
@@ -387,13 +403,13 @@ def main():
             for view, issues in lab.layout(advisories=True).items():
                 print(f"{view}: {len(issues)} issues")
                 for issue in issues:
-                    keys = " ".join(control["key"] for control in issue["controls"])
-                    print(f"  {issue['code']} {keys}: {issue['message']}")
+                    print(" ", json.dumps(issue, ensure_ascii=False))
             return
         if options.view:
             lab.view(options.view)
         for control in lab.all():
-            print(*(f"{name}={control[name]!r}" for name in ("key", "role", "name", "value")
+            control["key"] = key_of(control)
+            print(*(f"{name}={control[name]!r}" for name in ("id", "key", "role", "name", "value")
                     if name in control))
         print("status:", lab.status())
         if options.shot:

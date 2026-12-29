@@ -4,8 +4,8 @@ use super::*;
 fn inspection_reads_cells_and_changes_nothing() -> Checked {
     let mut lab = Lab::new()?;
     lab.focus_tracker()?;
-    let (before, revision) = (lab.ui.inspect(), lab.revision()?);
-    let all = lab.inspect(Inspect::default())?;
+    let (before, revision) = (lab.ui.inspect().components, lab.revision()?);
+    let all = lab.tool("ui_inspect", json!({}))??;
     assert!(all["matched"].as_u64().ok_or("matched")? > 50);
     let state = lab.tracker()?;
     assert_eq!(
@@ -16,7 +16,7 @@ fn inspection_reads_cells_and_changes_nothing() -> Checked {
         state["voices"][0]["fields_x"],
         json!([76, 124, 164, 229, 286])
     );
-    assert_eq!(lab.ui.inspect(), before);
+    assert_eq!(lab.ui.inspect().components, before);
     assert_eq!(lab.revision()?, revision);
     Ok(())
 }
@@ -25,18 +25,10 @@ fn inspection_reads_cells_and_changes_nothing() -> Checked {
 fn recorded_chord_is_visible_while_held_and_one_undo() -> Checked {
     let mut lab = Lab::new()?;
     let before = lab.revision()?;
-    let record = lab.target("note-editor-step-record")?;
-    lab.input(&record, json!([{"do":"click"}]))?;
-    let editor = lab.focus_tracker()?;
-    let held = lab.input(
-        &editor,
-        json!([
-            {"do":"key","code":"KeyZ","press":"down"},
-            {"do":"key","code":"KeyC","press":"down"},
-            {"do":"key","code":"KeyB","press":"down"},
-        ]),
-    )?;
-    assert_eq!(held["held"], json!(["KeyB", "KeyC", "KeyZ"]));
+    lab.click("note-editor-step-record")?;
+    lab.focus_tracker()?;
+    let keys = |act: &str| ["Z", "C", "B"].map(|key| json!({"do":act,"key":key}));
+    lab.input(json!(keys("key_down")))?;
     assert_eq!(
         lab.revision()?,
         before,
@@ -44,14 +36,7 @@ fn recorded_chord_is_visible_while_held_and_one_undo() -> Checked {
     );
     let chord = lab.tracker()?["held_chord"].clone();
     assert_eq!(chord.as_array().ok_or("chord")?.len(), 3);
-    lab.input(
-        &editor,
-        json!([
-            {"do":"key","code":"KeyZ","press":"up"},
-            {"do":"key","code":"KeyC","press":"up"},
-            {"do":"key","code":"KeyB","press":"up"},
-        ]),
-    )?;
+    lab.input(json!(keys("key_up")))?;
     let state = lab.tracker()?;
     let first: Vec<_> = state["cells"]
         .as_array()
@@ -61,10 +46,7 @@ fn recorded_chord_is_visible_while_held_and_one_undo() -> Checked {
         .map(|cell| cell["note"].clone())
         .collect();
     assert_eq!(Value::from(first), chord);
-    lab.input(
-        &editor,
-        json!([{"do":"key","code":"KeyZ","with":{"control":true}}]),
-    )?;
+    lab.press("Primary+Z")?;
     let undone = lab.tracker()?;
     assert_eq!(undone["cells"][0]["row"], 4, "{undone}");
     Ok(())
@@ -74,24 +56,41 @@ fn recorded_chord_is_visible_while_held_and_one_undo() -> Checked {
 /// place of equals types something else, and changes nothing.
 #[test]
 fn minus_and_plus_follow_the_character_on_a_swedish_keyboard() -> Checked {
+    use pert_ui::{
+        KeyAction, KeyCode,
+        host::{CommandKey, CommandKeyInput},
+    };
     let mut lab = Lab::new()?;
-    let editor = lab.focus_tracker()?;
-    let down: Vec<_> = (0..4)
-        .map(|_| json!({"do":"key","code":"ArrowDown"}))
-        .collect();
-    lab.input(&editor, down.into())?;
+    lab.focus_tracker()?;
+    lab.input(json!([{"do":"key","key":"ArrowDown","count":4}]))?;
     assert_eq!(lab.tracker()?["cells"][0]["note"], "A3");
-    for (code, typed, note) in [
-        ("Minus", "+", "A♯3"),
-        ("Slash", "-", "A3"),
-        ("Equal", "´", "A3"),
-        ("Slash", "-", "G♯3"),
+    // A client sends characters, so the places come from the window here.
+    for (physical, typed, note) in [
+        (KeyCode::Minus, '+', "A♯3"),
+        (KeyCode::Slash, '-', "A3"),
+        (KeyCode::Equal, '´', "A3"),
+        (KeyCode::Slash, '-', "G♯3"),
     ] {
-        lab.input(
-            &editor,
-            json!([{"do":"key","code":code,"base":typed,"logical":typed}]),
-        )?;
-        assert_eq!(lab.tracker()?["cells"][0]["note"], note, "{code} {typed}");
+        for action in [KeyAction::Press, KeyAction::Release] {
+            lab.ui.command_key_input(CommandKeyInput {
+                physical,
+                action,
+                base: Some(CommandKey::Character(typed)),
+                logical: Some(CommandKey::Character(typed)),
+                has_text: true,
+                composing: false,
+            })?;
+        }
+        lab.ui.flush_windows(lab.ui.now())?;
+        assert_eq!(
+            lab.tracker()?["cells"][0]["note"],
+            note,
+            "{physical:?} {typed}"
+        );
+    }
+    for (key, note) in [("+", "A3"), ("-", "G♯3")] {
+        lab.press(key)?;
+        assert_eq!(lab.tracker()?["cells"][0]["note"], note, "{key}");
     }
     Ok(())
 }
@@ -119,11 +118,7 @@ fn the_note_row_keeps_its_height_without_a_note() -> Checked {
     lab.focus_tracker()?;
     let empty = lab.control("note-editor")?["bounds"].clone();
     lab.control("note-editor-empty-pitch")?;
-    let editor = lab.target("note-editor")?;
-    let down: Vec<_> = (0..4)
-        .map(|_| json!({"do":"key","code":"ArrowDown"}))
-        .collect();
-    lab.input(&editor, down.into())?;
+    lab.input(json!([{"do":"key","key":"ArrowDown","count":4}]))?;
     lab.control("note-editor-note-pitch")?;
     assert_eq!(lab.control("note-editor")?["bounds"], empty);
     Ok(())
@@ -132,20 +127,15 @@ fn the_note_row_keeps_its_height_without_a_note() -> Checked {
 #[test]
 fn a_new_edit_replaces_the_undo_message() -> Checked {
     let mut lab = Lab::new()?;
-    let editor = lab.focus_tracker()?;
-    let mut steps: Vec<_> = (0..4)
-        .map(|_| json!({"do":"key","code":"ArrowDown"}))
-        .collect();
-    steps.push(json!({"do":"key","code":"Minus"}));
-    lab.input(&editor, steps.into())?;
-    let undo = json!([{"do":"key","code":"KeyZ","with":{"control":true}}]);
-    lab.input(&editor, undo)?;
+    lab.focus_tracker()?;
+    lab.input(json!([{"do":"key","key":"ArrowDown","count":4},{"do":"key","key":"-"}]))?;
+    lab.press("Primary+Z")?;
     assert!(
         lab.control("status")?
             .to_string()
             .contains("Undo completed")
     );
-    lab.input(&editor, json!([{"do":"key","code":"Minus"}]))?;
+    lab.press("-")?;
     assert!(!lab.control("status")?.to_string().contains("completed"));
     Ok(())
 }
@@ -155,21 +145,14 @@ fn the_timeline_is_listed_with_its_clips() -> Checked {
     let song = crate::app::arrangement_lab().map_err(|e| e.to_string())?;
     let mut lab = Lab::open(song, false)?;
     lab.pick("views", "Arrangement")?;
-    let listed = lab.inspect(Inspect {
-        name: Some("timeline".into()),
-        ..Inspect::default()
-    })?;
-    assert_eq!(listed["controls"][0]["key"], "timeline", "{listed}");
-    let timeline = lab.target("timeline")?;
-    let state = lab.control("timeline")?["state"]["timeline"].clone();
+    let timeline = lab.control("timeline")?;
+    let state = &timeline["properties"]["timeline"];
     let track = &state["tracks"][0];
-    let click = json!([{"do":"click","at":{
-        "x": state["first_bar_x"].as_f64().ok_or("x")? + 10.,
-        "y": track["y"].as_f64().ok_or("y")? + 10.,
-    }}]);
+    let x = state["first_bar_x"].as_f64().ok_or("x")? + 10.;
+    let y = track["y"].as_f64().ok_or("y")? + 10.;
     assert_eq!(track["clips"], json!([]));
-    lab.input(&timeline, click)?;
-    let state = lab.control("timeline")?["state"]["timeline"].clone();
+    lab.input(json!([{"do":"click","id":timeline["id"],"at":at(&timeline, x, y)?}]))?;
+    let state = lab.control("timeline")?["properties"]["timeline"].clone();
     let clip = &state["tracks"][0]["clips"][0];
     assert_eq!(clip["start_bar"], 1, "{state}");
     assert_eq!(clip["bars"], 1);
@@ -185,29 +168,11 @@ fn the_timeline_is_listed_with_its_clips() -> Checked {
 #[test]
 fn modifiers_work_after_the_window_system_reported_none() -> Checked {
     let mut lab = Lab::new()?;
-    let editor = lab.focus_tracker()?;
+    lab.focus_tracker()?;
     let none = pert_ui::Modifiers::default();
     lab.ui.native_modifiers(none)?;
-    let search = json!([{"do":"key","code":"KeyP","with":{"control":true,"shift":true}}]);
-    lab.input(&editor, search)?;
-    assert!(lab.target("search").is_ok());
-    assert_eq!(lab.ui.keyboard().modifiers(), none);
-    Ok(())
-}
-
-#[test]
-fn an_aborted_modifier_is_not_reported_as_held() -> Checked {
-    let mut lab = Lab::new()?;
-    let editor = lab.focus_tracker()?;
-    let none = pert_ui::Modifiers::default();
-    lab.ui.native_modifiers(none)?;
-    lab.input(
-        &editor,
-        json!([{"do":"key","code":"ControlLeft","press":"down"}]),
-    )?;
-    assert!(lab.ui.keyboard().modifiers().control);
-    let (hold, _) = lab.timer.try_recv()?;
-    lab.owner.run(&mut lab.ui, Command::Expire(hold));
+    lab.press("Primary+Shift+P")?;
+    lab.control("search")?;
     assert_eq!(lab.ui.keyboard().modifiers(), none);
     Ok(())
 }

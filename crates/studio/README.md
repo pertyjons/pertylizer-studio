@@ -1355,25 +1355,35 @@ starts Studio itself:
 }}}
 ```
 
+The tools that start with `ui_` come from pert-ui, and those that start with
+`studio_` tell what the interface does not show. Call `ui_info` first.
+
 | Tool | Use |
 |---|---|
-| `ui_activity` | Read live Console history, newest first, even when hidden, paused or filtered. Pass `{}` to start a snapshot and `{"offset": N}` with the returned `next_offset` to continue. |
-| `ui_inspect` | Lists controls with role, name, value and bounds. Ask for one `key` with `detail` set to `full` to get rows, help and state. The key `note-editor` gives the Tracker's cursor, voices, automation lanes, held chord and visible notes, `song-tracker` the rows of every track, and `timeline` the Arrangement's visible tracks and clips. |
-| `ui_input` | Sends clicks, drags, scrolls, keys and text to a `target` from the latest inspection. Pass the latest `revision`. A step is refused when a dialog, an open menu or another control would take the press. |
-| `ui_capture` | Saves a PNG and returns its path. |
-| `ui_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. A Mod Grid signal gives values instead of levels. |
-| `ui_playback` | Tells how long the latest playback took to render, how many blocks were too slow and how many frames the audio device lacked. |
-| `ui_check` | Lists controls that overlap, are cut off or cannot be clicked, without a picture. Set `advisories` to also list small targets and shortened texts. Needs a debug build. |
+| `ui_info` | Tells the windows, the tools and the project's `revision`. |
+| `ui_inspect` | Finds components by `key`, `role`, `name` and more, and gives their `id`, value and place. Set `items` to get the rows of a menu or list, and `properties` for what Studio reports. The key `note-editor` gives the Tracker's cursor, voices, automation lanes, held chord and visible notes, `song-tracker` the rows of every track, and `timeline` the Arrangement's visible tracks and clips. |
+| `ui_input` | Clicks, drags, scrolls, presses keys, types and reveals, in up to 20 steps. A step is refused when something covers its target. |
+| `ui_wait`, `ui_diff` | Wait for a component or a value, and compare with an earlier inspection. |
+| `ui_hit_test`, `ui_check` | Tell what a press would reach, and list overlaps and other layout mistakes. `ui_check` needs a debug build. |
+| `ui_capture` | Saves a PNG and returns its path. With `marks` the controls are framed and numbered with their ids. |
+| `studio_activity` | Reads live Console history, newest first, even when hidden, paused or filtered. Pass `{}` to start a snapshot and `{"offset": N}` with the returned `next_offset` to continue. |
+| `studio_measure` | Measures the audio that Analyze shows: levels, clipped samples, jumps, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set `compare` to get the change from pinned capture A, and `save` to get a WAV file. A Mod Grid signal gives values instead of levels. |
+| `studio_playback` | Tells how long the latest playback took to render, how many blocks were too slow and how many frames the audio device lacked. |
+| `studio_layout_check` | Lists controls that are cut off for good and texts that are shortened. |
 
-Each `ui_activity` entry contains `elapsed_ms` from session start, `source`,
+An error has the form `{"error": {"code": …, "message": …}}`. Opening another
+project replaces every component, and ids from before answer `gone`.
+
+To set a number, click it, press `Enter`, send `text` to its id and press
+`Enter` again.
+
+Each `studio_activity` entry contains `elapsed_ms` from session start, `source`,
 `level` (Info, Warning or Error), `message` and `continued`. When `continued`
 is true, append the following entry’s message, even across a page boundary.
 A fresh request replaces the snapshot. It can include paths and messages
 from earlier projects in the same Studio session.
 
-Keys are named by their position on a US keyboard. To act as another layout,
-also give the character the key types. On a Swedish keyboard, the key right of
-0 is `{"do":"key","code":"Minus","base":"+","logical":"+"}`.
+Keys are named by what they type, such as `+`, `Primary+Z` or `ArrowDown`.
 
 With `--project` the lab opens a copy in a temporary folder. **Save** changes the copy,
 which is removed when you close the window. To keep your work, save it under another
@@ -1393,7 +1403,7 @@ what the view shows. It needs `mutter` and `dbus-run-session`.
 
 Analyze works there without audio output. Start **Play arrangement**, choose
 **Freeze** and capture its tabs to see the last four seconds of the master. Call
-`ui_measure`, or `lab.measure()` in the script, to get them as numbers.
+`studio_measure`, or `lab.measure()` in the script, to get them as numbers.
 
 `python3 -B scripts/ui/studio_lab.py song.ptz.zip --check` opens every view of a copy
 of your project and lists what is wrong with the layout.
