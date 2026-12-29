@@ -10,7 +10,7 @@
 | Related | ADR-0001, ADR-0054, ADR-0078, ADR-0081, ADR-0086, ADR-0088, ADR-0089, ADR-0090 |
 | Supersedes | — |
 | Amends | ADR-0078 and ADR-0081 application refusal only within ADR-0088's approved default-off software route |
-| Superseded by | — |
+| Superseded by | [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) amends the recording and tap refusal; [ADR-0099](ADR-0099-structural-mixed-continuation.md) amends compatible-edit admission |
 
 [ADR-0099](ADR-0099-structural-mixed-continuation.md) extends compatible-edit admission
 with a separate lineage-gated structural entry. No-source callers retain the fixed

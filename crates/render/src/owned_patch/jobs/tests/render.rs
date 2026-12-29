@@ -2,6 +2,16 @@
 use super::*;
 
 #[test]
+fn a_job_runs_on_an_offline_host_and_not_on_a_fixture() {
+    let request = options(AudioJobKind::Render);
+    let profile = request.host.prepare(request.shape).unwrap();
+    assert_eq!(
+        profile.capabilities().source(),
+        perty_engine::profile::CapabilitySource::Offline
+    );
+}
+
+#[test]
 fn arrangement_preview_uses_the_captured_sampler_after_edits() {
     let mut service = service();
     let snapshot = service.read().snapshot().clone();
@@ -182,9 +192,7 @@ fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm
     let edited = service.read().snapshot().revision();
     assert_ne!(edited, original);
     let captured = jobs.captured(id).unwrap();
-    let JobCapture::Canonical(source) = captured.input.as_ref() else {
-        panic!()
-    };
+    let source = captured.input.as_ref();
     assert_eq!(source.revision(), original);
     assert!(
         source
@@ -199,7 +207,7 @@ fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm
     drop(release);
     let observation = finish(&mut jobs, id);
     assert_eq!(observation.state, JobState::Cancelled);
-    assert_eq!(observation.input, InputIdentity::Canonical(original));
+    assert_eq!(observation.input, original);
     assert!(jobs.result(id).unwrap().payload.is_none());
     assert_eq!(service.read().snapshot().revision(), edited);
     collect(&mut service, pcm, AssetCollectionStatus::PinnedOrphan);

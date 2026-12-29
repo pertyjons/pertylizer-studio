@@ -23,7 +23,7 @@ use crate::{
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
 };
 
-/// Preparation policy for the default-off running-edit consumer. Producer shares are unchanged.
+/// Preparation policy for the running-edit consumer. Producer shares are unchanged.
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct RunningReplacementRequest {

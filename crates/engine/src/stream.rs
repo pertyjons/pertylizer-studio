@@ -1,6 +1,6 @@
 //! The stream's preparation and identity-owning half.
 //!
-//! [ADR-0050](../../../plans/v2/decisions/ADR-0050-transport-activation.md) clause 9 gives a
+//! [ADR-0050](../../../docs/decisions/ADR-0050-transport-activation.md) clause 9 gives a
 //! stream two owners. Preparation runs off-thread. ADR-0072 permits only the bounded live
 //! offers in `stream/live.rs` on its exclusive immutable audition callback. This owns the current
 //! anchor, the identity **minter**, and the building of anything a schedule needs; the

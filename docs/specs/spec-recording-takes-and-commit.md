@@ -5,15 +5,17 @@
 | Status | Current |
 | Phase | 9/10B |
 | Created | 2026-09-11 |
-| Last reviewed | 2026-10-27 |
+| Last reviewed | 2026-12-29 |
 | Based on | ADR-0024, ADR-0036, ADR-0023, ADR-0032, ADR-0038, ADR-0049, ADR-0054, ADR-0055, ADR-0066, ADR-0103 |
 | Invariant prefix | TAKE |
 | Supersedes | — |
 | Superseded by | — |
 
 Only a `Current` specification constrains implementation; see [README.md](README.md).
-This contract is accepted for the consuming implementations. P09-S002–S005's bounded
-storage, exact-input, projection and host-interruption checks and remaining consumer obligations are separated below.
+Each part has one level: `production` when Studio uses it by default, `simulated, test only`,
+or `behind mixed-transfer-rehearsal, off by default`. Two recorders exist. Studio uses the
+[production loop recorder](#production-loop-recorder). The
+[engine note recorder](#engine-note-recorder) is a conformance model that only tests use.
 
 ## Scope
 
@@ -23,13 +25,10 @@ Application Core commit. Capture and project commit are separate success states.
 
 ## Non-goals
 
-No project format, durable recovery encoding, canonical revision representation
-or general transaction service is introduced. Those remain Phase 10A/10B/10D.
-Physical clock mapping remains ADR-0022. ADR-0065 supplies the exclusive compiled
-loop owner, and ADR-0066 supplies its serial recording-boundary consumer. Concurrent
-input transfer and loop session controls remain open. ADR-0055 continues to refuse
-loop-bearing ordinary activations.
-The recorder may be tested against synthetic input and boundary logs first.
+This contract introduces no project format and no durable recovery encoding. A take
+lives in memory only. Physical clock mapping remains ADR-0022. ADR-0065 supplies the
+engine's exclusive compiled loop owner, and ADR-0055 continues to refuse loop-bearing
+ordinary activations.
 
 ## Terminology
 
@@ -57,6 +56,10 @@ frontier; the take's seal watermark is the minimum across its sources.
 ## Invariants
 
 The following requirements are normative.
+
+Level: production for note takes recorded over a loop, with the limits and deviations in
+[Production loop recorder](#production-loop-recorder); audio takes, several sources and
+physical input are simulated, test only.
 
 ### TAKE-INV-001 — Arming and capture ownership
 
@@ -209,7 +212,7 @@ other retained passes. `PassId` is a checked non-reused session counter, not a
 renderer generation or the pass's vector index. Exhaustion finalizes the
 recording before another pass is admitted.
 
-The recorder consumes an ordered `PassBoundary` carrying the effective engine
+The recorder consumes an ordered pass boundary carrying the effective engine
 time, old/new pass identities, loop interval and the new transport mapping.
 At boundary `T`, pass A owns events before `T` and pass B owns events at/after
 `T`. Apply the session boundary before other producers at the same sample,
@@ -231,6 +234,9 @@ refuses. Pedal/controller state at selection start must be representable by the
 target or projection refuses under the existing expression rule. Thus separate
 pass storage promises neither seamless isolated-pass playback nor silent cuts.
 
+The rest of this invariant describes the engine's serial loop capture. Studio's
+recorder derives its passes from the playing loop's clock instead.
+
 ADR-0065 supplies sample-exact compiled wraps within an exclusive owner. Its finite
 journal retains successful whole-render boundaries and a terminal endpoint.
 [ADR-0066](../decisions/ADR-0066-serial-loop-capture-segmentation.md) binds that actual
@@ -241,8 +247,8 @@ still supplies serial publication order; this is not a concurrent source merge.
 
 Loop context retains the original musical interval and tempo. Their forward frame
 endpoints and rate must match the loop; unsupported mappings refuse. A loop take has
-an explicit mapping kind and no single linear anchor. Automatic note projection
-refuses it until the pass-aware projection contract above is implemented.
+an explicit mapping kind and no single linear anchor. The linear note projection
+refuses it; the loop projection maps each pass.
 
 Raw sealing waits behind a barrier until actual audio observation ends and all
 participating source fences cover the selected endpoint; interruption additionally
@@ -285,9 +291,6 @@ intersection never admits clipped input.
 under ADR-0070 preserves observations and outcomes across merger/audio transfer.
 Joined recovery applies quality before exposing results; uncertain observations
 outside an interrupted take's final frozen selection remain diagnostic-only.
-Physical clocks, qualified worker deadlines and restart retain their first-consumer
-gates. ADR-0055 continues to protect ordinary activation-based schedulers. No
-concurrent live-loop activation or Phase 9 exit follows from these finite consumers.
 
 ### TAKE-INV-004 — Runtime timing and project projection
 
@@ -326,8 +329,6 @@ an inverse. Preparation failure leaves the take/old prepared capture untouched.
 Finite capture windows are explicit: reaching the prepared window's end seals
 the segment, and extending it requires a newly admitted window. A loop reuses
 one certified interval plus its pass mapping, not an unbounded table of passes.
-The conformance tests are required before enabling the projection implementation;
-the bounded exact-input implementation's checks are recorded below.
 
 Optional quantization snaps note starts to the selected musical grid, choosing
 the earlier grid point on a tie and preserving the derived note duration;
@@ -335,11 +336,12 @@ velocity and pedal/expression timing are unchanged. Retain the unsnapped take.
 A nonpositive projected duration, unrepresentable value, or snapped note outside
 the allowed target interval blocks that projection with the affected occurrence
 named. Do not silently delete, truncate or move the note back into range.
+The production loop recorder differs for very short notes; see its section.
 
 Input/output latency, the render adapter's Q and any user offset must have one
 named compensation owner and a recorded applied correction. Never subtract a
 callback estimate twice. ADR-0022 must settle the mapping and compensation used
-before a production recorder can claim aligned placement.
+before a recorder can claim aligned placement. Studio applies zero compensation.
 
 ### TAKE-INV-005 — Overdub, replace and concurrent project edits
 
@@ -365,16 +367,20 @@ interrupted take is never automatically committed as replace; the user must
 explicitly select its retained material and replacement interval. Ordinary
 complete takes may commit under the mode already selected when arming.
 
-These are recording-specific requirements on Phase 10B. They do not declare
-ADR-0035 accepted or choose its general transaction implementation. A commit
-consumer cannot ship until canonical revisions, identities and undo storage
-can enforce them together.
+Recovery of an incomplete take is not built. The commit owner refuses every draft that
+carries a recovery selection, and it refuses a take that is not `Complete`. Studio offers
+only Discard for such a take. A take that a playback or device failure ends is today
+labelled `Complete` with the reason shown, so it can be applied, also as a replacement.
+IO-INV-004 and TAKE-INV-001 require `Interrupted`. The owner has two open decisions: whether to
+build recovery, and how to label and offer a take that a failure ended. If the label changes
+before recovery exists, such a take can only be discarded.
 
 #### Recording Application commit consumer
 
+Level: production for loop note takes; audio takes and mixed audio are simulated, test only
+
 ADR-0103 selects the following in-memory consumer rules refining TAKE-INV-005.
-Implementation qualification is separate; the contract creates no persisted or
-frontend wire schema and no general APP retry semantics.
+They create no persisted or frontend wire schema and no general APP retry semantics.
 
 One serial cold owner holds the recorder, Application Core, capture ledger,
 asset reservations and immutable arm snapshots. Arm, input consumption, prepare,
@@ -475,17 +481,6 @@ Only resolved rows release their reservations cold. Expired generation-qualified
 capabilities never identify a reused row. Process crash recovery and cross-instance
 transfer are not claims of this in-memory service.
 
-Required witnesses before enabling this consumer: a late fault immediately
-before/after reservation; interleaved Arm; stale/foreign/deleted targets and failed
-last item; full ledger with existing-row progress; independent raw/completed/pin
-budget exhaustion; lost Arm with enumeration, commit, acknowledgement, successor
-and disposal responses;
-stale acknowledgements; first-attempt conflict after moved-placement/tempo edits and explicit successor
-mapping/tempo validation; close with
-every unresolved state; no post-reservation fallible canonical work; and note/audio
-replace/overdub through ordinary history and optimistic concurrency. Unsupported
-audio replace remains a Phase 10B blocker, not satisfied by an overdub-only refusal.
-
 ### TAKE-INV-006 — Capacity, finalization and audio assets
 
 Define ordinary capture capacity separately from emergency finalization space.
@@ -519,8 +514,8 @@ to exceed the total admitted audio-frame or retained-asset storage budget.
 All custody is retained until commit/discard and final reference retirement.
 A capture may stop when a worker stalls arbitrarily long, but it cannot lose
 accepted data or borrow a result slot from telemetry. No live renderer event
-share is enlarged here: ADR-0054 still qualifies audition/transport producers
-separately before production enablement.
+share is enlarged here: ADR-0054 qualifies audition and transport producers
+separately.
 
 Audio capture hands preallocated sample chunks to a worker together with their
 source rate, channel layout and timing continuity. The worker creates immutable
@@ -533,8 +528,7 @@ Asset finalization precedes atomic project insertion; a failed or conflicting
 insertion keeps an owned uncommitted asset for retry. Project commit and its
 operation identity publish together. Cleanup must not delete an asset still
 held by a take, a project or undo history. Persistent asset identity, storage
-format and crash recovery are Phase 10A/10D decisions, not implied guarantees
-of an in-memory take. No runtime `SampleTime` is saved in a recovery record.
+format and crash recovery are not implied guarantees of an in-memory take. No runtime `SampleTime` is saved in a recovery record.
 
 Discard is an explicit owner action after finalization. Process-crash survival
 is not claimed until a durable take/recovery format exists; orderly shutdown
@@ -551,7 +545,7 @@ workers own sealed chunks and derived data; the GUI owns a replaceable preview.
 A final outcome (`Complete`, `Partial`, `Interrupted`) is distinct from commit
 state (uncommitted, conflict-blocked, committed or explicitly discarded) and
 from the retained quality slot. Every consumer combines outcome and quality.
-Canonical target identity and revision belong to Phase 10A and ADR-0035.
+Canonical target identity and revision belong to the project document.
 
 ## Lifecycle and timing
 
@@ -576,10 +570,92 @@ creation and reclamation run off-thread. Use the host profile's recording
 budgets and TAKE-INV-006's checked finalization reserve; no secondary uncharged
 collection may hold recording data.
 
+## Production loop recorder
+
+Level: production
+
+Studio records keys over a playing pattern loop. `ActiveLoopRecorder` in
+`crates/render/src/owned_patch/jobs/loop_record.rs` captures and projects the notes.
+`crates/studio/src/app/playback/capture.rs` starts and ends it on the render worker.
+The commit owner above keeps and applies the take.
+
+- **Source.** One source, the keys of the user interface. Arming needs its held keys and pedal
+  state. Unknown state refuses. The recorder accepts several sources with separate
+  fences; Studio binds one.
+- **Time.** A key carries the loop frame that was audible when it arrived. The recorder maps
+  that frame to a pass and a tick with the loop's clock and keeps the signed frame error.
+  Capture is never snapped, and no latency is compensated. The armed grid is applied at commit.
+- **Start.** Without a count-in, recording starts at the next rendered frame. With one, it
+  starts at a loop start at least three beats ahead. Keys held at the start are not
+  recorded, and their releases close nothing.
+- **Passes.** One take holds 32 passes. Each pass is `[start, end)`. A release at a wrap, or
+  one that rounds to it, closes the note at the end of the earlier pass. A held note
+  continues with the same occurrence identity. Recording ends by itself after the last
+  audible pass.
+- **Limits.** A take holds at most 2048 projected note segments, one per pass that a note
+  can reach, and 4 MiB of finished data. Arming reserves room for the raw events, and every accepted
+  onset reserves its own release. The document keeps one take at a time.
+- **Monitoring.** Capture comes before monitoring. A key that the renderer refuses to sound is
+  still recorded.
+- **Full take.** A note that no longer fits ends the recording. The take is `Complete` up to
+  there and says that it is full. ADR-0024 clause 8 asks for `Partial`; see below.
+- **Lost keys.** A key more than one second late, or one that maps to no position, ends the recording
+  as `Partial`. So does an overflow of the 128-event key queue. The accepted notes stay in the take.
+- **Stop.** Disarm and Stop first take the keys that wait in the queue, and then close open notes at the audible position. The loop
+  keeps playing after a disarm. Starting playback elsewhere in the loop is ignored while recording.
+- **Review.** The user chooses passes and whether to trim a carry-out note. A changed project is
+  applied through an acknowledged retry against the new revision, and the preview tells when the tempo
+  has changed. Closing the document refuses until the take is applied or discarded.
+
+These rules differ from the invariants or add to them:
+
+- A second onset on a held key closes the first note, and the next release closes the second.
+  TAKE-INV-002 requires the oldest onset to close first. The computer keyboard cannot produce
+  this input. A MIDI source needs the first-in, first-out rule before use.
+- An onset, or a release of a key that is down, is refused when its time lies before the last
+  recorded onset or release of that key. Studio ends the recording there, as it does for late input.
+- The finished take counts releases of keys that were not down. Studio does not show the count.
+- A pressed pedal or refused controller data keeps a loop take from being applied. The take
+  stays. The user interface sends neither.
+- A released note shorter than one tick becomes one tick long. TAKE-INV-004
+  refuses such a projection. Which rule applies is an open decision of the owner.
+- The finished take keeps the projected passes and segments, not the raw event log that
+  TAKE-INV-001 asks for. A late key leaves a flag, with no time, count or later attribution.
+  Whether that is enough is an open decision of the owner.
+- A full take is labelled `Complete`, so it can be applied without a choice. TAKE-INV-006 and
+  the engine recorder use `Partial`. The label is an open decision of the owner.
+
 ## Conformance tests
 
-P09-S002 implements complete typed capture configuration and a serialized
-`SimulatedTakeStore<T: Copy>` in `synth_engine_v2/src/recording.rs`. It reserves
+A row names the tests that pin the rule and any gap.
+
+| Rule | Tests and gaps |
+|---|---|
+| TAKE-INV-001 | Production: `lost_keys_end_the_take_as_partial`, `keys_that_wait_at_the_stop_belong_to_the_take`, `pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_cleanly`. Engine: `late_faults_before_and_after_seal_preserve_payload_and_require_current_quality_ack`, `minimum_source_watermark_and_explicit_allowance_control_sealing`, `arm_requires_known_state_and_retains_target_revision_mapping_and_defaults`. Gap: no Studio test covers a take that a device failure ends. |
+| TAKE-INV-002 | Production: `count_in_waits_for_a_loop_start_and_records_nothing_before_it`, `releasing_all_keys_ends_the_recorded_notes`, `pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retention`. Engine: `prearm_and_countin_keys_remain_uncaptured_and_releases_match_fifo`, `same_key_sources_channels_and_zero_velocity_releases_do_not_alias`, `sustain_does_not_delay_key_pairing_and_expression_remains_separate`. Gap: no test covers a second onset on a held key in the production recorder. |
+| TAKE-INV-003 | Production: `isolated_carry_in_and_gapped_selection_refuse`, `carry_out_refuses_by_default_and_trims_with_visible_synthetic_closure_when_opted_in`, `contiguous_multi_pass_joins_into_single_note_without_duplicate_attack`. Engine: `tracker_wrap_pairs_repeated_pitch_and_retains_pass_selection`, `nominal_carry_overflow_keeps_all_raw_and_closes_before_unadmitted_pass`, `pass_projection_preserves_occurrence_carry_and_replace_overdub_intent`. |
+| TAKE-INV-004 | Production: `ten_passes_keep_their_timing_at_every_rate_tempo_and_block`. Engine: `real_step_and_period_ramp_tables_match_exhaustive_oracle_at_every_frame`, `exhaustive_pass_refuses_interior_inversion_and_conversion_failure`, `nearest_ties_and_plateaus_choose_earliest_tick_in_interval`. Gap: physical compensation is not built. |
+| TAKE-INV-005 | `tracker_ten_pass_take_crosses_threads_commits_once_and_undoes`, `recording_owner_enforces_take_inv_005_preview_conflict_retry_replay_and_undo`, `lost_arm_commit_and_disposal_responses_are_recoverable_without_duplicate_effect`, `fault_at_final_source_fence_and_intervening_arm_both_prevent_publication`, `replace_mode_only_removes_notes_starting_inside_half_open_window`, `full_ledger_still_commits_existing_row_and_expired_generation_cannot_alias_reuse`. Gap: recovery of incomplete takes is not built. |
+| TAKE-INV-006 | Production: `a_full_take_ends_with_every_note_it_accepted`, `pattern_loop_live_recording_audible_tail_and_reserved_release_capacity`. Engine: `exhausted_ordinary_storage_preserves_data_and_all_finalization_reserves`, `aggregate_byte_limit_accounts_for_every_result_before_allocating`, `stalled_worker_pool_exhaustion_and_storage_exhaustion_retain_exact_prefixes`. Gaps: Studio records no audio, so no audio asset is ever finalized there. Replacing recorded audio, which ADR-0103 requires, is refused. |
+
+The engine's ordered capture lane is pinned by
+`count_in_and_end_exclude_equal_sample_input_until_the_boundary_runs`,
+`same_sample_commands_keep_fifo_and_a_full_queue_preserves_the_reserved_end` and
+`loss_retains_pending_command_receipts_until_explicit_drain_even_after_reconnection`.
+The software session takes are pinned by
+`software_raw_cannot_borrow_simulated_provenance_or_fixture_source_rebinding`,
+`joined_software_closure_marks_unresolved_sound_without_claiming_cancellation` and
+`completed_raw_stop_does_not_become_interrupted_when_sound_is_unknown_at_shutdown`.
+
+## Engine note recorder
+
+Level: simulated, test only
+
+Studio does not record through this storage. The adapter
+`crates/render/src/owned_patch/jobs/loop_take.rs` turns its sealed loop takes into project
+takes, and only tests call the adapter.
+
+`SimulatedTakeStore<T: Copy>` in `crates/engine/src/recording.rs` reserves
 ordinary cells, tracked-input cells, `H` terminal occurrence cells, two source
 snapshot regions, `P` pass cells and `2 * H * (P - 1)` carry cells for every
 retained-result slot. Checked aggregate bytes include the actual typed cells,
@@ -587,18 +663,6 @@ source ledgers, slot descriptors and store descriptor before allocation.
 Allocator bookkeeping is outside the requested Rust layout. This storage layer has no arm API
 or physical publisher; its opaque cells alone do not establish valid notes,
 source snapshots, audio assets or projection results.
-
-The slice's falsifier is a reservation that exceeds its checked byte budget, an
-ordinary write that consumes finalization storage, a sealed payload changed by
-late attribution, a lost result when notification stalls, or entitlement reused
-before source quiescence and current quality acknowledgement. Tests in
-`tests/capture_reservations.rs` exercise exact byte boundaries, checked overflow,
-every reserved region, ordinary/result exhaustion, two source watermarks,
-explicit lateness including zero, pre/post-seal sticky quality, empty intervals,
-stale identities and interruption without another callback. Unit tests in
-`src/recording/tests.rs` check the owned layout, identity exhaustion, explicit
-counter saturation and zero allocations/deallocations during hot operations.
-`tests/render_loop_purity.rs` includes `src/recording/hot.rs` in its checked region.
 
 Interruption before the requested start seals an empty selected interval at the
 last valid boundary; the original requested interval remains separately readable.
@@ -620,16 +684,13 @@ The result remains in its pool slot while notification carries only a lossy,
 counted hint; enumeration recovers every sealed result. Borrowed reads neither
 copy nor retire it. Explicit off-thread discard requires every synthetic source
 to quiesce and the owner to acknowledge current sticky quality. The caller must
-keep the store alive until its retained results are resolved. This serial model
-does not prove concurrent publication, backend fences or whole-session shutdown.
-The eventual publisher must attribute refusals to every retained interval and
-charge all additional context, reordering, audio and projection allocations.
+keep the store alive until its retained results are resolved.
 
-P09-S003 adds `recording::notes::SimulatedNoteRecorder`, behind `simulated-ingress`,
-for a single serialized exact-input publisher with explicit zero lateness. Its
+`recording::notes::SimulatedNoteRecorder` serves a single serialized exact-input
+publisher with explicit zero lateness. Its
 immutable arm context owns the fixture target/revision, interval, overdub/replace
 selection, quantization selection, epoch, anchor and tempo map. Those selections
-are retained intent; no projection or project mutation is enabled. Endpoint
+are retained intent and change no project. Endpoint
 mapping is not TAKE-INV-004's monotonicity certificate. Preparation charges all
 source, tracker and context arrays; arm additionally charges every retained map.
 An arm refusal consumes no result slot. Binding with a controller snapshot asserts
@@ -674,45 +735,14 @@ intermediate state. No refused-event vector is allocated. A partial/interrupted
 take remains owned and is not enabled for automatic projection or commit here.
 An early stop may narrow behind a consumed source fence while preserving raw
 out-of-selection input; arm cannot recreate that past input for a new take.
-Work is bounded by prepared `E`, `H`, `N`, `R` and `S`; these serial
-scans are not a measured production callback-time qualification.
+Work is bounded by prepared `E`, `H`, `N`, `R` and `S`.
 Tracker or identity exhaustion invalidates the source, interrupts capture and
 requires quiescence plus a fresh generation. Rebind transfers the retired source's
 diagnostic snapshot to the off-thread caller, including the first late source/time.
 Mapping changes require finalization and a new explicit arm/start; immutable
 earlier contexts remain readable.
 
-The slice's falsifier is changed raw timing or FIFO lifetime under a different
-serial delivery partition or supplied audition result, an unreserved allocation,
-a closure derived from post-end input, an arm against unknown source state, or
-late quality applied only to the newest retained result. `tests/note_capture.rs`
-checks MIDI validation, pre-arm/count-in keys, same-key and cross-source/channel
-pairing, pedal and pitch state, timestamp anomalies, start/end/stop boundaries,
-capacity interruption, retained quality, result quota, mapping changes and stale
-fence refusal. One exact log is delivered with whole, 64, 256 and irregular source
-fence intervals under three audition outcomes. An additional 39-frame partition
-places an interior fence exactly on the sample-64 event. The test compares
-source-local occurrence identity and raw timing; it does not establish physical
-callback scheduling.
-`src/recording/notes/tests.rs` checks aggregate byte boundaries including maps,
-checked identity exhaustion and zero allocations/deallocations during start,
-publication, overflow, sealing and late attribution. The purity checker includes
-`src/recording/notes/hot.rs`. The workspace gate runs the debug checks. These
-additional commands pass locally for the release checks; they are not new CI steps:
-
-```bash
-cargo test -p perty-engine --release --test note_capture
-cargo test -p perty-engine --release --lib recording::notes::tests
-```
-
-This bounded slice does not discharge TAKE-INV-001/002 as a whole: concurrent
-queues, nonzero-lateness reordering, physical synchronization, renderer audition,
-whole-session shutdown, loop passes and project transactions remain
-at their named consumer gates. The owner must retain the recorder until results
-are resolved; notifications do not transfer its sole payload or free its quota.
-
-P09-S004 adds `SimulatedNoteRecorder::project_notes` in
-`src/recording/notes/projection.rs`. This off-thread consumer returns all derived
+`SimulatedNoteRecorder::project_notes` runs off-thread. It returns all derived
 notes or a named refusal, leaving raw capture and its reservations unchanged.
 It certifies every integer tick in the retained arm interval before lookup;
 the capture-only arm API makes no promise that later projection will fit or succeed.
@@ -735,28 +765,9 @@ with the occurrence identified. Durations follow the accepted FIFO key release
 or the explicit synthetic stop closure; closure provenance remains visible.
 Only onsets inside the final selected capture interval become notes.
 Incomplete effective quality, captured sustain/expression and nonneutral initial
-controller state refuse this note-only result. A partial/interrupted take needs
-a future explicit recovery selection; no automatic salvage or controller
-conversion is implied. The result is not serialized and applies no project edit.
+controller state refuse this note-only result. The result is not serialized and applies no project edit.
 
-The slice's falsifier is any disagreement with exhaustive nearest-tick selection,
-an undetected interior inversion, use of a foreign mapping, a partial successful
-result, lost controller material, changed raw timing or an allocation outside the
-aggregate budget. `src/recording/notes/projection/tests.rs` compares real step
-and period-ramp maps against every frame in each finite test interval, including
-tempo boundaries and dense tick plateaus. Tests in `src/recording/projection/table.rs` inject
-an interior inversion and conversion failure and isolate both tie rules.
-Other checks cover FIFO same-key duration under delivery partitions and changed
-audition times, retained-map replacement, foreign session/epoch, finite range,
-checked tick/byte admission, quantization, synthetic closure, invalid lifetime
-and controller/quality refusal. An empty cancelled count-in keeps its unused
-initial controllers without inventing notes. Compile-fail examples hold the
-exclusive projection borrow through last use and actual destruction.
-These tests discharge the finite exact-input lookup and
-note-only projection subset of TAKE-INV-004. Physical compensation and canonical
-project output remain at their named consumer gates.
-
-The loop consumer adds `project_loop_notes` over the same retained context and
+`project_loop_notes` works over the same retained context and
 exclusive recorder loan. It intersects each selected occurrence with the retained
 pass windows, maps both endpoints through that pass's original position, and
 returns segments carrying the stable pass and occurrence identities. Only the
@@ -772,8 +783,7 @@ Replace and overdub remain immutable take intent; this consumer neither resolves
 conflicts with existing notes nor edits a project. Controller and effective-quality
 refusals are the same as for the linear note-only consumer. Checked admission
 includes all derived segments before allocation; any failure preserves raw capture.
-The loop projection tests exercise crossing occurrence identity, pass boundaries,
-continuation provenance, both modes and quantization refusal. An intersection
+An intersection
 shorter than one representable musical tick refuses the whole view with an invalid
 lifetime; it is never silently stretched or discarded. A key release exactly at a
 loop boundary may retain raw carry metadata, but projection emits only the
@@ -786,29 +796,24 @@ do not use the audition renderer's actual-time result. Ordered panic retains a
 Complete take with Panic closure provenance. Count-in does not create recorded
 onsets for held pre-roll keys. [ADR-0072](../decisions/ADR-0072-finite-live-audition-and-count-in.md)
 owns count-in; [ADR-0073](../decisions/ADR-0073-continuous-simulated-live-input.md)
-owns reusable audition custody and the simulated immutable in-memory PCM result.
+owns reusable audition custody and the immutable in-memory PCM result.
 Its PCM worker retains original rate/layout, clock and chunk stamps, a valid sample
 prefix and first missing source frame. Monitor drops never modify this result.
-Persistent asset storage and project commits remain Phase 10 work.
+Persistent audio assets are not built.
 
-P09-S005 connects this recorder to one simulated output generation. The
-[host I/O conformance record](spec-host-io-lifecycle.md#conformance-tests) owns the
-lifecycle checks. Capture admission closes when that output quiesces; the recorder
+The recorder can belong to one simulated output generation; see
+[Simulated output host](spec-host-io-lifecycle.md#simulated-output-host). Capture admission closes when that output quiesces; the recorder
 freezes its selection against the minimum acknowledged source frontier and retains
 raw out-of-selection input. Source shutdown acknowledgements cannot move that
 boundary. Count-in with no acknowledged frontier seals an empty interrupted take.
 The recorder's added host identity and interruption state are part of its charged
 descriptor. Source-by-source finalization uses the existing terminal reserves.
 Retained results survive output retirement and block replacement recording storage
-until explicit quality-checked disposal and release. This serial integration does
-not establish concurrent source queues, physical fences or session ordering.
+until explicit quality-checked disposal and release.
 
-P09-S006 adds an optional ordered capture-boundary lane in
-`recording::notes::session`, available through the simulated host's capture
+An optional ordered capture-boundary lane in `recording::notes::session` is available through the simulated host's capture
 control. Its commands start a reserved take or end it with stop, disarm or panic
-as the retained reason. These are capture operations; audible transport, renderer
-panic, metronome and callback-driven boundary production remain later consumers.
-The fixture driver explicitly dispatches each engine-epoch boundary. Arm is
+as the retained reason. These are capture operations, not audible transport. The fixture driver explicitly dispatches each engine-epoch boundary. Arm is
 off-thread preparation, remains outside the queue and reserves the immutable
 context and result before a start can be offered.
 
@@ -841,91 +846,18 @@ is refused; subsequent publication and arm cannot move behind that time. Refusal
 leaves the take unchanged, not the driver's ordering frontier. An end beyond the
 take's requested interval is admitted; if natural completion seals first, that
 end returns `Refused(NotActive)` without altering the sealed result. An applied
-end is still only a finalization request until sealing. S005's interruption rule
-continues to replace an unsealed request with `Interrupted` at the minimum
+end is still only a finalization request until sealing. Host interruption
+replaces an unsealed request with `Interrupted` at the minimum
 acknowledged source frontier, retaining the accepted raw data and explicit loss
 closures. Only an already sealed result retains its window and outcome on loss.
 
-The falsifier is source input overtaking an accepted equal-time boundary, a lost
-accepted command, a start consuming finalization's queue slot, a fabricated
-source fence, an uncharged allocation, or a stale command affecting a new host
-generation. `recording::notes::session::tests` checks ordering, count-in, each end
-reason, queue wrap/full behavior, byte admission, command exhaustion, refusals
-and zero allocator activity. `host::capture::tests` adds two-source start/end
-fences and cancellation after device loss, terminal callback failure, retirement
-and reconnection. The hot operations join `render_loop_purity`'s scanned region.
-This serial fixture establishes no concurrent delivery or real-time execution
-budget for the future runtime-session producer; ADR-0054's renderer shares are
-unchanged.
-
-The contract fails if a legal stall or interruption can lose accepted data,
-change its original timing, apply partial replace, duplicate a retry, or require
-allocation/blocking on a callback. Required checks at the remaining consumers are:
-
-- The same mapped input and session boundaries under whole, 64, 256 and
-  irregular callbacks produce identical raw takes and derived events. Vary
-  late execution while keeping original stamps fixed; source timing survives.
-- Publish the same in-interval below-watermark record before and after sealing.
-  Both set the existing quality slot without another entitlement; the first
-  finalizes `Partial`, the second degrades effective quality without rewriting
-  raw data or an applied transaction. Repeated faults coalesce, and an
-  out-of-interval refusal does not fault an unrelated take. Stall one of two
-  sources: the minimum seal watermark waits for its fence. Retain attribution
-  through commit until all source generations quiesce and quality is acknowledged.
-- Count-in, exact start/end, note-off and sustain at one sample follow the
-  declared ordering. Same-key occurrences, stolen voices and held keys at arm
-  cannot close or create the wrong recorded note.
-- Exhaust each ordinary and result capacity with all held slots occupied and
-  stall the worker/GUI. Finalization still succeeds, preserves the prefix and
-  names the partial outcome without freeing owned memory on a callback.
-- Change or delete the target, fail asset finalization and lose the commit
-  acknowledgement. The project is unchanged on failure, the take remains owned,
-  and a retry has exactly one effect. Undo restores the entire prior target.
-- Carry P09-S004's finite projection checks into runtime loop mapping, physical
-  compensation and canonical project output without substituting a current
-  context or losing the reported native tick error.
-- Feed synthetic ordered pass boundaries at non-Q-aligned positions and record
-  a held/sustained note across them. A release exactly on a boundary closes the
-  original occurrence in the next pass. Contiguous projection has one onset;
-  isolated carry-in projection refuses, and carry-out trim requires selection.
-  Repeat against the retained boundary handoff when ADR-0065 capture is integrated.
-- Interrupt audio without a final callback; stop at the last valid watermark,
-  preserve source format and prefix, and never label a gapped asset complete.
-
-The storage, exact-input, projection, host-interruption and ordered-boundary tests
-cover parts of TAKE-INV-001/002/004/006;
-none of the following invariants is discharged in full. The built arm context,
-serial source ordering and FIFO pairing still need their first physical/concurrent
-consumers' qualification. Runtime callbacks, loop passes, audio, physical compensation and
-project commit remain first-consumer obligations. Physical timestamp/latency
-evidence belongs to ADR-0022; no new EVD result is asserted.
-
-| Invariant | Required future check |
-|---|---|
-| TAKE-INV-001 | Callback partitions, pre/post-seal late input, two-source fences and attribution retained through commit |
-| TAKE-INV-002 | Physical/concurrent source synchronization, count-in, FIFO pairing and mapping-change integration |
-| TAKE-INV-003 | Synthetic non-Q-aligned pass boundaries, crossing occurrence projection/refusal and pass exhaustion |
-| TAKE-INV-004 | Runtime loop mapping, physical compensation and canonical output retaining the certified context and native tick error |
-| TAKE-INV-005 | Revision conflict, failed asset, lost acknowledgement, exactly-once retry and complete undo |
-| TAKE-INV-006 | Every capacity exhausted under worker/GUI stall; retained ownership and off-thread reclamation |
-
 The [ordered host capture extension](spec-host-io-lifecycle.md#ordered-note-capture)
-couples compiled Play/Stop with the same retained recorder under ADR-0062. Its
-conformance record owns the source-queue ordering, allocation and audible-stop
-checks. The older capture-only lane remains a separate fixture; its direct controls
-cannot bypass the coupled owner.
-
-## Unresolved questions
-
-| Question | Blocking? | ADR or task |
-|---|---|---|
-| Physical mapping, compensation, arrival allowance and workload qualification | Before production recording; exact simulated inputs may proceed | ADR-0022 and Phase 9 capture qualification |
-| Retained runtime loop capture-boundary handoff | Before live loop capture and Phase 9 exit; synthetic logs may test this consumer | ADR-0065; ordinary activation retains ADR-0055 |
-| Canonical revisions, transaction service and undo storage | Before shipping the project-commit consumer | Phase 10A/10B, ADR-0035 |
-| Durable assets and crash recovery | Before claiming persisted take/asset recovery | Phase 10A/10D |
-| Additional input token schemes or controller replacement lanes | Before enabling those optional modes; current refusal remains | TAKE-INV-002, TAKE-INV-005 |
+couples compiled Play and Stop with the same recorder. Direct controls of the
+capture-only lane cannot bypass that owner.
 
 ### Concurrent capture across reset and duplex input
+
+Level: simulated, test only
 
 [ADR-0074](../decisions/ADR-0074-concurrent-live-host-and-duplex-capture.md) couples
 reset/crossfade with raw note capture. Recording preserves every admitted original
@@ -933,14 +865,16 @@ observation; audition annotations identify the actual live execution epoch. Held
 key tombstones, sustain and repeated-key pairing survive reset without migrating
 DSP identities. Old outcomes reconcile before their owner can retire.
 
-The experimental duplex host captures original PCM into an independently bounded
+`SimulatedAudioInput` captures original PCM into an independently bounded
 worker result. Monitor drops and resampling do not alter recorded frames. A full
 record ring, worker extent or lost source retains the exact original prefix and
 first missing input frame. Stop/join finalization needs no final output callback.
-Results retain input format and backend timestamps, apply no hidden compensation,
-and remain in memory; project/sample-asset commit remains an Application Core task.
+Results retain the input format and clock stamps, apply no hidden compensation
+and stay in memory.
 
 ## Unprojected software session performances
+
+Level: behind mixed-transfer-rehearsal, off by default
 
 [ADR-0094](../decisions/ADR-0094-software-mixed-recording-and-monitoring.md)
 amends the destination-bearing arm in TAKE-INV-001 only for a separate raw
@@ -949,7 +883,7 @@ not an unrestricted physical MIDI stream. Its immutable context names the bound
 instrument, actual prepared sample rate and finite capture window; project
 target, revision, musical
 interval and tempo map are absent. Neither ordinary nor loop projection accepts
-that context. Project insertion and canonical revision remain Phase 0B/10A/10B.
+that context. It cannot be inserted into a project.
 
 The existing occurrence pairing, initial held/controller snapshots, source
 fences, terminal closures, quality and result entitlements still apply. An
@@ -969,19 +903,18 @@ sealing until reconciliation or final shutdown uncertainty. A classified late
 interruption closes only capture publication and preserves pending sound
 metadata; repeated closure must still seal after resolution. Reading a
 sealed result borrows raw payload and sidecar together. Retained data survives
-normal sound removal and backend destruction; the latter reports custody
-failure rather than an owning audio return.
+removal of the sound owner.
 
 ADR-0079's mixed-host fault scope is the explicit exception to the ordinary
 independent-capture paragraph: a true raw tracker/storage/admission fault stops
 the entire mixed host; sound refusal does not stop capture, a normally disarmed
 recorder is not a fault, and only classified late raw interruption may continue
-sound alone. Preview/result drain owns no sole copy. The GUI thread's logical
-source service and fences make no OS input-completeness or physical timing
-claim. Exact supplemental bounds are in the
+sound alone. Preview/result drain owns no sole copy. Exact supplemental bounds are in the
 [host profile](spec-host-profile-and-render-limits.md#software-mixed-capture-and-monitor-supplement).
 
 ## Software controller input and note takes
+
+Level: behind mixed-transfer-rehearsal, off by default
 
 [ADR-0100](../decisions/ADR-0100-software-midi-cc-mixed-owner.md) adds a separate
 software parameter lane for Mod Grid MIDI CC cells. It never publishes these
@@ -993,27 +926,15 @@ application. These raw software takes do not claim complete MIDI/controller
 performance replay. A first parameter-recording consumer must define its own
 context, ordering, capacity and project-commit contract before accepting it.
 
-## Mixed application original PCM
+## Unresolved questions
 
-[ADR-0096](../decisions/ADR-0096-experimental-mixed-pcm-custody.md) adds one
-optional finite PCM session to a software mixed owner. Original finite samples,
-source-frame positions and optional raw backend stamps are retained independently
-of the lossy monitor resampler. The
-[unequal nominal rate extension](../decisions/ADR-0097-mixed-pcm-nominal-rate-pairs.md)
-also preserves the original input format; resampled monitoring never relabels
-a take with the output rate. No engine-epoch timestamp, latency compensation,
-physical alignment or canonical sample asset is inferred from those stamps.
-
-Normal owned-source completion can produce a complete take. Source destruction,
-an abandoned stop token, device loss, source faults, terminal session closure
-and recording gaps produce visible interrupted results with their exact valid
-prefix. Monitoring drops and resampling never alter that prefix. A terminal
-host processing failure can stop later admission, so independence does not claim
-continued capture after host failure. A control stall may exhaust the bounded
-recording ring; its first missing source frame remains explicit.
-
-The returned/destroyed sound owner retains a PCM-only worker even without note
-takes. Pending source quiescence blocks ordinary disposal and transfer; a matching
-owned stop token or explicitly diagnosed source destruction completes the cold
-handoff. No final audio callback or invented native fence is required. Committing
-this immutable in-memory PCM as a canonical asset remains Phase 10 work.
+| Question | Blocking? | ADR or task |
+|---|---|---|
+| Physical mapping, compensation, arrival allowance and workload qualification | Before any claim of aligned placement | ADR-0022 |
+| Recovery of incomplete takes, and the label of a take that a failure ended | Such a take is discard-only when it is not `Complete`; the owner decides | TAKE-INV-001, TAKE-INV-005, IO-INV-004 |
+| `Complete` or `Partial` for a take that became full | The owner decides | TAKE-INV-006, ADR-0024 |
+| Keep the raw event log and the times of late keys | The owner decides | TAKE-INV-001, ADR-0024 |
+| Audio replacement | Before enabling it; current refusal remains | ADR-0103 |
+| One-tick minimum for short notes | No; both recorders keep their present rule until the owner decides | TAKE-INV-004 |
+| Durable assets and crash recovery | Before claiming persisted take or asset recovery | TAKE-INV-006 |
+| Additional input token schemes or controller replacement lanes | Before enabling those optional modes; current refusal remains | TAKE-INV-002, TAKE-INV-005 |

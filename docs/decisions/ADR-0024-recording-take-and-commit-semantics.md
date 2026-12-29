@@ -9,7 +9,7 @@
 | Last reviewed | 2026-09-11 |
 | Related | ADR-0022, ADR-0023, ADR-0032, ADR-0035, ADR-0036, ADR-0038, ADR-0049, ADR-0050, ADR-0052, ADR-0054 |
 | Supersedes | — |
-| Superseded by | — |
+| Superseded by | [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) amends the destination-bearing arm solely for unprojected software session takes |
 
 ## Durable boundary
 

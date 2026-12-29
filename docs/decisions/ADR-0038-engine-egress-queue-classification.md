@@ -9,8 +9,7 @@
 | Last reviewed | 2026-08-15                                                         |
 | Related       | P00A-T004, P00A-T005, LIMIT-0013, LIMIT-0014, LIMIT-0017, LIMIT-0076, EVD-0005 |
 | Supersedes    | **Three named ADR-0021 clauses, and no others**: (a) part 1's runtime-overflow paragraph; (b) part 3's `LIMIT-0013` bullet; (c) the decision driver stating that `LIMIT-0013` "has per-priority drop counters published on OSC". ADR-0021 keeps `Accepted` and carries `Superseded in part` |
-| Proposed successor | [ADR-0039](ADR-0039-multi-client-hub-delivery-contract.md) proposes replacing only the `LIMIT-0017`-specific applications named in its `Supersedes` field. That supersession takes effect only if ADR-0039 is accepted; the general condition 4 and every other clause here remain unchanged |
-| Superseded by | —                                                                  |
+| Superseded by | [ADR-0039](ADR-0039-multi-client-hub-delivery-contract.md) replaces only the `LIMIT-0017`-specific applications named in its `Supersedes` field |
 
 ## Context
 
@@ -357,3 +356,13 @@ accepted, `LIMIT-0017` remains `Investigating` under this record.
   from evidence rather than a capacity nobody has had to think about.
 - Phase 3's renderer-ingress work finds that ingress and egress need one common queue contract, which would make this
   record a part of that one rather than a standalone rule.
+
+## As built
+
+Studio's level meters show that readings were lost, without a count.
+[HOST-INV-019](../specs/spec-host-profile-and-render-limits.md) accepts such a sign.
+Playback reports reach the user interface through a mailbox of eight. A position, a
+recording preview or a sign of sound that does not fit is dropped, because a newer one
+follows. Outcomes, warnings and played keys wait with the worker, where a newer outcome or
+warning of an edit can replace an older one. Past their limits, the user interface is told
+that played keys or warnings are missing.

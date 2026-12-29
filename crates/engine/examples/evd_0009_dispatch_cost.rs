@@ -3,7 +3,7 @@
 //! Current kernel borrows include sampler-map resources. Recorded figures stay bound
 //! to their evidence source revision; this interface adaptation is not a new measurement.
 //!
-//! [ADR-0004](../../../plans/v2/decisions/ADR-0004-native-node-representation.md)
+//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md)
 //! acceptance rule B: the dispatch overhead is measured on the minimal voice path at
 //! `Q` = 64, against a hand-written direct-call variant of **the same plan**, and Option C
 //! is accepted if the overhead is below 3% of the plan's per-quantum cost.
@@ -11,7 +11,7 @@
 //! Build and run exactly as the evidence record states:
 //!
 //! ```text
-//! cargo build --release --example evd_0009_dispatch_cost -p perty_engine
+//! cargo build --release --example evd_0009_dispatch_cost -p perty-engine
 //! taskset -c 10 target/release/examples/evd_0009_dispatch_cost <rounds> <iterations>
 //! ```
 //!

@@ -9,7 +9,7 @@
 | Last reviewed | 2026-08-19                                                                              |
 | Related       | ADR-0002, ADR-0040, ADR-0005, ADR-0004, EVD-0008, EVD-0010, P02-T012, P02-T013           |
 | Supersedes    | ADR-0002 in full; ADR-0005 clauses 1, 2, 4, 5, 7 and 8                                  |
-| Superseded by | —                                                                                       |
+| Superseded by | [ADR-0106](ADR-0106-instrument-oversampling.md) extends the region rule with the oversampling factor |
 
 ## Status
 

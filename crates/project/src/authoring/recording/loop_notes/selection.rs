@@ -136,4 +136,6 @@ pub struct ProjectedLoopSegment {
 pub struct OwnedLoopNoteProjection {
     pub passes: Vec<RecordedPassId>,
     pub segments: Vec<ProjectedLoopSegment>,
+    /// The take also has pedal or other controller data, which notes cannot express.
+    pub controllers: bool,
 }

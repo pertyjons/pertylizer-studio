@@ -9,7 +9,7 @@
 | Last reviewed | 2026-09-21 |
 | Related | ADR-0050, ADR-0064, ADR-0072, ADR-0073, ADR-0082, P06-R002 |
 | Supersedes | ADR-0072's no-activation restriction solely for the separately owned reset consumer below; no identity migration or minter snapshot promotion |
-| Superseded by | ADR-0074 for concurrent transport and capture coupling |
+| Superseded by | ADR-0074 for concurrent transport and capture coupling; [ADR-0082](ADR-0082-running-compiled-plan-reset.md) extends it to a running compiled reset; [ADR-0111](ADR-0111-global-lfos-through-running-resets.md) amends it for global LFO state only |
 
 ## Historical transport scope
 

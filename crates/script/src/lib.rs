@@ -24,6 +24,7 @@ pub(crate) mod hash;
 pub mod lexer;
 pub mod parser;
 pub mod parser_storage;
+pub mod playback;
 pub mod portable_storage;
 pub mod span;
 mod storage;
@@ -55,7 +56,3 @@ pub use span::{LineCol, Span};
 pub use storage::AudioBlockError;
 pub use unit::{AudioInputChannel, NoteField, ParameterUnit, ScriptParamDecl};
 pub use verify::{RegVerifyError, StackUsage, StackVerifyError, verify_reg_code, verify_stack};
-
-/// The YAMS language reference (Markdown), embedded into the binary at compile
-/// time from `assets/yams.md`.
-pub const REFERENCE: &str = include_str!("../assets/yams.md");

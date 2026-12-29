@@ -1,5 +1,5 @@
 //! Conformance tests for the canonical windowless V2 service facade and single-client
-//! local delivery host (`ADR-0109`, `plans/v2/specs/spec-mcp-delivery.md`, `MCP-INV-001..004`).
+//! local delivery host (`ADR-0109`, `docs/specs/spec-mcp-delivery.md`, `MCP-INV-001..004`).
 
 mod effects;
 mod execution;

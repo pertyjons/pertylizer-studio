@@ -1,10 +1,6 @@
 //! Manual publication across a process exit.
 use super::*;
 
-#[cfg(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
 #[test]
 fn guarded_manual_publication_survives_process_exit_before_and_after_replace() {
     const SOURCE: &str = "PERTYLIZER_TEST_MANUAL_SOURCE";

@@ -9,7 +9,7 @@
 | Last reviewed | 2026-10-19 |
 | Related | ADR-0050, ADR-0081, ADR-0083, ADR-0087, ADR-0088 |
 | Supersedes | — |
-| Superseded by | — |
+| Superseded by | [ADR-0099](ADR-0099-structural-mixed-continuation.md) amends the structural refusal and recovery preparation; [ADR-0093](ADR-0093-real-mixed-producer-load-consumers.md) excludes programmed Trim base changes |
 
 [ADR-0099](ADR-0099-structural-mixed-continuation.md) adds the separately authorized
 structural entry and replaces recovery reconstruction with pre-owned metadata.

@@ -392,3 +392,12 @@ Revisit before introducing a serialized companion, public job facade, shipping
 dependency edge, finer output reservation key, automatic expiry, durable job
 recovery or exceptional-loss frontend. These require their declared approval
 and review boundaries; this acceptance does not pre-approve them.
+
+## As built
+
+- There is no legacy input and no `RenderReceipt`. The command line that needed them is in
+  the former repository.
+- Studio asks whether it can quit and stays open while an export is not finished. It does not
+  close the registry.
+- Studio resolves a leftover temporary file as removed. It offers no other resolution.
+- Analyze and `--audition` render outside the registry. Whether they must become jobs is open.

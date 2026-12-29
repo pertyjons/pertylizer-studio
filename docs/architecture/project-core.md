@@ -14,6 +14,4 @@ assets retain identity and provenance; prepared representations are derived and
 cacheable. Saving snapshots canonical data rather than reconstructing it from a
 frontend or engine.
 
-Current normative contracts will live under [`../specs/`](../specs/README.md).
-The state, identity, and capability inventories remain the evidence for what V1
-must migrate or intentionally drop.
+Current normative contracts are under [`../specs/`](../specs/README.md).

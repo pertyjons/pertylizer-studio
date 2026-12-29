@@ -64,7 +64,7 @@ presets. Rendering an arbitrary enclosing song remains unverified.
 
 For the pilot, keep a small, path-labelled list of verified connections in
 Studio. The owned-patch compiler is integration-test support; Studio cannot
-call it. Keep shared test data under `crates/synth_project_v2/tests/` so the project
+call it. Keep shared test data under `crates/project/tests/` so the project
 tests can run independently of the Studio experiment. Each case records the endpoint keys, module types,
 graph context and expected outcome. A Studio test checks the list against the
 cases, and a project integration test compiles the same cases with the

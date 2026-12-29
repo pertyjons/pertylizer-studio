@@ -1,6 +1,6 @@
 //! The prepared tuning a plan resolves a key through.
 //!
-//! [ADR-0025](../../plans/v2/decisions/ADR-0025-tuning-representation-and-ownership.md) selects
+//! [ADR-0025](../../docs/decisions/ADR-0025-tuning-representation-and-ownership.md) selects
 //! a pre-tuning event contract: a note names a key, and what frequency that key is belongs
 //! here. `SOUND-INV-021` states what this must do.
 //!
@@ -18,7 +18,8 @@
 //! totality is **structural**: there is always an answer.
 //!
 //! What preparation adds is that every answer is **usable** — finite and strictly positive.
-//! Authored scale definitions and Scala/KBM parsing belong to `perty_project::tuning`;
+//! Authored scale definitions belong to `perty_project::tuning`, which keeps Scala/KBM text
+//! but does not parse it;
 //! this module owns the V2 128-note table, validation, digest, and real-time resolution.
 
 use crate::quantities::{Hertz, MidiNote};

@@ -10,7 +10,7 @@
 | Related | ADR-0046, ADR-0047, ADR-0048, ADR-0050, ADR-0051, ADR-0054, ADR-0075, ADR-0076, ADR-0078, ADR-0079, ADR-0080 |
 | Amends | ADR-0078's default-off host boundary; ADR-0050 clause 8 and ADR-0051 solely for this bound mixed owner; accepts the running-reset case left open by the combined-host draft's row 3.2 and D10; resolves bounded mixed whole-owner reset, not state migration |
 | Supersedes | ADR-0075's software-boundary deferral only; its complete production qualification remains deferred |
-| Superseded by | — |
+| Superseded by | [ADR-0092](ADR-0092-software-mixed-application-owner.md) amends the application refusal within its default-off software route; [ADR-0093](ADR-0093-real-mixed-producer-load-consumers.md) amends it for its two named mixed consumers; [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) amends the simulated routing entry for its software consumer; [ADR-0100](ADR-0100-software-midi-cc-mixed-owner.md) adds a bounded live parameter writer for MIDI CC |
 
 ## Current transition outcome — 2026-10-21
 
@@ -234,7 +234,7 @@ The required mixed integration/library/documentation/Clippy gates and complete
 repository gate apply. A false claim, contradiction or missing ownership rule
 blocks acceptance; optional implementation detail does not.
 
-[continuous]: ../../../crates/synth_engine_v2/tests/support/continuous_saved_host.rs
+[continuous]: ../../crates/engine/tests/support/continuous_saved_host.rs
 
 ## Remaining enablement gates
 

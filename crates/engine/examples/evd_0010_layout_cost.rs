@@ -4,10 +4,10 @@
 //! Current kernel borrows include sampler-map resources. Recorded figures stay bound
 //! to their evidence source revision; this interface adaptation is not a new measurement.
 //!
-//! [ADR-0002](../../../plans/v2/decisions/ADR-0002-internal-channel-layout.md) was
+//! ADR-0002 (`pertylizer@3363410e:plans/v2/decisions/ADR-0002-internal-channel-layout.md`) was
 //! accepted against its own measurement, on a shared-kernel premise
-//! [ADR-0040](../../../plans/v2/decisions/ADR-0040-v2-owns-its-dsp.md) proposes to
-//! remove. [EVD-0008](../../../plans/v2/evidence/phase-02/EVD-0008-internal-channel-layout-cost.md)
+//! [ADR-0040](../../../docs/decisions/ADR-0040-v2-owns-its-dsp.md) proposes to
+//! remove. EVD-0008 (`pertylizer@3363410e:plans/v2/evidence/phase-02/EVD-0008-internal-channel-layout-cost.md`)
 //! modelled two memory layouts under invented arithmetic because no path existed;
 //! P02-T005 built one, so this harness measures **the crate's own kernels over the
 //! crate's own arena** instead.
@@ -15,7 +15,7 @@
 //! Build and run exactly as the evidence record states:
 //!
 //! ```text
-//! cargo build --release --example evd_0010_layout_cost -p perty_engine
+//! cargo build --release --example evd_0010_layout_cost -p perty-engine
 //! taskset -c 10 target/release/examples/evd_0010_layout_cost <rounds> <iterations>
 //! ```
 //!

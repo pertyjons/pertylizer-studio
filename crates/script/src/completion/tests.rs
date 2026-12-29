@@ -1,5 +1,5 @@
 use super::*;
-use Dialect::{Audio, Control, ModMatrix, Note, NoteWithParams};
+use Dialect::{AudioStereo as Audio, Control, ModMatrix, Note, NoteWithParams};
 
 fn at(marked: &str, dialect: Dialect) -> Completion {
     let offset = marked.find('|').unwrap();
@@ -78,7 +78,16 @@ fn dialect_filters_inputs_functions_and_outputs() {
     assert_eq!(names("out = dc|", Audio), ["dc_block"]);
     assert!(names("out = dc|", Control).is_empty());
     assert_eq!(names("out.left = in_l\nout.|", Audio), ["right"]);
-    assert_eq!(names("out = in1; out|", Control), ["out2", "out3", "out4"]);
+    // Playback reads one output and supplies only the rates.
+    assert_eq!(names("out|", Control), ["out", "out1"]);
+    assert!(names("out = in1; out|", Control).is_empty());
+    for name in ["beat", "gate", "note_hz", "pulse"] {
+        assert!(
+            !names("out = |", Control).iter().any(|s| s == name),
+            "{name}"
+        );
+    }
+    assert_eq!(names("out = s|", Control)[..1], ["sr"]);
     assert_eq!(names("out.pitch = 60; out.|", Note), ["vel", "dur", "gate"]);
     assert!(names("pa|", Note).is_empty());
     assert_eq!(names("pa|", NoteWithParams), ["param"]);

@@ -33,6 +33,7 @@ cargo run -- --phrase-lab
 cargo run -- --tracker-lab
 cargo run -- --arrangement-lab
 cargo run -- --note-grid-lab
+cargo run -- --note-fx-lab
 cargo run -- --mod-grid-lab
 
 # Open an existing project

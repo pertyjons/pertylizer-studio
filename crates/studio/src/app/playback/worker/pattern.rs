@@ -1,6 +1,6 @@
 //! Renders a looping pattern.
 use super::super::metronome::Metronome;
-use super::super::sequence::{Cursor, Sequence};
+use super::super::sequence::{Cursor, PASSES_USED, Sequence};
 use super::*;
 use perty_engine::time::FrameCount;
 use std::sync::atomic::Ordering;
@@ -47,8 +47,9 @@ pub(super) fn pattern(
             press
                 .controls
                 .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
-            if started && let Some(arm) = sequence.take_arm()? {
-                cursor.arm(arm, &mut plan, sequence.id());
+            // A take begins at what is heard, so something must have been.
+            if started && plan.clock().consumed_frames() > FrameCount::ZERO {
+                cursor.begin(sequence, &mut plan)?;
             }
             let first = plan.clock().rendered_frames();
             let began = Instant::now();
@@ -57,11 +58,15 @@ pub(super) fn pattern(
             let counting = cursor
                 .recording
                 .as_ref()
-                .is_some_and(|active| active.counting_in(first));
+                .map_or(0, |active| active.counting_in(first));
             metronome.mix(
                 &mut buffer,
                 block_start(plan.clock())?,
-                counting || sequence.click.load(Ordering::Acquire),
+                if sequence.click.load(Ordering::Acquire) {
+                    u64::MAX
+                } else {
+                    counting
+                },
             );
             if cursor.sought
                 && let Some(clock) = &observation
@@ -80,13 +85,20 @@ pub(super) fn pattern(
             if let Some(clock) = &mut observation {
                 clock.advance(super::super::device::BLOCK_FRAMES, queued, false);
             }
-            let _tick = Cursor::consumed(&mut plan, queued)?;
-            if cursor.recording.is_some() {
-                if sequence.take_disarm() {
-                    cursor.finish(&mut plan, "")?;
-                } else if !plan.is_recording_armed() {
-                    cursor.finish(&mut plan, "All passes are used. Recording stopped")?;
-                }
+            // The queue runs ahead of what the device reports while it fills a period.
+            let unheard = match &device {
+                Some(sink) => plan
+                    .clock()
+                    .rendered_frames()
+                    .as_u64()
+                    .checked_sub(sink.consumed().as_u64())
+                    .map(FrameCount::new)
+                    .ok_or(JobError::State)?,
+                None => FrameCount::ZERO,
+            };
+            let _tick = Cursor::consumed(&mut plan, unheard)?;
+            if cursor.recording.is_some() && !plan.is_recording_armed() {
+                cursor.finish(sequence, &mut plan, PASSES_USED)?;
             }
             let at = plan.clock().audible_position()?;
             sequence.played.advance(plan.clock().consumed_frames());
@@ -163,19 +175,11 @@ pub(super) fn pattern(
         Ok(())
     };
     let ended = run();
-    // Whatever ended the loop, the keys recorded so far are kept.
-    let kept = cursor.finish(
-        &mut plan,
-        if ended.is_err() {
-            "Playback failed. The take ends there"
-        } else {
-            ""
-        },
-    );
-    drop(sequence.take_arm()?);
+    let ended = cursor.close(sequence, &mut plan, ended);
+    // A request that still waits is refused with a reason when the worker lets go.
     drop(device);
     let closed = plan.interrupt();
-    ended.and(kept).and(closed)
+    ended.and(closed)
 }
 
 /// Where the block that was just rendered begins within a pass.

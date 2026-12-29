@@ -119,6 +119,7 @@ impl PerformanceIngress {
             producer,
             hold_entitlement,
             forward_event_horizon: profile.limits().events().forward_event_horizon(),
+            bend_withheld: false,
             holds_outstanding: EventCount::NONE,
             epoch,
             clock: renderer.clock(),

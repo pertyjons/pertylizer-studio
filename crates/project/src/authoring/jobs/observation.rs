@@ -169,7 +169,7 @@ pub struct JobDiagnostic {
 #[derive(Debug, Clone)]
 pub struct JobObservation {
     pub id: JobId,
-    pub input: InputIdentity,
+    pub input: ProjectRevision,
     pub state: JobState,
     pub cancel_requested: bool,
     pub progress: Option<JobProgress>,
@@ -181,8 +181,8 @@ pub struct JobObservation {
     pub joined: bool,
     pub publication_unknown_acknowledged: bool,
 }
-pub struct CapturedJob<L, O> {
-    pub input: Arc<JobCapture<L>>,
+pub struct CapturedJob<O> {
+    pub input: Arc<ProjectSnapshot>,
     pub options: Arc<O>,
 }
 pub struct RetainedResult<R> {

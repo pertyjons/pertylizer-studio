@@ -9,7 +9,7 @@
 | Last reviewed | 2026-09-01 |
 | Related | ADR-0032, ADR-0046, ADR-0047, ADR-0050, ADR-0052, `SOUND-INV-018` |
 | Supersedes | ADR-0050 clause 3's recorded-but-unenforced loop behavior and ADR-0046 clause 4's runtime-adoption sentence while this guard stands |
-| Superseded by | — |
+| Superseded by | [ADR-0065](ADR-0065-exclusive-sample-exact-loop-owner.md) supersedes the loop-owner scope and keeps this guard for ordinary schedulers |
 
 ## Decision boundary
 

@@ -65,7 +65,7 @@ impl IrResourceStorageQuote {
             storage::bytes::<usize>(shape.samples.get())?,
             storage::bytes::<(NodeId, PortId)>(fanouts)?,
             storage::bytes::<(NodeId, ParameterId)>(shape.modulations.get())?,
-            storage::bytes::<ExecutionScope>(n)?,
+            storage::bytes::<(ExecutionScope, NodeId)>(n)?,
             storage::bytes::<InputCable>(shape.edges.get())?,
             storage::bytes::<NodeId>(shape.edges.get())?,
         ] {
@@ -95,6 +95,8 @@ pub(super) struct Resources {
     fan_out_port: Option<(NodeId, PortId)>,
     pub(super) modulated_rows: ModulatedControlRowCount,
     pub(super) sends: SendCount,
+    /// One send of the channel that `sends` counts.
+    pub(super) busiest_send: Option<NodeId>,
     input_records: InputExpansionRecords,
     reached_mono_output: bool,
 }
@@ -111,6 +113,7 @@ impl Default for Resources {
             fan_out_port: None,
             modulated_rows: ModulatedControlRowCount::default(),
             sends: SendCount::measured(0),
+            busiest_send: None,
             input_records: InputExpansionRecords::default(),
             reached_mono_output: false,
         }
@@ -372,7 +375,11 @@ impl Resources {
                 node.kind(),
                 IrNodeKind::Send { .. } | IrNodeKind::PostFaderSend { .. }
             ) {
-                storage::push(&mut sends, node.scope(), "resource send scopes")?;
+                storage::push(
+                    &mut sends,
+                    (node.scope(), node.id()),
+                    "resource send scopes",
+                )?;
             }
             let (IrNodeKind::Sampler { map, .. } | IrNodeKind::NoteSampler { map, .. }) =
                 node.kind()
@@ -408,13 +415,16 @@ impl Resources {
         let mut run = 0u32;
         let mut previous = None;
         let mut maximum = 0u32;
-        for scope in sends {
+        for (scope, id) in sends {
             run = if previous == Some(scope) {
                 run.saturating_add(1)
             } else {
                 1
             };
-            maximum = maximum.max(run);
+            if run > maximum {
+                maximum = run;
+                out.busiest_send = Some(id);
+            }
             previous = Some(scope);
         }
         out.sends = SendCount::measured(maximum);

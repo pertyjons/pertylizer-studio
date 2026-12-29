@@ -10,6 +10,7 @@
 | Related | 0B-03; ADR-0017 |
 | Supersedes | — |
 | Superseded by | — |
+| Current behaviour | See `FORMAT-INV-002` in the [format specification](../specs/spec-project-format-envelope.md): version 3 with a required `publication` field; no decision record |
 
 ## Durable boundary and readiness
 

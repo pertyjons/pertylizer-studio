@@ -141,9 +141,12 @@ fn a_loop_reports_the_bar_that_plays_the_latest_notes() -> TestResult {
         format!("Loop · Pattern {id} · revision {ordinal}")
     );
     // A refused bar keeps the earlier notes, unless a newer one is on its way.
-    rig.send(Event::BarRefused(before.revision(), "Old".into()))?;
+    rig.send(Event::BarRefused(before.revision(), "Old".into(), None))?;
     assert_eq!(state.warning.get()?, "");
-    rig.send(Event::BarRefused(latest, "Too high".into()))?;
+    let lost = || Some("Lost".to_owned());
+    rig.send(Event::BarRefused(before.revision(), "Old".into(), lost()))?;
+    assert_eq!(state.warning.get()?, "Lost");
+    rig.send(Event::BarRefused(latest, "Too high".into(), lost()))?;
     assert_eq!(state.warning.get()?, "Too high");
     assert!(state.live.get()?.contains("before the last change"));
     use perty_project::notes::{ClipTick, TickSpan};

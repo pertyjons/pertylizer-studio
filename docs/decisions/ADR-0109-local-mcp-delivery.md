@@ -9,7 +9,7 @@
 | Last reviewed | 2026-12-16 |
 | Related | EVD-0030, ADR-0027, ADR-0028, ADR-0038, ADR-0039, ADR-0101, ADR-0108 |
 | Supersedes | ADR-0039 deferral of the Phase 10E service choice only |
-| Superseded by | — |
+| Superseded by | [ADR-0110](ADR-0110-lab-ui-automation.md) amends it for the `--mcp-ui` host only |
 
 ## Durable boundary
 

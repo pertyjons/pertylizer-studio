@@ -39,8 +39,10 @@ pub(super) fn functions(
             let allowed = match spec.kind {
                 FnKind::Stateless(_) => true,
                 FnKind::Stateful(_) if constant => false,
-                FnKind::Stateful(Stateful::DcBlock) => dialect == Dialect::Audio,
+                FnKind::Stateful(Stateful::DcBlock) => dialect.is_audio(),
                 FnKind::Stateful(Stateful::Z1) => !dialect.is_note(),
+                // It reads `beat`, which playback does not supply. See `crate::playback`.
+                FnKind::Stateful(Stateful::Pulse) => dialect.is_note(),
                 FnKind::Stateful(_) => true,
             };
             allowed.then_some((name, args))
@@ -49,7 +51,7 @@ pub(super) fn functions(
             if constant {
                 name == "len"
             } else {
-                dialect == Dialect::Audio || !name.starts_with("delay_")
+                dialect.is_audio() || !name.starts_with("delay_")
             }
         }))
 }

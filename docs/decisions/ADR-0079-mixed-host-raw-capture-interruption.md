@@ -10,7 +10,7 @@
 | Related | ADR-0073, ADR-0075, ADR-0078, EVD-0024 |
 | Amends | — |
 | Supersedes | — |
-| Superseded by | — |
+| Superseded by | [ADR-0094](ADR-0094-software-mixed-recording-and-monitoring.md) amends the simulated routing entry for its software consumer |
 
 ## Decision boundary
 
@@ -127,6 +127,9 @@ outcome requests the latter alone; an unknown or other cause requests both.
 The control loop must continue draining source rings and staging sound after
 raw capture stops. The raw recorder may retain a shorter take than sound's
 performance; its receipt reports that fact explicitly.
+
+The 128 raw held places belong to the capture test. They are not the live sound holds of the
+mixed host, which one release group limits to eight. Other live input has no such limit.
 
 The default-off mixed rehearsal remains outside shipping dependency edges.
 ADR-0081 accepts the bounded common software route and stopped-owner reset.

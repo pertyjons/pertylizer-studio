@@ -513,6 +513,22 @@ fn module_positions_share_one_instrument_layout_and_survive_undo() {
         effect.diagnostics()
     );
     assert_eq!(effect.created().len(), 1);
+
+    // The layout spans the instrument, so the instrument cannot go before it.
+    let before = f.core.snapshot();
+    let refused = run(
+        &mut f.core,
+        vec![ProjectOperation::Delete(DeleteEntity::Instrument(
+            f.instrument,
+        ))],
+    );
+    assert_unchanged(&f.core, &before, &refused);
+    let problem = &refused.diagnostics()[0];
+    assert_eq!(problem.code, DiagnosticCode::ReferenceInUse);
+    assert_eq!(
+        problem.path,
+        DiagnosticPath::Entity(EntityIdentity::of(f.instrument))
+    );
 }
 
 #[test]

@@ -24,6 +24,36 @@ fn a_draft_reports_its_problems_by_line_and_its_names_and_references() {
     );
 }
 
+/// The renderer uses the same rule, see `playback_refuses_exactly_the_sources_that_it_does_not_supply`.
+#[test]
+fn a_script_that_playback_refuses_says_so() {
+    for (domain, source, at) in [
+        (ScriptDomain::Control, "out = 1\n", None),
+        (
+            ScriptDomain::Control,
+            "let x = 1\nout = beat * x",
+            Some((2, 7)),
+        ),
+        (ScriptDomain::Control, "out1 = 1\nout2 = 1", Some((2, 1))),
+        (
+            ScriptDomain::AudioMono,
+            "out.left = 1\nout.right = 1",
+            Some((2, 1)),
+        ),
+        (
+            ScriptDomain::AudioStereo,
+            "out.left = 1\nout.right = 1",
+            None,
+        ),
+    ] {
+        let checked = check(domain, source);
+        assert!(checked.compiled, "{source}: {checked:?}");
+        assert_eq!(checked.plays, at.is_none(), "{source}");
+        let found = checked.problems.first().map(|p| (p.line, p.column));
+        assert_eq!(found, at, "{source}: {checked:?}");
+    }
+}
+
 /// A range the document's declaration reader refuses is reported, so
 /// Apply cannot store a Script whose parameters the card cannot read.
 #[test]

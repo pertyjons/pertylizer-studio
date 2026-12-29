@@ -4,7 +4,9 @@
 
 use crate::ast::{BodyStmt, OutChannel, Program};
 use crate::lexer::{Token, TokenKind as K, lex};
-use crate::symbols::{CONTEXT_CATALOG, FUNCTION_CATALOG, FnKind, MACRO_CATALOG, Stateful};
+use crate::symbols::{
+    CONTEXT_CATALOG, Context, FUNCTION_CATALOG, FnKind, MACRO_CATALOG, Stateful, context_from_name,
+};
 use crate::{MAX_SOURCE_LEN, Span, parse};
 use std::num::NonZeroU32;
 

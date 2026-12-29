@@ -10,6 +10,7 @@
 | Related | ADR-0036, ADR-0061, ADR-0064, ADR-0065, IO-INV-001, IO-INV-002 |
 | Supersedes | — |
 | Superseded by | — |
+| Current behaviour | Studio has its own output owner: see [Studio output](../specs/spec-host-io-lifecycle.md#studio-output). The harness below is not in this repository |
 
 ## Boundary and decision
 
@@ -51,7 +52,7 @@ the exclusive ring operation through `Arc::get_mut` to reclaim callback state.
 
 ## Current scope and falsifier
 
-The [output custody harness](../specs/spec-host-io-lifecycle.md#linux-output-custody-harness)
+The output custody harness (`pertylizer@3363410e:plans/v2/specs/spec-host-io-lifecycle.md#linux-output-custody-harness`)
 opens an exact ALSA endpoint, prepares a silent V2 graph off-thread and converts
 its output into F32 or I32 device samples. The preparation ceiling is a budget,
 not a device guarantee. An unavailable, zero or over-budget period refuses before

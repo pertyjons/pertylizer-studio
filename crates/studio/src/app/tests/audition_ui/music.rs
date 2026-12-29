@@ -9,7 +9,7 @@ use crate::{
 use perty_core::{DeviceSampleRate, Hertz, MidiNote};
 use perty_project::{
     authoring::{
-        jobs::{InputIdentity, JobId, JobState},
+        jobs::{JobId, JobState},
         operations::{AtomicEdit, HistoryDirection, PatternTarget, ProjectOperation},
         revision::ProjectRevision,
         symbolic::{AuthoredNoteCount, ChordQuality, SymbolicLimits, analyze_pattern},
@@ -99,7 +99,7 @@ fn finish(song: &Song, path: &Path, job: (JobId, ProjectRevision)) -> Result<Vec
     loop {
         let status = workspace.render_status()?;
         assert_eq!(status.id, job.0);
-        assert_eq!(status.input, InputIdentity::Canonical(job.1));
+        assert_eq!(status.input, job.1);
         if status.joined {
             assert_eq!(
                 status.state,
@@ -112,7 +112,7 @@ fn finish(song: &Song, path: &Path, job: (JobId, ProjectRevision)) -> Result<Vec
         assert!(Instant::now() < deadline, "WAV job timed out");
         std::thread::sleep(Duration::from_millis(5));
     }
-    workspace.forget_render()?;
+    workspace.forget_render(workspace.render_status()?.input)?;
     wav_pcm(&std::fs::read(path)?)
 }
 

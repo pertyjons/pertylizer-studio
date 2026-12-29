@@ -4,10 +4,14 @@ use super::{
     LiveInputStream, Midi1Input, MidiChannel, PreviewHeld, ReleaseCause,
 };
 use crate::{
+    controller::NoteExpression,
+    identity::NoteIdentity,
+    ingress::IngressRefused,
     publish::ProducerClass,
+    quantities::{Cents, MidiNote},
     recording::notes::Midi1Event,
     render::{AudioBlockMut, EventPayload, TimedEvent},
-    schedule::ScheduledRenderError,
+    schedule::{ScheduledRenderError, exact::notes::Articulation},
     time::{FrameCount, QUANTUM_FRAMES, SampleTime},
 };
 
@@ -118,6 +122,9 @@ impl LiveInputStream {
         target_onset: Option<AuditionId>,
     ) -> Result<bool, LiveInputError> {
         self.preview.fill(None);
+        // The queue can refuse a slide or a return, so any key that is down can come to hold
+        // the voice. The preview counts them all, so that it never finds too much room.
+        let recalls = matches!(self.articulation, Articulation::Mono | Articulation::Legato);
         for (preview, held) in self.preview.iter_mut().zip(&self.held) {
             *preview = held.map(|held| PreviewHeld {
                 id: held.id,
@@ -125,7 +132,7 @@ impl LiveInputStream {
                 channel: held.channel,
                 key: held.key,
                 down: held.down,
-                identity_possible: held.identity.is_some(),
+                identity_possible: held.identity.is_some() || (recalls && held.down),
             });
         }
         let mut preview_seq = self.onset_seq;
@@ -188,19 +195,9 @@ impl LiveInputStream {
                     let Some(index) = vacant else {
                         return Ok(false);
                     };
-                    if matches!(
-                        self.articulation,
-                        crate::schedule::exact::notes::Articulation::Mono
-                            | crate::schedule::exact::notes::Articulation::Legato
-                            | crate::schedule::exact::notes::Articulation::Unison
-                    ) {
-                        for cell in self.preview.iter_mut().flatten() {
-                            cell.identity_possible = false;
-                        }
-                    }
-                    // For Polyphonic + per-note legato, keep predecessor `identity_possible`
-                    // conservatively true so sustain-pedal cell-lifetime preview never
-                    // under-counts occupied `held` cells if a predecessor voice already ended.
+                    // This onset can end or take the voice of another key, but it can also be
+                    // refused or withdrawn. Keep `identity_possible` true for that key, so that
+                    // the preview never counts too few held cells under a sustain pedal.
                     let onset_order = preview_seq;
                     preview_seq = preview_seq.wrapping_add(1);
                     self.preview[index] = Some(PreviewHeld {
@@ -269,8 +266,7 @@ impl LiveInputStream {
                         if released_active
                             && matches!(
                                 self.articulation,
-                                crate::schedule::exact::notes::Articulation::Mono
-                                    | crate::schedule::exact::notes::Articulation::Legato
+                                Articulation::Mono | Articulation::Legato
                             )
                         {
                             let mut recall: Option<(usize, u64)> = None;
@@ -305,11 +301,7 @@ impl LiveInputStream {
                         }
                     }
                     if released_active
-                        && matches!(
-                            self.articulation,
-                            crate::schedule::exact::notes::Articulation::Mono
-                                | crate::schedule::exact::notes::Articulation::Legato
-                        )
+                        && matches!(self.articulation, Articulation::Mono | Articulation::Legato)
                     {
                         let mut any_active = false;
                         let mut recall: Option<(usize, u64)> = None;
@@ -388,6 +380,7 @@ impl LiveInputStream {
         for (pos, h) in self.held.iter().enumerate() {
             if let Some(h) = h
                 && h.down
+                && !h.refused
                 && recall.is_none_or(|(_, order)| h.onset_order > order)
             {
                 recall = Some((pos, h.onset_order));
@@ -400,7 +393,7 @@ impl LiveInputStream {
         &self,
         source: ConnectionGeneration,
         channel: MidiChannel,
-    ) -> Result<crate::quantities::Cents, LiveInputError> {
+    ) -> Result<Cents, LiveInputError> {
         let port = self
             .sources
             .iter()
@@ -480,6 +473,133 @@ impl LiveInputStream {
         Ok(())
     }
 
+    /// Offers a note and the bend of its channel. Both are taken, or neither is.
+    fn onset(
+        &mut self,
+        at: SampleTime,
+        key: MidiNote,
+        velocity: crate::quantities::Velocity,
+        articulation: crate::articulation::PreparedVoiceArticulation,
+        bend: Cents,
+    ) -> Result<Result<NoteIdentity, IngressRefused>, LiveInputError> {
+        let bent = bend != Cents::ZERO;
+        self.ingress.withhold_bend(bent);
+        let offered = self.control.offer_articulated_note_on(
+            &mut self.ingress,
+            at,
+            self.note,
+            key,
+            velocity,
+            articulation,
+        );
+        self.ingress.withhold_bend(false);
+        if let Ok(voice) = offered
+            && bent
+        {
+            self.control
+                .offer_bend(&mut self.ingress, at, voice, bend)?;
+        }
+        Ok(offered)
+    }
+
+    /// Slides a voice to another key and to the bend of its channel. Both are taken, or
+    /// neither is, so that a voice never sounds with one key and the bend of another.
+    fn slide(
+        &mut self,
+        at: SampleTime,
+        voice: NoteIdentity,
+        expression: NoteExpression,
+        from: Cents,
+        to: Cents,
+    ) -> Result<Result<(), IngressRefused>, LiveInputError> {
+        let bent = from != to;
+        self.ingress.withhold_bend(bent);
+        let offered = self
+            .control
+            .offer_expression(&mut self.ingress, at, voice, expression);
+        self.ingress.withhold_bend(false);
+        if offered.is_ok() && bent {
+            self.control.offer_bend(&mut self.ingress, at, voice, to)?;
+        }
+        Ok(offered)
+    }
+
+    /// Slides the voice of the held key at `pos` to a new onset. When that is refused, the
+    /// held key keeps the voice, and only the new note is lost.
+    fn slide_from(
+        &mut self,
+        at: SampleTime,
+        pos: usize,
+        expression: NoteExpression,
+        bend: Cents,
+    ) -> Result<Result<NoteIdentity, IngressRefused>, LiveInputError> {
+        let Some((held, voice)) = self
+            .held
+            .get(pos)
+            .copied()
+            .flatten()
+            .and_then(|held| Some((held, held.identity?)))
+        else {
+            return Err(LiveInputError::Identity);
+        };
+        let from = self.source_bend(held.id.source, held.channel)?;
+        let offered = self.slide(at, voice, expression, from, bend)?;
+        if offered.is_ok()
+            && let Some(cell) = self.held.get_mut(pos).and_then(Option::as_mut)
+        {
+            cell.identity = None;
+            cell.transferred_legato = true;
+        }
+        Ok(offered.map(|()| voice))
+    }
+
+    /// Slides the voice of a released key back to the held key at `pos`.
+    fn slide_back(
+        &mut self,
+        at: SampleTime,
+        released: &Held,
+        voice: NoteIdentity,
+        pos: usize,
+    ) -> Result<Option<IngressRefused>, LiveInputError> {
+        let Some(held) = self.held.get(pos).copied().flatten() else {
+            return Err(LiveInputError::Identity);
+        };
+        let from = self.source_bend(released.id.source, released.channel)?;
+        let to = self.source_bend(held.id.source, held.channel)?;
+        let expression = NoteExpression::Legato {
+            key: held.key,
+            velocity: held.velocity,
+            articulation: held.articulation,
+        };
+        if let Err(refusal) = self.slide(at, voice, expression, from, to)? {
+            return Ok(Some(refusal));
+        }
+        if let Some(cell) = self.held.get_mut(pos).and_then(Option::as_mut) {
+            cell.identity = Some(voice);
+        }
+        Ok(None)
+    }
+
+    /// Starts the latest key that is still down again. After a refusal it stays silent.
+    fn recall(&mut self, at: SampleTime) -> Result<Option<IngressRefused>, LiveInputError> {
+        let Some(pos) = self.latest_down_held() else {
+            return Ok(None);
+        };
+        let Some(held) = self.held.get(pos).copied().flatten() else {
+            return Err(LiveInputError::Identity);
+        };
+        let bend = self.source_bend(held.id.source, held.channel)?;
+        match self.onset(at, held.key, held.velocity, held.articulation, bend)? {
+            Ok(voice) => {
+                if let Some(cell) = self.held.get_mut(pos).and_then(Option::as_mut) {
+                    cell.identity = Some(voice);
+                }
+                Ok(None)
+            }
+            Err(refusal) => Ok(Some(refusal)),
+        }
+    }
+
     fn input(&mut self, entry: Entry, at: SampleTime) -> Result<AuditionOutcome, LiveInputError> {
         let port = self
             .sources
@@ -500,234 +620,73 @@ impl LiveInputStream {
                     .iter()
                     .position(Option::is_none)
                     .ok_or(LiveInputError::Capacity)?;
-                let (result, legato_prev_bend) = match self.articulation {
-                    crate::schedule::exact::notes::Articulation::Mono
-                    | crate::schedule::exact::notes::Articulation::Unison => {
-                        if entry.legato {
-                            let mut existing_idx = None;
-                            for (pos, cell) in self.held.iter().enumerate() {
-                                if let Some(held) = cell
-                                    && held.identity.is_some()
-                                {
-                                    existing_idx = Some(pos);
-                                    break;
-                                }
+                let bend = self.sources[port].bend[channel_index];
+                let expression = NoteExpression::Legato {
+                    key,
+                    velocity,
+                    articulation: entry.articulation,
+                };
+                let slide_pos = match self.articulation {
+                    Articulation::Mono | Articulation::Unison if !entry.legato => {
+                        for cell in self.held.iter_mut().flatten() {
+                            if let Some(old_id) = cell.identity.take() {
+                                self.control
+                                    .offer_held_note_off(&mut self.ingress, at, old_id)?;
                             }
-                            if let Some(pos) = existing_idx
-                                && let Some((active_id, prev_source, prev_channel)) =
-                                    self.held[pos].as_mut().and_then(|cell| {
-                                        let active_id = cell.identity.take()?;
-                                        Some((active_id, cell.id.source, cell.channel))
-                                    })
-                            {
-                                if self.control.is_note_live(&self.ingress, active_id) {
-                                    if let Some(cell) = self.held[pos].as_mut() {
-                                        cell.transferred_legato = true;
-                                    }
-                                    let prev_bend = self.source_bend(prev_source, prev_channel)?;
-                                    self.control.offer_expression(
-                                        &mut self.ingress,
-                                        at,
-                                        active_id,
-                                        crate::controller::NoteExpression::Legato {
-                                            key,
-                                            velocity,
-                                            articulation: entry.articulation,
-                                        },
-                                    )?;
-                                    (Ok(active_id), Some(prev_bend))
-                                } else {
-                                    self.control.offer_held_note_off(
-                                        &mut self.ingress,
-                                        at,
-                                        active_id,
-                                    )?;
-                                    (
-                                        self.control.offer_articulated_note_on(
-                                            &mut self.ingress,
-                                            at,
-                                            self.note,
-                                            key,
-                                            velocity,
-                                            entry.articulation,
-                                        ),
-                                        None,
-                                    )
-                                }
-                            } else {
-                                (
-                                    self.control.offer_articulated_note_on(
-                                        &mut self.ingress,
-                                        at,
-                                        self.note,
-                                        key,
-                                        velocity,
-                                        entry.articulation,
-                                    ),
-                                    None,
-                                )
-                            }
-                        } else {
-                            for cell in self.held.iter_mut().flatten() {
-                                if let Some(old_id) = cell.identity.take() {
-                                    self.control.offer_held_note_off(
-                                        &mut self.ingress,
-                                        at,
-                                        old_id,
-                                    )?;
-                                }
-                            }
-                            (
-                                self.control.offer_articulated_note_on(
-                                    &mut self.ingress,
-                                    at,
-                                    self.note,
-                                    key,
-                                    velocity,
-                                    entry.articulation,
-                                ),
-                                None,
-                            )
                         }
+                        None
                     }
-                    crate::schedule::exact::notes::Articulation::Legato => {
-                        let mut existing_idx = None;
-                        for (pos, cell) in self.held.iter().enumerate() {
+                    Articulation::Mono | Articulation::Unison | Articulation::Legato => {
+                        let mut existing = None;
+                        for (pos, cell) in self.held.iter_mut().enumerate() {
                             if let Some(held) = cell
-                                && held.identity.is_some()
+                                && let Some(voice) = held.identity
                             {
-                                existing_idx = Some(pos);
+                                if self.control.is_note_live(&self.ingress, voice) {
+                                    existing = Some(pos);
+                                } else {
+                                    held.identity = None;
+                                    self.control.offer_held_note_off(
+                                        &mut self.ingress,
+                                        at,
+                                        voice,
+                                    )?;
+                                }
                                 break;
                             }
                         }
-                        if let Some(pos) = existing_idx
-                            && let Some((active_id, prev_source, prev_channel)) =
-                                self.held[pos].as_mut().and_then(|cell| {
-                                    let active_id = cell.identity.take()?;
-                                    Some((active_id, cell.id.source, cell.channel))
-                                })
-                        {
-                            if self.control.is_note_live(&self.ingress, active_id) {
-                                if let Some(cell) = self.held[pos].as_mut() {
-                                    cell.transferred_legato = true;
-                                }
-                                let prev_bend = self.source_bend(prev_source, prev_channel)?;
-                                self.control.offer_expression(
-                                    &mut self.ingress,
-                                    at,
-                                    active_id,
-                                    crate::controller::NoteExpression::Legato {
-                                        key,
-                                        velocity,
-                                        articulation: entry.articulation,
-                                    },
-                                )?;
-                                (Ok(active_id), Some(prev_bend))
-                            } else {
-                                self.control.offer_held_note_off(
-                                    &mut self.ingress,
-                                    at,
-                                    active_id,
-                                )?;
-                                (
-                                    self.control.offer_articulated_note_on(
-                                        &mut self.ingress,
-                                        at,
-                                        self.note,
-                                        key,
-                                        velocity,
-                                        entry.articulation,
-                                    ),
-                                    None,
-                                )
-                            }
-                        } else {
-                            (
-                                self.control.offer_articulated_note_on(
-                                    &mut self.ingress,
-                                    at,
-                                    self.note,
-                                    key,
-                                    velocity,
-                                    entry.articulation,
-                                ),
-                                None,
-                            )
-                        }
+                        existing
                     }
-                    crate::schedule::exact::notes::Articulation::Polyphonic => {
-                        if entry.legato {
-                            // Rank eligible earlier live held voices on the same source &
-                            // channel (`h.onset_at < at`) by `(pitch_distance, Reverse(onset_at),
-                            // onset_order)` to match the exact sound contract 1-to-1.
-                            let mut pred_idx: Option<(usize, (u8, u64, u64))> = None;
-                            let target_key = key.as_u8();
-                            for (pos, cell) in self.held.iter().enumerate() {
-                                if let Some(h) = cell
-                                    && h.down
-                                    && h.onset_at < at
-                                    && h.id.source == entry.id.source
-                                    && h.channel == channel
-                                    && h.identity.is_some_and(|id| {
-                                        self.control.is_note_live(&self.ingress, id)
-                                    })
-                                {
-                                    let held_key = h.key.as_u8();
-                                    let dist = held_key.abs_diff(target_key);
-                                    let rank =
-                                        (dist, u64::MAX - h.onset_at.as_u64(), h.onset_order);
-                                    if pred_idx.is_none_or(|(_, best)| rank < best) {
-                                        pred_idx = Some((pos, rank));
-                                    }
-                                }
-                            }
-                            if let Some((pos, _)) = pred_idx
-                                && let Some((active_id, prev_source, prev_channel)) =
-                                    self.held[pos].as_mut().and_then(|prev| {
-                                        let active_id = prev.identity.take()?;
-                                        prev.transferred_legato = true;
-                                        Some((active_id, prev.id.source, prev.channel))
-                                    })
+                    Articulation::Polyphonic if entry.legato => {
+                        // Rank eligible earlier live held voices on the same source &
+                        // channel (`h.onset_at < at`) by `(pitch_distance, Reverse(onset_at),
+                        // onset_order)` to match the exact sound contract 1-to-1.
+                        let mut pred_idx: Option<(usize, (u8, u64, u64))> = None;
+                        let target_key = key.as_u8();
+                        for (pos, cell) in self.held.iter().enumerate() {
+                            if let Some(h) = cell
+                                && h.down
+                                && h.onset_at < at
+                                && h.id.source == entry.id.source
+                                && h.channel == channel
+                                && h.identity
+                                    .is_some_and(|id| self.control.is_note_live(&self.ingress, id))
                             {
-                                let prev_bend = self.source_bend(prev_source, prev_channel)?;
-                                self.control.offer_expression(
-                                    &mut self.ingress,
-                                    at,
-                                    active_id,
-                                    crate::controller::NoteExpression::Legato {
-                                        key,
-                                        velocity,
-                                        articulation: entry.articulation,
-                                    },
-                                )?;
-                                (Ok(active_id), Some(prev_bend))
-                            } else {
-                                (
-                                    self.control.offer_articulated_note_on(
-                                        &mut self.ingress,
-                                        at,
-                                        self.note,
-                                        key,
-                                        velocity,
-                                        entry.articulation,
-                                    ),
-                                    None,
-                                )
+                                let held_key = h.key.as_u8();
+                                let dist = held_key.abs_diff(target_key);
+                                let rank = (dist, u64::MAX - h.onset_at.as_u64(), h.onset_order);
+                                if pred_idx.is_none_or(|(_, best)| rank < best) {
+                                    pred_idx = Some((pos, rank));
+                                }
                             }
-                        } else {
-                            (
-                                self.control.offer_articulated_note_on(
-                                    &mut self.ingress,
-                                    at,
-                                    self.note,
-                                    key,
-                                    velocity,
-                                    entry.articulation,
-                                ),
-                                None,
-                            )
                         }
+                        pred_idx.map(|(pos, _)| pos)
                     }
+                    Articulation::Polyphonic => None,
+                };
+                let result = match slide_pos {
+                    Some(pos) => self.slide_from(at, pos, expression, bend)?,
+                    None => self.onset(at, key, velocity, entry.articulation, bend)?,
                 };
                 let onset_order = self.onset_seq;
                 self.onset_seq = self.onset_seq.wrapping_add(1);
@@ -742,18 +701,8 @@ impl LiveInputStream {
                     down: true,
                     identity: result.ok(),
                     transferred_legato: false,
+                    refused: result.is_err(),
                 });
-                if let Ok(identity) = result {
-                    let bend = self.sources[port].bend[channel_index];
-                    let needs_bend = match legato_prev_bend {
-                        Some(prev) => bend != prev,
-                        None => bend != crate::quantities::Cents::ZERO,
-                    };
-                    if needs_bend {
-                        self.control
-                            .offer_bend(&mut self.ingress, at, identity, bend)?;
-                    }
-                }
                 Ok(match result {
                     Ok(_) => executed,
                     Err(refusal) => AuditionOutcome::Refused(refusal),
@@ -791,9 +740,7 @@ impl LiveInputStream {
                         if released.transferred_legato
                             || matches!(
                                 self.articulation,
-                                crate::schedule::exact::notes::Articulation::Mono
-                                    | crate::schedule::exact::notes::Articulation::Legato
-                                    | crate::schedule::exact::notes::Articulation::Unison
+                                Articulation::Mono | Articulation::Legato | Articulation::Unison
                             )
                         {
                             executed
@@ -808,96 +755,38 @@ impl LiveInputStream {
                 }
                 self.held[rel_idx] = None;
                 match self.articulation {
-                    crate::schedule::exact::notes::Articulation::Mono => {
+                    Articulation::Mono => {
                         self.control
                             .offer_held_note_off(&mut self.ingress, at, identity)?;
                         // Last-key recall: retrigger the most recently pressed still-held key.
-                        if let Some(r_idx) = self.latest_down_held() {
-                            let Some(rec) = self.held[r_idx] else {
-                                return Err(LiveInputError::Identity);
-                            };
-                            let new_id = self.control.offer_articulated_note_on(
-                                &mut self.ingress,
-                                at,
-                                self.note,
-                                rec.key,
-                                rec.velocity,
-                                rec.articulation,
-                            )?;
-                            if let Some(cell) = self.held[r_idx].as_mut() {
-                                cell.identity = Some(new_id);
-                            }
-                            let bend = self.source_bend(rec.id.source, rec.channel)?;
-                            if bend != crate::quantities::Cents::ZERO {
-                                self.control
-                                    .offer_bend(&mut self.ingress, at, new_id, bend)?;
-                            }
+                        if let Some(refusal) = self.recall(at)? {
+                            return Ok(AuditionOutcome::Refused(refusal));
                         }
                     }
-                    crate::schedule::exact::notes::Articulation::Legato => {
-                        if let Some(r_idx) = self.latest_down_held() {
-                            let Some(rec) = self.held[r_idx] else {
-                                return Err(LiveInputError::Identity);
-                            };
-                            if self.control.is_note_live(&self.ingress, identity) {
-                                self.control.offer_expression(
-                                    &mut self.ingress,
-                                    at,
-                                    identity,
-                                    crate::controller::NoteExpression::Legato {
-                                        key: rec.key,
-                                        velocity: rec.velocity,
-                                        articulation: rec.articulation,
-                                    },
-                                )?;
-                                if let Some(cell) = self.held[r_idx].as_mut() {
-                                    cell.identity = Some(identity);
-                                }
-                                let prev_bend =
-                                    self.source_bend(released.id.source, released.channel)?;
-                                let rec_bend = self.source_bend(rec.id.source, rec.channel)?;
-                                if rec_bend != prev_bend {
-                                    self.control.offer_bend(
-                                        &mut self.ingress,
-                                        at,
-                                        identity,
-                                        rec_bend,
-                                    )?;
-                                }
-                            } else {
+                    Articulation::Legato => {
+                        if let Some(r_idx) = self.latest_down_held()
+                            && self.control.is_note_live(&self.ingress, identity)
+                        {
+                            if let Some(refusal) =
+                                self.slide_back(at, &released, identity, r_idx)?
+                            {
+                                // The voice ends with its own key, and playback goes on.
                                 self.control.offer_held_note_off(
                                     &mut self.ingress,
                                     at,
                                     identity,
                                 )?;
-                                let new_id = self.control.offer_articulated_note_on(
-                                    &mut self.ingress,
-                                    at,
-                                    self.note,
-                                    rec.key,
-                                    rec.velocity,
-                                    rec.articulation,
-                                )?;
-                                if let Some(cell) = self.held[r_idx].as_mut() {
-                                    cell.identity = Some(new_id);
-                                }
-                                let rec_bend = self.source_bend(rec.id.source, rec.channel)?;
-                                if rec_bend != crate::quantities::Cents::ZERO {
-                                    self.control.offer_bend(
-                                        &mut self.ingress,
-                                        at,
-                                        new_id,
-                                        rec_bend,
-                                    )?;
-                                }
+                                return Ok(AuditionOutcome::Refused(refusal));
                             }
                         } else {
                             self.control
                                 .offer_held_note_off(&mut self.ingress, at, identity)?;
+                            if let Some(refusal) = self.recall(at)? {
+                                return Ok(AuditionOutcome::Refused(refusal));
+                            }
                         }
                     }
-                    crate::schedule::exact::notes::Articulation::Polyphonic
-                    | crate::schedule::exact::notes::Articulation::Unison => {
+                    Articulation::Polyphonic | Articulation::Unison => {
                         self.control
                             .offer_held_note_off(&mut self.ingress, at, identity)?;
                     }
@@ -905,9 +794,11 @@ impl LiveInputStream {
                 Ok(executed)
             }
             Midi1Event::Sustain { down } => {
+                // The pedal goes up also when the voice cannot return to a held key.
+                let mut refused = None;
                 if !down {
                     let scope = Some((entry.id.source, channel));
-                    if self.articulation == crate::schedule::exact::notes::Articulation::Legato {
+                    if self.articulation == Articulation::Legato {
                         let mut sustained_active = None;
                         for (idx, cell) in self.held.iter().enumerate() {
                             if cell.is_some_and(|h| selected(&h, scope) && h.identity.is_some()) {
@@ -920,65 +811,33 @@ impl LiveInputStream {
                             && let Some(prev) = self.held[s_idx]
                             && let Some(identity) = prev.identity
                             && self.control.is_note_live(&self.ingress, identity)
-                            && let Some(rec) = self.held[r_idx]
                         {
-                            self.control.offer_expression(
-                                &mut self.ingress,
-                                at,
-                                identity,
-                                crate::controller::NoteExpression::Legato {
-                                    key: rec.key,
-                                    velocity: rec.velocity,
-                                    articulation: rec.articulation,
-                                },
-                            )?;
-                            self.held[s_idx] = None;
-                            if let Some(cell) = self.held[r_idx].as_mut() {
-                                cell.identity = Some(identity);
-                            }
-                            let prev_bend = self.source_bend(prev.id.source, prev.channel)?;
-                            let rec_bend = self.source_bend(rec.id.source, rec.channel)?;
-                            if rec_bend != prev_bend {
-                                self.control.offer_bend(
-                                    &mut self.ingress,
-                                    at,
-                                    identity,
-                                    rec_bend,
-                                )?;
+                            // After a refusal the release below ends the voice.
+                            refused = self.slide_back(at, &prev, identity, r_idx)?;
+                            if refused.is_none() {
+                                self.held[s_idx] = None;
                             }
                         }
                     }
+                    // Only a voice that this pedal held can return to a held key.
+                    let sustained = self
+                        .held
+                        .iter()
+                        .flatten()
+                        .any(|held| selected(held, scope) && held.identity.is_some());
                     self.release(at, scope, ReleaseCause::SustainLift)?;
-                    if self.articulation == crate::schedule::exact::notes::Articulation::Mono
+                    if self.articulation == Articulation::Mono
+                        && sustained
                         && !self.held.iter().flatten().any(|h| h.identity.is_some())
-                        && let Some(r_idx) = self.latest_down_held()
                     {
-                        let Some(rec) = self.held[r_idx] else {
-                            return Err(LiveInputError::Identity);
-                        };
-                        let new_id = self.control.offer_articulated_note_on(
-                            &mut self.ingress,
-                            at,
-                            self.note,
-                            rec.key,
-                            rec.velocity,
-                            rec.articulation,
-                        )?;
-                        if let Some(cell) = self.held[r_idx].as_mut() {
-                            cell.identity = Some(new_id);
-                        }
-                        let bend = self.source_bend(rec.id.source, rec.channel)?;
-                        if bend != crate::quantities::Cents::ZERO {
-                            self.control
-                                .offer_bend(&mut self.ingress, at, new_id, bend)?;
-                        }
+                        refused = self.recall(at)?;
                     }
                 }
                 self.sources[port].pedal[channel_index] = down;
-                Ok(executed)
+                Ok(refused.map_or(executed, AuditionOutcome::Refused))
             }
             Midi1Event::PitchBend { value } => {
-                let cents = crate::quantities::Cents::new(value.as_f32() * 200.0)
+                let cents = Cents::new(value.as_f32() * 200.0)
                     .map_err(|_| LiveInputError::Configuration)?;
                 // Failure silences and terminates the whole callback, never reports a
                 // partially applied channel bend as executed. Skip identities already
@@ -1162,7 +1021,7 @@ impl LiveInputStream {
                                     crate::ingress::PerformanceIngress::envelope_for(
                                         self.renderer.epoch(),
                                         clock,
-                                        crate::ingress::PerformanceIngress::simulated_source(),
+                                        crate::time::TimeSource::Arrival,
                                     ),
                                     EventPayload::SetParameter {
                                         slot: cell.slot,

@@ -1,6 +1,6 @@
 //! Transport activation: moving a rendering stream to a new plan mapping.
 //!
-//! [ADR-0050](../../../plans/v2/decisions/ADR-0050-transport-activation.md), and the types
+//! [ADR-0050](../../../docs/decisions/ADR-0050-transport-activation.md), and the types
 //! here are its clauses made constructible. A seek, a loop wrap or a tempo-map replacement
 //! is **one value**, built off the audio thread by
 //! [`StreamControl`](crate::stream::StreamControl) and adopted whole at a quantum boundary.
@@ -26,10 +26,9 @@
 //!
 //! # What this module does not carry yet
 //!
-//! The tempo map. Clause 3 puts it in the atomic set, and it belongs there — but
-//! [`SessionScheduler`](crate::session::SessionScheduler) owns the only one that exists and
-//! nothing yet replaces one during playback. When a caller for that arrives, the map joins
-//! [`TransportActivation`] and the retired value, and this comment goes with it.
+//! The tempo map. Clause 3 puts it in the atomic set, but nothing hands the engine a new one
+//! during playback. When a caller for that arrives, the map joins [`TransportActivation`] and
+//! the retired value, and this comment goes with it.
 
 use thiserror::Error;
 

@@ -634,9 +634,9 @@ pub struct ChaoticOscSettings {
 /// Coordinates of one autonomous attractor and its reset input.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChaoticOscState {
-    pub(crate) x: f32,
-    pub(crate) y: f32,
-    pub(crate) z: f32,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) z: f64,
     pub(crate) previous_reset: f32,
 }
 impl Default for ChaoticOscState {

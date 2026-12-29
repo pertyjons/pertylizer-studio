@@ -81,3 +81,4 @@ that depends on it.
 | P07-R001 | Verify saved Note Grid and note-processor rack playback path by path: ordering, timing, identity and source bounds. Every module type has one checked arrangement path; [the inventory](studio/note-grid.md#verification-and-first-playable-slice) lists what is still open. Check editing and playback separately in the [Note Grid walkthrough](studio/NEXT.md#note-grid). |
 | P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback and additional distortion modes are refused by name. Define each route's law and graph representation before lifting its refusal. |
 | ADR-0022 | [Hardware time mapping](../docs/decisions/ADR-0022-hardware-time-mapping.md) is deferred. Physical timing and native input need qualification on real hardware. |
+| Audit | The [engine and documentation audit](engine-docs-audit.md#decisions-for-the-owner) lists sixteen questions that the owner has to decide. |

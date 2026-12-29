@@ -387,7 +387,7 @@ fn retained_capture_does_not_block_compilation_activation_or_revision_pinned_job
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
     };
-    fn worker(_: WorkerContext<(), (), ()>) -> Result<(), JobError> {
+    fn worker(_: WorkerContext<(), ()>) -> Result<(), JobError> {
         Ok(())
     }
     let mut jobs = JobRegistry::new(bound, &[]).unwrap();
@@ -405,10 +405,7 @@ fn retained_capture_does_not_block_compilation_activation_or_revision_pinned_job
             worker,
         )
         .unwrap();
-    assert_eq!(
-        jobs.status(id).unwrap().input,
-        InputIdentity::Canonical(committed)
-    );
+    assert_eq!(jobs.status(id).unwrap().input, committed);
     assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::Requested);
     jobs.forget(jobs.status(id).unwrap().token.unwrap())
         .unwrap();

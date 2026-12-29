@@ -13,8 +13,8 @@ use common::{OUTPUT, SOURCE, profile};
 use perty_engine::controller::BipolarValue;
 use perty_engine::diagnostics::CompileError;
 use perty_engine::ir::{
-    BusTag, ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain,
-    parameters,
+    BusTag, ChannelTag, ExecutionScope, GraphIr, IrNodeKind, IrObject, NodeId, PortId,
+    SignalDomain, parameters,
 };
 use perty_engine::offline::{OfflineEvent, render_offline};
 use perty_engine::plan::{CompiledPlan, SendSource, SendTap};
@@ -868,9 +868,12 @@ fn seventeen_sends_on_one_channel_are_refused_by_name_where_v1_dropped_the_seven
             field,
             requested,
             available,
+            responsible,
             ..
         } => {
             assert_eq!(field, ResourceField::MaxSendsPerChannel);
+            // The refusal names a send of the channel that has too many.
+            assert_eq!(responsible, IrObject::Node(NodeId::new(100 + limit)));
             assert!(matches!(requested, ResourceAmount::Sends(count) if count.get() == 17));
             assert!(matches!(available, ResourceAmount::Sends(count) if count.get() == 16));
         }

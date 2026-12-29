@@ -1008,7 +1008,7 @@ to select a block over rows and tracks. All its patterns change together, as one
 5. Choose passes. The panel says how many notes Apply adds, removes and trims, and
    what is missing when a note was held between passes. **Listen to chosen passes**
    plays them with the loop.
-6. **Apply** adds them as one undo step. **Discard** removes the take. A take is only in
+6. **Apply** adds them as one undo step and removes the passes you did not choose. **Discard** removes the take. A take is only in
    memory, so Studio asks for one of the two before it quits or opens another project.
 
 Choose **Mode** and **Snap** before recording. Overdub adds notes. Replace also removes
@@ -1543,11 +1543,8 @@ its parameter names, units and limits.
 ## Workspace and components
 
 Studio shares the root workspace's lockfile, build profiles, lints and CI.
-Studio is the development default. V1 remains the release application.
-Studio uses the V2 model, engine and script compiler directly and reaches V1 only through `synth_v1_import`.
-Studio and the legacy application share native file handling through
-`synth_native_files`. Studio and compiler tests use `synth_native_render`
-for offline rendering.
+Studio uses the project model (`perty-project`), the engine, the script compiler, the render
+crate and the native file handling (`perty-files`) of this workspace.
 
 Put reusable Studio controls in [src/components](src/components.rs).
 The progressive knob takes a parameter and a logarithmic scale. The module

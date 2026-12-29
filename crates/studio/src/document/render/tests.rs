@@ -1,5 +1,4 @@
 use super::*;
-use perty_project::authoring::jobs::JobState;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -54,7 +53,7 @@ fn studio_exports_the_same_native_capture_at_two_rates_and_preserves_existing_ou
                 assert_eq!(observed.state, JobState::Failed);
                 assert_eq!(std::fs::read(&path)?, b"External replacement");
             }
-            song.core.workspace.forget_render()?;
+            song.core.workspace.forget_render(revision)?;
         }
     }
     assert_eq!(revision, song.core.snapshot().revision());
@@ -70,9 +69,13 @@ fn settle(song: &crate::song::Song, path: &Path) -> Result<(Level, String), Erro
         DeviceSampleRate::DVD_QUALITY,
         SongTick::new(960),
     )?;
+    settled(song, revision)
+}
+
+fn settled(song: &crate::song::Song, revision: ProjectRevision) -> Result<(Level, String), Error> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        if let Some(outcome) = song.core.workspace.settle_render()? {
+        if let Some(outcome) = song.core.workspace.settle_render(revision)? {
             return Ok(outcome);
         }
         assert!(Instant::now() < deadline);
@@ -85,9 +88,13 @@ fn a_finished_export_makes_way_for_the_next_and_for_quitting() -> Result<(), Err
     let directory = tempfile::tempdir()?;
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/native-projects/subtractive-voice.ptz.zip");
-    let song = crate::song::Song::open_native(&source)?;
-    let workspace = &song.core.workspace;
-    assert_eq!(workspace.render_summary()?, "No WAV export is running");
+    let mut song = crate::song::Song::open_native(&source)?;
+    let workspace = song.core.workspace.clone();
+    let current = song.core.snapshot().revision();
+    assert_eq!(
+        workspace.render_summary(current)?,
+        "No WAV export is running"
+    );
     for name in ["first.wav", "second.wav"] {
         let path = directory.path().join(name);
         let (level, message) = settle(&song, &path)?;
@@ -95,6 +102,57 @@ fn a_finished_export_makes_way_for_the_next_and_for_quitting() -> Result<(), Err
         assert_eq!(message, format!("Exported {}", path.display()));
         assert!(path.is_file());
     }
+    // The file has what the project was, so an edit under way has to be told.
+    let exported = song.core.snapshot().revision();
+    let path = directory.path().join("stale.wav");
+    let _id = song.core.render_wav(
+        &path,
+        exported.expected(),
+        DeviceSampleRate::DVD_QUALITY,
+        SongTick::new(960),
+    )?;
+    let (_, node, _) = (song.parameter_nodes()?.into_iter())
+        .find(|(_, _, kind)| kind == "envelope")
+        .ok_or("envelope")?;
+    song.write_field_json(exported.expected(), node, "/attack", "1.25")?;
+    let told = "The project has changed since the export started";
+    let told = format!("Exported {} · {told}", path.display());
+    let current = song.core.snapshot().revision();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !workspace.render_status()?.joined {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Every way to the outcome says it: the menu and the end of the export.
+    assert_eq!(workspace.render_summary(current)?, told);
+    assert!(workspace.cancel_render(current)?.ends_with(&told));
+    // The file can be written although the export then fails.
+    let mut failed = workspace.render_status()?;
+    failed.state = JobState::Failed;
+    assert!(outcome(&failed, current).1.contains("has changed since"));
+    failed.publications.clear();
+    assert!(!outcome(&failed, current).1.contains("has changed since"));
+    let other = crate::song::Song::open_native(&source)?;
+    let other = workspace.render_summary(other.core.snapshot().revision())?;
+    assert!(other.contains("the project that was open"), "{other}");
+    let (level, message) = settled(&song, current)?;
+    assert_eq!((level, message), (Level::Info, told));
+    let path = directory.path().join("released.wav");
+    let exported = current;
+    let _id = song.core.render_wav(
+        &path,
+        exported.expected(),
+        DeviceSampleRate::DVD_QUALITY,
+        SongTick::new(960),
+    )?;
+    song.write_field_json(exported.expected(), node, "/attack", "2.25")?;
+    let current = song.core.snapshot().revision();
+    while !workspace.render_status()?.joined {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let message = workspace.forget_render(current)?;
+    assert!(message.contains("has changed since"), "{message}");
     let taken = directory.path().join("taken.wav");
     std::fs::write(&taken, b"Not an export")?;
     let (level, message) = settle(&song, &taken)?;
@@ -102,6 +160,9 @@ fn a_finished_export_makes_way_for_the_next_and_for_quitting() -> Result<(), Err
     assert!(message.starts_with("WAV export failed: "), "{message}");
     assert_eq!(std::fs::read(&taken)?, b"Not an export");
     assert!(!workspace.has_render()?);
+    // A close that something else stops leaves the exporter usable.
     assert!(workspace.can_quit()?);
+    let (level, message) = settle(&song, &directory.path().join("later.wav"))?;
+    assert_eq!(level, Level::Info, "{message}");
     Ok(())
 }

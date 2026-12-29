@@ -84,10 +84,27 @@ pub(crate) struct ActiveLoopRecorder {
     completed_segments: usize,
     reserved_held_segments: usize,
     unsupported_events_refused: u64,
+    unmatched_releases: u64,
+    /// A pressed pedal was refused, because it came late or the take was full.
+    pedal_refused: bool,
     capacity_exhausted: bool,
 }
 
 impl ActiveLoopRecorder {
+    /// Where capture opens. A count-in is rendered first, so it counts from the producer
+    /// frontier. Without one, capture opens at what is heard now: inputs are timed by the
+    /// listener, and those that arrive while rendered audio still waits belong to the take.
+    fn origin(clock: &LoopClock, count_in: FrameCount) -> Result<FrameCount, JobError> {
+        if count_in.as_u64() == 0 {
+            return Ok(clock.input_time());
+        }
+        let end = (clock.rendered_frames().as_u64())
+            .checked_add(count_in.as_u64())
+            .map(FrameCount::new)
+            .ok_or(JobError::Limit("recording capture origin overflow"))?;
+        clock.input_time_of(end)
+    }
+
     pub(crate) fn arm(config: LoopRecordConfig, clock: &LoopClock) -> Result<Self, JobError> {
         let _window = config.arm.validate().map_err(preparation)?;
         if config.arm.quantization != RecordingQuantization::Off {
@@ -115,14 +132,9 @@ impl ActiveLoopRecorder {
             ));
         }
 
-        let now = clock.rendered_frames();
-        let capture_origin = FrameCount::new(
-            now.as_u64()
-                .checked_add(config.count_in_frames.as_u64())
-                .ok_or(JobError::Limit("recording capture origin overflow"))?,
-        );
+        let capture_origin = Self::origin(clock, config.count_in_frames)?;
         let base_loop_pass = if config.count_in_frames.as_u64() == 0 {
-            Some(clock.producer_position()?.pass())
+            Some(clock.input_pass(capture_origin)?)
         } else {
             None
         };
@@ -151,12 +163,49 @@ impl ActiveLoopRecorder {
             completed_segments: 0,
             reserved_held_segments: 0,
             unsupported_events_refused: 0,
+            unmatched_releases: 0,
+            pedal_refused: false,
             capacity_exhausted: false,
         })
     }
 
+    /// The first pass of the take: the one in which capture opens, whatever comes first.
+    fn base_pass(&self, clock: &LoopClock) -> Result<LoopPassIndex, JobError> {
+        (self.base_loop_pass).map_or_else(|| clock.input_pass(self.capture_origin), Ok)
+    }
+
+    pub(crate) const fn capture_origin(&self) -> FrameCount {
+        self.capture_origin
+    }
+
     pub(crate) const fn monitor_input(&self) -> bool {
         self.config.monitor_input
+    }
+
+    /// Counts every pass as captured when `at` lies after the last one this take may capture.
+    pub(crate) fn use_all_passes_before(
+        &mut self,
+        at: SampleTime,
+        clock: &LoopClock,
+    ) -> Result<bool, JobError> {
+        // A time that cannot be placed is refused as an input, which says why.
+        let Ok(mapped) = clock.map_input_timestamp(at) else {
+            return Ok(false);
+        };
+        if at.as_u64() < self.capture_origin.as_u64() {
+            return Ok(false);
+        }
+        let base = self.base_pass(clock)?;
+        let max_passes = self.config.arm.max_passes.get();
+        let passes = mapped.projected_pass().as_u64().checked_sub(base.as_u64());
+        let over = passes
+            .and_then(|passes| usize::try_from(passes).ok())
+            .is_some_and(|passes| passes >= max_passes);
+        if over {
+            self.base_loop_pass = Some(base);
+            self.captured_pass_count = max_passes;
+        }
+        Ok(over)
     }
 
     /// Check render/consumption progress against the active pass limit (`arm.max_passes`).
@@ -167,31 +216,19 @@ impl ActiveLoopRecorder {
     /// When no device consumption has been reported (`consumed_frames == 0`), follows the
     /// producer frontier.
     pub(crate) fn observe_progress(&mut self, clock: &LoopClock) -> Result<bool, JobError> {
-        let frontier_frame = if clock.consumed_frames().as_u64() > 0 {
-            match clock.audible_engine_time()? {
-                Some(t) => FrameCount::new(t.as_u64()),
-                None => return Ok(false),
-            }
-        } else {
-            clock.rendered_frames()
-        };
-        if frontier_frame < self.capture_origin {
+        if clock.input_time() < self.capture_origin {
             return Ok(false);
         }
-        let pos = if clock.consumed_frames().as_u64() > 0 {
-            match clock.audible_position()? {
-                Some(pos) => pos,
-                None => return Ok(false),
-            }
-        } else {
-            clock.producer_position()?
+        let Some(pos) = clock.input_position()? else {
+            return Ok(false);
         };
         let base = match self.base_loop_pass {
             Some(base) => base,
             None => {
-                self.base_loop_pass = Some(pos.pass());
+                let base = self.base_pass(clock)?;
+                self.base_loop_pass = Some(base);
                 self.captured_pass_count = 1;
-                pos.pass()
+                base
             }
         };
         let elapsed_passes = pos.pass().as_u64().saturating_sub(base.as_u64());

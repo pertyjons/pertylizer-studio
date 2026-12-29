@@ -12,10 +12,16 @@ test_placement() {
     python3 -B scripts/check_test_placement.py
 }
 
+docs() {
+    python3 -B -m unittest scripts.test_check_docs
+    python3 -B scripts/check_docs.py
+}
+
 [[ $# == 1 ]] || usage
 case "$1" in
   studio)
     test_placement
+    docs
     cargo fmt --all --check
     cargo clippy -p pertylizer-studio --all-targets -- -D warnings
     cargo test -p pertylizer-studio
@@ -25,6 +31,7 @@ case "$1" in
     ;;
   full)
     test_placement
+    docs
     python3 -B -m unittest scripts.test_json_matrix
     cargo fmt --all --check
     cargo build --workspace

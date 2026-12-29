@@ -92,6 +92,7 @@ impl PatternLoopPlayback {
             // Always flush any previously deferred releases before scheduling new note-ons so
             // freed held cells become available and no release is ever permanently skipped.
             let stream_now = self.stream.clock();
+            let stream_base = stream_now.max(self.next_frame_at);
             self.flush_pending_releases(stream_now)?;
 
             if self.playing {
@@ -142,11 +143,11 @@ impl PatternLoopPlayback {
                         .checked_add(final_chunk_u64)
                         .ok_or(JobError::Limit("final chunk end overflow"))?,
                 );
-                let stream_base = self.stream.clock().as_u64();
                 let mut queued_this_chunk = 0usize;
                 // Chase gates spanning a seek once, using the same quota and off-edge
                 // identity as ordinary onsets. Edges exactly at the target are scheduled below.
                 let first = if std::mem::take(&mut self.chase_after_seek) {
+                    self.chased_at = Some(stream_base);
                     0
                 } else {
                     start_idx
@@ -166,11 +167,9 @@ impl PatternLoopPlayback {
                         break;
                     }
                     let delta = edge.frame.as_u64() - frame_in_pass.as_u64();
-                    let at = SampleTime::new(
-                        stream_base
-                            .checked_add(delta)
-                            .ok_or(JobError::Limit("sample clock overflow"))?,
-                    );
+                    let at = stream_base
+                        .checked_add(FrameCount::new(delta))
+                        .map_err(rendering)?;
                     if edge.is_note_on {
                         if queued_this_chunk >= available_entries {
                             event_diagnostics.push(LoopEventDiagnostic {
@@ -190,6 +189,7 @@ impl PatternLoopPlayback {
                                 queued_this_chunk += 1;
                                 self.sounding_seq.push(SoundingSeqNote {
                                     onset_id,
+                                    onset_at: at,
                                     mapped_key: edge.mapped_key,
                                     start_frame: edge.start_frame,
                                     end_frame: edge.end_frame,
@@ -208,10 +208,10 @@ impl PatternLoopPlayback {
                             && active.start_frame == edge.start_frame
                             && active.end_frame == edge.end_frame
                     }) {
-                        let onset_id = self.sounding_seq[pos].onset_id;
+                        let note = self.sounding_seq[pos];
                         if queued_this_chunk >= available_entries {
                             self.sounding_seq.swap_remove(pos);
-                            self.pending_seq_releases.push((edge.mapped_key, onset_id));
+                            self.pending_seq_releases.push(note);
                             event_diagnostics.push(LoopEventDiagnostic {
                                 source: LoopEventSource::Sequencer,
                                 key: edge.mapped_key,
@@ -219,14 +219,14 @@ impl PatternLoopPlayback {
                             });
                             continue;
                         }
-                        match self.try_queue_seq_release(at, edge.mapped_key, onset_id)? {
+                        match self.try_queue_seq_release(at, note)? {
                             QueueOutcome::Queued(_) => {
                                 self.sounding_seq.swap_remove(pos);
                                 queued_this_chunk += 1;
                             }
                             QueueOutcome::Capacity => {
                                 self.sounding_seq.swap_remove(pos);
-                                self.pending_seq_releases.push((edge.mapped_key, onset_id));
+                                self.pending_seq_releases.push(note);
                                 event_diagnostics.push(LoopEventDiagnostic {
                                     source: LoopEventSource::Sequencer,
                                     key: edge.mapped_key,
@@ -253,6 +253,7 @@ impl PatternLoopPlayback {
             // `rendered_frames` stays locked to `stream.clock()` even if validation fails.
             let chunk_frames = FrameCount::new(u64::try_from(chunk).map_err(|_| JobError::State)?);
             self.clock.advance_rendered(chunk_frames)?;
+            self.next_frame_at = stream_base.checked_add(chunk_frames).map_err(rendering)?;
             self.observe_recording_progress()?;
             self.drain_outcomes(&mut event_diagnostics);
 

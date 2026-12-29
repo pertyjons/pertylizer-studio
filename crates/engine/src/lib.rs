@@ -130,7 +130,6 @@ pub mod render;
 pub mod report;
 pub mod sample;
 pub mod schedule;
-pub mod session;
 mod spectral;
 pub mod stream;
 pub mod tempo;

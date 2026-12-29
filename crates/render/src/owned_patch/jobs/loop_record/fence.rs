@@ -26,6 +26,10 @@ pub(super) struct BoundSource {
     /// across `fence` so delayed in-window `NoteOff` events (`at < fence`) still match and
     /// close their recorded notes accurately while reclaiming unused pass-segment reservations.
     pub(super) live_held: BTreeMap<MidiNote, (RecordedOccurrence, usize)>,
+    /// The time of the last recorded onset or release of each key.
+    pub(super) key_edges: BTreeMap<MidiNote, SampleTime>,
+    /// The time of the last pedal change in the count-in.
+    pub(super) pedal_edge: Option<SampleTime>,
     pub(super) live_pre_held: BTreeSet<MidiNote>,
     /// Keys currently auditioning on the player's monitor lane from this source, drained
     /// immediately on fence or auto-seal so no monitor voice is ever stranded.
@@ -72,6 +76,8 @@ impl ActiveLoopRecorder {
                 latest_event_at: None,
                 next_serial: 1,
                 live_held: BTreeMap::new(),
+                key_edges: BTreeMap::new(),
+                pedal_edge: None,
                 live_pre_held: held_keys,
                 monitored_held: BTreeMap::new(),
             },
@@ -150,7 +156,7 @@ impl ActiveLoopRecorder {
             }
         } else {
             let mapped = clock.map_input_timestamp(at)?;
-            let base = self.base_loop_pass.unwrap_or_else(|| mapped.capture_pass());
+            let base = self.base_pass(clock)?;
             // Both last-half-tick wrap roundings (`projected_pass > capture_pass`) AND exact
             // frame-0 wraps (`frame_in_pass == 0 && tick == window.start && capture_pass > base`)
             // close held notes cleanly at the prior pass's `source_end` without a phantom
@@ -191,6 +197,9 @@ impl ActiveLoopRecorder {
                 };
                 let pass_offset = usize::try_from(clamped_offset_u64)
                     .map_err(|_| JobError::Limit("fence pass offset overflow"))?;
+                // The fence can be the first to tell of its pass, as an input can.
+                self.base_loop_pass = Some(base);
+                self.captured_pass_count = self.captured_pass_count.max(pass_offset + 1);
                 SourceFence {
                     at,
                     pass_offset: Some(pass_offset),

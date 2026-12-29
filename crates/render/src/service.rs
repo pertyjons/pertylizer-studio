@@ -1,5 +1,5 @@
 //! Canonical windowless V2 service facade and in-process single-client local delivery
-//! state machine (`ADR-0109`, `plans/v2/specs/spec-mcp-delivery.md`, `MCP-INV-001..004`).
+//! state machine (`ADR-0109`, `docs/specs/spec-mcp-delivery.md`, `MCP-INV-001..004`).
 //!
 //! Composes [`perty_project::authoring::application::ApplicationService`],
 //! [`crate::owned_patch`], [`crate::analysis`], and [`crate::viz`] with zero GUI

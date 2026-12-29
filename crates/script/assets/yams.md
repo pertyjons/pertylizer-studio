@@ -3,17 +3,18 @@
 YAMS is Pertylizer's bounded real-time scripting language. The same parser and
 bytecode VM serve four host-specific dialects:
 
-- a **Mod Matrix slot** computes one normalized modulation offset with `out`;
+- a **Mod Matrix slot** computes one modulation depth with `out`;
 - a **Script** module runs one control-rate program with four CV inputs
-  (`in1..in4`) and four CV outputs (`out1..out4`);
+  (`in1..in4`) and one CV output (`out`);
 - an **AudioScript** module processes stereo audio once per sample;
 - a Note Grid **Script** node transforms one note event at a time.
 
 A Mod Matrix program reads modulation sources (other modules' outputs, MIDI
 macros, per-voice context), computes a single value, and assigns it to `out`.
-That value is the **normalized-space additive offset** applied to the slot's
-destination parameter — the exact same write channel a scalar amount uses
-(summed across slots, run through the param curve, clamped).
+That value is the slot's modulation depth. The destination decides its unit: `1`
+is 48 semitones for filter cutoff and LFO rate, 24 dB for amplifier and sampler
+level, and one unit of the parameter's own scale for most others. Slots are
+summed before the destination's law and range apply.
 
 In short: a scalar slot says *"this source, scaled by this knob."* A YAMS slot
 says *"compute the offset however you like — from any combination of sources,
@@ -24,14 +25,23 @@ See [Control-port scripts](#control-port-scripts-the-script-module),
 [Note-event scripts](#note-event-scripts-the-notescripttransform-module) for
 the host-specific inputs, outputs, and restrictions.
 
+**What plays today.** Control and Audio Scripts can read macros, `sr`, `cr`,
+`first_sample` (audio), declared parameters, their inputs and bound modules. The
+other context variables (`gate`, `gate_on`, `age`, `note_hz`, `beat`,
+`bar_phase`, `tempo`, `playing`) and `pulse` compile, but playback refuses them.
+A control Script has one output, `out` or `out1`; `out2`..`out4` are refused.
+`out.right` needs a stereo AudioScript. Examples below that use a refused name
+are marked **not playable yet**. Note-event scripts have
+[their own rules](#note-event-scripts-the-notescripttransform-module).
+
 - **Host-defined evaluation rate.** Mod Matrix and Script programs run per voice
   at control rate (`cr`, typically a few hundred Hz); AudioScript runs per sample;
   note-event scripts run once for each transformed note.
-- **Compiled offline, evaluated in real time.** The UI/MCP thread compiles the
+- **Compiled off the audio thread, evaluated in real time.** Studio compiles the
   source text to a flat bytecode program; the audio thread only ever runs the
   bytecode over a pre-allocated register file (no allocation, no recursion).
-- **Source text is the source of truth.** Scripts are persisted as canonical
-  YAMS text and recompiled on load — human-readable and diff-friendly.
+- **Source text is the source of truth.** The project stores the text as
+  you wrote it and recompiles it on load.
 
 ---
 
@@ -82,27 +92,24 @@ module_id  = name [ "-" instance ]      # instance defaults to 1 if omitted
 ```
 
 `lfo-1.out`, `env-2.out`. The member is usually an **output port** (`out`,
-`out1`, …), but it may also be a **parameter** (`flt-1.cutoff`, `osc-1.detune`).
+`out1`, …), but it may also be a **parameter** (`flt-1.cutoff`, `flt-1.resonance`).
 
-> **Parameter sources read the live, normalized value.** An address whose member
-> is a *parameter* rather than an output port (`flt-1.cutoff`) reads the
-> parameter's current value, normalized to `0..1` through its descriptor
-> range+curve — so a 1000 Hz cutoff in a 20..20000 Hz log range arrives as a
-> value you can mix with the ±1 of an LFO, not a raw frequency. This lets a
-> script react to what the user/automation does to a knob. A member that is
-> neither a port nor a parameter still reads `0` (disable-and-keep).
+> **Parameter sources read the physical base value.** `flt-1.cutoff` reads hertz,
+> not `0..1`. Scale it yourself. Automation and modulation are not included
+> unless the stored binding names another layer.
 
-> **Dangling sources are kept, not errored.** If a bound module is deleted or
-> renamed, its register simply reads `0` — the routing stays installed and inert
-> rather than being thrown away.
+> **Bind every reference.** The name does not select a module by itself. Choose
+> its target in the Script editor's **Bindings**. Studio can suggest the module
+> with that name and number. Playback refuses a Script with an unbound reference.
 
 ### Arrays — const lookup tables
 
 An `arr` declaration in the header defines a **read-only, compile-time-constant**
-lookup table. The headline use is a per-parameter step sequencer on top of the
-`beat` transport var:
+lookup table, for example a step sequencer on top of the `beat` transport
+variable:
 
 ```yams
+# Not playable yet: `beat`.
 arr seq = [0, 0.5, 1, 0.25, 0, 0.75, 0.5, 0]
 
 out = seq[floor(beat) % 8]      # one step per beat, wrapping every 8
@@ -142,7 +149,7 @@ Rules that keep arrays cheap and RT-safe:
 - **`table_wrap(arr, pos)`** is the periodic-wrapping cousin of `table_lin`: it
   wraps `pos` modulo `len(arr)` (including negative positions) and linearly
   interpolates across the seam between `arr[len - 1]` and `arr[0]` — ideal for
-  wavetable oscillators (`table_wrap(wave, phasor(note_hz) * len(wave))`).
+  wavetable oscillators (`table_wrap(wave, phasor(220) * len(wave))`).
 - **`scale_snap(x, arr)`** snaps a value in semitones to the nearest member of a
   scale table, octave-aware (a pitch class near the octave boundary snaps across
   it). With `arr maj = [0, 2, 4, 5, 7, 9, 11]`, `out = semis(scale_snap(x * 24,
@@ -193,9 +200,9 @@ Consequences:
   ternary branch is paid in full per sample whether or not that branch is "live".
   In audio-rate scripts, lift such blocks out into a `state`-backed value and let
   the ternary select between cheap already-computed results instead.
-- A dead branch that would divide by zero or produce NaN is harmless — YAMS
-  arithmetic is NaN-free (safe division, safe `log`/`sqrt`), the result clamps
-  to a safe default, and it's discarded anyway.
+- A dead branch that divides by zero is harmless. Division, `log` and `sqrt` are
+  safe. Other results can be NaN or infinite; state cells and outputs replace
+  those with `0`.
 
 ---
 
@@ -223,9 +230,11 @@ Listed low → high precedence. Comparison operators are **non-associative** —
 ## Predefined identifiers
 
 These share one namespace with your `src`/`let` names. They are **reserved** —
-binding a name that collides with any of them (or with the keywords `src`,
-`let`, `out`) is a compile error. So `sin` always means sine; there is no silent
-shadowing.
+binding a name that collides with any of them is a compile error, so `sin`
+always means sine. The keywords and special names `src`, `let`, `out`, `arr`,
+`state`, `param`, `len`, `table_lin`, `scale_snap`, `in`, `in_l`, `in_r` and
+`first_sample` are reserved too. Port names and note-field names are reserved in
+the dialects that use them.
 
 ### Macros (per-voice MIDI, already normalized)
 
@@ -245,16 +254,18 @@ shadowing.
 | `gate`      | `1` while the note is held, else `0`                                                                                                                                                                                                                              |
 | `gate_on`   | `1` for the single block of note-on, else `0`                                                                                                                                                                                                                     |
 | `age`       | seconds since note-on                                                                                                                                                                                                                                             |
-| `cr`        | **control** rate in Hz — `sample_rate / block_size`, ~hundreds of Hz (device-dependent). **Not** the audio sample rate; a 48 kHz device yields `cr ≈ 750`, not 48000                                                                                              |
-| `sr`        | **audio sample** rate in Hz — the device / render rate (e.g. 48000, or 44100 in the offline render). `sr / cr` is the block size. Use it to keep an audio-rate script portable instead of hardcoding a rate                                                       |
+| `cr`        | **control** rate in Hz: the render rate / 64. **Not** the audio sample rate; at 48 kHz `cr` is 750, whatever the device buffer or the oversampling is                                                                                                             |
+| `sr`        | **audio sample** rate in Hz at which the script runs: the render rate, and in an audio-rate script times the oversampling of the instrument (48000, or 192000 with 4×). Use it to keep an audio-rate script portable instead of hardcoding a rate                                              |
 | `note_hz`   | the voice's current playing frequency in Hz — glide, pitch bend, and per-note vibrato included (not per-oscillator detune). AudioScript linearly reconstructs the block's start→end pitch per sample; a scripted oscillator tracks it with `phasor(note_hz)`, more faithfully than `mtof(note)` (which sees only the raw note number) |
 | `beat`      | absolute transport position in beats (grows unbounded; `sin(beat * tau)` is a tempo-locked sine)                                                                                                                                                                  |
 | `bar_phase` | phase within the current bar, `0..1` (4/4); wraps every bar                                                                                                                                                                                                       |
 | `tempo`     | transport tempo in BPM (`tempo / 60` is beats per second)                                                                                                                                                                                                         |
 | `playing`   | `1` while the transport is running, else `0`                                                                                                                                                                                                                      |
 
+Playback accepts only `cr` and `sr` from this table today.
+
 The transport vars (`beat`, `bar_phase`, `tempo`, `playing`) are global —
-every voice sees the same value each block — so they drive tempo-synced
+every voice sees the same value each block — and are meant for tempo-synced
 modulation: `out = (sin(bar_phase * tau) * 0.5 + 0.5) * playing` is a bar-locked
 ramp that mutes when the transport stops.
 
@@ -262,11 +273,10 @@ ramp that mutes when the transport stops.
 
 `pi`, `tau` (= 2π), `e`.
 
-> **Source polarity matters.** Bound sources arrive normalized per the scaling
-> contract: output ports are ±1 and macros are already normalized. You must know
+> **Source polarity matters.** Output ports are ±1 and macros are already normalized. You must know
 > each source's polarity — e.g. an `lfo-1.out` is `-1..1` but an `env-1.out` is
-> `0..1`. Parameter sources (`flt-1.cutoff`) arrive in `0..1`, mapped through the
-> param's descriptor range+curve — see *Module addresses* above.
+> `0..1`. Parameter sources (`flt-1.cutoff`) arrive in their physical unit — see
+> *Module addresses* above.
 
 ---
 
@@ -279,7 +289,7 @@ they carry per-voice state.
 
 | Domain    | Functions                                                                                                                                                                                                               |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Range     | `abs(x)` · `sign(x)` · `min(a,b)` · `max(a,b)` · `clamp(x,lo,hi)` · `mod(a,b)` *(Euclidean remainder in `[0, \|b\|)`)* · `wrap(x,lo,hi)` *(periodic wrap into `[lo, hi)`)* · `fold(x,lo,hi)` *(triangle wavefolder)* |
+| Range     | `abs(x)` · `sign(x)` · `min(a,b)` · `max(a,b)` · `clamp(x,lo,hi)` · `mod(a,b)` *(remainder in `[0, b)`; `0` when `b <= 0`)* · `wrap(x,lo,hi)` *(periodic wrap into `[lo, hi)`)* · `fold(x,lo,hi)` *(triangle wavefolder)* |
 | Rounding  | `floor(x)` · `ceil(x)` · `round(x)` · `trunc(x)` · `quantize(x,step)`                                                                                                                                                   |
 | Power/exp | `pow(x,e)` · `sqrt(x)` · `exp(x)` · `log(x)`                                                                                                                                                                            |
 | Trig      | `sin(x)` · `cos(x)` · `tan(x)` · `atan(x)` · `atan2(y,x)`                                                                                                                                                               |
@@ -292,12 +302,12 @@ they carry per-voice state.
 
 > **Contextual call-position resolution (V2 extensions):** Newly added V2
 > functions (`mod`, `wrap`, `fold`, `table_wrap`, `ftom`, `dbtoa`, `atodb`,
-> `z1`, `prev`, `dc_block`) resolve in **call position** (`name(...)`) without
+> `z1`, `prev`, `dc_block`, `delay_read`, `delay_write`) resolve in **call position** (`name(...)`) without
 > globally reserving those spellings as variable names. Existing idioms like
 > `state z1 = 0` or `let prev = s` remain valid alongside `z1(x)` / `prev(x)`.
 
-`sqrt`/`log` of non-positive inputs and `x/0` are clamped (NaN-free), so dead
-branches can't poison state. Array indexing and `len` operate on `arr` tables
+`sqrt`/`log` of non-positive inputs and `x/0` give finite results. A state cell
+replaces NaN and infinity with `0`. Array indexing and `len` operate on `arr` tables
 declared in the header — see [Arrays](#arrays--const-lookup-tables).
 
 ### Stateful — carry a per-voice register
@@ -333,18 +343,17 @@ note-on so a reused/stolen voice never leaks the previous note. **Exception:**
 **State footprint.** Most stateful ops use one register cell; the cap is 16. The
 synced overloads `phasor(rate, sync)` and `accum(x, reset)` use **two** (the
 value plus the previous block's trigger, for edge detection), and
-`rand_smooth(rate)` uses **three** (phase + two segment endpoints). The synced
+`rand_smooth(rate)` uses **three** (phase + two segment endpoints). `sah`,
+`counter` and `dc_block` also use two; `rand` and `white` use none. The synced
 form is what lets a custom LFO phase-align to note-on (`phasor(r, gate_on)`) or to
 the bar.
 
 **Coefficient caching.** For `smooth`/`lag` in a **control-rate** script, when the
 time argument is a *literal* (`50ms`) the smoothing coefficient is precomputed at
 compile time and the audio thread runs a single multiply-accumulate. A time
-*expression* costs a per-block coefficient computation. In an **AudioScript** the
-coefficient depends on the device sample rate (the one-pole steps once per
-sample), which is unknown at compile time, so it is always derived at runtime from
-`sr` — a handful of ops plus one `exp` per sample. That is what keeps the
-requested time constant exact at 44.1 kHz, 48 kHz, and in the offline render.
+*expression* costs a per-block coefficient computation. Studio compiles an
+**AudioScript** for its actual rate, so a constant time is precomputed there too
+and stays exact at every rate. A changing time costs one `exp` per sample.
 
 ### Declared state cells (`state`)
 
@@ -352,7 +361,7 @@ For custom difference equations (IIR filters, feedback) the built-in stateful
 ops aren't enough — you need to *name* your own memory. Declare a cell in the
 header and assign it as a statement:
 
-```
+```yams
 state y = 0          # one persistent cell, starts at 0
 y = y + 0.1 * (in - y)   # write it (a one-pole lowpass)
 out = y              # read it
@@ -415,8 +424,8 @@ A trailing `unit <token>` clause tags the knob's display unit, e.g.
 `oct`/`octaves`, `beats`, `bpm`, `samples`, and `ratio`; an unrecognized token
 is simply unitless, so scripts stay forward-compatible.
 
-Declared knobs are real module parameters: they appear on the faceplate and in
-MCP discovery, persist with the patch, and can be automated or targeted by the
+Declared knobs are real module parameters: they appear on the faceplate,
+persist with the patch, and can be automated or targeted by the
 Mod Matrix and Mod Grid. The program reads the parameter by its declared name:
 
 ```yams
@@ -426,8 +435,7 @@ param depth = 0.25
 out1 = sin(phasor(rate) * tau) * depth
 ```
 
-`param` is rejected in Mod Matrix and note-event scripts because those hosts do
-not own module knobs. A Script or AudioScript program may declare at most 32
+`param` is rejected in note-event scripts. A Script or AudioScript program may declare at most 32
 parameters.
 
 AudioScript evaluates stateful functions once per sample. Wrap a rapidly
@@ -459,15 +467,13 @@ out = lag(velocity, 50ms)   # trailing comment
 
 ## Canonical formatting (`yamsfmt`)
 
-YAMS has exactly **one** canonical form — like `rustfmt`/`gofmt`, no config, no
-opt-out. The persisted form is always canonical: the GUI editor formats on
-commit, and the MCP author path stores formatted text. A parse error suppresses
-formatting (the editor keeps your raw text + an error marker until it parses).
-The formatter is idempotent: `fmt(fmt(x)) == fmt(x)`.
+The formatter in `perty-script` has one canonical form and no configuration.
+Studio does not run it; the project keeps your text. A parse error suppresses
+formatting. The formatter is idempotent: `fmt(fmt(x)) == fmt(x)`.
 
 The rules you'll notice:
 
-- 4-space indent, LF endings, one trailing newline, no trailing whitespace.
+- LF endings, one trailing newline, no trailing whitespace.
 - One statement per line; `;` terminators removed.
 - Header declarations (`src`, `arr`, `state`, `param`, and `delay`) remain in
   author order, followed by exactly one blank line and then the body (`let`,
@@ -484,7 +490,8 @@ The rules you'll notice:
 
 ## Examples
 
-All of these parse and compile. The first batch is taken from the bundled
+All of these parse and compile. Those marked **not playable yet** use a name that
+playback refuses. The first batch is taken from the bundled
 **"YAMS Script Demo"** example project.
 
 ```yams
@@ -516,11 +523,12 @@ out = velocity > 0.7 ? lfo2 : lfo2 * 0.2
 
 ```yams
 # Slow auto-pan that widens as the note ages (smoothstep ramps it in over 1.5 s).
+# Not playable yet: `age`.
 out = sin(phasor(0.3) * tau) * smoothstep(0, 1.5, age)
 ```
 
 ```yams
-# Asymmetric slew (slow rise, fast fall) animating a filter drive.
+# Asymmetric slew (slow rise, fast fall) animating a filter resonance.
 src lfo = lfo-1.out
 
 out = slew(lfo, 2, 8) * 0.4
@@ -552,6 +560,7 @@ out = clamp(env * depth + lfo * 0.1, 0, 1)
 
 ```yams
 # Stateful: smoothed mod wheel plus a per-note random offset latched at note-on.
+# Not playable yet: `gate_on`.
 out = lag(mod_wheel, 50ms) + sah(white(), gate_on) * 0.3
 ```
 
@@ -560,83 +569,56 @@ out = lag(mod_wheel, 50ms) + sah(white(), gate_on) * 0.3
 ## Control-port scripts (the Script module)
 
 The **Script** module is one control-rate YAMS program, not a rack of independent
-script slots. It has four fixed CV inputs and four fixed CV outputs:
+script slots. It has four fixed CV inputs and one CV output:
 
 - `in1`, `in2`, `in3`, `in4` read the corresponding input-port values;
-- `out1`, `out2`, `out3`, `out4` write the corresponding output ports;
-- a bare `out = expr` is shorthand for `out1 = expr`.
+- `out = expr` writes the output, and `out1 = expr` means the same.
 
 One program can share `src` bindings, declared knobs, state, and local
-calculations across several outputs:
+calculations:
 
 ```yams
 param rate = 2 [0.05, 20] "Rate"
 param depth = 0.5
 
-let phase = phasor(rate)
-let wave = sin(phase * tau)
-out1 = wave * depth
-out2 = unipolar(wave)
-out3 = in1 * depth
-out4 = in2 > 0.5 ? 1 : 0
+let wave = sin(phasor(rate) * tau)
+out = wave * depth + in1
 ```
 
-At least one output assignment is required. Each output may be assigned at most
-once, and only `out1..out4` exist. The four inputs and numbered outputs are
-compile errors in a Mod Matrix or AudioScript program. Add another Script module
-when independent program state or more ports are needed.
+At least one output assignment is required, and each output may be assigned at
+most once. The compiler also accepts `out2`, `out3` and `out4`, but playback
+refuses them. The inputs and numbered outputs are compile errors in an
+AudioScript program. Add another Script module when independent program state or
+more outputs are needed.
 
 ---
 
 ## Authoring scripts
 
-### In the GUI
-
-Open a Mod Matrix slot's **ƒx** editor, or open the editor on a Script,
-AudioScript, or Note Grid Script node. The host selects the dialect. Live compile
-status shows errors with line/column spans, and Apply stores canonical YAMS.
-
-### Over MCP
-
-Use `set_mod_matrix_script` to install or clear a program on a Mod Matrix,
-Script, or AudioScript module. Despite the tool's historical name, the module id
-selects the dialect:
-
-| Field           | Meaning                                                                |
-|-----------------|------------------------------------------------------------------------|
-| `instrument_id` | instrument (0 = default)                                               |
-| `module_id`     | Mod Matrix (`mmx-N`), Script (`scr-N`), or AudioScript (`asc-N`)       |
-| `slot`          | 1-based: Mod Matrix `1..=16`; Script and AudioScript **must use `1`**  |
-| `source`        | YAMS source text; an **empty string clears** the selected slot/program |
-
-A compile error comes back with diagnostics (all errors, not just the first).
-Read back installed scripts with `get_mod_matrix_routings` (Mod Matrix — a slot
-with a script reports its `script` text and its offset is the script's `out`, not
-`amount × source`) or with `get_module_info` (Script and AudioScript expose a
-`scripts` array). For a Note Grid Script node, use `set_note_graph_script` after
-creating the `NoteScriptTransform`; `get_note_graph` reads it back.
-`get_yams_reference` returns this document over MCP.
+Open **Edit source** on a Script's card, or the source field of a Note Grid
+Script. The host selects the dialect. Studio shows errors with line and column.
+**Apply** stores the text as you wrote it. A Script in a Mod Matrix slot has no
+editor yet.
 
 ---
 
 ## Limits and diagnostics
 
 Scripts compile to a flat 3-address Register-VM bytecode with hard caps (a
-script exceeding any cap is a *compile error* — never silently truncated; the
-routing is kept inert until it compiles):
+script exceeding any cap is a *compile error* — never silently truncated;
+playback is refused until it compiles):
 
 - 256 logical instructions, 256-register file (≤32 sources, ≤16 state cells, ≤16 locals, ≤64 eval stack depth)
 - 32 source bindings, 32 nesting depth, 4 KiB source text, checked `u32` module instance numbers
 - 16 arrays, 256 array elements total (across all `arr` declarations)
-- 32 declared `param` knobs (Script and AudioScript modules only)
+- 32 declared `param` knobs
 - 4 delay lines, 16,384 total delay samples (AudioScript only)
 
 Diagnostics carry text spans and **all** errors are reported in one pass (better
 for the editor and for tooling). Distinctions:
 
 - An unknown **function** is an error.
-- An unknown **module** (dangling `src`) is *not* — it's a zero-reading register
-  (disable-and-keep).
+- An unbound **module** reference compiles, but playback refuses it.
 - Binding a reserved name (`let sin = …`) is a compile error.
 
 ---
@@ -647,8 +629,8 @@ Everything above runs at **control rate** (one eval per block) and writes a
 *modulation offset*. The **AudioScript** module runs the *same language* at the
 **audio sample rate** — one eval per sample — and writes *audio*. That makes
 per-sample DSP scriptable: waveshapers/folders, bitcrusher, ring-mod, custom
-IIR/feedback filters. It's a per-voice graph node with stereo audio in/out ports
-(`in_l`/`in_r` → `out_l`/`out_r`), wired by hand like any other module.
+IIR/feedback filters. It's a per-voice graph node with audio inputs `in_l` and
+`in_r` and one stereo output `out`, wired by hand like any other module.
 
 Audio-rate scripts unlock four extra pieces of grammar (compile errors in a
 control-rate script):
@@ -658,41 +640,47 @@ control-rate script):
   operator.) These tick **every sample**; all other sources (macros, context
   vars, module addresses) are resolved **once per block** and held constant.
 - **`first_sample`** — `1.0` only at sample 0 of the note, `0.0` after. The
-  audio-rate one-shot: use it to seed feedback state once instead of the
-  per-block `gate_on` (which would re-fire for a whole block of samples).
+  audio-rate one-shot: use it to seed feedback state once.
 - **`out.left` / `out.right`** — write the two output channels independently. A
-  bare `out = expr` is mono (duplicated to both). Mix one form or the other, not
+  bare `out = expr` is mono (duplicated to both). Use one form or the other, not
   both.
 - **`state` cells** carry across *samples* (not blocks), so `s = s + a*(in - s)`
   is a true per-sample one-pole.
 
-```
+```yams
 # Soft-clip drive (a tube-ish saturator)
 out = tanh(in * 4)
+```
 
+```yams
 # Per-sample one-pole lowpass with a seeded coefficient
 state y = 0
 y = y + 0.08 * (in - y)
 out = y
+```
 
+```yams
 # Stereo width (mid/side), seeding nothing — pure feed-forward
 let m = (in_l + in_r) * 0.5
 let s = (in_l - in_r) * 0.5
 out.left  = m + s * 1.5
 out.right = m - s * 1.5
+```
 
+```yams
 # Scripted saw oscillator — `note_hz` tracks glide/bend, `phasor` is SR-portable
+# Not playable yet: `note_hz`.
 out = phasor(note_hz) * 2 - 1
 ```
 
 **Cost.** Audio rate runs one eval **per sample** — tens to hundreds of times
-the control-rate eval count (control rate is `sample_rate / block_size`, so the
-ratio is the block size: ~64× at the 64-sample default, more for larger host
-blocks). So an AudioScript's cost scales with polyphony and script length —
+the control-rate eval count (control rate runs once per 64 base samples, so
+the ratio is 64×, and 256× with 4× oversampling; the device buffer does not
+matter). So an AudioScript's cost scales with polyphony and script length —
 budget it. The scalar evaluator is
 branchless straight-line bytecode, so a small waveshaper is a few % of a core
 across full polyphony, while a heavy multi-state filter is a larger slice (see
-`cargo bench -p synth_script --bench yams_audio`). Stability is the author's
+`cargo run --release -p perty-engine --example yams_v2_bench`). Stability is the author's
 responsibility: NaN/Inf is clamped to 0 at every state write, but an unstable
 feedback loop can still run away in amplitude.
 
@@ -742,19 +730,23 @@ across events (each event starts with fresh state and `dt = 0`), so prefer
 stateless expressions. Note consumers differ on implicit context bindings
 introduced by `pulse(div)` (implicit `beat`) and dynamic `lag` (implicit `cr`):
 native V2 project Note preparation supplies `cr = 750` and `beat = tick / 960`
-(so `pulse(div)` acts as a per-event beat-bucket predicate), V2 authored-runtime
-Note binds `cr` internally and requires an explicit external `beat` binding, and
-V1's `NoteScriptTransform` zeroes unsupported inputs. `out.gate` scales the
+(so `pulse(div)` acts as a per-event beat-bucket predicate), and V2
+authored-runtime Note binds `cr` internally and requires an explicit external
+`beat` binding. `out.gate` scales the
 note's duration, so it has no effect on an until-cut note (one with
 `note_dur == -1`); write `out.dur` for those.
 
-```
+```yams
 # Transpose up an octave; leave everything else untouched.
 out.pitch = note_pitch + 12
+```
 
+```yams
 # Velocity shaped by an LFO on the first Value input.
 out.vel = note_vel * (0.5 + 0.5 * in1)
+```
 
+```yams
 # Halve the duration and force a staccato gate.
 out.dur  = note_dur * 0.5
 out.gate = 0.5
@@ -766,6 +758,4 @@ out.gate = 0.5
 
 - Compiler, 3-address Register VM, and `yamsfmt`: `crates/script` (`perty-script`)
 - Sound Core integration: `crates/engine/src/script/` (`perty-engine`)
-- Legacy V1 toolchain / evaluator: `crates/synth_script`, `crates/synth_core/src/script`
-- Runnable demo: `cargo run -p synth_script --example demo`
-- Bundled example project: `assets/examples/projects/YAMS Script Demo.ptz`
+- Bundled example project: `assets/examples/native-projects/YAMS Script Demo.ptz.zip`

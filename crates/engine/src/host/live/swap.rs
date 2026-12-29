@@ -1,4 +1,4 @@
-//! Two-slot simulated live plan replacement. Preparation and collection are off-thread.
+//! Two-slot live plan replacement. Preparation and collection are off-thread.
 use super::{LiveInputError, LiveInputStream};
 use crate::{
     compile::{RenderConfig, compile},

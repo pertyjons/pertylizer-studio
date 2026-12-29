@@ -1,7 +1,7 @@
 //! Cold application-owned jobs. One host owns one registry across its adapters.
 //!
 //! Host material implementations describe logical retained bytes, not allocator
-//! RSS. Hosts supply closed immutable legacy/options/result families and actual
+//! RSS. Hosts supply closed immutable options and result families and actual
 //! sink observations; this module does not import a V1 engine, frontend or sink.
 //! Normal close is nonblocking and retains NotReady custody. Drop is a misuse
 //! backstop: it cancels and joins off audio rather than detaching a live worker;
@@ -31,11 +31,11 @@ pub use identity::*;
 mod observation;
 pub use observation::*;
 /// Function pointer prevents uncharged captures hidden in queued closures.
-pub type JobWorker<L, O, R> = fn(WorkerContext<L, O, R>) -> Result<R, JobError>;
-type Task<L, O, R> = JobWorker<L, O, R>;
-struct Record<L, O, R> {
+pub type JobWorker<O, R> = fn(WorkerContext<O, R>) -> Result<R, JobError>;
+type Task<O, R> = JobWorker<O, R>;
+struct Record<O, R> {
     observation: JobObservation,
-    capture: Arc<JobCapture<L>>,
+    capture: Arc<ProjectSnapshot>,
     options: Arc<O>,
     result: Option<Arc<R>>,
     capture_bytes: JobBytes,
@@ -51,22 +51,22 @@ struct Record<L, O, R> {
     pending_terminal: Option<JobState>,
     resolution: ResolutionOrdinal,
 }
-struct Entry<L, O, R> {
-    record: Arc<Mutex<Record<L, O, R>>>,
-    task: Option<Task<L, O, R>>,
+struct Entry<O, R> {
+    record: Arc<Mutex<Record<O, R>>>,
+    task: Option<Task<O, R>>,
     worker: Option<JoinHandle<()>>,
 }
 #[must_use]
-pub struct JobRegistry<L: JobMaterial, O: JobMaterial, R: JobMaterial> {
+pub struct JobRegistry<O: JobMaterial, R: JobMaterial> {
     identity: JobRegistryInstanceId,
     next: Option<JobOrdinal>,
     limits: JobLimits,
     closing: bool,
     captured: JobBytes,
     results: JobBytes,
-    entries: BTreeMap<JobId, Entry<L, O, R>>,
+    entries: BTreeMap<JobId, Entry<O, R>>,
 }
-impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
+impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
     /// The serialized host owns the single registry. `excluded` includes retained
     /// registry identities; construction never creates a worker.
     pub fn new(limits: JobLimits, excluded: &[JobRegistryInstanceId]) -> Result<Self, JobError> {
@@ -111,7 +111,7 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
     pub fn retained_count(&self) -> usize {
         self.entries.len()
     }
-    fn entry(&self, id: JobId) -> Result<&Entry<L, O, R>, JobError> {
+    fn entry(&self, id: JobId) -> Result<&Entry<O, R>, JobError> {
         if id.registry != self.identity
             || id.ordinal.as_u64() == 0
             || self.next.is_none_or(|last| id.ordinal > last)
@@ -120,7 +120,7 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
         }
         self.entries.get(&id).ok_or(JobError::AlreadyReleased)
     }
-    pub fn captured(&self, id: JobId) -> Result<CapturedJob<L, O>, JobError> {
+    pub fn captured(&self, id: JobId) -> Result<CapturedJob<O>, JobError> {
         let r = self
             .entry(id)?
             .record
@@ -180,7 +180,7 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
         }
     }
 }
-impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> Drop for JobRegistry<L, O, R> {
+impl<O: JobMaterial, R: JobMaterial> Drop for JobRegistry<O, R> {
     fn drop(&mut self) {
         // Fail closed on host misuse: dropping a NotReady owner must not detach
         // its worker. Normal host shutdown must use close/poll/resolve/forget.

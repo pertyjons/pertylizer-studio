@@ -11,6 +11,7 @@
 | Supersedes | — |
 | Amends | ADR-0050 clauses 5, 7 and 8 |
 | Superseded by | [ADR-0081](ADR-0081-combined-host-software-boundary.md) selects target-sharing refusal and compiled-only restoration for the bound default-off combined host; other shared-gate cases remain refused |
+| Current behaviour | A crossing release can become several gate writes, and admission is repeated: see `SOUND-INV-018` in the [Sound Core specification](../specs/spec-sound-core-render-contract.md); no decision record |
 
 ## Durable boundary
 
@@ -256,3 +257,11 @@ day, each put separately.
 
 Stopping rule: false conclusion-affecting fact, contradiction, unfillable contract, safety/correctness defect, or
 evidence incapable of supporting the claim. Editorial detail does not block.
+
+## As built
+
+- The rule holds for ordinary activation. A pattern loop restarts notes that are open at the
+  destination, within its event limits, as *As built* in
+  [ADR-0050](ADR-0050-transport-activation.md) says.
+- During arrangement playback, a live value that the caller has set takes the place of the
+  catch-up value of its parameter. The batch keeps its size.

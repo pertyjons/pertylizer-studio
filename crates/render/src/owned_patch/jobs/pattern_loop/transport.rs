@@ -33,9 +33,11 @@ impl PatternLoopPlayback {
     pub fn stop_playback(&mut self) -> Result<(), JobError> {
         let stop_clock_res = self.clock.record_stop();
         self.playing = false;
+        self.keep_unheard_seek();
         let seq_res = self.queue_all_sequenced_releases(self.stream.clock());
         let pending_res = if let Some(pending) = self.pending_replacement.as_mut() {
-            pending.chased_on_fade_start = true;
+            // A seek that has not sounded yet still waits for the loop to go on.
+            pending.chased_on_fade_start = !self.chase_after_seek;
             pending.queue_all_sequenced_releases(pending.stream.clock())
         } else {
             Ok(())
@@ -55,6 +57,12 @@ impl PatternLoopPlayback {
         stop_clock_res.and(seq_res).and(pending_res).and(seal_res)
     }
 
+    /// A seek whose notes were queued but have not sounded waits for the loop to go on.
+    pub(super) fn keep_unheard_seek(&mut self) {
+        let chased_at = self.chased_at.take();
+        self.chase_after_seek |= chased_at.is_some_and(|at| self.stream.clock() <= at);
+    }
+
     /// Resume sequenced loop playback from the held loop position without breaking stream sync.
     pub fn resume_playback(&mut self) -> Result<(), JobError> {
         self.clock.record_resume()?;
@@ -69,12 +77,13 @@ impl PatternLoopPlayback {
     pub fn panic(&mut self) -> Result<(), JobError> {
         let stop_clock_res = self.clock.record_stop();
         self.playing = false;
+        self.keep_unheard_seek();
         let now = self.stream.clock();
         let seq_res = self.queue_all_sequenced_releases(now);
         let mon_res = self.queue_all_monitored_releases(now);
         let (pending_seq_res, pending_mon_res) =
             if let Some(pending) = self.pending_replacement.as_mut() {
-                pending.chased_on_fade_start = true;
+                pending.chased_on_fade_start = !self.chase_after_seek;
                 let p_now = pending.stream.clock();
                 (
                     pending.queue_all_sequenced_releases(p_now),

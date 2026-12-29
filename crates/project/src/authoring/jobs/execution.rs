@@ -1,7 +1,7 @@
 //! Cancel, dispatch and poll job workers.
 use super::*;
 
-impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
+impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
     pub fn cancel(&mut self, id: JobId) -> Result<CancelOutcome, JobError> {
         let entry = self.entries.get_mut(&id).ok_or_else(|| {
             if id.registry != self.identity || self.next.is_none_or(|last| id.ordinal > last) {
@@ -152,11 +152,7 @@ pub(super) fn bounded_message(value: &str) -> String {
     }
     format!("{} [message truncated]", &value[..end])
 }
-pub(super) fn push_diagnostic<L, O, R>(
-    r: &mut Record<L, O, R>,
-    code: JobDiagnosticCode,
-    message: &str,
-) {
+pub(super) fn push_diagnostic<O, R>(r: &mut Record<O, R>, code: JobDiagnosticCode, message: &str) {
     // At most the worker outcome plus its supervisor join outcome; per-artifact
     // failures remain in the bounded custody/publication journal.
     r.observation.diagnostics.push(JobDiagnostic {
@@ -169,7 +165,7 @@ pub(super) fn push_diagnostic<L, O, R>(
         message: bounded_message(message),
     });
 }
-pub(super) fn push_worker_error<L, O, R>(r: &mut Record<L, O, R>, error: &JobError) {
+pub(super) fn push_worker_error<O, R>(r: &mut Record<O, R>, error: &JobError) {
     let stage = match error {
         JobError::Execution { stage, .. } => Some(*stage),
         _ => r

@@ -103,6 +103,9 @@ pub enum CaptureEventDisposition {
     RefusedSilentVelocity,
     /// Note-off without a matching active or pre-held key on this source.
     RefusedUnmatchedRelease,
+    /// An onset, or a release of a key that is down, lies before the last recorded onset or
+    /// release of that key.
+    RefusedOutOfOrder,
     /// Unsupported expression/CC data refused while preserving the take.
     RefusedUnsupportedData { status: u8, data1: u8, data2: u8 },
     /// Bounded raw capture event budget reached; already-captured notes still retain reserved

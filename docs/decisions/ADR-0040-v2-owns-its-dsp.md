@@ -9,7 +9,7 @@
 | Last reviewed | 2026-08-19                                                   |
 | Related       | ADR-0002, ADR-0004, ADR-0041, P02-T006, P02-T008, EVD-0008, EVD-0010, master plan Phase 2 and Phase 5 |
 | Supersedes    | —                                                            |
-| Superseded by | —                                                            |
+| Superseded by | [ADR-0104](ADR-0104-v2-catalogue-and-crate-independence.md) withdraws the V1 dependency allowance of clause 1 |
 
 ## Context
 

@@ -10,7 +10,7 @@
 | Related | ADR-0001, ADR-0021, ADR-0032, ADR-0043, ADR-0046, ADR-0047, ADR-0055, `SPEC` sound-core render contract, `SPEC` host profile and render limits |
 | Supersedes | — |
 | Amends | ADR-0047 clause 7, for the transport-activation case only |
-| Superseded by | ADR-0055 supersedes clause 3's recorded-but-unenforced loop behavior only; [ADR-0072](ADR-0072-finite-live-audition-and-count-in.md) amends the off-thread-only minter rule and clause 8 for its finite exclusive consumer only; [ADR-0078](ADR-0078-host-owned-mixed-transfer-rehearsal.md) amends clause 8 solely for its default-off mixed transfer rehearsal; [ADR-0081](ADR-0081-combined-host-software-boundary.md) accepts sole audio minting and scoped compiled transport for the bound two-source software host |
+| Superseded by | ADR-0055 supersedes clause 3's recorded-but-unenforced loop behavior only; [ADR-0072](ADR-0072-finite-live-audition-and-count-in.md) amends the off-thread-only minter rule and clause 8 for its finite exclusive consumer only; [ADR-0078](ADR-0078-host-owned-mixed-transfer-rehearsal.md) amends clause 8 solely for its default-off mixed transfer rehearsal; [ADR-0081](ADR-0081-combined-host-software-boundary.md) accepts sole audio minting and scoped compiled transport for the bound two-source software host; [ADR-0051](ADR-0051-locate-catch-up-gate-exception.md) amends clauses 5, 7 and 8; [ADR-0065](ADR-0065-exclusive-sample-exact-loop-owner.md) amends the loop scope for its exclusive owner; [ADR-0060](ADR-0060-bounded-note-yams-source.md) adds an exclusive owner for the finite Note source |
 
 ## Durable boundary
 
@@ -657,3 +657,13 @@ collection refusals, including allocation-guarded callback preflight. The split
 session has a corresponding command-origin regression. Public stream construction
 still issues a fresh epoch; this prerequisite does not itself enable plan swapping
 or relax ADR-0047's refusal of a rebuild with outstanding obligations.
+
+## As built
+
+Clause 5 holds for ordinary activation, so an arrangement seek does not restart a note that
+spans the destination. The pattern loop of
+`perty-render` is not an ordinary activation, and it does restart such a note while it plays:
+after a seek, and after an edit that replaces the loop. A note that does not fit in the event
+limits of that frame is skipped and reported. No record decided the difference. The [Sound Core specification](../specs/spec-sound-core-render-contract.md) states
+both rules, and question Q17 in the [audit](../../plans/engine-docs-audit.md) asks which one
+is wanted.

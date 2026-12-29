@@ -1,6 +1,6 @@
 //! The node kernels: the per-quantum work, and everything the render loop calls out to.
 //!
-//! [ADR-0004](../../../plans/v2/decisions/ADR-0004-native-node-representation.md) is what
+//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md) is what
 //! this file implements. A node kind contributes one free function with a single
 //! signature — prepared data, mutable state, and the arena slots it was assigned — and
 //! the compiler resolves it to a function pointer once, at admission. The render loop
@@ -3137,7 +3137,7 @@ impl TimedControl {
 /// chunk is reported as `None` rather than borrowed twice.
 ///
 /// `regions` is the plan's table: since
-/// [ADR-0041](../../../plans/v2/decisions/ADR-0041-interleaved-internal-channel-layout.md)
+/// [ADR-0041](../../../docs/decisions/ADR-0041-interleaved-internal-channel-layout.md)
 /// clause 2 a slot's place in the arena is an offset and a length the plan **records**,
 /// because a signal occupies `c * Q` samples and multiplying a slot index by the quantum
 /// no longer describes anything.
@@ -8448,20 +8448,7 @@ pub fn voice_output(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         };
         let gain = if channel == 0 { *left } else { *right };
         let value = if *muted { 0.0 } else { input * gain };
-        let limited = match limiting {
-            crate::output::OutputLimiting::Unbounded => value,
-            crate::output::OutputLimiting::HardClamp => value.clamp(-1.0, 1.0),
-            crate::output::OutputLimiting::SoftKnee => {
-                let magnitude = value.abs();
-                if magnitude > *threshold {
-                    let excess = magnitude - threshold;
-                    value.signum()
-                        * (threshold + (1.0 - threshold) * (excess / (1.0 + excess)).tanh())
-                } else {
-                    value
-                }
-            }
-        };
+        let limited = apply_output_limiting(value, *limiting, *threshold);
         let result = if *muted {
             memory.reset();
             0.0
@@ -9454,48 +9441,57 @@ pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
 }
 
 impl crate::voice::ChaoticOscState {
-    /// Rössler attractor: dx/dt = -y - z, dy/dt = x + a*y, dz/dt = b + z*(x - c)
+    /// Rössler attractor: dx/dt = -y - z, dy/dt = x + a*y, dz/dt = b + z*(x - c).
+    /// Returns x and y, scaled by the size of the attractor, which follows c.
     #[inline]
-    fn rossler_step(&mut self, dt: f32, chaos: NormalizedValue) {
+    fn rossler_step(&mut self, dt: f64, chaos: NormalizedValue) -> (f32, f32) {
         let a = 0.2;
         let b = 0.2;
         // c controls chaos: 4.0 = periodic, 5.7 = chaotic, 18.0 = highly chaotic
-        let c = 4.0 + chaos.as_f32() * 14.0;
-
-        let dx = (-self.y - self.z) * dt;
-        let dy = (self.x + a * self.y) * dt;
-        let dz = (b + self.z * (self.x - c)) * dt;
-
-        self.x += dx;
-        self.y += dy;
-        self.z += dz;
-
-        // Soft limit to prevent divergence
-        self.x = rational_tanh(self.x * 0.05) * 20.0;
-        self.y = rational_tanh(self.y * 0.05) * 20.0;
-        self.z = rational_tanh(self.z * 0.02) * 50.0;
+        let c = 4.0 + f64::from(chaos.as_f32()) * 14.0;
+        self.advance(
+            dt,
+            [
+                -self.y - self.z,
+                self.x + a * self.y,
+                b + self.z * (self.x - c),
+            ],
+        );
+        let size = 1.0 + 2.0 * c;
+        ((self.x / size) as f32, (self.y / size) as f32)
     }
 
-    /// Lorenz attractor: dx/dt = s*(y-x), dy/dt = x*(r-z) - y, dz/dt = x*y - b*z
+    /// Lorenz attractor: dx/dt = s*(y-x), dy/dt = x*(r-z) - y, dz/dt = x*y - b*z.
+    /// Returns x and y, scaled by the size of the attractor, which follows r.
     #[inline]
-    fn lorenz_step(&mut self, dt: f32, chaos: NormalizedValue) {
+    fn lorenz_step(&mut self, dt: f64, chaos: NormalizedValue) -> (f32, f32) {
         let sigma = 10.0;
         let beta = 8.0 / 3.0;
-        // rho controls chaos: 28.0 = standard chaotic regime
-        let rho = 10.0 + chaos.as_f32() * 40.0;
+        // rho controls chaos: 28.0 = standard chaotic regime. Below about 24.7 it settles.
+        let rho = 10.0 + f64::from(chaos.as_f32()) * 40.0;
+        self.advance(
+            dt,
+            [
+                sigma * (self.y - self.x),
+                self.x * (rho - self.z) - self.y,
+                self.x * self.y - beta * self.z,
+            ],
+        );
+        (
+            (self.x / (5.0 + 0.55 * rho)) as f32,
+            (self.y / (2.0 + rho)) as f32,
+        )
+    }
 
-        let dx = sigma * (self.y - self.x) * dt;
-        let dy = (self.x * (rho - self.z) - self.y) * dt;
-        let dz = (self.x * self.y - beta * self.z) * dt;
-
-        self.x += dx;
-        self.y += dy;
-        self.z += dz;
-
-        // Soft limit to prevent divergence
-        self.x = rational_tanh(self.x * 0.03) * 33.0;
-        self.y = rational_tanh(self.y * 0.03) * 33.0;
-        self.z = rational_tanh(self.z * 0.02) * 50.0;
+    /// The bound must not act on ordinary values. A limiter that shrinks the state on
+    /// every sample outweighs a step of `dt` and stops the attractor.
+    ///
+    /// The state is `f64`. At the lowest rate a step is so small that `f32` rounds it away.
+    #[inline]
+    fn advance(&mut self, dt: f64, [dx, dy, dz]: [f64; 3]) {
+        self.x = (self.x + dx * dt).clamp(-500.0, 500.0);
+        self.y = (self.y + dy * dt).clamp(-500.0, 500.0);
+        self.z = (self.z + dz * dt).clamp(-500.0, 500.0);
     }
 }
 
@@ -9518,22 +9514,22 @@ pub fn chaotic_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             *memory = Default::default();
         }
         memory.previous_reset = gate;
-        let dt = dsp_math::apply_fm(
+        let hertz = dsp_math::apply_fm(
             settings.rate,
             BipolarValue::saturating(voice_cv(io.inputs[1], io.out, i)),
-        )
-        .as_f32()
-            / rate.as_f32();
-        let (x, y) = match settings.system {
-            crate::voice::ChaoticSystem::Rossler => {
-                memory.rossler_step(dt, settings.chaos);
-                (memory.x / 12.0, memory.y / 12.0)
-            }
-            crate::voice::ChaoticSystem::Lorenz => {
-                memory.lorenz_step(dt, settings.chaos);
-                (memory.x / 20.0, memory.y / 25.0)
-            }
+        );
+        let dt = f64::from(hertz.as_f32()) / f64::from(rate.as_f32());
+        // Fast modulation at a low sample rate makes one step too coarse for the attractor.
+        let steps = (dt / 0.0025).ceil().clamp(1.0, 4.0);
+        let dt = dt / steps;
+        let mut step = || match settings.system {
+            crate::voice::ChaoticSystem::Rossler => memory.rossler_step(dt, settings.chaos),
+            crate::voice::ChaoticSystem::Lorenz => memory.lorenz_step(dt, settings.chaos),
         };
+        let (mut x, mut y) = step();
+        for _ in 1..steps as u8 {
+            (x, y) = step();
+        }
         io.out[i] = (x * settings.depth.as_f32()).clamp(-1.0, 1.0);
         if let Some(secondary) = &mut io.auxiliary[0]
             && let Some(sample) = secondary.get_mut(i)

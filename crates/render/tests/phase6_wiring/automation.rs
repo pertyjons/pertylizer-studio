@@ -469,3 +469,40 @@ fn review_regression_automation_bounds_endpoints_origins_and_shared_tracks() {
         "shared-instrument track mix automation must be refused rather than aliasing sibling tracks"
     );
 }
+
+/// The later lane wins where two lanes write one parameter at one tick.
+#[test]
+fn the_later_of_two_lanes_on_one_parameter_wins_a_tie() {
+    let (base, assets) = decode_subtractive();
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(2));
+    let mut loudness = |levels: [f32; 2]| {
+        let mut project = base.clone();
+        let authority = AllocationAuthority::open(project.allocation.clone());
+        let mut batch = authority.begin();
+        let master = project.master.id;
+        for level in levels {
+            project.automation.push(ProjectAutomationLane {
+                id: batch.allocate().unwrap(),
+                target: AbsoluteTarget {
+                    owner: TargetOwner::Bus(master),
+                    parameter: ParameterSelector::Native(
+                        ParameterKey::try_from("volume".to_owned()).unwrap(),
+                    ),
+                },
+                points: vec![AutomationPoint {
+                    at: SongTick::new(0),
+                    value: UnitValue::try_from(level).unwrap(),
+                    curve: AutomationCurve::Step,
+                }],
+            });
+        }
+        project.allocation = batch.candidate_snapshot(&authority).unwrap();
+        let snapshot = registry.open(project, assets.clone()).unwrap().snapshot();
+        let audio = ArrangementPreview::prepare(&snapshot, DeviceSampleRate::DVD_QUALITY, || false)
+            .unwrap()
+            .unwrap();
+        rms(audio.stereo())
+    };
+    assert!(loudness([1.0, 0.0]) < 1e-6);
+    assert!(loudness([0.0, 1.0]) > 1e-3);
+}

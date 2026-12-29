@@ -708,7 +708,7 @@ impl LiveNotes {
     /// End every note in `scope`, writing each one's node into `ended`.
     ///
     /// The registry half of ADR-0046 clause 6's bounded mass release, and the half
-    /// [ADR-0050](../../../plans/v2/decisions/ADR-0050-transport-activation.md) clause 5
+    /// [ADR-0050](../../../docs/decisions/ADR-0050-transport-activation.md) clause 5
     /// puts on the audio thread. The allocator half is the control's and runs elsewhere,
     /// against a different set: this clears what is **sounding**, while the table releases
     /// what a retired schedule still **reserves**, and ADR-0050 clause 3 is explicit that

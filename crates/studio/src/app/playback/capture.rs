@@ -2,6 +2,7 @@
 //!
 //! Core owns capture, pass boundaries and note lengths. This only decides when
 //! recording starts and ends, and hands the finished take to the document.
+use super::sequence::PASSES_USED;
 use super::take::Part;
 use crate::app::phrase::Tone;
 use perty_core::MidiNote;
@@ -166,6 +167,8 @@ impl Active {
         base: &ProjectSnapshot,
         pattern: PatternId,
         held_keys: BTreeSet<MidiNote>,
+        // Runs before a refusal is told.
+        refused: impl FnOnce(),
     ) -> Option<Self> {
         match Self::prepare(&arm, plan, base, pattern, held_keys) {
             Ok((source, origin, beat)) => Some(Self {
@@ -177,6 +180,7 @@ impl Active {
                 handoff: arm.handoff,
             }),
             Err(error) => {
+                refused();
                 arm.handoff.refuse(error);
                 None
             }
@@ -205,13 +209,6 @@ impl Active {
         } else {
             FrameCount::ZERO
         };
-        let origin = FrameCount::new(
-            clock
-                .rendered_frames()
-                .as_u64()
-                .checked_add(lead.as_u64())
-                .ok_or(JobError::Limit("count-in"))?,
-        );
         // Keys carry the frames already played, so they only wait for this worker's
         // next block. One second is far beyond the longest audio queue.
         let lateness_allowance = FrameCount::new(u64::from(clock.rate().as_u32()));
@@ -238,6 +235,7 @@ impl Active {
             monitor_input: true,
             count_in_frames: lead,
         })?;
+        let origin = plan.recording_origin().ok_or(JobError::State)?;
         // A computer keyboard has no pedal.
         let source = plan.bind_recording_source(CaptureSourceInitialState::known(held_keys, false));
         match source {
@@ -250,9 +248,9 @@ impl Active {
         }
     }
 
-    /// Whether the frame about to be rendered comes before the recording.
-    pub fn counting_in(&self, rendered: FrameCount) -> bool {
-        rendered < self.origin
+    /// How many of the frames from `rendered` come before the recording.
+    pub fn counting_in(&self, rendered: FrameCount) -> u64 {
+        self.origin.as_u64().saturating_sub(rendered.as_u64())
     }
 
     /// Records a key and plays it. Returns how playing it went and why the take must end.
@@ -278,9 +276,17 @@ impl Active {
                 Some("The take is full. Recording stopped")
             }
             CaptureEventDisposition::RefusedLateInput { .. }
-            | CaptureEventDisposition::RefusedUnmappableTimestamp => {
+            | CaptureEventDisposition::RefusedUnmappableTimestamp
+            | CaptureEventDisposition::RefusedOutOfOrder => {
                 self.gap = true;
                 Some("A key arrived too late. Recording stopped")
+            }
+            // A release after the last pass. The keys that are held last to the end of it.
+            CaptureEventDisposition::RefusedPassLimitReached => {
+                if let Some(at) = at {
+                    plan.end_recording_passes_before(SampleTime::new(at.as_u64()))?;
+                }
+                Some(PASSES_USED)
             }
             _ => None,
         };
@@ -294,6 +300,11 @@ impl Active {
     /// Ends the recording and leaves the loop playing.
     pub fn finish(mut self, plan: &mut PatternLoopPlayback, reason: &str) -> Result<(), JobError> {
         self.handoff.reason = reason.to_owned();
+        if plan.is_recording_armed() {
+            // Every key of the take has arrived now, so the recorder can learn of a wrap
+            // that was heard since the last render. Otherwise what follows it is cut off.
+            plan.record_consumed_frames(plan.clock().consumed_frames())?;
+        }
         if plan.is_recording_armed() {
             let _sealed = plan.disarm_recording()?;
         }

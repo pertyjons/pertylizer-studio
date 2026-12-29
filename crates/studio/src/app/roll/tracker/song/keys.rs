@@ -66,8 +66,7 @@ impl SongTracker {
             KeyTransition::Pressed => {
                 let velocity = self.settings.velocity.get()?.0;
                 if self.held.is_none() {
-                    let record =
-                        self.settings.record.get()? && self.audition.recording().get()?.is_none();
+                    let record = self.settings.record.get()? && !self.audition.taking();
                     let target = record.then(|| self.target(plan)).transpose()?;
                     let target = match target {
                         Some(Err(reason)) => {

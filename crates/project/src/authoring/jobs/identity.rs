@@ -55,18 +55,6 @@ impl JobId {
         self.ordinal
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct LegacyCaptureId(pub(super) JobId);
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InputIdentity {
-    Canonical(ProjectRevision),
-    Legacy(LegacyCaptureId),
-}
-pub enum JobCapture<L> {
-    Canonical(ProjectSnapshot),
-    Legacy(L),
-}
 /// Trusted host implementation: include all retained variable-sized payloads.
 pub trait JobMaterial: Send + Sync + 'static {
     fn retained_bytes(&self) -> Result<JobBytes, JobError>;

@@ -383,7 +383,7 @@ a format change and needs approval.
 - **Script editor follow-ups.** A Script hosted in a Mod Matrix slot has no
   editor. Bindings offer native outputs and dial fields only: not another
   Script's parameters, constants or audio-signal targets, and a parameter is
-  bound at its normalized base value. The menus show the graph as the editor
+  bound at its physical base value. The menus show the graph as the editor
   opened it; **Revert** reads it again. Studio does not yet show what a
   compiled Script computes. `SetScriptBindings` checks only that a target node
   is in the Script's graph, not that its port or field exists; a stricter check

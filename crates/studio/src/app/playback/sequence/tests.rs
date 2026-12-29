@@ -48,7 +48,7 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
     assert_eq!(plan.active_monitored_notes(), 2);
     Cursor::consumed(&mut plan, FrameCount::new(128))?;
     assert_eq!(plan.clock().consumed_frames(), FrameCount::new(384));
-    source.release_keys();
+    source.release_keys(None);
     cursor.render(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 0);
     assert!(plan.is_playing());
@@ -356,7 +356,7 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
     for key in [60, 64, 67] {
         source.monitor(MidiNote::new(key)?, on, None);
     }
-    source.release_keys();
+    source.release_keys(None);
     for key in [60, 64, 67] {
         source.monitor(MidiNote::new(key)?, on, None);
     }
@@ -368,7 +368,7 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
     }
     assert_eq!(cursor.heard(), None);
     // Releasing every key at once ends each of them.
-    source.release_keys();
+    source.release_keys(None);
     play(&source, &mut cursor, &mut plan, at + 1024)?;
     for key in [60, 64, 67] {
         let heard = cursor.heard().ok_or("end")?;
@@ -390,5 +390,101 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
     source.monitor(key, None, None);
     play(&source, &mut cursor, &mut plan, at + 2048)?;
     assert_eq!(cursor.heard(), None);
+    Ok(())
+}
+
+#[test]
+fn a_stop_without_a_take_leaves_nothing_behind() -> Result<(), Error> {
+    let keys = Keys::default();
+    let press = || -> Result<Input, Error> {
+        Ok(Input {
+            key: MidiNote::new(60)?,
+            velocity: None,
+            at: None,
+        })
+    };
+    keys.stop_recording();
+    assert!(keys.take()?.is_empty());
+    let event = press()?;
+    keys.push(|| event);
+    keys.release(|| None);
+    assert!(matches!(keys.take()?[..], [Step::ReleaseAll(_)]));
+    // A take that has begun keeps its keys, and is stopped once.
+    keys.queue().recording = true;
+    let event = press()?;
+    keys.push(|| event);
+    keys.release(|| None);
+    keys.stop_recording();
+    keys.stop_recording();
+    let steps = keys.take()?;
+    assert!(matches!(
+        steps[..],
+        [Step::Key(_), Step::ReleaseAll(_), Step::Stop]
+    ));
+    keys.stop_recording();
+    assert!(keys.take()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_time_of_a_key_is_read_while_the_worker_cannot_take_the_queue() -> Result<(), Error> {
+    let keys = Keys::default();
+    let key = MidiNote::new(60)?;
+    let mut held = 0;
+    keys.push(|| {
+        held += u8::from(keys.0.try_lock().is_err());
+        Input {
+            key,
+            velocity: None,
+            at: None,
+        }
+    });
+    keys.release(|| {
+        held += u8::from(keys.0.try_lock().is_err());
+        None
+    });
+    assert_eq!(held, 2);
+    Ok(())
+}
+
+#[test]
+fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
+    let mut warnings = Warnings::default();
+    for number in (0..WARNING_CAPACITY).chain([0]) {
+        warnings.insert(format!("Reason {number}"));
+    }
+    assert_eq!(warnings.0.len(), WARNING_CAPACITY);
+    warnings.insert("Another");
+    warnings.insert("And another");
+    assert_eq!(warnings.0.len(), WARNING_CAPACITY + 1);
+    assert!(warnings.summary().ok_or("summary")?.contains(MORE));
+
+    let song = crate::app::tracker_lab()?;
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let mut plan = PatternLoopPlayback::prepare_pattern(
+        &snapshot,
+        data.patterns[0].id,
+        data.instruments[0].id,
+        perty_core::DeviceSampleRate::DVD_QUALITY,
+    )?;
+    let _ = plan.render(&mut [0.; 512])?;
+    let mut cursor = Cursor::new(&snapshot);
+    for count in 1..=MONITOR_CAPACITY + 1 {
+        let input = Input {
+            key: MidiNote::C4,
+            velocity: Some(NoteVelocity::new(perty_project::sampling::UnitValue::MAX)),
+            at: Some(FrameCount::ZERO),
+        };
+        cursor.keys.place(plan.clock(), &input);
+        assert_eq!(cursor.has_news(), count > MONITOR_CAPACITY);
+    }
+    let super::super::press::Event::Bar(_, Some(text)) = cursor.event(&cursor.standing(&plan))
+    else {
+        return Err("applied".into());
+    };
+    assert!(text.contains("Some played keys are not shown"), "{text}");
+    cursor.told();
+    assert!(!cursor.has_news());
     Ok(())
 }

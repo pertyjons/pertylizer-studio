@@ -251,7 +251,7 @@ pub(super) fn run(
         press.source.close(if press.stopped() {
             "Playback stopped before recording"
         } else {
-            "The loop could not start, so nothing was recorded"
+            "Playback failed before recording began"
         });
         match result {
             Ok(Ok(Some((command, tail_plan)))) => {
@@ -355,17 +355,23 @@ fn render(
         }
         let keys = press.keys.take()?;
         if !released {
-            let mut refused = keys
-                .overflow
-                .then(|| "Too many keys · released all of them".to_owned());
-            if keys.reset {
-                plan.release_keys()?;
-            }
-            for sequence::Input { key, velocity, .. } in keys.events {
-                if velocity.is_none() {
-                    plan.drop_key(key)?;
-                } else if let Err(reason) = plan.add_key(key) {
-                    refused = Some(format!("{} is silent · {reason}", note_name(key)));
+            let mut refused = None;
+            for step in keys {
+                match step {
+                    sequence::Step::Key(sequence::Input { key, velocity, .. }) => {
+                        if velocity.is_none() {
+                            plan.drop_key(key)?;
+                        } else if let Err(reason) = plan.add_key(key) {
+                            refused = Some(format!("{} is silent · {reason}", note_name(key)));
+                        }
+                    }
+                    sequence::Step::ReleaseAll(_) => plan.release_keys()?,
+                    sequence::Step::Overflow(_) => {
+                        refused = Some("Too many keys · released all of them".to_owned());
+                        plan.release_keys()?;
+                    }
+                    // A first key is never recorded.
+                    sequence::Step::Stop => {}
                 }
             }
             if let Some(reason) = refused

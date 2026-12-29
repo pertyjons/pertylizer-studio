@@ -2,7 +2,7 @@
 use super::super::phrase::Bar;
 use super::capture::{Active, Arm};
 use perty_core::MidiNote;
-use perty_engine::time::FrameCount;
+use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::notes::{ClipTick, NoteVelocity};
 use perty_project::{
     authoring::{
@@ -23,7 +23,7 @@ mod input;
 pub(super) use input::{Heard, Played};
 use std::{
     borrow::Cow,
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -60,7 +60,6 @@ pub(super) struct Sequence {
     /// The next revision contains the notes of the layer.
     settling: AtomicBool,
     arm: Mutex<Waiting>,
-    disarm: AtomicBool,
     /// From the request to record until the take has ended.
     taking: AtomicBool,
     pub click: Arc<AtomicBool>,
@@ -85,7 +84,6 @@ impl Sequence {
             }),
             settling: AtomicBool::new(false),
             arm: Mutex::default(),
-            disarm: AtomicBool::new(false),
             taking: AtomicBool::new(false),
             click,
         }
@@ -93,7 +91,6 @@ impl Sequence {
 
     /// Asks the worker to record. The request waits until the loop sounds.
     pub fn arm(&self, arm: Arm) -> Result<(), JobError> {
-        self.disarm.store(false, Ordering::Release);
         self.taking.store(true, Ordering::Release);
         let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
         if let Some(reason) = waiting.closed {
@@ -104,6 +101,9 @@ impl Sequence {
         }
         Ok(())
     }
+    pub fn is_taking(&self) -> bool {
+        self.taking.load(Ordering::Acquire)
+    }
     /// The take has ended, so the pattern can have any notes again.
     pub fn recorded(&self) {
         self.taking.store(false, Ordering::Release);
@@ -111,8 +111,10 @@ impl Sequence {
     /// Ends the recording. The loop plays on. A request that still waits is
     /// withdrawn, because the worker may never take it.
     pub fn disarm(&self) {
-        self.disarm.store(true, Ordering::Release);
+        // The worker begins a take under the lock of the keys. A request that is gone by
+        // now has either begun or was withdrawn here.
         self.withdraw("Recording cancelled before the loop started", false);
+        self.monitor.stop_recording();
     }
     /// The worker lets go of the loop, so a waiting request ends with `reason`.
     pub fn close(&self, reason: &'static str) {
@@ -129,17 +131,25 @@ impl Sequence {
             arm.handoff.refuse(reason);
         }
     }
-    pub fn take_arm(&self) -> Result<Option<Arm>, JobError> {
-        Ok(self
-            .arm
-            .lock()
-            .map_err(|_| JobError::Poisoned)?
-            .arm
-            .take()
-            .map(|arm| *arm))
+    /// Begins a take, with what waited before it. Those steps do not belong to the take.
+    /// A seek that still waits comes first, since a take drops it.
+    pub fn take_arm(&self) -> Result<Option<(Arm, Vec<Step>)>, JobError> {
+        let mut queue = self.monitor.0.lock().map_err(|_| JobError::Poisoned)?;
+        let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
+        // Read under the lock of the request, so a seek made before it is always seen.
+        if self.seek.lock().map_err(|_| JobError::Poisoned)?.is_some() {
+            return Ok(None);
+        }
+        Ok(waiting.arm.take().map(|arm| {
+            queue.recording = true;
+            (*arm, std::mem::take(&mut queue.steps))
+        }))
     }
-    pub fn take_disarm(&self) -> bool {
-        self.disarm.swap(false, Ordering::AcqRel)
+
+    /// Takes what waits for the worker, and counts it.
+    #[cfg(test)]
+    pub fn drain(&self) -> Result<usize, JobError> {
+        Ok(self.monitor.take()?.len())
     }
 
     pub fn layer(&self, layer: Option<Layer>) -> Result<(), JobError> {
@@ -180,7 +190,7 @@ impl Sequence {
         {
             return Err("Document or assets changed");
         }
-        let bar = if self.taking.load(Ordering::Acquire) {
+        let bar = if self.is_taking() {
             Bar::recordable(after, self.id)?
         } else {
             Bar::read(after, self.id)?
@@ -236,6 +246,9 @@ impl Sequence {
 
 const MONITOR_CAPACITY: usize = 128;
 
+/// Why a take ends when it has recorded its last pass.
+pub(super) const PASSES_USED: &str = "All passes are used. Recording stopped";
+
 /// One key press, or a release when there is no velocity.
 pub(super) struct Input {
     pub key: MidiNote,
@@ -244,46 +257,101 @@ pub(super) struct Input {
     pub at: Option<FrameCount>,
 }
 
+/// What waits for the worker, in the order in which it happened.
+pub(super) enum Step {
+    Key(Input),
+    /// With the loop frames played when it was asked for, as in [`Input::at`].
+    ReleaseAll(Option<FrameCount>),
+    /// Keys were lost, so every key is released. With the time of the first of them.
+    Overflow(Option<FrameCount>),
+    /// The recording ends here.
+    Stop,
+}
+
 #[derive(Default)]
-pub(super) struct Monitor {
-    pub events: Vec<Input>,
-    pub reset: bool,
-    pub overflow: bool,
+struct Queue {
+    steps: Vec<Step>,
+    /// A take has begun and no stop has been asked for.
+    recording: bool,
 }
 
 /// Keys played beside a loop or a first key, on their way to the worker.
 #[derive(Default)]
-pub(super) struct Keys(Mutex<Monitor>);
+pub(super) struct Keys(Mutex<Queue>);
 
 impl Keys {
-    pub fn push(&self, event: Input) {
-        let mut input = self
-            .0
+    fn queue(&self) -> std::sync::MutexGuard<'_, Queue> {
+        self.0
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if input.events.len() >= MONITOR_CAPACITY {
-            input.events.clear();
-            input.reset = true;
-            input.overflow = true;
-        } else if !input.overflow {
-            input.events.push(event);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The event is made while the queue is held. Otherwise the worker could end a take
+    /// between the time of a key and its arrival here.
+    pub fn push(&self, event: impl FnOnce() -> Input) {
+        let steps = &mut self.queue().steps;
+        let event = event();
+        let open = after_stop(steps);
+        if matches!(steps.get(open), Some(Step::Overflow(_))) {
+            return;
+        }
+        if steps.len() - open >= MONITOR_CAPACITY {
+            let first = steps[open..].iter().find_map(|step| match step {
+                Step::Key(key) => key.at,
+                Step::ReleaseAll(at) => *at,
+                Step::Overflow(_) | Step::Stop => None,
+            });
+            steps.truncate(open);
+            steps.push(Step::Overflow(first.or(event.at)));
+        } else {
+            steps.push(Step::Key(event));
         }
     }
 
-    pub fn release(&self) {
-        let mut input = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        input.events.clear();
-        input.reset = true;
+    /// Releases every key. Keys that still wait stay silent, unless a take needs them.
+    pub fn release(&self, at: impl FnOnce() -> Option<FrameCount>) {
+        let mut queue = self.queue();
+        let at = at();
+        let recording = queue.recording;
+        let steps = &mut queue.steps;
+        let open = after_stop(steps);
+        if matches!(steps.get(open), Some(Step::Overflow(_))) {
+            return;
+        }
+        if !recording {
+            steps.truncate(open);
+        }
+        if !matches!(steps.last(), Some(Step::ReleaseAll(_))) {
+            steps.push(Step::ReleaseAll(at));
+        }
     }
 
-    pub fn take(&self) -> Result<Monitor, JobError> {
-        Ok(std::mem::take(
-            &mut *self.0.lock().map_err(|_| JobError::Poisoned)?,
-        ))
+    /// The keys that wait now belong to the take, and later ones do not. Without a take
+    /// there is nothing to stop.
+    fn stop_recording(&self) {
+        let mut queue = self.queue();
+        if std::mem::take(&mut queue.recording) {
+            queue.steps.push(Step::Stop);
+        }
     }
+
+    /// The take ended by itself.
+    fn recording_ended(&self) {
+        self.queue().recording = false;
+    }
+
+    pub fn take(&self) -> Result<Vec<Step>, JobError> {
+        let mut queue = self.0.lock().map_err(|_| JobError::Poisoned)?;
+        Ok(std::mem::take(&mut queue.steps))
+    }
+}
+
+/// Where the steps after a stop begin. What the stop has closed off is safe from them.
+fn after_stop(steps: &[Step]) -> usize {
+    steps
+        .iter()
+        .rposition(|step| matches!(step, Step::Stop))
+        .map_or(0, |stop| stop + 1)
 }
 
 impl Sequence {
@@ -293,20 +361,22 @@ impl Sequence {
         velocity: Option<NoteVelocity>,
         device: Option<&super::output::Gate>,
     ) {
-        self.monitor.push(Input {
+        self.monitor.push(|| Input {
             key,
             velocity,
             at: self.played.now(device),
         });
     }
 
-    pub fn release_keys(&self) {
-        self.monitor.release();
+    pub fn release_keys(&self, device: Option<&super::output::Gate>) {
+        self.monitor.release(|| self.played.now(device));
     }
 }
 
 /// Distinct reasons that wait for delivery. Labels are finite, and reasons are not.
 const WARNING_CAPACITY: usize = 64;
+/// Stands for every reason beyond those.
+const MORE: &str = "There were more warnings";
 
 // The limit bounds memory even when the UI mailbox stays full. Coalesce
 // repeated warnings without letting a new snapshot erase an undelivered one.
@@ -314,8 +384,11 @@ const WARNING_CAPACITY: usize = 64;
 pub(super) struct Warnings(BTreeSet<Cow<'static, str>>);
 impl Warnings {
     fn insert(&mut self, warning: impl Into<Cow<'static, str>>) {
+        let warning = warning.into();
         if self.0.len() < WARNING_CAPACITY {
-            self.0.insert(warning.into());
+            self.0.insert(warning);
+        } else if !self.0.contains(&warning) {
+            self.0.insert(MORE.into());
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -415,7 +488,8 @@ pub(super) struct Cursor {
     warnings: Warnings,
     keys: input::Placement,
     /// Keys that are down, whether or not they have a place in the loop.
-    down: BTreeSet<MidiNote>,
+    /// With the time of the press, where it is known.
+    down: BTreeMap<MidiNote, Option<FrameCount>>,
     layer: Option<Layer>,
     /// The next notes take the place of the layer.
     adopting: bool,
@@ -432,7 +506,7 @@ impl Cursor {
             sought: false,
             warnings: Warnings::default(),
             keys: input::Placement::default(),
-            down: BTreeSet::new(),
+            down: BTreeMap::new(),
             layer: None,
             adopting: false,
             failed: BTreeSet::new(),
@@ -461,63 +535,82 @@ impl Cursor {
 
     /// Whether something waits to be told that does not show in the standing.
     pub fn has_news(&self) -> bool {
-        !self.warnings.is_empty() || !self.failed.is_empty()
+        !self.warnings.is_empty() || !self.failed.is_empty() || self.keys.lost
     }
 
     /// The last report was delivered.
     pub fn told(&mut self) {
         self.warnings = Warnings::default();
         self.failed.clear();
+        self.keys.lost = false;
     }
 
     /// The report of the loop as it stands, with every warning that waits.
     pub fn event(&self, standing: &Standing) -> super::press::Event {
         let refused = self.refused.as_ref();
-        // While the notes are still silent, the standing gives the reason.
-        let told = |message: &&String| standing.silent.as_ref() != Some(*message);
-        let failed: Vec<_> = self.failed.iter().filter(told).cloned().collect();
-        let failed = (!failed.is_empty())
-            .then(|| format!("The notes were silent in one pass · {}", failed.join(" · ")));
-        let parts = [
+        let join = |parts: Vec<Option<String>>| {
+            let parts: Vec<_> = parts.into_iter().flatten().collect();
+            (!parts.is_empty()).then(|| parts.join(" · "))
+        };
+        let news = |known: Option<&String>| {
+            let failed = self.failed.iter().filter(|message| Some(*message) != known);
+            join(vec![
+                join(failed.cloned().map(Some).collect())
+                    .map(|failed| format!("The notes were silent in one pass · {failed}")),
+                self.warnings.summary(),
+                (self.keys.lost).then(|| "Some played keys are not shown".to_owned()),
+            ])
+        };
+        let text = join(vec![
             refused.map(|refused| refused.reason.clone()),
             standing.notes.clone(),
-            failed,
-            self.warnings.summary(),
-        ];
-        let parts: Vec<_> = parts.into_iter().flatten().collect();
-        let text = parts.join(" · ");
+            // While the notes are still silent, the standing gives the reason.
+            news(standing.silent.as_ref()),
+        ]);
         match refused {
-            Some(refused) => super::press::Event::BarRefused(refused.revision, text),
-            None => {
-                super::press::Event::Bar(standing.installed, (!text.is_empty()).then_some(text))
-            }
+            // The part that is told once stands alone, in case the rest is out of date.
+            Some(refused) => super::press::Event::BarRefused(
+                refused.revision,
+                text.unwrap_or_default(),
+                news(None),
+            ),
+            None => super::press::Event::Bar(standing.installed, text),
         }
     }
 
-    pub fn arm(&mut self, arm: Arm, plan: &mut PatternLoopPlayback, pattern: PatternId) {
-        self.recording = Active::start(arm, plan, &self.installed, pattern, self.down.clone());
-    }
-
     /// Ends the recording and hands the take over. The loop plays on.
-    pub fn finish(&mut self, plan: &mut PatternLoopPlayback, reason: &str) -> Result<(), JobError> {
-        self.recording
-            .take()
-            .map_or(Ok(()), |active| active.finish(plan, reason))
+    pub fn finish(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        reason: &str,
+    ) -> Result<(), JobError> {
+        let Some(active) = self.recording.take() else {
+            return Ok(());
+        };
+        // Before the take is handed over, so that whoever hears of its end finds none.
+        source.monitor.recording_ended();
+        active.finish(plan, reason)
     }
 
     /// Plays one key, and records it while a take is open.
-    fn key(&mut self, plan: &mut PatternLoopPlayback, event: &Input) -> Result<(), JobError> {
+    fn key(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        event: &Input,
+    ) -> Result<(), JobError> {
         // Place the key first. A silent key was still played.
         self.keys.place(plan.clock(), event);
         if event.velocity.is_some() {
-            self.down.insert(event.key);
+            self.down.insert(event.key, event.at);
         } else {
             self.down.remove(&event.key);
         }
         let result = if let Some(active) = &mut self.recording {
             let (sounded, end) = active.key(plan, event.key, event.velocity, event.at)?;
             if let Some(reason) = end {
-                self.finish(plan, reason)?;
+                self.finish(source, plan, reason)?;
             }
             sounded
         } else {
@@ -586,6 +679,9 @@ impl Cursor {
             .as_u64()
             .checked_sub(queued.as_u64())
             .ok_or(JobError::State)?;
+        // Only the clock, not `PatternLoopPlayback::record_consumed_frames`: that can end the
+        // take at its last pass while keys of the take still wait. The next render ends it,
+        // after those keys.
         plan.clock_mut()
             .record_consumed_frames(FrameCount::new(consumed))?;
         Ok(plan.clock().audible_position()?.map(|p| p.tick()))
@@ -623,12 +719,172 @@ impl Cursor {
     /// Keeps the reason of a pass that failed, until it has been told.
     fn passes(&mut self, problems: &[PatternPlaybackDiagnostic]) {
         for problem in problems {
-            if let PatternPlaybackDiagnostic::PassPreparationFailed { message, .. } = problem
-                && self.failed.len() < WARNING_CAPACITY
-            {
-                self.failed.insert(message.clone());
+            if let PatternPlaybackDiagnostic::PassPreparationFailed { message, .. } = problem {
+                let full = self.failed.len() >= WARNING_CAPACITY;
+                let more = full && !self.failed.contains(message);
+                (self.failed).insert(if more { MORE.into() } else { message.clone() });
             }
         }
+    }
+
+    /// Plays, and records, every key that waits.
+    pub fn input(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+    ) -> Result<(), JobError> {
+        if self.recording.is_some() && !plan.is_recording_armed() {
+            self.finish(source, plan, "All passes are used. Recording stopped")?;
+        }
+        self.steps(source, source.monitor.take()?, plan)
+    }
+
+    /// Begins a take after everything that was played before the request.
+    pub fn begin(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+    ) -> Result<(), JobError> {
+        if self.recording.is_some() {
+            return Ok(());
+        }
+        // A seek that is not heard yet would lose the keys played before it.
+        if !plan.clock().hears_latest_segment() {
+            return Ok(());
+        }
+        if let Some((arm, before)) = source.take_arm()? {
+            self.steps(source, before, plan)?;
+            self.recording = Active::start(
+                arm,
+                plan,
+                &self.installed,
+                source.id(),
+                self.down.keys().copied().collect(),
+                || source.monitor.recording_ended(),
+            );
+        }
+        Ok(())
+    }
+
+    fn steps(
+        &mut self,
+        source: &Sequence,
+        steps: Vec<Step>,
+        plan: &mut PatternLoopPlayback,
+    ) -> Result<(), JobError> {
+        let released = steps
+            .iter()
+            .rposition(|step| matches!(step, Step::ReleaseAll(_) | Step::Overflow(_)))
+            .unwrap_or(0);
+        for (index, step) in steps.into_iter().enumerate() {
+            if let Step::Key(Input {
+                velocity: Some(_),
+                at,
+                ..
+            }) = &step
+            {
+                // The end of the take must not release a key that it does not hold.
+                self.end_passes_before(source, plan, *at)?;
+                // The take can end while its keys wait. A press that is released again
+                // already is then for nobody, and a one-shot sound would not stop with the key.
+                if index < released && self.recording.is_none() {
+                    continue;
+                }
+            }
+            if let Err(error) = self.step(source, step, plan) {
+                // The steps after this one are gone too.
+                if let Some(active) = &mut self.recording {
+                    active.lost_input();
+                }
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    fn step(
+        &mut self,
+        source: &Sequence,
+        step: Step,
+        plan: &mut PatternLoopPlayback,
+    ) -> Result<(), JobError> {
+        match step {
+            Step::Key(event) => self.key(source, plan, &event),
+            Step::ReleaseAll(at) => self.release_all(source, plan, at),
+            Step::Overflow(first) => {
+                self.end_passes_before(source, plan, first)?;
+                // Before the releases, which must not end the take as complete.
+                if let Some(active) = &mut self.recording {
+                    active.lost_input();
+                    self.finish(source, plan, "Keys were lost. Recording stopped")?;
+                }
+                self.warnings
+                    .insert("Monitor input full · released all keys");
+                self.release_all(source, plan, None)
+            }
+            Step::Stop => self.finish(source, plan, ""),
+        }
+    }
+
+    /// Ends the take if its passes were over before `at`. Every key of it came earlier.
+    fn end_passes_before(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        at: Option<FrameCount>,
+    ) -> Result<(), JobError> {
+        if let Some(at) = at
+            && plan.end_recording_passes_before(SampleTime::new(at.as_u64()))?
+        {
+            self.finish(source, plan, PASSES_USED)?;
+        }
+        Ok(())
+    }
+
+    fn release_all(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        at: Option<FrameCount>,
+    ) -> Result<(), JobError> {
+        self.keys.end(plan.clock())?;
+        for (key, pressed) in std::mem::take(&mut self.down) {
+            let release = Input {
+                key,
+                velocity: None,
+                // The clock here can be behind the press, or ahead of the same key played
+                // again. The time of the request is between them.
+                at: at.max(pressed),
+            };
+            self.key(source, plan, &release)?;
+        }
+        plan.monitor_panic()?;
+        Ok(())
+    }
+
+    /// Playback has ended. The keys that wait belong to the take, and whatever ended
+    /// it, the keys recorded so far are kept.
+    pub fn close(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        ended: Result<(), JobError>,
+    ) -> Result<(), JobError> {
+        let ended = if self.recording.is_some() {
+            ended.and(self.input(source, plan))
+        } else {
+            ended
+        };
+        let kept = self.finish(
+            source,
+            plan,
+            if ended.is_err() {
+                "Playback failed. The take ends there"
+            } else {
+                ""
+            },
+        );
+        ended.and(kept)
     }
 
     pub fn render(
@@ -693,29 +949,7 @@ impl Cursor {
             plan.seek(tick)?;
             self.sought = true;
         }
-        let input = source.monitor.take()?;
-        if input.reset {
-            self.keys.end(plan.clock())?;
-            for key in std::mem::take(&mut self.down) {
-                let release = Input {
-                    key,
-                    velocity: None,
-                    at: None,
-                };
-                self.key(plan, &release)?;
-            }
-            plan.monitor_panic()?;
-        }
-        if input.overflow {
-            if let Some(active) = &mut self.recording {
-                active.lost_input();
-            }
-            self.warnings
-                .insert("Monitor input full · released all keys");
-        }
-        for event in input.events {
-            self.key(plan, &event)?;
-        }
+        self.input(source, plan)?;
         let progress = plan.render(samples)?;
         self.passes(&progress.pass_diagnostics);
         for problem in progress.event_diagnostics {

@@ -15,4 +15,4 @@ A failed compile leaves the editing revision visible while the last valid plan
 continues to render. Long-running work is revision-pinned, cancellable, and
 returns an explicit receipt.
 
-Current normative contracts will live under [`../specs/`](../specs/README.md).
+Current normative contracts are under [`../specs/`](../specs/README.md).

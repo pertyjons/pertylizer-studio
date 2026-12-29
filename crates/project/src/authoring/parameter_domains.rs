@@ -35,7 +35,7 @@ impl NativeRange {
     }
 }
 
-/// Native catalogue completion stage (`plans/v2/native-catalogue-completion.md`)
+/// Native catalogue completion stage (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`)
 /// scheduled to make a declared-inert field play.
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]

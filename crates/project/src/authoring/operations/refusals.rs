@@ -147,6 +147,7 @@ pub(super) fn deletion_diagnostic(
             DocumentError::Sampling(SamplingError::MissingSample(id)) => {
                 Some(EntityIdentity::of(*id))
             }
+            DocumentError::EditorInstrumentMissing(id) => Some(EntityIdentity::of(*id)),
             _ => None,
         },
         _ => None,
@@ -230,6 +231,10 @@ pub(super) fn document_diagnostic(error: &crate::document::DocumentError) -> Ope
         DocumentError::GraphRole { target, .. } | DocumentError::NodeRole { target, .. } => (
             DiagnosticCode::ReferenceMissing,
             DiagnosticPath::Entity(*target),
+        ),
+        DocumentError::EditorInstrumentMissing(id) => (
+            DiagnosticCode::ReferenceMissing,
+            DiagnosticPath::Entity(EntityIdentity::of(*id)),
         ),
         DocumentError::SendRole(id) => (
             DiagnosticCode::ReferenceMissing,

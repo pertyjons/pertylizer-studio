@@ -231,7 +231,7 @@ counted_quantity!(
     HeldNoteCount,
     u32,
     "held notes",
-    "A number of held notes.\n\nDistinct from [`VoiceCount`] and deliberately not convertible to it: a held note is a source obligation and a voice is a resource, and more notes can be held than sounded. A sustain pedal, a stealing allocator, and an MPE source all do it."
+    "A number of held notes.\n\nDistinct from [`VoiceCount`] and deliberately not convertible to it: a held note is a source obligation and a voice is a resource, and more notes can be held than sounded. A sustain pedal, a stealing allocator, and an MPE source all do it.\n\n```compile_fail,E0308\nuse perty_engine::quantities::{HeldNoteCount, VoiceCount};\nlet voices: VoiceCount = HeldNoteCount::measured(512);\n```\n\n```compile_fail,E0277\nuse perty_engine::quantities::{HeldNoteCount, VoiceCount};\nlet voices = VoiceCount::from(HeldNoteCount::measured(512));\n```\n\n```compile_fail,E0277\nuse perty_engine::quantities::{HeldNoteCount, VoiceCount};\nlet notes = HeldNoteCount::from(VoiceCount::measured(512));\n```"
 );
 counted_quantity!(
     EventCount,

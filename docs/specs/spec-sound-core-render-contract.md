@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 1–10B |
 | Created | 2026-08-19 |
-| Last reviewed | 2026-12-10, ADR-0106 instrument oversampling |
-| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0021, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0043, ADR-0046, ADR-0047, ADR-0049, ADR-0050, ADR-0055, ADR-0065, ADR-0027, ADR-0006, ADR-0007, ADR-0080, ADR-0081, ADR-0104, ADR-0106 |
+| Last reviewed | 2026-12-29 |
+| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0021, ADR-0023, ADR-0025, ADR-0026, ADR-0027, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0042, ADR-0043, ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0050, ADR-0051, ADR-0055, ADR-0059, ADR-0065, ADR-0080, ADR-0081, ADR-0083, ADR-0104, ADR-0105, ADR-0106, ADR-0107 |
 | Invariant prefix | `SOUND` |
 | Supersedes | — |
 | Superseded by | — |
@@ -16,19 +16,16 @@ specification constrains implementation.
 
 ## Scope
 
-This specification is the current executable contract for the experimental
-Sound Core renderer, compiler, plan, runtime state, and internal arena through
-Phase 7's Control- and Audio-domain scripts, including scheduling, polyphony and modulation,
-and Phase 9's explicit terminal mono folding.
+This is the current contract of the Sound Core renderer, compiler, plan, runtime
+state and arena in `perty-engine`.
 
 ## Non-goals
 
-Project lowering has its own specification. This specification does not yet define
-Note-domain scripts, the live host, state-preserving reload, or the final
-node catalog. Those follow in `ROADMAP.md` (`pertylizer@3363410e:plans/v2/ROADMAP.md`).
+Project lowering belongs to `perty-render` and has no specification of its own.
+Device I/O, host lifecycle and plan replacement on a live host belong to
+[spec-host-io-lifecycle.md](spec-host-io-lifecycle.md).
 
-Sample-rate conversion outside the instrument voice-sum exit and layouts beyond mono and stereo remain out of scope.
-ADR-0080 supplies the explicit terminal stereo-to-mono law in `SOUND-INV-038`.
+Sample-rate conversion outside the instrument voice-sum exit and layouts beyond mono and stereo are out of scope.
 
 ## Terminology
 
@@ -47,12 +44,14 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0006](../decisions/ADR-0006-parameter-ramp-representation.md) | A parameter slot's runtime value is a linear segment between two resolved values; a retarget starts from the current value; a sample-positioned control is never smoothed |
 | [ADR-0007](../decisions/ADR-0007-parameter-modulation-laws.md) | A declaration names one modulation law from a closed set and the parameter slot composes the layers in one order; a kernel reads a resolved value and composes nothing |
 | [ADR-0021](../decisions/ADR-0021-host-profile-and-admission-policy.md) | Resource limits are preparation inputs and excess plans are refused before render |
-| [ADR-0026](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md) | A sample zone selects by key and velocity and carries root, fine tuning, region, loop, gain and a prepared sample held once per plan; a sampler starts on a declared trigger destination rather than as a second playable node; V1's playback law, forward modes only |
+| [ADR-0025](../decisions/ADR-0025-tuning-representation-and-ownership.md) | A note carries a key and a velocity; a prepared tuning turns the key into a frequency |
+| [ADR-0026](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md) | A sample zone selects by key and velocity and carries root, fine tuning, region, loop, gain and a prepared sample held once per plan; a sampler can start on a declared trigger destination |
 | [ADR-0027](../decisions/ADR-0027-observation-and-analyzer-ownership.md) | An observation tap is a compiler artifact a node kind declares, present in the plan whether or not it is read, and passive toward every downstream signal |
 | [ADR-0032](../decisions/ADR-0032-sample-time-and-event-timestamps.md) | Engine time, plan position, epoch, and quantum-local offsets remain distinct |
 | [ADR-0037](../decisions/ADR-0037-render-quantum-value.md) | `Q` is 64 frames, and ADR-0037 fixes it finally rather than provisionally |
-| [ADR-0040](../decisions/ADR-0040-v2-owns-its-dsp.md) | V2 owns the DSP it renders; no kernel is shared with V1 and no kernel carries a two-engine policy (clause 1's V1 dependency allowance is withdrawn by ADR-0104) |
+| [ADR-0040](../decisions/ADR-0040-v2-owns-its-dsp.md) | The engine owns the DSP it renders, and no kernel carries a two-engine policy |
 | [ADR-0041](../decisions/ADR-0041-interleaved-internal-channel-layout.md) | At base rate one signal is one interleaved arena region of `Q` frames of `c` channels, at a recorded offset and length |
+| [ADR-0042](../decisions/ADR-0042-envelope-segment-shape.md), [ADR-0105](../decisions/ADR-0105-envelope-curves-and-time-scale.md) | An envelope segment has an exact frame count and an authored curve; a time scale multiplies the durations |
 | [ADR-0080](../decisions/ADR-0080-explicit-terminal-mono-fold.md) | Explicit terminal half-sum with wider intermediates; direct narrowing edges still refuse |
 | [ADR-0043](../decisions/ADR-0043-event-deferral-and-late-clamp.md) | A late event is clamped forward without rewriting its stamp; its sample and control effects follow the clamped render position |
 | [ADR-0046](../decisions/ADR-0046-destination-quantum-admission.md) | Capacity is admitted before rendering; the renderer never moves an event to make a quantum fit |
@@ -60,8 +59,10 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0048](../decisions/ADR-0048-note-obligations-across-plan-replacement.md) | Compatible plans retain actual table authority; reset retires the scoped old owner; rebuilding with outstanding obligations stays refused |
 | [ADR-0049](../decisions/ADR-0049-tempo-ramp-law.md) | A tempo ramp interpolates the beat's length, not the tempo number, so the conversion stays inside the four operations |
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md) | A rendering stream moves to a new mapping through one activation value adopted whole at a quantum boundary |
+| [ADR-0051](../decisions/ADR-0051-locate-catch-up-gate-exception.md) | A gate held by an open note is restored as `ZERO`, and a crossing release keeps its gate-down |
 | [ADR-0055](../decisions/ADR-0055-refuse-unimplemented-loop-playback.md) | A loop-bearing activation is refused at the runtime offer until sample-exact wrapping exists; the interval cannot become active-but-unenforced state |
-| [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | Full V2 catalogue rewrite; ADR-0040 clause 1's V1 dependency allowance is withdrawn, and all twelve V1/non-V2 workspace crates plus `synth_v1_import` are excluded from V2 normal/build closures (`synth_core_v2`, `synth_script_v2`, `synth_engine_v2`, `synth_project_v2`) |
+| [ADR-0059](../decisions/ADR-0059-velocity-composition.md), [ADR-0107](../decisions/ADR-0107-instrument-velocity-filter.md) | Velocity scales the envelope, the voice output and the multimode filter cutoff, each with its own sensitivity |
+| [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | The engine depends on no V1 crate |
 | [ADR-0106](../decisions/ADR-0106-instrument-oversampling.md) | Instrument voice-sum exit, qualified conversion filters and composed latency |
 
 ## Invariants
@@ -115,14 +116,11 @@ storage assigned to compiled signal lifetimes.
    sequence of channels — channel 0 of a stereo signal is the left channel — and
    no conversion, copy, or boundary operation may permute it silently. This phase
    admits `Mono` and `Stereo` and refuses every other layout rather than
-   inventing one. Since `P08-S001` and `P08-S002` six declared kinds carry
-   `Stereo` on every port — the mix channel and the sum (`SOUND-INV-031`), the
-   balance, the trim, the soft clipper and the hard clamp (`SOUND-INV-032`) —
-   and since `P08-S003` the distortion and the delay (`SOUND-INV-033`) do too,
-   as since `P08-S004` do the send and the post-fader send (`SOUND-INV-034`);
-   `StereoToMono` reads Stereo and writes Mono (`SOUND-INV-038`); every other
-   authored kind carries `Mono`. A layout beyond these two is
-   the contract's general rule stated here and no code, until a consumer exists.
+   inventing one. Which layout a port carries is its kind's own declaration, and
+   `every_kernel_admits_exactly_one_channel_on_every_port` pins it for the built-in kinds.
+   Three kinds can mix layouts: `StereoToMono` reads Stereo and writes Mono
+   (`SOUND-INV-038`), `VoiceOutput` takes stereo audio beside mono control inlets, and a
+   script declares its own ports, which can put a stereo output beside mono inputs.
 10. **SOUND-INV-010 — Safe reuse.** Two overlapping live values never share
     storage: their physical sample ranges do not intersect at all, partial
     overlap included. Liveness is per signal rather than per channel, and an
@@ -144,25 +142,15 @@ storage assigned to compiled signal lifetimes.
 12. **SOUND-INV-012 — Closed render entry.** Admission resolves the node's
     prepared data, mutable state shape, ports, controls, kernel entry, and
     in-place eligibility. Adding a node does not add renderer control flow.
-13. **SOUND-INV-013 — V2 owns its rendered DSP and isolates V1 crates.** Every
-    kernel reachable from the render loop lives in this crate. Audio is not
-    routed through a function whose behavior V1's corpus digests pin, and no
-    kernel takes a parameter that selects between a V1 law and a V2 law. Under
-    [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md),
-    ADR-0040 clause 1's allowance to depend on `synth_dsp` or another V1 crate
-    for a value, a table, or a non-kernel primitive is withdrawn immediately:
-    no new normal or build dependency on any of the twelve V1/non-V2 workspace
-    crates (`synth_core`, `synth_config`, `synth_dsp`, `synth_sequencer`,
-    `synth_modules`, `synth_script`, `synth_sampler`, `synth_engine`,
-    `synth_mcp`, `synth_osc`, `synth_osc_protocol`, `pertylizer`) may be added,
-    and `synth_dsp` and `synth_modules` are forbidden immediately. Stage 0 of
-    native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-completion.md`) moved
-    V2 onto `synth_core_v2` and `synth_script_v2`, extracted V1 import into
-    `synth_v1_import`, and removed `synth_core` and `synth_script` from all V2
-    normal and build closures, so none of the twelve V1 crates or
-    `synth_v1_import` may appear in normal or build dependencies. Each node kind
-    justifies itself by executable checks of its own rather than by likeness to
-    V1.
+13. **SOUND-INV-013 — The engine owns its rendered DSP.** Every
+    kernel reachable from the render loop lives in this crate, and no kernel takes
+    a parameter that selects between two engines' laws. Under
+    [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) no V1
+    crate may be a dependency. This workspace contains none, and `crate_boundary`
+    pins the exact normal dependencies: `perty-core` reaches only `thiserror`;
+    `perty-script` adds `perty-core` and `libm`; `perty-engine` depends on
+    `perty-core`, `perty-script` and `thiserror`. Each node kind justifies itself
+    by executable checks of its own rather than by likeness to V1.
 14. **SOUND-INV-014 — Explicit conversion.** The only implicit conversion this
     phase inserts is mono to stereo, duplicating each sample into both channels
     of one wider region. A direct stereo-to-mono edge is a compile error naming
@@ -176,12 +164,11 @@ storage assigned to compiled signal lifetimes.
     conversion is an ordinary scheduled operation. A **declared** wider input —
     a mixer stage's (`SOUND-INV-031`, `SOUND-INV-032`) — receives the same
     scheduled widening on the validator's record of the edge, so a kernel never
-    reads a region narrower than its port (`P08-S001`); the widening is
+    reads a region narrower than its port. The widening is
     scheduled per voice instance where the stage is in the voice scope. The
-    voice sum's seed copies a source already the output's layout **verbatim**
-    and widens only a mono one, decided from the lengths the arena bound
-    (`P08-S002`) — before that it read a stereo instance output as twice as many
-    mono frames. External boundaries convert at the edge and never reinterpret
+    voice sum's seed copies a source already in the output's layout **verbatim**
+    and widens only a mono one, decided from the lengths the arena bound.
+    External boundaries convert at the edge and never reinterpret
     an arena region.
 15. **SOUND-INV-015 — Channel coverage.** A node kind may not be added without
     tests at every channel count its own ports admit. A kernel whose ports admit
@@ -199,7 +186,7 @@ storage assigned to compiled signal lifetimes.
     **This is stated over the render position rather than over the declared sample**
     because the clamp alone separates the two: a late event does not take effect at
     its declared sample, and an invariant written over the declared sample is false
-    for it — as this one was before ADR-0043.
+    for it.
     The envelope's `time` is never rewritten, so the declared sample remains
     readable and the displacement remains the difference between the two.
     A node kind declares which of the two each of
@@ -210,9 +197,7 @@ storage assigned to compiled signal lifetimes.
     bit-identically. A note **on** names a **node**, not one of its controls — which
     control being played moves belongs to the node kind, and a node that declares
     none cannot be addressed by a note at all. A release names no node: SOUND-INV-017
-    gives it an occurrence instead, and an earlier revision of this clause said
-    "a note event" where it meant the on edge, which made the two invariants
-    contradict each other. The schedule is still walked exactly
+    gives it an occurrence instead. The schedule is still walked exactly
     once per quantum, so this is neither a second control evaluation (clause 4) nor
     the event-boundary quantum split clause 15 reserves for a later phase: the edges
     due in a quantum are resolved before it renders and handed to the node that owns
@@ -305,15 +290,11 @@ storage assigned to compiled signal lifetimes.
     allocator lags is unobserved only while the control is the sole minter, which is
     ADR-0050 clause 8's second obligation.
 
-    **Pitch and velocity are fixed by SOUND-INV-021**, which
-    [ADR-0025](../decisions/ADR-0025-tuning-representation-and-ownership.md) created on
-    acceptance. Its **key and velocity** clauses are what gate a saved note's render, and they
-    are implemented: a note-on carries both as validated magnitudes and a saved note renders.
-    Its bend clause is built by `P06-S003` and its composition clause by `P06-S004`; neither
-    gates this. ADR-0047 adds identity and discharges neither magnitude.
+    **Pitch, velocity and bend belong to SOUND-INV-021.** ADR-0047 adds identity
+    and decides none of them.
 
 18. **SOUND-INV-018 — Transport activation.** Moving a rendering stream to a new
-    plan mapping through an ordinary seek or tempo-map replacement happens through
+    plan mapping through an ordinary seek happens through
     **one activation value**, built off the audio thread and adopted whole.
     The exclusive compiled-loop owner uses the consumer-specific
     [sample-exact boundary](#exclusive-compiled-loops) under ADR-0065.
@@ -350,8 +331,6 @@ storage assigned to compiled signal lifetimes.
     separate exclusive owner enables loop playback under ADR-0065; this guard
     remains required on ordinary schedulers and compiled sessions.
 
-    The **catch-up batch** below is part of this invariant and is built.
-
     **The adopted anchor is `(effective, requested position)`.** The engine-time half
     is snapped; the plan-position half is not, because moving it would seek somewhere
     other than where the caller asked. A candidate is stamped against `T`, so when the
@@ -372,9 +351,7 @@ storage assigned to compiled signal lifetimes.
     frames, 1.33 ms at 48 kHz; what a listener hears is that plus the stream's
     existing `Q`-frame output latency, so an on-time request can be heard as much as
     `Q + (Q - 1)` = 127 frames late, about 2.65 ms at 48 kHz. Only the first `Q - 1`
-    of those is new. The master plan's sample-exact loop and seek requirement is not
-    satisfied by this rule, and no gate may be read as closing it on this rule's
-    strength.
+    of those is new. Sample-exact looping belongs to the exclusive owner below.
 
     **A repeating wrap keeps its ideal phase.** ADR-0065 supplies this mechanism
     only to the exclusive owner. Ordinary activation keeps ADR-0055's guard.
@@ -404,8 +381,11 @@ storage assigned to compiled signal lifetimes.
     **fault** under ADR-0021, not an activation.
 
     **One value carries the whole adoptable state set**: the anchor, the placed and
-    stamped compiled schedule with its cursor, the tempo map where one is replaced,
-    and the locate catch-up batch. A candidate may also carry a requested loop
+    stamped compiled schedule with its cursor,
+    and the locate catch-up batch. No runtime half owns a tempo map: positions are
+    placed when a stream is admitted, so a tempo edit arrives as a newly placed
+    schedule. ADR-0050 clause 3 puts the map in this set when a consumer replaces one
+    during playback, and none does. A candidate may also carry a requested loop
     interval, but ADR-0055 refuses it before adoption and active loop state is absent
     from both ordinary transport halves. The stream's arbiter is neither carried
     nor swapped — ADR-0046 clause 2 admits exactly one per stream, so an adopted
@@ -416,17 +396,17 @@ storage assigned to compiled signal lifetimes.
     **Failure leaves the stream exactly as it was, and refusal happens at the offer
     rather than at adoption.** Most checks run while the candidate is built: admission
     of the stream and of the loop, placement against the new anchor, and stamping.
-    **Offering** the candidate can refuse for exactly six further reasons — a schedule
-    paired with another stream's renderer, a stream that has already faulted, a stale
-    epoch, unsupported loop playback, a superseded sequence, and an occupied exchange
-    slot — and each leaves the state in force. **Five of the six increment the refusal
-    counter; the pairing does not**, and the exception is the reason it is checked first: the counters belong to
-    the stream that was offered to, so attributing this refusal to a renderer that is
-    not this schedule's half would put a diagnostic on a stream nobody asked anything.
+    **Offering** the candidate can refuse for exactly eight further reasons: a schedule
+    paired with another stream's renderer, a schedule paired with a renderer of another
+    identity table, a stream that has already faulted, a stale epoch, a candidate stamped
+    against another identity table, unsupported loop playback, an occupied exchange slot,
+    and a superseded sequence. Each leaves the state in force. **Six of the eight
+    increment the refusal counter; the two pairing refusals do not**, and they are checked
+    first: the counters belong to the stream that was offered to, and that renderer is not
+    this schedule's half.
     The occupied slot is backpressure and not a fault, and it is occupied in two
     distinguishable ways: by a candidate not yet adopted, or by a retired value not yet
-    collected. A diagnostic reports which. The faulted stream and the pairing were both
-    found by the implementation and are listed here rather than left implicit: after a
+    collected. A diagnostic reports which. After a
     terminal fault no later call advances toward a boundary, so a candidate accepted
     then would never be adopted, never be collected, and never be withdrawable.
 
@@ -470,7 +450,7 @@ storage assigned to compiled signal lifetimes.
     second would turn a caller mistake into a terminal fault. A violation detected
     after adoption is ADR-0046 clause 7's terminal response rather than a rollback.
     Adoption **exchanges** rather than replaces: **every** piece the activation
-    replaces — anchor, schedule, tempo map and catch-up batch — moves into the
+    replaces — anchor, schedule and catch-up batch — moves into the
     return slot the off-thread half collects, so nothing is dropped on the audio
     thread. Naming a subset would be worse than naming none, because the omitted
     pieces are the ones that own allocations.
@@ -514,9 +494,8 @@ storage assigned to compiled signal lifetimes.
     general shared-gate aggregation or production live adapter is admitted.
 
     **The copy/promotion rule covers compiled note producers.** Outside ADR-0081's
-    bound software owner, three obligations remain in ADR-0050 clause 8 as raised
-    by ADR-0051, and belong
-    to later slices: a non-compiled producer's release holds have no redemption
+    bound software owner, three obligations remain open in ADR-0050 clause 8 as raised
+    by ADR-0051: a non-compiled producer's release holds have no redemption
     authority at the boundary, so replacing such a producer's schedule is unsupported
     until holds exist; while an activation is outstanding the control must be the
     **only** minter, since a second producer minting into the authoritative table
@@ -534,11 +513,9 @@ storage assigned to compiled signal lifetimes.
     not own. All three hold today because **no stream that can activate has a live
     ingress store**: building an activation is refused once a stream has adopted one,
     and store adoption is refused while an activation candidate is outstanding.
-    Those two checks cover both orderings rather than relying on absence, which
-    is what changed when live ingress
-    arrived — a plan may declare a non-compiled producer, and since Phase 3 one can
-    also mint and emit, so the earlier reason, that the compiled producer is the only
-    minter, no longer holds on its own. The check is on the adopted **store**: a count
+    Those two checks cover both orderings. A plan may declare a non-compiled producer
+    that mints and emits, so the compiled producer is not the only possible minter and
+    the check is needed. The check is on the adopted **store**: a count
     of open live notes returns to zero while both edges are still queued and neither
     has rendered, so it cannot see a note that is about to sound.
 
@@ -557,23 +534,31 @@ storage assigned to compiled signal lifetimes.
     choice and is not made here. The audible consequence is stated rather than hidden:
     a note sustaining across a loop wrap or a seek is cut, and not resumed.
 
-    **What is omitted is the note contract, not the gate write.** The suffix keeps a
-    bare `SetParameter` of `ZERO` on the release's physical gate target, at the
-    release's own position and carrying no note identity, so the authored gate
-    timeline survives the locate intact.
+    **What is omitted is the note contract, not the gate write.** The suffix lowers the
+    release's physical gate and trigger targets at the release's own position, carrying no
+    note identity, so the authored gate timeline survives the locate.
     [ADR-0051](../decisions/ADR-0051-locate-catch-up-gate-exception.md) clause 5 owns
     this. Without it a gate raised by automation at or after the destination has
     nothing left in the stream that can lower it, and the seek leaves a note sounding
-    that playing through would have ended. The write takes the release's place one for
-    one, so the candidate never carries more events at a position than the admitted
-    stream it came from and admission needs no change. A note slot whose gate has no
+    that playing through would have ended. A target with one instance and no voice group
+    receives a bare `SetParameter` of `ZERO`. A voice group receives one scoped gate write
+    for each contiguous span of voice rows that no later note holds, so the row of a later
+    note is not cut. One release can therefore become several writes: the expanded suffix
+    is admitted again against the compiled share, and the build is refused with
+    `CrossingGateShare` when it does not fit. A note slot whose gate has no
     prepared parameter row is refused when the activation is built, rather than
     silently losing its gate-down.
+
+    **The pattern loop chases notes.** `PatternLoopPlayback` in `perty-render` uses live
+    input and not this activation. While it plays, a note that spans the position starts
+    again there after a seek, and after an edit that replaces the loop. A note that does not
+    fit in the event limits of that frame is skipped and reported. An arrangement seek leaves
+    such a note silent until its next onset.
 
     **Freshness is a sequence, not a value comparison.** The off-thread half issues a
     strictly increasing activation sequence; a candidate names the sequence it
     supersedes and is adopted only when that equals the sequence in force. An anchor
-    value cannot serve: a tempo map replaced so that it differs only after the current
+    value cannot serve: a schedule re-placed under another tempo after the current
     tick leaves the anchor bit-identical while every future position moves. The
     candidate also carries the stream epoch and one from another epoch is refused as
     stale, exactly as an event is under SOUND-INV-006.
@@ -588,15 +573,15 @@ storage assigned to compiled signal lifetimes.
     clock and the late counter is what makes that attributable.
 
     **An activation that relocates carries a catch-up batch, and it covers every
-    prepared target rather than only the automated ones.** For a target with a value
+    addressable parameter rather than only the automated ones.** For a parameter with a value
     established before the new plan position the batch carries the last such value;
-    for a target with none it carries the value that target was **prepared** with.
+    for one with none it carries the value that parameter was **prepared** with.
     The second half is not a detail: a control value lives in node state across an
     activation, so seeking back to before a parameter's first automation point would
-    otherwise leave the value that automation set — the stale value being the one the
-    seek was supposed to leave behind. Covering every target also makes the batch's
-    size exactly the plan's prepared-target count, which is the quantity admission
-    checks. It is built with the rest of the candidate, charged to the
+    otherwise leave the value that automation set. Covering every parameter also makes the
+    batch's size exactly the plan's addressable-parameter count, which is the quantity
+    admission checks. A voice group is one address, and the renderer writes its value to
+    every row. The batch is built with the rest of the candidate, charged to the
     session share, and publishes completely.
 
     **A physical `(node, control)` gate held open by an in-scope note contract
@@ -621,7 +606,7 @@ storage assigned to compiled signal lifetimes.
     from the gate history, which reproduces the renderer: every resolving note-off
     writes `ZERO` even where another occurrence on that slot is still open. The rule
     decides a row's **value** and never whether the row exists, so the batch's size
-    is still the prepared-target count. Without it an admitted suffix is not a
+    is still that count. Without it an admitted suffix is not a
     correct seek: a suffix refuses every position before its anchor, so nothing in
     the new stream carries the automation value that was in force when the user
     seeked past it. **The catch-up applies before the new stream's events at the same
@@ -634,7 +619,7 @@ storage assigned to compiled signal lifetimes.
     wrap ends the timeline they belong to, so SOUND-INV-016's prohibition on silently
     discarding an event does not reach them and no counter records them.
 
-    **The stream has two owners.** The off-thread half owns the tempo map, the
+    **The stream has two owners.** The off-thread half owns the
     current anchor, admitted streams, identity **minter** and the
     building of candidates; the audio-thread half owns the clock, the carries, node
     state, the **live-note registry** and adoption. That split is what lets a
@@ -711,7 +696,8 @@ storage assigned to compiled signal lifetimes.
     the weighted combination `p0 * (1 - beta / B) + p1 * (beta / B)` and then clamped
     to the interval `[min(p0, p1), max(p0, p1)]` its endpoints define — where the
     convex combination mathematically lies, and where rounding alone can take it out
-    of. Its reciprocal is then bounded by the two tempi the caller declared. What is
+    of. Its reciprocal can still pass a declared tempo by one rounding step, so it is
+    clamped to the interval of the two declared tempi as well. What is
     linear is the beat's length, not the tempo number, so a display drawing a ramp as
     a straight line between two BPM values draws something the engine does not play.
 
@@ -731,7 +717,17 @@ storage assigned to compiled signal lifetimes.
     external event at that position, because the rendering of that quantum is what
     produced it.
 
-    **Every session and transport kind the master plan names has a position**,
+    **A live parameter write is charged to the session share but has its own position.**
+    The compiled session drains its parameter lane after the compiled timeline, so a
+    performer's value beats automation at the same sample, as
+    [ADR-0023](../decisions/ADR-0023-same-sample-event-ordering.md) requires. That session
+    has no live ingress. The live-only host has no compiled timeline and drains the lane
+    before its live ingress. The two cannot meet on one target there: the lane refuses
+    every sample-positioned control, every note gate, every note magnitude and every
+    note-context parameter when it is prepared, and those are the only controls the host's
+    ingress writes.
+
+    **Every other session and transport kind has a position**,
     assigned by the producer that can emit it rather than chosen per kind:
     transport stop, count-in, metronome, preview and recording state are session
     and transport state and take the session block, beside the boundary release
@@ -742,8 +738,7 @@ storage assigned to compiled signal lifetimes.
     renderer sub-calls, so the old stream's events and the new stream's are never
     presented together — and what they contribute at a tie is the boundary release
     and the catch-up, which take the session block like any other session event.
-    A position is not an event kind: what each of these *does* belongs to the slice
-    that builds it.
+    A position is not an event kind and does not say what each of these does.
 
     **Ordering by producer rather than by class is what keeps a producer's own
     sequence intact.** ADR-0046 clause 1 partitions capacity, not causality: a live
@@ -770,22 +765,20 @@ storage assigned to compiled signal lifetimes.
     ADR-0026 a kind may also declare a **trigger** destination, which carries no magnitude
     of its own: the expansion writes the note's on edge to it with the note-on and its off
     edge with the release, so a kind that must start and stop on a note without being its
-    address — the sampler — receives both edges through the binding below.
-    [ADR-0025](../decisions/ADR-0025-tuning-representation-and-ownership.md) selects the shape
-    and this states what implementation must do.
+    address, such as `Sampler`, receives both edges through the binding below.
+    [ADR-0025](../decisions/ADR-0025-tuning-representation-and-ownership.md) selects the shape.
 
     Under [ADR-0107](../decisions/ADR-0107-instrument-velocity-filter.md), a native instrument's multimode
     filters receive each voice's own note velocity at onset. Before the final cutoff limits, scale the
     resolved cutoff by 2^(−4 × instrument sensitivity × (1 − velocity)). A voice reset restores unity.
 
     **The key identity is a keyboard position in `0..=127`, validated rather than clamped.**
-    `synth_core::MidiNote::new` replaces a value above 127 with 127, which is the silent
-    substitution of out-of-domain input that this crate's boundary rule forbids, so the key
-    entering a plan is built through a fallible constructor of this crate's own.
+    The key entering a plan is built through a fallible constructor, and a value above 127
+    is refused rather than replaced.
 
     **The key is not a frequency, and no node converts one to the other.** The renderer resolves
     a key through a **prepared tuning**: immutable, derived off the audio thread from the
-    authored `TuningDefinition` Phase 10A owns, and **referenced** by each pitch-producing node
+    authored tuning in `perty_project::tuning`, and **referenced** by each pitch-producing node
     rather than copied into it. One prepared value exists per distinct tuning; every node of one
     execution scope references the same one, so a scope cannot resolve two keys two ways. The
     table's bytes are charged once to the plan's immutable prepared total and the reference is
@@ -803,40 +796,38 @@ storage assigned to compiled signal lifetimes.
     destination, so nothing here reverses `SOUND-INV-016`'s ownership.
 
     **The binding reaches the played node's island, and a plan is refused when one island
-    holds two playable nodes** (`P08-S002`). An island is the nodes of one execution scope
+    holds two playable nodes.** An island is the nodes of one execution scope
     connected to one another by the plan's cables and modulation edges; an edge whose ends are
     in two scopes joins nothing, so a global modulator read by two voices leaves them two
-    islands. The motivating case is the voice scope: `ExecutionScope::Voice` names a kind and
-    not an instance, and a whole project lowers every instrument's voice chain into it — two
-    instruments never share a cable inside the scope, so each is its own island, and a note
-    for one moves nothing of the other's. Before this the binding reached the whole scope and
-    a second instrument was refused there. The refusal is stated over **every** scope's
-    islands because the reason is — the binding merges within an island, so two playable
+    islands. Two voice chains in one scope that share no cable are two islands, and a note
+    for one moves nothing of the other's. The refusal is stated over **every** scope's
+    islands: the binding merges within an island, so two playable
     nodes cabled together would each move the other's velocity, and where the island has an
-    oscillator they would contend for one pitch; the ambiguous plan is refused rather than
+    oscillator they would contend for one pitch. The ambiguous plan is refused rather than
     resolved by declaration order. The two per-island report figures — the widest note
     expansion and the tuning references — are computed over the same islands, in one pass.
 
     **A scope with a pitch destination states its own tuning, and one with none is refused.**
-    No default is substituted at admission: choosing a scale is the authored model's decision
-    and Phase 10A's, and a key with nothing to resolve against has no frequency. That is what
+    No default is substituted at admission: choosing a scale is the authored model's decision,
+    and a key with nothing to resolve against has no frequency. That is what
     makes "one prepared value per distinct tuning" a property of the plan rather than of a
     fallback — a plan states a tuning per scope, and admission deduplicates by comparing the
     prepared tables, so two scopes naming one scale share one. The comparison is over the
     tables and not over their digests: a digest is a 64-bit hash, and two scales colliding on
-    one would make the second scope resolve every key through the first. Under ADR-0104
-    Stage 7, `ScopeTuning` also carries an optional scope-level pitch glide duration (default
-    `Seconds::ZERO`, set via `GraphIrBuilder::tuning_with_glide`). All 15 pitched voice
-    generators apply per-sample log2-frequency one-pole portamento (`PreparedPitchGlide` /
-    `PitchGlideState`, decaying `remaining_log2 *= exp(-1 / (tau * fs))` prepared off-thread so
-    long glides settle cleanly to exact `target_hz` at `|remaining_log2| < 1e-11`): the 7
-    oscillator kinds use positive per-oscillator `glide_time` when non-zero and otherwise
-    inherit `ScopeTuning::glide`, while the other 8 pitched voice nodes inherit
-    `ScopeTuning::glide`. The first positive pitched note after construction,
-    `ControlIndex::RESET`, or a non-positive (`<= 0 Hz`) pitch snaps immediately; subsequent
-    positive pitch changes on the same voice glide per sample on every frame (including while
-    idle) inside the quantum for exact partition invariance (`SOUND-INV-001`), while zero
-    effective glide takes a bit-identical snap fast path.
+    one would make the second scope resolve every key through the first.
+
+    `ScopeTuning` also carries an optional pitch glide duration (default
+    `Seconds::ZERO`, set via `GraphIrBuilder::tuning_with_glide`). The pitched voice
+    generators apply a per-sample one-pole glide in log2 frequency (`PreparedPitchGlide` /
+    `PitchGlideState`): each frame multiplies the remaining distance by `exp(-1 / (tau * fs))`,
+    prepared off-thread, and settles on the exact target at `|remaining_log2| < 1e-11`. An
+    oscillator kind with its own `glide_time` uses it when it is positive and otherwise
+    inherits `ScopeTuning::glide`; the other pitched kinds inherit `ScopeTuning::glide`. The
+    elementary `Saw` and `Sine` kinds do not glide. The first positive pitch after construction,
+    `ControlIndex::RESET`, or a non-positive (`<= 0 Hz`) pitch snaps immediately; later
+    positive pitch changes on the same voice glide on every frame, also while
+    idle, so the result does not depend on the host partition (`SOUND-INV-005`). A zero
+    glide takes a bit-identical snap path.
 
     **A prepared tuning is total over the key range**, so a node always has an answer and the
     audio thread never meets a key it cannot resolve. Totality is **structural**: the prepared
@@ -844,25 +835,18 @@ storage assigned to compiled signal lifetimes.
 
     Preparation additionally refuses any entry that is not a **usable** frequency — non-finite,
     zero or negative — because those reach a phase accumulator and are unrecoverable there.
-    What preparation **cannot** establish is that every entry was *authored*: an authored
-    definition may map only some keys, and the table type this crate consumes carries no record
-    of which, extrapolating an entry for the rest. Completing a partial definition therefore
-    belongs to the authored model and to Phase 10A, and this invariant does not claim otherwise.
-    The gap is asserted by a named test rather than left implicit.
+    What preparation **cannot** establish is that every entry was *authored*. An authored
+    definition may map only some keys, and completing it belongs to
+    `perty_project::tuning`.
 
-    **The velocity is one validated normalized magnitude on the on edge.** One magnitude, not
-    two: V1 consumes a single saved velocity at both its envelope and its voice output, and two
-    consumers of one fact do not need two fields. It is not `synth_core::Velocity`, whose
-    constructor clamps. How the two consumers each scale it is the composition clause below.
+    **The velocity is one validated normalized magnitude on the on edge.** A value outside
+    its domain is refused. Every consumer reads this one magnitude, and the composition clause
+    below states how each scales it.
 
-    **It must be audible, and a plan where it is not is refused.** The Phase 4 gate states that
-    a fixed-velocity render cannot satisfy it, so a typed velocity that reaches nothing would
-    satisfy the letter of this invariant and none of its purpose. The minimum is therefore
-    stated here rather than deferred: the played node's scope must declare at least one velocity
-    destination that scales the rendered amplitude, and two renders of one plan at different
-    velocities must differ in peak amplitude. A plan whose scope declares none is refused at
-    admission. **How V1's two sensitivities compose** — the envelope's and the voice output's —
-    is Phase 6's law and is not this; what this fixes is that velocity does something.
+    **A plan that gives velocity no destination is refused.** The played node's scope must
+    declare at least one velocity destination that can scale the rendered amplitude. Admission
+    checks the declaration, not the sound: an envelope with `velocity_sensitivity` zero is
+    admitted, and then two velocities render the same amplitude.
 
     **Both are magnitudes beside the gate, so a note-on resolves to more than one control
     write.** That is a change to the relation SOUND-INV-016 states over one control, and it is
@@ -897,9 +881,9 @@ storage assigned to compiled signal lifetimes.
     the producer's live note. A bend reaching the loop for an identity naming no live note is
     an orphan under SOUND-INV-017.
 
-    **The bend clause is built by `P06-S003`.** `Cents` is the quantity, `CompiledPayload::Bend`
+    `Cents` is the quantity, `CompiledPayload::Bend`
     and `EventPayload::Bend` the events, `SlotState::express` the layer, `ModulationLaw::combine`
-    the composition of the two layers, and the live boundary's `offer_bend` the second site.
+    the composition of the two layers, and `offer_bend` the live boundary.
 
     **The trigger destination and the off edge (ADR-0026 clause 5).** A release, which
     carries no magnitude, still expands: it writes the off edge to every trigger destination
@@ -915,33 +899,43 @@ storage assigned to compiled signal lifetimes.
     adoption's gate-downs are sized and charged at a note's width per identity for the
     same reason.
 
-    **Velocity composition: a voice has two velocity destinations, each with its own
-    sensitivity, and the formulas are V1's bit for bit.**
+    **Envelope segments keep an exact frame count and may be curved.** Under
+    [ADR-0042](../decisions/ADR-0042-envelope-segment-shape.md) and
+    [ADR-0105](../decisions/ADR-0105-envelope-curves-and-time-scale.md), each attack, decay and
+    release segment has a curve `c` in `[-1, 1]`. Its progress `t` becomes `t^(1 + 4c)` for
+    `c > 0` and `1 − (1 − t)^(1 + 4|c|)` for `c < 0`; `c = 0` takes the linear path with
+    unchanged bits. A curve changes neither the frame count nor the endpoints, and a running
+    segment keeps the curve latched at its start. A gate edge during a segment starts from the
+    curved level. The envelope time scale is positive and multiplies the three durations.
+    Preparation refuses a scaled duration that no frame counter holds.
+
+    **Velocity composition: amplitude has two velocity destinations, each with its own
+    sensitivity.**
     [ADR-0059](../decisions/ADR-0059-velocity-composition.md) decides it. The one payload
     velocity `v` reaches every velocity destination in the note's scope, as the binding above
-    already says; what each destination *does* with it is that kind's declared law, and there
-    are two:
+    already says; what each destination *does* with it is that kind's declared law. For
+    amplitude there are two:
 
     - The **envelope** scales the level it emits by `1 − s × (1 − v)`, where `s` is its own
       authored `velocity_sensitivity`, a quantum-rate control the kernel reads per frame
       beside the velocity it holds. At `s = 1` the scale is `v`; at `s = 0` the velocity is
-      ignored. This is V1's `vel_sens`.
-    - A **velocity scaler** is a voice-scope kind — audio in, audio out, in place — that
+      ignored.
+    - A **velocity scaler** is a voice-scope kind, audio in and audio out, in place, that
       scales its input by `(1 − s) + s × v` from its own velocity destination and its authored
-      `sensitivity`. At `s = 1` the scale is `v`; at `s = 0` it is unity. This is V1's
-      instrument-level `velocity_amp_sensitivity`, applied at voice output.
+      `sensitivity`. At `s = 1` the scale is `v`; at `s = 0` it is unity. Lowering places one
+      between a voice's terminating node and the output, carrying the instrument's
+      `velocity_amp_sensitivity`.
 
-    A plan authored with both renders a note at the **product** of the two factors, so at V1's
-    defaults — both sensitivities one — the level is `v²`, which is V1's. A plan authored
-    without a scaler has one destination, the envelope's, as before ADR-0059, and its existing
-    renders are unchanged: the evidence digests reproduce. Each factor is computed by its own
-    kernel from its own sensitivity and nowhere else; a kernel composes nothing across the
-    two, and the product is what the signal path produces by passing through both. Neither
-    sensitivity is a per-note magnitude: both are authored bases in the IR, and Phase 7 is
-    what may modulate them. `velocity_filter_sensitivity` is V1's own dead field, read by no
-    V1 DSP, and has no destination here. The lowerer places a scaler between a voice's
-    terminating node and the output, carrying the instrument's sensitivity, which is what
-    lets `LOWER-INV-003` drop its velocity clause.
+    A plan authored with both renders a note at the **product** of the two factors, so with
+    both sensitivities at one the level is `v²`. A plan authored without a scaler has the
+    envelope's factor alone. Each factor is computed by its own
+    kernel from its own sensitivity and nowhere else; the product is what the signal path
+    produces by passing through both. Neither sensitivity is a per-note magnitude: both are
+    authored bases in the IR, and modulation may move them.
+
+    The instrument's `velocity_filter_sensitivity` is carried to each multimode filter under
+    the cutoff law above and never scales amplitude. A kind that shapes its own sound from
+    velocity, such as a sampler, declares its own destination.
 
 22. **SOUND-INV-022 — An observation tap is a declared, passive compiler artifact.**
     [ADR-0027](../decisions/ADR-0027-observation-and-analyzer-ownership.md) decides ownership
@@ -958,13 +952,12 @@ storage assigned to compiled signal lifetimes.
     real-time budget — FFT, feature extraction, history — is not a tap; it exists only as an
     authored node that declares a bounded cost and passes every node's real-time gate.
 
-    **Built by `P05-S008`.** The `Monitor` kind is the one declaration that carries a tap —
-    a pass-through with one `TapSpec` on its output — and the compiled plan's tap table is
+    Four declarations carry a tap, each one `TapSpec` on its audio output: `Monitor`,
+    `StereoMonitor`, `Channel` and `VoiceOutput`. The compiled plan's tap table is
     derived from its nodes' declarations, addressed stably by node and port, admitted at
     compilation against `max_observation_taps` by the same count, and present whether or not
-    anything subscribes; the authored `PlanDeclarations::taps` list is gone. ADR-0005
-    clause 6's reader is real: a tapped region is live to the end of the quantum. The
-    subscription over the tap is `HOST-INV-023`'s and waits for its consumer.
+    anything subscribes. A tapped region is live to the end of the quantum. The
+    subscription over the tap is `HOST-INV-023`'s.
 
     Lowering puts a monitor behind every output of the Mod Grids that run in the plan. If the plan is then refused, it
     is lowered once more without any of them, so that observation never refuses a project.
@@ -976,7 +969,7 @@ storage assigned to compiled signal lifetimes.
     addressable parameter, from the closed set the record lists with its arithmetic —
     normalized, bipolar, semitone, decibel and physical additive; multiplicative gain;
     thresholded boolean where explicitly supported; not-modulatable. The parameter slot
-    composes the layers in the master plan's order — the stored base; an automation override
+    composes the layers in this order — the stored base; an automation override
     that replaces the base; a controller layer that replaces likewise where declared; the
     modulation sum, each modulator `amount × source` in the law's units; the law's
     arithmetic; the type's clamp; then `SOUND-INV-024`'s segment — and a replacement layer
@@ -990,13 +983,12 @@ storage assigned to compiled signal lifetimes.
     extends to the law itself, and two native kinds cannot compose one law differently
     because neither composes.
 
-    **Built by `P05-S007a`** for every layer that has a writer: the base, the override and
-    the modulation sum, composed in `render::slot`, with the catalog presenting the law
-    beside the unit. The modulation sum's producer is `SOUND-INV-027`'s pre-pass since
-    `P07-S001`. No declared parameter is not-modulatable; the compiler builds its refusal
+    The layers are composed in `render::slot`, and the catalog presents the law
+    beside the unit. The modulation sum's producer is `SOUND-INV-027`'s pre-pass.
+    No declared parameter is not-modulatable; the compiler builds its refusal
     by giving it no slot, but no declaration exercises that branch.
 
-    **`P07-S004` declares controller and per-note sources.** A controller source's `value`
+    **Controller and per-note sources.** A controller source's `value`
     declares the replacement layer explicitly, in discovery and the compiled target.
     `ControllerKind` identifies mod wheel, channel aftertouch, bipolar pitch bend, or a typed
     MIDI CC number in `0..=127`. The first, second and fourth have the normalized-additive
@@ -1006,10 +998,9 @@ storage assigned to compiled signal lifetimes.
     `Some` masks the stored base and automation override; `None` reveals the latest override,
     or the base if none exists. Modulation stays in force. The source emits the slot's one
     resolved value as control-domain output, and an edge supplies its depth in the destination
-    law's units. No controller routing or MIDI adapter is inferred from the source's name;
-    Phase 9 binds adapter input to these prepared addresses.
+    law's units. No controller routing or MIDI adapter is inferred from the source's name.
 
-    `NoteSource` declares velocity, note number (`key / 127`, as V1's macro), polyphonic
+    `NoteSource` declares velocity, note number (`key / 127`), polyphonic
     pressure and release velocity. Each is voice-scoped, normalized, initially zero and
     quantum-rate; a source outside voice scope is refused by name. These source destinations
     are distinct from the sample-positioned pitch, velocity and trigger destinations of
@@ -1032,15 +1023,15 @@ storage assigned to compiled signal lifetimes.
 
     Activation ends note-source state. For a controller source it restores both the last
     override and the last optional controller value, never a flattened result, in one sealed
-    `ControllerRestore` event. Catch-up therefore still costs one event per addressable
+    `ControllerRestore` event. During arrangement playback, a live value that the caller has
+    set replaces the catch-up value of its parameter, on a seek and on a loop wrap. Catch-up therefore still costs one event per addressable
     parameter; clearing a controller after a seek reveals the pre-seek automation value.
     New source parameters use `Smoothing::None`; no amplitude smoothing policy changes.
 
-    **`P07-S002a` declared V1's instrument automation targets as controls.** The low-pass
+    **Filter and envelope controls are quantum-rate parameters.** The low-pass
     filter's corner (hertz, the semitone law) and quality (its own unit, the physical-additive
     law), and the envelope's attack, decay and release (seconds, the physical-additive law)
-    and sustain (the normalized law), are quantum-rate parameters with slots, so a lane, a
-    modulation
+    and sustain (the normalized law) have slots, so a lane, a modulation
     edge or a caller's write reaches each through the one pipeline. A kernel reads the
     resolved value per frame and composes nothing: the filter re-derives its coefficients
     where the corner or quality moves, by the arithmetic preparation admits the authored
@@ -1050,127 +1041,108 @@ storage assigned to compiled signal lifetimes.
     its segment starts, by preparation's rounding, saturating a duration no counter holds,
     and the slot holds a duration at or above zero. An unmodulated plan therefore reads the
     prepared coefficients throughout and converts each authored duration to exactly the frames
-    preparation counted, and the evidence digests reproduce.
+    preparation counted.
 
-    **`P07-S002b` lowered V1's instrument automation onto those controls as the override
-    layer.** A placed pattern's lane on one of the six is, in the lowerer, every value V1's
-    sequencer would emit for it — read through V1's own `value_at` at V1's own pattern tick,
-    thinned by V1's own dedup threshold, denormalized through the module's own descriptor,
-    landing on the first module of its type in `ModuleId` order as `apply_normalized_override`
-    lands it — each as one `SetParameter` override write at the emission's plan position, in
-    the control's unit. The renderer composes each through the slot under clause 2 and a
-    quantum-rate control reads it at the boundary that follows, which is the per-quantum
-    granularity this phase states. The writes count toward the compiled event share through
-    the same peak as the note edges. V1 clears its transient overrides when the transport
-    stops, and its offline renderers stop it at the song's end before a tail, so one further
-    write per touched slot restores the prepared base there. Two lanes writing one target at
-    one sample are refused at lowering by name, the master plan's multiple-writer rule in its
-    strict form while ADR-0012 stays `Proposed` — read twice, since disjoint ticks are not
-    disjoint samples: two lanes on one target whose active tick ranges intersect, and two
-    lanes whose emissions round to one frame at a low rate and a high tempo. A lane on a
-    module the patch lacks is V1's no-op and lowers to nothing, and conflicts over nothing;
-    `Volume` and `Pan`, track, module-addressed and master-volume lanes are refused by name for
-    their owners. The walk is V1's per-tick evaluation, bounded in ticks rather than in
-    frames because a tempo is any finite positive number, and refused by name past the
-    bound. No amplitude is addressed, so `P05-R001` is not inherited.
+    **Automation lanes write the override layer, and several lanes may write one target.**
+    `perty-render` lowers project, track and clip lanes to `SetParameter` events. Each write
+    replaces the override in force. At one sample on one target exactly one write remains, from
+    the lane that comes last in expansion order: project lanes, then tracks, then placements,
+    each in document order. Studio names the other lane. ADR-0012 is still Proposed, so this
+    describes the built behaviour, and whether an overlapping ramp may interrupt another lane
+    is an open decision.
 
 24. **SOUND-INV-024 — A parameter ramp is a linear segment in the slot.**
     [ADR-0006](../decisions/ADR-0006-parameter-ramp-representation.md) decides the shape and
     this states what implementation must do. A slot's runtime value is its current value, its
     target and the frames remaining. **The slot advances before the kernel reads**: on frame
     `k` of a segment of `N` frames the kernel reads `current + (target − current) × (k + 1) /
-    N`, so the segment's last frame reads exactly the target — V1's own filter convention —
-    and every later frame holds it; a segment with no frames remaining is a step read on its
-    first frame. Its endpoints
-    are `SOUND-INV-023`'s resolved values, and the segment composes nothing. A new write
-    retargets from the **current** value — never from the previous target — over the
-    duration the declaration's smoothing policy states for that parameter, and that policy is
-    `None` for a gate and for every `ControlRate::Sample` destination, whose timing
-    `SOUND-INV-016` owns. The representation is one whether automation, modulation or a
-    caller retargeted it. A kernel reads one value per sample and never advances a segment;
-    advancing is the slot's, in the loop, so the purity scan sees it once. **An activation
-    never ramps**: ordinary `SOUND-INV-018` activation catch-up seeds the slot with
-    current equal to target and no frames remaining, so the first frame the new mapping governs reads the restored value
-    in force, as that invariant requires.
+    N`, so the segment's last frame reads exactly the target and every later frame holds it; a
+    segment with no frames remaining is a step read on its first frame. Its endpoints are
+    `SOUND-INV-023`'s resolved values, and the segment composes nothing. A new write retargets
+    from the **current** value — never from the previous target — over the duration the
+    declaration's smoothing policy states for that parameter, and that policy is `None` for a
+    gate and for every `ControlRate::Sample` destination, whose timing `SOUND-INV-016` owns.
+    The representation is one whether automation, modulation or a caller retargeted it. A
+    kernel reads one value per sample and never advances a segment; advancing is the slot's,
+    in the loop, so the purity scan sees it once. **An activation never ramps**: ordinary
+    `SOUND-INV-018` activation catch-up seeds the slot with current equal to target and no
+    frames remaining, so the first frame the new mapping governs reads the restored value in
+    force, as that invariant requires.
 
-    **Built by `P05-S007b`.** The segment lives in `render::slot` beside the layers, is
-    advanced once per quantum before the schedule walk into a per-slot control buffer, and
-    a kernel reads its quantum-rate control from that buffer per frame — node state no
-    longer carries one. Through Phase 8 every declared policy remained `Smoothing::None`
-    (`None` on the oscillator amplitude is V1 parity; `P08-S001` chose `None` on mix
-    channel fader). ADR-0104 Stage 5 closed `P05-R001` by declaring `Smoothing::Quantum`
-    (`64` frames) on `VoiceAmplifier`'s `VOICE_AMPLIFIER_LEVEL`, qualified by
-    `tests/output_stages.rs::p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier`
-    and the same-node in-crate A/B control
-    `parameter_slot::p05_r001_same_voice_amplifier_node_ab_measurement`.
+    The segment lives in `render::slot` beside the layers. It is advanced once per quantum
+    into a per-slot control buffer, and a kernel reads its quantum-rate control from that
+    buffer per frame. A row that a modulation lands on advances in the pre-pass instead
+    (SOUND-INV-027). `VOICE_AMPLIFIER_LEVEL` declares `Smoothing::Quantum`, a segment of 64
+    frames. Every other declared policy is `Smoothing::None`.
 
-25. **SOUND-INV-025 — A voice scope is one prepared shape and `N` instances of state.**
-    The compiler instantiates the plan's voice scope once per **identity index** of the
-    producers that play it — the sum of their `simultaneous_notes`, and one where no producer
-    is declared — so every index SOUND-INV-017 can mint names a voice instance and a note-on
-    that finds no free index is refused and counted there rather than stealing (`P06-S002`
-    owns stealing, after its decision). **Prepared data is shared and cloned for no
-    instance**: every instance of a voice-scope node is a scheduled step over the **one**
-    prepared record, with its own node state, its own row of every writable control and its
-    own output buffer. A node outside the scope is scheduled once. **Routing is by the
-    identity index**: a note's gate and magnitudes land on the row of the instance its
-    identity names, and on the one row of a control whose node has one instance — an
-    instrument-scope envelope played beside a voice-scope one shares its row across the
-    notes, as it did before. **A parameter write addresses the control, not an instance**: a
-    `SetParameter` — a caller's, an automation lane's, a catch-up's — fans out over the
-    control's rows, so opening a voice-scope gate by parameter opens every instance and a
-    plan's addressable-parameter count is unchanged by `N`. **The voice sum is inserted
-    work**: wherever a voice-scope output feeds a node outside the scope, and only there, the
-    compiler copies instance 0's buffer into a sum region and accumulates each later instance
-    into it in instance order, and the consumer reads the sum; a consumer inside the scope
-    reads the same instance's buffer. **The output is scheduled once and is never a
-    voice-scope node**: an `Output` declared in the voice scope is refused at validation,
-    because lowered there it would read one instance and drop the rest without a word. **A
-    release names the newest open note on its node with its key**: `CompiledPayload::NoteOff`
-    carries the key so that two notes overlapping on one node resolve their releases to the
-    notes that opened them; preparation pairs a release with the most recent unreleased
-    note-on of that key on that node, and every walk that decides which side of a boundary a
-    release's note-on lies on — an activation's history against its suffix, a loop's outside
-    against its inside — keeps its depths by node **and key** under the same rule. **The
-    report charges what preparation holds**: node state, parameter slots, ramp buffers, taps
-    and the timed-control scratch scale with `N` — the scratch on the wider of a note-on's
-    expansion and a write fanned out over the rows of the widest `ControlRate::Sample` group,
-    which is `N` where the voice scope declares such a control and one where it does not —
-    the arena's preflight bound counts every instance's region, and the prepared row does
-    not; `max_active_voices` is admitted against the **derived** `N`, and a plan with no voice
-    scope requests none. A tap row names its own instance's step.
-    A plan with one identity index compiles to today's schedule exactly, which is what keeps
-    every existing render bit-identical.
+25. **SOUND-INV-025 — A voice scope is one prepared shape and `N` instances of state.** The
+    compiler instantiates the plan's voice scope once per **identity index** of the producers
+    that play it — the sum of their `simultaneous_notes`, and one where no producer is
+    declared — so every index SOUND-INV-017 can mint names a voice instance and a note-on that
+    finds no free index is refused and counted there unless its policy steals, as stated
+    below. **Prepared data is shared and cloned for no instance**: every instance of a
+    voice-scope node is a scheduled step over the **one** prepared record, with its own node
+    state, its own row of every writable control and its own output buffer. A node outside the
+    scope is scheduled once. **Routing is by the identity index**: a note's gate and
+    magnitudes land on the row of the instance its identity names, and on the one row of a
+    control whose node has one instance — an instrument-scope envelope played beside a
+    voice-scope one shares its row across the notes. **A parameter write addresses the
+    control, not an instance**: a `SetParameter` — a caller's, an automation lane's, a
+    catch-up's — fans out over the control's rows, so opening a voice-scope gate by parameter
+    opens every instance and a plan's addressable-parameter count is unchanged by `N`. **The
+    voice sum is inserted work**: wherever a voice-scope output feeds a node outside the
+    scope, and only there, the compiler copies instance 0's buffer into a sum region and
+    accumulates each later instance into it in instance order, and the consumer reads the sum;
+    a consumer inside the scope reads the same instance's buffer. **The output is scheduled
+    once and is never a voice-scope node**: an `Output` declared in the voice scope is refused
+    at validation, because lowered there it would read one instance and drop the rest without
+    a word. **A release names the newest open note on its node with its key**:
+    `CompiledPayload::NoteOff` carries the key so that two notes overlapping on one node
+    resolve their releases to the notes that opened them; preparation pairs a release with the
+    most recent unreleased note-on of that key on that node, and every walk that decides which
+    side of a boundary a release's note-on lies on — an activation's history against its
+    suffix, a loop's outside against its inside — keeps its depths by node **and key** under
+    the same rule. **The report charges what preparation holds**: node state, parameter slots,
+    ramp buffers, taps and the timed-control scratch scale with `N` — the scratch on the wider
+    of a note-on's expansion and a write fanned out over the rows of the widest
+    `ControlRate::Sample` group, which is `N` where the voice scope declares such a control
+    and one where it does not — the arena's preflight bound counts every instance's region,
+    and the prepared row does not; `max_active_voices` is admitted against the **derived**
+    `N`, and a plan with no voice scope requests none. A tap row names its own instance's
+    step. A plan with one identity index and no stealing has one instance and no voice sum.
 
     **Instrument-local physical expansion for grouped plans.** When a validated plan declares
-    `voice_groups` and `voice_group_grants`, each `ExecutionScope::InstrumentVoice(instrument)`
-    is instantiated **once per admitted identity index granted to that instrument** (and once
-    when a declared group carries zero grants), rather than once per global identity index
-    across all instruments. The global logical identity pool `0..identity_indices()` remains
-    partitioned by `GroupPolicy` and maps in `O(1)` (`voice_identity_map`) from each global
-    logical identity index to `(group, local_instance)`. Every per-instance resource —
-    scheduled node steps, voice-sum steps, parameter rows, ramp buffers, observation taps,
-    delayed modulation captures, timed-control scratch, arena regions, and `CompileReport`
-    figures — charges and allocates each instrument's own admitted instance count (`O(Σ V_i)`),
-    while `max_active_voices` continues to admit against the total logical identity pool
-    `Σ V_i` and `voices_per_instrument` admits each group's declared maximum. A `SetParameter`
-    fans out over its control's `V_i` rows; note gates, magnitudes, bends, releases, steal
-    fades, and steal resets map each global logical identity to its owning group's local
-    instance and ignore foreign identities; deterministic per-instance seeding (noise and
-    script voices) and pre-pass reset/assignment marks continue to key on each physical
-    instance's mapped global logical identity while script parameter-layer reads index the
-    local instance offset. Ungrouped plans (empty `voice_groups` / `voice_group_grants`)
-    continue to compile to the dense global-identity schedule unchanged.
-    *Falsifier:* any grouped plan whose ungranted instrument voices produce silent zero
-    renders bit-identical PCM under instrument-local expansion and dense global expansion,
-    while doubling identical instruments scales voice-scoped scheduled steps linearly (`~2×`)
-    rather than quadratically (`~4×`).
+    `voice_groups` and `voice_group_grants`, each
+    `ExecutionScope::InstrumentVoice(instrument)` is instantiated **once per admitted identity
+    index granted to that instrument** (and once when a declared group carries zero grants),
+    rather than once per global identity index across all instruments. The global logical
+    identity pool `0..identity_indices()` remains partitioned by `GroupPolicy` and maps in
+    `O(1)` (`voice_identity_map`) from each global logical identity index to `(group,
+    local_instance)`. Every per-instance resource — scheduled node steps, voice-sum steps,
+    parameter rows, ramp buffers, observation taps, delayed modulation captures, timed-control
+    scratch, arena regions, and `ResourceReport` figures — charges and allocates each
+    instrument's own admitted instance count (`O(Σ V_i)`), while `max_active_voices` continues
+    to admit against the total logical identity pool `Σ V_i` and `voices_per_instrument`
+    admits each group's declared maximum. A `SetParameter` fans out over its control's `V_i`
+    rows; note gates, magnitudes, bends, releases, steal fades, and steal resets map each
+    global logical identity to its owning group's local instance and ignore foreign
+    identities; deterministic per-instance seeding (noise and script voices) and pre-pass
+    reset/assignment marks continue to key on each physical instance's mapped global logical
+    identity while script parameter-layer reads index the local instance offset. Ungrouped
+    plans (empty `voice_groups` / `voice_group_grants`) compile to the dense global-identity
+    schedule. *Falsifier:* any grouped plan whose ungranted instrument voices produce silent
+    zero renders bit-identical PCM under instrument-local expansion and dense global
+    expansion, while doubling identical instruments scales voice-scoped scheduled steps
+    linearly (`~2×`) rather than quadratically (`~4×`).
 
-    **A full producer steals under the plan's declared policy, or refuses**
-    ([ADR-0058](../decisions/ADR-0058-voice-allocation-and-stealing.md)). `PlanDeclarations`
-    carries one `StealingPolicy` — `None`, the default and the refusal above; `Oldest`; or
-    `SameNote` — consulted **only** when every admitted index of the producer is held: a free
-    index is taken as SOUND-INV-017 states, and a releasing voice's index is free. Under
+    **A full producer steals under its declared policy, or refuses**
+    ([ADR-0058](../decisions/ADR-0058-voice-allocation-and-stealing.md)). A `StealingPolicy`
+    is `None`, the default and the refusal above; `Oldest`; or `SameNote`. In an ungrouped
+    plan the policy is the one in `PlanDeclarations`, consulted **only** when every admitted
+    index of the producer is held. In a grouped plan each voice-group grant carries its own
+    policy, consulted only when every index of that grant is held, and the plan-level policy's
+    fade must equal the longest grant fade. A free index is taken as SOUND-INV-017 states, and
+    a releasing voice's index is free. Under
     `Oldest` the note whose note-on is earliest is taken; under `SameNote` the newest held note
     on the same node and key is retriggered at the new note's position with no fade and no reset —
     its gate falls and rises before one frame is written, so the envelope re-attacks from the
@@ -1199,53 +1171,39 @@ storage assigned to compiled signal lifetimes.
     is the expansion it already does plus one multiply per frame on the fading instance. **The
     expansion is charged**: a reset's controls against the timed-control scratch beside a
     note-on's expansion and a write's fan-out, and the fade's and the new note's positions
-    against the compiled share at preparation, which refuses a schedule whose steals overrun
-    it. A plan whose voice scope declares `None` compiles to the schedule it had, bit for bit.
+    against the compiled share at preparation, which refuses a schedule whose steals overrun it.
 
     **The live boundary steals the same way, and the renderer sees one shape.** A live note-on
-    that finds every admitted index held takes a voice under the plan's policy at the offer,
-    off the audio thread: the minter carries each live index's node, key and mint order and
-    names the victim. If releasing that victim would retire its index at the generation
-    ceiling, the offer drops the new note with an identity-shortage count before changing
-    the victim, its release hold or its pending state. The victim's own release remains
-    deliverable and performs the retirement. The queue drains head-first and requires
-    non-decreasing stamps, so the start `fade` frames on cannot be queued ahead of offers
-    that follow: the fade is queued at the offer and the start waits outside the queue,
-    one slot per identity index, until the drain's window reaches it, when it is
-    published as the same reset and note-on the compiled path stamps; a release offered
-    while the start is pending waits with it, displaced by the
-    same `fade`. The taken note's own later release is counted at the boundary as
-    `released_after_steal`, never queued and never an orphan. **A committed voice is not
-    taken**, on either path: a voice whose deferred start has not yet happened, or whose
-    displaced release is still to land, is ineligible, and a note-on that finds every voice so
-    committed is an over-emission — refused at preparation on the compiled path, dropped with
-    the identity named at the boundary — never a second note folded onto one instance.
-    **Per-note expression follows the occurrence** (`P06-S003`): a bend is the occurrence's
-    own layer on its instance's pitch rows, a new occurrence starts with that layer at identity
+    that finds every admitted index held takes a voice under the same policy at the offer, off
+    the audio thread: the minter carries each live index's node, key and mint order and names
+    the victim. If releasing that victim would retire its index at the generation ceiling, the
+    offer drops the new note with an identity-shortage count before changing the victim, its
+    release hold or its pending state. The victim's own release remains deliverable and
+    performs the retirement. The queue drains head-first and requires non-decreasing stamps,
+    so the start `fade` frames on cannot be queued ahead of offers that follow: the fade is
+    queued at the offer and the start waits outside the queue, one slot per identity index,
+    until the drain's window reaches it, when it is published as the same reset and note-on
+    the compiled path stamps; a release offered while the start is pending waits with it,
+    displaced by the same `fade`. The taken note's own later release is counted at the
+    boundary as `released_after_steal`, never queued and never an orphan. **A committed voice
+    is not taken**, on either path: a voice whose deferred start has not yet happened, or
+    whose displaced release is still to land, is ineligible, and a note-on that finds every
+    voice so committed is an over-emission — refused at preparation on the compiled path,
+    dropped with the identity named at the boundary — never a second note folded onto one
+    instance. **Per-note expression follows the occurrence**: a bend is the occurrence's own
+    layer on its instance's pitch rows, a new occurrence starts with that layer at identity
     whether it took the voice or found it free, a released note keeps its bend through its
     tail, and expression addressed to a note a steal ended is dropped and counted with that
-    note's release. A
-    note that took a voice keeps its index in the minter until its displaced release lands,
-    not until its release is placed, so nothing mints onto a voice whose deferred start is
-    still to come. At the boundary a taken voice becomes takeable once the drain has published
-    its start, one drain after the fade; the compiled path knows the same fact from the list.
-    **A hold goes with the voice**:
-    where every hold is outstanding when the note-on arrives — a producer declares no more
-    holds than notes, so a full producer holds every reservation — the taken note's hold
-    passes to the note that takes it, because the release it reserved room for will not be
-    queued; where a hold is free the new note takes its own and the taken note's is
-    discharged when its release arrives. What waits outside the queue is charged against the
-    queue's room as the entries it will publish.
-
-    **Built by `P06-S001`, `P06-S002` and `P06-S002b`.** Instances are `Lowering::schedule`
-    over one `PreparedSlot`, the voice sum is the `copy` and `accumulate` kernels, rows are
-    `ParameterTarget::instances`, routing is `voice_row` in `render/hot.rs`, the catch-up is
-    one row per address; stealing is `schedule::OpenNotes` and `stamp_all`, the fade is the
-    sum kernels' `Fade`, the reset is each stateful kernel's `RESET` arm, and the instance
-    groups are the plan's `instance_groups` and `sum_groups`; at the live boundary it is
-    `IdentityTable::victim` and `PerformanceIngress::steal`, with the deferred start in the
-    store's `pending` slots and `publish_pending` in the drain. The conformance row lists the
-    falsifiers.
+    note's release. A note that took a voice keeps its index in the minter until its displaced
+    release lands, not until its release is placed, so nothing mints onto a voice whose
+    deferred start is still to come. At the boundary a taken voice becomes takeable once the
+    drain has published its start, one drain after the fade; the compiled path knows the same
+    fact from the list. **A hold goes with the voice**: where every hold is outstanding when
+    the note-on arrives — a producer declares no more holds than notes, so a full producer
+    holds every reservation — the taken note's hold passes to the note that takes it, because
+    the release it reserved room for will not be queued; where a hold is free the new note
+    takes its own and the taken note's is discharged when its release arrives. What waits
+    outside the queue is charged against the queue's room as the entries it will publish.
 
 26. **SOUND-INV-026 — A sampler plays one zone of a prepared map, and the sample is held
     once.** [ADR-0026](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md) decides
@@ -1259,34 +1217,25 @@ storage assigned to compiled signal lifetimes.
     and an inverted range are refused where they are built, and a region past its sample or
     a reference the plan does not hold is refused at IR construction, where the table is.
 
-    **Phase 10A explicit policy extension.** ADR-0026's FirstMatch amendment
-    permits bounded note-context selection on the same prepared map/player shape
-    only under explicit host opt-in and a playable allocator-backed voice island.
-    Miss and compiled-only transport cut stop the old player; live rows retain
-    their context. NoteContext trigger rows accept scalar zero only. The full
-    integration remains under qualification as recorded in the
-    integration work (`pertylizer@3363410e:plans/v2/phase-10a-sampler-runtime-integration.md`).
-    The legacy policy continues the Phase 6 rule below.
+    **Two selection policies.** `Singleton` maps play one zone: a map of two or more zones is
+    refused at admission as `MapBeyondOneZone`, never played from its first. `FirstMatch`
+    maps play the first zone, in list order, that holds the note's key and velocity. This
+    needs explicit host opt-in and a playable allocator-backed voice island. Native lowering
+    uses `FirstMatch` for every sampler. A note that no zone holds plays nothing on the
+    sampler and is counted, not refused. A FirstMatch miss and a compiled-only transport cut
+    stop the old player; live rows retain their context. NoteContext trigger rows accept
+    scalar zero only.
 
-    **Phase 6 plays the one-zone subset and refuses the rest by name.** A map of two or more
-    zones is refused at admission as `MapBeyondOneZone`, never played from its first; Phase 10B
-    supports forward and reverse traversal. Under ADR-0104 Stage 10, PingPong plays a
-    forward intro then reflects between the first and last included loop frames. Each
-    endpoint is visited once per traversal. A one-frame loop holds its sole frame.
-    OneShot and Sustain use the forward crop in this direction;
-    a sample recorded at a rate other than the stream's is refused as `SampleRateMismatch`,
-    never played at the stream's rate — V1's speed formula never read a source rate either,
-    so the mismatch would play mis-pitched on both engines, and a rate ratio or a resampler
-    is a decision with no consumer yet; and `Loop` over a zone declaring no loop is refused
-    as `LoopWithoutRegion`, never played as `Sustain`.
-    Forward loop advance performs at most one span subtraction, then, if still at
+    **Refusals.** A sample recorded at a rate other than the stream's is refused as
+    `SampleRateMismatch`, never played at the stream's rate. `Loop` over a zone declaring no
+    loop is refused as `LoopWithoutRegion`, never played as `Sustain`.
+
+    **Loop advance.** A forward loop performs at most one span subtraction, then, if still at
     or beyond the exclusive end, one floating-point remainder of distance from loop
-    start plus loop start. If this addition rounds to the end, it becomes loop start.
-    This preserves no-wrap/single-wrap rounding and explicitly replaces V1's
-    unbounded multiple-subtraction rounding for larger jumps (ADR-0026 clause 7).
-    The types admit `N` zones and three directions so that the multi-zone slice extends the
-    selection and changes no type. A note whose key or velocity falls outside the one zone's
-    ranges plays nothing on the sampler and is counted, not refused.
+    start plus loop start. If this addition rounds to the end, it becomes loop start
+    (ADR-0026 clause 7). PingPong plays a forward intro, then reflects between the first and
+    last included loop frames. Each endpoint is visited once per traversal, and a one-frame
+    loop holds its sole frame. In this direction OneShot and Sustain use the forward crop.
 
     **A prepared sample is immutable PCM with its shape and digest, held once per plan.**
     Interleaved `f32` frames, one or two channels, a frame count, the source rate and an
@@ -1299,23 +1248,21 @@ storage assigned to compiled signal lifetimes.
     `N` voice instances and a cloned plan share one allocation. The report charges each
     distinct entry once to `prepared_immutable_bytes` and one slot per sampler node, over the
     same set admission binds, and the charge is exact because the preflight may refuse on
-    that row. The persisted asset behind a prepared sample is Phase 10A's and 10D's; the
-    prepared key it must meet is source digest plus preparation profile.
+    that row. The persisted asset behind a prepared sample belongs to the project model.
 
-    **The ordinary sampler is a voice-scope source that starts on a trigger and is never
-    a note's address.** It declares three sample-positioned destinations — trigger, pitch and
-    velocity — and no `note_control`, so a scope holding a sampler and an envelope still
-    holds one playable node and `SOUND-INV-021`'s refusal of two is untouched; a note
-    naming the sampler itself resolves to no note slot. Its level and its velocity
-    sensitivity are authored quantum-rate controls read per frame. One player state per
-    voice instance — a position, an effective pitch, a derived rate, a velocity, a phase,
-    a fade count and the trigger's held state — is sized at preparation. An on edge
-    restarts position and fade while preserving effective pitch; RESET also clears
-    pitch/rate. The current zone derives rate from the retained effective pitch, never
-    from the previous zone's rounded rate. Nothing is allocated on a
-    note, and the kernel is in the real-time region the purity scan covers.
+    **The ordinary sampler is a voice-scope source that starts on a trigger and is never a
+    note's address.** It declares three sample-positioned destinations — trigger, pitch and
+    velocity — and no `note_control`, so a scope holding a sampler and an envelope still holds
+    one playable node under `SOUND-INV-021`; a note naming the sampler itself resolves to no
+    note slot. Its level and its velocity sensitivity are authored quantum-rate controls read
+    per frame. One player state per voice instance — a position, an effective pitch, a derived
+    rate, a velocity, a phase, a fade count and the trigger's held state — is sized at
+    preparation. An on edge restarts position and fade while preserving effective pitch; RESET
+    also clears pitch/rate. The current zone derives rate from the retained effective pitch,
+    never from the previous zone's rounded rate. Nothing is allocated on a note, and the
+    kernel is in the real-time region the purity scan covers.
 
-    **Phase 10B direct note address.** `IrNodeKind::NoteSampler` shares the ordinary
+    **Direct note address.** `IrNodeKind::NoteSampler` shares the ordinary
     sampler's controls, preparation and kernel, but its own trigger is its
     `note_control`. It is the sole playable node in its connected voice island;
     two playable nodes still refuse. The address receives its context-qualified
@@ -1323,73 +1270,70 @@ storage assigned to compiled signal lifetimes.
     miss resets the player and cannot be restarted by scalar gate delivery.
     Counting and writing use that same route on release and compiled transport
     cuts, including ordinary singleton sampler companions in that island; live
-    rows retain their own context. This extends addressing, without
-    qualifying instrument voice-group execution or removing its admission fence.
+    rows retain their own context.
 
-    **The rate law is V1's, through the tuning.** The rate is the frequency the scope's
-    prepared tuning resolves for the note's key, over the frequency the same tuning resolves
-    for the zone's root, times `2^(fine_cents / 1200)`: the pitch destination carries the
-    first, admission writes the second into the prepared record where the scope is known,
-    and the kernel divides two numbers and converts no key. Under twelve-tone equal
-    temperament the table's values are V1's `Hertz::from_midi` bit for bit, so the ratio is
-    V1's `played / root` exactly.
+    **The rate law goes through the tuning.** With pitch tracking `Follow` the rate is the
+    frequency the scope's prepared tuning resolves for the note's key, over the frequency the
+    same tuning resolves for the zone's root, times `2^(fine_cents / 1200)`: the pitch
+    destination carries the first, admission writes the second into the prepared record where
+    the scope is known, and the kernel divides two numbers and converts no key. With `Fixed`
+    tracking the rate is the fine-tune factor alone. The node's own fine tune is added to the
+    zone's.
 
-    **Playback follows V1 inside the bounded policy.** Two-tap linear interpolation with the second tap wrapped into the
-    loop's start at the loop's end and clamped at the region's end; a stereo sample summed to
-    mono as `(left + right) × 0.5` after each channel's read; the zone's gain and the level
-    per frame; the velocity under `(1 − s) + s × v` with the sampler's own sensitivity
-    (ADR-0059's rule, a third destination); a start offset seeking to
-    `start + (end − start) × offset` when the offset is above V1's `0.001` threshold.
-    `OneShot` plays the region out and ignores the off edge; `Sustain` plays once and fades
-    linearly over V1's 512 frames from the off edge; `Loop` repeats the loop while the read
-    continues, the fade included, as V1's player keeps looping through its release. A
-    reset (ADR-0058) silences the sampler; a slot the plan does not resolve renders silence.
+    **Playback.** Two-tap linear interpolation with the second tap wrapped into the loop's
+    start at the loop's end and clamped at the region's end; a stereo sample summed to mono as
+    `(left + right) × 0.5` on the first output after each channel's read, with the left and
+    right reads on two further mono outputs; the zone's gain and the level per frame; the
+    velocity under `(1 − s) + s × v` with the sampler's own sensitivity (ADR-0059's rule); a
+    start offset seeking to `start + (end − start) × offset` when the offset is above the
+    `0.001` threshold. `OneShot` plays the region out and ignores the off edge; `Sustain`
+    plays once and fades linearly over 512 frames from the off edge, times the oversampling
+    factor; `Loop` repeats the loop while the read continues, the fade included. A reset
+    (ADR-0058) silences the sampler; a slot the plan does not resolve renders silence.
 
-    **Phase 10B direction and crop bounds.** Reverse starts at the last crop
-    frame below or at the offset threshold; above it both directions use the
-    same normalized crop position. Direction negates the signed effective rate;
-    zero rate holds position. No read may leave the half-open crop. An initial
-    out-of-crop position ends finite playback, or normalizes into the half-open
-    loop before reading. Reverse lower crossings wrap by distance from loop
-    start modulo the full span, with a rounded exclusive end becoming loop start.
-    Forward upper crossings retain the bounded law above. This deliberately
-    replaces V1's reverse wrap period and reverse crop-end reads. Native reads
-    an initial in-crop head or tail before advancing, including holding it at zero
-    rate, where V1 can normalize before its first read; conversion reports
-    expose applicable differences without rewriting the authored fields.
-    Direction changes cannot silently carry old player state across plans.
-    [ADR-0026's amendment](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md#phase-10b-direct-note-sampler-and-reverse-playback-amendment)
+    **Loop crossfade.** A forward or reverse loop may carry a crossfade of `X` frames, at most
+    half its length `L`; a longer one is refused as `CrossfadeTooLong`. Over the last `X`
+    frames of the traversal the read is blended with the read `L − X` frames away, with a
+    raised-cosine weight, and the loop then continues from there, so its period is `L − X`.
+    In a crossfaded loop the second tap stops at the loop's last frame instead of wrapping.
+    Lowering refuses a crossfade on a PingPong `Loop`. No decision record covers this
+    behaviour, which replaces ADR-0026's statement that the player never reads the
+    crossfade; confirming it is an open decision.
+
+    **Direction and crop bounds.** Reverse starts at the last crop frame below or at the
+    offset threshold; above it both directions use the same normalized crop position.
+    Direction negates the signed effective rate; zero rate holds position. No read may leave
+    the half-open crop. An initial out-of-crop position ends finite playback, or normalizes
+    into the half-open loop before reading. Reverse lower crossings wrap by distance from loop
+    start modulo the full span, with a rounded exclusive end becoming loop start. Forward
+    upper crossings retain the bounded law above. An initial in-crop head or tail is read
+    before advancing, including holding it at zero rate. Direction changes cannot silently
+    carry old player state across plans. [ADR-0026's
+    amendment](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md#phase-10b-direct-note-sampler-and-reverse-playback-amendment)
     states the bounds and acceptance falsifiers.
-
-    **Built by `P06-S005`.** The types are `sample.rs`; the kind is `node::SAMPLER` and
-    `prepare_sampler`, prepared against a `PrepareContext` that carries the plan's resolved
-    sample slots; the table is `CompiledPlan::prepared_samples` and `SampleSlot`; the
-    trigger is `NoteMagnitude::Trigger`, written on the on edge with the magnitudes and on
-    the off edge through `DueEvent::note_of`; the kernel is `kernels::sampler`. The
-    conformance row lists the falsifiers.
 
 27. **SOUND-INV-027 — A modulation edge feeds a parameter's modulation layer from a
     control-domain output, composed ahead of the quantum's positioned writes.**
     [ADR-0007](../decisions/ADR-0007-parameter-modulation-laws.md) decides the law the sum
-    composes under and this states what implementation must do; it is `SOUND-INV-023`'s
-    modulation layer given its producer.
+    composes under and this states what implementation must do. The edge produces
+    `SOUND-INV-023`'s modulation layer.
 
     **The edge.** A plan states a modulation as a source node and output port, a target node
     and parameter, and a depth in the target law's units, so a depth cannot be read in a unit
     it was not stated in. Validation refuses, each by name: a source port the node does not
-    declare as an output; a source port that does not carry a control signal; a source whose
-    kind or upstream cable dependency needs an audio input or a sample-positioned control,
-    since it cannot run ahead of the quantum's positioned writes; a parameter the target does
-    not declare; a target whose
-    law admits no write but the base; a depth in a unit other than the law's; a source in a
-    scope inside its target's, since an outer value broadcasts inward and an inner value
-    reaches outward only through a reduction, and none exists; a voice-scope source that a
-    cable also carries outside its scope, since the sum that reader needs would sit in the
-    pre-pass beyond a steal's fade; and a cycle through modulation edges, which the schedule
-    honours as dependencies exactly as it honours cables. A
-    modulation edge counts toward `max_edges` and toward its port's fan-out, and each edge into
-    a voice-scope parameter is admitted as one Mod Matrix slot per voice against the profile's
-    `mod_matrix_slots_per_voice`, which moves that row into the refusal set.
+    declare as an output; a source port that does not carry a control signal; a
+    current-quantum source whose kind or upstream cable dependency needs an audio input or a
+    sample-positioned control, since it cannot run ahead of the quantum's positioned writes; a
+    parameter the target does not declare; a target whose law admits no write but the base; a
+    depth in a unit other than the law's; a source in a scope inside its target's, since an
+    outer value broadcasts inward and an inner value reaches outward only through a reduction,
+    and none exists; a voice-scope source that a cable also carries outside its scope, since
+    the sum that reader needs would sit in the pre-pass beyond a steal's fade; and a cycle
+    through modulation edges, which the schedule honours as dependencies exactly as it honours
+    cables. A modulation edge counts toward `max_edges` and toward its port's fan-out, and
+    each edge into a voice-scope parameter is admitted as one Mod Matrix slot per voice
+    against the profile's `mod_matrix_slots_per_voice`, which moves that row into the refusal
+    set.
 
     **The pre-pass.** Each quantum, after the boundary's quantum-rate writes are applied and
     before its sample-positioned writes are placed, the renderer runs the plan's leading
@@ -1398,72 +1342,58 @@ storage assigned to compiled signal lifetimes.
     gathers `depth × value` into the row under its law — a sum under the additive laws, a
     product from the identity under the multiplicative one — and on the row's last edge
     composes the gathered sum as the modulation layer; a sum equal to the one in force
-    retargets nothing, so a constant modulator under a smoothing policy completes its
-    segment. A row a modulation lands on advances its segment then, once, rather than ahead of
-    the pre-pass. A quantum-rate target reads the result per frame from its buffer as before.
-    A sample-positioned target receives its composed value as one control at the quantum's
-    first frame, ahead of the quantum's own writes, so a positioned write later in the quantum
+    retargets nothing, so a constant modulator under a smoothing policy completes its segment.
+    A row a modulation lands on advances its segment then, once, rather than ahead of the
+    pre-pass. A quantum-rate target reads the result per frame from its buffer as before. A
+    sample-positioned target receives its composed value as one control at the quantum's first
+    frame, ahead of the quantum's own writes, so a positioned write later in the quantum
     composes with the same sum and lands after it; the timed-control scratch is charged one
     control per such row per quantum. A source in the voice scope is one instance per voice
     and each instance's rows read their own; a source outside the scope is read by every
     instance. A steal's reset (ADR-0058 clause 4) reaches a source's instance in the pre-pass
-    at the frame the steal names, so the taken voice's modulator restarts with its voice.
-    A voice LFO lowered with `restart_on_assignment` also starts its authored
-    cycle on the sample that starts an occurrence on its voice index. An
-    instrument-scoped LFO opting in requires its declared voice group. This
-    includes the first assignment, released-index reuse and a deferred start
-    after a steal fade. Other sounding voice indices keep their phases. Legacy
-    V1 lowering (`pertylizer/src/lowering/modulation.rs`) lowers voice-scope
-    LFOs with `restart_on_assignment = true` to reproduce V1's idle-voice
-    start (V1 resets a voice when its release finishes or its steal fade
-    completes; an early released-index reuse follows the native allocation
-    rule, and under `SameNote` a same-key retrigger starts a new occurrence
-    where V1 keeps phase on same-key reuse and mono retrigger). The native
-    development host qualifies polyphonic idle reuse and, for exclusively owned
-    instruments, oldest-voice fades; under ADR-0104 Stage 6 and Stage 8
-    (maintainer decisions 2026-12-09), it lowers `lfo.retrigger` onto both
-    `restart_on_assignment` and the external `retrigger` gate input (`PortId(0)`),
-    and supports direct LFO cables (`retrigger`, `rate_cv` on `PortId(1)`, and
-    `out` on `PortId(0)`).
-    A global Mod Grid LFO has no voice assignment and keeps its clock, also through
-    an edit during arrangement playback (ADR-0111).
+    at the frame the steal names, so the taken voice's modulator restarts with its voice. A
+    voice LFO lowered with `restart_on_assignment` also starts its authored cycle on the
+    sample that starts an occurrence on its voice index. An instrument-scoped LFO opting in
+    requires its declared voice group. This includes the first assignment, released-index
+    reuse and a deferred start after a steal fade. Other sounding voice indices keep their
+    phases. Under `SameNote`, a same-key retrigger starts a new occurrence. Native lowering
+    maps `lfo.retrigger` onto both `restart_on_assignment` and the external `retrigger` gate
+    input (`PortId(0)`), and supports direct LFO cables (`retrigger`, `rate_cv` on
+    `PortId(1)`, and `out` on `PortId(0)`). A global Mod Grid LFO has no voice assignment and
+    keeps its clock, also through an edit during arrangement playback (ADR-0111).
 
-    **Stage 8 extensions (`ModulationTiming::PreviousQuantum`, parameter-layer
-    sources, `AuxEnvelope`, and fan-in sums).** A modulation edge carries
+    **Source timing, parameter sources and secondary envelopes.** A modulation edge carries
     `IrModulationSource`: either `Signal { node, port, timing }`
     (`ModulationTiming::CurrentQuantum` for 0Q pre-pass sources, or
-    `ModulationTiming::PreviousQuantum` for 1Q = 64-frame delayed sources
-    evaluated in the main walk and captured via `PlanOp::CaptureModulation` at
-    frame 63, zeroed per voice on `EventPayload::Reset`), or `Parameter { node,
-    parameter, read }` reading `ParameterRead::{Base, Automated, PreviousResolved}`
-    from the source parameter's layer state (allowing self-modulation without
-    cycles). `IrNodeKind::AuxEnvelope` provides secondary voice envelopes driven
-    by `NoteMagnitude::Trigger` and `Velocity` without adding a second
-    `NoteTarget`; when a native voice patch contains multiple active envelopes,
-    the lowest-`NodeId` active `Envelope` wired to an active `Amplifier.cv`
-    input becomes the primary voice-lifetime `Envelope` (falling back to the
-    lowest-`NodeId` active `Envelope` if none drives `Amplifier.cv`), and all
-    remaining active envelopes lower as `AuxEnvelope`. `IrNodeKind::MonoSum` and
-    `IrNodeKind::ControlSum` provide stateless mono audio and control fan-in
-    summing (`FanIn::Summed`) in any scope. `VoiceAmplifier` exposes
-    `VOICE_AMPLIFIER_PAN` (`BipolarAdditive`) and `Oscillator` exposes
-    `OSCILLATOR_LEVEL` (`ParameterUnit::LinearGain`,
-    `PhysicalLinearAdditive`).
+    `ModulationTiming::PreviousQuantum` for 1Q = 64-frame delayed sources evaluated in the
+    main walk and captured via `PlanOp::CaptureModulation` at frame 63, zeroed per voice on
+    `EventPayload::Reset`), or `Parameter { node, parameter, read }` reading
+    `ParameterRead::{Base, Automated, PreviousResolved}` from the source parameter's layer
+    state (allowing self-modulation without cycles). `IrNodeKind::AuxEnvelope` provides
+    secondary voice envelopes driven by `NoteMagnitude::Trigger` and `Velocity` without adding
+    a second `NoteTarget`; when a native voice patch contains multiple active envelopes, the
+    lowest-`NodeId` active `Envelope` wired to an active `Amplifier.cv` input becomes the
+    primary voice-lifetime `Envelope` (falling back to the lowest-`NodeId` active `Envelope`
+    if none drives `Amplifier.cv`), and all remaining active envelopes lower as `AuxEnvelope`.
+    `IrNodeKind::MonoSum` and `IrNodeKind::ControlSum` provide stateless mono audio and
+    control fan-in summing (`FanIn::Summed`) in any scope. `VoiceAmplifier` exposes
+    `VOICE_AMPLIFIER_PAN` (`BipolarAdditive`) and `Oscillator` exposes `OSCILLATOR_LEVEL`
+    (`ParameterUnit::LinearGain`, `PhysicalLinearAdditive`).
 
-    **The LFO is the first source.** A control-domain output (`out`) plus optional
+    **The LFO.** A control-domain output (`out`) plus optional
     control-domain inputs (`retrigger` on `PortId(0)`, rising-edge reset when
     `retrigger_enabled` is true, and `rate_cv` on `PortId(1)`, scaling rate by
     `2^(clamp(cv, -1, 1) * 2)` with a bit-identical fast path when unpatched); a rate in hertz
     under the semitone law (zero holds stationary at `phase_offset`) and a depth under the
-    normalized law, both quantum-rate controls, so an LFO is itself a target; V1's sine,
+    normalized law, both quantum-rate controls, so an LFO is itself a target; sine,
     triangle, sawtooth and square shapes, bipolar or folded to `[0, 1]`, from an authored
     phase offset applied where the shape is read so that a reset restarts the authored cycle.
-    Under ADR-0104 Stage 6, `SampleAndHold` and `SmoothRandom` (C1 cosine interpolation
+    `SampleAndHold` and `SmoothRandom` (C1 cosine interpolation
     between per-cycle targets in both forward and reverse phase motion) are enabled when an
     explicit `seed: Some(LfoSeed)` is supplied in the IR (derived from stable node identity
-    via `LfoSeed::from_identity` in native V2, decorrelated per voice instance in
+    via `LfoSeed::from_identity` in native lowering, decorrelated per voice instance in
     `initialize_noise_instance`, and restored on `ControlIndex::RESET`); omitting `seed`
-    still fails closed at validation with `SeedlessRandomWaveform` (`P06-R001`) and renders
+    still fails closed at validation with `SeedlessRandomWaveform` and renders
     silence in the kernel. Optional `tempo_sync: Option<LfoTempoSync>` (`Bpm` +
     `BeatDivision`) derives `(tempo / 60) / division` Hz (refusing unrepresentable sync
     rates at preparation via `PreparationFault::LfoSyncRateUnrepresentable`): when
@@ -1474,22 +1404,14 @@ storage assigned to compiled signal lifetimes.
     `restart_on_assignment` is `true`, voice assignment restarts from `phase = 0` at the
     synced rate.
 
-    **Built by `P07-S001`.** `ir::IrModulation`, `ModulationDepth` and `ModulationUnit`;
-    `plan::ModulationStep` under `PlanOp::Modulate` and `CompiledPlan::prepass_ops`; the
-    renderer's `render_prepass`; `slot::SlotState::accumulate` and `compose_pending`;
-    `node::LFO` and `kernels::lfo`. `P07-S005` adds Control scripts and pulls their
-    transitive control-signal dependencies into the same pre-pass. Not built, and refused
-    by name: a source with an audio input or a sample-positioned control — the envelope, owed
-    to the slice that lowers V1's
-    envelope matrix source, which needs the collection split — and a reduction for an
-    inner-to-outer edge.
+    A Control script may be a source; its transitive control-signal dependencies run in the
+    same pre-pass. There is no reduction for an inner-to-outer edge, which is refused by name.
 
-28. **SOUND-INV-028 — A prepared YAMS Control node evaluates once per quantum through
-    the ordinary graph schedule.** `P07-S005` compiles the existing language off-thread.
-    The immutable interface carries stable local parameter IDs, explicit source bindings,
-    source diagnostics, a state layout and measured bytecode resource counts. The renderer
-    receives bytecode and numeric bindings only. It resolves no source name and writes no
-    stored parameter.
+28. **SOUND-INV-028 — A prepared YAMS Control node evaluates once per quantum through the
+    ordinary graph schedule.** The language is compiled off-thread. The immutable interface
+    carries stable local parameter IDs, explicit source bindings, source diagnostics, a state
+    layout and measured bytecode resource counts. The renderer receives bytecode and numeric
+    bindings only. It resolves no source name and writes no stored parameter.
 
     Experimental `ScriptIdentity` retains removed local names and assigns a new
     checked ID to a new spelling on successful staged compilation. Canonical
@@ -1498,8 +1420,8 @@ storage assigned to compiled signal lifetimes.
     and never advances the saved cursor, including when compilation succeeds.
     Compile failure does not change either registry. A removed or renamed key has
     no active parameter slot; resolution returns absence rather than another knob. The
-    caller retains the authoring identity across source edits. This experimental API does
-    not define a persisted identity format or live reload.
+    caller retains the authoring identity across source edits. Experimental identities are
+    not persisted.
 
     Local scalar knobs use `PhysicalLinearAdditive`, their finite authored range, quantum
     timing and no smoothing. Their display unit does not select a native frequency or gain
@@ -1512,27 +1434,23 @@ storage assigned to compiled signal lifetimes.
     signal binding creates a current-quantum execution dependency. Previous-value feedback
     is deliberate; algebraic feedback is refused.
 
-    The stream sample rate and quantum evaluation rate bind `sr` and `cr`. Every other
-    context or macro input requires an explicit binding to a constant, parameter layer or
-    signal; no unknown source silently reads zero. This slice declares one Control output
-    and refuses programs writing `out2` through `out4`.
+    The stream sample rate and quantum evaluation rate bind `sr` and `cr`. Every other context
+    or macro input requires an explicit binding to a constant, parameter layer or signal; no
+    unknown source silently reads zero. A Control script declares one Control output and
+    refuses programs writing `out2` through `out4`.
 
-    Project seed, node identity, explicit script-state identity and the instance's
-    stable voice ordinal seed independent VM registers. Experimental compact-IR
-    programs retain their existing NodeId-derived seed law. Canonical Control/Audio
-    programs instead carry PID-INV-005's complete namespace and positive local node
-    ordinal; the compact IR NodeId is only their execution binding and never a seed
-    input. The state identity selects the node's single program's random stream;
-    it does not permit multiple Script programs to claim the same logical node.
-    Canonical state selectors are positive u64 values. Their Project ownership,
-    allocation and persistence must be implemented before a saved canonical Script
-    consumer is admitted; the Core input type alone does not qualify that consumer.
-    Such a consumer must refuse experimental compact-identity Script inputs.
-    Plan revision, declaration order and buffer placement do not enter either seed
-    law. Control state runs even in an idle voice; an explicit
-    voice reset applies at the first quantum boundary at or after its sample position.
-    A newly opened renderer starts fresh state. State-preserving live reload remains
-    deferred to Phase 9 under ADR-0008.
+    Project seed, node identity, explicit script-state identity and the instance's stable
+    voice ordinal seed independent VM registers. Experimental compact-IR programs derive their
+    seed from the NodeId. Canonical Control/Audio programs instead carry PID-INV-005's
+    complete namespace and positive local node ordinal; the compact IR NodeId is only their
+    execution binding and never a seed input. The state identity selects the node's single
+    program's random stream; it does not permit multiple Script programs to claim the same
+    logical node. Canonical state selectors are positive u64 values, owned and persisted by
+    the project. Native lowering compiles saved scripts through the canonical identity only.
+    Plan revision, declaration order and buffer placement do not enter either seed law.
+    Control state runs even in an idle voice; an explicit voice reset applies at the first
+    quantum boundary at or after its sample position. A newly opened renderer starts fresh
+    state. No plan replacement carries script state over.
 
     Bytecode and numeric bindings are charged once per installed program; VM registers,
     local parameter rows and layer snapshots are charged per instance. Input bindings are
@@ -1549,8 +1467,14 @@ ADR-0065 amends SOUND-INV-018 and the loop scope of ADR-0032, ADR-0046,
 ADR-0047, ADR-0050 and ADR-0055. `CompiledLoopStream` exclusively owns the
 renderer, control/minter, normalized initial suffix and full repeating pass.
 Its immutable entry must lie in the positive half-open interval; entry exactly
-at the end starts pass one at the start. It requires `StealingPolicy::None`.
-It exposes no ordinary activation, live/authored ingress or mutable owner split.
+at the end starts pass one at the start. It exposes no ordinary activation, live/authored
+ingress or mutable owner split.
+
+The owner accepts a stealing plan. Preparation resolves each steal into a fade, a
+reset and a note-on bound to the taken identity index, and reserves three events per
+source event for them. A voice still fading at a wrap is reset there instead of
+released. ADR-0065 was accepted for plans without stealing and no decision record
+covers this extension; confirming it is an open decision.
 
 Each fixed 64-sample quantum has one typed position map shared by prepass and
 main kernels, one sealed publication and one renderer call. Wraps occur at the
@@ -1561,12 +1485,12 @@ releases advance or retire its generation. A separate checked u64 pass identity
 is scoped to the stream epoch. A wrap never replays a stamped activation or
 restores a minter copy, and needs no control-thread preparation or collection.
 
-The source-history compiler supplies catch-up and pairing for both templates.
-Every prepared target has a restore row. A gate held by a source note immediately
-before the destination restores zero, including when later automation wrote it;
-a crossing release retains its required physical gate write and its missing
-note contract is counted. Initial and full-pass omitted release/expression
-counts are observable separately and exclude source events at/after loop end.
+The source-history compiler supplies catch-up and pairing for both templates. Every prepared
+target has a restore row. A gate held by a source note immediately before the destination
+restores zero, including when later automation wrote it; a crossing release retains its
+required physical gate write, on the instances no later note holds, and its missing note
+contract is counted. Initial and full-pass omitted release/expression counts are observable
+separately and exclude source events at/after loop end.
 
 Each actual held-note release consumes one Session event, beside one boundary
 operation and every catch-up row. This replaces the single mass-release charge
@@ -1593,13 +1517,12 @@ both carries and retains its cause for all later calls. Owners remain retained f
 off-thread destruction. Ordinary output-shape refusal preserves state; oversized
 callbacks are terminal under the existing renderer contract.
 
-The optional `JournaledLoopStream` exclusively retains a finite sequence of
-successful render boundaries under
-[ADR-0065](../decisions/ADR-0065-exclusive-sample-exact-loop-owner.md).
-Pass exhaustion ends observation while playback continues. A failed outer call
-contributes neither boundaries nor a new acknowledged render frontier. Retained
-terminal results and journal reads cannot renew the admitted pass budget. This
-observation wrapper supplies no source fence or raw recording segmentation.
+The optional `JournaledLoopStream` exclusively retains a finite sequence of successful render
+boundaries under [ADR-0065](../decisions/ADR-0065-exclusive-sample-exact-loop-owner.md). Pass
+exhaustion ends observation while playback continues. A failed outer call contributes neither
+boundaries nor a new acknowledged render frontier. Retained terminal results and journal reads
+cannot renew the admitted pass budget. This observation wrapper supplies no source fence or
+raw recording segmentation.
 
 [ADR-0067](../decisions/ADR-0067-ordered-serial-loop-recording.md) enables a separate
 [finite ordered recording owner](spec-host-io-lifecycle.md#ordered-serial-loop-recording)
@@ -1610,21 +1533,21 @@ Stop requests a `Finished` journal endpoint, committed only with a successful wh
 callback. Standalone rendering still plays every quantum, and the first journal terminal
 remains immutable. No raw mutable renderer/minter split is exposed.
 
-`looping::tests`, timeline unit tests and the mapped impulse kernel test hold
-partition-equivalent audio and boundary traces, source-history note behavior,
-fresh identities, admission and storage ceilings, exhaustion and guarded first
-use. This consumer does not qualify physical timing or close Phase 9; concurrent
-source merging, restart and mixed live ownership still need integration. The
-[finite transfer consumer](spec-host-io-lifecycle.md#finite-loop-recording-transfer) in ADR-0068
-keeps the whole serial renderer/journal/recorder under one exclusive audio owner.
+The [finite transfer consumer](spec-host-io-lifecycle.md#finite-loop-recording-transfer) in
+ADR-0068 keeps the whole serial renderer, journal and recorder under one exclusive audio
+owner. `looping::tests` guards this section: see
+`samples_and_pass_boundaries_match_the_oracle_across_host_partitions`,
+`held_notes_end_before_each_new_pass_and_fresh_generations_never_alias`,
+`session_admission_checks_exact_capacity_one_over_and_initial_suffix_junction`,
+`exact_loop_reissues_the_stolen_lane_and_cuts_a_fade_at_wrap` and
+`terminal_validation_and_pass_exhaustion_latch_and_silence_the_whole_callback`.
 
 ## Types and ownership
 
 A compiled plan is immutable. Each renderer owns its mutable node and stream
-state, preallocated arena, carries, and parameter values. The experimental
-crate does not own GUI, MCP, filesystem, device, project-load, or V1 mutation
-behavior. No production crate depends on it while it remains the deletable
-migration boundary.
+state, preallocated arena, carries, and parameter values. The crate
+does not own GUI, MCP, filesystem, device or project-load behavior. In normal builds
+only `perty-render` and `pertylizer-studio` depend on it.
 
 ## Lifecycle and timing
 
@@ -1668,48 +1591,46 @@ reset's exact sample, with the same identity-derived seed under SOUND-INV-028's
 experimental or PID-INV-005 canonical law. Neither law replaces ADR-0060's
 authored Note occurrence seeding.
 
-The compiler reports raw bytecode dispatches multiplied by the actual admitted
-instances and Q. Separately, an advisory counts one VM work unit per dispatch plus
-three candidate comparisons per ScaleSnap table element. It multiplies this by Q
-and the profile's maximum voices per instrument for voice-scope programs, even if
-the current graph requests fewer. Shared scopes use one instance. A warning is
-emitted above the profile's maximum instructions per program: the workload of one
-maximum-sized straight-line Control program per quantum. This threshold is a
-static authoring advisory, not a CPU-time model or an admission ceiling; expensive
-transcendentals are not assigned an unevidenced nanosecond price.
+The compiler reports raw bytecode dispatches multiplied by the actual admitted instances and
+Q. Separately, an advisory counts one VM work unit per dispatch plus three candidate
+comparisons per ScaleSnap table element. It multiplies this by Q, the instrument's
+oversampling factor and the profile's maximum voices per instrument for voice-scope programs,
+even if the current graph requests fewer. Shared scopes use one instance. A warning is emitted
+above the profile's maximum instructions per program: the workload of one maximum-sized
+straight-line Control program per quantum. This threshold is a static authoring advisory, not
+a CPU-time model or an admission ceiling; expensive transcendentals are not assigned an
+unevidenced nanosecond price.
 
-Falsifiers: a stateful counter must match its per-sample oracle under whole,
-one-frame and irregular callbacks; left/right must match distinct input oracles;
-a reset at a nonzero quantum offset must restart exactly there and preserve the
-other voice; the allocation guard must observe zero allocations on the first and
-subsequent renders at configured maximum block and voice count. Removing Q or the
-maximum-voice multiplier, or ignoring ScaleSnap's bounded inner loop, must change
-the independently counted advisory. Any failed assertion blocks acceptance.
+Falsifiers: a stateful counter must match its per-sample oracle under whole, one-frame and
+irregular callbacks; left/right must match distinct input oracles; a reset at a nonzero
+quantum offset must restart exactly there and preserve the other voice; the allocation guard
+must observe zero allocations on the first and subsequent renders at configured maximum block
+and voice count. Removing Q, the oversampling factor or the maximum-voice multiplier, or
+ignoring ScaleSnap's bounded inner loop, must change the independently counted advisory. Any
+failed assertion blocks acceptance.
 
 ### SOUND-INV-030 — Note YAMS and its authored source
 
-ADR-0060 governs this source. A Note script is a stateless one-note transformation with an Event output. Its
-ordinary graph step captures numeric Control bindings and local resolved ramp
-heads during quantum q for invocations in q+1. This is semantic node state,
-independent of arena reuse and observation taps. At preparation, constants and
-local defaults initialize their sources; external parameter reads initialize
-from the target's prepared base; connected signals initialize to zero. The VM
-runs once per due input, before the next quantum's shared publication seals.
-No event timestamp is delayed to compensate for this explicit Q input latency.
-Base, Automated and PreviousResolved bindings select the same named parameter
-layers as other scripts, captured during q. Local knobs retain stable parameter
-identities and use the central pipeline. Note bindings reject per-sample audio,
-missing sources, cycles and invalid scope with source diagnostics.
+ADR-0060 governs this source. A Note script is a stateless one-note transformation with an
+Event output. Its ordinary graph step captures numeric Control bindings and local resolved
+ramp heads during quantum q for invocations in q+1. This is semantic node state, independent
+of arena reuse and observation taps. At preparation, constants and local defaults initialize
+their sources; external parameter reads initialize from the target's prepared base; connected
+signals initialize to zero. The VM runs once per due input, before the next quantum's shared
+publication seals. No event timestamp is delayed to compensate for this explicit Q input
+latency. Base, Automated and PreviousResolved bindings select the same named parameter layers
+as other scripts, captured during q. Local knobs retain stable parameter identities and use
+the central pipeline. Note bindings reject per-sample audio, missing sources, cycles and
+invalid scope with source diagnostics.
 
-The initial consumer is `AuthoredNoteStream`: one shared Global or
-InstrumentInstance Note script, one non-compiled authored producer, one note
-target and no stealing. It exclusively owns both fresh stream halves, its tempo
-map and the only arbiter after preparation. There is no concurrent control half,
-runtime offer, activation, seek, live ingress, second Note source or compiled
-note stream. It explicitly receives an admitted compiled stream containing only
-SetParameter and Controller writes. The ordinary scheduler prepares those writes
-and drains them under Compiled into the same window as the authored source.
-A plain stream refuses a plan containing a Note script.
+The source is `AuthoredNoteStream`: one shared Global or InstrumentInstance Note script, one
+non-compiled authored producer, one note target and no stealing. It exclusively owns both
+fresh stream halves, its tempo map and the only arbiter after preparation. There is no
+concurrent control half, runtime offer, activation, seek, live ingress, second Note source or
+compiled note stream. It explicitly receives an admitted compiled stream containing only
+SetParameter and Controller writes. The ordinary scheduler prepares those writes and drains
+them under Compiled into the same window as the authored source. A plain stream refuses a plan
+containing a Note script.
 
 The complete immutable raw input list is admitted before playback. Each input
 has a stable authored occurrence ID, absolute musical start, separate
@@ -1720,22 +1641,19 @@ until-cut sentinel. A cut is attached to its occurrence, never a list or voice
 index. Duplicate IDs, unordered starts, non-forward cuts, invalid target or
 unsupported producers refuse the complete source before playback.
 
-For N inputs in total, admission requires N at most the producer's identity
-range, distinct destination gate instances and hold entitlement, and 2N at most
-both destination_occupancy and
-retained_future. Pending reservations transfer to materialized obligations:
-pending inputs plus actual held releases never exceed N. Same-batch on/off
-charges both events to AuthoredRuntime and takes no hold. A later release takes
-one hold on start and redeems it under Release. Processing follows event time,
-with releases before starts at a tie; an index is never freed at a future time
-before an earlier start is minted. Every possible finite output end tick is
-checked against the tempo map and anchor before playback, including monotonicity
-of rounded positions. The map has at most 32 segments. The source owns fixed
-occurrence records and records pending, held, future and reservation peaks;
-publication records the actual per-class destination peaks. The program's
-reported maximum evaluations per quantum is destination_occupancy / 2, which
-covers N even when all inputs coincide. This conservative finite-source bound
-is not an unbounded song-streaming contract.
+For N inputs in total, admission requires N at most the producer's identity range, distinct
+destination gate instances and hold entitlement, and 2N at most both destination_occupancy and
+retained_future. Pending reservations transfer to materialized obligations: pending inputs
+plus actual held releases never exceed N. Same-batch on/off charges both events to
+AuthoredRuntime and takes no hold. A later release takes one hold on start and redeems it
+under Release. Processing follows event time, with releases before starts at a tie; an index
+is never freed at a future time before an earlier start is minted. Every possible finite
+output end tick is checked against the tempo map and anchor before playback, including
+monotonicity of rounded positions. The map has at most 32 segments. The source owns fixed
+occurrence records and records pending, held, future and reservation peaks; publication
+records the actual per-class destination peaks. The program's reported maximum evaluations per
+quantum is destination_occupancy / 2, which covers N even when all inputs coincide. This
+conservative finite-source bound is not an unbounded song-streaming contract.
 
 Each invocation resets registers using project, NodeId, ScriptStateId, shared
 instance zero and AuthoredOccurrenceId. No seed includes plan order/revision,
@@ -1760,12 +1678,10 @@ itself failed. Any renderer refusal after producer state advances is also termin
 so it cannot retry a partly consumed source. Later calls remain silent
 and refuse. Runtime capacity never trims playback or increments a Live drop.
 
-The real source remains unavailable to ordinary consumers until EVD-0020 records
-its committed subject, retained artifacts and ADR-0054 share selection. Tests may
-exercise that exact private implementation while qualification is pending.
-Saved Note Grid graphs and note-processor racks remain explicitly refused:
-P07-R001 assigns their canonical note-processing model and lowering to Phase 10A.
-No V1 saved-rack fidelity or script hot replacement is claimed by this source.
+EVD-0020 qualified this source. No product path uses it: only `perty-engine`'s own tests
+compile a Note script or open the stream. Saved Note Grids, including their scripts, are
+expanded into compiled notes by `perty-project` before playback. Keeping or removing the
+source is an open decision.
 
 Falsifiers are bit-identical generated traces and audio under whole, Q-sized,
 one-frame and irregular callbacks; exact local/signal capture and release-class
@@ -1776,25 +1692,19 @@ callback-dependent invocation or violated sum blocks acceptance.
 
 ### SOUND-INV-031 — The mix channel and explicit summing
 
-`P08-S001`, the first slice of the master plan's Phase 8. A **mix channel** is
-a declared kind with one stereo input, one stereo output and three controls in
-the one slot type every parameter composes in (`SOUND-INV-023`): a **fader**, a
-linear amplitude under the decibel law, quantum-rate; a **pan**, bipolar under
-the bipolar law, quantum-rate; and a **mute**, a thresholded boolean,
-sample-positioned. Per frame the kernel forms each side's gain as V1's channel
-stage forms it — the pan coefficient times the fader, then the sample times
-that — under V1's constant-power law: the angle is `(pan + 1) × π/4`, the left
-gain its cosine and the right its sine, computed in this crate rather than
-called (`SOUND-INV-013`) and held to V1's own function by a bit-for-bit test.
-Unity and centre therefore attenuate each side by `cos(π/4)`; **neutral is no
-channel**, never a channel that pretends to be absent. The mute silences every
-frame from the one its control lands on and releases from the one its release
-lands on. The compiler mints a `ChannelId` per channel node, in ascending node
-identity and carried with its plan, and records the three slots under it, so a
-later mixer consumer keys a send, a meter or a sidechain by the channel and
-never by an instrument. Admission counts the plan's channel nodes against
-`max_mix_channels` and refuses by name; the declaration that carried the count
-before is gone.
+A **mix channel** is a declared kind with one stereo input, one stereo output and three
+controls in the one slot type every parameter composes in (`SOUND-INV-023`): a **fader**, a
+linear amplitude under the decibel law, quantum-rate; a **pan**, bipolar under the bipolar
+law, quantum-rate; and a **mute**, a thresholded boolean, sample-positioned. Per frame the
+kernel forms each side's gain as the pan coefficient times the fader, then multiplies the
+sample by it, under a constant-power law: the angle is `(pan + 1) × π/4`, the left gain its
+cosine and the right its sine. Unity and centre therefore attenuate each side by `cos(π/4)`;
+**neutral is no channel**, never a channel that pretends to be absent. The mute silences every
+frame from the one its control lands on and releases from the one its release lands on. The
+compiler mints a `ChannelId` per channel node, in ascending node identity and carried with its
+plan, and records the three slots under it, so a send, a meter or a sidechain is keyed by the
+channel and never by an instrument. Admission counts the plan's channel nodes against
+`max_mix_channels` and refuses by name.
 
 A **sum** is a declared kind with one stereo input that **declares fan-in** and
 one stereo output, and no control. Every cable into the summed port is added
@@ -1808,62 +1718,43 @@ sink policy or node, never a hidden mixing behaviour. The node's own step
 passes the summed region through, so the arena may hand it that region and
 the pass costs nothing.
 
-The fader is the first dynamic write to a V2 amplitude, which `P05-R001` binds:
-its `Smoothing` is `None`, decided by reading V1's channel stage rather than by
-a ramp measurement, because V1 applies the instrument fader as **one gain per
-block** in `mix_channel_busses` and never ramps it; a step at quantum granularity
-is therefore parity, at a finer grain than V1's. The per-block ramp V1 does apply
-is the amplifier module's level, which stays refused unless unity, so that half
-of the residual still binds the first slice that maps it.
+The fader's `Smoothing` is `None`: a write steps at the next quantum.
 
-**What the channel's kernel is not** (`P08-S002`): V1's channel stage also
-soft-clips each side's product before it is summed into the master
-(`mix_stereo_faded`), which the description above omitted. That clipper is an
-explicit node of its own (`SOUND-INV-032`), placed after the channel by the
-lowerer under its parity policy, so the channel stays the gain alone and a sum's
-input is clipped only where a node says so.
+The channel is the gain alone. A soft clipper after it is an explicit node of its own
+(`SOUND-INV-032`), so a sum's input is clipped only where a node says so.
 
-Falsifiers: a side that is not V1's coefficient times the fader, bit for bit; a
-plan without a channel whose digests move; a sum that is not the sum of each
-cable alone, exactly; a sum clamped at full scale; a mute that takes effect at
-a boundary rather than its sample; a summed port whose order follows
-declaration; a channel count admitted from anywhere but the plan's nodes; a
-partition that renders other bits.
+Falsifiers: a side that is not the pan coefficient times the fader, bit for bit; a sum that is
+not the sum of each cable alone, exactly; a sum clamped at full scale; a mute that takes
+effect at a boundary rather than its sample; a summed port whose order follows declaration; a
+channel count admitted from anywhere but the plan's nodes; a partition that renders other
+bits.
 
 ### SOUND-INV-032 — The balance, the trim, and V1's two saturation stages
 
-`P08-S002`, the second slice of Phase 8: four more declared stereo kinds, each
-one of V1's stages a whole project's mix passes through, each computed in this
-crate rather than called (`SOUND-INV-013`) and held to V1's law term for term by
-a bit-for-bit test.
+Four declared stereo kinds that a whole project's mix may pass through.
 
-A **balance** stage is V1's per-voice track control: one stereo input, one
-stereo output, and the mix channel's three controls — a **level**, a linear
-amplitude under the decibel law, quantum-rate and unsmoothed because V1
-refreshes a track's control once per block and never ramps it; a **pan**,
-bipolar and quantum-rate; and a **mute**, a thresholded boolean and
-sample-positioned. Its law is V1's `apply_track_control`: the left gain is
-`sqrt(1 − pan) × level` and the right `sqrt(1 + pan) × level`, so unity and
-centre is the identity where the mix channel's constant-power law is not; that
-difference is why it is its own kind and not a parameter of the channel. A
-muted frame is written as positive zero, as V1 fills a muted voice. The lowerer
-places it in the **voice scope**, where V1 applies it, before the voice sum.
+A **balance** stage is the per-voice track control: one stereo input, one stereo output, and
+the mix channel's three controls — a **level**, a linear amplitude under the decibel law,
+quantum-rate and unsmoothed; a **pan**, bipolar and quantum-rate; and a **mute**, a
+thresholded boolean and sample-positioned. The left gain is `sqrt(1 − pan) × level` and the
+right `sqrt(1 + pan) × level`, so unity and centre is the identity where the mix channel's
+constant-power law is not; that difference is why it is its own kind and not a parameter of
+the channel. A muted frame is written as positive zero. The lowerer places it in the **voice
+scope**, before the voice sum.
 
 A **trim** is one declared **level** over one stereo signal — a linear
-amplitude under the decibel law, quantum-rate and unsmoothed, because V1 applies
-its master volume as one gain per callback. It is V1's master volume, and the
-shape a send level takes (`SOUND-INV-034`); a bus level is a strip's fader.
+amplitude under the decibel law, quantum-rate and unsmoothed. It is the
+master volume, except where a Mod Grid targets the master volume while playing: that
+lowers to a `MasterGain`, under a linear-additive law clamped to `[0, 2]`.
 
-A **soft clipper** is V1's channel-stage `soft_clip` as an explicit node with
-no control: every sample within `±0.8` passes unchanged, and every sample beyond
-the knee approaches full scale as `knee + headroom × (1 − e^(−excess/headroom))`
-with the sample's sign, where the headroom is what remains to full scale. A
-**hard clamp** is V1's output clamp as an explicit node with no control: every
-sample held to `[−1, 1]`. Neither is a hidden mixing behaviour: the lowerer's
-**parity** policy places one soft clipper after every channel and one hard
-clamp before the output, where V1 has them, and its **headroom** policy places
-neither, so an offline render preserves everything above full scale in float
-unless the caller asks for V1's saturation.
+A **soft clipper** is an explicit node with no control: every sample within `±0.8` passes
+unchanged, and every sample beyond the knee approaches full scale as `knee + headroom × (1 −
+e^(−excess/headroom))` with the sample's sign, where the headroom is what remains to full
+scale. A **hard clamp** is an explicit node with no control: every sample held to `[−1, 1]`.
+Neither is a hidden mixing behaviour: the lowerer's **parity** policy places one soft clipper
+after every channel and one hard clamp before the output, and its **headroom** policy places
+neither, so an offline render preserves everything above full scale in float unless the caller
+asks for V1's saturation.
 
 Every kind declaring a stereo port other than the channel and the sum may run
 in the voice scope, instantiated per voice and summed verbatim by the voice
@@ -1874,7 +1765,7 @@ Falsifiers: a balance side that is not `sqrt(1 ∓ pan) × level` times the
 sample, bit for bit, or a balance at unity and centre that is not the identity;
 a muted balance frame carrying a negative zero; a trim sample that is not the
 sample times the level, or a level write in force before the boundary that
-follows it; a clipped sample that is not V1's function's, bit for bit, or a
+follows it; a clipped sample that is not the stated function's, bit for bit, or a
 sample within the knee changed; a clamped sample outside `[−1, 1]`, or one
 within it changed; a stereo stage's two instances summed as anything but twice
 one instance; a chain of the four that is not the composition of the four laws
@@ -1882,128 +1773,117 @@ in order; a partition that renders other bits.
 
 ### SOUND-INV-033 — Inserts: the declaration's latency, tail and history, and V1's first two effects
 
-`P08-S003`, the third slice of Phase 8. A node kind's declaration carries three more
-fields, owed by Phase 5 to their first reader: a **latency**, a **tail** and a
-**history**, each a function of the kind's authored values and the stream's rate, in
-frames of plan time and independent of the host's block. The latency is the lookahead
-the kind imposes on every path through it; `SOUND-INV-035` adds the first nonzero
-declaration and compiles path compensation. Every other current kind declares zero.
-The tail is how long the kind's output outlasts its audio input — the
-frames after the input falls silent within which the kind's own rule says its output
-has decayed below −60 dB of what it was — and it is `Some(0)` for a kind whose output
-is a function of its input frame or which has no audio input, `Some` of the kind's rule
-where one is stated, and honestly `None` for a kind that keeps signal without a stated
-rule: the filter, the envelope, the sampler and the scripts, whose rules are owed to the
-first reader that needs a bound over them. A stated tail is for the authored values; a
-write that moves a feedback or a time moves the true tail, and a reader that needs a
-bound over every admitted write takes it at the unit's ceiling. The history is the
-frames of signal the kind keeps between quanta, which the renderer allocates once per
-scheduled step at the kind's output width — one slab beside the ramp buffers, with a
-per-record index — and hands the kernel per quantum; it is charged to
+A node kind's declaration carries a **latency**, a **tail** and a **history**, each a function
+of the kind's authored values and the stream's rate, in frames of plan time and independent of
+the host's block. The latency is the lookahead the kind imposes on every path through it,
+which `SOUND-INV-035` compensates. `Latency` declares its authored frames, `Limiter` its
+look-ahead line, `Convolver` its fixed partition latency, `PhaseVocoder` and `SpectralBlur`
+their FFT size minus one, and `FeedbackDelay` one quantum. Every other kind declares zero. The
+tail is how long the kind's output outlasts its audio input — the frames after the input falls
+silent within which the kind's own rule says its output has decayed below −60 dB of what it
+was — and it is `Some(0)` for a kind whose output is a function of its input frame or which
+has no audio input, `Some` of the kind's rule where one is stated, and `None` for a kind that
+keeps signal without a stated rule, such as the filter, the envelope, the sampler and the
+scripts. A stated tail is for the authored values; a write that moves a feedback or a time
+moves the true tail, and a reader that needs a bound over every admitted write takes it at the
+unit's ceiling. The history is the frames of signal the kind keeps between quanta, which the
+renderer allocates once per scheduled step at the kind's output width — one slab beside the
+ramp buffers, with a per-record index — and hands the kernel per quantum; it is charged to
 `mutable_state_bytes` from the same figure the renderer sizes by. The plan carries each
-authored node's timing for the diagnostics reader and reports the longest stated tail,
-or that the tail is unknown, in its resource report.
+authored node's timing for the diagnostics reader and reports the longest stated tail, or that
+the tail is unknown, in its resource report.
 
-Two insert kinds arrive with the corpus case that demands them (`CORPUS-0005`), each
-computed in this crate rather than called (`SOUND-INV-013`) and held to V1's own module
-bit for bit. A **distortion** is V1's distortion in its soft-clip mode: stereo in and
-out, three quantum-rate levels under the normalized law — a **drive**, a **tone** and a
-**mix** — and per sample the input times `1 + drive² × 50`, through V1's rational `tanh`
+Two insert kinds have their laws stated here. The other insert kinds in `IrNodeKind` have
+no invariant yet.
+
+A **distortion** is the soft-clip mode: stereo in and out, three quantum-rate levels
+under the normalized law (a **drive**, a **tone** and a **mix**). Per sample it takes
+the input times `1 + drive² × 50`, through the rational `tanh`
 (`x (27 + x²) / (27 + 9 x²)`, clamped past `±3`), through the side's one-pole tone filter
 `y × (1 − p) + s × p` at `p = e^(−2π f / rate)`, `f = 200 + tone² × 15000` Hz, blended
 `dry × (1 − mix) + wet × mix`. Its tail is the filter's 60 dB time at the authored tone;
-it keeps no history. V1's other modes are not modes of this kernel; each is its own law
-when a corpus case needs it. A **delay** is V1's delay in its mono mode: stereo in and
-out, five quantum-rate controls — two **times** in V1's own domain `[0.001, 2]` s, a
-**feedback** in V1's own domain `[0, 0.95]`, a **mix** and a **tone** — the two domains
-being the parameter units' too, so the slot holds every composed write to them and no
-write reaches a loop at unity or a zero delay. Per frame each side is read from its own
-line, `2 s` long at the rate as V1 keeps it, at its own time held to the line's last
-frame, by V1's two-tap read — the position `write − delay` wrapped in `f32`, its floor
-and the frame after weighted by the fraction — and that read is the side's wet sample;
-each read is filtered by the feedback high cut, `d + (s − d) × p` at
-`f = 200 + tone × 19800` Hz; the two dry samples and the two filtered reads are each
-averaged to mono, the feedback applied, the sum limited by `f32::tanh` and written into
-**both** lines; the index advances; and each side's output is its dry sample blended
-with its own unfiltered read. The two one-pole spellings and the two `tanh`s are V1's
-two, kept distinct because they round apart. Its history is one line at stereo width.
-Its tail is V2's own rule, **checked rather than proved tight**: the loop after its
-input stops is majorised by the positive linear system with the same coefficients,
-whose slowest mode is the real `r` in `(p, 1)` solving
+it keeps no history. Hard clip, tube, foldback, bitcrush and variable distortion are
+separate kinds.
+
+A **delay** has stereo in and out, five quantum-rate controls and a `DelayMode`. The
+controls are two **times** in `[0.001, 2]` s, a **feedback** in `[0, 0.95]`, a **mix**
+and a **tone**. These domains are the parameter units' too, so no composed write reaches
+a loop at unity or a zero delay. Each side is read from its own line, `2 s` long, at its
+own time held to the line's last frame, by a two-tap read: the position `write − delay`
+wrapped in `f32`, its floor and the frame after weighted by the fraction. That read is
+the side's wet sample. Each read is filtered by the feedback high cut,
+`d + (s − d) × p` at `f = 200 + tone × 19800` Hz. The value written into each line is
+`f32::tanh` of a dry sample plus the feedback times a filtered read:
+
+- `Mono` averages the two dry samples and the two filtered reads and writes both lines.
+- `Stereo` keeps each side's dry sample and filtered read on its own line.
+- `PingPong` keeps the dry samples on their sides and crosses the filtered reads.
+
+Each side's output is its dry sample blended with its own unfiltered read. With a
+`sync_division` and a transport tempo, both times are the division's length in the tempo
+in force, clamped to `[0.001, 2]` s.
+
+The delay's history is one line at stereo width. Its tail is **checked rather than proved
+tight**: the loop after its input stops is majorised by the positive linear system with
+the same coefficients, whose slowest mode is the real `r` in `(p, 1)` solving
 `feedback × (1 − p) / (1 − p / r) × (r^−L + r^−R) / 2 = 1` for the sides' delays `L` and
-`R` in frames, found by bisection — `r` lies above `p`, so the filter's own decay is
-inside the mode's; the tail is `ln 1000 / −ln r` plus one traversal of the longer side,
-the margin a mutation run showed the named points need. The naive count of repeats,
-`⌈ln 1000 / −ln feedback⌉ × delay`, was falsified by an independent read at a short dark
-loop — 640 frames declared, −60 dB reached at 937 — before this rule was written; the
-rule is held at that point, at the corpus's values from an impulse and from sustained
-input, at V1's feedback ceiling and at no feedback.
+`R` in frames, found by bisection. The tail is `ln 1000 / −ln r` plus one traversal of
+the longer side. `Stereo` and `PingPong` use the longer delay for both sides, and a
+synced delay uses the full line.
 
 Both kinds may run in any scope. In the voice scope a delay keeps one line per
 instance, and a stolen voice's reset zeroes that instance's lines; in the instrument
 scope, where the lowerer places a patch's insert chain, the node is in no instance group
-and a steal under it leaves its line and the other voices' repeats intact. Parity with
-V1 is stated at fixed parameters: V1 reads an insert's parameters once per host block
-and V2 once per quantum, so a moving parameter lands at a finer grain here, as the
-channel fader does.
+and a steal under it leaves its line and the other voices' repeats intact.
 
-Falsifiers: a distortion or delay frame whose bits differ from V1's module run over the
-same widened input; a delay whose ring-out is above −60 dB of its post-silence peak past
-the declared tail at any of the five named points; a written feedback or time the slot
-lets past V1's domain; a mutable-bytes figure that differs from the renderer's slab and
-index; a stolen voice that erases an instrument-scope delay's line; a chain whose
-reversed order renders the same bits; a partition that renders other bits; a kind
-other than the latency kind declaring a latency; a kind that keeps signal declaring `Some(0)`.
+Falsifiers: a distortion or delay frame whose bits differ from the laws above; a delay whose
+ring-out is above −60 dB of its post-silence peak past
+the declared tail in any case of its test; a written feedback or time the slot lets past its domain; a mutable-bytes figure
+that differs from the renderer's slab and index; a stolen voice that erases an
+instrument-scope delay's line; a chain whose reversed order renders the same bits; a partition
+that renders other bits; a kind outside the list above declaring a latency; a kind that keeps
+signal declaring `Some(0)`.
 
 ### SOUND-INV-034 — Sends, buses and the bus graph
 
-`P08-S004`, the fourth slice of Phase 8. A **bus** is not a kind but a **scope**:
-every node of one bus — its **entry** sum, its inserts, its **strip** and, under
-the parity policy, its clipper — carries one `Bus(tag)` scope, where the tag is
-the builder's grouping key and never an identity. The compiler holds a bus to
-one entry, a `Mix`, where sends land, and one strip, a `Channel` with the mix
-channel's three controls under V1's constant-power law, and refuses a bus with
-none or two of either by name. A `Channel` node is likewise in a `Channel(tag)`
-scope, one strip per tag, or it is a bus's; a strip anywhere else is refused by
-name. The compiler mints a `BusId` per strip in ascending strip identity, as it
-mints a `ChannelId`, and records each bus's entry, strip and slots, so a send, a
-meter or a sidechain keys a bus by that and never by a saved return's identity.
-Admission counts buses from the plan's bus strips against `max_buses`, and mix
-channels from the strips in channel scopes alone.
+A **bus** is not a kind but a **scope**: every node of one bus — its **entry** sum, its
+inserts, its **strip** and, under the parity policy, its clipper — carries one `Bus(tag)`
+scope, where the tag is the builder's grouping key and never an identity. The compiler holds a
+bus to one entry, a `Mix`, where sends land, and one strip, a `Channel` with the mix channel's
+three controls and law, and refuses a bus with none or two of either by name. A `Channel` node
+is likewise in a `Channel(tag)` scope, one strip per tag, or it is a bus's; a strip anywhere
+else is refused by name. The compiler mints a `BusId` per strip in ascending strip identity,
+as it mints a `ChannelId`, and records each bus's entry, strip and slots, so a send, a meter
+or a sidechain keys a bus by that and never by a saved return's identity. Admission counts
+buses from the plan's bus strips against `max_buses`, and mix channels from the strips in
+channel scopes alone.
 
-A **send** is a node in the tagged scope of the channel or bus it belongs to —
-that is how it says whose send it is — reading V1's tap point for that scope and
-entering a bus's entry by its one cable out; the compiler holds every send to
-that shape and refuses one in another scope, one that reads elsewhere, or one
-that goes elsewhere, by name. Two kinds, each V1's own tap spelled term for term
-and held bit for bit. A **send** is one declared **level**, a linear amplitude
-under the decibel law, quantum-rate and unsmoothed — V1 reads a send's level
-once per block — and a **mute**, thresholded and sample-positioned, which is V1
-tapping nothing from a channel that is not audible; per frame each side is the
-tapped sample times the level, or zero while the mute is held. It is V1's
-**pre-fader** channel tap and its **bus** tap, which reads the return's clipped
-output — the strip where no clipper is placed, else the clipper the strip feeds.
-A **post-fader send** carries the channel's fader, pan and mute again beside its
-level, and per frame forms each side's gain as V1's `apply_send_tap` forms it —
-the pan coefficient times the fader, **then** that times the level — and
-multiplies the signal the channel reads by it. It is its own kind because
-`src × (gain × level)` and `(src × gain) × level` differ in the last bit, which
-an independent consultation showed on a sample before the kind was built; a
-channel followed by a send is not V1's tap. A writer that moves the channel's
-fader or pan moves every post-fader send's copy, which the lowerer fans a lane
-out to. Admission counts a channel's sends as the send nodes of its scope,
-pre-fader and post-fader together as V1's per-channel list holds both
-(`LIMIT-0024`), against `max_sends_per_channel`, refusing by name where V1 kept
-sixteen and dropped the rest.
+A **send** is a node in the tagged scope of the channel or bus it belongs to — that is how it
+says whose send it is — reading the tap point for that scope and entering a bus's entry by its
+one cable out; the compiler holds every send to that shape and refuses one in another scope,
+one that reads elsewhere, or one that goes elsewhere, by name. There are two kinds. A **send**
+is one declared **level**, a linear amplitude under the decibel law, quantum-rate and
+unsmoothed, and a **mute**, thresholded and sample-positioned; per frame each side is the
+tapped sample times the level, or zero while the mute is held. It is the **pre-fader** channel
+tap and the **bus** tap, which reads the return's clipped output — the strip where no clipper
+is placed, else the clipper the strip feeds. A **post-fader send** carries the channel's
+fader, pan and mute again beside its level, and per frame forms each side's gain as the pan
+coefficient times the fader, **then** that times the level, and multiplies the signal the
+channel reads by it. It is its own kind because `src × (gain × level)` and `(src × gain) ×
+level` differ in the last bit. A writer that moves the channel's fader or pan moves every
+post-fader send's copy, which the lowerer fans a lane out to. Lowering mutes a pre-fader send
+only when it is disabled, so a muted channel still feeds its pre-fader sends; a post-fader
+send also follows the channel's mute. Admission counts a channel's sends as the send nodes of
+its scope, pre-fader and post-fader together, against `max_sends_per_channel`, refusing by
+name.
 
-The bus graph is compiled once. Return-to-return routing is the same cables as
-everything else: a bus's send into another bus's entry is an edge the
-topological order honours, so the schedule is dependency order and no block
-sorts anything, which is the phase's fifth exit bullet; a cyclic send is refused
-at compilation by the existing rule, naming a cable that closes the cycle —
-which cable the walk reaches last is a function of identity, so any of the
-cycle's is a correct name. Sends into an entry are summed by its seed and
-accumulate in ascending source identity, as every sum is (`SOUND-INV-008`).
+The bus graph is compiled once. Return-to-return routing is the same cables as everything
+else: a bus's send into another bus's entry is an edge the topological order honours, so the
+schedule is dependency order and no block sorts anything; a cyclic send is refused at
+compilation by the existing rule, naming a cable that closes the cycle — which cable the walk
+reaches last is a function of identity, so any of the cycle's is a correct name. Sends into an
+entry are summed by its seed and accumulate in ascending source identity, as every sum is
+(`SOUND-INV-008`).
 
 Falsifiers: a post-fader frame whose bits are not `src × (gain × level)` per
 side, or one that equals `(src × gain) × level` at a sample where the two orders
@@ -2014,13 +1894,13 @@ its scope's tap point, or entering anything but a bus's entry; a bus admitted
 with no entry, two entries, no strip or two strips; a bus count or a send count
 taken from anywhere but the plan's nodes; a seventeenth send admitted where the
 profile says sixteen; a cycle through two buses that compiles; a chain of three
-buses whose render is not V1's laws applied in order, or whose bits move under
+buses whose render is not these laws applied in order, or whose bits move under
 a partition; a master that is not exactly the sum of the dry path and the wet
 path; two channels on one source whose sends read each other.
 
 ### SOUND-INV-035 — Path latency and compensation
 
-`P08-S005`. `PlanDeclarations::compensation` declares internal graph alignment:
+`PlanDeclarations::compensation` declares internal graph alignment:
 `Compensate` (the default) or `Decline`. One analysis walks the validated dependency
 order. At each node it takes the latest incoming signal-path latency, computes each
 cable's difference from that maximum and, under `Compensate`, schedules a delay on
@@ -2042,18 +1922,16 @@ scratch. A line consuming a voice sum outside voice scope remains shared and kee
 its history when an individual voice is stolen.
 
 Diagnostics expose each authored node's declared timing through `node_timings`, and
-identity-ordered node path bounds and cable skew/compensation through `path_latencies`
-and the resource report's latency accounting. Bounds include upstream compensation;
-under `Decline` they propagate both earliest and latest arrivals, including a spread
-inherited through an earlier merge. A cable's `skew` is the difference between its
-latest arrival and the latest arrival at its destination, before that cable's own
-compensation. It is not a claim that its source contains only one arrival time.
-`compensation` is the delay actually scheduled on that cable. Checked sums refuse
-overflow by node. A history slab exceeding the platform's allocation range is
-refused even under the largest profile budget. A structural or arithmetic refusal
-reports path analysis as
-unavailable rather than as zero. Disconnected nodes have their own bounds but do not
-contribute to the output path.
+identity-ordered node path bounds and cable skew/compensation through `path_latencies` and the
+resource report's latency accounting. Bounds include upstream compensation; under `Decline`
+they propagate both earliest and latest arrivals, including a spread inherited through an
+earlier merge. A cable's `skew` is the difference between its latest arrival and the latest
+arrival at its destination, before that cable's own compensation. It is not a claim that its
+source contains only one arrival time. `compensation` is the delay actually scheduled on that
+cable. Checked sums refuse overflow by node. A history slab exceeding the platform's
+allocation range is refused even under the largest profile budget. A structural or arithmetic
+refusal reports path analysis as unavailable rather than as zero. Disconnected nodes have
+their own bounds but do not contribute to the output path.
 
 `added_latency` and the resource report's total are `Q + maximum output path` under
 both policies. Under `Decline`, this is a maximum rather than a single uniform delay.
@@ -2062,14 +1940,13 @@ or unknown; it neither adds the compensated path nor claims a composed route-tai
 bound. Inserted records, history and reset scratch are charged with the scheduled
 operations, and path diagnostic tables are charged as immutable plan data.
 
-Graph alignment does not choose host timeline correction. The provisional offline
-presentation remains the existing one: `offline_trim()` is `Q`, independently of
-graph policy, and graph delays remain in the returned samples. Parameter events and
-modulation keep processing-time semantics: a gain write at processing frame `T`
-after a latency of `L` affects source content from `T - L`. It is not shifted to keep
-that source content's authored time. A future offline trim of graph latency or a live
-host correction must choose its control-timeline semantics explicitly at its first
-consumer; this slice does not settle Phase 9's host compensation ownership.
+Graph alignment does not choose host timeline correction. In offline presentation,
+`offline_trim()` is `Q`, independently of graph policy, and graph delays remain in the
+returned samples. Parameter events and modulation keep processing-time semantics: a gain write
+at processing frame `T` after a latency of `L` affects source content from `T - L`. It is not
+shifted to keep that source content's authored time. A future offline trim of graph latency or
+a live host correction must choose its control-timeline semantics explicitly at its first
+consumer.
 
 Falsifiers: unequal impulse paths failing to meet at the latest sample under
 `Compensate`; `Decline` hiding an inherited spread; a series of latencies not summing;
@@ -2106,16 +1983,14 @@ the newest physically held key at its original velocity and its channel's
 current bend. A released key can sustain but cannot be recalled.
 Panic clears the live phrase's recall candidates.
 
-Unison retriggers all voices granted to that producer together. The newest
-press supersedes earlier presses. Releasing the active key ends the stack.
-The detune field gives the total span in cents, with the two outer voices
-at half the span below and above the tuned pitch. A singleton stays in tune. Even-width stacks straddle
-the tuned pitch.
-For stereo spread s and lane position t evenly spaced from −1 to +1,
-the equal-power angle is (1 + t × s) × π/4. The left gain is
-1 + s × (cos(angle) − 1) and the right gain uses sin(angle). A singleton
-uses unit gains. At zero detune and spread a pair of identical deterministic
-voices must sum to twice the single-voice output.
+Unison retriggers all voices granted to that producer together. The newest press supersedes
+earlier presses. Releasing the active key ends the stack. The detune field gives the total
+span in cents, with the two outer voices at half the span below and above the tuned pitch. A
+singleton stays in tune. Even-width stacks straddle the tuned pitch. For stereo spread s and
+lane position t evenly spaced from −1 to +1, the equal-power angle is (1 + t × s) × π/4. The
+left gain is 1 + s × (cos(angle) − 1) and the right gain uses sin(angle). A singleton uses
+unit gains. At zero detune and spread a pair of identical deterministic voices must sum to
+twice the single-voice output.
 
 #### Per-note articulation (legato, glide, and vibrato)
 
@@ -2163,15 +2038,15 @@ on `NoteOn` and `NoteExpression::Legato` events without growing `EventPayload`.
 
 #### Instrument oversampling
 
-The instrument voice-sum exit implements the P08-R001 contract below.
+The instrument voice-sum exit implements the contract below (ADR-0106).
 
-- Compile the instrument's factor (1, 2 or 4) into the plan. Voice DSP and its
-  sum run at the effective rate. A signal in the island holds factor × Q interleaved frames at its channel
+- Compile the instrument's factor (1, 2 or 4) into the plan. Voice DSP and its sum run at the
+  effective rate. A signal in the island holds factor × Q interleaved frames at its channel
   width for the duration of one base quantum. The sum returns to the base rate before inserts,
-  sidechains, channels and buses. Unity bypasses conversion with identical bits
-  and zero additional latency, history, tail and scratch. Check the effective
-  rate against 192,000 Hz and each kernel's supported domain. Refuse an excessive
-  rate at compilation with the instrument identity and requested rate.
+  sidechains, channels and buses. Unity bypasses conversion with identical bits and zero
+  additional latency, history, tail and scratch. Check the effective rate against 192,000 Hz
+  and each kernel's supported domain. Refuse an excessive rate at compilation with the
+  instrument identity and requested rate.
 - Admit audio downsampling at the island exit. Refuse unsupported rate-crossing
   edges by identity, including audio entry, direct connections between islands of
   different rates, and control or gate cables crossing the boundary. Keep explicit
@@ -2182,8 +2057,7 @@ The instrument voice-sum exit implements the P08-R001 contract below.
   rate. Keep the existing quantum duration and modulation cadence in wall time.
   Downstream writes retain their processing-time semantics.
 - Use deterministic causal linear-phase halfband FIR decimation, in two stages
-  for 4×. Fix the decimation phase and coefficient bits during qualification.
-  Compose group delays exactly in base frames, with an integral total and no
+  for 4×. Compose group delays exactly in base frames, with an integral total and no
   intermediate rounding. Under SOUND-INV-035, Compensate aligns paths at merges
   including a sidechain detector, and Decline reports their spread. Count the
   output carry once. Offline trimming continues to remove only that carry.
@@ -2193,9 +2067,9 @@ The instrument voice-sum exit implements the P08-R001 contract below.
   crossfade. Check factor × quantum and charge actual converter history, island
   scratch, compensation and reset storage, including both plans during a swap.
 
-**Qualification before activation.**
+**Measured requirements.**
 
-For each supported factor, verify the following against the base sample rate, fs.
+For each supported factor, these hold against the base sample rate, fs.
 
 - A steady unit input has absolute DC error at most 0.00001. From DC through
   0.42 × fs the response stays within ±0.01 dB. Gain over the full input band
@@ -2210,50 +2084,52 @@ For each supported factor, verify the following against the base sample rate, fs
   render, note and envelope timing across factors, continuity of shared history
   on a steal, clean reset and independent histories during a plan swap.
 - Exercise unsupported crossings, excessive rates, arithmetic overflow and resource
-  budget refusals before rendering. Activation requires passing the measurements.
+  budget refusals before rendering.
 
 ### SOUND-INV-036 — Sidechains and explicit feedback boundaries
 
-A compressor has stereo main input at port 0 and stereo detector input at port 1.
-Its authored settings validate V1's threshold, ratio, attack, release, makeup, mix
-and detector-filter domains; these constants change through recompilation. A
-parameter event cannot silently address a setting with no declared control slot.
-The kernel follows V1's stereo-linked decibel-envelope arithmetic, including the
-initial zero-dB envelope and the optional high pass of the rectified detector.
-An unpatched external detector falls back to the main input; a patched silent
-input remains silence. The kernel declares zero latency and zero audio tail:
-its detector state cannot produce sound without main input.
+A compressor has stereo main input at port 0 and stereo detector input at port 1. Its authored
+settings validate their threshold, ratio, attack, release, makeup, mix and detector-filter
+domains; these constants change through recompilation. A parameter event cannot silently
+address a setting with no declared control slot. The detector is the larger absolute value of
+the two channels, with an optional high pass of that rectified signal when it is external. Its
+level in dB drives a one-pole envelope with separate attack and release. The envelope starts,
+and restarts on reset, at -120 dB, so quiet audio is not reduced at startup. An unpatched
+external detector falls back to the main input; a patched silent input remains silence. The
+kernel declares zero latency and zero audio tail: its detector state cannot produce sound
+without main input.
 
 Sidechain cables are current-quantum graph dependencies. Their path latency and
 compensation follow `SOUND-INV-035`, including alignment with the main input.
-Project lowering resolves a saved sidechain source to the source channel's
-pre-fader signal and connects each enabled compressor's detector. Missing sources
-are refused by identity. The resulting render carries a `SidechainTiming` mark:
-V1's previous-callback detector timing is intentionally not reproduced and a parity
-verdict remains refused over the mark. Cyclic saved connections are never given
-an inferred delay.
+Project lowering resolves a saved sidechain tap on a channel or a return bus at its
+saved position: PreEffects, PostEffects, PreFader or PostFader. PostEffects and PreFader
+both read the last insert. It connects every compressor in the instrument's insert chain
+whose sidechain is enabled. A missing source is refused by identity, the master bus is
+refused as a source, and a cyclic tap is refused rather than given an inferred delay.
 
 The explicit native `FeedbackDelay` boundary follows
-[ADR-0033](../decisions/ADR-0033-graph-feedback-delay-boundary.md). Its node and sole
-input source are shared, outside voice scope, and its ports carry stereo; a mono
-source receives the normal explicit widening. The compiler validates every cable
-but cuts incoming boundary cables from current-quantum ordering. The node reads
-its previous quantum's history; a deferred `FeedbackWrite` captures its input only
-after the graph's reads. That capture is an arena read, so liveness and the
-last-read condition prohibit earlier in-place mutation of its source. History
-and capture metadata are admitted before rendering. No topology work or allocation
-runs in either phase of the boundary.
+[ADR-0033](../decisions/ADR-0033-graph-feedback-delay-boundary.md). Its node and sole input
+source are shared, outside voice scope, and its ports carry stereo; a mono source receives the
+normal explicit widening. The compiler validates every cable but cuts incoming boundary cables
+from current-quantum ordering. The node reads its previous quantum's history; a deferred
+`FeedbackWrite` captures its input only after the graph's reads. That capture is an arena
+read, so liveness and the last-read condition prohibit earlier in-place mutation of its
+source. History and capture metadata are admitted before rendering. No topology work or
+allocation runs in either phase of the boundary.
 
-Every remaining cycle is refused. A boundary in a modulation source's transitive
-prepass dependencies is refused. The boundary is exactly `Q` plan frames and
-requires explicit `Decline`; automatic compensation is refused rather than changing
-loop travel. Its node timing reports `Q`, and `feedback_boundaries()` identifies
-these boundaries separately. When that list is nonempty, path bounds describe
-one traversal of the cut graph, rooted at zero on each boundary output. They do
-not claim a finite age bound for recurring signal. `added_latency` retains the
-adapter `Q` plus the maximum current-traversal output path; `offline_trim()` remains
-adapter `Q`. The tail is unknown. Phase 9 must not treat traversal diagnostics as
-an overall recurrence or automatic host compensation claim.
+A modulation route has a cut of its own. Lowering gives a route the
+`ModulationTiming::PreviousQuantum` timing when it would close a cycle of current-quantum
+routes, so its target reads the source one quantum later.
+
+Every remaining cycle is refused. A boundary in a modulation source's transitive prepass
+dependencies is refused. The boundary is exactly `Q` plan frames and requires explicit
+`Decline`; automatic compensation is refused rather than changing loop travel. Its node timing
+reports `Q`, and `feedback_boundaries()` identifies these boundaries separately. When that
+list is nonempty, path bounds describe one traversal of the cut graph, rooted at zero on each
+boundary output. They do not claim a finite age bound for recurring signal. `added_latency`
+retains the adapter `Q` plus the maximum current-traversal output path; `offline_trim()`
+remains adapter `Q`. The tail is unknown. A host must not treat traversal diagnostics as an
+overall recurrence or automatic host compensation claim.
 
 Fresh renderers have zero history. Shared boundary history survives voice steals,
 releases and same-plan transport relocation; suspending advancement retains it,
@@ -2263,67 +2139,63 @@ must explicitly define shared-state clearing rather than treating a seek as one.
 Falsifiers include a detector reading the previous callback, callback-dependent
 recurrence, an implicit cut through an ordinary delay, an overwritten capture source,
 a silent cable selecting the unpatched fallback, a charge below allocated history,
-or a finite composed-tail claim for a recurrence. The implementation tests compare
-V1's actual compressor, not a second transcription of its arithmetic.
+or a finite composed-tail claim for a recurrence.
 
 ### SOUND-INV-037 — Terminating stages, master inserts and meter taps
 
-1. `VoiceAmplifier` represents the native voice amplifier: authored linear
-   `level` (quantum-rate `VOICE_AMPLIFIER_LEVEL` under `Smoothing::Quantum`,
-   closing `P05-R001` in Stage 5), unipolar or bipolar CV (`cv_bipolar`, unity
-   when unpatched, non-finite sanitized to zero), mono audio input (`in`, port 0)
-   or direct stereo audio inputs (`AMPLIFIER_IN_L` / `in_l`, port 2; and
-   `AMPLIFIER_IN_R` / `in_r`, port 3), constant-power left/right pan exposed on
-   auxiliary `out_l`/`out_r` ports and their arithmetic mean on mono `out`. At
-   the kernel boundary, dedicated stereo inputs (`in_l`/`in_r`) take precedence
-   over mono `in` (matching `VoiceOutput`), while `synth_native_render` refuses
-   authored graphs that connect both `in` and `in_l`/`in_r` to the same
-   Amplifier (`mixed mono and stereo amplifier inputs`) so no authored cable is
-   silently dropped. It is distinct from the native `Amplifier` whose unpatched
-   control is silence. Legacy V1 lowering in `pertylizer/src/lowering/graph.rs`
-   keeps its neutral-level guard; `pan_cv` remains refused.
-   `ControlMixer` is the control-domain counterpart of `Mixer`: eight mono
-   control inputs and one mono control output sharing the signed-gain and
-   optional `tanh` soft-limiting mixer kernel (`stateless_timing`). Lowering
-   promotes an active `Mixer` to `ControlMixer` via a monotone fixed-point pass
-   when it has at least one active input and every active input originates from
-   a control-domain source (cycles are never promoted; mixed audio+control
-   inputs and control-mixer graph outputs remain refused).
-2. `VoiceOutput` is the per-voice terminating stereo gain, pan, mute, limiter,
-   and optional per-voice deterministic 24-bit first-order error-feedback
-   noise-shaped quantization (`dither: bool`, `H(z) = 1 - z^-1` without additive
-   RNG noise; downstream velocity scaling, balance, voice sum, and inserts
-   remain float32; `VoiceOutputState` error feedback resets on mute, non-finite
-   input, or `ControlIndex::RESET`). Mono input widens by duplication. `SoftKnee`
-   applies V1's fixed -0.3 dB knee; `HardClamp` applies V1's disabled-limiter
-   clamp to [-1, 1]. `Unbounded` is the explicit float-headroom policy. These
-   settings are authored constants; no dynamic parameter address is claimed. The
-   node declares zero latency, history slab and tail (`stateless_timing`) while
-   holding 8 bytes of per-channel `VoiceOutputState` (`dither_error: [f32; 2]`).
+1. `VoiceAmplifier` represents the native voice amplifier: authored linear `level`
+   (quantum-rate `VOICE_AMPLIFIER_LEVEL` under `Smoothing::Quantum`), unipolar or bipolar CV
+   (`cv_bipolar`, unity when unpatched, non-finite sanitized to zero), mono audio input (`in`,
+   port 0) or direct stereo audio inputs (`AMPLIFIER_IN_L` / `in_l`, port 2; and
+   `AMPLIFIER_IN_R` / `in_r`, port 3), constant-power left/right pan exposed on auxiliary
+   `out_l`/`out_r` ports and their arithmetic mean on mono `out`. At the kernel boundary,
+   dedicated stereo inputs (`in_l`/`in_r`) take precedence over mono `in` (matching
+   `VoiceOutput`), while `perty-render` refuses authored graphs that connect both `in` and
+   `in_l`/`in_r` to the same Amplifier (`mixed mono and stereo amplifier inputs`) so no
+   authored cable is silently dropped. It is distinct from the native `Amplifier` whose
+   unpatched control is silence. Lowering refuses a cable into `pan_cv`. `ControlMixer` is the
+   control-domain counterpart of `Mixer`: eight mono control inputs and one mono control
+   output sharing the signed-gain and optional `tanh` soft-limiting mixer kernel
+   (`stateless_timing`). Lowering promotes an active `Mixer` to `ControlMixer` via a monotone
+   fixed-point pass when it has at least one active input and every active input originates
+   from a control-domain source (cycles are never promoted; mixed audio+control inputs and
+   control-mixer graph outputs remain refused).
+2. `VoiceOutput` is the per-voice terminating stereo gain, pan, mute, limiter, and optional
+   per-voice deterministic 24-bit first-order error-feedback noise-shaped quantization
+   (`dither: bool`, `H(z) = 1 - z^-1` without additive RNG noise; downstream velocity scaling,
+   balance, voice sum, and inserts remain float32; `VoiceOutputState` error feedback resets on
+   mute, non-finite input, or `ControlIndex::RESET`). Mono input widens by duplication.
+   `SoftKnee` applies a fixed -0.3 dB knee; `HardClamp` clamps to [-1, 1]. `Unbounded` is the
+   explicit float-headroom policy. These settings are authored constants; no dynamic parameter
+   address is claimed. The node declares zero latency, history slab and tail
+   (`stateless_timing`) while holding 8 bytes of per-channel `VoiceOutputState`
+   (`dither_error: [f32; 2]`).
 3. The lowerer retains the saved terminal's identity on `VoiceOutput`, before
    `StereoVelocityScaler`, track balance, voice sum, instrument inserts and strip.
    The stereo scaler applies ADR-0059's law with each velocity change positioned
    in frames on both channels. A bare patch has a separate global output sink.
    The headroom policy bypasses the terminal limiter as well as channel clipping
    and the final master clamp. Parity selects the saved terminal limit switch.
+   The lowerer does not follow this yet: under both policies it places the soft knee
+   when the limit switch is on and a clamp at full scale when it is off. See
+   [Unresolved questions](#unresolved-questions).
 4. The master sum feeds its saved insert list in order, then master volume and
-   the selected final clamp. Master effects use the same bounded insert lowerer
+   the selected final clamp. Master volume is a `Trim` or a `MasterGain`
+   (`SOUND-INV-032`). Master effects use the same bounded insert lowerer
    as instrument and return effects. Identities must parse, match the declared
    type and be unique; unsupported kinds or parameters remain diagnosed.
 5. Every `Channel` declares one stereo output tap, including return strips.
    `CompiledPlan::channel_tap` and `bus_tap` resolve compiled identities and refuse
    foreign-plan identities. These meters observe the strip before its optional
    channel clipper. `StereoMonitor` supplies the master tap after master processing;
-   `VoiceOutput` also declares a tap per voice instance; the existing address API
-   resolves instance zero, without promising a per-instance host selector. These are declared signal
-   locations, not a promise to reproduce every V1 GUI meter placement.
-6. ADR-0027's existing host subscription reads these taps: stereo frames, bounded
+   `VoiceOutput` also declares a tap per voice instance; `resolve_tap` reads
+   instance zero and `resolve_tap_instance` a named one.
+6. ADR-0027's host subscription reads these taps: stereo frames, bounded
    oldest-frame eviction with reported loss, and no change to the rendered audio.
    Opening or saturating subscriptions cannot allocate in the render path.
    Mix, bus and observation ceilings remain independent. A plan that fits the
    channel limit but exceeds its declared-tap limit is refused naming that limit.
-   No silent meter omission and no profile capacity change is permitted here.
-
+   No meter is omitted silently.
 
 ### SOUND-INV-038 — Explicit terminal mono folding
 
@@ -2333,91 +2205,73 @@ rounds once to f32. The finite-input result is bounded by the input extrema;
 dual-mono retains even minimum subnormals and maximum finite values. Channel
 swaps are symmetric, opposite values cancel, and a single active channel
 contributes its rounded half. Float headroom is preserved without clamping.
-Existing sampler, delay and amplifier arithmetic keeps its own law.
+Sampler, delay and amplifier arithmetic keeps its own law.
 
 The node has no control, latency, history or tail, and does not permit in-place
 reuse across its different layouts. It is an ordinary declared scheduled node,
 with normal prepared-record and scratch accounting. Validation never inserts
 it; an otherwise identical narrowing edge without it still refuses. Project
-lowering may explicitly place it after its stereo master tap and before its
-mono output; that tap observes pre-fold stereo audio. Such a lowering emits
-`MonoOutputFold`, excludes stereo V1 parity and does not enable mono device
-admission in the application. Mono capacity and timing need fresh evidence.
-
+lowering refuses a host that is not stereo, so it never folds its own output. It uses this
+node to downmix a stereo signal that a Mod Grid follows.
 
 ## Conformance tests
 
-The `render::idle_tests` unit tests cover the low-level `PreparedRenderer::render_idle`
-primitive: whole silent quanta advance the renderer clock without running DSP or
-changing the anchor, while existing output carry is delivered unchanged. Tests
-cover Mono/Stereo carry continuity, preserved oscillator phase, callback partition
-equality, empty callbacks, layout refusal, terminal oversize/clock exhaustion and
-zero allocator activity. This primitive is not yet selected by the host's ordered
-transport. Resuming a musical schedule after idle requires an explicit activation;
-no stopped playhead, scheduler reconciliation or capture coupling is implied.
+`render::idle_tests` covers `PreparedRenderer::render_idle`, which a stopped session
+uses: whole silent quanta advance the renderer clock without running DSP, and existing
+output carry is delivered unchanged. Resuming a musical schedule after idle requires an
+explicit activation.
 
 | Invariants | Named checks |
 |---|---|
-| SOUND-INV-001, 004 | `admission`, `crate_boundary` |
-| SOUND-INV-002 | `render_allocation`, `render_loop_purity` |
-| SOUND-INV-003 | `node_representation` |
-| SOUND-INV-005, 006 | `render_contract` |
-| SOUND-INV-007 | `graph_validation` |
-| SOUND-INV-008 | `lowering` |
-| SOUND-INV-011 | `arena_reuse` |
-| SOUND-INV-012 | Three source scans in `render_loop_purity`, each mutation-verified: `the_render_loop_makes_no_topology_or_naming_decision` forbids `IrNodeKind` anywhere in the real-time region, so the loop cannot branch on a kind; `the_render_loop_dispatches_every_node_through_one_site` holds the hot path to exactly one `Kernel::run` site and no kernel called by name, so a kind cannot be reached by a second path; and `the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel` keeps the callee set enumerable. The admission half — that a kind's facts are resolved once, from one place — is `P05-S001`'s `NodeDeclaration`: `a_declared_kinds_registry_facts_derive_from_its_declaration` reads the sawtooth's descriptor, ports and byte attributions back through the registry and finds the declaration's values, and `a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration` holds every arm of a declared kind to a deferring form. Every kind but the output node is declared — the output node has no kernel and is the renderer's boundary rather than a node's work — and the scan takes a stated list of declared kinds so a kind added to `declaration` behind its back fails. Preparation is the declaration's too: each names the function that builds its prepared record from its IR fields, the registry's `prepare` forwards, and a declaration handed another kind's IR is refused rather than rendered as silence. Discovery derives from the same value: `node::catalog()` presents every declared kind's ports and parameters — name, unit, default, rate, note magnitude — and `discovery_is_derived_from_the_declarations_admission_reads` and `discovery_and_validation_describe_the_same_ports` hold it to the declaration and to `ports()` |
-| SOUND-INV-016 | `note_events`, over the compiled path, and the envelope kernel's own edge tests in `kernels`. **The clamped branch is covered separately**, because `note_events` runs offline where a late event cannot be presented: `render_contract`'s `a_late_note_edge_takes_effect_at_its_clamped_render_position` drives a late note-on and an on-time note-off through one live render and asserts an exact value per frame for both, so an edge dropped, held to a boundary, or applied at the head of the call fails it — a one-frame error is mutation-verified to fail. The count-only `a_late_event_is_clamped_forward_and_counted` cannot see any of that. `note_events` places each edge at an offset that is **not** a multiple of `Q` and asserts an exact value per frame, so an edge quantized to a boundary fails it; it renders the same edge through three host-block partitions and through both payloads and requires all of them bit-identical; and `an_edge_mid_ramp_starts_from_the_level_that_frame_would_have_had` covers the case the instantaneous-segment fixtures cannot see, where the level a frame starts from and the sample before it differ by one step. `layout_baseline` cannot cover any of this — every edge in its fixtures is on a boundary — so it is a regression control here rather than a placement check |
-| SOUND-INV-013 | Two mechanisms enforce kernel ownership today, and `crate_boundary` enforces the V1 crate boundary. **The type system** enforces exactly one thing: a `Kernel` cannot be *constructed outside* `node::kernels`, its field being private — so a descriptor elsewhere naming any function does not compile (`E0423`, mutation-verified). Every descriptor lives in `node.rs`, so every registered pointer is necessarily one of that module's constants; what those constants wrap is not settled by privacy, and an in-module `Kernel(foreign)` is well-typed. **A bounded source scan** carries the rest — `render_loop_purity`'s `the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel` requires every construction site it recognises in that one file to be a declared constant, and checks the entries and constants it can parse agree in both directions. Nine forging routes are mutation-checked. What the scan is not is under *Unresolved questions*. **V1 crate independence** under [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) is enforced in `crate_boundary` (`all_four_v2_crates_exclude_v1_workspace_crates_under_adr_0104`, `the_experimental_crate_reaches_nothing_the_work_list_forbids`, `synth_core_v2_reaches_only_thiserror_and_stays_v1_and_serde_free`, `synth_script_v2_reaches_only_v2_core_thiserror_and_libm`, `project_legacy_oracle_is_dev_only_and_named_by_conformance_tests`, and both standalone probe checks), refusing all twelve V1/non-V2 workspace crates plus `synth_v1_import` across V2 normal/build closures (and `normal,build,dev` for `synth_core_v2`, `synth_script_v2`, and `synth_engine_v2`) via `cargo tree` |
-| SOUND-INV-009, 010, 014 | `layout_baseline` for ADR-0041 clause 16's per-quantum digest comparison over its five fixtures, `arena_reuse` for the structural check over physical sample ranges and for `reuse_renders_bit_identically_to_no_reuse`, and `lowering`'s `a_mono_source_into_a_stereo_stream_widens_into_one_wider_region`, `a_mono_stream_compiles_exactly_one_output_operation` and `an_inserted_conversion_is_reported_and_not_only_scheduled` |
-| SOUND-INV-038 | `stereo_to_mono` pins literal arithmetic, subnormal/extreme values, channel symmetry, headroom, zero heap activity, separate arena regions, unchanged direct-edge refusal and host partitions. `lowering::render::evd_0026::mono_saved_lowering_keeps_the_stereo_graph_and_marks_the_explicit_terminal_fold` compares saved mono/stereo graphs and folded audio at all four rates and refuses stereo parity. |
-| SOUND-INV-015 | The macro-generated `graph_validation` catalog pins the port layouts in `every_kernel_admits_exactly_one_channel_on_every_port`: Mono kinds, Stereo stages, and the fixed Stereo-input/Mono-output exception `StereoToMono`. `mix_channel` and `mix_stages` exercise stereo processing; `stereo_to_mono` exercises the explicit mixed-layout kernel. `kernels`' `the_widening_writes_every_channel_of_every_frame` covers the inserted widening operation. |
-| SOUND-INV-017 | Two files, and the split is the invariant's own. **The minting table** is covered by `identity`: the three orphan branches separately — a free index, a live index at a superseded generation, and a retired one — along with disjoint producer ranges asserted by minting each producer's **whole** range rather than one index, the foreign-table resolution, counted retirement, over-emission distinguished from retirement erosion, a scoped mass release that leaves other producers alone, the refusal to rebuild while an obligation is outstanding, and the index-space relation at its boundary — enforced at `HostProfile` construction, as the invariant requires, not only where a table is built. Three are mutation-verified: resolving without comparing the generation, restarting a generation instead of retiring the index, and overlapping the producer ranges. **The event side** is covered by `note_identity`, over the compiled path. A release carries no node, so the fixture is two gates in series whose releases differ in *shape* — one instantaneous, one a ramp — because two sustain levels would render the same product and hide a release resolved to the wrong note. Sixteen cases: a release resolved through its occurrence; the same list with the other release rendering the other shape; two releases interleaved so the first names the **older** outstanding note; a producer's range bounding its *polyphony* rather than a piece's note count, with a one-note producer playing eight notes in sequence, refusing two at once, and stamping a valid list afterwards — a mint that failed part-way through having left nothing reserved; a reissued index still resolving **both** of the notes that used it, which is why the renderer keeps a registry the events write rather than reading the minter; a refused list leaving the minter as it found it, whose falsifier is the valid retry that follows; a spent release replayed against a node that has since been replayed, moving nothing and counted as an orphan rather than silently skipped, with the report **naming the occurrence** it refused; an occurrence from another plan's table refused and counted with the epoch equal, so the stale-epoch filter cannot be what caught it; a node address from another plan refused at stamping, which the renderer can no longer catch because its foreign filter compares the occurrence's table; the stamp carrying the renderer's own epoch; a compiled release that opens nothing refused at stamping; a plan declaring no producer unable to stamp a note at all; a second compiled producer refused at admission; and the compiled producer looked up rather than assumed to be producer 0, checked by declaring a one-wide runtime producer first so an assumed producer 0 exhausts on its second mint. `admission` adds the identity halves' memory to the scratch budget. Fifteen properties are mutation-verified: pairing by recency, resolving without the generation, dropping the table comparison, dropping the second-compiled-producer refusal, swallowing an unmatched release, assuming producer 0, never freeing a released occurrence, dropping the note-slot provenance check, not freeing an index at the paired release, resolving a release through the minter instead of the registry, minting during validation so a refused list keeps its indices, committing a partial mint instead of discarding it, refusing an orphan without counting it, refusing an orphan without naming it, and leaving the identity halves out of the scratch budget. **The live half is now covered in part**, by `simulated_ingress`: a live producer acquires its queue slot, release hold and identity together, the hold is spent when the release takes the slot it reserved and not a second time at publication, and a note-on is refused when the queue cannot also hold the release it would owe — that reservation arithmetic mutation-verified in both directions. The hold's exhaustion is asserted on its own, with six identities still free; **identity exhaustion is not asserted and cannot be**, because admission refuses a producer owing more releases than it can sound notes, so with `holds <= notes` the hold is always reached first, and the only remaining route is a generation space no test can walk. That conclusion holds only because a store is bound to the plan its renderer renders: a store carrying one plan's eight-hold entitlement while minting into another's two-index range makes the shortage reachable although each plan separately satisfies the relation, and an independent review found the binding missing. And clause 4's orphan attribution is carried by one named identity plus an aggregate count rather than by per-producer counts. **Naming the identity does name the producer**, since the ranges are disjoint by construction, so an index falls in exactly one. **The aggregate count is what cannot be attributed**: the renderer records the most recent orphan's identity and counts the rest, so two producers orphaning in one call are reported as one identity and a total. That is the gap this row records, and it is a property of the report's shape rather than of how many producers emit — two minting paths now exist, `stamp_compiled` and the live boundary's `StreamControl::offer_note_on`. Three earlier revisions justified the gap by the producer count, then by there being a single emitter, then by the disjoint ranges; independent reviews caught all three, the last because ranges identify the named occurrence and not the count beside it. The situation is not reachable here yet, and by a check rather than a convention: a live ingress store refuses a plan that also declares a compiled producer, which is how ADR-0051 clause 6's boundary is enforced while a gate reached by more than one has no ownership law. Plans declaring both exist in this crate's fixtures and are harmless, because none builds a store and without one a non-compiled declaration cannot emit. The generation ceiling remains a construction parameter for the reason this row gave before: walking a `u32` by minting is unreachable, and a rule no test can reach is a rule nobody has checked |
-| SOUND-INV-018 | `transport_activation.rs` and `transport.rs`: the effective point invariant to the four host partitions `2048`, `256`, `64` and `37`; a superseded candidate refused and counted; a stale-epoch candidate refused; both exchange occupancies refusing and told apart; an offer paired with another stream's renderer touching no counter; an offer into a faulted stream refused rather than trapping the candidate; a note cut at the boundary, asserted per frame on both sides; a seek between a note's edges buildable with the omission counted; a release with no note-on at all refused; a history note edge needing a producer, and a history holding more notes than that producer admits refused; an activation needing a schedule to replace; the schedule in force releasing its index to the replacement, and a withdrawn candidate's reservations released, both falsified by over-emission at a partition of one; every committed stamping keeping its reservations reclaimable; the minter standing still while a candidate holds a snapshot of it; a stream having one schedule and a second refused; a loop whose periodic extension does not fit refused at the build, and the same pass judged a second time against the compiled producer's admitted simultaneous notes, falsified by a late entry whose history and suffix each hold what the producer admits while the pass they straddle holds one more, by a pass that inherits the depth open where the loop starts, and by a crossing release lowering a count it ends nothing of; the pass that is judged being the one a wrap replays rather than the suffix the candidate carries, falsified by a late entry whose skipped events are the ones that collide at the wrap; and a crossing release counting in that pass, because clause 5 keeps its gate write where the bare omission dropped the event; the release scope being the compiled producer alone, and an empty producer declared before a sounding one not hiding the compaction; an adoption never happening in a call that renders no quantum; the boundary mass release charged as one session operation; a refused call adopting nothing when the boundary is the clock; a block the renderer cannot serve adopting nothing; a fault in **each** half of a split silencing the whole callback; a late activation taking effect at the clock and counted, an off-grid request that snaps forward without being late, and a late one displaced by nothing; a loop-bearing candidate passing off-thread admission but being refused at offer with its interval and counter asserted and active loop state absent from both halves by construction; the retired schedule coming back with the cursor, anchor and displacement it replaced; a retirement from another stream refused rather than promoted; withdrawal refusing a foreign candidate and a retirement and returning both; the catch-up restoring every prepared target with the boundary release charged beside it; a crossing note's gate cut whether or not automation touched it after its note-on, the equality falsifying a last-write restore and the silence falsifying no substitution at all, mutation-verified against both; and an omitted crossing release carrying its gate-down in place of the note contract, counted, with the pair that lies wholly after the destination placed untouched beside it. **Exclusive loop coverage under ADR-0065**: `looping::tests` holds actual audio and pass boundaries across host partitions, fresh identities, crossing source history, repeated Session and initial-junction admission, storage bounds, terminal exhaustion and guarded first-use allocation/deallocation. Live ingress across ordinary activation remains outside ADR-0050 clause 8; ADR-0067 supplies finite serial loop/session/capture integration; concurrent transfer and restart remain open. |
-| SOUND-INV-020 | `simulated_ingress.rs`, over the one pair of producers that exists, and the coverage is narrower than the rule. **The decisive case is a note and its release at one render position**: applied in the order they were offered the gate rises and falls at one sample and nothing sounds, while any order derived from ADR-0046's capacity classes applies the release first, refuses it as an orphan, and leaves the note sounding to the end. A mutation letting a release jump ahead of its own note-on fails that test and no other. The equivalence render is a weaker check than it looks and is cited as such: its two edges sit at different samples, so position sorting restores their order however they were presented — an independent review refuted an earlier claim that it proved release ordering. What it does establish is placement, falsified by displacing every ingress stamp one frame. Beside them: an entry whose destination is past the window waits and later lands on its own sample; and the ring wraps across three blocks with one alternating gate write per quantum, so the rendered square wave falsifies a **lost** entry while a **duplicated** one — idempotent in the audio, since one write charged twice into its own quantum wins the same way — is caught by the live share's peak instead. Both mutations were run, and an earlier version of that fixture wrote the same value from every slot and could see neither. **The rest of the declared sequence is not covered.** Authored runtime and renderer-internal producers do not exist, transport stop and panic have no producer, and the declaration-order rule needs two producers **emitting** into one position, which no plan can do until ADR-0051 clause 6 supplies a gate-ownership law — a live store refuses a plan that also declares a compiled producer, so the combination is refused rather than merely absent. Contiguity has no fixture for the same reason. Those cases arrive with the producers they need, and no test notices a producer nobody wrote a case for |
-| SOUND-INV-021 | **Built end to end for the key, velocity and bend clauses.** **Since `P08-S002` the binding is per island**: `two_playable_nodes_in_two_islands_of_one_scope_are_bound_apart` puts two uncabled voices in the one voice scope and holds each note's pitch to its own oscillator's slot alone, and the IR's widest expansion to one island's; `two_playable_nodes_in_one_scope_are_refused_and_both_are_named` keeps the refusal where a cable joins the two envelopes. Three fixtures that leaned on the old scope-wide binding — an uncabled envelope beside a sampler fed to the output directly, in `sampler_tests` and `tuning_paths`, and an uncabled gate beside a note source in `controllers` — now cable the played node into its island, with the output still reading the source directly. The boundary types and the prepared tuning are covered by `tuning_tests` — totality over the key range, refusal of an out-of-range key rather than the clamp `synth_core` performs, determinism and a digest that separates two scales, a non-12-tone scale preparing, and the definedness gap recorded as a measurement. **The declarations and the binding** are covered by `note_magnitudes.rs`: a note's key reaching an oscillator the note did not name, asserted by comparing node slots rather than by counting — an expansion writing both magnitudes to the played node has the same length; the same oscillator moved to another scope contributing no magnitude, which is the falsifier for "collect every pitch destination in the plan"; a pitch destination whose scope states no tuning refused by name; two playable nodes in one scope refused with **both** named, beside the same two in two scopes admitted, which is what makes the shared scope rather than the second note target the thing refused; two scopes naming one scale sharing one prepared table and two scales being two; a second scale costing exactly one table in the report's prepared row; a scope given two tunings refused rather than taking the last; and the destination's rate read back from the compiled parameter target, so a caller cannot obtain another timing by choosing another payload. `node.rs`'s `descriptor_destinations_are_sample_positioned` holds the rate and the declaration together for every kind, and `a_playable_kind_declares_no_magnitude_twice` refuses a kind naming one control twice. **The payload reaching the audio** is covered by the same file, and each check is a ratio rather than an inequality, because velocity reaching *something* is not velocity reaching the amplitude: a quarter velocity renders a quarter of the peak; an octave renders twice the zero crossings; and one key under twelve-tone and nineteen-tone renders two pitches, asserted both in the audio and exactly at the plan, since two similar frequencies could cross zero the same number of times. `a_notes_magnitudes_are_in_force_on_the_sample_its_gate_rises` places the note at an offset that is not a multiple of the quantum and reads the ratio over its **own first quantum**, so a magnitude arriving late is caught where the tail would still be right. `a_locate_restores_the_pitch_the_last_note_before_it_carried` covers ADR-0051 clause 1 over the magnitudes: two seeks past two different notes, with automation opening the gate at the destination because ADR-0050 clause 5 cuts every crossing note's own. `admission`'s `admission_stays_linear_in_the_node_count` guards how the two per-scope report figures are *computed*: the obvious form asks each node whether its scope holds a playable node, which is a scan inside a scan and runs twice per compile — and an oversized plan pays it before the `max_nodes` refusal. Measured at 4 096 nodes in release: 479 ms quadratic against 4.5 ms linear, so the test's 400 ms ceiling is two orders of magnitude of headroom rather than a timing comparison. `render_scratch` charges the expansion, over **both** plan shapes — a silent plan writes one control per event and a real voice writes three — and compares the IR figure admission charges against what the plan expands to, so an under-charged scratch fails there rather than by being overrun. Mutations run and caught: a quantum-rate pitch destination; collecting from every node rather than from the scope; sharing one table for two distinct scales; comparing the node instead of the scope in the ambiguity check; dropping the expansion; displacing the magnitudes by one frame; and neutralising the catch-up's magnitude restoration. **The bend clause was built by `P06-S003`**, held by `voice_tests`: `a_bend_moves_one_occurrence_by_its_cents_under_the_semitone_law` (a +100-cent bend on one voice renders exactly what a sample-positioned write of the frequency the law resolves for one semitone renders — the law's own figure, reached by two paths — and differs from the unbent render), `a_bend_reaches_only_the_occurrence_it_names` (two voices, the bent note at half velocity: the render is the bent note alone plus the other alone, so neither the other voice nor the velocity row moved), `a_new_occurrence_on_a_voice_starts_unbent` (the next note on a bent-then-released voice reads its own key's frequency from the oscillator's state), `a_bend_for_a_note_a_steal_ended_is_dropped_and_counted_with_its_release`, `a_bend_naming_no_open_note_is_refused_at_preparation`, `a_bend_of_a_note_that_took_a_voice_is_displaced_with_its_start`; the modulator-in-force case by `a_sample_positioned_write_and_a_notes_pitch_both_reach_the_kernel_composed`, which a single-layer first draft failed; `simulated_ingress`'s `a_live_bend_moves_the_note_it_names_as_the_compiled_one_does` and `a_live_bend_of_a_note_whose_start_is_deferred_waits_with_it` (live and compiled bends render the same samples on a pitched voice, and differ from the unbent render) and `a_live_bend_naming_a_note_the_producer_does_not_hold_is_refused_as_an_orphan`; and `transport_activation`'s `a_bend_of_a_note_opened_before_the_anchor_is_omitted_and_counted`. Five mutations run and caught: a note-on keeping the previous occupant's bend; a bend landing on every row of the note; a bend written as an override rather than the occurrence's layer; a deferred live bend never published; an omitted bend not counted. **One independent read (agy, `gemini-3.8-flash-high`, over the source and over the tests separately; codex out of quota) found one defect and four lesser points, all repaired**: the loop's passes resolved a bend's note from the live registry at pass time, after the same call's releases had been applied, so a bend followed in one call by its note's release moved nothing — the node is resolved once with the target and carried on the due event; a bend waiting with a deferred start took no room and could fail at publication — it is charged as the entry it publishes and refused for want of room; a waiting bend was published without regard to whether its start had been — it waits for the start; a displaced time the clock cannot hold was refused as an orphan — it is refused as past the horizon; and a taken note's bend was counted with its release — it has its own count. The test read found a tautological assertion in the orphan-bend test and a stale heading on this row, both corrected. **Two properties are not covered, and neither is deferred silently.** The order of the two writes *within* one offset is unfalsifiable here — measured, not assumed: moving the magnitudes after the gate fails no test, because a kernel applies every control due at a frame before it writes that frame and the envelope's gate law does not read the velocity. The order is kept because it is the one that stays correct if a kernel ever does. And a digest collision is not constructible, so the content comparison carries that case structurally. **The velocity refusal is unreachable here and says so**: the one playable kind declares a velocity destination, so a scope with a playable node always has one, and `the_velocity_refusal_has_no_constructible_case_in_this_phase` records that rather than leaving an untested branch unexplained. **The lowerer carries a project's own magnitudes**, covered in `pertylizer`'s lowering tests: two songs differing in one field render an octave apart and half a velocity renders half the peak — ratios rather than inequalities, so a lowerer sending a constant would fail them, which is mutation-verified; a placement's transpose is *applied* rather than reported and renders what authoring the transposed pitch renders, also mutation-verified; a transpose that leaves the keyboard falls back to the **authored** pitch, which is what V1's own `sequencer_engine::make_pending_note` does — an earlier revision refused the whole performance on the belief that V1 dropped such a note, and an independent review read the V1 site and refuted it; a persisted transpose that is not a keyboard offset is refused by name **and by value**, before the arithmetic rather than after, because `Semitones` is a transparent `f32` and an infinity overflows `Pitch::transpose` into a panic — mutation-verified against that panic; a saved velocity that is not a number is refused, while an out-of-range one is **not** caught here and the row says so, because `synth_core::Velocity` clamps at deserialization and the substitution happens in the project format's own type; and both pinned corpus cases now render from their own bytes, which is the work list's precondition — "before rendering the first saved pitched note, close P03-R003 with minimum typed pitch and velocity payload semantics" — discharged. What that does **not** close is a parity claim: V1 applies one saved velocity twice, at the envelope's own sensitivity and again at voice output, and V2 applies it as one scale on the envelope, so every arrangement placing a note is marked `UnsupportedScope` and the A/B path refuses to compare it. The composition is Phase 6's, and the work list is explicit that closing `P03-R003` does not decide it; Phase 4 exits carrying it as the named residual `P04-R001`, so Phase 6 inherits it before it builds the law. Four defects an independent review found are covered by their own regressions: a velocity written through the *parameter* path could invert or over-amplify the envelope, so the state is a typed `NoteVelocity` written through its **saturating** constructor — a second constructor beside the refusing one, so the type owns the policy rather than a comment at the assignment — and `2.0`, `-1.0` and `0.25` are asserted to render `1.0`, `0.0` and `0.25`, with the note payload never reaching it because a payload velocity is built through `NoteVelocity::new`; the report's tuning charge counted scopes no note reaches, which the preflight is allowed to **refuse** on, so the charge is computed over the scopes holding a playable node — one function serving both the preflight and the exact report — and `a_plan_is_not_refused_for_a_tuning_no_note_reaches` reproduces the false refusal under a prepared-byte limit between the exact charge and the former bound; the plan's tables are deduplicated by content rather than by digest; and the magnitude range is a typed pair with private fields, so the start-plus-length arithmetic exists once inside `CompiledPlan::note_magnitudes_of` — which takes a `NoteSlot` rather than a bare target, so a slot from another plan is refused instead of yielding an in-bounds slice of unrelated entries. **The composition clause was built by `P06-S004`**, held by `voice_tests`: `the_envelope_scales_its_level_by_v1s_sensitivity_law` (a voice with the envelope's sensitivity at a half and no scaler renders, at half velocity, exactly `1 − 0.5 × (1 − 0.5)` times the full-velocity render, sample for sample, and at a sensitivity of one exactly half) and `a_velocity_scaler_applies_v1s_output_law_after_the_envelope` (the same voice with a scaler at V1's default renders, at half velocity, exactly a quarter of the full-velocity render — the product — and with the scaler's sensitivity at zero the envelope's factor alone). Both are exact comparisons of two renders rather than tolerances, because the formulas are V1's bit for bit and a rounding would be a defect. `node_representation` holds the scaler as the eleventh declared kind with its two controls, and `descriptor_destinations_are_sample_positioned` holds its velocity destination to the sample rate as it holds the envelope's. Bit-identical: EVD-0013's aligned render and the three `quantum_cost` digests reproduce, because every existing fixture authors the envelope's sensitivity at one, where `1 − 1 × (1 − v)` is `v` exactly. **The lowerer's half** is in `pertylizer`'s lowering tests: `v1s_two_sensitivities_compose_to_the_velocity_squared` renders one saved instrument at V1's defaults at full and half velocity and asserts the peak ratio a quarter, which a single scale would fail at a half; `a_single_placed_note_has_no_missing_stages_and_admits_comparison` and `a_saved_instrument_and_song_render_through_v2_and_are_audible` assert no diagnostic names the composition, over one note and over four, while the first now admits comparison after S007 represents the terminating stages; remaining diagnostics on other inputs still exclude a verdict; `the_envelopes_own_sensitivity_lowers_from_vel_sens` authors the envelope's `vel_sens` at zero, with the fixture's amplitude sensitivity also at zero so the scaler is unity, and asserts half the velocity renders the same peak, which a lowerer sending V1's default fails; and `a_saved_notes_own_velocity_reaches_the_render` keeps its half-velocity-half-peak ratio by authoring the fixture's amplitude sensitivity at zero. Four mutations run and caught: the envelope ignoring its sensitivity; the scaler dropping its unity term; the lowerer placing no scaler; and the lowerer sending V1's default in place of the saved `vel_sens`. The earlier residual — Phase 4's `P04-R001`, that V1 applies one saved velocity twice and V2 once — is closed by this. **One tuning through every path is held by `P06-S006`** (`tests/tuning_paths.rs`, with `common::nineteen_tet`): `the_sequenced_offline_and_live_paths_render_one_key_the_same_under_nineteen_tet` (the compiled stream, the offline render over the same events — one quantum of carry apart, as the offline path trims the priming quantum — and the live boundary offering the same edges render key 72 as the same samples under nineteen-tone; the render differs from twelve-tone's; and two keys under nineteen-tone resolve to two frequencies **at the plan**, through `magnitude_value`, and render two pitches over one span — the control a first draft lacked, whose two renders spanned different lengths and crossed zero the same number of times by coincidence, and the one that catches a resolution ignoring the key, since the two tables differ at every key including the reference); `the_observation_tap_reads_the_pitch_the_output_carries_under_nineteen_tet` (the analysis-facing path: a tap on the voice's output, read block by block with nothing dropped, holds exactly the output's samples one quantum of carry earlier, and reads two pitches under the two tunings); `a_locate_restores_the_pitch_through_the_tuning_the_plan_states` (the activation catch-up under the two tunings restores two pitches, and the nineteen-tone one crosses zero at the straight render's rate); `simulated_ingress`' `a_live_note_under_nineteen_tet_reaches_the_same_samples_as_the_compiled_one`; and `sampler_tests`' `the_rate_is_the_scopes_tunings_ratio_under_a_non_twelve_tone_scale` (the sampler's rate is the nineteen-tone table's ratio for key 72 over the root, not an octave). The lowerer states twelve-tone for every saved project, because that is all V1 plays, and per-project selection is Phase 10A's authored model. Mutations run and caught: the catch-up restoring no pitch; the live boundary dropping the offered key; every key resolving to the reference; and the sampler's root resolving through twelve-tone whatever the scope states. **One independent read (agy, `gemini-3.8-flash-high`; codex out of quota) found one real point and four lesser ones, all repaired**: the seek test's name and comments credited the boundary release with lowering the sampler's trigger while `SOUND-INV-026`'s row credits the catch-up's restore — the test is renamed for the behaviour it measures and its comments say which mechanism holds; a helper's doc comment had been split from its function; an assertion message counted twelve steps as nineteen; a doc comment placed a release after the destination it precedes; and two two-tuning comparisons did not first hold the twelve-tone render audible. **One finding is not a defect**: that the tap and the output have equal lengths and the carry assertion must panic — measured, the tap holds one quantum fewer frames than the output, and the test passes as written |
-| SOUND-INV-022 | **Built by `P05-S008`; the subscription is `HOST-INV-023`'s and owed to its consumer.** `NodeDeclaration::taps` is the single source: `only_the_monitor_declares_a_tap_and_a_tap_names_an_output_port` holds every kind to no tap but the monitor, the monitor to exactly one on an output port carrying audio, and the catalog's taps to the declaration's. **The plan derives its table from the declarations**: `a_tap_exists_only_through_a_declaration_and_names_the_node_and_port` compiles the same voice with and without a monitor — one tap against none — resolves it by node and port, refuses a node whose kind declares none and a port the monitor declares none on, and reads the tap's region back as the monitor's own scheduled output; its cost is one quantum of the port's layout. **Admitted by count from the same walk**: `admission`'s refusal case for `max_observation_taps` is two monitors against a profile allowing one, refused naming both counts, and the `MaxObservationTaps` row's requested figure is what the table holds (`a_tapped_signal_stays_live_to_the_end_of_the_quantum`). **Passive**: `a_monitor_is_passive_and_its_tap_reads_the_signal_that_passed_through` renders the monitored voice bit-identical to the unmonitored one, and reads the tapped region after a render as exactly the last quantum the caller received, with the following quantum as the control that this is a signal point and not a period; `the_monitor_kernel_passes_its_input_through_in_every_input_state` holds the kernel's patched, in-place and unpatched branches. **ADR-0005 clause 6 has its case**: the arena pins a tapped virtual slot to the end of the schedule, so no later operation writes it and no in-place merge takes it over; the test's control re-runs the assignment unpinned and shows a later gain *would* have reused the region. **The exit gate's fifth bullet** — the same project compiles headless and with observation enabled to the same plan — holds structurally: compilation takes no observation input at all, a tap's presence depends on a declaration alone, and there is no subscription surface to vary. Mutations run and caught: the arena not pinning; the monitor writing silence; the compiler ignoring declared taps; the admitted count not the declarations'; the tap region not remapped through the arena; the catalog presenting no taps; the monitor declaring none; `resolve_tap` ignoring the port. Bit-identical: EVD-0013's aligned render and the three `quantum_cost` digests reproduce. **One independent read found two defects, both repaired**: the exhaustive kind fixture behind the registry test omitted the monitor, so the new kind's preparation, byte accounting, ports and forwarding were never exercised there — it is in the fixture and the declared count is ten; and the tap's byte rate was a raw `u64` on a public row — it is a `QuantumBytes` newtype, a rate its own type so a subscription's admission cannot take it for a byte total. **The subscription over the tap is built by `P05-S009`** (`HOST-INV-023`'s row): the reachable half — admission against the plan's taps, the bounded lossy ring, the per-quantum push after the schedule walk — with the live contract Phase 9's to verify; `PreparedRenderer::tap_block` remains a test-only read of the region itself. The declaration's latency, tail, reset and execution-scope fields are not built: no consumer in this phase reads one, and each is owed to the first that does |
-| SOUND-INV-023 | **Built by `P05-S007a`, with the modulation layer's producer owed to Phase 7.** `node::ModulationLaw` is the closed set, one per `ControlSpec`, and `a_declared_control_pairs_its_law_with_its_unit` holds every declared control to the record's pairing — a frequency semitone-additive, a linear amplitude decibel-additive, a level normalized-additive, a gate thresholded because the envelope explicitly supports it — and every note destination to a law that admits a write; `discovery_is_derived_from_the_declarations_admission_reads` holds the catalog's law to the declaration's. **The arithmetic** is `ModulationLaw::resolve` in `render::slot`, and `each_law_resolves_as_adr_0007_states_it` checks every law against the record's figure with a neighbouring law giving a different answer; `every_law_resolves_to_its_base_at_its_identity` is the property the bit-identical renders rest on — `2^0` and `10^0` are exactly one — with the one bit an additive law loses, a negative zero's sign, recorded rather than claimed away. **The composition** is `SlotState`: base, override and modulation, the law, the type's clamp, then `ParameterValue::saturating` for the exponential laws' overflow; `an_override_replaces_the_base_and_leaves_the_modulation_in_force` is clause 2's last sentence on the slot alone. **Every write path reaches a kernel through the slot**, each with its own falsifier in `parameter_slot_tests`: a quantum-rate `apply` (an amplitude override under −20 dB renders a fifth of the unmodulated peak, not one), a sample-positioned `SetParameter` and a note's key through the magnitude expansion (both land exactly doubled under +12 st, read from the oscillator's state), an adopted activation's gate-downs through the same `push_timed_control`, and **the catch-up as an override-layer write** — `an_activations_catch_up_is_an_override_write_and_keeps_the_modulation_in_force` seeks past a note under +12 st and reads the restored A4 doubled, which a catch-up writing the flattened figure into state would fail. The gate's law is checked at the kernel: a caller's 0.3 releases and 0.6 holds, and what the envelope holds is exactly the boolean. **A kernel composes nothing, by scan**: `a_kernel_composes_nothing_and_the_law_is_applied_in_one_place` refuses the law, the slot, the composition call and both exponentials in `node/kernels.rs`, with the slot file as the control that those names exist, and walks the crate for exactly one definition of the law's arithmetic; the slot module is in the purity scan's region, `exp2`, `powf` and `clamp` are on its allowlist with their reasons, and every `clamp` in the region is held to two literal bounds. **Refusal at admission** is the compiler giving a not-modulatable control no slot and no address, and a note destination on such a control refusing the plan by name (`DestinationWithoutSlot`); no declared control is not-modulatable, so that branch is built but unexercised and the declaration test is what keeps it unreachable. Mutations run and caught: `apply` handing state the caller's value; `push_timed_control` bypassing the slot; an override that does not land; a prepared slot starting at zero rather than its identity; the catch-up falling back to zero rather than the row's base; the compiled base being the declared default rather than the prepared value; the semitone law dividing by six; the gate declared not-modulatable; a kernel calling `exp2`; the catalog presenting a fixed law; a note's gate and a magnitude each resolving to the neighbouring slot. Bit-identical after the rewiring: EVD-0013's aligned render and all three `quantum_cost` digests reproduce, which is the identity property above seen end to end. **One independent read found four defects, all repaired**: the slots the renderer allocates were not in `mutable_state_bytes`, so a profile limit between the reported and the actual figure admitted a plan that allocated past it — `slot_payload_bytes` now charges one `SlotState` per writable control into that row, and `the_slots_the_renderer_holds_are_charged_to_the_mutable_state_row` holds the row to one record per scheduled record plus exactly what preparation holds; the note-destination binder resolved each destination by a search over the target table, quadratic in the node count for a scope of many pitch destinations and run before the exact budget refusal — it now indexes the table once, and a node's own note control is found among its own slots; the catch-up share counted every declared control while a not-modulatable one compiles to no target, overstating the batch — the count now applies the same `admits_writes` filter; and the slot held its base, override and sum as raw floats, erasing the parameter value's finite invariant and the sum's unit — they are a `ParameterValue`, an `Option<ParameterValue>` and a `ModulationSum` newtype now, with the raw arithmetic confined to `resolve`. **Owed**: the modulation sum's producer (Phase 7), the controller layer (built by `P07-S004` below), and `SOUND-INV-024`'s segment (`P05-S007b`) **`P07-S002a`'s controls** are held in `tests/modulation.rs` on rendered bits against the node alone written the composed value at every boundary: `an_lfo_on_the_filters_cutoff_is_the_filter_driven_by_the_composed_corner_at_each_boundary` (two octaves of sweep, with the unmodulated control), `an_lfo_on_the_filters_resonance_is_the_filter_driven_by_the_composed_quality`, `an_lfo_on_the_envelopes_attack_and_sustain_is_the_envelope_driven_at_each_boundary` (three notes, the attack read where each gate rises and the sustain where it is held), `a_corner_with_no_usable_filter_holds_the_coefficients_in_force` (two hundred semitones past Nyquist and a quality below zero both render the unmodulated filter, finite), `a_duration_moved_below_zero_is_an_instant_segment`, and `the_filter_and_the_envelope_are_discoverable_with_their_new_controls`. The evidence digests reproduce, since an unmodulated plan reads the prepared coefficients and converts its durations to the frames preparation counted. **`P07-S002b`'s lowering** is held in `pertylizer`'s lowering tests: `a_step_lane_lowers_to_v1s_emissions_and_a_restore_at_the_songs_end` (two emissions in the control's unit through V1's descriptor, the restore of the prepared base at the song's end, and the render bit-identical to the same plan given those writes by hand beside its own note edges, with the unautomated render as the control), `a_linear_lane_emits_v1s_staircase_through_v1s_curve` (960 emissions of a full-pattern ramp, each `value_at`'s value at its tick and each past the sequencer's threshold from the last), `two_writers_on_one_target_at_one_sample_are_refused_by_name` (overlapping placements refused naming both patterns and the target; end-to-end placements, a `Clip` placement whose lane ends with its pattern, two targets at once, and two lanes on one target inside one pattern), `a_lane_runs_where_v1_runs_it_and_another_instruments_lane_is_skipped`, `a_lane_on_a_module_the_patch_lacks_is_v1s_no_op` (bit-identical to the unautomated render, and the peak agreeing from the saved modules alone), `each_instrument_parameter_lane_reaches_its_control`, `the_lane_classes_v2_does_not_carry_are_refused_by_name`, `the_declared_event_peak_counts_the_lane_writes` (three writes in one window, the restore counted beside a release), `a_lane_lands_on_the_lowest_module_of_its_type_as_v1_resolves_it`, `two_writers_landing_on_one_sample_from_disjoint_ticks_are_refused` (8 kHz at 1000 BPM, with the successor one tick later, and one lane emitting twice on one frame, as the controls) and `an_automation_walk_past_the_tick_bound_is_refused_by_name` (one tick past the bound refused, the bound itself lowering). Mutations run and caught: emitting every tick; a move of exactly the threshold emitting; no restore; the restore at the start; conflict on adjacency; conflict ignoring the target; a `Clip` lane running past its pattern; every lane declared; the raw lane value in place of V1's denormalization; the last module of a type; the resonance clamp dropped; the peak omitting the restores, or the writes; a muted track's lanes skipped; another instrument's lane lowered; a write one quantum late; the sample-collision check dropped, or ignoring the writer; the tick bound dropped; inert lanes kept for the conflict check. **One independent read (codex, `gpt-6-astra`) found three defects, all repaired**: the tick walk ran before any bound and a long valid placement could stall preparation — it is bounded in ticks and refused by name first; two overlapping lanes on a module the patch lacks were refused although both are V1's no-op — inert lanes are dropped before the conflict check; and two lanes disjoint in ticks could land on one sample at a low rate and a high tempo, where the second silently won — the collision is refused where the positions are known. **`P07-S003`'s lowering** puts V1's Mod Matrix slots and Mod Grid targets on `SOUND-INV-027`'s edge — the corpus's `CORPUS-0003` lowers to one edge of `0.7 × 48` semitones from a voice-scope LFO into the filter's cutoff, and a global Mod Grid LFO into a module-backed target to a global-scope node and an edge, each edge marked for the timing the corpus calls an intentional correction — held in `pertylizer`'s lowering tests, which the lowering specification's `LOWER-INV-004` row names; nothing in this crate changed **`P07-S004`** is held by `tests/controllers.rs`: replacement and clear over changing automation at off-boundary positions, bipolar and unipolar rejection, own-note source values at two voices, occurrence reuse and release velocity, source-scope refusal, controller catch-up under four partitions, note-source reset on seek, source modulation against a sine driven by the resolved frequency, live/compiled equality across deferred starts without coalescing, and ingress exhaustion with release capacity retained. `parameter_slot` holds replacement over simultaneous modulation and expression. |
-| SOUND-INV-024 | **Built by `P05-S007b`; `P05-R001` closed by ADR-0104 Stage 5 (`VoiceAmplifier` `VOICE_AMPLIFIER_LEVEL` declares `Smoothing::Quantum`).** `Smoothing` is the per-parameter policy on `ControlSpec`, `None` or one quantum; `a_declared_control_pairs_its_law_with_its_unit` holds every gate and every `ControlRate::Sample` destination to `None`, and the catalog presents the policy beside the law. **The segment** is `SlotState`'s current value, target, add-per-frame and remaining count: a resolved value is the target, `retarget` fixes the add from the **current** value, and `advance` writes one quantum of values — one add per frame, with the segment's last frame assigned the target exactly — into the slot's buffer before any kernel runs, in the one loop in `render/hot.rs` that moves a segment. **The kernel reads per frame**: `NodeIo::ramps` is the node's quantum-rate control buffers in declaration order, `ramp_of` names one, and the sine, sawtooth, and voice amplifier read their amplitude/level from it on every frame; the `Sine` and `Saw` state variants lost their amplitude field, `NodeState::set_control` is gone, and the stored base a slot starts from is `kernels::authored_value`'s read of the prepared record. `parameter_slot_tests` holds each clause: `a_segment_reads_past_its_start_on_its_first_frame_and_exactly_its_target_on_its_last` (first frame one tenth of the way over ten frames, monotone, last frame `== 1.0` by bits, later frames held, and a `None` policy a step on its first frame); `a_retarget_mid_segment_continues_from_the_current_value_not_the_previous_target` (halfway toward one, a write of zero starts from a half and reaches zero exactly); `the_kernel_reads_the_segment_per_frame_and_a_step_policy_renders_as_before` (through the renderer: under the seam's one-quantum policy every frame of the write's quantum is the stepped render scaled by `(k + 1) / 64`, and from the next quantum on the two renders are identical — the phase untouched by the per-frame read); `a_seeded_slot_takes_its_next_write_as_a_step_whatever_its_policy` and `an_activation_never_ramps_even_under_a_smoothing_policy` (adoption seeds every slot, the catch-up's write lands in force on the first quantum the new mapping governs, and the seed is spent by that one write). A gate and a pitch destination are unsmoothed by declaration and land as timed controls at their render position, which `SOUND-INV-016`'s and `SOUND-INV-021`'s tests already hold. **Charged**: one quantum of `f32` per quantum-rate writable control, in `slot_bytes` beside the slot itself, and `the_slots_the_renderer_holds_are_charged_to_the_mutable_state_row` compares it with what preparation holds. The purity scan covers the advance and the read: `advance`, `retarget` and `seed` are defined in the region, `ramp_of` in the kernel file, and `Option::or` and `slice::last` are on the allowlist with their reason. Mutations run and caught are listed in the slice's commit. Bit-identical: EVD-0013's aligned render and the three `quantum_cost` digests reproduce, which is what a zero-frame segment reproducing every step means. **One independent read found three defects, all repaired**: the two `usize` index tables preparation allocates beside the buffers — a buffer offset per slot and a per-node run table — were not in `mutable_state_bytes`, so a plan admitted at its ceiling allocated past it — they are charged now, the offset with its slot and the run table per scheduled record plus a terminator, and the charge test holds both against what is held; the increment's endpoint subtraction could overflow for two legal finite values of opposite sign, making the first advance saturate to the target instead of ramping — it is computed in `f64` and narrowed once divided; and the EVD-0009/0010 harnesses fed their hand-built sine a unity ramp while the fixture authors `0.8`, so their arm-against-renderer comparisons were of two signals — each harness now seeds its ramp from the prepared record. Running them to confirm that showed both had been panicking at admission since `SOUND-INV-021` — their voice scope named no tuning, and the gate compiles examples without running them — so their fixtures now declare one, and both run to completion with their arm checks passing. **Decided 2026-09-05 / closed in ADR-0104 Stage 5 (`P05-R001`):** `VoiceAmplifier`'s `VOICE_AMPLIFIER_LEVEL` is the first declared `Smoothing::Quantum` parameter, verified against the pre-declared A/B falsifier in `tests/output_stages.rs` (`p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier`: `Smoothing::None` fails at `-31.43 dB` HF energy and `6.604x` peak delta; `Smoothing::Quantum` passes at `-60.59 dB`, `0.866x`, and bit-for-bit equality across host block sizes `37, 64, 256, 512`), closing `P05-R001`. Oscillator amplitudes and mix channel faders remain `Smoothing::None` (V1 parity). **Owed**: nothing of this invariant to a later slice |
-| SOUND-INV-025 | **Built by `P06-S001`.** `voice_tests` (in-crate, to read the state table and the prepared records) holds each clause against a four-voice plan: `two_overlapping_notes_render_as_the_sum_of_two_single_note_renders` (sample for sample, and louder than either alone), `a_release_ends_its_own_voice_and_no_other` (after the second note's release the render **is** the first note alone, bit for bit), `a_release_of_a_key_ends_the_newest_open_note_on_that_key` (two notes on one key, the softer struck second; the one release leaves the first, which ending the oldest would not), `each_note_lands_on_its_own_instance_and_the_rest_stay_at_rest` (two keys' frequencies and two held gates on two instances, the prepared frequency and a released gate on the other two, read from the kernels' state), `a_parameter_write_to_a_voice_scope_control_reaches_every_instance` and `a_quantum_rate_write_to_a_voice_scope_control_reaches_every_instance` (a gate write and an amplitude write on four voices render four times the one-voice render of the same writes, on the sample-positioned and the quantum-rate path), `a_quantum_full_of_fanned_out_writes_has_room_in_the_control_scratch` (the compiled share's worth of gate writes in one quantum on sixteen voices: every instance's run fits, where a scratch sized on a note-on's expansion drops the trailing runs without a word), `the_preflight_arena_bound_covers_a_voiced_plans_exact_arena` (a plan refused on its voice count carries the preflight's scratch row, and that bound is not below what lowering the same plan takes), `prepared_data_is_shared_and_state_is_per_instance` (twelve node steps over three prepared records plus the sum's four, sixteen rows and four addresses, the prepared row grown by the sum's DSP records and every added step's input bindings, the mutable row equal to what preparation holds), `a_plan_with_one_simultaneous_note_has_one_instance_and_no_voice_sum`, and `the_voice_count_is_admitted_as_derived_from_the_producers` (`LimitExceeded` names `MaxActiveVoices`, the derived four and the profile's two). `note_identity`'s `two_voices` fixture — a voice-scope chain feeding an instrument-scope amplifier, sixteen indices — is the cross-scope case: its releases interleaved across the two nodes each end their own note, which is the consumer outside the scope reading the sum rather than instance 0. `admission`'s `an_output_declared_in_the_voice_scope_is_refused` names the refusal and admits the same plan with a global output; `transport_activation`'s `a_release_across_the_anchor_pairs_by_key_and_not_by_node` (key A before the destination, key B after it on the same node, A's release after B's note-on: the release is the omitted crossing one and B's pair is stamped, where a walk keyed by node alone refused the activation as unmatched) and `a_loops_crossing_release_closes_its_own_key_and_not_a_note_open_inside` (a producer admitted two, a loop whose pass holds three: refused on the loop's own rule, where a walk keyed by node alone let the crossing release close another key's note and admitted a loop whose first wrap over-emits); `scratch_tests`' `the_fan_out_width_is_the_voice_count_only_where_a_voice_control_is_sample_positioned` (one for a voice scope with no sample-positioned control at every polyphony, the voice count for the real voice, and the IR's figure equal to the plan's); and `tap_tests` holds each tap row to its own instance's step and that step's region. The purity scan covers `accumulate`, `voice_row` and the fan-out, with `then_some` on the allowlist with its reason. Bit-identical: EVD-0013's aligned render and the three `quantum_cost` digests reproduce, after the repairs as before them. **Seventeen mutations run and caught**: every note routed to instance 0; a quantum-rate write reaching the first row only; a sample-positioned write likewise; the accumulate adding nothing; the sum skipping instance 0; rows claiming one instance; the instance count not floored at one; state records not per instance; a release ignoring the key; a release ending the oldest of one key; the derived count not admitted; the fanned-out write not charged; a tap row naming instance 0's step; the fan-out width always the voice count; the depth table ignoring the key; the arena bound counting each node once; an output in the voice scope admitted. **One independent read found eight defects, all repaired**: the activation walk's history and suffix depths, and the loop's before and inside depths, were kept per node while the release rule had become per node and key — a release of a key opened before the anchor could be absorbed by a key opened after it and the activation refused as unmatched, and a loop's crossing release could close another key's note and undercount the pass — they are one `NoteDepths` table per `(slot, key)` now; an `Output` in the voice scope was accepted and read one instance, silently dropping the others — refused at validation as `OutputInVoiceScope`; the preflight arena bound counted each authored node's region once where every instance writes one — it counts scheduled records now; the timed-control scratch was charged `N` writes per event for every plan, refusing or over-allocating a plan whose voice scope has no sample-positioned control — the width is the widest `ControlRate::Sample` group's instance count, derived on both sides and held equal; every tap row named instance 0's step; the sum-source membership test was a linear scan per voice node over a sorted list — a binary search now; and the target's instance count was a bare `u32` — it is a `VoiceCount`. **`P06-S002` built the compiled path's stealing**, held by `voice_tests` against sample-exact oracles built from single-note renders: `a_full_producer_takes_the_oldest_voice_fades_it_and_starts_the_new_note_when_the_fade_ends` (two voices held, a third note: the oldest fades over 128 frames by the sum kernel's own gain, the other plays on, and the new note is the note rendered from time zero on a fresh stream shifted to where the fade completes — the reset voice's oscillator restarts at phase zero, which a note rendered alone at that position would not; the taken note's release counted once), `the_taken_voice_is_reset_so_the_new_note_attacks_from_silence` (the same under a 10 ms attack, where an un-reset envelope would hold full level), `a_same_note_policy_retriggers_the_held_key_at_once_and_without_a_fade` (the held key's voice carries the new velocity from the new note's own position), `a_same_note_policy_takes_the_newest_held_note_of_the_key` (two held notes on one key: the newer is taken), `a_one_voice_stealing_plan_sums_its_single_voice_so_the_fade_has_a_step`, `a_plan_declaring_no_stealing_refuses_a_full_producer_as_before` (the minter's over-emission, at the third note), `a_steal_whose_expansion_overruns_the_compiled_share_is_refused_at_preparation` (the share's worth of writes where the reset and the new note land: the source admits, preparation refuses by name), `the_steal_expansion_is_derived_alike_from_the_ir_and_the_plan`; `node`'s `every_declared_control_is_below_the_reserved_floor`; and `transport_activation`'s `a_history_that_steals_builds_and_counts_the_taken_notes_release` (a stealing history is not an over-emission; the taken note's release is counted, the crossing ones omitted). Bit-identical under `None`: EVD-0013's aligned render and the three `quantum_cost` digests reproduce, and the sum kernels take their old loop when no fade is in force. `a_note_shorter_than_the_fade_still_starts_and_ends_on_the_voice_it_took` and `an_oldest_policy_fades_a_taken_voice_even_when_the_keys_match` hold the displaced release and the policy's shape; `transport_activation`'s `a_loops_repeating_pass_charges_a_steals_expansion_where_it_lands` holds the loop's density rule to the expansion. **`P06-S002b` built the live boundary's steal**, held by `simulated_ingress` to the compiled path bit for bit: `a_live_note_on_into_a_full_producer_steals_as_the_compiled_one_does` (the same three notes offered live and stated compiled render the same samples; the taken note's release is counted once at the boundary and no orphan is reported), `a_live_release_offered_while_the_start_is_pending_is_displaced_with_it` (a note shorter than the fade keeps its length on both paths and is silent after its displaced release), `a_live_same_note_retrigger_matches_the_compiled_one`, and `a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name` (under `None` the hold runs out with the voices and the drop names it, as before). The simulated source is still written at one site, `envelope_for`, which the scan holds. `a_voice_taken_twice_before_its_first_victims_release_counts_every_release_and_leaks_no_hold` (five notes on two voices, every release counted, the next note-on finding a hold), `a_live_note_arriving_while_a_taken_voice_waits_to_start_takes_the_other_voice`, `a_live_note_on_finding_every_voice_waiting_to_start_is_dropped_by_name`; and on the compiled path `voice_tests`' `a_voice_waiting_to_start_is_not_taken_and_a_released_one_stays_committed_to_its_tail` (read from the stamped events: the second fade names the started voice, and no start lands on the committed index) and `a_note_on_finding_every_voice_waiting_to_start_is_an_over_emission`. **Nine mutations run and caught** at the boundary and in the book: the newest voice taken; a pending note's release not displaced; a taken note's release treated as an orphan; the deferred start never published; a waiting or ending voice eligible in the book; a released index freed at its authored position; the boundary freeing a deferred note's index at the offer; the boundary taking a waiting voice; a second victim on one voice overwriting the first. **One independent read (agy, `gemini-3.8-flash-high`; codex out of quota) found three defects, all repaired, and made two observations that were not defects**: a voice whose start was pending was refused as a victim only while the record lived, and the record lived forever once the note had started with no release yet — the record now lives until the release is published and says whether the voice has started; a note released while its start was pending had its index freed at the offer, so a later note could mint onto a voice whose deferred start then clobbered it — the index is freed when the displaced release lands, by a sweep at the next offer, and the compiled path had the same hole in the minter, closed by deferring its releases likewise; a voice taken twice before its first occupant's release lost that occupant's record, so the release became an orphan and its hold leaked — taken notes are recorded per reservation, with an evicting list for those whose hold went with the voice. Not defects: the deferred records are indexed by the identity's index into a table sized by the whole partition, which the disjoint ranges make exact; and the ring's room is charged for what waits outside it by design, now as the two live-class entries a start publishes. **Ten more mutations run and caught**: the steal taking the newest voice; `SameNote` taking the oldest of the key; the fade never decaying; the envelope ignoring the reset; a release after a steal not counted; the expansion not charged to the share; the history refusing instead of stealing; the taken-in note's release left at its authored position; the repeating pass charging the authored position alone; `Oldest` retriggering a shared key. **One independent read (agy, `gemini-3.8-flash-high`, over the source and over the tests and specifications separately; codex was out of quota) found five defects, all repaired**: a note taking a voice by fade-then-start had its release left at its authored position, so a note shorter than the fade was released before it started and never ended — its release is displaced with its start; the loop's repeating pass charged a stealing note-on at its authored position only — it charges the reset and the delayed start where they land, and the displaced release; a fade or reset's instance index was taken from the identity unchecked — it is bounded as `voice_row` bounds a note's; a fade naming no live note was released silently — it is counted as an orphan; and two doc comments had been attached to the wrong functions. Two of its findings were not defects and are recorded as such: the scheduler's per-quantum figure is the plan's compiled share rather than a measure of the input stream, so the expansion cannot outgrow it once the stamped positions pass the share check; and the `SameNote` test's ending — the taken note's release ending the taking note — is the compiled stream's key-pairing rule, now stated in the invariant above, not the identity clause's violation, though the test's own comment had explained it wrongly and is corrected. **Owed**: `P04-R001`'s velocity composition, which lands on the per-instance velocity row this slice made **Determinism under pressure is held by `P06-S007`** (`tests/determinism.rs`), the phase's exit evidence: five overlapping notes on a two-voice plan under the oldest-voice policy, where the third, fourth and fifth note-ons each take a voice while the previous victim's fade still runs, then every release, then a sixth note once every voice is free. `a_polyphonic_render_under_stealing_pressure_is_bit_identical_run_to_run_and_across_partitions` renders it twice — the second time from a freshly compiled plan, so preparation is inside the claim — and under four host partitions — one call, the harness's block, the quantum, and an uneven one — and holds every render to the first by bits, with the scheduler's count of releases after a steal (three) equal in each; `the_offline_render_under_stealing_pressure_is_the_compiled_streams_render` holds the offline render to the compiled stream one priming quantum apart, and to itself; `the_live_boundary_under_stealing_pressure_is_bit_identical_run_to_run_and_to_the_compiled_stream` holds the same edges offered live to the compiled render by bits, with the boundary's count of releases after a steal equal to the scheduler's, and a second live run to the first. Every comparison is of bit patterns, not values, so a `-0.0` against a `0.0` fails. Three mutations run and caught: the offline render keeping its priming quantum; a sine's initial phase taken from a process-wide counter where the renderer initialises its states — which every render performs, so it fails all three; the offline and live tests also hold the stream audible and its steal count at three, so neither passes on silence or on a render that ignored the pressure; and the live boundary counting no release after a steal. **The gate's "fixed project seed" is not held**: nothing in V2 consumes randomness, no node kind carries a seed, and what a seed is belongs to Phase 7's ADR-0008 — the exit review carries the clause as a named residual rather than claiming it, as Phase 5 carried the digest clause as `P05-R002` |
-| SOUND-INV-026 | **Built by `P06-S005`.** `sampler_tests` (in-crate) holds every playback clause as an **exact** comparison of a render against an oracle written from V1's law in the test: `a_note_at_the_root_plays_the_sample_at_its_recorded_rate_and_fades_on_release` (rate one at the root, then V1's 512-frame linear fade from the off edge, then silence); `a_key_above_the_root_reads_at_v1s_frequency_ratio` (a fifth above, a non-dyadic ratio computed as V1's `f64::from(played_f32) / f64::from(root_f32)`, every fractional position read by V1's two taps); `a_fine_tune_scales_the_rate_by_v1s_factor` (`2^(50 / 1200)` at the root); `a_stereo_sample_is_summed_to_mono_as_v1_sums_it` (per-channel reads halved); `one_shot_ignores_the_off_edge_and_plays_the_region_out`; `loop_mode_repeats_the_loop_while_held_and_fades_on_release_still_looping` (a whole tone above the root so every position is fractional and the second tap's wrap into the loop's start carries weight — at integer positions a clamp there is invisible, which a first draft of the test could not see); `a_start_offset_seeks_into_the_region_as_v1_does` (a quarter in, and `0.0005` under V1's threshold seeking nowhere); `velocity_scales_the_output_under_v1s_law` (three sensitivity–velocity pairs, the envelope's own sensitivity at zero so the sampler's factor is isolated); `the_second_note_on_the_voice_restarts_the_read`; `the_kernel_alone_plays_from_the_on_edge` (the kernel against hand-built controls, apart from the renderer, its whole quantum at half velocity); `a_regions_start_is_where_the_read_and_the_offset_begin` (a region from frame 1000, with and without an offset); `a_sample_at_another_rate_and_loop_mode_without_a_loop_are_refused_by_name`; `a_sample_no_sampler_reaches_is_not_prepared_into_the_plan`. The three tail tests feed the sampler to the output past the envelope-driven amplifier, because a transparent envelope with a zero release silences exactly the tail under test — an envelope shaping the sampler's fade is the ordinary voice and is not what those tests measure. The model and its refusals: `a_note_outside_the_zone_plays_nothing_and_is_counted` (a key above the range and a velocity below it, each silent and each counted once in `notes_outside_zone`, beside a note inside that sounds and counts nothing); `a_map_of_two_zones_and_a_direction_not_built_are_refused_by_name` (both variants, by name); `a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction` (a region one frame past the sample, a zone naming no sample, a sampler naming no map, a loop leaving its region, an empty region, an inverted key range, a non-finite sample and a ragged stereo buffer); `equal_samples_are_held_once_and_the_charge_is_what_the_plan_holds` (two IR references with equal content are one plan entry, the second reference plays, and `GraphIr::sample_bytes` equals the entry's bytes plus one slot); `a_note_sent_to_the_sampler_itself_is_refused` (no note slot resolves for it while the envelope's does). `tuning_tests`' `the_twelve_tone_table_is_v1s_formula_bit_for_bit` holds every key of the prepared table equal to V1's `Hertz::from_midi` by bits, which is what makes the rate V1's ratio exactly rather than within a rounding. `node.rs`'s registry tests hold the sampler as the twelfth declared kind, its five controls paired with their laws, its three destinations sample-positioned by `descriptor_destinations_are_sample_positioned`, and its record prepared against a one-sample fixture; `node_representation` and `graph_validation` carry it in their catalogs. `render_loop_purity` covers the kernel and the four names the loop now reaches — the plan's sample table, a region's start, a frame's index and the outside-zone counter — each justified on the allowlist. Bit-identical: EVD-0013's aligned render and the three `quantum_cost` digests reproduce; no existing fixture holds a sampler or a trigger, and the adoption queue's wider allocation changes no sample. Sixteen mutations run and caught: the rate dropping the fine-tune factor; the second tap clamping at the loop's end instead of wrapping; a stereo sample summed rather than halved; the off edge starting no fade; the start offset ignoring V1's threshold; a release writing no off edge to the trigger; the trigger ignoring the zone's ranges; the sample table not deduplicated; the sample charge omitting the slots; the root frequency never filled; one-shot honouring the off edge; the loop stopping once the fade starts; a map of several zones playing its first; a direction not built playing forwards; the velocity law dropping its unity term; and an unmatched note not counted — and three after the read: a sample at another rate admitted, `Loop` without a loop played as `Sustain`, and every IR sample prepared whether reached or not. **A sampler under a seek is held by `P06-S006`** (`tuning_paths`' `a_seek_past_a_sounding_sampler_note_silences_it_from_the_boundary`, named for the behaviour it measures rather than for a mechanism: the sampler feeds the output directly, sounds before the seek and still sounds late in a render with no seek, and is silent from the boundary quantum plus the carry plus V1's fade). Four combined mutations establish the mechanism rather than assume it: on the compiled path the trigger of a crossing note is lowered by the **catch-up's restore of every target** — the value table carries no on edge for a trigger, because `write_magnitudes` skips it, so the restore writes the trigger's authored zero — and removing both explicit sites changes nothing; if the catch-up is made to carry the on edge, the `gate_rows` extension is what cuts it (removing that site then fails the test) while the adoption's trigger gate-downs do not fire for a compiled crossing note at all — they serve **live** notes, which ADR-0050 clause 8 keeps out of an activation's scope, so that site is read against the gate's own adoption path and not measured. The outside-zone count is taken where the renderer expands the note-on into its writes — the pass that holds the key, the velocity and the prepared record, and decides through the zone's two ranges without any frequency — rather than in the resolve step, which holds the identity alone; the kernel, which sees only controls, decides nothing about the zone. **One independent read (agy, `gemini-3.8-flash-high`, over the source and over the tests and records separately; codex out of quota) found two defects in the code and two contract holes in the records, all repaired**: every IR sample was prepared into the plan whether a sampler reached it or not, while the charge counted only the reached ones — the table is built over the reached set now, and `a_sample_no_sampler_reaches_is_not_prepared_into_the_plan` holds the two together; the sampler's state record was charged a field the state does not hold — removed; a sample recorded at another rate was carried and never compared — refused by name; and `Loop` over a zone with no loop fell back to `Sustain` — refused by name. The read also asked for the kernel-alone test to decode the velocity control and check its whole quantum, and for a region whose start is not zero, which `a_regions_start_is_where_the_read_and_the_offset_begin` supplies. **Three of its findings are not defects and are recorded as such**: that a release's trigger rows are addressed by the identity's index rather than by a voice index — since `P06-S001` the identity index *is* the voice instance, and every magnitude write in the loop addresses rows the same way; that the widened adoption queue's charge has no test — `render_scratch`'s `check_one` compares `timed_control_scratch_bytes` against `PreparedRenderer::control_scratch_bytes`, which sums the adoption queue with the scratch, and both changed together; and that the outside-zone count would need a frequency converted back to a key — it is decided where the key is, as the sentence before this one now says |
-| SOUND-INV-027 | **Built by `P07-S001`.** `tests/modulation.rs` holds the edge on rendered bits against an oracle of two renders without an edge — the LFO's own frames read through an amplifier over a constant, and the sine alone driven by a positioned write at every boundary carrying the value the slot composes from that frame: `an_lfo_on_the_frequency_is_the_sine_driven_by_the_composed_value_at_each_boundary` (with its zero-depth and no-edge controls), `two_edges_into_one_parameter_sum_in_the_laws_units`, `an_override_written_under_an_edge_keeps_the_modulation_in_force`, `an_edge_into_a_quantum_rate_parameter_retargets_its_segment_at_the_boundary`, `a_modulated_render_is_the_same_bits_under_every_host_partition` (four partitions), `a_source_modulating_another_sources_rate_is_composed_before_that_source_runs` (the pre-pass order, and +12 semitones on a source's rate held to that source at twice its rate), `a_voice_scope_source_is_instantiated_per_voice_and_an_outer_one_is_shared` (two source steps reading two buffers against one step read twice, and two voices held to twice one), `the_pre_pass_holds_the_sources_and_every_composition_ahead_of_the_main_walk`, `a_plan_without_an_edge_has_no_pre_pass`, `the_charges_derive_alike_from_the_ir_and_the_plan_and_cover_what_is_held`, `edges_into_a_voice_parameter_are_admitted_as_slots_per_voice`, and one refusal test per rule: the unit, the unknown parameter, the audio source, the envelope as a source, the unknown port, the scope crossing both ways, the two random shapes, the cycle, and the two IR-construction refusals; `admission`'s refusal case for `ModMatrixSlotsPerVoice`. Since `P07-S003` the lowering specification puts V1's Mod Matrix slots and Mod Grid targets on this edge, at V1's per-target scale as the depth. In-crate, `modulation_tests` holds the kernel's four shapes at the quarter points of one period against V1's arithmetic, the unipolar fold and the depth, the phase offset surviving a reset, the rate read per frame, the random arms writing silence, `a_modulated_row_advances_once_per_quantum_after_its_composition` (a two-quantum segment on a modulated depth, read through an amplifier, climbing by halves rather than reaching its target in one quantum), `a_steal_resets_the_taken_voices_modulator_and_leaves_the_others` (against a no-steal control whose two instances agree), and the offline render held to the scheduler's one priming quantum apart. Bit-identical: EVD-0013's aligned render and the three `quantum_cost` digests reproduce, since a plan with no edge has no pre-pass. The two-voice test found a pre-existing defect: the renderer laid a node's ramp buffers out in target-table order, which since `P06-S001` interleaves instances, so an instance with two quantum-rate controls read another instance's buffer — the layout is per node now, and the steal test's no-steal control holds the two instances equal |
-| SOUND-INV-019 | `tempo.rs`: a beat's exact frame at a constant tempo; a step holding the old tempo up to its change; a half-frame position rounding away from zero rather than truncating; a position being the stored prefix plus its own offset, and independent of what was asked before it; a tick past exact integer range refused rather than answered; and the ramp's own nine — an equal-endpoint ramp equal to a step bit for bit, falsified by the ramp recomputing the shared linear term; a ramp lasting its beats times the mean of its two periods, asserted as the corpus fixture's exact 48 000 frames and explicitly not V1's 44 361, falsified by the quadratic term's sign and by treating every change as a ramp; positions non-decreasing across steep ramps in both directions over adjacent ticks in four sampled windows, falsified by that same sign; a tempo whose period overflows refused at construction, and a 6000-to-`1e100` BPM ramp reporting a real tempo one tick before its end, falsified separately by dropping the period check and by either rejected interpolation form; chained ramps each reaching the next declared tempo with a continuous junction, falsified by pointing a ramp at the last one; a trailing ramp behaving as a step, falsified by giving it a degenerate destination; and the reported tempo being the reciprocal of the interpolated period rather than a straight line between two tempo numbers, falsified by reporting the declared tempo. The standing source scan covers the five functions the law reaches **and is closed under calls**: every call those bodies make must be to one of the five or to a named arithmetic or accessor method, and no allowlisted name may itself be a function this module defines — so a transcendental can hide neither in an unfollowed helper nor behind an allowlisted name, both mutation-verified. It strips comments and attributes but not a line holding a quote, and that exemption is checked directly, since the module's own source cannot exercise it |
-| Node arithmetic and preparation | `voice_nodes`, internal kernel tests |
-| SOUND-INV-031 | **Built by `P08-S001`.** `tests/mix_channel.rs`: `a_channel_scales_each_side_by_the_fader_and_v1s_pan_law_bit_for_bit` and `a_channel_at_unity_and_centre_is_v1s_centre_coefficient_and_not_neutral` compare every rendered frame's bits against an oracle formed from `synth_core::Gain::from_pan` as `mix_channel_busses` forms it; `a_plan_with_no_channel_widens_a_mono_source_as_before` holds the no-channel shape and `layout_baseline` its digests; `two_sources_through_one_sum_render_the_sum_of_each_alone_exactly`, `a_sum_above_full_scale_is_preserved_in_float` and `a_summed_port_adds_its_cables_in_ascending_source_identity` hold the sum exact, unclamped and identity-ordered (three cables whose float sum depends on the order, connected both ways); `a_mute_silences_the_channel_from_the_sample_it_lands_on_and_releases_from_its_own` places the mute and its release mid-quantum; `a_fader_write_an_edge_and_a_script_compose_in_the_one_slot_under_the_decibel_law` holds an override, a held LFO edge and a script edge to `SOUND-INV-023`'s order with the write-alone render as its control; `a_channel_count_over_the_profile_is_refused_by_name_and_counted_from_the_plan` reads the report's row and the minted identities, and `admission`'s table case refuses two channels under a profile of one; `fan_in_into_a_port_that_does_not_declare_it_is_still_refused`; `a_channelled_render_is_the_same_bits_under_every_host_partition` over whole, 256, 64 and irregular blocks; `graph_validation`'s `a_stereo_output_into_a_narrower_port_is_refused_as_a_layout_mismatch` is the refusal `SOUND-INV-014` could not construct before. The lowerer's half is in `pertylizer`'s lowering tests: `the_instruments_strip_lowers_onto_its_mix_channel`, `the_instruments_fader_and_pan_reach_the_render_under_v1s_laws` (half the fader is half the peak; hard left renders exactly nothing on the right and V1's coefficient ratio on the left), `a_muted_instrument_lowers_to_a_muted_channel_and_renders_silence` and `a_saved_volume_outside_v1s_mixer_range_is_refused_and_one_inside_it_lowers`, which reads `Gain::MIXER_RANGE`. Mutations run and caught are listed in the slice's commit |
-| SOUND-INV-032 | **Built by `P08-S002`.** `tests/mix_stages.rs`: `a_balance_scales_each_side_by_the_level_and_v1s_balance_law_bit_for_bit` on a triple searched for so that the two multiplication orders round apart, `a_balance_at_unity_and_centre_is_neutral_where_the_channel_is_not` with the channel as its control, `a_balance_mute_silences_from_its_sample_writes_positive_zero_and_releases_from_its_own` on a negative source so a multiplicative mute's negative zero fails by bits, `a_trim_scales_every_sample_by_its_level_and_a_write_moves_it_at_the_next_boundary`, `a_soft_clip_passes_the_knee_unchanged_and_shapes_above_it_by_v1s_law_bit_for_bit` over twelve inputs either side of the knee against V1's function spelled term for term, `a_hard_clamp_holds_full_scale_and_passes_bits_within_it`, `a_stereo_stage_in_the_voice_scope_is_summed_per_voice_verbatim` (two instances of a balance sum to exactly twice one, the sides distinct), and `a_staged_render_composes_v1s_laws_in_order_and_is_the_same_bits_under_every_partition` (a sine past both knees through balance, clipper, trim and clamp equals the four laws applied in order to the sine alone, bit for bit, under whole, 256, 64 and irregular blocks). `mix_channel`'s `a_channel_and_a_sum_admit_exactly_two_channels_on_every_port` holds all six stages to two channels, and `a_channel_in_the_voice_scope_is_refused_by_name` keeps the two kinds that run once out of the voice scope. The lowerer's half is in `pertylizer`'s `lowering::tests::phase8`. Mutations run and caught are listed in the slice's commit |
-| SOUND-INV-033 | **Built by `P08-S003`.** `tests/inserts.rs`: `a_distortion_shapes_each_sample_by_v1s_law_bit_for_bit` and `a_delay_reads_writes_and_blends_by_v1s_law_bit_for_bit` against V1's laws spelled term for term (three parameter sets each, one with a fractional delay), and in `pertylizer`'s `lowering::tests::phase8` `v2s_delay_and_distortion_are_v1s_modules_bit_for_bit` against `synth_modules`' own `Delay` and `Distortion` run over the same widened input; `a_delay_decays_below_60_db_within_its_declared_tail` at the five named points; `a_written_feedback_and_time_are_held_to_v1s_own_domain`; `an_instrument_scope_delays_line_survives_a_stolen_voice`; `an_insert_chain_is_the_same_bits_under_every_partition_and_its_order_is_audible`; `declared_timing_is_visible_per_node_and_the_plans_tail_is_the_longest_stated_one` (a filter makes the plan's tail `None`). In-crate: `insert_tests::a_delays_history_is_charged_as_the_renderer_allocates_it` and `a_voice_scope_delay_keeps_one_line_per_instance` hold the report to the slab and index; `node` tests hold every kind except `Latency` and `FeedbackDelay` to zero latency and each tail to stated or `None`; `render_loop_purity` scans both kernels and `rem_euclid` is justified there. The lowerer's half is held by eight tests over `CORPUS-0005` in `phase8.rs`. |
-| SOUND-INV-034 | **Built by `P08-S004`.** `tests/sends.rs`: `a_post_fader_send_forms_v1s_gain_in_v1s_order_bit_for_bit` on the sample an independent consultation named, where the two product orders round apart, with the other order asserted to differ; `a_pre_fader_send_is_the_signal_times_the_level_and_its_mute_silences_it_from_its_sample`; `the_master_holds_dry_plus_wet_exactly_and_each_alone_changes_the_render` (the master is the float sum of the two renders alone, bit for bit; a muted return and a send at zero are the same absence); `a_bus_send_taps_the_clipped_output_and_a_chain_renders_v1s_laws_in_order` (three buses, V1's laws applied in order to the source alone, the clipper past its knee, and the same bits under whole, 256, 64 and irregular partitions); `two_buses_sending_into_each_other_are_refused_naming_a_closing_cable`; `the_mixer_scopes_are_held_to_their_shape_by_name` (ten refusals, each by its variant); `admission_counts_buses_and_the_busiest_channels_sends_from_the_plan` (the rows, the records and the identities); `seventeen_sends_on_one_channel_are_refused_by_name_where_v1_dropped_the_seventeenth`; `two_channels_on_one_source_keep_independent_sends` (the first exit bullet's send clause, with the intervention shown to move the other route). `admission`'s table refuses two buses under a profile of one and two sends under a profile of one, from a real mixer graph. The lowerer's half is `pertylizer`'s `lowering::tests::buses`, named in the lowering specification's `LOWER-INV-004` row. Mutations run and caught are listed in the slice's commit |
-| SOUND-INV-036 | `tests/sidechains.rs`, `feedback_tests`, `lowering::tests::phase8::v2_compressor_matches_v1_with_internal_external_and_unpatched_detectors`, `project_sidechain_resolves_the_source_channel_and_marks_current_quantum_timing`, `render_loop_purity` |
-| SOUND-INV-037 | `lowering::tests::phase8::voice_amplifier_and_terminating_output_match_actual_v1_modules`, `observe::tests::channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant`, `render_loop_purity` |
-| SOUND-INV-035 | **Built by `P08-S005`.** `tests/path_latency.rs` holds aligned and declined impulses, serial and disconnected paths, host partitions, zero-latency audio, history accounting and overflow/refusal. `voice_tests::a_delayed_voice_aligns_its_envelope_and_keeps_other_instances_independent`, `a_steal_resets_authored_and_inserted_latency_histories_for_only_the_taken_instance` and `inserted_latency_state_and_reset_scratch_are_charged_as_allocated` cover voice ownership and admission. `kernel_tests::a_latency_reset_invalidates_history_without_clearing_the_line` and `a_latency_keeps_stereo_order_in_place_and_resets_at_the_positioned_sample` cover logical reset and channel order; `render_loop_purity` covers the kernel. |
-| SOUND-INV-030 | `authored::tests` holds seeded traces, capture and local automation, release accounting, whole-source refusal, terminal silence and first/subsequent allocation bounds. EVD-0020 owns qualification and capacity selection. |
-| SOUND-INV-029 | `tests/audio_scripts.rs` holds sample cadence across callbacks, stereo routing and unwritten-channel silence, the audio evaluation clock and first-sample marker, local automation, source-level cycle/scope refusals, and the independently counted maximum-polyphony work warning. `modulation_tests::an_audio_script_resets_at_the_taken_voices_exact_sample` holds an off-boundary reset against exact evaluation counts in both voices. `render_allocation::yams_audio_allocates_nothing_at_the_profiles_voice_and_block_maximum` arms before the first render of a stereo program at both configured maxima. |
-| SOUND-INV-028 | `tests/scripts.rs` holds stateful cadence, local automation and previous-value feedback under one-frame and irregular partitions; stable keys under reorder/remove/rename; source-level missing, cycle and scope refusals; graph dependencies ahead of native modulation; explicit base and automated layers; seed repeatability across recompile and declaration order. `modulation_tests` checks per-voice reset timing, state isolation and allocated bytes against the admission charge. `render_allocation` checks first and subsequent Control renders at the configured block and voice maximum. `admission` includes actual script-host usage in the refusal set; `render_loop_purity` includes the transitive VM sources. |
+| SOUND-INV-001 | `a_prepared_plan_renders_after_its_profile_is_dropped`, `rendering_a_plan_does_not_change_the_plan`, `the_render_loop_makes_no_topology_or_naming_decision`. No single test covers every preparation step. |
+| SOUND-INV-002 | `the_first_render_after_preparation_allocates_nothing`, `repeated_renders_at_varying_block_sizes_allocate_nothing`, `the_render_loop_takes_no_lock_and_performs_no_io_or_logging`, `the_render_loop_contains_no_allocating_construct`, `every_call_the_render_loop_makes_is_inside_the_checked_region`. |
+| SOUND-INV-003 | `rendering_a_plan_does_not_change_the_plan`, `one_plan_serves_two_independent_states`. |
+| SOUND-INV-004 | `every_limit_a_plan_can_exceed_has_a_refusal_case`, `each_refusal_names_its_field_both_amounts_and_the_responsible_object`, `every_field_is_admitted_by_exactly_one_rule`. |
+| SOUND-INV-005 | `varying_caller_block_sizes_produce_the_same_audio`, `a_maximum_block_below_one_quantum_is_admitted_and_renders_the_same_audio`, `the_carry_latency_is_a_constant_quantum`. |
+| SOUND-INV-006 | `an_event_from_another_epoch_is_discarded_and_counted`, `a_late_event_is_clamped_forward_and_counted`, `an_event_outside_the_quanta_a_call_renders_is_refused`. |
+| SOUND-INV-007 | `a_port_the_node_does_not_declare_is_refused_and_named`, `a_cable_into_an_output_port_is_a_direction_mistake_and_says_so`, `an_edge_that_declares_another_domain_is_refused_naming_all_three`, `several_edges_into_one_input_are_refused_and_the_competing_ones_are_named`, `a_cycle_is_refused_and_the_closing_edge_is_named`, `sources_with_no_output_node_are_refused_and_counted`, `a_stereo_output_into_a_narrower_port_is_refused_as_a_layout_mismatch`. |
+| SOUND-INV-008 | `the_schedule_is_a_function_of_identity_not_declaration_order`, `fan_out_order_is_identity_ordered_too`, `every_addressable_parameter_has_a_distinct_slot_into_the_target_table`. |
+| SOUND-INV-009 | `every_fixture_matches_its_committed_baseline`, `buffer_slots_are_dense_and_every_operation_indexes_inside_the_arena`, `a_mono_stream_compiles_exactly_one_output_operation`. |
+| SOUND-INV-010 | `no_two_overlapping_lives_share_a_slot`, `reuse_renders_bit_identically_to_no_reuse`, `in_place_is_declined_where_the_input_is_read_again`, `the_assignment_is_the_same_every_time_it_is_computed`, `a_tapped_signal_stays_live_to_the_end_of_the_quantum`. The structural check also runs on every compile in a debug build. |
+| SOUND-INV-011 | `an_unpatched_input_reads_silence_and_not_the_arena_s_last_tenant`. |
+| SOUND-INV-012 | `the_render_loop_dispatches_every_node_through_one_site`, `the_render_loop_makes_no_topology_or_naming_decision`, `the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel`, `a_declared_kinds_registry_facts_derive_from_its_declaration`, `a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration`, `discovery_is_derived_from_the_declarations_admission_reads`. |
+| SOUND-INV-013 | `the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel`, `workspace_lists_all_seven_crates`, `core_reaches_only_thiserror_and_stays_serde_free`, `script_reaches_only_core_thiserror_and_libm`, `engine_depends_only_on_core_script_and_thiserror`, `only_studio_and_render_depend_on_engine_normally`. Gap: the kernel scan is a source scan; see *Unresolved questions*. |
+| SOUND-INV-014 | `a_mono_source_into_a_stereo_stream_widens_into_one_wider_region`, `a_widened_signal_holds_the_same_sample_in_both_channels`, `an_inserted_conversion_is_reported_and_not_only_scheduled`, `a_stereo_output_into_a_narrower_port_is_refused_as_a_layout_mismatch`. |
+| SOUND-INV-015 | `every_kernel_admits_exactly_one_channel_on_every_port`, `the_widening_writes_every_channel_of_every_frame`. Nothing checks that every stereo kind has a two-channel kernel test. |
+| SOUND-INV-016 | `a_note_on_takes_effect_at_its_declared_sample`, `a_note_off_takes_effect_at_its_declared_sample`, `an_edge_mid_ramp_starts_from_the_level_that_frame_would_have_had`, `a_note_edge_survives_any_host_block_partition`, `a_gate_addressed_as_a_parameter_lands_on_the_same_sample_as_a_note`, `a_late_note_edge_takes_effect_at_its_clamped_render_position`, `a_parameter_change_takes_effect_at_the_next_quantum_boundary`. |
+| SOUND-INV-017 | `a_reused_index_supersedes_the_identity_that_held_it`, `an_index_whose_generations_run_out_is_retired_and_counted`, `an_eroded_range_is_not_reported_as_over_emission`, `producer_ranges_are_disjoint`, `a_rebuild_is_refused_while_an_obligation_is_outstanding`, `issue_table_id_is_unique_under_concurrent_last_ids_and_refuses_permanently`, `an_orphan_release_is_counted_rather_than_silently_skipped`, `an_occurrence_from_another_plan_is_refused_rather_than_applied`. Gap: the report names the latest orphan only and counts the rest, so the count is not split by producer. |
+| SOUND-INV-018 | `the_effective_point_is_the_same_under_every_host_partition`, `an_activation_offered_after_its_time_has_passed_is_late`, `an_offer_is_refused_when_it_supersedes_a_state_no_longer_in_force`, `an_offer_paired_with_another_streams_renderer_counts_nothing`, `a_foreign_same_epoch_candidate_returns_to_its_original_control`, `a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it`, `exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_a_candidate`, `ordinary_activation_refuses_loops_despite_the_separate_exclusive_owner`. |
+| SOUND-INV-019 | `a_constant_tempo_maps_a_beat_to_its_exact_frame`, `a_half_frame_position_rounds_away_from_zero_rather_than_truncating`, `the_conversion_uses_only_the_four_operations`, `a_ramp_with_equal_endpoints_is_bit_identical_to_a_step`, `a_ramp_lasts_its_beats_times_the_mean_of_its_two_periods`, `a_position_does_not_move_backwards_in_sampled_windows_of_a_steep_ramp`, `the_tempo_inside_a_ramp_is_the_reciprocal_of_the_interpolated_period`, `a_tempo_whose_period_overflows_is_refused_at_construction`. |
+| SOUND-INV-020 | `a_note_and_its_release_at_one_render_position_apply_in_the_order_they_were_offered`, `a_live_value_beats_the_timeline_in_the_same_quantum`, `internal_controls_merge_by_offset_with_external_first_on_equal_offsets`, `release_group_is_atomic_sample_exact_and_preserves_reused_identity_order`. Gap: no test pins the full order of producers, or that the events of one producer stay together, at one sample. |
+| SOUND-INV-021 | Binding and tuning: `two_playable_nodes_in_two_islands_of_one_scope_are_bound_apart`, `a_notes_magnitudes_are_in_force_on_the_sample_its_gate_rises`. Laws: `the_envelope_scales_its_level_by_v1s_sensitivity_law`, `a_velocity_scaler_applies_v1s_output_law_after_the_envelope`, `instrument_filter_velocity_matches_an_explicit_cutoff_at_the_same_note_velocity`, `attack_curve_shapes_progress_and_preserves_exact_frame_count`, `mid_segment_release_retrigger_and_partition_invariance_under_curves`. Glide: `all_oscillator_kinds_glide_and_are_partition_invariant`. |
+| SOUND-INV-022 | `only_the_monitor_declares_a_tap_and_a_tap_names_an_output_port` (the four kinds), `a_tap_exists_only_through_a_declaration_and_names_the_node_and_port`, `a_monitor_is_passive_and_its_tap_reads_the_signal_that_passed_through`, `a_tapped_signal_stays_live_to_the_end_of_the_quantum`. No test found for lowering a refused plan again without Mod Grid monitors. |
+| SOUND-INV-023 | `a_declared_control_pairs_its_law_with_its_unit`, `each_law_resolves_as_adr_0007_states_it`, `an_override_replaces_the_base_and_leaves_the_modulation_in_force`, `an_activations_catch_up_is_an_override_write_and_keeps_the_modulation_in_force`, `controller_replaces_automation_until_cleared_and_changes_at_the_next_boundary`, `a_corner_with_no_usable_filter_holds_the_coefficients_in_force`, `slice3_project_track_and_clip_automation`. `a_kernel_composes_nothing_and_the_law_is_applied_in_one_place`, `the_later_of_two_lanes_on_one_parameter_wins_a_tie`. Gap: no test pins a tie between a project, a track and a placement lane. |
+| SOUND-INV-024 | `a_segment_reads_past_its_start_on_its_first_frame_and_exactly_its_target_on_its_last`, `a_retarget_mid_segment_continues_from_the_current_value_not_the_previous_target`, `the_kernel_reads_the_segment_per_frame_and_a_step_policy_renders_as_before`, `an_activation_never_ramps_even_under_a_smoothing_policy`, `the_slots_the_renderer_holds_are_charged_to_the_mutable_state_row`, `p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier`. |
+| SOUND-INV-025 | Instances: `two_overlapping_notes_render_as_the_sum_of_two_single_note_renders`, `prepared_data_is_shared_and_state_is_per_instance`, `grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_foreign_identities`. Stealing: `a_full_producer_takes_the_oldest_voice_fades_it_and_starts_the_new_note_when_the_fade_ends`, `a_same_note_policy_retriggers_the_held_key_at_once_and_without_a_fade`, `a_note_on_finding_every_voice_waiting_to_start_is_an_over_emission`, `a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold`. |
+| SOUND-INV-026 | `a_key_above_the_root_reads_at_v1s_frequency_ratio`, `a_legacy_map_of_two_zones_is_refused_by_name`, `a_sample_at_another_rate_and_loop_mode_without_a_loop_are_refused_by_name`, `equal_samples_share_pcm_and_combined_map_charge_counts_each_address_once`, `explicit_first_match_changes_zone_at_its_own_frame_and_a_miss_cuts_the_old_tail`, `reverse_loop_uses_the_full_half_open_period_and_bounds_large_overshoot`, `b4_sampler_loop_crossfade_eliminates_seam_discontinuity_zero_alloc`, `b4_sampler_stereo_outputs_preserve_lr_separation_and_mono_sum`. |
+| SOUND-INV-027 | `an_lfo_on_the_frequency_is_the_sine_driven_by_the_composed_value_at_each_boundary`, `the_pre_pass_holds_the_sources_and_every_composition_ahead_of_the_main_walk`, `a_source_inside_its_targets_scope_is_refused_for_want_of_a_reduction`, `a_random_shape_is_refused_until_a_seed_exists`, `a_steal_resets_the_taken_voices_modulator_and_leaves_the_others`, `stage8_previous_quantum_per_voice_isolation_and_single_voice_reset`, `tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held`. |
+| SOUND-INV-028 | `time_varying_control_and_local_automation_are_partition_invariant`, `local_parameter_identity_survives_reordering_and_never_retargets_renames`, `failed_compile_preserves_the_parameter_namespace`, `binding_failures_name_the_authored_source`, `explicit_base_and_automated_sources_select_distinct_layers`, `random_program_seed_survives_recompile_and_declaration_order`, `a_control_script_defers_a_steal_reset_to_the_next_quantum_for_only_that_voice`, `yams_control_allocates_nothing_at_the_profiles_voice_and_block_maximum`. |
+| SOUND-INV-029 | `audio_state_advances_per_sample_under_every_partition`, `stereo_bindings_read_both_channels_at_each_sample`, `bare_stereo_duplicates_but_an_unwritten_channel_is_silent`, `first_sample_and_time_integration_use_the_audio_clock`, `audio_work_uses_actual_cadence_and_the_configured_voice_ceiling`, `an_audio_script_resets_at_the_taken_voices_exact_sample`, `yams_audio_allocates_nothing_at_the_profiles_voice_and_block_maximum`. |
+| SOUND-INV-030 | `seeded_notes_and_audio_are_partition_invariant`, `note_context_captures_local_automation_and_signal_on_the_quantum_clock`, `same_batch_charges_both_authored_and_later_release_redeems_a_hold`, `one_past_input_refuses_the_whole_source_before_playback`, `forged_late_and_overfull_sources_are_terminal_not_live_drops`, `first_and_repeated_authored_callbacks_allocate_nothing_at_the_admitted_maximum`. |
+| SOUND-INV-031 | `a_channel_scales_each_side_by_the_fader_and_v1s_pan_law_bit_for_bit`, `a_mute_silences_the_channel_from_the_sample_it_lands_on_and_releases_from_its_own`, `a_sum_above_full_scale_is_preserved_in_float`, `a_summed_port_adds_its_cables_in_ascending_source_identity`, `a_channel_count_over_the_profile_is_refused_by_name_and_counted_from_the_plan`, `a_channelled_render_is_the_same_bits_under_every_host_partition`. Gap: no test found that a saved instrument's fader and pan reach the render under this law. |
+| SOUND-INV-032 | `a_balance_scales_each_side_by_the_level_and_v1s_balance_law_bit_for_bit`, `a_balance_mute_silences_from_its_sample_writes_positive_zero_and_releases_from_its_own`, `a_trim_scales_every_sample_by_its_level_and_a_write_moves_it_at_the_next_boundary`, `a_soft_clip_passes_the_knee_unchanged_and_shapes_above_it_by_v1s_law_bit_for_bit`, `a_hard_clamp_holds_full_scale_and_passes_bits_within_it`, `mapped_velocity_is_independent_of_sampler_velocity_and_saturation_is_an_explicit_request` (which policy places the stages). |
+| SOUND-INV-033 | `only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames` (every kind's latency and tail), `a_distortion_shapes_each_sample_by_v1s_law_bit_for_bit`, `a_delay_reads_writes_and_blends_by_v1s_law_bit_for_bit` (Mono), `delay_impulses_reach_the_authored_frame_and_channel`, `synced_tap_reads_step_and_linear_period_at_the_mapped_frame`, `a_delay_decays_below_60_db_within_its_declared_tail`, `an_instrument_scope_delays_line_survives_a_stolen_voice`, `a_delays_history_is_charged_as_the_renderer_allocates_it`. |
+| SOUND-INV-034 | `a_post_fader_send_forms_v1s_gain_in_v1s_order_bit_for_bit`, `a_pre_fader_send_is_the_signal_times_the_level_and_its_mute_silences_it_from_its_sample`, `a_bus_send_taps_the_clipped_output_and_a_chain_renders_v1s_laws_in_order`, `two_buses_sending_into_each_other_are_refused_naming_a_closing_cable`, `the_mixer_scopes_are_held_to_their_shape_by_name`, `admission_counts_buses_and_the_busiest_channels_sends_from_the_plan`, `slice2_return_buses_sends_and_return_sidechains` (lowering, with a muted channel). |
+| SOUND-INV-035 | `unequal_paths_arrive_aligned_and_report_the_scheduled_delay`, `declining_compensation_preserves_and_reports_the_skew`, `serial_latencies_sum_and_an_unconnected_latency_does_not_reach_output`, `path_latency_overflow_is_refused_by_node`, `compensation_charges_its_stereo_history_and_inserted_record`, `a_steal_resets_authored_and_inserted_latency_histories_for_only_the_taken_instance`, `a_latency_reset_invalidates_history_without_clearing_the_line`, `every_decimation_phase_meets_the_delay_tail_dc_and_alias_contract` (oversampling). |
+| SOUND-INV-036 | `detector_changes_gain_without_becoming_an_audible_input`, `detector_latency_aligns_main_audio_and_is_independent_of_callback_size`, `a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_reset`, `muted_source_changes_a_second_channels_detector_between_pre_and_post_fader`, `recurrence_has_exact_quantum_delay_under_every_partition_and_declaration_order`, `automatic_compensation_and_unbroken_cycles_are_refused_by_identity`. `compressor_follows_its_gain_law_with_both_detectors` compares every sample with the written law. |
+| SOUND-INV-037 | `voice_amplifier_uses_unity_for_unpatched_cv_and_clamps_negative_cv`, `voice_amplifier_stereo_inlets_preserve_channels_with_unpatched_mono_in`, `control_mixer_sums_control_channels_and_applies_optional_limiter`, `voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets`, `channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant`, `b5_per_instance_voice_taps_stream_distinct_voices_across_1x_2x_4x_zero_alloc`. `voice_output_limits_by_its_declared_law` compares the three limiting laws with expected values. |
+| SOUND-INV-038 | `literal_frames_pin_half_sum_headroom_subnormals_and_channel_symmetry_without_heap`, `unpatched_input_writes_defined_silence`, `mono_audio_is_identical_under_whole_and_irregular_host_partitions`, `a_stereo_edge_without_the_explicit_fold_still_refuses`. |
 
 ## Unresolved questions
 
-**SOUND-INV-013's in-module residual is bounded and named.** The recorded gap
-was that a descriptor's function pointer might resolve outside the region. The
-compiler now settles where a descriptor may *point*: a `Kernel` cannot be
-constructed outside `node::kernels`, every descriptor is in `node.rs`, so every
-registered pointer is one of that module's constants. It does **not** settle what
-those constants wrap — an in-module `Kernel(foreign)` is well-typed, and what
-rejects it is the source scan rather than the type system. So the part of the
-original gap that no mechanism closes is a constant declared *inside*
-`node::kernels` around a function that module names by path, in a spelling the
-scan does not recognise. `render_loop_purity` scans that
-file's construction sites, and nine spellings are mutation-checked — a free
-function returning `Kernel`, a method returning `Option<Self>`, an associated
-constant, functional-record syntax, a type alias, a widened field, an
-unregistered kernel, an unused constant, and a descriptor naming a foreign
-function — but it is a scan for source forms, and a scan for a grammar cannot be
-exhaustive. Closing it would need a resolver-level check of the pointers the
-registry actually holds, which pointer identity across codegen units makes
-delicate. The residual is a deliberate edit inside the file whose purpose is to
-hold the kernels, which is a narrower thing than the gap this replaced.
+**The terminal limiter under the headroom policy (`SOUND-INV-037`).** The rule bypasses
+it, and the lowerer applies it. Following the rule makes some projects louder, so the
+owner decides whether the rule or the code changes.
 
-**Four pre-existing conformance rows name a check that does not carry the
-invariant.** An independent read of the rows this phase inherited found
-SOUND-INV-001/004, 003/012, 007 and 008 each paired with a check narrower than
-the invariant it is listed against. The finding predates this phase's work and is
-not a defect in the code; closing it is open work tracked in `NOW.md`.
+**SOUND-INV-013's kernel scan is not exhaustive.** A `Kernel` cannot be
+constructed outside `node::kernels`, and every descriptor is in `node.rs`, so every
+registered pointer is one of that module's constants. The compiler does not settle
+what those constants wrap: an in-module `Kernel(foreign)` is well-typed, and only
+the source scan in `render_loop_purity` rejects it. A spelling that the scan does
+not recognise would pass. Closing this needs a resolver-level check of the pointers
+the registry holds.

@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 10E |
 | Created | 2026-12-16 |
-| Last reviewed | 2026-12-25 |
-| Based on | ADR-0109, ADR-0110, ADR-0101, ADR-0038 |
+| Last reviewed | 2026-12-29 |
+| Based on | ADR-0109, ADR-0110, ADR-0101, ADR-0038, ADR-0108, ADR-0112, ADR-0113 |
 | Invariant prefix | MCP |
 | Supersedes | — |
 | Superseded by | — |
@@ -16,11 +16,24 @@
 [ADR-0109](../decisions/ADR-0109-local-mcp-delivery.md) fixes the new
 V2 service's local client boundary. ADR-0101 preserves the capability
 dispositions and ADR-0038 governs off-render delivery. This specification
-does not change today's endpoints or authorize any new tool, protocol,
-shipping dependency, remote access or external write. It describes what
-each implementation must demonstrate. The separate [MCP-06 approval
-and limits](../../plans/mcp/delivery.md#linux-read-only-host) cover only the
-Linux read-only snapshot host. [Lab UI host](#lab-ui-host) covers `--mcp-ui`.
+authorizes no new tool, protocol, shipping dependency, remote access or
+external write. It describes what each implementation must demonstrate. The
+separate [MCP-06 approval and limits](../../plans/mcp/delivery.md#linux-read-only-host) cover only the
+Linux read-only snapshot host, `--mcp-read`. [Lab UI host](#lab-ui-host)
+covers `--mcp-ui`.
+
+As built, `--mcp` does not follow this contract. It edits the open document for
+a trusted development client, without grants or bounded frames, and refuses a
+request when its queue is full. `LocalServiceHost` in `perty-render` implements
+the grants, batches and slots, but only tests use it. Whether `--mcp` must
+follow this contract is an open decision.
+
+## Startup negotiation
+
+When a client sends `initialize` for protocol 2026-07-28, answer with 2025-11-25
+and leave the cache hints out of the tool catalog. A client that uses
+`server/discover` with 2026-07-28 request metadata gets the hints
+([ADR-0108](../decisions/ADR-0108-mcp-startup.md)).
 
 ## Invariants
 
@@ -67,6 +80,14 @@ frequency effect. A direct edit requires direct edit access and that
 effect. A batch additionally requires batch submission, even for one
 member. No effect grant implies a route. Refuse unclassified effects
 and unknown actions. UI grants are unavailable on a music-only host.
+
+Creating or deleting a node slot needs the arrangement effect and either
+patterns or notes. Binding a slot needs arrangement. Setting the project seed
+needs notes, grids and instruments.
+
+Undo and redo act on the shared history in order. A session may undo or redo
+only an entry whose origin is External, and only when its grants cover every
+affected entity. It never skips a local entry.
 
 Authorize at admission, dispatch and immediately before effects on the
 owner. Recheck session, document lifetime, required revision, grants
@@ -224,6 +245,7 @@ are newest first. Each reports `elapsed_ms` since session start, `source`,
 to the next part, including across pages. A truncated page returns
 `next_offset` for the same snapshot. A nonzero offset outside that snapshot
 is an `invalid_request`. Each page requires an active connection.
+ADR-0110 does not list this tool. Its recorded approval is an open decision.
 
 ### Targets and input
 
@@ -290,7 +312,8 @@ is null and the curve of changes is left out. Between a control signal and audio
 there is no change to report, and A is described as what it is.
 
 A client can also request the audio. Write it as a 32-bit float stereo WAV under
-the rules and limits for captures. Samples never travel in a reply. Refuse audio
+the rules and limits for captures. The five seconds start when the measurement
+is ready. Samples never travel in a reply. Refuse audio
 that has a non-finite sample.
 
 ### Playback load
@@ -313,22 +336,32 @@ is mounted. It does not judge what a control paints inside itself.
 
 ## Conformance tests
 
-EVD-0030 (`pertylizer@3363410e:plans/v2/evidence/phase-10e/EVD-0030-local-delivery.md`) is prototype
-evidence. Apply each host check before exposing the corresponding capability.
-The snapshot host has no shared GUI owner, edits or recovery effects.
+ADR-0109 requires one combined test of a stalled writer, a refused second client and an
+operator's edit on each host before that host is exposed. No such test exists for the
+`--mcp` process with edits; the rows below cover the parts separately.
 
-| Invariant | Required check |
+Rows that name `mcp_inv_*` tests or grants for undo, slots and the seed use
+`LocalServiceHost`. The snapshot host has no shared GUI owner, edits or recovery
+effects.
+
+| Invariant | Tests |
 |---|---|
-| MCP-INV-001 | Refuse a second attachment during normal operation and while the first writer is stalled. In both cases let the GUI edit. Reject handles from the original session in a new process. Verify refusal on identity exhaustion. |
-| MCP-INV-002 | Exercise [direct and batch controls](../../plans/mcp/oscillator.md), guessed UI calls in a music-only host, revocation after admission and stale member rejection without history changes. |
-| MCP-INV-003 | Pipeline 33 requests and verify ordered resumption. With all slots occupied, test queued cancellation and peer hangup separately. Test a partial frame, a denial after resumption, stale pagination, stalled and trickling output, fixed expiry, parser bounds and no owner stall. |
-| Lab UI host | Verify that saving a copied project leaves its original unchanged, and that a file saved beside the copy outlives the session. Give the layout check deliberate mistakes. Verify absence of the tools in other modes and every refused flag combination. Exercise import, open and save in temporary directories, verify the input files stay intact and check clipboard isolation. Abort a held chord, modifier and drag by every route and compare revision and history. Disconnect before and after an effect. Exhaust each limit. |
-| MCP-INV-004 | Test simultaneous cancellation and commit, disconnect before and after commit, a lost reply and operator reconciliation with older and newer recovery copies. |
+| MCP-INV-001 | `mcp_inv_001_single_client_refuses_second_attachment_allows_local_edits_and_rejects_foreign_handles`, `inline_catalog_is_private_and_session_cannot_be_replaced`. Gap: identity exhaustion. |
+| MCP-INV-002 | `mcp_inv_002_route_effect_separation_nested_classification_asset_refusal_revocation_and_batches`, `the_project_seed_needs_the_same_grants_in_history_as_in_an_edit`, `a_node_slot_needs_the_same_grants_in_history_as_in_an_edit`, `discovery_and_calls_obey_launch_grants` |
+| MCP-INV-003 | `mcp_inv_003_hard_ceilings_heap_budget_two_phase_reply_custody_staging_denial_and_stall_expiry`, `stalled_pipeline_resumes_in_order_or_terminates_on_hangup`, `stalled_output_expires_even_with_a_slow_reader`, `unterminated_oversized_input_closes_without_a_reply`, `stale_and_malformed_selections_cannot_read_notes` |
+| MCP-INV-004 | `mcp_inv_004_short_write_disconnect_after_peek_preserves_commit_and_reconciliation_state`, `abandoned_partial_request_is_reported_separately`. Gap: reconciliation with older and newer recovery copies. |
+| Startup negotiation | `initialize_with_a_newer_version_is_answered_with_the_session_version` |
+| Lab startup and profile | `every_other_flag_combination_is_refused_before_a_window`, `a_project_is_opened_as_a_copy`, `a_project_that_a_start_would_remove_is_recognized`, `copied_text_returns_from_the_clipboard_in_memory`, `the_lab_can_import_a_wav_outside_its_working_directory` |
+| Lab session and activity | `a_revoked_session_changes_nothing`, `a_disconnected_client_leaves_the_window_open`, `a_broken_frame_ends_the_stream_but_not_the_window`, `activity_paging_preserves_escaped_messages_and_rejects_bad_offsets` |
+| Lab targets and input | `stale_targets_and_revisions_send_nothing`, `keys_need_focus_and_points_need_a_visible_place`, `an_open_menu_covers_what_a_press_would_not_reach`, `every_abort_cancels_a_chord_without_writing_it`, `a_drag_cut_anywhere_is_whole_or_absent` |
+| Lab captures and measurements | `images_are_private_counted_and_removed`, `a_removal_cut_short_never_takes_a_later_file`, `only_the_copy_of_a_project_ends_with_the_session`, `a_measurement_needs_audio_and_valid_steps` |
+| Lab playback load and layout check | `playback_and_layout_are_reported`, `deliberate_mistakes_are_found`, `what_no_scrolling_can_show_is_cut_off` |
 
 ## Unresolved questions
 
 | Question | Blocking? | Owner |
 |---|---|---|
-| Schema, error codes, transport buffer and decoded memory limits beyond MCP-06 | Before extending exposure | MCP-03a and host adapter |
-| Mapping UI controls to authorized effects and headless document custody | Before those effects | MCP-03b and MCP-04 |
-| Worker, capture and retained result limits and cleanup | Before submission or asset transfer | MCP-05 and capture adapter |
+| Whether `--mcp` must follow this contract | Before offering it to untrusted clients | Maintainer |
+| Recorded approval of `ui_activity` | No | Maintainer |
+| Mapping UI controls to authorized effects and headless document custody | Before those effects | Maintainer |
+| Enabling jobs, retained results or asset transfer in a shipped host | Before submission or transfer | Maintainer |

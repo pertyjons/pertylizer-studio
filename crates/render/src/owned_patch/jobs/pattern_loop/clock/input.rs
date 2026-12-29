@@ -32,17 +32,18 @@ impl LoopClock {
     /// Configure the single calibrated frame offset applied to audible time and input mapping.
     /// Refuses if the resulting audible frame would precede retained clock history.
     pub fn set_calibrated_offset(&mut self, offset: FrameDelta) -> Result<(), JobError> {
-        if let Some(audible) = apply_frame_offset_opt(self.consumed_frames, offset)? {
-            let earliest = self
-                .segments
-                .first()
-                .ok_or_else(|| rendering("Loop clock segment history is empty"))?
-                .rendered_origin;
-            if audible < earliest {
-                return Err(rendering(
-                    "Calibrated offset moves audible time before retained clock history",
-                ));
-            }
+        // Before the first frame is heard, that frame is the next to be needed.
+        let audible =
+            apply_frame_offset_opt(self.consumed_frames, offset)?.unwrap_or(FrameCount::ZERO);
+        let earliest = self
+            .segments
+            .first()
+            .ok_or_else(|| rendering("Loop clock segment history is empty"))?
+            .rendered_origin;
+        if audible < earliest {
+            return Err(rendering(
+                "Calibrated offset moves audible time before retained clock history",
+            ));
         }
         self.calibrated_offset = offset;
         Ok(())

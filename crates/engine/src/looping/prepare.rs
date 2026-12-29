@@ -114,7 +114,7 @@ impl CompiledLoopStream {
     }
 
     /// Prepare a standalone compiled loop. This constructor exposes neither raw
-    /// ingress nor ordinary TransportActivation, and requires no stealing policy.
+    /// ingress nor ordinary TransportActivation. A plan that steals voices is accepted.
     pub fn prepare(
         plan: CompiledPlan,
         stream: AdmittedCompiledStream,
@@ -128,7 +128,7 @@ impl CompiledLoopStream {
     ///
     /// Exact references are resolved during preparation into the existing loop
     /// tokens. Rendering, wrapping, retirement and resource admission use the
-    /// same owner as keyed input. Stealing remains unsupported by this owner.
+    /// same owner as keyed input.
     pub fn prepare_exact(
         plan: CompiledPlan,
         stream: AdmittedExactCompiledStream,

@@ -186,6 +186,48 @@ impl LoopClock {
         self.position_at_engine_frame(self.rendered_frames)
     }
 
+    /// The timestamp of an input that arrives now: the frames the device has consumed, or
+    /// those rendered before it reports any. The calibrated offset is not in it.
+    /// [`Self::map_input_timestamp`] applies that once, to every input alike.
+    pub const fn input_time(&self) -> FrameCount {
+        if self.consumed_frames.as_u64() > 0 {
+            self.consumed_frames
+        } else {
+            self.rendered_frames
+        }
+    }
+
+    /// Where an input that arrives now lands, with the calibrated offset. `None` while a
+    /// negative offset puts it before the first frame.
+    pub(crate) fn input_position(&self) -> Result<Option<LoopPosition>, JobError> {
+        apply_frame_offset_opt(self.input_time(), self.calibrated_offset)?
+            .map(|frame| self.position_at_engine_frame(frame))
+            .transpose()
+    }
+
+    /// The pass that is heard at the input time `at`, or the earliest pass still known when
+    /// that lies before the first frame or before the retained history.
+    pub(crate) fn input_pass(&self, at: FrameCount) -> Result<LoopPassIndex, JobError> {
+        let first = (self.segments.first()).map_or(FrameCount::ZERO, |s| s.rendered_origin);
+        let heard = apply_frame_offset_opt(at, self.calibrated_offset)?.unwrap_or(first);
+        Ok(self.position_at_engine_frame(heard.max(first))?.pass())
+    }
+
+    /// The input time at which the stream frame `frame` is heard. The first frame when a
+    /// positive offset puts it before that.
+    pub(crate) fn input_time_of(&self, frame: FrameCount) -> Result<FrameCount, JobError> {
+        let offset = self.calibrated_offset.as_i64();
+        if offset >= 0 {
+            return Ok(FrameCount::new(
+                frame.as_u64().saturating_sub(offset.unsigned_abs()),
+            ));
+        }
+        (frame.as_u64())
+            .checked_add(offset.unsigned_abs())
+            .map(FrameCount::new)
+            .ok_or(JobError::Limit("input time overflow"))
+    }
+
     /// Audible engine time derived from confirmed consumed frames plus calibrated offset.
     /// Returns `Ok(None)` only during pre-roll when a negative offset precedes stream frame 0.
     pub fn audible_engine_time(&self) -> Result<Option<SampleTime>, JobError> {

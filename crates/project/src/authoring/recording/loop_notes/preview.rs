@@ -69,6 +69,11 @@ pub fn preview_loop_commit(
     limits: RecordingLimits,
 ) -> Result<LoopCommitPreview, RecordingError> {
     let window = draft.validate_window()?;
+    if projection.controllers {
+        return Err(RecordingError::Intent(
+            "the take has pedal or controller data that notes cannot express",
+        ));
+    }
 
     let working_per_segment = size_of::<(usize, PreviewLoopNote)>()
         .checked_add(size_of::<(usize, LoopCarryOutTrim)>())

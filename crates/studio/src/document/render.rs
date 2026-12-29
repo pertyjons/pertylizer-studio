@@ -4,8 +4,10 @@ use crate::console::Level;
 use perty_core::DeviceSampleRate;
 use perty_project::{
     authoring::jobs::{
-        CancelOutcome, JobBytes, JobCount, JobError, JobId, JobLimits, JobObservation, WorkCount,
+        CancelOutcome, JobBytes, JobCount, JobError, JobId, JobLimits, JobObservation, JobState,
+        WorkCount,
     },
+    authoring::revision::ProjectRevision,
     automation::SongTick,
 };
 use perty_render::owned_patch::jobs::{NativeJobs, admit_wav};
@@ -77,10 +79,8 @@ impl Workspace {
             }
             return Ok(false);
         }
-        Ok(matches!(
-            jobs.close()?,
-            perty_project::authoring::jobs::CloseResult::Ready
-        ))
+        // The window can still stay open, so the exporter must keep taking jobs.
+        Ok(true)
     }
     pub fn render_status(&self) -> Result<JobObservation, Error> {
         let mut retained = self.renders.borrow_mut();
@@ -90,14 +90,17 @@ impl Workspace {
             .pop()
             .ok_or_else(|| "No WAV export is running".into())
     }
-    pub fn cancel_render(&self) -> Result<String, Error> {
+    pub fn cancel_render(&self, current: ProjectRevision) -> Result<String, Error> {
         let observation = self.render_status()?;
         let mut retained = self.renders.borrow_mut();
         let jobs = retained.as_mut().ok_or("No WAV export is running")?;
         Ok(match jobs.cancel(observation.id)? {
             CancelOutcome::Requested => "Cancelling the WAV export",
             CancelOutcome::TooLate => "Too late to cancel. The WAV file is being written",
-            CancelOutcome::AlreadyTerminal => "The WAV export has already ended",
+            CancelOutcome::AlreadyTerminal => {
+                let (_, message) = outcome(&observation, current);
+                return Ok(format!("The WAV export has already ended · {message}"));
+            }
         }
         .into())
     }
@@ -155,11 +158,11 @@ impl Workspace {
         Ok(message)
     }
     /// The state of the export in words, or that there is none.
-    pub fn render_summary(&self) -> Result<String, Error> {
+    pub fn render_summary(&self, current: ProjectRevision) -> Result<String, Error> {
         if !self.has_render()? {
             return Ok("No WAV export is running".into());
         }
-        Ok(summary(&self.render_status()?).1)
+        Ok(outcome(&self.render_status()?, current).1)
     }
     pub fn has_render(&self) -> Result<bool, Error> {
         match &*self.renders.borrow() {
@@ -169,12 +172,15 @@ impl Workspace {
     }
     /// The outcome of an export that has ended, which is then released so that the next
     /// can start. A job with files that need the user stays until they resolve it.
-    pub fn settle_render(&self) -> Result<Option<(Level, String)>, Error> {
+    pub fn settle_render(
+        &self,
+        current: ProjectRevision,
+    ) -> Result<Option<(Level, String)>, Error> {
         let observation = self.render_status()?;
         let Some(token) = observation.token.filter(|_| observation.joined) else {
             return Ok(None);
         };
-        let (level, message) = summary(&observation);
+        let (level, message) = outcome(&observation, current);
         let mut retained = self.renders.borrow_mut();
         let jobs = retained.as_mut().ok_or("No WAV export is running")?;
         match jobs.forget(token) {
@@ -189,21 +195,35 @@ impl Workspace {
             Err(error) => Err(error.into()),
         }
     }
-    pub fn forget_render(&self) -> Result<String, Error> {
+    /// Releases an export that has ended, and says what it came to.
+    pub fn forget_render(&self, current: ProjectRevision) -> Result<String, Error> {
         let observation = self.render_status()?;
         let token = observation.token.ok_or("WAV job still running")?;
         let mut retained = self.renders.borrow_mut();
         let jobs = retained.as_mut().ok_or("No WAV export is running")?;
         jobs.forget(token)?;
         self.render_output.take();
-        Ok("Released WAV job and output reservation".into())
+        let (_, message) = outcome(&observation, current);
+        Ok(format!("{message} · Released the export"))
     }
+}
+/// What an export has come to. If it wrote a file, this tells when the file is of another
+/// project or revision than `current`.
+fn outcome(observation: &JobObservation, current: ProjectRevision) -> (Level, String) {
+    use perty_project::authoring::jobs::PublicationOutcome;
+    let (level, mut message) = summary(observation);
+    let wrote =
+        (observation.publications.iter()).any(|fact| fact.outcome == PublicationOutcome::Published);
+    if wrote && observation.input.instance() != current.instance() {
+        message.push_str(" · It is of the project that was open when the export started");
+    } else if wrote && observation.input != current {
+        message.push_str(" · The project has changed since the export started");
+    }
+    (level, message)
 }
 /// What an export has come to, for the status bar.
 fn summary(observation: &JobObservation) -> (Level, String) {
-    use perty_project::authoring::jobs::{
-        JobStage, JobState, PublicationDurability, PublicationOutcome,
-    };
+    use perty_project::authoring::jobs::{JobStage, PublicationDurability, PublicationOutcome};
     let published = observation
         .publications
         .iter()
@@ -262,7 +282,7 @@ fn summary(observation: &JobObservation) -> (Level, String) {
     }
 }
 pub(crate) fn describe(observation: &JobObservation) -> String {
-    use perty_project::authoring::jobs::{JobState, PublicationDurability, PublicationOutcome};
+    use perty_project::authoring::jobs::{PublicationDurability, PublicationOutcome};
     let mut label = format!("WAV {:?}", observation.state);
     if matches!(observation.state, JobState::Failed | JobState::Cancelled) {
         for fact in &observation.publications {

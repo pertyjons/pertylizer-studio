@@ -68,8 +68,8 @@ pub struct ProjectMetadata {
     pub author: Option<Author>,
 }
 
-/// Boundary candidate, not a validated live document. This unfinished schema is
-/// intentionally not exposed by a native file reader or application save path.
+/// Boundary candidate, not a validated live document. The archive reader validates it
+/// before it becomes a [`ProjectDocument`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectCandidate {

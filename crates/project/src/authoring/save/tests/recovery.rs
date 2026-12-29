@@ -31,7 +31,6 @@ fn unavailable_cache_does_not_enter_manual_save_or_unrelated_close() {
     let closed = host
         .close(&id, &application, CloseDisposition::Clean)
         .unwrap();
-    assert!(closed.warning.is_none());
     assert!(closed.cleanup.is_empty());
     assert_eq!(host.backend.recovery_calls, before);
 }
@@ -172,7 +171,6 @@ fn disabled_recovery_preserves_manual_files_and_never_calls_recovery_backend() {
     assert_eq!(host.backend.recovery_calls, 0);
     assert_eq!(host.backend.writes.len(), 3);
     assert!(closed.cleanup.is_empty());
-    assert!(closed.warning.is_none());
 }
 
 #[test]
@@ -205,7 +203,6 @@ fn disabled_recovery_policy_is_fixed_at_construction_and_allows_distinct_untitle
             .close(session, application, CloseDisposition::Discard)
             .unwrap();
         assert!(closed.cleanup.is_empty());
-        assert!(closed.warning.is_none());
     }
     assert_eq!(host.backend.recovery_calls, 0);
 }

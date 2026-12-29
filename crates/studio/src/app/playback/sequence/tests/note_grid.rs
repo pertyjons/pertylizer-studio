@@ -262,7 +262,7 @@ fn a_module_that_cannot_play_is_named_and_the_loop_goes_on() -> Result<(), Error
         sounded |= block.iter().any(|v| v.abs() > 0.001);
     }
     assert!(sounded);
-    let Event::BarRefused(revision, reason) = cursor.event(&cursor.standing(&plan)) else {
+    let Event::BarRefused(revision, reason, _) = cursor.event(&cursor.standing(&plan)) else {
         return Err("not refused".into());
     };
     assert_eq!(revision, refused.revision());

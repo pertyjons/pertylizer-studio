@@ -2277,6 +2277,13 @@ impl GraphIr {
     pub(crate) const fn busiest_send_count(&self) -> crate::quantities::SendCount {
         self.resources.sends
     }
+    /// A send of the channel that [`Self::busiest_send_count`] counts, or the plan
+    /// without sends.
+    pub(crate) fn busiest_send(&self) -> IrObject {
+        self.resources
+            .busiest_send
+            .map_or(IrObject::Plan, IrObject::Node)
+    }
     /// Backing retained by immutable resource/topology analysis alone.
     pub fn resource_backing_bytes(&self) -> Result<PreparedBytes, IrStorageError> {
         self.resources.backing_bytes()

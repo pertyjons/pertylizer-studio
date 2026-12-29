@@ -30,7 +30,7 @@ pub(super) struct PendingPatternReplacement {
     pub(super) monitor_serial: EventSerial,
     pub(super) pending_outcomes: Vec<PendingOutcome>,
     pub(super) sounding_seq: Vec<SoundingSeqNote>,
-    pub(super) pending_seq_releases: Vec<(MidiNote, AuditionId)>,
+    pub(super) pending_seq_releases: Vec<SoundingSeqNote>,
     pub(super) active_monitor: BTreeMap<MidiNote, usize>,
     pub(super) pending_monitor_releases: Vec<MidiNote>,
     pub(super) schedule: CompiledSchedule,
@@ -38,6 +38,8 @@ pub(super) struct PendingPatternReplacement {
     pub(super) fading: bool,
     pub(super) fade_position: usize,
     pub(super) chased_on_fade_start: bool,
+    pub(super) chased_at: SampleTime,
+    pub(super) next_frame_at: SampleTime,
 }
 
 impl PendingPatternReplacement {
@@ -69,13 +71,15 @@ impl PendingPatternReplacement {
     pub(super) fn try_queue_seq_release(
         &mut self,
         at: SampleTime,
-        key: MidiNote,
-        target_onset: AuditionId,
+        note: SoundingSeqNote,
     ) -> Result<QueueOutcome, JobError> {
+        // The onset can be queued and not played yet. Its release must not come before it.
+        let at = at.max(note.onset_at);
+        let key = note.mapped_key;
         let next = self.seq_serial.next()?;
         let id = AuditionId::new(self.seq_source, next.as_u64()).map_err(rendering)?;
         let input = Midi1Input::from_bytes([0x80, key.as_u8(), 0]).map_err(rendering)?;
-        match self.stream.queue_release_for(id, at, input, target_onset) {
+        match self.stream.queue_release_for(id, at, input, note.onset_id) {
             Ok(()) => {
                 self.seq_serial = next;
                 self.pending_outcomes.push(PendingOutcome {
@@ -191,8 +195,8 @@ impl PendingPatternReplacement {
 
     pub(super) fn flush_pending_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
         let mut seq_error = None;
-        while let Some(&(key, onset_id)) = self.pending_seq_releases.last() {
-            match self.try_queue_seq_release(at, key, onset_id) {
+        while let Some(&note) = self.pending_seq_releases.last() {
+            match self.try_queue_seq_release(at, note) {
                 Ok(QueueOutcome::Queued(_)) => {
                     let _ = self.pending_seq_releases.pop();
                 }
@@ -223,11 +227,16 @@ impl PendingPatternReplacement {
     }
 
     pub(super) fn queue_all_sequenced_releases(&mut self, at: SampleTime) -> Result<(), JobError> {
-        for note in self.sounding_seq.drain(..) {
-            self.pending_seq_releases
-                .push((note.mapped_key, note.onset_id));
-        }
-        self.flush_pending_releases(at)
+        // A note that has not been played needs no release. It is never heard. The release of
+        // a played note can already be queued for a later frame, and it comes at once as well.
+        let now = self.stream.clock();
+        self.pending_seq_releases.append(&mut self.sounding_seq);
+        self.pending_seq_releases.retain(|note| note.onset_at < now);
+        let flushed = self.flush_pending_releases(at);
+        self.stream.cut_queued(self.seq_source, |id| {
+            self.pending_outcomes.retain(|event| event.id != id);
+        });
+        flushed
     }
 
     pub(super) fn queue_all_monitored_releases(&mut self, at: SampleTime) -> Result<(), JobError> {

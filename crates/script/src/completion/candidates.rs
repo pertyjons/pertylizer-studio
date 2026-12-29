@@ -38,7 +38,7 @@ impl Candidates<'_> {
                 if dialect.has_params() {
                     self.add("param", Kind::Keyword);
                 }
-                if dialect == Dialect::Audio {
+                if dialect.is_audio() {
                     self.add("delay", Kind::Keyword);
                 }
             }
@@ -46,7 +46,7 @@ impl Candidates<'_> {
             for state in &program.states {
                 self.add(&state.name.name, Kind::State);
             }
-            if dialect == Dialect::Audio && !program.delays.is_empty() {
+            if dialect.is_audio() && !program.delays.is_empty() {
                 self.function("delay_write", "d, x");
             }
         }
@@ -56,14 +56,13 @@ impl Candidates<'_> {
             self.add("out", Kind::Output);
         }
         if dialect == Dialect::Control && !member {
-            for (slot, name) in (0u8..).zip(["out1", "out2", "out3", "out4"]) {
-                if !(written(O::Out(slot)) || slot == 0 && written(O::Mono)) {
-                    self.add(name, Kind::Output);
-                }
+            // Playback reads one output. See `crate::playback`.
+            if !(written(O::Out(0)) || written(O::Mono)) {
+                self.add("out1", Kind::Output);
             }
         }
         let fields: &[(&str, O)] = match dialect {
-            Dialect::Audio if !written(O::Mono) => &[("left", O::Left), ("right", O::Right)],
+            Dialect::AudioStereo if !written(O::Mono) => &[("left", O::Left), ("right", O::Right)],
             Dialect::Note | Dialect::NoteWithParams => &[
                 ("pitch", O::Pitch),
                 ("vel", O::Vel),
@@ -105,8 +104,13 @@ impl Candidates<'_> {
             for binding in &program.bindings {
                 self.add(&binding.alias.name, Kind::Source);
             }
-            for &(name, _) in MACRO_CATALOG.iter().chain(CONTEXT_CATALOG) {
+            for &(name, _) in MACRO_CATALOG {
                 self.add(name, Kind::Input);
+            }
+            for &(name, _) in CONTEXT_CATALOG {
+                if context_from_name(name).is_some_and(Context::plays) {
+                    self.add(name, Kind::Input);
+                }
             }
         }
         if dialect.is_note() || dialect == Dialect::Control {
@@ -114,7 +118,7 @@ impl Candidates<'_> {
                 self.add(name, Kind::Input);
             }
         }
-        if dialect == Dialect::Audio {
+        if dialect.is_audio() {
             for name in ["in", "in_l", "in_r", "first_sample"] {
                 self.add(name, Kind::Input);
             }

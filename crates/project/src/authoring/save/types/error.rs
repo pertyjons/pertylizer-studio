@@ -57,14 +57,6 @@ pub enum SaveError<E: std::error::Error + 'static> {
     PendingWrites,
     #[error("clean close requires the actual saved history state")]
     UnsavedChanges,
-    #[error("only one live untitled recovery session is admitted")]
-    UntitledSessionOwned,
-    #[error("the recovery slot belongs to another live document")]
-    RecoverySlotOwned,
-    #[error("project files and recovery slots must use separate destinations")]
-    RecoveryDestination,
-    #[error("the recovery cache supplied two paths for one physical slot")]
-    RecoveryAlias,
     #[error("an unanswered previous-session recovery offer blocks this write")]
     RecoveryOfferPending,
     #[error("recovery capture requires explicit inspection: {source}")]

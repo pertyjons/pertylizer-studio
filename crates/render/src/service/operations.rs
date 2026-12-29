@@ -58,9 +58,9 @@ use perty_project::{
     authoring::{
         application::{ApplicationOperationResult, ApplicationReservation, ApplicationService},
         jobs::{
-            CancelOutcome as JobCancelOutcome, InputIdentity, JobBytes, JobDiagnosticCode,
-            JobError, JobId, JobObservation, JobProgress, JobStage, JobState, OutputDigest,
-            PublicationDurability, PublicationOutcome, ResultToken, TemporaryOutcome,
+            CancelOutcome as JobCancelOutcome, JobBytes, JobDiagnosticCode, JobError, JobId,
+            JobObservation, JobProgress, JobStage, JobState, OutputDigest, PublicationDurability,
+            PublicationOutcome, ResultToken, TemporaryOutcome,
         },
         operations::{
             AtomicEdit, DiagnosticCode, HistoryDirection, OperationAdmissionError, OperationEffect,

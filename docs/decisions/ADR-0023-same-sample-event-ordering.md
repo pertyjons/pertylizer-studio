@@ -244,6 +244,10 @@ the correct interleaving section 1 requires.
 
 ### Falsifiers
 
+Not every falsifier has a test of its own. The row of SOUND-INV-020 in the
+[Sound Core specification](../specs/spec-sound-core-render-contract.md) names the tests and
+what they leave out.
+
 1. **Partition dependence.** Two events from different producers at one render position apply in a different order
    when the same stream is rendered as `1 x 4096` and as `64 x 64`, or depending on which call accepted the live one.
 2. **A producer reordered against itself across two shares.** A live note-on and its matching release at one render

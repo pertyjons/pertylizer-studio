@@ -1,7 +1,7 @@
 //! ADR-0047's contract at the seam: what a release names, and what happens when it names
 //! nothing.
 //!
-//! [ADR-0047](../../plans/v2/decisions/ADR-0047-note-identity-in-the-event-contract.md)
+//! [ADR-0047](../../docs/decisions/ADR-0047-note-identity-in-the-event-contract.md)
 //! makes a note-on carry a node and an occurrence while a release carries the occurrence
 //! **alone** — `SOUND-INV-017`. `src/tests/identity.rs` already covers the table's own
 //! arithmetic. What is untested there is the wiring: that the renderer resolves a release

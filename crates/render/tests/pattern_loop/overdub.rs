@@ -190,6 +190,7 @@ fn overdub_pass_selection_replaces_the_layer_and_preserves_the_raw_take() {
     let take = OwnedLoopNoteProjection {
         passes: vec![first, last],
         segments: vec![segment(first, 1, 60), segment(last, 2, 64)],
+        controllers: false,
     };
     let original = take.clone();
     let overlay = OverlayTakeId::try_new(1).unwrap();

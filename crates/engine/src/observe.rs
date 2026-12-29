@@ -24,10 +24,9 @@
 //! (behind `simulated-ingress`); moving what a read returns to another thread is the
 //! host's, bounded and non-blocking.
 //!
-//! What is **not** here, and owed: subscribing and unsubscribing while the stream renders
-//! across a thread boundary, a store-level cross-thread transport, decimation, and the
-//! versioned telemetry facade — Phase 10E's. Here a subscription is made between render calls
-//! by the same caller that hands the store over.
+//! Here a subscription is made between render calls by the same caller that hands the store
+//! over. [`transport`] adds a consumer thread that subscribes and decimates while the stream
+//! renders. There is no versioned telemetry facade.
 
 pub use crate::plan::TapMetadata;
 use crate::plan::{CompiledPlan, PlanId, TapSlot};

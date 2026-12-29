@@ -421,3 +421,65 @@ fn feedback_admission_holds_exact_memory_limits() {
         assert_eq!(compile(&ir, &RenderConfig::new(h)).plan().is_ok(), accept);
     }
 }
+
+#[test]
+fn a_modulation_source_after_a_boundary_reads_one_quantum_late_or_is_refused() {
+    use crate::ir::{ModulationDepth, ModulationTiming, ModulationUnit, parameters};
+    use crate::voice::EnvelopeFollowerSettings;
+    use perty_core::{Milliseconds, NormalizedValue};
+    const FOLLOWER: NodeId = SUM;
+    const MONO: NodeId = NodeId::new(11);
+    let build = |timing| {
+        let mut b = GraphIr::builder().declaring(PlanDeclarations {
+            compensation: CompensationPolicy::Decline,
+            ..PlanDeclarations::default()
+        });
+        let level = Amplitude::new(0.5).expect("level");
+        let position = PlanPosition::ZERO;
+        let settings = EnvelopeFollowerSettings {
+            attack: Milliseconds::new(2.0).expect("attack"),
+            release: Milliseconds::new(40.0).expect("release"),
+            sensitivity: NormalizedValue::new(0.8).expect("sensitivity"),
+        };
+        for (id, kind) in [
+            (CLICK, IrNodeKind::Impulse { position }),
+            (MEMORY, IrNodeKind::FeedbackDelay),
+            (MONO, IrNodeKind::StereoToMono),
+            (FOLLOWER, IrNodeKind::EnvelopeFollower { settings }),
+            (GAIN, IrNodeKind::Trim { level }),
+            (OUTPUT, IrNodeKind::Output),
+        ] {
+            b = b.node(id, kind, ExecutionScope::Global);
+        }
+        for (from, to) in [
+            (CLICK, MEMORY),
+            (MEMORY, MONO),
+            (MONO, FOLLOWER),
+            (CLICK, GAIN),
+            (GAIN, OUTPUT),
+        ] {
+            b = b.connect(
+                (from, PortId::FIRST),
+                (to, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        }
+        let depth = ModulationDepth::new(ModulationUnit::Decibels, 0.5).expect("depth");
+        let source = (FOLLOWER, PortId::FIRST);
+        let target = (GAIN, parameters::TRIM_LEVEL);
+        b = b.modulate_with_timing(source, target, depth, timing);
+        compile(&b.build().expect("graph"), &RenderConfig::new(profile()))
+    };
+    let late = build(ModulationTiming::PreviousQuantum);
+    assert!(late.plan().is_ok(), "{:?}", late.plan().err());
+    // The prepass runs before any audio, so it is the reading of audio that is refused.
+    let ahead = build(ModulationTiming::CurrentQuantum);
+    assert!(
+        matches!(
+            ahead.plan(),
+            Err(CompileError::ModulationSourceNotAhead { node: FOLLOWER, .. })
+        ),
+        "{:?}",
+        ahead.plan().err()
+    );
+}

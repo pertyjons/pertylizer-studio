@@ -22,7 +22,7 @@ fn clicks_start_on_every_beat_across_the_wrap() -> Result<(), crate::document::E
     while audio.len() < 2 * 2 * frames {
         let mut block = [0.; 2 * 37];
         let at = (start + audio.len() / 2) % frames;
-        metronome.mix(&mut block, FrameCount::new(at as u64), true);
+        metronome.mix(&mut block, FrameCount::new(at as u64), u64::MAX);
         audio.extend(block);
     }
     let silence = usize::try_from(DeviceSampleRate::DVD_QUALITY.as_u32() / 10)?;
@@ -46,7 +46,13 @@ fn clicks_start_on_every_beat_across_the_wrap() -> Result<(), crate::document::E
     assert_eq!(starts[..8], beats);
     // Turned off, a click that sounds still ends, and no new one starts.
     let mut rest = vec![0.; 4 * frames];
-    metronome.mix(&mut rest, FrameCount::ZERO, false);
+    metronome.mix(&mut rest, FrameCount::ZERO, 0);
     assert!(rest[silence * 2..].iter().all(|v| *v == 0.));
+    // A count-in that ends at the wrap within a block has no click on the beat after it.
+    let mut block = [0.; 2 * 37];
+    metronome.mix(&mut block, FrameCount::new(frames as u64 - 10), 10);
+    assert!(block.iter().all(|v| *v == 0.));
+    metronome.mix(&mut block, FrameCount::new(frames as u64 - 10), 11);
+    assert!(block.iter().any(|v| *v != 0.));
     Ok(())
 }

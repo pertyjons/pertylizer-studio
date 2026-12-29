@@ -93,8 +93,8 @@ fn service() -> ApplicationService<()> {
         .unwrap(),
     )
 }
-type Registry = JobRegistry<(), Options, Value>;
-type Context = WorkerContext<(), Options, Value>;
+type Registry = JobRegistry<Options, Value>;
+type Context = WorkerContext<Options, Value>;
 fn make_request(
     mode: Mode,
     output: Option<PathBuf>,
@@ -177,9 +177,7 @@ fn worker(ctx: Context) -> Result<Value, JobError> {
         pause(&options)?;
         ctx.checkpoint()?;
         let capture = ctx.capture()?;
-        let JobCapture::Canonical(snapshot) = capture.as_ref() else {
-            return Err(JobError::State);
-        };
+        let snapshot = capture.as_ref();
         return Ok(Value(snapshot.document().data().tracks.len()));
     }
     let outputs = ctx.outputs()?;
@@ -325,10 +323,7 @@ fn real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_
     let newest = service.read().snapshot().clone();
     release(&gate);
     let observed = finish(&mut jobs, id);
-    assert_eq!(
-        observed.input,
-        InputIdentity::Canonical(original.revision())
-    );
+    assert_eq!(observed.input, original.revision());
     assert_eq!(observed.state, JobState::Succeeded);
     assert_eq!(
         jobs.result(id).unwrap().payload.unwrap().0,
@@ -338,10 +333,7 @@ fn real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_
     second_started.recv_timeout(Duration::from_secs(5)).unwrap();
     release(&second_gate);
     let second_result = finish(&mut jobs, second_id);
-    assert_eq!(
-        second_result.input,
-        InputIdentity::Canonical(edited.revision())
-    );
+    assert_eq!(second_result.input, edited.revision());
     assert_eq!(
         jobs.result(second_id).unwrap().payload.unwrap().0,
         edited.document().data().tracks.len()

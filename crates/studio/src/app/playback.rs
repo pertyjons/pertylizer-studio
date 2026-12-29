@@ -24,6 +24,7 @@ pub(super) use capture::{Arm, Live, PASSES, handoff, parts};
 use changes::{arrangement_refusal, sounds_the_same};
 pub(super) use levels::MeterWindow;
 use load::Load;
+#[cfg(target_os = "linux")]
 pub(crate) use load::PlaybackReading;
 use press::{Event, Press, Report, Request, Source};
 use preview::Draft;
@@ -411,7 +412,7 @@ impl Controller {
         if let Some(press) = self.state.current.borrow().as_ref()
             && let Source::Pattern(_, _, sequence) = &press.source
         {
-            sequence.release_keys();
+            sequence.release_keys(press.output.as_deref());
         }
     }
     pub(super) fn looping(&self) -> bool {

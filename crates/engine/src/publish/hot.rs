@@ -147,7 +147,7 @@ impl PublicationArbiter {
     /// always its stamp's.
     ///
     /// The two directions are deliberately not symmetric, and
-    /// [ADR-0032](../../../plans/v2/decisions/ADR-0032-sample-time-and-event-timestamps.md)
+    /// [ADR-0032](../../../docs/decisions/ADR-0032-sample-time-and-event-timestamps.md)
     /// clause 21 is why: only the forward direction has a budget. A stamp beyond the open
     /// window has a destination this call cannot reach, so it is refused and waits. A stamp
     /// **behind** the window start is not outside it — ADR-0043's preserving late clamp

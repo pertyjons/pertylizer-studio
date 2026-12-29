@@ -184,8 +184,13 @@ pub(super) fn summary(check: &Check, bindings: &Bindings) -> (String, ColorRole)
         .iter()
         .filter(|s| !bindings.contains_key(*s))
         .count();
+    let state = if check.plays {
+        "Compiles"
+    } else {
+        "Compiles, but does not play"
+    };
     let mut line = format!(
-        "Compiles · {} · {}",
+        "{state} · {} · {}",
         count(check.parameters.len(), "parameter", "parameters"),
         count(check.references.len(), "reference", "references"),
     );

@@ -1,5 +1,7 @@
 //! Command-line flags and the native window.
-use crate::{app, document, mcp, song};
+#[cfg(target_os = "linux")]
+use crate::mcp;
+use crate::{app, document, song};
 use pert_ui::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -280,7 +282,7 @@ pub(crate) fn render_file(
                 return Err(message.into());
             }
             println!("{message}");
-            song.core.workspace.forget_render()?;
+            let _released = song.core.workspace.forget_render(observed.input)?;
             return Ok(());
         }
         std::thread::sleep(std::time::Duration::from_millis(20));

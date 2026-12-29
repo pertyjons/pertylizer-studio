@@ -484,7 +484,6 @@ fn clean_close_retires_only_its_line_after_edit_then_undo() {
         let closed = host
             .close(&id, &application, CloseDisposition::Clean)
             .unwrap();
-        assert!(closed.warning.is_none());
         assert!(matches!(
             closed.cleanup.as_slice(),
             [RecoveryCleanup::Removed(_)]

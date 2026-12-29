@@ -1,6 +1,6 @@
 //! The publication arbiter: the one normal writer of sealed renderer input.
 //!
-//! [ADR-0046](../../../plans/v2/decisions/ADR-0046-destination-quantum-admission.md)
+//! [ADR-0046](../../../docs/decisions/ADR-0046-destination-quantum-admission.md)
 //! clause 2 makes this the only path that constructs what a renderer call is presented
 //! with. Producers write to their own bounded source storage; this module snapshots what
 //! is eligible, fills the preallocated external quantum batches for exactly the quanta the
@@ -21,15 +21,11 @@
 //! `max_events_per_quantum`". [`Publication::charge`] therefore refuses on the share, not
 //! on the total, and the two are tested apart.
 //!
-//! # What this module does not do yet
+//! # What this module does not do
 //!
-//! It does not read ingress queues, evaluate scheduler work, or drive the renderer, and
-//! it holds no internal-emission arena — clause 2 keeps that separate from the external
-//! batch and it arrives with the producer that needs it. A detected fault is returned to
-//! the caller here; **wiring it to clause 7's terminal renderer response — silence over
-//! this callback and every later one in the epoch, both carries invalidated,
-//! `needs_reprepare` published — is the integration slice that routes the renderer
-//! through this arbiter.** Until then a fault is reported and not yet enacted.
+//! It does not read ingress queues, evaluate scheduler work or drive the renderer. The
+//! renderer keeps its internal emissions in an arena of its own, as clause 2 asks. A detected
+//! fault is returned to the caller, and the renderer enacts clause 7's terminal response.
 
 use thiserror::Error;
 
@@ -301,9 +297,8 @@ pub struct PublicationArbiter {
     ///
     /// **External only, and named so rather than called the total.** `HOST-INV-021`'s
     /// total ledger also counts the renderer-internal arena, which ADR-0046 clause 2 keeps
-    /// on the far side of the seal and which this slice does not build. Calling this the
-    /// total would understate occupancy by exactly the internal share once that arena
-    /// exists.
+    /// on the far side of the seal. Calling this the total would leave the internal
+    /// emissions out.
     high_water_external_total: EventCount,
     /// The first sample of the open window; its quantum is the window's first row.
     start: SampleTime,
@@ -431,10 +426,8 @@ impl PublicationArbiter {
             shares[class.index()] = class.share_of(profile);
         }
 
-        let id =
-            issue_arbiter_id().ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
-                total: "an arbiter identity",
-            })?;
+        let id = issue_arbiter_id()
+            .ok_or(crate::profile::ProfileError::ArbiterIdentitySpaceExhausted)?;
 
         Ok(Self {
             id,
@@ -478,7 +471,7 @@ impl PublicationArbiter {
     ///
     /// Recorded on **every** stream rather than only after a fault, because a partition
     /// that is never approached and one that is repeatedly grazed look identical in a
-    /// green run, and clause 1's numbers are exactly what Phase 3 has to measure.
+    /// green run, and clause 1's numbers have to be measured.
     ///
     /// **The ledger counts charges, not batch entries.** ADR-0046 clause 6 charges a bounded
     /// operation — clause 5's boundary mass release — to its class's share without expanding
@@ -500,8 +493,7 @@ impl PublicationArbiter {
     ///
     /// **It does not satisfy `HOST-INV-021`'s total ledger**, in part or in whole. That
     /// ledger also counts the renderer-internal arena, which ADR-0046 clause 2 keeps on the
-    /// far side of the seal and which this slice does not build. This is the external half
-    /// alone, and the invariant is unmet until the other half exists.
+    /// far side of the seal. This is the external half alone.
     pub const fn high_water_external_total(&self) -> EventCount {
         self.high_water_external_total
     }

@@ -1,6 +1,6 @@
 //! The buffer arena: which signals share storage, decided once at compile time.
 //!
-//! [ADR-0005](../../../plans/v2/decisions/ADR-0005-buffer-liveness-strategy.md) is what
+//! [ADR-0005](../../../docs/decisions/ADR-0005-buffer-liveness-strategy.md) is what
 //! this module implements. Lowering emits operations over one buffer per producing
 //! node; this pass computes each buffer's **live range** over the schedule and lets two
 //! whose ranges do not overlap share one physical slot. Nothing here runs on the audio

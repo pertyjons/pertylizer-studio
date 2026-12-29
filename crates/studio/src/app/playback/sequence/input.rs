@@ -56,6 +56,8 @@ pub(in crate::app::playback) struct Heard {
 pub(super) struct Placement {
     down: BTreeMap<MidiNote, Heard>,
     waiting: VecDeque<Heard>,
+    /// A key was dropped from the display, until it has been told.
+    pub lost: bool,
 }
 
 impl Placement {
@@ -82,6 +84,7 @@ impl Placement {
     fn report(&mut self, heard: Heard) {
         if self.waiting.len() >= MONITOR_CAPACITY {
             let _oldest = self.waiting.pop_front();
+            self.lost = true;
         }
         self.waiting.push_back(heard);
     }
@@ -111,12 +114,15 @@ impl Placement {
     }
 
     fn release(&mut self, clock: &LoopClock, heard: Heard, at: Option<(LoopPassIndex, ClipTick)>) {
-        let Some(held) = at.and_then(|(pass, end)| {
+        let ticks = |pass: LoopPassIndex, tick: ClipTick| {
             pass.as_u64()
-                .checked_sub(heard.pass.as_u64())?
                 .checked_mul(clock.window().length().as_u64())?
-                .checked_add(end.as_u64())?
-                .checked_sub(heard.start.as_u64())
+                .checked_add(tick.as_u64())
+        };
+        // The device can be ahead of the clock that ends every key. A key never ends
+        // before it began.
+        let Some(held) = at.and_then(|(pass, end)| {
+            Some(ticks(pass, end)?.saturating_sub(ticks(heard.pass, heard.start)?))
         }) else {
             return;
         };

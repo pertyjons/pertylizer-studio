@@ -25,7 +25,7 @@ use perty_project::{
     scripts::{ScriptDefinition, ScriptDomain, ScriptParameterId},
     values::ParameterKey,
 };
-use perty_script::{AudioInputChannel, compile::SourceInput, symbols};
+use perty_script::{AudioInputChannel, compile::SourceInput, playback::refused_sources, symbols};
 pub(super) use sockets::{
     ALL_MACROS, is_prepass_signal_node, is_stereo_output_port, macro_index, macro_role_kind_scope,
     map_script_macro, modulation_outlet, validate_script_input_port,
@@ -67,10 +67,19 @@ pub(super) fn prepare_source(
             PreparedScriptSource::audio(def.source().as_str(), rate, ChannelLayout::Stereo)
         }
     };
-    prepared.map_err(|diagnostics| Fault::ScriptCompilation {
+    let fault = |diagnostics| Fault::ScriptCompilation {
         script: script_id,
         diagnostics,
-    })
+    };
+    let prepared = prepared.map_err(fault)?;
+    let mut diagnostics = refused_sources(def.source().as_str(), prepared.inputs());
+    // Outputs past the layout. Studio lists every reason, so playback does too.
+    diagnostics.extend_from_slice(prepared.diagnostics());
+    if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
+        Err(fault(diagnostics))
+    } else {
+        Ok(prepared)
+    }
 }
 
 pub(super) struct ScriptGraph<'a> {
@@ -140,10 +149,8 @@ pub(super) fn compile_script(
     let mut bindings = Vec::new();
     for input in prepared.inputs() {
         match input {
-            SourceInput::Context(
-                symbols::Context::Sr | symbols::Context::Cr | symbols::Context::FirstSample,
-            )
-            | SourceInput::LocalParam(_) => {}
+            SourceInput::Context(context) if context.plays() => {}
+            SourceInput::LocalParam(_) => {}
             SourceInput::Macro(m) => {
                 let macro_source = map_script_macro(*m);
                 let macro_core = macros[macro_index(macro_source)]
@@ -402,3 +409,6 @@ pub(super) fn compile_script(
         .map_err(|_| unsupported(script_id, "script initial value"))?;
     Ok((program, reads_only_prepass))
 }
+
+#[cfg(test)]
+mod tests;

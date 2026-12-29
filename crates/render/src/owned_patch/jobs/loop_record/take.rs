@@ -47,6 +47,8 @@ pub struct SealedLoopTake {
     pub(super) passes: Vec<RecordedPassId>,
     pub(super) segments: Vec<ProjectedLoopSegment>,
     pub(super) unsupported_events_refused: u64,
+    pub(super) unmatched_releases: u64,
+    pub(super) controllers: bool,
     pub(super) capacity_exhausted: bool,
     pub(super) sealed_by: LoopRecordSealReason,
 }
@@ -66,6 +68,11 @@ impl SealedLoopTake {
 
     pub const fn unsupported_events_refused(&self) -> u64 {
         self.unsupported_events_refused
+    }
+
+    /// Releases of keys that were neither pressed in the take nor known to be down before it.
+    pub const fn unmatched_releases(&self) -> u64 {
+        self.unmatched_releases
     }
 
     pub const fn capacity_exhausted(&self) -> bool {
@@ -103,6 +110,10 @@ impl SealedLoopTake {
             .map_err(|_| preparation("Loop projection segment allocation failed"))?;
         segments.extend_from_slice(&self.segments);
 
-        Ok(OwnedLoopNoteProjection { passes, segments })
+        Ok(OwnedLoopNoteProjection {
+            passes,
+            segments,
+            controllers: self.controllers,
+        })
     }
 }

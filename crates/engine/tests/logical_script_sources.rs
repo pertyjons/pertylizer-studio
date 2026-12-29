@@ -821,7 +821,7 @@ fn unchecked_bindings_preserve_all_latent_and_binding_diagnostics_without_mutati
     assert!(diagnostics.starts_with(&ordinary));
     assert_eq!(diagnostics.len(), ordinary.len() + 1);
     for message in [
-        "channel layout",
+        "does not read `out.right`",
         "no retained reservation",
         "checked logical binding",
     ] {

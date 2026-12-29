@@ -137,7 +137,7 @@ fn latent_layout_and_binding_errors_are_collected_without_consuming_identity() {
     assert!(
         errors
             .iter()
-            .any(|diagnostic| diagnostic.message.contains("channel layout"))
+            .any(|diagnostic| diagnostic.message.contains("does not read"))
     );
     assert!(
         errors

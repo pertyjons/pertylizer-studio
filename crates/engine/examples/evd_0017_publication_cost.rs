@@ -7,7 +7,7 @@
 //! Build and run exactly as the evidence record states:
 //!
 //! ```text
-//! cargo build --release --example evd_0017_publication_cost -p perty_engine
+//! cargo build --release --example evd_0017_publication_cost -p perty-engine
 //! taskset -c 10,11 target/release/examples/evd_0017_publication_cost <rounds> <iterations>
 //! ```
 //!
