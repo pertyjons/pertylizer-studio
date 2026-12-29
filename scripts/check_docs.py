@@ -150,8 +150,15 @@ def check(root, inventory=False):
         for match in CODE.finditer(text):
             code = match[1]
             path = PATH.fullmatch(re.sub(r":\d+(-\d+)?$", "", code))
-            if path and not name.startswith((RECORDS, *OTHER_REPOSITORY)) and not (root / path[0]).exists():
-                report(name, match.start(), f"path does not exist: {code}")
+            if path and not name.startswith((RECORDS, *OTHER_REPOSITORY)):
+                file = root / path[0]
+                lines = re.search(r":(\d+)(?:-(\d+))?$", code)
+                if not file.exists():
+                    report(name, match.start(), f"path does not exist: {code}")
+                elif lines and file.is_file():
+                    first, last = int(lines[1]), int(lines[2] or lines[1])
+                    if not 1 <= first <= last <= len(file.read_bytes().splitlines()):
+                        report(name, match.start(), f"line does not exist: {code}")
             if name.startswith(SPECS) and IDENTIFIER.fullmatch(code):
                 if not words.issuperset(re.findall(r"\w+", code)):
                     report(name, match.start(), f"nothing in the sources is named {code}")
