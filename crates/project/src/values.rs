@@ -235,6 +235,10 @@ key!(ParameterKey);
 #[must_use]
 pub struct ProjectSeed(u64);
 impl ProjectSeed {
+    /// The seed of a project that names none. Any number serves, because the identity of
+    /// each note and node makes its draws differ.
+    pub const DEFAULT: Self = Self(1);
+
     pub const fn new(value: u64) -> Self {
         Self(value)
     }

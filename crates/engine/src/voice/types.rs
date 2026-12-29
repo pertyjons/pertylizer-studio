@@ -1,6 +1,7 @@
 //! Engine-owned executable voice choice enums, register types, and formant tables.
 
 use crate::diagnostics::{OscillatorUnisonError, SidRegisterRange};
+use crate::quantities::NormalizedValue;
 
 /// Shared formant frequencies, bandwidths and gains for synthesized vowels (A, E, I, O, U).
 pub(crate) mod formant {
@@ -606,6 +607,19 @@ macro_rules! sid_register {
 
 sid_register!(SidFrequencyRegister, u32, as_u32, 0, 65535, 0);
 sid_register!(SidPulseWidthRegister, u32, as_u32, 0, 4095, 2048);
+impl SidPulseWidthRegister {
+    /// The register as a part of its largest value.
+    #[inline]
+    pub(crate) fn as_normalized(self) -> NormalizedValue {
+        NormalizedValue::saturating(self.0 as f32 / SID_PW_REG_MAX as f32)
+    }
+
+    /// The nearest register step.
+    #[inline]
+    pub(crate) fn from_normalized(value: NormalizedValue) -> Self {
+        Self((value.as_f32() * SID_PW_REG_MAX as f32).round() as u32)
+    }
+}
 sid_register!(SidSequenceLength, u8, as_u8, 0, 16, 0);
 sid_register!(SidSequenceRate, u8, as_u8, 1, 16, 1);
 sid_register!(SidWaveformMask, u8, as_u8, 0, 15, 0);

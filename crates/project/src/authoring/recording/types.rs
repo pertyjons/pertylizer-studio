@@ -30,18 +30,6 @@ macro_rules! unit {
 unit!(RecordingBytes, u64, as_u64);
 unit!(CaptureRowCount, usize, get);
 unit!(RecordedNoteCount, usize, get);
-/// Combined retained recording/native-runtime byte grant during project replacement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[must_use]
-pub struct ProjectOverlapBytes(u64);
-impl ProjectOverlapBytes {
-    pub const fn new(bytes: u64) -> Self {
-        Self(bytes)
-    }
-    pub const fn as_u64(self) -> u64 {
-        self.0
-    }
-}
 unit!(NativeFrameError, i64, as_i64);
 
 /// Backend-local source generation and performed occurrence, qualified by the
@@ -318,12 +306,6 @@ pub enum RecordingError {
 pub enum BackendError {
     #[error("{0}")]
     Message(String),
-    #[error(transparent)]
-    Storage(#[from] super::RuntimeStorageError),
-    #[error(transparent)]
-    DiagnosticStorage(#[from] crate::authoring::compilation::RuntimeDiagnosticStorageError),
-    #[error(transparent)]
-    ConfirmationStorage(#[from] crate::authoring::compilation::ConfirmationStorageError),
     #[error("{0}")]
     State(&'static str),
 }

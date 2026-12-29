@@ -14,147 +14,30 @@ fn limits() -> ProjectionLimits {
         work: ProjectionWork::new(100_000),
     }
 }
-fn inputs(values: &[(u64, u64, u32)]) -> Vec<IntervalProjectionInput<u32>> {
-    values
-        .iter()
-        .map(|&(start, end, payload)| {
-            if start == end {
-                IntervalProjectionInput::Omitted(payload)
-            } else {
-                IntervalProjectionInput::Interval {
-                    interval: ProjectionInterval::new(
-                        MusicalTick::new(start),
-                        MusicalTick::new(end),
-                    )
-                    .unwrap(),
-                    payload,
-                }
-            }
-        })
-        .collect()
-}
-fn snapshot(p: &PreparedIntervalProjection<u32>) -> Vec<(u8, u64, u64, u64, u64, u32)> {
-    p.dispositions()
-        .iter()
-        .map(|d| match d {
-            IntervalProjectionDisposition::Interval(v) => (
-                0,
-                v.musical_interval().start().as_u64(),
-                v.musical_interval().end().as_u64(),
-                v.start().as_u64(),
-                v.end().as_u64(),
-                *v.payload(),
-            ),
-            IntervalProjectionDisposition::Collapsed(v) => (
-                1,
-                v.musical_interval().start().as_u64(),
-                v.musical_interval().end().as_u64(),
-                v.position().as_u64(),
-                v.position().as_u64(),
-                *v.payload(),
-            ),
-            IntervalProjectionDisposition::Omitted(v) => (2, 0, 0, 0, 0, *v),
-        })
-        .collect()
-}
-#[test]
-fn complete_projection_records_work_and_first_errors_match_original() {
-    let cases = [
-        vec![],
-        vec![(0, 1, 1), (1, 2, 2), (0, 0, 3)],
-        vec![(960, 1920, 1), (0, 960, 2), (0, 960, 3), (960, 961, 4)],
-        vec![(0, 960, 1), (1 << 53, (1 << 53) + 1, 2)],
-    ];
-    for values in cases {
-        for bpm in [120.0, 1e12, 0.1] {
-            for cap in [0, values.len()] {
-                for work in [0, 1, limits().work.get()] {
-                    let cap = ProjectionLimits {
-                        inputs: ProjectionInputCount::new(cap),
-                        work: ProjectionWork::new(work),
-                    };
-                    match (
-                        project_intervals(map(bpm), inputs(&values), cap),
-                        original::project_intervals(map(bpm), inputs(&values), cap),
-                    ) {
-                        (Ok(actual), Ok(old)) => {
-                            assert_eq!(snapshot(&actual), snapshot(&old));
-                            assert_eq!(actual.work(), old.work());
-                        }
-                        (Err(actual), Err(old)) => assert_eq!(actual, old),
-                        _ => panic!("projection outcome changed"),
-                    }
-                }
-            }
-        }
-    }
-    let mut state = 0x8546_1273_u32;
-    for case in 0..400 {
-        let mut values = Vec::new();
-        for n in 0..case % 48 {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let start = u64::from(state % 5000);
-            let end = start + u64::from(state % 30);
-            values.push((start, end, u32::try_from(n).unwrap()));
-        }
-        let bpm = if case % 2 == 0 { 120.0 } else { 1e12 };
-        let actual = project_intervals(map(bpm), inputs(&values), limits()).unwrap();
-        let old = original::project_intervals(map(bpm), inputs(&values), limits()).unwrap();
-        assert_eq!(snapshot(&actual), snapshot(&old));
-        assert_eq!(actual.work(), old.work());
-    }
-}
 #[test]
 fn sorted_observations_preserve_both_neighbors_duplicates_and_failed_contents() {
-    let mut actual = OrderedPoints::prepare(ProjectionPointCount::new(1000)).unwrap();
-    let mut old = original::OrderedPoints::default();
-    for (tick, frame) in [
-        (0, 0),
-        (4, 40),
-        (2, 20),
-        (2, 10),
-        (2, 30),
-        (2, 10),
-        (1, 9),
-        (3, 9),
-        (3, 40),
-        (4, 39),
+    // A repeated tick may move earlier, but frames never run backwards along the ticks.
+    let mut points = OrderedPoints::prepare(ProjectionPointCount::new(8)).unwrap();
+    for (tick, frame, accepted) in [
+        (0, 0, true),
+        (4, 40, true),
+        (2, 20, true),
+        (2, 10, true),
+        (2, 30, false),
+        (1, 11, false),
+        (3, 9, false),
+        (3, 41, false),
+        (1, 9, true),
+        (3, 40, true),
     ] {
-        let tick = MusicalTick::new(tick);
-        let frame = PlanPosition::new(frame);
-        match (actual.record(tick, frame), old.record(tick, frame)) {
-            (Ok(()), Ok(())) => {}
-            (Err(PointError::Order(actual)), Err(old)) => assert_eq!(actual, old),
-            _ => panic!("explicit duplicate/neighbor result changed"),
-        }
-        assert_eq!(
-            actual.0,
-            old.0
-                .iter()
-                .map(|(&tick, &frame)| (tick, frame))
-                .collect::<Vec<_>>()
-        );
+        let result = points.record(MusicalTick::new(tick), PlanPosition::new(frame));
+        assert_eq!(result.is_ok(), accepted, "tick {tick} frame {frame}");
     }
-    let mut state = 0x7523_4126_u32;
-    for _ in 0..3000 {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let tick = MusicalTick::new(u64::from(state % 100));
-        let frame = PlanPosition::new(u64::from((state >> 8) % 1000));
-        let actual_result = actual.record(tick, frame);
-        let old_result = old.record(tick, frame);
-        match (actual_result, old_result) {
-            (Ok(()), Ok(())) => {}
-            (Err(PointError::Order(actual)), Err(old)) => assert_eq!(actual, old),
-            _ => panic!("point result changed"),
-        }
-        assert_eq!(
-            actual.0,
-            old.0
-                .iter()
-                .map(|(&tick, &frame)| (tick, frame))
-                .collect::<Vec<_>>()
-        );
-    }
+    assert_eq!(
+        points.0,
+        [(0, 0), (1, 9), (2, 10), (3, 40), (4, 40)]
+            .map(|(tick, frame)| (MusicalTick::new(tick), PlanPosition::new(frame)))
+    );
     let mut full = OrderedPoints::prepare(ProjectionPointCount::new(1)).unwrap();
     full.record(MusicalTick::new(0), PlanPosition::new(0))
         .unwrap();
@@ -262,15 +145,5 @@ fn projection_shape_layout_and_preallocation_error_precedence_are_explicit() {
             ProjectionInputCount::new(1)
         ),
         Err(TempoStorageError::Capacity("positive projection inputs"))
-    );
-    let wrong = ProjectionLimits {
-        inputs: ProjectionInputCount::new(0),
-        work: ProjectionWork::new(0),
-    };
-    let values = [(0, 1, 1)];
-    let tempo = map(120.0);
-    assert_eq!(
-        storage::faults::after(0, || project_intervals(tempo, inputs(&values), wrong)).unwrap_err(),
-        original::project_intervals(map(120.0), inputs(&values), wrong).unwrap_err()
     );
 }

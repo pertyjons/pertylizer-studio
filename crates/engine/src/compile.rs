@@ -10,30 +10,16 @@ mod compilation_storage;
 mod input_work;
 mod lookup;
 mod lowering_schedule;
-#[cfg(test)]
-mod lowering_schedule_original;
 mod modulation_work;
 use lowering_schedule::Lowering;
-#[cfg(test)]
-mod lookup_original;
 mod lowering_tables;
-#[cfg(test)]
-mod lowering_tables_original;
 mod note_binding;
-#[cfg(test)]
-mod note_binding_original;
 mod post_lowering;
-#[cfg(test)]
-mod post_lowering_original;
 #[cfg(test)]
 pub(crate) mod post_lowering_tests;
 mod routing;
-#[cfg(test)]
-mod routing_original;
 mod sample_selection;
 mod warning_storage;
-#[cfg(test)]
-mod warning_storage_original;
 use warning_storage::Collector as _;
 #[cfg(test)]
 mod step_input_tests;
@@ -2878,12 +2864,7 @@ mod sampler_bank_tests;
 mod sampler_preparation_tests;
 
 #[cfg(test)]
-mod report_original;
-#[cfg(test)]
 mod report_tests;
-
-#[cfg(test)]
-pub(crate) mod resource_original;
 
 /// Unit-only fixture for source populations not admitted by the public compiler.
 /// Integration/application code cannot reach this helper.

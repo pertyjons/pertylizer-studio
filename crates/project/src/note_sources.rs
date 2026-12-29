@@ -398,7 +398,4 @@ fn expand_ornament(
 #[cfg(test)]
 use ornament::ornament_onsets;
 #[cfg(test)]
-mod original;
-
-#[cfg(test)]
 mod tests;

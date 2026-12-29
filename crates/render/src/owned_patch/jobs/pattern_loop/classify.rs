@@ -1,5 +1,6 @@
 //! Decides how a document change reaches a running loop.
 use super::*;
+use crate::owned_patch::jobs::live_parameters::take_static_live_changes;
 use perty_project::{document::MasterBus, graph::GraphDefinition};
 
 /// Classification of a snapshot edit relative to an active pattern loop session.
@@ -142,54 +143,11 @@ fn take_live_nodes(
     new: &GraphDefinition,
     snapshot: &ProjectSnapshot,
 ) -> bool {
-    use perty_project::graph::NodeDefinition::*;
+    use perty_project::graph::NodeDefinition::Script;
     for (old, new) in old.nodes.iter_mut().zip(&new.nodes) {
         old.description.clone_from(&new.description);
+        take_static_live_changes(old, new, |_, _| {});
         match (&mut old.definition, &new.definition) {
-            (Filter(l), Filter(r)) => {
-                l.cutoff = r.cutoff;
-                l.resonance = r.resonance;
-            }
-            (Oscillator(l), Oscillator(r)) => {
-                l.level = r.level;
-            }
-            (Amplifier(l), Amplifier(r)) => {
-                l.level = r.level;
-                l.pan = r.pan;
-            }
-            (Lfo(l), Lfo(r)) => {
-                l.rate = r.rate;
-                l.depth = r.depth;
-            }
-            (Envelope(l), Envelope(r)) => {
-                l.attack = r.attack;
-                l.decay = r.decay;
-                l.sustain = r.sustain;
-                l.release = r.release;
-                l.velocity_sensitivity = r.velocity_sensitivity;
-            }
-            (Sampler(l), Sampler(r)) => {
-                l.level = r.level;
-                l.velocity_sensitivity = r.velocity_sensitivity;
-            }
-            (Distortion(l), Distortion(r)) => {
-                l.drive = r.drive;
-                l.tone = r.tone;
-                l.mix = r.mix;
-            }
-            (Delay(l), Delay(r)) => {
-                l.time_left = r.time_left;
-                l.time_right = r.time_right;
-                l.feedback = r.feedback;
-                l.mix = r.mix;
-                l.high_cut_position = r.high_cut_position;
-            }
-            (SpectralBlur(l), SpectralBlur(r)) => {
-                l.freeze = r.freeze;
-            }
-            (GranularFx(l), GranularFx(r)) => {
-                l.freeze = r.freeze;
-            }
             (Script(l), Script(r)) if l != r => {
                 if l.parameter_state()
                     .values()
@@ -283,7 +241,7 @@ pub(super) fn classify_update(
     // graphs, and arrangement automation are outside single-instrument pattern audition.
     // Notes draw from the project seed for each pass, so a new one only needs a new
     // schedule. A Script has the seed in its compiled program.
-    let seed_changed = old_doc.seed != new_doc.seed;
+    let seed_changed = old_doc.effective_seed() != new_doc.effective_seed();
     if seed_changed && instrument_compiles_seed(after, instrument_id) {
         return PatternUpdateClassification::RequiresRecompile {
             reason: "project seed changed for a Script",

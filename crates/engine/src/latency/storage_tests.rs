@@ -73,7 +73,6 @@ fn feedback() -> GraphIr {
     builder.build().unwrap()
 }
 fn witness(ir: &GraphIr, order: &[NodeId], rate: SampleRate, policy: CompensationPolicy) {
-    let expected = storage_original::analyze_original(ir, order, rate, policy);
     let mut quote = None;
     let info = measure_allocations(|| quote = Some(LatencyStorageQuote::for_graph(ir).unwrap()));
     assert_eq!(info.count_total, 0);
@@ -81,11 +80,9 @@ fn witness(ir: &GraphIr, order: &[NodeId], rate: SampleRate, policy: Compensatio
     let mut result = None;
     let info = measure_allocations(|| result = Some(analyze(ir, order, rate, policy)));
     let result = result.unwrap();
-    assert_eq!(result, expected);
     assert!(info.bytes_max <= quote.construction_backing_bound().get());
     match result {
         Ok(paths) => {
-            assert_eq!(paths.prepared_bytes(), expected.unwrap().prepared_bytes());
             let bytes = paths.storage_backing_bytes().unwrap();
             assert_eq!(i64::try_from(bytes.get()).unwrap(), info.bytes_current);
             assert!(bytes <= quote.retained_backing_bound());

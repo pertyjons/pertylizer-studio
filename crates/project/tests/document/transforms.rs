@@ -149,7 +149,7 @@ pub(super) fn seeded_transform(
     transport: u64,
 ) -> Result<
     perty_project::note_transforms::PreparedSeededNoteTransforms,
-    perty_project::note_transforms::SeededNoteTransformError,
+    perty_project::note_transforms::NoteTransformError,
 > {
     use perty_project::occurrence::*;
     document.prepare_seeded_note_transforms(
@@ -185,7 +185,7 @@ pub(super) fn seeded_projection(
 }
 
 #[test]
-fn seeded_api_requires_an_explicit_seed_and_preserves_the_legacy_family() {
+fn a_seeded_transform_that_varies_nothing_keeps_the_notes() {
     use perty_project::note_transforms::*;
     let (document, assets, placement) = transform_fixture(vec![transform_config(
         r#"{"humanize":{"velocity":0.0,"gate":0.0,"seed":"0"}}"#,
@@ -195,12 +195,6 @@ fn seeded_api_requires_an_explicit_seed_and_preserves_the_legacy_family() {
         Err(NoteTransformError::Unsupported { .. })
     ));
     let mut candidate = document.candidate();
-    candidate.seed = None;
-    let missing = candidate.clone().validate(&assets).unwrap();
-    assert_eq!(
-        seeded_transform(&missing, placement, 0, 0),
-        Err(SeededNoteTransformError::MissingProjectSeed)
-    );
     candidate.seed = Some(ProjectSeed::new(0));
     let explicit = candidate.validate(&assets).unwrap();
     let result = seeded_transform(&explicit, placement, 0, 0).unwrap();
@@ -210,6 +204,22 @@ fn seeded_api_requires_an_explicit_seed_and_preserves_the_legacy_family() {
         result,
         seeded_transform(&explicit, placement, 0, 0).unwrap()
     );
+}
+
+/// The number is part of how older projects sound.
+#[test]
+fn a_project_without_a_seed_plays_with_seed_1() {
+    let (document, assets, placement) = transform_fixture(vec![transform_config(
+        r#"{"humanize":{"velocity":0.4,"gate":0.4,"seed":"0"}}"#,
+    )]);
+    let play = |seed: Option<u64>| {
+        let mut candidate = document.candidate();
+        candidate.seed = seed.map(ProjectSeed::new);
+        let document = candidate.validate(&assets).unwrap();
+        seeded_projection(&seeded_transform(&document, placement, 0, 0).unwrap())
+    };
+    assert_eq!(play(None), play(Some(1)));
+    assert_ne!(play(None), play(Some(2)));
 }
 
 #[test]
@@ -428,6 +438,6 @@ fn seeded_probability_does_not_ignore_connected_control_inputs() {
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     let controlled = candidate.validate(&assets).unwrap();
     assert!(
-        matches!(seeded_transform(&controlled, placement, 0, 0), Err(SeededNoteTransformError::Transform(NoteTransformError::Unsupported { node: rejected, .. })) if rejected == node)
+        matches!(seeded_transform(&controlled, placement, 0, 0), Err(NoteTransformError::Unsupported { node: rejected, .. }) if rejected == node)
     );
 }

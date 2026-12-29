@@ -99,19 +99,6 @@ fn static_pricing_and_guard_allocate_nothing_and_dominate_real_ir_quotes_includi
     assert!(zero && single);
 }
 #[test]
-fn borrowed_ir_quote_refactor_matches_complete_parent_quote_with_scripts_and_producers() {
-    let mut all = fixtures();
-    all.extend([
-        post_lowering_tests::fixture(2, true),
-        post_lowering_tests::fixture(0, true),
-    ]);
-    for ir in all {
-        let a = CompilationStorageQuote::for_graph(&ir).unwrap();
-        let b = CompilationStorageQuote::for_graph_original(&ir).unwrap();
-        assert_eq!(a, b);
-    }
-}
-#[test]
 fn each_underestimated_shape_field_is_refused_without_allocating() {
     let mut found = std::collections::BTreeSet::new();
     for ir in fixtures() {

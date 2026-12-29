@@ -293,7 +293,6 @@ pub(super) fn edits(
         return Err("Note selection changed".into());
     }
     let mut ops = Vec::new();
-    let mut chance = false;
     for old in selected {
         let original = phrase::note_draft(old);
         let mut next = original.clone();
@@ -313,21 +312,12 @@ pub(super) fn edits(
             glide::check(snapshot, pattern, next.pitch, next.glide.as_ref())?;
         }
         if next != original {
-            let chance_of = |draft: &NoteDraft| draft.expression.as_ref()?.probability;
-            let new = chance_of(&next);
-            chance |= new.is_some() && new != chance_of(&original);
-            chance |= next.note_graph.is_some() && next.note_graph != original.note_graph;
             ops.push(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern: PatternTarget::Existing(pattern),
                 note: old.id,
                 draft: next,
             }));
         }
-    }
-    // Such notes and Note Grids do not play without a seed. The operation comes last, so that positions of
-    // the others stay as they are.
-    if chance {
-        ops.extend(crate::app::seed::missing(snapshot));
     }
     Ok(ops)
 }

@@ -102,6 +102,7 @@ pub(crate) fn build_note_articulation(
         legato: note.legato(),
         glide,
         vibrato,
+        lane: NoteLane::FIRST,
     })
 }
 
@@ -136,6 +137,16 @@ impl InstrumentTargets {
             Self::Project(_) => None,
         }
     }
+}
+
+fn placed_lane(snapshot: &ProjectSnapshot, placed: &PatternPlacement) -> Result<NoteLane> {
+    let track = (snapshot.document().data().tracks.iter())
+        .find_map(|track| match track {
+            Track::Instrument(track) if track.id == placed.track => Some(track),
+            _ => None,
+        })
+        .ok_or_else(|| unsupported(placed.id, "instrument track binding"))?;
+    track_lane(snapshot, track)
 }
 
 pub(super) fn compile(
@@ -205,6 +216,7 @@ pub(super) fn compile(
             .find(|instance| instance.id == instrument)
             .ok_or_else(|| unsupported(instrument, "source instrument"))?;
         let target = graph.target.for_instrument(instrument)?;
+        let lane = placed_lane(snapshot, placed)?;
         let source = snapshot
             .prepare_placement_source(*request, limits.source, limits.clock)
             .map_err(|source| Fault::Source {
@@ -273,7 +285,7 @@ pub(super) fn compile(
         )?;
         source_storage::push(&mut contexts, context, "source contexts")?;
         for body in bodies {
-            let payload = NativeIntent::prepare(body, placed, instance, target)?;
+            let payload = NativeIntent::prepare(body, placed, instance, target, lane)?;
             let input = match (&payload.source, payload.filter) {
                 (NoteIntervalDisposition::Interval(note), None) => {
                     let tick = |local: LocalNoteTick| -> Result<MusicalTick> {
@@ -360,15 +372,3 @@ pub(super) fn compile(
         dispositions,
     })
 }
-
-#[cfg(test)]
-pub(super) mod original;
-
-#[cfg(test)]
-pub(super) mod aux_original;
-
-#[cfg(test)]
-pub(super) mod ir_original;
-
-#[cfg(test)]
-pub(super) mod sampler_original;

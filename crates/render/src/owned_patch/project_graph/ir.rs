@@ -49,10 +49,6 @@ impl ProjectGraphIr {
         Ok(total)
     }
     #[cfg(test)]
-    pub(crate) const fn construction_backing_bound(&self) -> RuntimeBytes {
-        self.quote.construction
-    }
-    #[cfg(test)]
     pub(crate) const fn retained_backing_bound(&self) -> RuntimeBytes {
         self.quote.retained
     }
@@ -537,74 +533,88 @@ pub(crate) fn prepare(
             }
         }
     }
+    let mut channels = input.iter().count();
     for (ordinal, binding) in input.iter().enumerate() {
         let binding = binding?;
-        if binding.track.sends.is_empty() {
-            continue;
-        }
-        let channel = ChannelTag::new(
-            u16::try_from(ordinal).map_err(|_| Fault::Overflow("project channel grouping key"))?,
-        );
-        let pre_strip = if let Some(last) = binding.instance.channel.insert_order.last() {
-            *authored
-                .get(last)
-                .ok_or_else(|| unsupported(*last, "send pre-fader channel insert"))?
-        } else {
-            let owner = LogicalInstrumentIdentity::new(ns, binding.instance.id.as_u64())?;
-            let identity = DerivedNodeIdentity::new(DerivedNodeRole::InstanceTrim { owner })?;
-            *derived
-                .get(&identity)
-                .ok_or_else(|| unsupported(binding.instance.id, "send pre-fader instance trim"))?
-        };
-        let track_owner = LogicalTrackIdentity::new(ns, binding.track.id.as_u64())?;
-        for send in &binding.track.sends {
-            let target_sum = *return_sums
-                .get(&send.target)
-                .ok_or_else(|| unsupported(send.target, "track send target bus"))?;
-            let target_owner = LogicalBusIdentity::new(ns, send.target.as_u64())?;
-            let send_identity = DerivedNodeIdentity::new(DerivedNodeRole::TrackSend {
-                owner: track_owner,
-                target: target_owner,
-            })?;
-            let send_node = CoreNode::new(next);
-            next = next
-                .checked_add(1)
-                .ok_or(Fault::Overflow("track send node address"))?;
-            let kind = if send.pre_fader {
-                IrNodeKind::Send {
-                    level: amplitude(send.level.as_normalized().as_f32())?,
-                    muted: !send.enabled,
-                }
+        let instance = binding.instance;
+        for track in binding.tracks() {
+            if track.sends.is_empty() {
+                continue;
+            }
+            let channel = if binding.shares_instrument() {
+                channels = sum(channels, 1, "project channel grouping key")?;
+                channels - 1
             } else {
-                IrNodeKind::PostFaderSend {
-                    fader: amplitude(binding.instance.channel.mix.volume.as_normalized().as_f32())?,
-                    pan: pan(binding.instance.channel.mix.pan.as_f32())?,
-                    muted: binding.instance.channel.mix.mute || !send.enabled,
-                    level: amplitude(send.level.as_normalized().as_f32())?,
-                }
+                ordinal
             };
-            builder = builder
-                .derived_node(
-                    send_node,
-                    send_identity,
-                    kind,
-                    ExecutionScope::Channel(channel),
-                )
-                .connect(
-                    (pre_strip, PortId::FIRST),
-                    (send_node, PortId::FIRST),
-                    SignalDomain::Audio,
-                )
-                .connect(
-                    (send_node, PortId::FIRST),
-                    (target_sum, PortId::FIRST),
-                    SignalDomain::Audio,
-                );
-            if derived.insert(send_identity, send_node)?.is_some() {
-                return Err(unsupported(
-                    binding.track.id,
-                    "duplicate track send identity",
-                ));
+            let scope = ExecutionScope::Channel(ChannelTag::new(
+                u16::try_from(channel)
+                    .map_err(|_| Fault::Overflow("project channel grouping key"))?,
+            ));
+            let pre_strip = if binding.shares_instrument() {
+                let (next_builder, tap) = send_chains::emit(
+                    builder,
+                    snapshot,
+                    (instance, track),
+                    scope,
+                    &mut next,
+                    &mut derived,
+                )?;
+                builder = next_builder;
+                tap
+            } else if let Some(last) = instance.channel.insert_order.last() {
+                *authored
+                    .get(last)
+                    .ok_or_else(|| unsupported(*last, "send pre-fader channel insert"))?
+            } else {
+                let owner = LogicalInstrumentIdentity::new(ns, instance.id.as_u64())?;
+                let identity = DerivedNodeIdentity::new(DerivedNodeRole::InstanceTrim { owner })?;
+                *derived
+                    .get(&identity)
+                    .ok_or_else(|| unsupported(instance.id, "send pre-fader instance trim"))?
+            };
+            let track_owner = LogicalTrackIdentity::new(ns, track.id.as_u64())?;
+            for send in &track.sends {
+                let target_sum = *return_sums
+                    .get(&send.target)
+                    .ok_or_else(|| unsupported(send.target, "track send target bus"))?;
+                let target_owner = LogicalBusIdentity::new(ns, send.target.as_u64())?;
+                let send_identity = DerivedNodeIdentity::new(DerivedNodeRole::TrackSend {
+                    owner: track_owner,
+                    target: target_owner,
+                })?;
+                let send_node = CoreNode::new(next);
+                next = next
+                    .checked_add(1)
+                    .ok_or(Fault::Overflow("track send node address"))?;
+                let kind = if send.pre_fader {
+                    IrNodeKind::Send {
+                        level: amplitude(send.level.as_normalized().as_f32())?,
+                        muted: !send.enabled,
+                    }
+                } else {
+                    IrNodeKind::PostFaderSend {
+                        fader: amplitude(instance.channel.mix.volume.as_normalized().as_f32())?,
+                        pan: pan(instance.channel.mix.pan.as_f32())?,
+                        muted: instance.channel.mix.mute || !send.enabled,
+                        level: amplitude(send.level.as_normalized().as_f32())?,
+                    }
+                };
+                builder = builder
+                    .derived_node(send_node, send_identity, kind, scope)
+                    .connect(
+                        (pre_strip, PortId::FIRST),
+                        (send_node, PortId::FIRST),
+                        SignalDomain::Audio,
+                    )
+                    .connect(
+                        (send_node, PortId::FIRST),
+                        (target_sum, PortId::FIRST),
+                        SignalDomain::Audio,
+                    );
+                if derived.insert(send_identity, send_node)?.is_some() {
+                    return Err(unsupported(track.id, "duplicate track send identity"));
+                }
             }
         }
     }
@@ -613,8 +623,23 @@ pub(crate) fn prepare(
         if instance.performance.sidechain.as_ref().is_some_and(|tap| {
             tap.owner != perty_project::document::AudioTapOwner::Channel(instance.channel.id)
         }) {
-            builder = effects::connect_detectors(builder, snapshot, instance, &authored, &derived)?;
+            builder = effects::connect_detectors(
+                builder,
+                snapshot,
+                instance,
+                &authored,
+                &derived,
+                effects::Detectors::Instrument,
+            )?;
         }
+        builder = effects::connect_detectors(
+            builder,
+            snapshot,
+            instance,
+            &authored,
+            &derived,
+            effects::Detectors::Sends,
+        )?;
     }
     let master = LogicalBusIdentity::new(
         namespace(snapshot),

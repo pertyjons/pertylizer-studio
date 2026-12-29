@@ -2,7 +2,7 @@ use super::*;
 use perty_project::document::TrackSendBinding;
 
 #[test]
-fn replacing_a_route_or_sharing_its_channel_rejects_the_edit() -> Result<(), Error> {
+fn replacing_a_route_rejects_the_edit_and_sharing_its_channel_does_not() -> Result<(), Error> {
     let owner = Rc::new(RefCell::new(crate::app::arrangement_lab()?));
     let before = owner.borrow().core.snapshot();
     let mut ids = tracks(&before);
@@ -30,10 +30,10 @@ fn replacing_a_route_or_sharing_its_channel_rejects_the_edit() -> Result<(), Err
             track: second.id,
             instrument: first.instrument,
         }))?;
+    let revision = owner.borrow().core.snapshot().revision();
+    route.save(&owner, revision, 0.25)?;
     let s = owner.borrow().core.snapshot();
-    for send in [route, other] {
-        assert!(send.save(&owner, s.revision(), 0.25).is_err());
-        assert_eq!(owner.borrow().core.snapshot().revision(), s.revision());
-    }
+    assert_eq!(route.0.sends(&s)?[0].level, UnitValue::try_from(0.25)?);
+    assert_eq!(other.0.sends(&s)?[0].level, UnitValue::MAX);
     Ok(())
 }

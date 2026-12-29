@@ -255,6 +255,7 @@ impl Inputs<'_> {
                         }
                         // ADR-0026 clause 5: an edge, resolved through nothing.
                         NoteMagnitude::KeyNumber
+                        | NoteMagnitude::Lane
                         | NoteMagnitude::Trigger
                         | NoteMagnitude::Source(_) => None,
                         NoteMagnitude::Pitch => {

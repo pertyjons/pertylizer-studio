@@ -136,6 +136,11 @@ impl ProjectDocument {
 }
 
 impl ProjectCandidate {
+    /// The seed that everything random in the project plays from.
+    pub fn effective_seed(&self) -> ProjectSeed {
+        self.seed.unwrap_or(ProjectSeed::DEFAULT)
+    }
+
     pub fn validate(mut self, assets: &CanonicalAssets) -> Result<ProjectDocument, DocumentError> {
         self.canonicalize();
         let _identities = self.walk()?.validate(&self.allocation)?;

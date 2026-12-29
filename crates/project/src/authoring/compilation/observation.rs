@@ -1,13 +1,6 @@
 //! Runtime failures, observations and coordinator errors.
 use super::*;
 
-/// A managed host's previously confirmed work may already have been superseded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RuntimeUnavailabilityDisposition {
-    Observed,
-    IgnoredStale,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeDiagnosticCode {
     CompilationFailed,
@@ -21,39 +14,23 @@ pub struct RuntimeDiagnostic {
     pub message: String,
 }
 
-/// Checked complete diagnostic payload, prepared before consuming a work token.
-#[derive(Debug)]
+/// At least one diagnostic, each with text.
+#[derive(Debug, PartialEq, Eq)]
 #[must_use]
-pub struct RuntimeDiagnostics {
-    pub(super) rows: Vec<RuntimeDiagnostic>,
-    // Cold destruction order: text/rows precede their byte entitlement.
-    pub(super) reservation: Option<super::super::recording::RuntimeDiagnosticReservation>,
-}
-impl PartialEq for RuntimeDiagnostics {
-    fn eq(&self, other: &Self) -> bool {
-        // Equality compares diagnostic content, not its accounting provenance.
-        self.rows == other.rows
-    }
-}
-impl Eq for RuntimeDiagnostics {}
+pub struct RuntimeDiagnostics(Vec<RuntimeDiagnostic>);
 impl RuntimeDiagnostics {
-    /// Ordinary caller-owned diagnostics, outside native runtime accounting.
     pub fn new(diagnostics: Vec<RuntimeDiagnostic>) -> Result<Self, CoordinatorError> {
-        validate_diagnostics(&diagnostics)?;
-        Ok(Self {
-            rows: diagnostics,
-            reservation: None,
-        })
+        if diagnostics.is_empty()
+            || diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.trim().is_empty())
+        {
+            return Err(CoordinatorError::EmptyDiagnostic);
+        }
+        Ok(Self(diagnostics))
     }
     pub fn as_slice(&self) -> &[RuntimeDiagnostic] {
-        &self.rows
-    }
-    /// Original host-owned diagnostic credit, retained by shared failure views.
-    /// Independently copied strings/rows are caller-owned and carry no authority.
-    pub fn charged_bytes(&self) -> Option<super::super::recording::RuntimeBytes> {
-        self.reservation
-            .as_ref()
-            .map(super::super::recording::RuntimeDiagnosticReservation::charged_bytes)
+        &self.0
     }
 }
 
@@ -196,17 +173,4 @@ pub enum CoordinatorError {
     ForeignTicket,
     #[error("a runtime refusal must retain at least one nonempty diagnostic")]
     EmptyDiagnostic,
-}
-pub(super) fn validate_diagnostics(
-    diagnostics: &[RuntimeDiagnostic],
-) -> Result<(), CoordinatorError> {
-    if diagnostics.is_empty()
-        || diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.message.trim().is_empty())
-    {
-        Err(CoordinatorError::EmptyDiagnostic)
-    } else {
-        Ok(())
-    }
 }

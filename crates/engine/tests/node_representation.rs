@@ -328,7 +328,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 107] = [
+    const DECLARED: [(&str, &str); 108] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -433,6 +433,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("StereoMonitor", "STEREO_MONITOR"),
         ("StereoToMono", "STEREO_TO_MONO"),
         ("StereoVelocityScaler { .. }", "STEREO_VELOCITY_SCALER"),
+        ("LaneGate { .. }", "LANE_GATE"),
         ("Monitor", "MONITOR"),
         ("Gain { .. }", "GAIN"),
         ("Filter { .. }", "FILTER"),
@@ -1334,6 +1335,9 @@ fn discovery_and_validation_describe_the_same_ports() {
                 limiting: perty_engine::output::OutputLimiting::SoftKnee,
                 dither: false,
             },
+            NodeKindId::LaneGate => IrNodeKind::LaneGate {
+                lane: perty_engine::articulation::NoteLane::FIRST,
+            },
             NodeKindId::StereoVelocityScaler => IrNodeKind::StereoVelocityScaler {
                 sensitivity: perty_engine::quantities::NormalizedValue::FULL,
             },
@@ -1375,7 +1379,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        115,
+        116,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

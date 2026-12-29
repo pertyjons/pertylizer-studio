@@ -3,7 +3,6 @@ use super::{context::RecordingContext, types::*};
 use crate::{
     assets::{CanonicalAssetLease, PcmShape},
     authoring::{
-        compilation::ConfirmationView,
         operations::{
             AffectedReference, AtomicEdit, InsertRecordedSampler, OperationDiagnostic,
             OperationResult, PreparationByteCount, ProjectOperation, RecordedAudioDraft,
@@ -85,12 +84,11 @@ impl RecordedPcmMapping {
 
 /// Trusted host evidence, not a certification obtained by implementing a trait.
 /// A qualified native host fixes one private evidence type whose constructor
-/// checks actual adoption, owner/session/sequence and original projection map.
+/// checks the actual source and the original projection map.
 /// Reserve the complete declared charge before constructing it. Include all
 /// independent source pins, PCM, inline fields and owned backing capacities.
 pub trait RecordedPcmEvidence {
     fn source_snapshot(&self) -> &ProjectSnapshot;
-    fn confirmation(&self) -> &ConfirmationView;
     fn pcm(&self) -> &CanonicalAssetLease;
     fn source_selection(&self) -> SourceInterval;
     fn mapping(&self) -> &RecordedPcmMapping;
@@ -109,9 +107,6 @@ impl<E: RecordedPcmEvidence> OwnedAudioProjection<E> {
     }
     pub fn source_snapshot(&self) -> &ProjectSnapshot {
         self.evidence.source_snapshot()
-    }
-    pub fn confirmation(&self) -> &ConfirmationView {
-        self.evidence.confirmation()
     }
     pub fn pcm(&self) -> &CanonicalAssetLease {
         self.evidence.pcm()
@@ -142,13 +137,9 @@ impl<E: RecordedPcmEvidence> OwnedAudioProjection<E> {
     ) -> Result<RecordingBytes, RecordingError> {
         let inline = u64::try_from(size_of::<E>()).map_err(|_| arithmetic())?;
         let lease = InsertRecordedSampler::canonical_lease_bytes(pcm)?.as_u64();
-        let confirmation = ConfirmationView::backing_bytes()
-            .map_err(|_| arithmetic())?
-            .as_u64();
         super::types::retained_pin_bytes(source)
             .and_then(|n| n.checked_add(inline))
             .and_then(|n| n.checked_add(lease))
-            .and_then(|n| n.checked_add(confirmation))
             .map(RecordingBytes::new)
             .ok_or_else(arithmetic)
     }
@@ -362,7 +353,6 @@ impl<E: RecordedPcmEvidence> RecordingContext for AudioArmContext<E> {
         let map = projection.mapping();
         if !source.shares_lifetime(&self.base)
             || source.document().data().transport != self.base.document().data().transport
-            || projection.confirmation().revision() != source.revision()
             || projection.source_selection() != self.source
             || projection.pcm().asset().pcm_shape() != Some(projection.format())
             || projection.format().frames().as_u64() != map.last.as_u64() - map.first.as_u64()

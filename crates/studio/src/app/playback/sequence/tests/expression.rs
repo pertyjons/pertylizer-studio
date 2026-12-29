@@ -3,8 +3,7 @@ use super::*;
 use perty_core::{Gain, Milliseconds, Semitones};
 use perty_project::{
     authoring::operations::{
-        AtomicEdit, ClipSource, InstrumentEdit, InstrumentProperty, NoteDraft, PlaceClip,
-        TrackTarget,
+        ClipSource, InstrumentEdit, InstrumentProperty, NoteDraft, PlaceClip, TrackTarget,
     },
     automation::SongTick,
     notes::{
@@ -432,7 +431,7 @@ fn a_pass_that_failed_and_ended_within_one_block_is_told() -> Result<(), Error> 
     Ok(())
 }
 
-/// The first probability brings the seed with it, and both reach the loop as it plays.
+/// A probability reaches the loop as it plays, in a project without a seed of its own.
 #[test]
 fn loop_probability_plays_always_never_or_by_a_repeatable_chance() -> Result<(), Error> {
     let chance = |level: f32| -> Result<NoteDraft, Error> {
@@ -455,17 +454,12 @@ fn loop_probability_plays_always_never_or_by_a_repeatable_chance() -> Result<(),
         assert!(before.document().data().seed.is_none());
         let (source, mut cursor, mut plan) = running(&before)?;
         cursor.render(&source, &mut plan, &mut [0.; 512])?;
-        let seed = crate::app::seed::missing(&before).ok_or("no seed to set")?;
-        song.apply_all(AtomicEdit::new(vec![
-            seed,
-            Op::Musical(MusicalEdit::ReplaceNote {
-                pattern: PatternTarget::Existing(pattern.id),
-                note: pattern.notes[0].id,
-                draft: chance(level)?,
-            }),
-        ]))?;
+        song.apply(Op::Musical(MusicalEdit::ReplaceNote {
+            pattern: PatternTarget::Existing(pattern.id),
+            note: pattern.notes[0].id,
+            draft: chance(level)?,
+        }))?;
         let after = song.core.snapshot();
-        assert!(crate::app::seed::missing(&after).is_none());
         source.update(&before, &after)?;
         let mut rest = vec![0.; FRAMES * 2 - 512];
         cursor.render(&source, &mut plan, &mut rest)?;

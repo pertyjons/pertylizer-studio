@@ -31,8 +31,8 @@ impl BindingTableQuote {
             .and_then(|n| n.checked_add(snapshot.document().data().master.effects.nodes.len()))
             .ok_or(Fault::BindingLayout)?;
         let derived = route
-            .stages(policy)
-            .count()
+            .stage_counts(policy)
+            .derived
             .checked_add(stage8.macro_nodes)
             .ok_or(Fault::BindingLayout)?;
         let quote = Self {
@@ -112,16 +112,7 @@ impl NativeProgram {
             }
         }
     }
-    #[allow(dead_code)]
-    pub fn timing_site_storage_quote(
-        snapshot: &ProjectSnapshot,
-        requests: &[PlacementSourceRequest],
-        limits: NativeLimits,
-    ) -> Result<TimingSiteStorageQuote> {
-        let _bindings = compiler_bindings(snapshot, requests, &limits)?;
-        TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)
-    }
-    /// Single-instrument component arrays; use NativeProgramStorageQuote for a whole compiler input.
+    /// Single-instrument component arrays.
     pub fn graph_array_storage_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],
@@ -131,7 +122,7 @@ impl NativeProgram {
         let binding = binding(snapshot, requests, &limits)?;
         NativeGraphArrayStorageQuote::for_binding(snapshot, &binding, policy)
     }
-    /// Single-instrument auxiliary component; the managed program quote covers all instruments.
+    /// Single-instrument auxiliary component.
     pub fn graph_auxiliary_storage_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],

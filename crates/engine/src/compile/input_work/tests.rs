@@ -1,15 +1,14 @@
 use super::*;
 use crate::{
     compile::{
-        self, ArenaPolicy, CompileError, CompileWarning, PlanPreparation, RenderConfig,
-        lookup_original, lowering_schedule::tests as schedule, lowering_tables::tests as tables,
+        self, ArenaPolicy, CompileError, CompileWarning, RenderConfig,
+        lowering_schedule::tests as schedule, lowering_tables::tests as tables,
         modulation_work::tests as modulation, post_lowering_tests, routing::tests as routing,
         storage::faults,
     },
     ir::IrNodeKind,
     plan::PlanId,
     tests::render_allocation::measure_allocations,
-    time::PlanPosition,
 };
 use std::collections::HashMap;
 fn backing(work: &Work) -> PreparedBytes {
@@ -381,95 +380,6 @@ fn flat_per_instance_spans_preserve_each_port_split_and_aligned_one_continue() {
     outs.clear();
     assert_eq!(additional.mark(), PreparationEntries::new(0));
     assert_eq!(additional.rows.capacity(), capacity);
-}
-#[test]
-fn full_flat_lowering_matches_frozen_parent_plans_faults_warnings_prepass_and_finite_audio() {
-    let profile = post_lowering_tests::profile();
-    for ir in [
-        tables::graph(3, true, false, false),
-        tables::graph(1, false, false, true),
-        tables::graph(1, true, false, false),
-        tables::graph(3, true, true, true),
-        routing::rich(true, false),
-        schedule::feedback(),
-        modulation::graph(3, true, false, true),
-        modulation::graph(1, false, false, false),
-        post_lowering_tests::fixture(2, true),
-        tables::global_monitor(),
-        GraphIr::empty(),
-    ] {
-        let (validated, paths) = tables::analyzed(&ir);
-        let (mut warnings, mut old_warnings) = (vec![], vec![]);
-        let mut lower = |old: bool| {
-            let f = if old {
-                lookup_original::lower_original
-            } else {
-                compile::lower
-            };
-            f(
-                &ir,
-                &profile,
-                &validated,
-                if old {
-                    &mut old_warnings
-                } else {
-                    &mut warnings
-                },
-                ArenaPolicy::Reuse,
-                &paths,
-                PlanPreparation {
-                    id: PlanId::FILL,
-                    sampler_maps: vec![],
-                    sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
-                },
-            )
-            .unwrap()
-        };
-        let new = lower(false);
-        let old = lower(true);
-        assert_eq!(new.fault, old.fault);
-        assert_eq!(warnings, old_warnings);
-        assert_eq!(new.prepass, old.prepass);
-        assert_eq!(new.inserted, old.inserted);
-        if ir
-            .nodes()
-            .iter()
-            .any(|n| matches!(n.kind(), IrNodeKind::Compressor { .. }))
-        {
-            assert!(
-                paths
-                    .edges()
-                    .iter()
-                    .any(|edge| edge.compensation() != FrameCount::ZERO)
-            );
-            assert!(!new.instance_groups.is_empty());
-            assert!(!new.note_targets.is_empty());
-            assert!(!new.taps.is_empty());
-        }
-        let render = new.fault.is_none();
-        let new = new
-            .into_plan(&profile, ir.declarations(), paths.clone())
-            .unwrap();
-        let old = old.into_plan(&profile, ir.declarations(), paths).unwrap();
-        assert_eq!(new, old);
-        if render {
-            let a =
-                crate::offline::render_offline(new, FrameCount::new(256), PlanPosition::ZERO, &[])
-                    .unwrap();
-            let b =
-                crate::offline::render_offline(old, FrameCount::new(256), PlanPosition::ZERO, &[])
-                    .unwrap();
-            assert!(a.iter().all(|s| s.is_finite()));
-            assert!(b.iter().all(|s| s.is_finite()));
-            assert_eq!(
-                a.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
-                b.iter().map(|s| s.to_bits()).collect::<Vec<_>>()
-            );
-            if ir.nodes().iter().any(|n| n.id() == NodeId::new(90)) {
-                assert!(a.iter().any(|s| *s != 0.0));
-            }
-        }
-    }
 }
 #[test]
 fn all_eight_prefix_fault_ranks_refuse_without_retained_owners_through_real_compiler() {

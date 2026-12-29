@@ -54,11 +54,7 @@ fn limits() -> NativeFileLimits {
             capture_storage: SnapshotStorageBytes::new(128 * 1024 * 1024),
             receipt_storage: SnapshotStorageBytes::new(1_000_000),
         },
-        opens: FileOpenLimits {
-            instances: OpenInstanceCount::new(32),
-            pending: PendingProjectOpenCount::new(0),
-            captured_namespaces: CapturedNamespaceCount::new(4),
-        },
+        instances: OpenInstanceCount::new(32),
     }
 }
 fn recovery_root(dir: &tempfile::TempDir) -> NativeRecoveryRoot {

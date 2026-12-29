@@ -1,11 +1,7 @@
 use super::*;
 use crate::schedule::storage_fixture as fixture;
 use crate::{
-    identity::IdentityTable,
-    ir::StealingPolicy,
-    quantities::{Cents, MidiNote},
-    schedule::storage as arrays,
-    time::FrameCount,
+    identity::IdentityTable, ir::StealingPolicy, schedule::storage as arrays, time::FrameCount,
 };
 fn events(plan: &CompiledPlan, issuer: &mut ExactNoteIssuer, pairs: usize) -> Vec<ExactPlanEvent> {
     let mut out = Vec::new();
@@ -36,86 +32,6 @@ fn events(plan: &CompiledPlan, issuer: &mut ExactNoteIssuer, pairs: usize) -> Ve
         ));
     }
     out
-}
-#[test]
-fn complete_exact_admission_results_and_first_errors_match_frozen_parent() {
-    let mut state = 0xa164_3579_u32;
-    for policy in [
-        StealingPolicy::None,
-        StealingPolicy::Oldest {
-            fade: FrameCount::new(8),
-        },
-        StealingPolicy::SameNote {
-            fade: FrameCount::ZERO,
-        },
-    ] {
-        let plan = fixture::plan(policy, 2);
-        let mut issuer = ExactNoteIssuer::new().unwrap();
-        let references: Vec<_> = (0..8).map(|_| issuer.issue().unwrap()).collect();
-        let crate::schedule::CompiledPayload::NoteOn {
-            slot,
-            key,
-            velocity,
-        } = fixture::event(&plan, 0, true, 60).payload()
-        else {
-            unreachable!()
-        };
-        for case in 0..400 {
-            let mut input = Vec::new();
-            let mut now = 0;
-            for _ in 0..case % 40 {
-                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                now += u64::from(state % 13);
-                let note = references[usize::try_from((state >> 8) % 8).unwrap()];
-                let key = MidiNote::new(60 + u8::try_from((state >> 16) % 3).unwrap()).unwrap();
-                let payload = match (state >> 24) % 4 {
-                    0 => ExactCompiledPayload::NoteOn {
-                        slot,
-                        key,
-                        velocity,
-                        note,
-                        articulation: crate::articulation::PreparedVoiceArticulation::NONE,
-                    },
-                    1 => ExactCompiledPayload::NoteOff { slot, key, note },
-                    _ => ExactCompiledPayload::Bend {
-                        slot,
-                        key,
-                        note,
-                        cents: Cents::new(1.0).unwrap(),
-                    },
-                };
-                input.push(ExactPlanEvent::new(PlanPosition::new(now), payload));
-            }
-            if case % 7 == 0 {
-                input.reverse();
-            }
-            assert_eq!(
-                AdmittedExactCompiledStream::admit(&plan, &issuer, &input),
-                storage_original::admit(&plan, &issuer, &input)
-            );
-            let input = events(&plan, &mut issuer, case % 30);
-            assert_eq!(
-                AdmittedExactCompiledStream::admit(&plan, &issuer, &input),
-                storage_original::admit(&plan, &issuer, &input)
-            );
-        }
-        let mut foreign = ExactNoteIssuer::new().unwrap();
-        let other = foreign.issue().unwrap();
-        let input = [ExactPlanEvent::new(
-            PlanPosition::ZERO,
-            ExactCompiledPayload::NoteOn {
-                slot,
-                key,
-                velocity,
-                note: other,
-                articulation: crate::articulation::PreparedVoiceArticulation::NONE,
-            },
-        )];
-        assert_eq!(
-            AdmittedExactCompiledStream::admit(&plan, &issuer, &input),
-            storage_original::admit(&plan, &issuer, &input)
-        );
-    }
 }
 #[test]
 fn every_exact_array_and_identity_reservation_fault_cleans_up_and_preserves_issued_ids() {

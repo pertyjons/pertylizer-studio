@@ -20,14 +20,10 @@ pub(crate) use resources::NoteIsland;
 pub use unison::UnisonSettings;
 pub use voice_groups::{VoiceGroup, VoiceGroupError, VoiceGroupGrant, VoiceGroupStorageQuote};
 #[cfg(test)]
-mod resource_original;
-#[cfg(test)]
 mod resource_tests;
 pub use storage::{
     IrBuildStorageQuote, IrStorageEntries, IrStorageError, IrStorageQuote, IrStorageShape,
 };
-#[cfg(test)]
-mod storage_original;
 #[cfg(test)]
 mod storage_tests;
 
@@ -408,6 +404,8 @@ pub enum IrNodeKind {
         /// Independent voice-output sensitivity.
         sensitivity: NormalizedValue,
     },
+    /// Passes a voice whose note belongs to `lane` and silences every other one.
+    LaneGate { lane: crate::articulation::NoteLane },
     /// V1's voice-output velocity stage (ADR-0059): a pass-through scaled by
     /// `(1 − s) + s × v` from its own velocity destination and this sensitivity, which the
     /// lowerer places between a voice's terminating node and the output.
@@ -1385,6 +1383,8 @@ pub mod parameters {
     pub const VELOCITY_SCALER_VELOCITY: ParameterId = ParameterId::new(0);
     /// The velocity scaler's sensitivity (ADR-0059).
     pub const VELOCITY_SCALER_SENSITIVITY: ParameterId = ParameterId::new(1);
+    /// The lane of the note that a lane gate's voice plays.
+    pub const LANE_GATE_LANE: ParameterId = ParameterId::new(0);
     /// The sampler's trigger destination (ADR-0026).
     pub const SAMPLER_TRIGGER: ParameterId = ParameterId::new(0);
     /// The sampler's pitch destination (ADR-0026).
@@ -1425,6 +1425,12 @@ pub mod parameters {
     pub const VOICE_AMPLIFIER_PAN: ParameterId = ParameterId::new(1);
     /// An oscillator's signed linear output gain under `PhysicalLinearAdditive`. Quantum-rate.
     pub const OSCILLATOR_LEVEL: ParameterId = ParameterId::new(2);
+    /// The cents between an oscillator's lowest and highest unison voice. Quantum-rate.
+    pub const OSCILLATOR_UNISON_DETUNE: ParameterId = ParameterId::new(3);
+    /// A SID oscillator's pulse width as a part of its 12-bit register. Quantum-rate.
+    pub const SID_OSCILLATOR_PULSE_WIDTH: ParameterId = ParameterId::new(2);
+    /// A reverb's wet part of the output. Quantum-rate.
+    pub const REVERB_MIX: ParameterId = ParameterId::new(0);
     /// A send's level, a linear amplitude under the decibel law (`SOUND-INV-034`).
     /// Quantum-rate.
     pub const SEND_LEVEL: ParameterId = ParameterId::new(0);
@@ -3356,6 +3362,7 @@ impl GraphIr {
             | IrNodeKind::PostFaderSend { .. }
             | IrNodeKind::VelocityScaler { .. }
             | IrNodeKind::StereoVelocityScaler { .. }
+            | IrNodeKind::LaneGate { .. }
             | IrNodeKind::Gain { .. }
             | IrNodeKind::SoftClip
             | IrNodeKind::HardClamp

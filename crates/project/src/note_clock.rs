@@ -365,6 +365,4 @@ fn signed_f64(value: i64) -> f64 {
 }
 
 #[cfg(test)]
-pub(crate) mod original;
-#[cfg(test)]
 mod storage_tests;

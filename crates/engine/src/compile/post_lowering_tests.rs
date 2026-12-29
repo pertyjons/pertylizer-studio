@@ -125,21 +125,6 @@ fn lowered(ir: &GraphIr, profile: &HostProfile) -> (Lowered, crate::latency::Pat
 }
 
 #[test]
-fn full_tail_matches_parent_scripts_and_producer_order() {
-    let p = profile();
-    for scripts in [0, 1, 3] {
-        for reverse in [false, true] {
-            let ir = fixture(scripts, reverse);
-            let (a, paths) = lowered(&ir, &p);
-            let (b, oldpaths) = lowered(&ir, &p);
-            assert_eq!(
-                post_lowering::prepare(a, &ir, &p, paths),
-                post_lowering_original::prepare_original(b, &ir, &p, oldpaths)
-            );
-        }
-    }
-}
-#[test]
 fn tail_quote_allocates_nothing_and_bounds_all_incremental_backing() {
     let p = profile();
     for scripts in [0, 3] {

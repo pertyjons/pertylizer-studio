@@ -4,11 +4,8 @@ pub use types::*;
 mod fresh;
 pub use fresh::*;
 mod lifecycle;
-pub use lifecycle::{PreparedSaveClose, PreparedSaveReplacement};
 mod root;
 pub use root::*;
-mod managed;
-pub use managed::*;
 mod publication;
 mod recovery;
 

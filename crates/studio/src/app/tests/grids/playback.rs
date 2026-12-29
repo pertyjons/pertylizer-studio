@@ -119,22 +119,14 @@ fn note_grid_labs_render_parameter_and_cable_edits() -> TestResult {
     Ok(())
 }
 
-/// Each track of the lab has its own instrument, and each Mod Grid changes the bar
-/// where its track plays.
+/// The tracks of the lab share an instrument, and each Mod Grid changes the bar where its
+/// track plays.
 #[test]
 fn mod_grid_lab_plays_every_grid() -> TestResult {
     let song = Song::mod_grid_lab().map_err(app_error)?;
     let snap = song.core.snapshot();
     let data = snap.document().data();
-    let used: std::collections::BTreeSet<_> = data
-        .tracks
-        .iter()
-        .filter_map(|track| match track {
-            perty_project::document::Track::Instrument(track) => Some(track.instrument),
-            _ => None,
-        })
-        .collect();
-    assert_eq!((used.len(), data.instruments.len()), (4, 4));
+    assert_eq!(data.instruments.len(), 1);
     assert_eq!(data.mod_grids.len(), 3);
     for grid in &data.mod_grids {
         let [track] = grid.data().assigned_tracks.as_slice() else {
@@ -171,9 +163,26 @@ fn mod_grid_lab_plays_every_grid() -> TestResult {
 #[test]
 fn an_edit_while_playing_leaves_the_grid_lfos_running() -> TestResult {
     let song = Song::mod_grid_lab().map_err(app_error)?;
+    let mut data = song.core.snapshot().document().candidate();
+    let track = data.mod_grids[2].data().assigned_tracks[0];
+    // An edit also deals the voices of the shared instrument anew. Only one track has
+    // notes, so that this changes nothing.
+    let played: Vec<_> = (data.placements.iter())
+        .filter_map(|p| match p {
+            Placement::Pattern(p) if p.track == track => Some(p.pattern),
+            _ => None,
+        })
+        .collect();
+    for pattern in &mut data.patterns {
+        if !played.contains(&pattern.id) {
+            pattern.notes.clear();
+            pattern.note_order.clear();
+        }
+    }
+    data.editor.note_lanes.clear();
+    let song = Song::of(data).map_err(app_error)?;
     let snap = song.core.snapshot();
     let data = snap.document().data();
-    let track = data.mod_grids[2].data().assigned_tracks[0];
     let (start, end) = (data.placements.iter())
         .find_map(|p| match p {
             Placement::Pattern(p) if p.track == track => {

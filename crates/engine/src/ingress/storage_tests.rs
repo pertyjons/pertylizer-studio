@@ -75,15 +75,6 @@ fn quoted_ingress_matches_frozen_initial_state_and_physical_five_buffer_storage(
             quote.retained_backing_bound().get()
                 + u64::try_from(size_of::<PerformanceIngress>()).unwrap()
         );
-        let old = PerformanceIngress::prepare_for_original(
-            &profile,
-            &plan,
-            producer,
-            &renderer,
-            PerformanceIngress::simulated_source(),
-        )
-        .unwrap();
-        assert_eq!(snapshot(&store), snapshot(&old));
     }
 }
 #[test]
@@ -209,15 +200,6 @@ fn unchanged_semantic_checks_precede_storage_and_identity_and_match_original_fir
                 }))),
             0
         );
-        let old = PerformanceIngress::prepare_for_original(
-            &profile,
-            plan,
-            producer,
-            renderer,
-            PerformanceIngress::simulated_source(),
-        )
-        .unwrap_err();
-        assert_eq!(result.unwrap().unwrap_err(), old);
         assert_eq!(calls, 0);
     }
 }

@@ -306,10 +306,9 @@ fn full_project_node_identity_crosses_the_script_probe_boundary_without_compacti
     // and history restoration are exercised by the later root fixtures.
     fn probe(
         source: LogicalNodeIdentity,
-        seed: Option<ProjectSeed>,
+        seed: ProjectSeed,
         compact: IrNode,
     ) -> Result<ScriptIdentity, &'static str> {
-        let seed = seed.ok_or("MissingProjectSeed")?;
         let node = SoundNode::new(
             SoundNamespace::from_bytes(*source.namespace().as_bytes()),
             source.node().as_u64(),
@@ -328,7 +327,7 @@ fn full_project_node_identity_crosses_the_script_probe_boundary_without_compacti
     let original = document.clone();
     let node = document.data().instruments[0].patch.graph.nodes[0].id;
     let source = LogicalNodeIdentity::new(document.data().allocation.namespace(), node);
-    let id = probe(source, document.data().seed, IrNode::FIRST).unwrap();
+    let id = probe(source, document.data().effective_seed(), IrNode::FIRST).unwrap();
     let full = id.canonical_identity().unwrap();
     assert_eq!(
         full.node().namespace().as_bytes(),
@@ -342,14 +341,14 @@ fn full_project_node_identity_crosses_the_script_probe_boundary_without_compacti
     let restored = restored.validate(&assets).unwrap();
     let restored_source = LogicalNodeIdentity::new(restored.data().allocation.namespace(), node);
     assert_eq!(
-        probe(restored_source, restored.data().seed, IrNode::new(u32::MAX))
-            .unwrap()
-            .canonical_identity(),
+        probe(
+            restored_source,
+            restored.data().effective_seed(),
+            IrNode::new(u32::MAX)
+        )
+        .unwrap()
+        .canonical_identity(),
         Some(full)
-    );
-    assert_eq!(
-        probe(source, None, IrNode::FIRST),
-        Err("MissingProjectSeed")
     );
     // Typed boundary values exercise every byte and all 64 ordinal bits, without
     // claiming that this stand-alone value is an admitted document reference.
@@ -357,7 +356,7 @@ fn full_project_node_identity_crosses_the_script_probe_boundary_without_compacti
         ProjectNamespace::from_bytes(std::array::from_fn(|i| u8::try_from(i).unwrap())),
         NodeId::try_from(u64::MAX).unwrap(),
     );
-    let mut bound = probe(high, document.data().seed, IrNode::new(7)).unwrap();
+    let mut bound = probe(high, document.data().effective_seed(), IrNode::new(7)).unwrap();
     let program = bound
         .compile_audio(
             "out = rand(0, 1)",

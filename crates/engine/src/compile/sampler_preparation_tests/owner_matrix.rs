@@ -79,7 +79,13 @@ fn check_plan(plan: &CompiledPlan, foreign: &CompiledPlan, selection: bool) {
                                 let accepted = if selection {
                                     plan.sampler_note_context(&mixed, key, velocity).is_some()
                                 } else {
-                                    plan.magnitude_value(&mixed, key, velocity).is_some()
+                                    plan.magnitude_value(
+                                        &mixed,
+                                        key,
+                                        velocity,
+                                        crate::articulation::NoteLane::FIRST,
+                                    )
+                                    .is_some()
                                 };
                                 assert_eq!(
                                     accepted, valid,

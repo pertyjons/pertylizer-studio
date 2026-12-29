@@ -92,6 +92,11 @@ pub(in crate::app::curves) fn current(
         (NodeDefinition::Delay(_), ParameterSelector::Native(key)) if key.as_str() == "tone" => {
             ParameterKey::try_from("high_cut_position".to_owned())?.into()
         }
+        (NodeDefinition::Oscillator(_), ParameterSelector::Native(key))
+            if key.as_str() == "uni_detune" =>
+        {
+            ParameterKey::try_from("unison_detune".to_owned())?.into()
+        }
         _ => parameter.clone(),
     })
 }

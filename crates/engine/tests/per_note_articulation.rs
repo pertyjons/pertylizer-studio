@@ -325,6 +325,7 @@ fn abutting_legato_continues_envelope_without_retrigger_and_gap_starts_fresh() {
 
     // 1. Abutting C4 [0, 960) -> E4 [960, 1920) with incoming legato=true.
     let legato_art = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,
@@ -408,6 +409,7 @@ fn overlapping_polyphonic_legato_retires_predecessor_release_and_chord_matches_d
         false,
     );
     let legato = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,
@@ -425,6 +427,21 @@ fn overlapping_polyphonic_legato_retires_predecessor_release_and_chord_matches_d
     let events = overlap.stream().events();
     assert_eq!(events.len(), 3);
     assert_eq!(events[2].position().as_u64(), 36_000);
+
+    // The same notes on two tracks of one instrument are two on/off pairs.
+    let other = NoteArticulation {
+        lane: perty_engine::articulation::NoteLane::new(1),
+        ..legato
+    };
+    let apart = build_notes(
+        &plan,
+        120.0,
+        &[
+            (10, 0, 960, 60, NoteArticulation::NONE),
+            (20, 480, 1440, 64, other),
+        ],
+    );
+    assert_eq!(apart.stream().events().len(), 4);
 
     // Two simultaneous legato successors over a 3-note chord (C4=60, E4=64, G4=67):
     // D4=62 (legato) and F#4=66 (legato). Must match 1-to-1 regardless of input order!
@@ -488,6 +505,7 @@ fn mono_legato_suppresses_retrigger_and_falls_back_on_release() {
         false,
     );
     let legato = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,
@@ -537,6 +555,7 @@ fn stolen_polyphonic_predecessor_falls_back_to_ordinary_attack() {
         false,
     );
     let legato = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,
@@ -579,6 +598,7 @@ fn explicit_zero_glide_overrides_scope_glide_and_vibrato_is_not_damped_by_scope_
     );
 
     let snap_art = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: Some(
             NoteGlideIntent::new(
@@ -606,6 +626,7 @@ fn explicit_zero_glide_overrides_scope_glide_and_vibrato_is_not_damped_by_scope_
     );
 
     let vib_art = NoteArticulation {
+        lane: Default::default(),
         legato: false,
         glide: None,
         vibrato: Some(
@@ -639,6 +660,7 @@ fn plain_successor_clears_previous_articulation_and_blocks_are_partition_invaria
         true,
     );
     let articulated = NoteArticulation {
+        lane: Default::default(),
         legato: false,
         glide: Some(
             NoteGlideIntent::new(
@@ -774,6 +796,7 @@ fn filter_key_tracking_follows_explicit_glide_but_ignores_vibrato() {
             480,
             60,
             NoteArticulation {
+                lane: Default::default(),
                 legato: false,
                 glide: Some(
                     NoteGlideIntent::new(
@@ -796,6 +819,7 @@ fn filter_key_tracking_follows_explicit_glide_but_ignores_vibrato() {
             480,
             60,
             NoteArticulation {
+                lane: Default::default(),
                 legato: false,
                 glide: None,
                 vibrato: Some(
@@ -844,6 +868,7 @@ fn mid_quantum_plain_note_clears_prior_articulation_across_subsequent_quanta() {
 
     // At 120 BPM & 48 kHz, 1 tick = 25 frames; tick 14 = 350 frames (quantum 5, offset 30 -> mid-quantum!).
     let vib = NoteArticulation {
+        lane: Default::default(),
         legato: false,
         glide: None,
         vibrato: Some(
@@ -891,6 +916,7 @@ fn mono_legato_successor_resumes_with_fresh_reference_after_interruption() {
         false,
     );
     let legato = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,
@@ -1039,6 +1065,7 @@ fn polyphonic_legato_never_matches_across_distinct_note_targets() {
 
     let tempo = TempoMap::new(Bpm::new(120.0).unwrap(), &[], plan.sample_rate()).unwrap();
     let legato = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,
@@ -1137,6 +1164,7 @@ fn simultaneous_mono_legato_successors_never_repitch_closed_occurrence() {
         false,
     );
     let legato = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,
@@ -1174,6 +1202,7 @@ fn unmatched_ordinary_releases_preserve_input_tie_order_with_legato_present() {
         false,
     );
     let legato = NoteArticulation {
+        lane: Default::default(),
         legato: true,
         glide: None,
         vibrato: None,

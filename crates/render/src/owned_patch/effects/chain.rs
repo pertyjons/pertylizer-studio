@@ -130,6 +130,9 @@ impl PreparedChain {
     pub(in super::super) fn dispositions(&self) -> &[Disposition] {
         &self.dormant
     }
+    pub(in super::super) fn kinds(&self) -> impl Iterator<Item = (NodeId, IrNodeKind)> + '_ {
+        (self.effects.iter()).map(|effect| (effect.source, effect.kind))
+    }
     pub(in super::super) fn emit(
         &self,
         mut builder: GraphIrBuilder,

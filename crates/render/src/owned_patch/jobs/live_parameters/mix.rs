@@ -38,14 +38,13 @@ impl LiveParameterTable {
                     parameters::TRIM_LEVEL,
                 )
             {
-                self.insert_single(
-                    LiveParameterTarget::InstanceTrim {
-                        instrument: inst.id,
-                    },
-                    slot,
-                    unit,
-                    false,
-                );
+                let target = LiveParameterTarget::InstanceTrim {
+                    instrument: inst.id,
+                };
+                self.insert_single(target.clone(), slot, unit, false);
+                if let Ok(copies) = send_chains::trims(snapshot, derived, inst.id) {
+                    self.extend_slots(plan, &target, &copies, parameters::TRIM_LEVEL);
+                }
             }
             if let Ok(owner) = LogicalPatchIdentity::new(ns, inst.patch.id.as_u64())
                 && let Some((slot, unit)) = derived_slot(
@@ -141,50 +140,34 @@ impl LiveParameterTable {
                 let Track::Instrument(t) = track else {
                     continue;
                 };
-                let shared_tracks = t.instrument.is_some_and(|inst_id| {
-                    data.tracks
-                        .iter()
-                        .filter(|other| {
-                            matches!(other, Track::Instrument(it) if it.instrument == Some(inst_id))
-                        })
-                        .count()
-                        > 1
-                });
                 let Ok(track_owner) = LogicalTrackIdentity::new(ns, t.id.as_u64()) else {
                     continue;
                 };
-                if !shared_tracks {
-                    for (param, core_param, native_range) in [
-                        (
-                            MixParameter::Volume,
-                            parameters::BALANCE_LEVEL,
-                            Some((0.0, 1.0)),
-                        ),
-                        (MixParameter::Pan, parameters::BALANCE_PAN, None),
-                    ] {
-                        if let Some((slot, unit)) = derived_slot(
-                            plan,
-                            derived,
-                            DerivedNodeRole::TrackPerformanceMix { owner: track_owner },
-                            core_param,
-                        ) {
-                            self.insert_single_bounded(
-                                LiveParameterTarget::TrackMix {
-                                    track: t.id,
-                                    parameter: param,
-                                },
-                                slot,
-                                unit,
-                                false,
-                                native_range,
-                            );
-                        }
+                for (param, core_param, native_range) in [
+                    (
+                        MixParameter::Volume,
+                        parameters::BALANCE_LEVEL,
+                        Some((0.0, 1.0)),
+                    ),
+                    (MixParameter::Pan, parameters::BALANCE_PAN, None),
+                ] {
+                    if let Some((slot, unit)) = derived_slot(
+                        plan,
+                        derived,
+                        DerivedNodeRole::TrackPerformanceMix { owner: track_owner },
+                        core_param,
+                    ) {
+                        self.insert_single_bounded(
+                            LiveParameterTarget::TrackMix {
+                                track: t.id,
+                                parameter: param,
+                            },
+                            slot,
+                            unit,
+                            false,
+                            native_range,
+                        );
                     }
-                }
-                // The compiled witness represents every member of the shared
-                // channel. A per-track send edit would bypass route validation.
-                if shared_tracks {
-                    continue;
                 }
                 for send in &t.sends {
                     let Ok(bus_owner) = LogicalBusIdentity::new(ns, send.target.as_u64()) else {

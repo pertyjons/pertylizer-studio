@@ -60,32 +60,6 @@ fn switching_a_mixed_selection_keeps_the_levels_that_exist() -> Result<(), Error
 }
 
 #[test]
-fn only_a_first_probability_brings_the_seed() -> Result<(), Error> {
-    let mut song = seedless()?;
-    let (start, pattern, notes) = first_pattern(&song);
-    let ids = BTreeSet::from([notes[0]]);
-    let seeds = |ops: &[Op]| {
-        ops.iter()
-            .filter(|op| matches!(op, Op::SetProjectSeed(_)))
-            .count()
-    };
-    assert_eq!(seeds(&Shade::Gate.switch(&start, pattern, &ids, true)?), 0);
-    assert!(
-        Shade::Probability
-            .switch(&start, pattern, &ids, false)?
-            .is_empty()
-    );
-    let ops = Shade::Probability.switch(&start, pattern, &ids, true)?;
-    assert_eq!(seeds(&ops), 1);
-    song.apply_all(AtomicEdit::new(ops))?;
-    let on = song.core.snapshot();
-    let others = Shade::Probability.switch(&on, pattern, &notes.iter().copied().collect(), true)?;
-    assert!(!others.is_empty());
-    assert_eq!(seeds(&others), 0);
-    Ok(())
-}
-
-#[test]
 fn a_level_reads_as_typed_and_out_of_range_is_refused() -> Result<(), Error> {
     let song = seedless()?;
     let (start, pattern, notes) = first_pattern(&song);

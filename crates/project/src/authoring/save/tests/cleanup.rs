@@ -121,7 +121,7 @@ fn newer_autosave_supersedes_failed_cleanup_without_late_deletion() {
 }
 
 #[test]
-fn failed_untitled_retirement_survives_close_and_new_document_replacement() {
+fn failed_untitled_retirement_survives_close_and_a_new_document() {
     let mut host = host();
     let a = application();
     let first = host.register_new(&a).unwrap();
@@ -155,20 +155,9 @@ fn failed_untitled_retirement_survives_close_and_new_document_replacement() {
         host.retry_cleanup(&cleanup).unwrap(),
         RecoveryCleanup::Removed(_)
     ));
-    let replacement = host
-        .replace_new::<_, ()>(&second, &b, CloseDisposition::Discard, || {
-            Ok(crate::authoring::operations::tests::core())
-        })
-        .unwrap();
-    assert_eq!(
-        host.observe(&replacement.session, &replacement.application)
-            .unwrap()
-            .dirty,
-        DirtyState::Unsaved
-    );
+    let closed = host.close(&second, &b, CloseDisposition::Discard).unwrap();
     assert!(
-        replacement
-            .closed
+        closed
             .cleanup
             .iter()
             .any(|c| matches!(c, RecoveryCleanup::Removed(_)))

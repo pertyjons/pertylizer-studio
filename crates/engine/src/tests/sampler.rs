@@ -695,8 +695,13 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
     ] {
         let velocity = Velocity::saturating(velocity);
         assert_eq!(
-            plan.magnitude_value(trigger, key(played), velocity)
-                .is_some(),
+            plan.magnitude_value(
+                trigger,
+                key(played),
+                velocity,
+                crate::articulation::NoteLane::FIRST
+            )
+            .is_some(),
             accepted,
             "key {played}, velocity {velocity:?}"
         );
@@ -717,47 +722,117 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
     }
     // Every adversarial case starts from a note that the real target accepts.
     let velocity = Velocity::saturating(0.5);
-    assert!(plan.magnitude_value(trigger, key(60), velocity).is_some());
+    assert!(
+        plan.magnitude_value(
+            trigger,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_some()
+    );
     let other = admit(&plain_voice());
-    assert!(other.magnitude_value(trigger, key(60), velocity).is_none());
+    assert!(
+        other
+            .magnitude_value(
+                trigger,
+                key(60),
+                velocity,
+                crate::articulation::NoteLane::FIRST
+            )
+            .is_none()
+    );
     let mut invalid = *trigger;
     invalid.prepared = crate::plan::NotePreparedBinding::new(
         plan.id(),
         trigger.node,
         crate::plan::PreparedSlot::new(plan.prepared_nodes().len()),
     );
-    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    assert!(
+        plan.magnitude_value(
+            &invalid,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
+    );
     let foreign = other
         .note_magnitudes()
         .iter()
         .find(|target| target.magnitude == crate::node::NoteMagnitude::Trigger)
         .expect("a foreign trigger");
     invalid.prepared = foreign.prepared;
-    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    assert!(
+        plan.magnitude_value(
+            &invalid,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
+    );
     // Isolate the binding's owner check from local index and record-kind checks.
     invalid.prepared =
         crate::plan::NotePreparedBinding::new(other.id(), trigger.node, trigger.prepared.slot());
-    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    assert!(
+        plan.magnitude_value(
+            &invalid,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
+    );
     let another = plan
         .note_magnitudes()
         .iter()
         .find(|target| target.node != trigger.node)
         .expect("the envelope also has magnitudes");
     invalid.prepared = another.prepared;
-    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    assert!(
+        plan.magnitude_value(
+            &invalid,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
+    );
     // Isolate the binding's node check while retaining the real Sampler record.
     invalid.prepared =
         crate::plan::NotePreparedBinding::new(plan.id(), another.node, trigger.prepared.slot());
-    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    assert!(
+        plan.magnitude_value(
+            &invalid,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
+    );
     // Simulate a broken internal binder: same owner/node, wrong in-range record kind.
     invalid.prepared =
         crate::plan::NotePreparedBinding::new(plan.id(), trigger.node, another.prepared.slot());
-    assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+    assert!(
+        plan.magnitude_value(
+            &invalid,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
+    );
     let mut mismatched = *trigger;
     mismatched.parameter = another.parameter;
     assert!(
-        plan.magnitude_value(&mismatched, key(60), velocity)
-            .is_none()
+        plan.magnitude_value(
+            &mismatched,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
     );
     let different_control = plan
         .note_magnitudes()
@@ -767,19 +842,45 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
     mismatched = *trigger;
     mismatched.parameter = different_control.parameter;
     assert!(
-        plan.magnitude_value(&mismatched, key(60), velocity)
-            .is_none()
+        plan.magnitude_value(
+            &mismatched,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
     );
     // Keep the parameter's node correct but mismatch only its control.
     mismatched = *trigger;
     mismatched.control = different_control.control;
     assert!(
-        plan.magnitude_value(&mismatched, key(60), velocity)
-            .is_none()
+        plan.magnitude_value(
+            &mismatched,
+            key(60),
+            velocity,
+            crate::articulation::NoteLane::FIRST
+        )
+        .is_none()
     );
     let allocations = crate::tests::render_allocation::count_allocs(|| {
-        assert!(plan.magnitude_value(trigger, key(60), velocity).is_some());
-        assert!(plan.magnitude_value(&invalid, key(60), velocity).is_none());
+        assert!(
+            plan.magnitude_value(
+                trigger,
+                key(60),
+                velocity,
+                crate::articulation::NoteLane::FIRST
+            )
+            .is_some()
+        );
+        assert!(
+            plan.magnitude_value(
+                &invalid,
+                key(60),
+                velocity,
+                crate::articulation::NoteLane::FIRST
+            )
+            .is_none()
+        );
     });
     assert_eq!(allocations, 0);
 }

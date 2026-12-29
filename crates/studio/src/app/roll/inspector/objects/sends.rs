@@ -1,10 +1,10 @@
 //! The sends of a track or a return.
 use super::*;
 use crate::{
-    app::mixer::strips::{StripId, bus, conflicts},
+    app::mixer::strips::{StripId, bus},
     components::toolbar,
 };
-use pert_ui::{ColorRole, Icon, Menu, MenuItem};
+use pert_ui::{Icon, Menu, MenuItem};
 use perty_project::{document::TrackSendBinding, identity::BusId};
 
 impl Form {
@@ -29,38 +29,10 @@ impl Form {
                 count(lanes, "automation lane")
             );
             routing.push(Label::new(summary).key("routing-summary"));
-            let others: Vec<_> = (conflicts(s, track)?.iter())
-                .map(|track| track.metadata.name.clone())
-                .collect();
-            if !others.is_empty() {
-                let text = format!(
-                    "Plays the same instrument as {}. The song cannot play until they have the \
-                     same volume, pan, mute and sends.",
-                    others.join(", ")
-                );
-                let text = Label::new(text)
-                    .color_role(ColorRole::Warning)
-                    .overflow(pert_ui::TextOverflow::Wrap);
-                routing.push(text.key("shared-instrument"));
-            }
         }
         routing.push(self.add_send(ui, s, id)?);
-        let warning = id.shared_warning(s)?;
-        if let Some(reason) = &warning
-            && !sends.is_empty()
-        {
-            routing.push(
-                Label::new(reason.clone())
-                    .overflow(pert_ui::TextOverflow::Wrap)
-                    .key("shared-send"),
-            );
-        }
         for send in &sends {
-            let level = if warning.is_some() {
-                Label::new(send.level.as_normalized().as_f32().to_string()).key("shared-level")
-            } else {
-                mixer.send_knob(id, send.target)
-            };
+            let level = mixer.send_knob(id, send.target);
             routing.push(self.send(ui, id, send, &bus(data, send.target)?.metadata.name, level));
         }
         Ok(routing)

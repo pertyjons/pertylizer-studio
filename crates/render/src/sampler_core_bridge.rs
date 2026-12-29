@@ -7,8 +7,6 @@ pub use bank::{SamplerContent, SamplerResourceBank};
 pub use convert::prepare_tuning;
 use convert::{checked, derived_frame, derived_region};
 #[cfg(test)]
-use convert::{frame, region};
-#[cfg(test)]
 use perty_engine::quantities::SampleRate;
 use perty_engine::{
     ir::{
@@ -42,8 +40,6 @@ use perty_project::{
 use thiserror::Error;
 mod storage;
 pub use storage::{SamplerBankEntries, SamplerBankStorageQuote, SamplerProgramStorageQuote};
-#[cfg(test)]
-pub(crate) mod original;
 #[cfg(test)]
 mod rate_tests;
 #[cfg(test)]

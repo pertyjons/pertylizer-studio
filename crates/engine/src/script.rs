@@ -1312,8 +1312,6 @@ pub struct ScriptResources<'a> {
 }
 
 #[cfg(test)]
-mod preparation_original;
-#[cfg(test)]
 mod preparation_tests;
 
 impl ScriptProgram {
@@ -1650,7 +1648,5 @@ mod seed_tests;
 #[cfg(test)]
 mod initial_value_tests;
 
-#[cfg(test)]
-mod metadata_original;
 #[cfg(test)]
 mod metadata_tests;

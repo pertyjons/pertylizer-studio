@@ -337,6 +337,7 @@ impl ParameterUnit {
             Self::Hertz
             | Self::LinearAmplitude
             | Self::LinearGain
+            | Self::Cents
             | Self::Gate
             | Self::QualityFactor => value,
         }

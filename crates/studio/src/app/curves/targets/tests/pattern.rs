@@ -4,7 +4,7 @@ use perty_core::{Gain, Semitones};
 use perty_project::{
     authoring::operations::{ClipSource, PlaceClip, TrackEdit, TrackTarget},
     automation::SongTick,
-    timeline::{LoopMode, Placement, RelativeTarget},
+    timeline::{LoopMode, RelativeTarget},
     values::{LinearGain, Transpose},
 };
 
@@ -72,15 +72,16 @@ fn a_pattern_changes_the_track_that_it_lies_on() -> Checked {
 }
 
 #[test]
-fn a_pattern_on_a_shared_instrument_leaves_the_track_mix_alone() -> Checked {
-    let seen = agrees(&mut open("Chrome & Graph Teaching Demo")?)?;
-    assert!(seen.contains(Refusal::Shared.text()));
+fn a_pattern_on_a_shared_instrument_changes_its_own_track() -> Checked {
+    agrees(&mut open("Chrome & Graph Teaching Demo")?)?;
     Ok(())
 }
 
 const VOLUME: Target = Target::Pattern(RelativeTarget::ThisTrackPerformanceMix(
     MixParameter::Volume,
 ));
+
+const PITCH: Target = Target::Pattern(RelativeTarget::ThisTrackPitch);
 
 /// Puts a clip of `pattern` after the song's other clips.
 fn place(pattern: PatternId, track: TrackId, bar: u64, length: Option<u64>) -> Checked<Op> {
@@ -120,45 +121,15 @@ fn shared() -> Checked<(Song, PatternId, [TrackId; 2])> {
     Ok((song, created, ids))
 }
 
-/// The clips that a pattern has, in the order of the document.
-fn placed(song: &Song, pattern: PatternId) -> Vec<PlacementId> {
-    let snapshot = song.core.snapshot();
-    (snapshot.document().data().placements.iter())
-        .filter(
-            |placement| matches!(placement, Placement::Pattern(clip) if clip.pattern == pattern),
-        )
-        .map(Placement::id)
-        .collect()
-}
-
-/// One clip on a track that shares its instrument is enough to stop the arrangement,
-/// although the pattern's other clip could play.
+/// A clip changes its own track, whether or not the track shares its instrument.
 #[test]
-fn one_refusing_clip_is_named() -> Checked {
-    for refusing_first in [false, true] {
-        let (mut song, pattern, [shares, own]) = shared()?;
-        let owner = Owner::Pattern(pattern);
-        let order = if refusing_first {
-            [shares, own]
-        } else {
-            [own, shares]
-        };
-        for (index, track) in order.into_iter().enumerate() {
-            song.apply(place(pattern, track, 200 + index as u64, None)?)?;
-        }
-        let clips = placed(&song, pattern);
-        assert_eq!(clips.len(), 2);
-        let refusing = clips[usize::from(!refusing_first)];
-        let offered = sections(&song.core.snapshot(), owner)?;
-        let choice = find(&offered, &VOLUME).ok_or("volume")?.1;
-        assert_eq!(choice.refusal, Some(Refusal::Shared));
-        let (standing, reason) = tried(&mut song, owner, &VOLUME)?;
-        assert_eq!(standing.refusal, Some(Refusal::Shared));
-        assert_eq!(standing.clip, Some(refusing));
-        let named = format!("Placement {}", refusing.as_u64());
-        assert!(standing.warning().contains(&named));
-        assert!(reason.is_some_and(|reason| reason.contains("shared-instrument")));
+fn a_clip_on_a_shared_instrument_plays() -> Checked {
+    let (mut song, pattern, tracks) = shared()?;
+    for (index, track) in tracks.into_iter().enumerate() {
+        song.apply(place(pattern, track, 200 + index as u64, None)?)?;
     }
+    let (standing, reason) = tried(&mut song, Owner::Pattern(pattern), &VOLUME)?;
+    assert_eq!((standing.refusal, reason), (None, None));
     Ok(())
 }
 
@@ -184,7 +155,7 @@ fn a_clip_that_ends_before_the_first_point_refuses_nothing() -> Checked {
             value: UnitValue::MAX,
             curve: AutomationCurve::Linear,
         };
-        let (standing, reason) = with_lane(&mut song, owner, &VOLUME, point)?;
+        let (standing, reason) = with_lane(&mut song, owner, &PITCH, point)?;
         assert_eq!(standing.refusal.is_some(), refused, "{at}");
         assert_eq!(reason.is_some(), refused, "{at}: {reason:?}");
     }

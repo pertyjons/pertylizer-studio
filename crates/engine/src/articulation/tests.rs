@@ -12,6 +12,7 @@ fn continuous_glide_hits_exact_endpoints_and_midpoint() {
     .unwrap();
     let prepared = PreparedVoiceArticulation::prepare(
         NoteArticulation {
+            lane: Default::default(),
             legato: false,
             glide: Some(glide),
             vibrato: None,
@@ -60,6 +61,7 @@ fn stepped_glide_quantizes_chromatically_and_preserves_fractional_endpoints() {
         .unwrap();
         let prepared = PreparedVoiceArticulation::prepare(
             NoteArticulation {
+                lane: Default::default(),
                 legato: false,
                 glide: Some(glide),
                 vibrato: None,
@@ -105,6 +107,7 @@ fn explicit_zero_time_glide_overrides_instrument_glide_without_sliding() {
     .unwrap();
     let prepared = PreparedVoiceArticulation::prepare(
         NoteArticulation {
+            lane: Default::default(),
             legato: false,
             glide: Some(glide),
             vibrato: None,
@@ -139,6 +142,7 @@ fn key_glide_uses_scope_tuning_ratio_in_19_tet() {
     .unwrap();
     let prepared = PreparedVoiceArticulation::prepare(
         NoteArticulation {
+            lane: Default::default(),
             legato: false,
             glide: Some(glide),
             vibrato: None,
@@ -179,6 +183,7 @@ fn vibrato_fades_in_linearly_and_inverts_for_negative_depth() {
     s_pos.activate(
         PreparedVoiceArticulation::prepare(
             NoteArticulation {
+                lane: Default::default(),
                 legato: false,
                 glide: None,
                 vibrato: Some(pos_vib),
@@ -192,6 +197,7 @@ fn vibrato_fades_in_linearly_and_inverts_for_negative_depth() {
     s_neg.activate(
         PreparedVoiceArticulation::prepare(
             NoteArticulation {
+                lane: Default::default(),
                 legato: false,
                 glide: None,
                 vibrato: Some(neg_vib),

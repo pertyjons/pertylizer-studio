@@ -68,16 +68,7 @@ fn modulation(
         }
         None => grid.name.clone(),
     };
-    let reason = match refusal {
-        ModGridRefusal::SharedInstrument { track } => {
-            let name = data.tracks.iter().find_map(|entry| match entry {
-                Track::Instrument(entry) if entry.id == *track => Some(&entry.metadata.name),
-                _ => None,
-            })?;
-            format!("cannot change {name} alone, because other tracks play the same instrument")
-        }
-        _ => refusal.to_string(),
-    };
+    let reason = refusal.to_string();
     Some(JobError::GridModule { module, reason })
 }
 
@@ -173,9 +164,7 @@ fn named(
             NoteTransformError::Occurrence { node, cause } => refuse(*node, &|_| cause.to_string()),
             _ => None,
         },
-        ScriptedNoteTransformError::MissingProjectSeed | ScriptedNoteTransformError::Clock(_) => {
-            None
-        }
+        ScriptedNoteTransformError::Clock(_) => None,
     }
 }
 

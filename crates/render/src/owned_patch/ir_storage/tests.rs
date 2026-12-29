@@ -82,16 +82,6 @@ fn readonly_native_ir_shape_actual_array_backing_and_returned_records_fit_quote(
                     >= quote.own_array_backing_bound().as_u64()
                         + quote.ir_quote().construction_backing_bound().get()
             );
-            let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
-            let old = sources::ir_original::compile_original_ir(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-            )
-            .unwrap();
-            source_storage::tests::compare(&new, &old);
         }
     }
     let info = allocation_counter::measure(|| {

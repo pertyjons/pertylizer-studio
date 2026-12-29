@@ -15,8 +15,8 @@ pub use backend::*;
 pub use owner::*;
 pub use types::*;
 
-mod runtime_storage;
-pub use runtime_storage::*;
+mod runtime_bytes;
+pub use runtime_bytes::*;
 
 #[cfg(test)]
 mod test_support;

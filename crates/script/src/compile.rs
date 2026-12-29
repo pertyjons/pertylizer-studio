@@ -334,7 +334,4 @@ mod tests;
 mod storage_tests;
 
 #[cfg(test)]
-mod original;
-
-#[cfg(test)]
 mod compiler_storage_tests;

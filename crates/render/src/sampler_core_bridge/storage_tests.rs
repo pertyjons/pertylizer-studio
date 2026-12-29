@@ -65,17 +65,6 @@ pub(super) fn fixture(channels: u32) -> (ProjectSnapshot, SamplerDefinition, Sam
     second.map = second_map;
     (snapshot, first, second)
 }
-fn compare(bank: &SamplerResourceBank, old: &original::OriginalSamplerResourceBank) {
-    assert_eq!(bank.used(), old.used());
-    assert_eq!(bank.samples(), old.samples());
-    assert_eq!(
-        bank.assets
-            .iter()
-            .map(|(key, reference)| (key.source, *reference))
-            .collect::<Vec<_>>(),
-        old.cache_records().collect::<Vec<_>>()
-    );
-}
 
 fn two_new_asset_map() -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition) {
     let (snapshot, first, mut warm) = fixture(1);
@@ -204,8 +193,6 @@ fn bank_quotes_arrays_and_pcm_overlap_match_allocator_for_cold_warm_and_successi
         let (snapshot, first, second) = fixture(channels);
         let tuning = &snapshot.document().data().tunings[0];
         let mut bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(1024));
-        let mut old =
-            original::OriginalSamplerResourceBank::new(&snapshot, PreparedBytes::measured(1024));
         let info = allocation_counter::measure(|| {
             let _bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(1024));
         });
@@ -251,25 +238,6 @@ fn bank_quotes_arrays_and_pcm_overlap_match_allocator_for_cold_warm_and_successi
                 content = Some(bank.prepare(node, tuning, host()).unwrap())
             });
             let content = content.unwrap();
-            let expected = old.prepare(node, tuning, host()).unwrap();
-            compare(&bank, &old);
-            assert_eq!(content.map, expected.map);
-            assert_eq!(content.kind, expected.kind);
-            assert_eq!(content.tuning, expected.tuning);
-            assert_eq!(
-                (
-                    content.requirements.zones(),
-                    content.requirements.work(),
-                    content.requirements.scratch(),
-                    content.requirements.prepared()
-                ),
-                (
-                    expected.requirements.zones(),
-                    expected.requirements.work(),
-                    expected.requirements.scratch(),
-                    expected.requirements.prepared()
-                )
-            );
             let retained = storage::add(
                 bank.storage_backing_bytes().unwrap(),
                 content.map_backing_bytes().unwrap(),
@@ -314,11 +282,8 @@ fn every_fallible_bank_path_and_semantic_refusal_preserves_cache_capacities_and_
             assert_eq!((bank.samples.capacity(), bank.assets.capacity()), old_caps);
         }
         let mut bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(1024));
-        let mut old =
-            original::OriginalSamplerResourceBank::new(&snapshot, PreparedBytes::measured(1024));
         if warm {
             let _a = bank.prepare(&first, tuning, host()).unwrap();
-            let _b = old.prepare(&first, tuning, host()).unwrap();
         }
         let bad = if warm { second.clone() } else { first.clone() };
         let mut bad_tuning = serde_json::to_value(tuning).unwrap();
@@ -329,22 +294,9 @@ fn every_fallible_bank_path_and_semantic_refusal_preserves_cache_capacities_and_
         let info = allocation_counter::measure(|| {
             error = Some(bank.prepare(&bad, &bad_tuning, host()).unwrap_err())
         });
-        let expected = old.prepare(&bad, &bad_tuning, host()).unwrap_err();
-        assert_eq!(error.unwrap().to_string(), expected.to_string());
         assert_eq!(info.bytes_current, 0);
         assert_eq!(bank.storage_backing_bytes().unwrap(), before);
-        compare(&bank, &old);
     }
-    let mut bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(31));
-    let mut old =
-        original::OriginalSamplerResourceBank::new(&snapshot, PreparedBytes::measured(31));
-    assert_eq!(
-        bank.prepare(&first, tuning, host())
-            .unwrap_err()
-            .to_string(),
-        old.prepare(&first, tuning, host()).unwrap_err().to_string()
-    );
-    compare(&bank, &old);
 }
 #[test]
 fn bounded_cache_order_grants_and_full_refusals_do_not_grow_or_leak() {
@@ -433,19 +385,13 @@ fn aliased_definitions_reuse_pcm_with_metadata_only_warm_preparation() {
     let snapshot = owner.snapshot();
     let tuning = &snapshot.document().data().tunings[0];
     let mut bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(32));
-    let mut old =
-        original::OriginalSamplerResourceBank::new(&snapshot, PreparedBytes::measured(32));
     let _a = bank.prepare(&first, tuning, host()).unwrap();
-    let _b = old.prepare(&first, tuning, host()).unwrap();
     let retained = bank.samples()[0].clone();
     let mut content = None;
     let info = allocation_counter::measure(|| {
         content = Some(bank.prepare(&second, tuning, host()).unwrap())
     });
     let content = content.unwrap();
-    let expected = old.prepare(&second, tuning, host()).unwrap();
-    compare(&bank, &old);
-    assert_eq!(content.map, expected.map);
     assert_eq!(bank.samples().len(), 1);
     assert_eq!(bank.used(), PreparedBytes::measured(32));
     assert_eq!(content.map.zones()[0].sample(), SampleRef::new(0));

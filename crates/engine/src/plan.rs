@@ -1920,10 +1920,6 @@ impl CompiledPlan {
         }
         Ok(bytes)
     }
-    #[cfg(test)]
-    pub(crate) fn install_scripts_original(&mut self, scripts: Vec<crate::script::PreparedScript>) {
-        self.prepared_scripts = scripts.into_boxed_slice().into_vec();
-    }
     pub(crate) fn install_scripts(&mut self, scripts: Vec<crate::script::PreparedScript>) {
         self.prepared_scripts = scripts;
     }
@@ -2672,6 +2668,7 @@ impl CompiledPlan {
         magnitude: &NoteMagnitudeTarget,
         key: crate::quantities::MidiNote,
         velocity: crate::quantities::Velocity,
+        lane: crate::articulation::NoteLane,
     ) -> Option<crate::quantities::ParameterValue> {
         if magnitude.parameter.plan() != self.id
             || magnitude.prepared.plan() != self.id
@@ -2699,6 +2696,9 @@ impl CompiledPlan {
             NoteMagnitude::Velocity => Some(crate::quantities::ParameterValue::from_note_velocity(
                 velocity,
             )),
+            NoteMagnitude::Lane => {
+                Some(crate::quantities::ParameterValue::saturating(lane.as_f32()))
+            }
             // ADR-0026 clause 2: the on edge, unless the destination is a sampler whose one
             // zone the key or the velocity does not select — then nothing is written, the
             // note plays nothing on it, and the renderer counts the note as outside the
@@ -2966,10 +2966,6 @@ mod sampler_storage_tests;
 
 mod sampler_hot;
 
-#[cfg(test)]
-mod step_input_original;
-#[cfg(test)]
-mod step_input_tests;
 pub(crate) mod step_storage;
 
 mod storage;

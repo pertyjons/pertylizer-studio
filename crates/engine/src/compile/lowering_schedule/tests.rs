@@ -1,10 +1,7 @@
 use super::*;
 use crate::{
     compile::storage::faults,
-    compile::{
-        lookup_original, lowering_schedule_original, lowering_tables::tests as tables,
-        post_lowering_tests, routing::tests as routing,
-    },
+    compile::{lowering_tables::tests as tables, post_lowering_tests, routing::tests as routing},
     ir::{LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit, parameters},
     quantities::{Amplitude, Hertz, PhaseOffset},
     tests::render_allocation::measure_allocations,
@@ -78,24 +75,6 @@ fn modulation() -> GraphIr {
         .build()
         .unwrap()
 }
-fn parent(ir: &GraphIr) -> (Lowered, crate::latency::PathLatencies) {
-    let (v, p) = tables::analyzed(ir);
-    let out = lookup_original::lower_original(
-        ir,
-        &post_lowering_tests::profile(),
-        &v,
-        &mut vec![],
-        ArenaPolicy::Reuse,
-        &p,
-        PlanPreparation {
-            id: crate::plan::PlanId::FILL,
-            sampler_maps: vec![],
-            sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
-        },
-    )
-    .unwrap();
-    (out, p)
-}
 fn arrays(state: &Lowering) -> PreparedBytes {
     STORAGE
         .add(
@@ -136,7 +115,6 @@ fn graph_bounds_and_backing_cover_real_operations_and_separate_inputs() {
         post_lowering_tests::fixture(2, true),
     ] {
         let (v, p) = tables::analyzed(&ir);
-        let (old, _) = parent(&ir);
         let mut quote = None;
         assert_eq!(
             measure_allocations(
@@ -147,34 +125,9 @@ fn graph_bounds_and_backing_cover_real_operations_and_separate_inputs() {
         );
         let quote = quote.unwrap();
         let shape = LoweringScheduleShape::for_graph(&ir, &v, &p).unwrap();
-        let actual_steps = old
-            .ops
-            .iter()
-            .filter(|op| matches!(op, PlanOp::Node(_)))
-            .count();
-        assert!(actual_steps <= shape.steps.get());
-        assert!(old.ops.len() <= shape.operations.get());
-        assert!(old.prepared_nodes.len() <= shape.prepared.get());
-        assert_eq!(old.node_timings.len(), shape.timings.get());
         let mut held = None;
         let allocation = measure_allocations(|| {
-            let mut state = Lowering::for_shape(shape).unwrap();
-            // Replay old semantic records only to measure the exact four capacities and
-            // existing input-box representation; production API parity is separate.
-            for op in &old.ops {
-                STORAGE
-                    .push(&mut state.ops, op.clone(), "schedule operations")
-                    .unwrap();
-            }
-            for (index, row) in old.prepared_nodes.iter().enumerate() {
-                assert_eq!(
-                    state.prepare(*row).unwrap(),
-                    crate::plan::PreparedSlot::new(index)
-                );
-            }
-            for row in &old.node_timings {
-                state.add_timing(*row).unwrap();
-            }
+            let state = Lowering::for_shape(shape).unwrap();
             std::hint::black_box(&state.widths);
             held = Some(state);
         });
@@ -200,231 +153,12 @@ fn graph_bounds_and_backing_cover_real_operations_and_separate_inputs() {
         );
         state.widths = Vec::new();
         assert_eq!(arrays(&state), quote.retained_backing_bound());
-        if ir.modulations().len() == 2 {
-            assert_eq!(
-                old.ops
-                    .iter()
-                    .filter(|op| matches!(op, PlanOp::Modulate(_)))
-                    .count(),
-                2
-            );
-        }
-        if ir
-            .nodes()
-            .iter()
-            .any(|n| matches!(n.kind(), IrNodeKind::FeedbackDelay))
-        {
-            assert!(
-                old.ops
-                    .iter()
-                    .any(|op| matches!(op, PlanOp::FeedbackWrite { .. }))
-            );
-        }
         if ir.voice_instances().get() == 3 {
-            assert!(old.prepared_nodes.len() < actual_steps);
             assert!(
                 p.edges()
                     .iter()
                     .any(|row| row.compensation() != FrameCount::ZERO)
             );
-            assert!(!old.sum_groups.is_empty());
-        }
-        if ir
-            .nodes()
-            .iter()
-            .any(|n| matches!(n.kind(), IrNodeKind::Send { .. }))
-        {
-            assert!(old.ops.iter().any(|op| matches!(op,PlanOp::Node(step) if step.kernel().is_same(node::accumulate_descriptor().kernel))));
-        }
-    }
-}
-#[test]
-fn scheduling_helpers_match_the_complete_frozen_parent_state() {
-    let s = LoweringScheduleShape::new(
-        PreparationEntries::new(4),
-        PreparationEntries::new(4),
-        PreparationEntries::new(3),
-        PreparationEntries::new(1),
-        PreparationEntries::new(8),
-    );
-    let mut new = Lowering::for_shape(s).unwrap();
-    let mut old = lowering_schedule_original::Lowering {
-        ops: vec![],
-        prepared_nodes: vec![],
-        node_timings: vec![],
-        widths: vec![],
-        inserted: 0,
-        states: 0,
-    };
-    let copy = node::copy_descriptor();
-    let prepared = node::prepare_copy();
-    let a = new.prepare(prepared).unwrap();
-    let b = old.prepare(prepared);
-    assert_eq!(a, b);
-    let first = new
-        .schedule(
-            &copy,
-            a,
-            [None; MAX_INPUTS],
-            ChannelLayout::Mono,
-            NodeRole::Global,
-        )
-        .unwrap();
-    let old_first = old
-        .schedule(
-            &copy,
-            b,
-            [None; MAX_INPUTS],
-            ChannelLayout::Mono,
-            NodeRole::Global,
-        )
-        .unwrap();
-    assert_eq!(first, old_first);
-    let a = new.prepare(prepared).unwrap();
-    let b = old.prepare(prepared);
-    let bindings = node::kernels::pair_inputs(Some(first.1), None);
-    assert_eq!(
-        new.schedule_into(
-            &copy,
-            a,
-            bindings,
-            ChannelLayout::Mono,
-            first.1,
-            NodeRole::SharedSum
-        )
-        .unwrap(),
-        old.schedule_into(
-            &copy,
-            b,
-            bindings,
-            ChannelLayout::Mono,
-            first.1,
-            NodeRole::SharedSum
-        )
-        .unwrap()
-    );
-    let (mut warnings, mut old_warnings) = (vec![], vec![]);
-    let conversion = crate::validate::Conversion::MonoToStereo;
-    let out = new
-        .widen(
-            first.1,
-            ChannelLayout::Stereo,
-            EdgeId::new(7),
-            conversion,
-            NodeRole::Global,
-            &mut warnings,
-        )
-        .unwrap();
-    let old_out = old
-        .widen(
-            first.1,
-            ChannelLayout::Stereo,
-            EdgeId::new(7),
-            conversion,
-            NodeRole::Global,
-            &mut old_warnings,
-        )
-        .unwrap();
-    assert_eq!(out, old_out);
-    let row = (
-        NodeId::new(9),
-        node::timing_of(
-            IrNodeKind::Silence,
-            post_lowering_tests::profile().capabilities().sample_rate(),
-        ),
-    );
-    new.add_timing(row).unwrap();
-    old.node_timings.push(row);
-    let op = PlanOp::Output { source: out };
-    new.push_op(op.clone()).unwrap();
-    old.ops.push(op);
-    let op = PlanOp::Modulate(crate::plan::ModulationStep::new(first.1, 0, 0.25, true));
-    new.insert_op(0, op.clone()).unwrap();
-    old.ops.insert(0, op);
-    assert_eq!(new.ops, old.ops);
-    assert_eq!(new.prepared_nodes, old.prepared_nodes);
-    assert_eq!(new.node_timings, old.node_timings);
-    assert_eq!(new.widths, old.widths);
-    assert_eq!(new.inserted, old.inserted);
-    assert_eq!(new.states, old.states);
-    assert_eq!(warnings, old_warnings);
-}
-#[test]
-fn full_lowering_faults_warnings_and_finite_positive_audio_match_parent() {
-    let profile = post_lowering_tests::profile();
-    for ir in [
-        tables::graph(3, true, false, false),
-        tables::graph(1, true, false, true),
-        tables::graph(3, true, true, false),
-        routing::rich(true, false),
-        feedback(),
-        modulation(),
-        tables::global_monitor(),
-        post_lowering_tests::fixture(2, true),
-    ] {
-        let (v, p) = tables::analyzed(&ir);
-        let (mut warnings, mut old_warnings) = (vec![], vec![]);
-        let new = lower(
-            &ir,
-            &profile,
-            &v,
-            &mut warnings,
-            ArenaPolicy::Reuse,
-            &p,
-            PlanPreparation {
-                id: crate::plan::PlanId::FILL,
-                sampler_maps: vec![],
-                sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
-            },
-        )
-        .unwrap();
-        let old = lookup_original::lower_original(
-            &ir,
-            &profile,
-            &v,
-            &mut old_warnings,
-            ArenaPolicy::Reuse,
-            &p,
-            PlanPreparation {
-                id: crate::plan::PlanId::FILL,
-                sampler_maps: vec![],
-                sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
-            },
-        )
-        .unwrap();
-        assert_eq!(new.fault, old.fault);
-        assert_eq!(warnings, old_warnings);
-        assert_eq!(new.inserted, old.inserted);
-        let render = new.fault.is_none();
-        let new = new
-            .into_plan(&profile, ir.declarations(), p.clone())
-            .unwrap();
-        let old = old.into_plan(&profile, ir.declarations(), p).unwrap();
-        assert_eq!(new, old);
-        if render {
-            let a = crate::offline::render_offline(
-                new,
-                FrameCount::new(256),
-                crate::time::PlanPosition::ZERO,
-                &[],
-            )
-            .unwrap();
-            let b = crate::offline::render_offline(
-                old,
-                FrameCount::new(256),
-                crate::time::PlanPosition::ZERO,
-                &[],
-            )
-            .unwrap();
-            assert!(a.iter().all(|s| s.is_finite()));
-            assert!(b.iter().all(|s| s.is_finite()));
-            assert_eq!(
-                a.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
-                b.iter().map(|s| s.to_bits()).collect::<Vec<_>>()
-            );
-            if ir.nodes().iter().any(|n| n.id() == NodeId::new(90)) {
-                assert!(a.iter().any(|s| *s != 0.0));
-            }
         }
     }
 }

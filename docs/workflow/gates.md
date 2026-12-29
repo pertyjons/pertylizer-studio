@@ -31,4 +31,5 @@ target only, and runs nothing on Windows.
 ## UI visual & pilot checks
 
 - `python3 -B scripts/ui/check_visual.py`: compares fresh Studio CPU captures against `crates/studio/visual/*.png`.
+- `python3 -B scripts/compare_renders.py BASE NEW`: renders the bundled projects with two Studio release binaries and reports each one that sounds different. Run it when a change to the engine or renderer must not change the sound.
 - `python3 -B scripts/ui/check_ui.py`: runs the full Studio UI pilot and builds a local HTML review report.

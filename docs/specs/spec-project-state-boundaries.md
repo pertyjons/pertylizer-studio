@@ -65,9 +65,9 @@ contract.
    to a typed Bus; track and instance automation targets remain distinct.
    Track controls apply to their voices before the common instance/channel stage.
    Master/return chains have explicit owners/order.
-   Shared-instance rendering requires equal track controls and send lists.
-   Differing values are stored and diagnosed as unrenderable, never silently
-   collapsed. Such a document is valid and may open editing-only.
+   Tracks that share an instance share its voices and effects. Each has its own
+   controls, automation and sends. A track's sends hear that track alone, through
+   a copy of the trim and effects that follows every change of the originals.
 5. **STATE-INV-005** — Host/service configuration owns endpoints, filesystem/device
    access and resource profiles; projects cannot authorize themselves.
    Service bindings are local-only. Remote binding does not exist; adding it
@@ -115,7 +115,7 @@ not project grants.
 | STATE-INV-001 | `native_save_round_trips_real_pcm_and_retains_the_exact_opened_path`. Gap: no test compares one revision across the GUI, MCP and a save. |
 | STATE-INV-002 | `source_project_intent_requires_explicit_some_focus_binding_and_preserves_null`, `module_positions_share_one_instrument_layout_and_survive_undo`, `editor_history_reports_actual_effects_without_requesting_compilation` |
 | STATE-INV-003 | `mixer_solo_restores_mutes_and_tracks_follow_history`, `analyzer_authoring_has_exactly_the_pinned_fields_and_refuses_runtime_state`, `labs_never_read_or_update_user_appearance`. Gap: no test covers the full list of session and preference state. |
-| STATE-INV-004 | `shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_identity_on_reorder` (also refuses differing shared controls), `separate_saved_gains_keep_the_declared_float_order_across_the_voice_sum`, `review_regression_automation_bounds_endpoints_origins_and_shared_tracks` |
+| STATE-INV-004 | `shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_identity_on_reorder`, `separate_saved_gains_keep_the_declared_float_order_across_the_voice_sum`, `review_regression_automation_bounds_endpoints_origins_and_shared_tracks`, `a_track_has_its_own_volume_pan_and_mute`, `a_track_sends_only_itself_through_the_effects`, `automation_of_the_instrument_reaches_the_sends` |
 | STATE-INV-005 | `mcp_inv_002_route_effect_separation_nested_classification_asset_refusal_revocation_and_batches`, `appearance_file_rejects_unknown_missing_and_invalid_values_without_overwriting`, `rejects_partial_unknown_and_invalid_output_files` |
 | STATE-INV-006 | `opening_reading_saturating_closing_and_reopening_observation_changes_no_project_digest_or_audio` |
 

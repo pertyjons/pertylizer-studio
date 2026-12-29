@@ -110,8 +110,6 @@ pub(super) fn compile_saved_script_probe(
 }
 #[derive(Debug, thiserror::Error)]
 pub(super) enum SavedScriptProbeError {
-    #[error("MissingProjectSeed")]
-    MissingSeed,
     #[error(transparent)]
     Logical(#[from] perty_engine::logical::LogicalIdentityError),
     #[error(transparent)]
@@ -150,10 +148,7 @@ pub(super) fn prepare_saved_script_probe(
         },
     };
     let definition = saved_script_definition(document.data(), node);
-    let seed = document
-        .data()
-        .seed
-        .ok_or(SavedScriptProbeError::MissingSeed)?;
+    let seed = document.data().effective_seed();
     let logical = SoundNode::new(
         SoundNamespace::from_bytes(*document.data().allocation.namespace().as_bytes()),
         node.as_u64(),

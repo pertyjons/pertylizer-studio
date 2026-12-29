@@ -119,7 +119,7 @@ impl Controller {
                 }
             }
         } else if let Source::Pattern(instrument, _, sequence) = &press.source {
-            let seed = |s: &ProjectSnapshot| s.document().data().seed;
+            let seed = |s: &ProjectSnapshot| s.document().data().effective_seed();
             let next = if seed(&before) != seed(snapshot)
                 && perty_render::owned_patch::jobs::instrument_compiles_seed(snapshot, *instrument)
             {

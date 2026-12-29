@@ -170,14 +170,10 @@ impl Form {
         };
         let help = "Process all notes of the pattern, in the loop and in the arrangement";
         general.extend(self.note_fx(ui, s, desk, &bound, help, move |s, graph| {
-            let mut ops = pattern_edit(s, id, |p| {
+            pattern_edit(s, id, |p| {
                 p.note_graph = graph;
                 Ok(())
-            })?;
-            if graph.is_some() {
-                ops.extend(crate::app::seed::missing(s));
-            }
-            Ok(ops)
+            })
         })?);
         let mut notes = Vec::new();
         let by_id: std::collections::BTreeMap<_, _> = p.notes.iter().map(|n| (n.id, n)).collect();

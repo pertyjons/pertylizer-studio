@@ -346,9 +346,6 @@ impl ProjectDocument {
 #[cfg(test)]
 mod random_profile_tests;
 
-#[cfg(test)]
-pub(crate) mod original;
-
 fn path_layout(count: usize) -> Result<std::alloc::Layout, OccurrenceError> {
     std::alloc::Layout::array::<EmissionStep>(count).map_err(|_| OccurrenceError::StorageLayout)
 }

@@ -344,7 +344,14 @@ impl StreamControl {
                                 slot,
                                 crate::quantities::ParameterValue::ONE,
                             );
-                            write_magnitudes(&mut values, &self.plan, slot, key, velocity);
+                            write_magnitudes(
+                                &mut values,
+                                &self.plan,
+                                slot,
+                                key,
+                                velocity,
+                                crate::articulation::NoteLane::FIRST,
+                            );
                             if let Some(depth) = open_at_anchor.get_mut(slot.index()) {
                                 *depth = depth.saturating_add(1);
                             }

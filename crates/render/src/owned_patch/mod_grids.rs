@@ -72,21 +72,6 @@ pub(super) fn targets_master_volume_runtime(snapshot: &ProjectSnapshot) -> bool 
     })
 }
 
-fn track_shares_instrument(snapshot: &ProjectSnapshot, track_id: TrackId) -> bool {
-    let data = snapshot.document().data();
-    let Some(inst_id) = data.tracks.iter().find_map(|t| match t {
-        Track::Instrument(it) if it.id == track_id => it.instrument,
-        _ => None,
-    }) else {
-        return false;
-    };
-    data.tracks
-        .iter()
-        .filter(|t| matches!(t, Track::Instrument(it) if it.instrument == Some(inst_id)))
-        .count()
-        > 1
-}
-
 /// Exact structural check for the closed single-grid `Macro -> Master.volume` constant fold.
 pub(super) fn is_static_master_shape(snapshot: &ProjectSnapshot) -> bool {
     let data = snapshot.document().data();

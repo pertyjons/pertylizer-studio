@@ -78,11 +78,10 @@ impl Editors {
             pattern: PatternTarget::Existing(id),
             properties,
         });
-        let seed = (!bound).then(|| crate::app::seed::missing(&snapshot));
         self.commit(
             ui,
             Workspace::Notes,
-            seed.flatten().into_iter().chain([change]).collect(),
+            change,
             (!bound).then_some(Object::NoteFx(id, None, graph)),
         )
     }

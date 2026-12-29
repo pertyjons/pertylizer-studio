@@ -126,8 +126,6 @@ pub(super) struct Choice {
 /// Why the arrangement cannot play a lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Refusal {
-    /// Other tracks play the same instrument, which has one mix stage.
-    Shared,
     /// Nothing in the arrangement plays the target.
     Silent,
     /// The parameter cannot change while the song plays.
@@ -145,7 +143,6 @@ pub(super) enum Refusal {
 impl Refusal {
     pub fn text(self) -> &'static str {
         match self {
-            Self::Shared => "Other tracks share this instrument. Automate the instrument instead",
             Self::Silent => "It does not play in the arrangement",
             Self::Fixed => "This parameter cannot change while the song plays",
             Self::Unknown => "Studio does not know this parameter. The arrangement may refuse it",
@@ -197,7 +194,6 @@ impl<'a> Reach<'a> {
         let owner = &target.owner;
         let target = ModGridTarget::Absolute(target.clone());
         match self.reach.target(&self.asker, &target)? {
-            ModGridRefusal::SharedInstrument { .. } => Some(Refusal::Shared),
             ModGridRefusal::Destination | ModGridRefusal::NotInstrumentTrack => {
                 Some(Refusal::Silent)
             }

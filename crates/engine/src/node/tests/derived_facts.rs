@@ -427,6 +427,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     IrNodeKind::StereoVelocityScaler { .. },
                     PreparedNode::VelocityScaler { .. }
                 )
+                | (IrNodeKind::LaneGate { .. }, PreparedNode::LaneGate { .. })
                 | (IrNodeKind::Filter { .. }, PreparedNode::Filter { .. })
                 | (IrNodeKind::Envelope { .. }, PreparedNode::Envelope { .. })
                 | (
@@ -482,6 +483,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::Filter { .. }
             | IrNodeKind::VelocityScaler { .. }
             | IrNodeKind::StereoVelocityScaler { .. }
+            | IrNodeKind::LaneGate { .. }
             | IrNodeKind::Channel { .. }
             | IrNodeKind::Send { .. }
             | IrNodeKind::PostFaderSend { .. }
@@ -588,6 +590,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     | IrNodeKind::VoiceAmplifier { .. }
                     | IrNodeKind::VoiceOutput { .. }
                     | IrNodeKind::StereoVelocityScaler { .. }
+                    | IrNodeKind::LaneGate { .. }
                     | IrNodeKind::StereoMonitor
                     | IrNodeKind::Monitor
                     | IrNodeKind::Gain { .. }

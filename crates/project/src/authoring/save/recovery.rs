@@ -290,7 +290,7 @@ impl<B: SaveBackend> SaveHost<B> {
             }
             _ => (None, None),
         };
-        if let Err(error) = self.preflight_registration(path.as_ref(), None) {
+        if let Err(error) = self.preflight_registration(path.as_ref()) {
             if self.offer == Some(offer.incarnation) {
                 self.offer = None;
             }
@@ -302,7 +302,7 @@ impl<B: SaveBackend> SaveHost<B> {
         }
         // The capture's publication never becomes a manual witness.
         let application = Self::open_loaded(loaded, instances, limits)?;
-        let (index, mut state) = self.prepare_registration(&application, path, false, None)?;
+        let (index, mut state) = self.prepare_registration(&application, path, false)?;
         state.recovery_base_publication = base;
         let ordinal = state.id.ordinal;
         let id = state.id.clone();

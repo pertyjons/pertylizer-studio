@@ -297,16 +297,15 @@ fn a_live_send_edit_changes_the_running_return() -> Result<(), Error> {
 }
 
 #[test]
-fn shared_send_is_not_a_live_target_even_for_the_first_track() -> Result<(), Error> {
+fn a_send_is_a_live_target_whether_or_not_the_instrument_is_shared() -> Result<(), Error> {
     use perty_render::owned_patch::jobs::LiveParameterTarget;
     for shared in [false, true] {
         let s = with_tracks(None, 0.5, true, shared)?;
         let player = ArrangementPlayback::prepare(&s, perty_core::DeviceSampleRate::DVD_QUALITY)?;
-        assert_eq!(
+        assert!(
             player
                 .live_targets()
-                .any(|t| matches!(t, LiveParameterTarget::TrackSend { .. })),
-            !shared
+                .any(|t| matches!(t, LiveParameterTarget::TrackSend { .. }))
         );
         player.stop()?;
     }

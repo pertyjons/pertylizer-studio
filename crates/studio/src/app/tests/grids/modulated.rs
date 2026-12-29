@@ -456,10 +456,18 @@ pub(super) fn two_tracks(project: &mut Value, shared: bool) -> Checked {
 
 #[test]
 fn a_track_grid_changes_only_its_own_tracks() -> Checked {
+    for shared in [false, true] {
+        changes_only_its_own_tracks(shared)?;
+    }
+    Ok(())
+}
+
+/// The other track has its own instrument or plays the same one.
+fn changes_only_its_own_tracks(shared: bool) -> Checked {
     let motion = |tracks: &[&str]| grid(300, tracks, &[constant(0.5)], relative("volume"), -0.5);
     let both = |grids: &[Value], muted: Option<usize>| -> Checked<Vec<f32>> {
         let mut project = project(grids)?;
-        two_tracks(&mut project, false)?;
+        two_tracks(&mut project, shared)?;
         if let Some(track) = muted {
             project["tracks"][track]["instrument"]["mix"]["mute"] = json!(true);
         }
@@ -493,8 +501,6 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
     let global = |source, target| grid(300, &[], &[source], target, 0.5);
     let macro_to = |target| one(constant(1.), target);
     let pitch = json!({"relative":"this_track_pitch"});
-    let mut shared = project(&[macro_to(relative("volume"))])?;
-    two_tracks(&mut shared, true)?;
     let mut quiet = project(&[grid(
         300,
         &["600"],
@@ -528,11 +534,6 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
         0.5,
     );
     for (project, expected) in [
-        (
-            shared,
-            "Target · 302 in Motion: cannot change Imported track alone, because other \
-             tracks play the same instrument",
-        ),
         (
             project(&[macro_to(pitch)])?,
             "Target · 302 in Motion: cannot modulate track pitch yet",

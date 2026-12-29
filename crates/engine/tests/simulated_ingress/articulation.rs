@@ -146,6 +146,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
 
     let dry = render_single(NoteArticulation::NONE, 128);
     let glide_rel = NoteArticulation {
+        lane: Default::default(),
         legato: false,
         glide: Some(
             NoteGlideIntent::new(
@@ -158,6 +159,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
         vibrato: None,
     };
     let glide_key = NoteArticulation {
+        lane: Default::default(),
         legato: false,
         glide: Some(
             NoteGlideIntent::new(
@@ -170,6 +172,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
         vibrato: None,
     };
     let vibrato = NoteArticulation {
+        lane: Default::default(),
         legato: false,
         glide: None,
         vibrato: Some(
@@ -290,6 +293,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
                 SampleTime::new(3000),
                 Midi1Input::from_bytes([0x90, 64, 127]).unwrap(),
                 NoteArticulation {
+                    lane: Default::default(),
                     legato: true,
                     glide: None,
                     vibrato: None,
@@ -424,6 +428,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
             SampleTime::new(3000),
             Midi1Input::from_bytes([0x90, 64, 127]).unwrap(),
             NoteArticulation {
+                lane: Default::default(),
                 legato: true,
                 glide: None,
                 vibrato: None,
@@ -546,6 +551,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
             SampleTime::new(3000),
             Midi1Input::from_bytes([0x90, 67, 127]).unwrap(),
             NoteArticulation {
+                lane: Default::default(),
                 legato: true,
                 glide: None,
                 vibrato: None,
@@ -598,6 +604,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
         )
         .unwrap();
         let legato_only = NoteArticulation {
+            lane: Default::default(),
             legato: true,
             glide: None,
             vibrato: None,
@@ -849,6 +856,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
             SampleTime::new(2600),
             Midi1Input::from_bytes([0x90, 61, 127]).unwrap(),
             NoteArticulation {
+                lane: Default::default(),
                 legato: true,
                 glide: None,
                 vibrato: None,
@@ -926,6 +934,7 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
             SampleTime::new(2600),
             Midi1Input::from_bytes([0x90, 60, 127]).unwrap(),
             NoteArticulation {
+                lane: Default::default(),
                 legato: true,
                 glide: None,
                 vibrato: None,
@@ -1001,6 +1010,7 @@ fn queue_articulated_refuses_absolute_key_glide_on_unpitched_plan_without_consum
     )
     .unwrap();
     let invalid = NoteArticulation {
+        lane: Default::default(),
         legato: false,
         glide: Some(
             NoteGlideIntent::new(

@@ -67,7 +67,7 @@ fn roles_owner_kinds_and_send_targets_are_distinct_and_cross_namespace_sends_ref
         DerivedNodeRole::InstanceTrim { owner: instrument },
         DerivedNodeRole::InstrumentVelocity { owner: instrument },
         DerivedNodeRole::TrackPerformanceMix { owner: track },
-        DerivedNodeRole::SharedInstanceTrackMix { owner: instrument },
+        DerivedNodeRole::TrackSendTrim { owner: track },
         DerivedNodeRole::TrackSend {
             owner: track,
             target,

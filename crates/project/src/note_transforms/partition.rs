@@ -119,16 +119,6 @@ impl SourcePartition {
         }
         Ok(Some(notes))
     }
-    #[cfg(test)]
-    pub(super) fn backing_bytes(&self) -> Result<NotePartitionStorageBytes, NoteTransformError> {
-        let mut total = bytes::<PartitionEntry>(self.entries.capacity())?;
-        for entry in &self.entries {
-            if let Some(note) = &entry.record {
-                total = total.add(bytes::<EmissionStep>(note.occurrence().path_capacity())?)?;
-            }
-        }
-        Ok(total)
-    }
 }
 
 #[cfg(test)]

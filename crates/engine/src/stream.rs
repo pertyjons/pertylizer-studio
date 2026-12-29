@@ -326,6 +326,7 @@ fn write_magnitudes(
     slot: crate::plan::NoteSlot,
     key: crate::quantities::MidiNote,
     velocity: crate::quantities::Velocity,
+    lane: crate::articulation::NoteLane,
 ) {
     let targets = plan.parameter_targets();
     for magnitude in plan.note_magnitudes_of(slot) {
@@ -336,7 +337,7 @@ fn write_magnitudes(
         if magnitude.magnitude == crate::node::NoteMagnitude::Trigger {
             continue;
         }
-        let Some(value) = plan.magnitude_value(magnitude, key, velocity) else {
+        let Some(value) = plan.magnitude_value(magnitude, key, velocity, lane) else {
             continue;
         };
         for (index, target) in targets.iter().enumerate() {
@@ -1029,7 +1030,11 @@ impl StreamControl {
                         StampPayload::Expression {
                             note,
                             expression:
-                                crate::controller::NoteExpression::Legato { key, velocity, .. },
+                                crate::controller::NoteExpression::Legato {
+                                    key,
+                                    velocity,
+                                    articulation,
+                                },
                         } => {
                             if before_anchor
                                 .find_at(event.position().as_u64(), note)
@@ -1041,11 +1046,23 @@ impl StreamControl {
                                         < anchor.position().as_u64()
                                 })
                             {
-                                write_magnitudes(&mut values, &self.plan, note.slot, key, velocity);
+                                write_magnitudes(
+                                    &mut values,
+                                    &self.plan,
+                                    note.slot,
+                                    key,
+                                    velocity,
+                                    articulation.lane,
+                                );
                             }
                         }
                         StampPayload::Bend { .. } | StampPayload::Expression { .. } => {}
-                        StampPayload::NoteOn { note, velocity, .. } => {
+                        StampPayload::NoteOn {
+                            note,
+                            velocity,
+                            articulation,
+                            ..
+                        } => {
                             let NoteAddress { slot, key, .. } = note;
                             require_note_producer(&self.plan, event_index)?;
                             write_gate(
@@ -1054,7 +1071,14 @@ impl StreamControl {
                                 slot,
                                 crate::quantities::ParameterValue::ONE,
                             );
-                            write_magnitudes(&mut values, &self.plan, slot, key, velocity);
+                            write_magnitudes(
+                                &mut values,
+                                &self.plan,
+                                slot,
+                                key,
+                                velocity,
+                                articulation.lane,
+                            );
                             if let Some(depth) = open_at_anchor.get_mut(slot.index()) {
                                 *depth = depth.saturating_add(1);
                             }

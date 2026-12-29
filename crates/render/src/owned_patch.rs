@@ -6,6 +6,7 @@ mod limits;
 mod lower;
 mod program;
 mod route;
+mod send_chains;
 mod sockets;
 pub use cables::VoiceCables;
 mod voices;
@@ -18,10 +19,11 @@ pub use fault::{Disposition, Fault};
 use fault::{checked, unsupported};
 use limits::check_pcm_profile;
 pub use limits::{MixPolicy, NativeLimits, SourcePassCount};
-use lower::{GraphIrProduct, GraphProduct, lower_graph, lower_graph_ir};
+use lower::{GraphProduct, lower_graph, lower_graph_ir};
 #[cfg(test)]
-use lower::{active_nodes, selector_preflight, simple_kind};
+use lower::{active_nodes, simple_kind};
 use perty_engine::{
+    articulation::NoteLane,
     compile::{RenderConfig, compile as compile_core},
     controller::BipolarValue,
     diagnostics::CompileError,
@@ -64,7 +66,7 @@ pub use program::{BindingTableQuote, NativeProgram};
 use route::{
     Binding, CompilerBindings, GraphRoute, PerformanceStage, bind_instance, binding,
     compiler_bindings, master_gain, master_gain_for_route, performance_stages, source_placement,
-    validate_settings,
+    track_lane, validate_settings,
 };
 use sockets::{authored_outlet, control_mixer_input_port, oscillator_audio_modulation_port};
 use thiserror::Error;
@@ -97,19 +99,6 @@ mod ir_storage;
 pub use ir_storage::NativeGraphArrayStorageQuote;
 mod core_storage;
 pub use core_storage::NativeCoreStorageQuote;
-mod program_storage;
-pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
-#[cfg(test)]
-mod core_original;
-#[cfg(test)]
-pub(crate) mod pcm;
-
-#[cfg(test)]
-mod graph_aux_original;
-#[cfg(test)]
-mod ir_original;
-#[cfg(test)]
-mod sampler_original;
 
 type Result<T> = std::result::Result<T, Fault>;
 
@@ -158,7 +147,7 @@ fn compile_route(
     let instance = route.instance();
     if let GraphRoute::Arrangement(binding) = &route
         && (!snapshot.document().data().returns.is_empty()
-            || !binding.track.sends.is_empty()
+            || binding.tracks().any(|track| !track.sends.is_empty())
             || mod_grids::has_general_mod_grids(snapshot))
     {
         return Err(unsupported(

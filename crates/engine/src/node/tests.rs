@@ -356,7 +356,9 @@ fn a_declared_control_pairs_its_law_with_its_unit() {
                 ParameterUnit::ScriptScalar(_) => ModulationLaw::PhysicalLinearAdditive,
                 ParameterUnit::Hertz => ModulationLaw::SemitoneAdditive,
                 ParameterUnit::LinearAmplitude => ModulationLaw::DecibelAdditive,
-                ParameterUnit::LinearGain => ModulationLaw::PhysicalLinearAdditive,
+                ParameterUnit::LinearGain | ParameterUnit::Cents => {
+                    ModulationLaw::PhysicalLinearAdditive
+                }
                 ParameterUnit::NormalizedValue => ModulationLaw::NormalizedAdditive,
                 ParameterUnit::BipolarValue => ModulationLaw::BipolarAdditive,
                 ParameterUnit::Gate => ModulationLaw::ThresholdedBoolean,

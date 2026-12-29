@@ -126,3 +126,21 @@ fn an_instrument_without_a_track_and_a_key_outside_its_range_are_refused() {
     });
     assert!(refused(&narrow, request(&narrow)).contains("outside instrument range"));
 }
+
+#[test]
+fn a_shared_instrument_plays_on_a_track_that_is_heard() {
+    let snapshot = song(|data| {
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+        let Track::Instrument(first) = &mut data.tracks[0] else {
+            panic!("instrument track")
+        };
+        let mut second = first.clone();
+        second.id = batch.allocate().unwrap();
+        second.automation.clear();
+        first.mix.mute = true;
+        data.tracks.push(Track::Instrument(second));
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    });
+    assert!(render(&snapshot).stereo().iter().any(|f| *f != [0.0; 2]));
+}

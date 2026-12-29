@@ -509,7 +509,7 @@ fn expression_shaping_and_pass_varying_probability_are_deterministic_across_wrap
 }
 
 #[test]
-fn seedless_project_refuses_probability_transactional_without_mutating_running_player() {
+fn a_running_loop_takes_a_probability_in_a_project_without_a_seed() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
     // Base snapshot has `seed: None` and a plain note -> prepares and plays fine!
@@ -533,8 +533,6 @@ fn seedless_project_refuses_probability_transactional_without_mutating_running_p
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
 
-    // Adding a probability-gated note on a seedless project refuses explicitly (never fabricates
-    // a seed), AND leaves the running player intact at snap0!
     let rev = snap0.revision().expected();
     assert_eq!(
         service
@@ -567,9 +565,9 @@ fn seedless_project_refuses_probability_transactional_without_mutating_running_p
         OperationEffect::Complete
     );
     let snap1 = service.read().snapshot().clone();
-    assert!(PatternLoopPlayback::prepare_pattern(&snap1, pattern_id, instrument_id, rate).is_err());
-    assert!(player.apply_snapshot_update(&snap0, &snap1).is_err());
-    assert_eq!(player.snapshot_revision(), snap0.revision());
+    assert!(snap1.document().data().seed.is_none());
+    let _update = player.apply_snapshot_update(&snap0, &snap1).unwrap();
+    assert_eq!(player.snapshot_revision(), snap1.revision());
 
     let mut pcm = vec![0.0f32; 2048 * 2];
     assert!(

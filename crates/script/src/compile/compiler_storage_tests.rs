@@ -1,93 +1,20 @@
 use super::*;
-fn compare_program(actual: &CompiledProgram, old: &CompiledProgram) {
-    assert_eq!(actual.script.code(), old.script.code());
-    assert_eq!(
-        actual
-            .script
-            .constants()
-            .iter()
-            .map(|x| x.to_bits())
-            .collect::<Vec<_>>(),
-        old.script
-            .constants()
-            .iter()
-            .map(|x| x.to_bits())
-            .collect::<Vec<_>>()
+fn check(source: &str) {
+    let (program, diags) = compile_note_portable(source).unwrap();
+    assert!(
+        program.is_some() || !diags.is_empty(),
+        "silent refusal: {source}"
     );
-    assert_eq!(actual.script.source_count(), old.script.source_count());
-    assert_eq!(actual.script.state_count(), old.script.state_count());
-    assert_eq!(actual.inputs, old.inputs);
-    assert_eq!(format!("{:?}", actual.params), format!("{:?}", old.params));
-}
-fn compare_portable(source: &str) {
-    let actual = compile_note_portable(source).unwrap();
-    let old = original::compile_note_portable(source).unwrap();
-    // Dynamic `lag` lowers to `Op::LagAlpha`, and `pulse(div)` now accepts any
-    // positive divisor (including `pulse(1)`) via stateless `Op::PulseNote`.
-    let uses_dynamic_lag = source.contains("lag(note_vel,in1)");
-    let uses_pulse = source.contains("pulse(");
-    if !uses_pulse {
-        assert_eq!(actual.1, old.1, "{source}");
+    if let Some(program) = program {
+        assert!(
+            program.retained_backing_bytes().unwrap().as_u64()
+                <= PortableCompileStorageQuote::for_source(source)
+                    .unwrap()
+                    .program_backing_bound()
+                    .as_u64()
+        );
+        assert_eq!(program.0.inputs.len(), program.0.inputs.capacity());
     }
-    match (actual.0, old.0) {
-        (Some(actual), Some(old)) => {
-            if uses_dynamic_lag {
-                assert!(
-                    actual
-                        .code()
-                        .iter()
-                        .any(|op| matches!(op, RegOp::LagAlpha { .. }))
-                );
-                assert_eq!(actual.inputs(), old.inputs());
-                assert_eq!(actual.0.script.state_count(), old.0.script.state_count());
-            } else if uses_pulse {
-                assert!(
-                    actual
-                        .code()
-                        .iter()
-                        .any(|op| matches!(op, RegOp::PulseNote { .. }))
-                );
-                assert_eq!(actual.inputs(), old.inputs());
-            } else {
-                compare_program(&actual.0, &old.0);
-            }
-            assert!(
-                actual.retained_backing_bytes().unwrap().as_u64()
-                    <= PortableCompileStorageQuote::for_source(source)
-                        .unwrap()
-                        .program_backing_bound()
-                        .as_u64()
-            );
-            assert_eq!(actual.0.inputs.len(), actual.0.inputs.capacity());
-        }
-        (Some(actual), None) if uses_pulse => {
-            // `pulse(1)` is now valid in V2.
-            assert!(
-                actual
-                    .code()
-                    .iter()
-                    .any(|op| matches!(op, RegOp::PulseNote { .. }))
-            );
-            assert!(
-                actual.retained_backing_bytes().unwrap().as_u64()
-                    <= PortableCompileStorageQuote::for_source(source)
-                        .unwrap()
-                        .program_backing_bound()
-                        .as_u64()
-            );
-            assert_eq!(actual.0.inputs.len(), actual.0.inputs.capacity());
-        }
-        (None, None) => {}
-        _ => panic!("acceptance changed: {source}"),
-    }
-}
-fn compare(source: &str) {
-    compare_portable(source);
-    // Intentional Host fixes: `intern_const` compares by `to_bits()`, dynamic
-    // `lag` emits `Op::LagAlpha`, and `pulse` accepts any positive divisor.
-    let has_signed_zero_pair = source.contains("-0") && source.contains('0');
-    let uses_dynamic_lag = source.contains("lag(note_vel,in1)");
-    let uses_pulse = source.contains("pulse(");
     for opts in [
         CompileOptions::default(),
         CompileOptions {
@@ -104,26 +31,16 @@ fn compare(source: &str) {
         },
     ] {
         for params in [false, true] {
-            let actual = compile_unoptimized(source, &opts, params);
-            let old = original::compile_with_note_params(source, &opts, params);
-            if uses_pulse {
-                continue;
-            }
-            assert_eq!(actual.1, old.1, "Host: {source}");
-            if has_signed_zero_pair || uses_dynamic_lag {
-                assert_eq!(actual.0.is_some(), old.0.is_some(), "Host: {source}");
-                continue;
-            }
-            match (actual.0, old.0) {
-                (Some(actual), Some(old)) => compare_program(&actual, &old),
-                (None, None) => {}
-                _ => panic!("Host acceptance changed: {source}"),
-            }
+            let (program, diags) = compile_unoptimized(source, &opts, params);
+            assert!(
+                program.is_some() || !diags.is_empty(),
+                "silent refusal: {source}"
+            );
         }
     }
 }
 #[test]
-fn portable_and_host_compiler_storage_preserves_complete_emission_and_diagnostics() {
+fn portable_and_host_compiler_never_refuse_silently_and_stay_within_the_quote() {
     for header in [
         "",
         "src a = lfo-1.out\n",
@@ -170,7 +87,7 @@ fn portable_and_host_compiler_storage_preserves_complete_emission_and_diagnostic
             "table_lin(a,in1)",
             "scale_snap(in1,a)",
         ] {
-            compare(&format!("{header}out.pitch = {expr}\nout.vel = 0.5"));
+            check(&format!("{header}out.pitch = {expr}\nout.vel = 0.5"));
         }
     }
     for source in [
@@ -183,13 +100,13 @@ fn portable_and_host_compiler_storage_preserves_complete_emission_and_diagnostic
         "arr a = [note_vel]\nout.vel = a[0]",
         "src a = lfo-1.out\nlet a = a\nout = a",
     ] {
-        compare(source);
+        check(source);
     }
 }
 #[test]
-fn native_compiler_maximum_caps_depth_and_malformed_streams_match_frozen_compiler() {
+fn native_compiler_maximum_caps_depth_and_malformed_streams_stay_bounded() {
     let deep_calls = format!("out.vel = {}1{}", "f(".repeat(64), ")".repeat(64));
-    compare_portable(&deep_calls);
+    check(&deep_calls);
     let (prog, diags) = compile(&deep_calls, &CompileOptions::default());
     assert!(prog.is_none());
     assert!(
@@ -219,7 +136,7 @@ fn native_compiler_maximum_caps_depth_and_malformed_streams_match_frozen_compile
         ),
         format!("out.vel = {}note_vel", "1+".repeat(32)),
     ] {
-        compare(&source);
+        check(&source);
     }
     let mut state = 0x4352_1786_u32;
     let pieces = [
@@ -233,7 +150,7 @@ fn native_compiler_maximum_caps_depth_and_malformed_streams_match_frozen_compile
             source.push_str(pieces[usize::try_from(state).unwrap() % pieces.len()]);
             source.push(' ');
         }
-        compare(&source);
+        check(&source);
     }
 }
 #[test]
@@ -277,8 +194,8 @@ fn mid_compiler_resource_failures_latch_stop_allocation_and_refuse_the_real_boun
             successes += 1;
             compiler.storage.finish().unwrap();
             let actual = result.unwrap();
-            let old = original::compile_note_portable(source).unwrap();
-            assert_eq!(diags, old.1);
+            let expected = compile_note_portable(source).unwrap();
+            assert_eq!(diags, expected.1);
             assert!(
                 actual
                     .script
@@ -286,7 +203,7 @@ fn mid_compiler_resource_failures_latch_stop_allocation_and_refuse_the_real_boun
                     .iter()
                     .any(|op| matches!(op, RegOp::LagAlpha { .. }))
             );
-            assert_eq!(actual.inputs, old.0.unwrap().0.inputs);
+            assert_eq!(actual.inputs, expected.0.unwrap().0.inputs);
         }
         let (program, diags) = parse_note_portable(source).unwrap();
         let mut storage = Bounded::new(quote);
@@ -305,7 +222,7 @@ fn mid_compiler_resource_failures_latch_stop_allocation_and_refuse_the_real_boun
 }
 
 #[test]
-fn exact_instruction_and_table_cap_adversaries_preserve_complete_old_refusals() {
+fn exact_instruction_and_table_cap_adversaries_are_refused_by_name() {
     let instructions = format!(
         "{}out.vel = 1",
         (0..200)
@@ -320,7 +237,7 @@ fn exact_instruction_and_table_cap_adversaries_preserve_complete_old_refusals() 
             .iter()
             .any(|d| d.message.contains("script is too complex"))
     );
-    compare(&instructions);
+    check(&instructions);
     let arrays = format!(
         "{}out.vel = 1",
         (0..MAX_ARRAYS + 1)
@@ -331,7 +248,7 @@ fn exact_instruction_and_table_cap_adversaries_preserve_complete_old_refusals() 
     let (program, diags) = compile_note_portable(&arrays).unwrap();
     assert!(program.is_none());
     assert!(diags.iter().any(|d| d.message.contains("too many arrays")));
-    compare(&arrays);
+    check(&arrays);
     let sources = format!(
         "{}out = {}",
         (0..MAX_SOURCES + 1)
@@ -346,7 +263,7 @@ fn exact_instruction_and_table_cap_adversaries_preserve_complete_old_refusals() 
     let (program, diags) = compile(&sources, &CompileOptions::default());
     assert!(program.is_none());
     assert!(diags.iter().any(|d| d.message.contains("too many sources")));
-    compare(&sources);
+    check(&sources);
 }
 
 #[test]
@@ -370,7 +287,7 @@ fn a_failed_diagnostic_before_the_first_constant_never_underflows_constant_inter
             }
             Ok((None, diags)) => {
                 successes += 1;
-                assert_eq!(diags, original::compile_note_portable(source).unwrap().1);
+                assert_eq!(diags, compile_note_portable(source).unwrap().1);
             }
             other => panic!("unexpected result: {other:?}"),
         }

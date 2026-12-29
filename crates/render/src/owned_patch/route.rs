@@ -48,8 +48,45 @@ pub(super) fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStag
 
 pub(super) struct Binding<'a> {
     pub(super) instance: &'a InstrumentInstance,
-    pub(super) track: &'a InstrumentTrack,
-    pub(super) shared_tracks: bool,
+    all: &'a [Track],
+}
+
+impl<'a> Binding<'a> {
+    /// The tracks that play the instrument, in the order of the project.
+    pub(super) fn tracks(&self) -> impl Iterator<Item = &'a InstrumentTrack> {
+        let id = self.instance.id;
+        self.all.iter().filter_map(move |track| match track {
+            Track::Instrument(track) if track.instrument == Some(id) => Some(track),
+            _ => None,
+        })
+    }
+
+    pub(super) fn shares_instrument(&self) -> bool {
+        self.tracks().nth(1).is_some()
+    }
+}
+
+/// The lane of a track among the tracks that play the same instrument.
+pub(super) fn track_lane(snapshot: &ProjectSnapshot, track: &InstrumentTrack) -> Result<NoteLane> {
+    let before = snapshot
+        .document()
+        .data()
+        .tracks
+        .iter()
+        .filter(|other| {
+            matches!(other, Track::Instrument(other)
+                if other.instrument == track.instrument && other.id < track.id)
+        })
+        .count();
+    Ok(NoteLane::new(
+        u16::try_from(before).map_err(|_| Fault::Overflow("instrument tracks"))?,
+    ))
+}
+
+pub(super) struct StageCounts {
+    pub(super) nodes: usize,
+    pub(super) edges: usize,
+    pub(super) derived: usize,
 }
 
 /// The same route determines the storage quotes and the emitted signal path.
@@ -80,6 +117,27 @@ impl<'a> GraphRoute<'a> {
         performance_stages(policy).iter().filter(move |stage| {
             !(matches!(self, Self::Audition(_)) && matches!(stage, PerformanceStage::TrackMix))
         })
+    }
+
+    /// Storage of the stages: nodes, edges and nodes with an identity. Each track of a
+    /// shared instrument has a gate and a mix stage, and one sum joins them.
+    pub(super) fn stage_counts(self, policy: MixPolicy) -> StageCounts {
+        let stages = self.stages(policy).count();
+        match self {
+            Self::Arrangement(binding) if binding.shares_instrument() => {
+                let lanes = binding.tracks().count();
+                StageCounts {
+                    nodes: stages + 2 * lanes,
+                    edges: stages + 3 * lanes - 1,
+                    derived: stages + lanes - 1,
+                }
+            }
+            _ => StageCounts {
+                nodes: stages,
+                edges: stages,
+                derived: stages,
+            },
+        }
     }
 
     pub(super) fn voices(self) -> VoiceCount {
@@ -200,36 +258,14 @@ pub(super) fn bind_instance(snapshot: &ProjectSnapshot, id: InstrumentId) -> Res
         .iter()
         .find(|candidate| candidate.id == id)
         .ok_or_else(|| unsupported(id, "instance"))?;
-    // Equal shared controls use an instance-owned stage. Choose its value
-    // witness deterministically so request/declaration order cannot change errors.
-    let track = data
-        .tracks
-        .iter()
-        .filter_map(|track| match track {
-            Track::Instrument(track) if track.instrument == Some(id) => Some(track),
-            _ => None,
-        })
-        .min_by_key(|track| track.id)
-        .ok_or_else(|| unsupported(id, "source track"))?;
-    let mut track_count = 0_usize;
-    for candidate in &data.tracks {
-        if let Track::Instrument(candidate) = candidate
-            && candidate.instrument == Some(id)
-        {
-            track_count += 1;
-            if candidate.mix != track.mix || candidate.sends != track.sends {
-                return Err(unsupported(
-                    candidate.id,
-                    "differing shared-instance controls/sends",
-                ));
-            }
-        }
-    }
-    Ok(Binding {
+    let binding = Binding {
         instance,
-        track,
-        shared_tracks: track_count > 1,
-    })
+        all: &data.tracks,
+    };
+    if binding.tracks().next().is_none() {
+        return Err(unsupported(id, "source track"));
+    }
+    Ok(binding)
 }
 
 pub(super) fn validate_settings(

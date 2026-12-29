@@ -43,6 +43,8 @@ pub enum NoteMagnitude {
     Pitch,
     /// The velocity, as the normalized magnitude it was validated as.
     Velocity,
+    /// Which lane of a shared instrument the note belongs to.
+    Lane,
     /// The note's edges through its expansion. An ordinary sampler receives them
     /// indirectly; an explicitly addressed NoteSampler uses the same trigger and
     /// suppresses a separate scalar gate (ADR-0026).
@@ -57,6 +59,7 @@ impl std::fmt::Display for NoteMagnitude {
             Self::KeyNumber => f.write_str("key number"),
             Self::Pitch => f.write_str("pitch"),
             Self::Velocity => f.write_str("velocity"),
+            Self::Lane => f.write_str("lane"),
             Self::Trigger => f.write_str("trigger"),
             Self::Source(source) => write!(f, "{source:?} source"),
         }
@@ -84,6 +87,8 @@ pub enum ParameterUnit {
     LinearAmplitude,
     /// A signed linear gain under `PhysicalLinearAdditive` (can be zero or negative).
     LinearGain,
+    /// A pitch distance in cents; any finite value.
+    Cents,
     /// A level in `[0, 1]`.
     NormalizedValue,
     /// A gate: zero or below is released, above zero is held.
@@ -282,6 +287,8 @@ pub enum ParameterDefault {
     LinearAmplitude(crate::quantities::Amplitude),
     /// A signed linear gain.
     LinearGain(crate::quantities::Gain),
+    /// A pitch distance.
+    Cents(crate::quantities::PitchCents),
     /// A level in `[0, 1]`.
     NormalizedValue(crate::quantities::NormalizedValue),
     /// A gate value: zero or below released, above zero held.
@@ -306,6 +313,7 @@ impl ParameterDefault {
             Self::Hertz(_) => ParameterUnit::Hertz,
             Self::LinearAmplitude(_) => ParameterUnit::LinearAmplitude,
             Self::LinearGain(_) => ParameterUnit::LinearGain,
+            Self::Cents(_) => ParameterUnit::Cents,
             Self::NormalizedValue(_) => ParameterUnit::NormalizedValue,
             Self::Gate(_) => ParameterUnit::Gate,
             Self::QualityFactor(_) => ParameterUnit::QualityFactor,
@@ -324,6 +332,7 @@ impl ParameterDefault {
             Self::Hertz(value) => value.as_f32(),
             Self::LinearAmplitude(value) => value.as_f32(),
             Self::LinearGain(value) => value.as_f32(),
+            Self::Cents(value) => value.as_f32(),
             Self::NormalizedValue(value) => value.as_f32(),
             Self::Gate(value) => value.as_f32(),
             Self::QualityFactor(value) => value.as_f32(),
@@ -344,6 +353,7 @@ impl ParameterDefault {
                 crate::quantities::ParameterValue::from_amplitude(value)
             }
             Self::LinearGain(value) => crate::quantities::ParameterValue::from_gain(value),
+            Self::Cents(value) => crate::quantities::ParameterValue::from_cents(value),
             Self::NormalizedValue(value) => crate::quantities::ParameterValue::from_level(value),
             Self::Gate(value) => value,
             Self::QualityFactor(value) => crate::quantities::ParameterValue::from_resonance(value),
@@ -1653,6 +1663,8 @@ pub enum NodeKindId {
     VelocityScaler,
     /// Stereo velocity stage.
     StereoVelocityScaler,
+    /// Lets through the voices of one lane.
+    LaneGate,
     /// V1 mono amplifier output.
     VoiceAmplifier,
     /// V1 terminating stereo stage.
@@ -2987,7 +2999,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 115] = [
+static DECLARED: [&NodeDeclaration; 116] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -3009,6 +3021,7 @@ static DECLARED: [&NodeDeclaration; 115] = [
     &STEREO_MONITOR,
     &STEREO_TO_MONO,
     &STEREO_VELOCITY_SCALER,
+    &LANE_GATE,
     &VOICE_AMPLIFIER,
     &VOICE_OUTPUT,
     &VELOCITY_SCALER,
@@ -4097,7 +4110,17 @@ static REVERB: NodeDeclaration = NodeDeclaration {
     name: "reverb",
     kernel: kernels::REVERB,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::REVERB_MIX,
+        name: "mix",
+        default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::REVERB_MIX,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -6576,7 +6599,21 @@ static SID_OSCILLATOR: NodeDeclaration = NodeDeclaration {
         AUDIO_OUT,
         SECOND_AUDIO_OUT,
     ],
-    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    controls: &[
+        VOICE_TRIGGER,
+        VOICE_PITCH,
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SID_OSCILLATOR_PULSE_WIDTH,
+            name: "pulse_width",
+            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SID_OSCILLATOR_PULSE_WIDTH,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -6660,6 +6697,17 @@ static OSCILLATOR: NodeDeclaration = NodeDeclaration {
             law: ModulationLaw::PhysicalLinearAdditive,
             smoothing: Smoothing::None,
             control: kernels::OSCILLATOR_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::OSCILLATOR_UNISON_DETUNE,
+            name: "unison_detune",
+            default: ParameterDefault::Cents(crate::quantities::PitchCents::ZERO),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::OSCILLATOR_UNISON_DETUNE,
             rate: ControlRate::Quantum,
             magnitude: None,
         },
@@ -7590,6 +7638,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::StereoMonitor => Some(&STEREO_MONITOR),
         IrNodeKind::StereoToMono => Some(&STEREO_TO_MONO),
         IrNodeKind::StereoVelocityScaler { .. } => Some(&STEREO_VELOCITY_SCALER),
+        IrNodeKind::LaneGate { .. } => Some(&LANE_GATE),
         IrNodeKind::VoiceAmplifier { .. } => Some(&VOICE_AMPLIFIER),
         IrNodeKind::VoiceOutput { .. } => Some(&VOICE_OUTPUT),
         IrNodeKind::Gain { .. } => Some(&GAIN),
@@ -7744,6 +7793,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Gain { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::StereoVelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::LaneGate { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Channel { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Mix => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MonoSum => declared.map(NodeDeclaration::descriptor),
@@ -8100,6 +8150,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::LaneGate { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Mix => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MonoSum => return declared.map_or(0, |d| d.prepared_bytes),
@@ -8279,6 +8330,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::LaneGate { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Mix => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MonoSum => return declared.map_or(0, |d| d.state_bytes),
@@ -8541,6 +8593,46 @@ pub(crate) static STEREO_VELOCITY_SCALER: NodeDeclaration = NodeDeclaration {
     state_bytes: VELOCITY_SCALER.state_bytes,
 };
 
+/// One lane's way out of the voices that several lanes share.
+///
+/// Every voice runs through one gate per lane, and only the gate of the voice's own lane
+/// passes it on. What follows the gate therefore treats that lane alone.
+pub(crate) static LANE_GATE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::LaneGate,
+    name: "lane_gate",
+    kernel: kernels::LANE_GATE,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::LANE_GATE_LANE,
+        name: "lane",
+        default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::MIN),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::LANE_GATE_LANE,
+        rate: ControlRate::Sample,
+        magnitude: Some(NoteMagnitude::Lane),
+    }],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_lanegate,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::articulation::NoteLane>() as u64,
+    state_bytes: size_of::<f32>() as u64,
+};
+
+fn prepare_lanegate(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::LaneGate { lane } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::LaneGate { lane })
+}
+
 fn prepare_stereomonitor(
     node: NodeId,
     kind: IrNodeKind,
@@ -8725,11 +8817,6 @@ fn prepare_voiceoutput(
         dither,
     })
 }
-
-#[cfg(test)]
-pub(crate) mod metadata_original;
-#[cfg(test)]
-mod metadata_tests;
 
 /// Build cold-start tables in the history allocation quoted by admission.
 pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) -> bool {

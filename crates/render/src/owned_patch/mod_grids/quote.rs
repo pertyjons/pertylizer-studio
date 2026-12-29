@@ -82,15 +82,12 @@ pub(super) fn target_slot_count(
                 }
                 Ok(1)
             }
-            TargetOwner::Track(track_id) => {
+            TargetOwner::Track(_) => {
                 let ParameterSelector::Native(key) = &abs.parameter else {
                     return Err(unknown_parameter(&abs.parameter));
                 };
                 if !matches!(key.as_str(), "volume" | "pan" | "mute") {
                     return Err(unknown_parameter(&abs.parameter));
-                }
-                if track_shares_instrument(snapshot, *track_id) {
-                    return Err(ModGridRefusal::SharedInstrument { track: *track_id }.into());
                 }
                 Ok(1)
             }
@@ -101,20 +98,19 @@ pub(super) fn target_slot_count(
                 if !matches!(key.as_str(), "trim" | "volume") {
                     return Err(unknown_parameter(&abs.parameter));
                 }
-                Ok(1)
+                Ok(1 + send_chains::copies(data, &abs.owner))
             }
             TargetOwner::Node(node_id) => {
                 let node =
                     find_authored_node(snapshot, *node_id).ok_or(ModGridRefusal::Destination)?;
                 let _ = node_mod_spec(node, &abs.parameter)?;
-                Ok(1)
+                Ok(1 + send_chains::copies(data, &abs.owner))
             }
         },
         ModGridTarget::Relative(rel) => match rel {
             RelativeTarget::ThisTrackPerformanceMix(_) => {
-                let track_id = assigned_track.ok_or(ModGridRefusal::NoAssignedTrack)?;
-                if track_shares_instrument(snapshot, track_id) {
-                    return Err(ModGridRefusal::SharedInstrument { track: track_id }.into());
+                if assigned_track.is_none() {
+                    return Err(ModGridRefusal::NoAssignedTrack.into());
                 }
                 Ok(1)
             }

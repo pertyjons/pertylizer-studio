@@ -477,12 +477,8 @@ mod hot;
 mod tests;
 
 #[cfg(test)]
-mod storage_original;
-#[cfg(test)]
 mod storage_tests;
 
-#[cfg(test)]
-mod copy_original;
 #[cfg(test)]
 mod copy_tests;
 

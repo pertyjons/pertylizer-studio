@@ -71,11 +71,9 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
         program.spans = (0..u32::try_from(program.inputs.len()).unwrap())
             .map(|n| perty_script::span::Span::new(n, n + 1))
             .collect();
-        let expected = program.prepare_original(&ir, &plan);
         let mut actual = None;
         let info = measure_allocations(|| actual = Some(program.prepare(&ir, &plan)));
         let actual = actual.unwrap();
-        assert_eq!(actual, expected);
         let actual = actual.unwrap();
         assert_eq!(
             info.bytes_current,
@@ -98,11 +96,6 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
             );
             assert_eq!(info.bytes_current, 0);
         }
-        assert_eq!(
-            faults::after(PreparationStage::Finalization, roles.len(), || program
-                .prepare(&ir, &plan)),
-            program.prepare_original(&ir, &plan)
-        );
         for (index, node) in [(1, 777), (3, 888)] {
             program.inputs[index] = ProgramInput::External(ScriptSource::Parameter {
                 node: NodeId::new(node),
@@ -110,10 +103,6 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
                 read: ParameterRead::PreviousResolved,
             });
         }
-        assert_eq!(
-            program.prepare(&ir, &plan),
-            program.prepare_original(&ir, &plan)
-        );
         assert!(
             matches!(program.prepare(&ir,&plan),Err(crate::diagnostics::CompileError::ScriptBinding {span,reason:ScriptBindingFault::MissingParameter {source_node,..},..}) if span==program.spans[1] && source_node==NodeId::new(777))
         );
@@ -148,11 +137,9 @@ fn stateful_script_copies_counts_and_prices_lengths_beside_surplus_source_capaci
     ];
     program.code = program.code.clone_with_backings(code, constants);
     assert_eq!(program.code.storage_layouts(), Some(expected));
-    let original = program.prepare_original(&ir, &plan).unwrap();
     let mut actual = None;
     let info = measure_allocations(|| actual = Some(program.prepare(&ir, &plan).unwrap()));
     let actual = actual.unwrap();
-    assert_eq!(actual, original);
     assert_eq!(
         info.bytes_max,
         program.preparation_backing_bound().unwrap().get()

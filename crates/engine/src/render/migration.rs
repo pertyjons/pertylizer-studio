@@ -117,6 +117,7 @@ pub(crate) const fn eligible(prepared: &PreparedNode) -> bool {
             | PreparedNode::Envelope { .. }
             | PreparedNode::AuxEnvelope { .. }
             | PreparedNode::VelocityScaler { .. }
+            | PreparedNode::LaneGate { .. }
             | PreparedNode::Channel { .. }
             | PreparedNode::Mix
             | PreparedNode::Balance { .. }

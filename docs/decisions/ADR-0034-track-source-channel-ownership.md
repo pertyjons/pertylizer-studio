@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 0B/10A |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-21 |
+| Last reviewed | 2026-12-29 |
 | Related | 0B-06; ADR-0013/0014 |
 | Supersedes | — |
 | Superseded by | — |
@@ -46,19 +46,22 @@ instance/channel stage. TrackSendBinding preserves each track's authored sends
 with typed bus targets. Track/instance automation keeps its original target kind.
 
 V1 conversion creates one owned patch, instance and channel per instrument and
-maps tracks to it, retaining both gain stages and every send binding. The
-following storage/renderability distinction describes native V2 content,
-not permission to convert unqualified V1 behavior (see the conversion addendum).
-For the initial renderable subset, shared-instance tracks require equal track controls
-and send lists under the existing LOWER fidelity rule. Differing controls/sends
-remain represented in the canonical model and must be diagnosed as unsupported
-for rendering until their native execution/fidelity consumer is qualified; they
-are never averaged, last-writer-selected, silently removed or reported as a
-faithful conversion. This does not retire the retained capability: 10A/10D must
-qualify its execution before claiming support. Per-track controls already have
-separate source ownership; their actual values cannot be relocated onto a single
-instance fader. A future expanded shared-output/send law is a named 10A/10D
-consumer decision before that shape is admitted. No positional identity or
+maps tracks to it, retaining both gain stages and every send binding.
+
+Tracks of a shared instance need not have equal controls or sends:
+
+- Every note carries the lane of its track. Each voice runs into one gate and one
+  mix stage per track, and the gate of the note's own track lets it through. The
+  tracks then meet in the common effects, as in V1.
+- A track that shares its instance and sends has a copy of the instance trim and
+  inserts, fed by its own mix. The copy feeds its sends and nothing else, so the
+  direct sound does not depend on the sends. V1 let the last track's sends count
+  for the whole instrument. Each copy costs the processing of the inserts once more.
+- An insert that reacts to level or distorts hears one track in the copy and all
+  of them in the direct sound, so the two can differ. An insert with a sidechain
+  listens to the same source in both.
+
+No positional identity or
 name-based binding is allowed.
 
 ## Specification update
@@ -87,9 +90,8 @@ unfillable contract holes and safety/correctness defects block acceptance.
 
 ## Conversion versus native editing-only open
 
-The shared-mix storage rule does not qualify V1 musical conversion by itself.
-Ordinary V1 conversion refuses unqualified differing shared-track behavior or
-layering before publication under FORMAT-INV-006. A native V2 document can retain
+Ordinary V1 conversion refuses unqualified layering before publication under
+FORMAT-INV-006. A native V2 document can retain
 those valid authored values in editing-only mode. A fully qualified V1 conversion
 may also open editing-only when only later compilation/host admission fails.
 This preserves the maintainer's strict whole-input conversion choice while

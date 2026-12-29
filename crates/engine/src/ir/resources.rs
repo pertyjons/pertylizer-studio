@@ -331,6 +331,7 @@ impl Resources {
                     Some(
                         crate::node::NoteMagnitude::KeyNumber
                         | crate::node::NoteMagnitude::Velocity
+                        | crate::node::NoteMagnitude::Lane
                         | crate::node::NoteMagnitude::Trigger
                         | crate::node::NoteMagnitude::Source(_),
                     ) => {

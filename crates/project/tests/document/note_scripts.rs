@@ -371,7 +371,7 @@ fn script_uses_negative_ornament_onsets_and_fixed_implicit_clock_bindings() {
 }
 
 #[test]
-fn scripted_errors_report_execution_and_preparation_failures_without_nested_aliases() {
+fn scripted_errors_report_execution_failures_without_nested_aliases() {
     use perty_project::{
         note_arpeggiator::ArpeggiatorError, note_transforms::ScriptedNoteTransformError,
     };
@@ -385,14 +385,6 @@ fn scripted_errors_report_execution_and_preparation_failures_without_nested_alia
             cause: ArpeggiatorError::Collision { .. },
             ..
         })
-    ));
-    let (document, assets, placement) = transform_fixture(vec![script_config("out.vel = 0.5")]);
-    let mut candidate = document.candidate();
-    candidate.seed = None;
-    let document = candidate.validate(&assets).unwrap();
-    assert!(matches!(
-        scripted(&document, placement),
-        Err(ScriptedNoteTransformError::MissingProjectSeed)
     ));
 }
 

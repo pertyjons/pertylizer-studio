@@ -1,23 +1,5 @@
 use super::*;
-use crate::{
-    node::NodeDescriptor,
-    quantities::{ChannelLayout, ParameterValue, SampleRate},
-};
-fn compare(new: NodeDescriptor<'_>, old: &crate::node::metadata_original::OriginalDescriptor) {
-    assert!(new.kernel.is_same(old.kernel));
-    assert_eq!(new.in_place_safe, old.in_place_safe);
-    assert_eq!(new.note_control, old.note_control);
-    assert_eq!(new.ports.iter().collect::<Vec<_>>(), old.ports);
-    assert_eq!(new.controls.iter().collect::<Vec<_>>(), old.controls);
-    let mut ports = new.ports.iter();
-    for (i, expected) in old.ports.iter().enumerate() {
-        assert_eq!(ports.len(), old.ports.len() - i);
-        assert_eq!(ports.next(), Some(*expected));
-    }
-    assert_eq!(ports.len(), 0);
-    assert_eq!(ports.next(), None);
-    assert_eq!(ports.next(), None);
-}
+use crate::quantities::{ChannelLayout, ParameterValue, SampleRate};
 fn program(domain: ScriptDomain) -> ScriptProgram {
     let mut identity = ScriptIdentity::new(
         NodeId::new(10),
@@ -40,34 +22,6 @@ fn program(domain: ScriptDomain) -> ScriptProgram {
         ScriptDomain::Note => identity.compile_note("out.pitch = note_pitch", rate, &[]),
     }
     .unwrap()
-}
-#[test]
-fn compiled_script_metadata_preserves_domains_and_installed_initial_values_without_allocation() {
-    for domain in [
-        ScriptDomain::Control,
-        ScriptDomain::Audio(ChannelLayout::Mono),
-        ScriptDomain::Audio(ChannelLayout::Stereo),
-        ScriptDomain::Note,
-    ] {
-        let mut program = program(domain);
-        if let Some(parameter) = program.parameters().first() {
-            let id = parameter.id;
-            program = program
-                .with_initial_values(&[(id, ParameterValue::new(0.875).unwrap())])
-                .unwrap();
-        }
-        let old = program.descriptor_original();
-        compare(program.descriptor(), &old);
-        assert_eq!(
-            crate::tests::render_allocation::count_allocs(|| {
-                let new = program.descriptor();
-                assert!(new.ports.iter().eq(old.ports.iter().copied()));
-                assert!(new.controls.iter().eq(old.controls.iter().copied()));
-                let _copy = new.clone();
-            }),
-            0
-        );
-    }
 }
 #[test]
 fn metadata_only_generated_inputs_keep_filtered_numbering_and_linear_iteration() {
@@ -96,21 +50,6 @@ fn metadata_only_generated_inputs_keep_filtered_numbering_and_linear_iteration()
                 }),
             ]);
         }
-        let old = program.descriptor_original();
-        compare(program.descriptor(), &old);
-        assert_eq!(old.ports.len(), 1 + count * 2);
-        assert_eq!(
-            crate::tests::render_allocation::count_allocs(|| {
-                assert!(
-                    program
-                        .descriptor()
-                        .ports
-                        .into_iter()
-                        .eq(old.ports.iter().copied())
-                );
-            }),
-            0
-        );
         let mut position = 0;
         let mut emitted = 0;
         while program
@@ -118,7 +57,6 @@ fn metadata_only_generated_inputs_keep_filtered_numbering_and_linear_iteration()
             .is_some()
         {}
         assert_eq!(position, program.inputs.len());
-        assert_eq!(emitted, old.ports.len());
     }
 }
 

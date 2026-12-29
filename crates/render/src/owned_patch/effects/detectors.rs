@@ -24,12 +24,21 @@ pub(in super::super) fn detector_edge_count(instance: &InstrumentInstance) -> us
     }
 }
 
+/// Which of an instrument's compressors to connect.
+#[derive(Clone, Copy)]
+pub(in super::super) enum Detectors {
+    Instrument,
+    /// Those on the way to the sends of the tracks that share it.
+    Sends,
+}
+
 pub(in super::super) fn connect_detectors(
     mut builder: GraphIrBuilder,
     snapshot: &ProjectSnapshot,
     instance: &InstrumentInstance,
     authored: &NativeBindings<NodeId, CoreNode>,
     derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    detectors: Detectors,
 ) -> Result<GraphIrBuilder> {
     use perty_project::document::{AudioTapOwner, TapPosition};
     let Some(tap) = &instance.performance.sidechain else {
@@ -118,14 +127,21 @@ pub(in super::super) fn connect_detectors(
         }
     };
     for compressor in external_compressors(instance) {
-        let target = authored
-            .get(&compressor)
-            .ok_or_else(|| unsupported(compressor, "sidechain detector"))?;
-        builder = builder.connect(
-            (output, PortId::FIRST),
-            (*target, PortId::new(1)),
-            SignalDomain::Audio,
-        );
+        let targets = match detectors {
+            Detectors::Instrument => vec![
+                *authored
+                    .get(&compressor)
+                    .ok_or_else(|| unsupported(compressor, "sidechain detector"))?,
+            ],
+            Detectors::Sends => send_chains::inserts(snapshot, derived, compressor)?,
+        };
+        for target in targets {
+            builder = builder.connect(
+                (output, PortId::FIRST),
+                (target, PortId::new(1)),
+                SignalDomain::Audio,
+            );
+        }
     }
     Ok(builder)
 }

@@ -34,15 +34,6 @@ fn resolve_track_mix(
     out: &mut Vec<(ParameterSlot, ValueMap)>,
 ) -> Result<usize> {
     let ns = namespace(snapshot);
-    let data = snapshot.document().data();
-    let track = data
-        .tracks
-        .iter()
-        .find_map(|t| match t {
-            Track::Instrument(t) if t.id == track_id => Some(t),
-            _ => None,
-        })
-        .ok_or_else(|| unsupported(track_id, "automation track target"))?;
     let (param, map) = match key {
         "volume" => (parameters::BALANCE_LEVEL, ValueMap::Unit),
         "pan" => (parameters::BALANCE_PAN, ValueMap::Bipolar),
@@ -53,21 +44,6 @@ fn resolve_track_mix(
         owner: checked(LogicalTrackIdentity::new(ns, track_id.as_u64()))?,
     };
     let identity = checked(DerivedNodeIdentity::new(track_role))?;
-    // Shared-instrument tracks collapse into one SharedInstanceTrackMix node and cannot be
-    // independently automated without affecting sibling tracks; refuse rather than alias them.
-    let shared_tracks = track.instrument.is_some_and(|inst_id| {
-        data.tracks
-            .iter()
-            .filter(|t| matches!(t, Track::Instrument(it) if it.instrument == Some(inst_id)))
-            .count()
-            > 1
-    });
-    if shared_tracks {
-        return Err(unsupported(
-            track_id,
-            "shared-instrument track mix automation",
-        ));
-    }
     let core_node = *derived
         .get(&identity)
         .ok_or_else(|| unsupported(track_id, "automation track mix outside compiled graph"))?;
@@ -211,7 +187,14 @@ fn resolve_instance_trim(
         inst_id,
         "automation instance trim",
     )?;
-    push_slot(out, (slot, ValueMap::TrimGain))
+    let mut count = push_slot(out, (slot, ValueMap::TrimGain))?;
+    for copy in send_chains::trims(snapshot, derived, inst_id)? {
+        let slot = plan
+            .resolve_parameter(copy, parameters::TRIM_LEVEL)
+            .ok_or_else(|| unsupported(inst_id, "automation instance trim"))?;
+        count += push_slot(out, (slot, ValueMap::TrimGain))?;
+    }
+    Ok(count)
 }
 
 fn resolve_patch_trim(
@@ -239,6 +222,7 @@ fn resolve_node_target(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
     authored: &NativeBindings<NodeId, CoreNode>,
+    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
     node_id: NodeId,
     selector: &ParameterSelector,
     out: &mut Vec<(ParameterSlot, ValueMap)>,
@@ -264,7 +248,14 @@ fn resolve_node_target(
             _ => return Err(unsupported(node_id, "automation script parameter range")),
         }
     }
-    push_slot(out, (slot, map))
+    let mut count = push_slot(out, (slot, map))?;
+    for copy in send_chains::inserts(snapshot, derived, node_id)? {
+        let slot = plan
+            .resolve_parameter(copy, param)
+            .ok_or_else(|| unsupported(node_id, "automation node parameter slot"))?;
+        count += push_slot(out, (slot, map))?;
+    }
+    Ok(count)
 }
 
 pub(super) fn resolve_absolute_target(
@@ -276,9 +267,15 @@ pub(super) fn resolve_absolute_target(
     out: &mut Vec<(ParameterSlot, ValueMap)>,
 ) -> Result<usize> {
     match &target.owner {
-        TargetOwner::Node(node_id) => {
-            resolve_node_target(snapshot, plan, authored, *node_id, &target.parameter, out)
-        }
+        TargetOwner::Node(node_id) => resolve_node_target(
+            snapshot,
+            plan,
+            authored,
+            derived,
+            *node_id,
+            &target.parameter,
+            out,
+        ),
         TargetOwner::Track(track_id) => {
             let ParameterSelector::Native(key) = &target.parameter else {
                 return Err(unsupported(*track_id, "automation parameter selector"));
@@ -372,7 +369,7 @@ pub(super) fn resolve_clip_lane(
             resolve_patch_trim(snapshot, plan, derived, patch, out)
         }
         ResolvedClipTarget::Node { node, parameter } => {
-            resolve_node_target(snapshot, plan, authored, node, &parameter, out)
+            resolve_node_target(snapshot, plan, authored, derived, node, &parameter, out)
         }
         ResolvedClipTarget::BoundTarget { owner, parameter } => resolve_absolute_target(
             snapshot,

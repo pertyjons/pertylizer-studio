@@ -10,8 +10,6 @@ use crate::authoring::{
     revision::ExpectedRevision,
 };
 use std::sync::Arc;
-pub(in crate::authoring::recording) mod project;
-pub use project::*;
 
 mod acknowledgement;
 mod arming;
@@ -91,40 +89,13 @@ pub enum RecordingClose<P, B: CaptureBackend> {
     },
     Retained(RecordingOwner<P, B>),
 }
-pub(in crate::authoring) enum RecordingRelease<P, B: CaptureBackend> {
-    Closed {
-        application: ApplicationService<P>,
-        backend: B,
-    },
-    Retained {
-        owner: RecordingOwner<P, B>,
-        reason: RecordingError,
-    },
-}
 impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     /// Failure returns both owners; it cannot silently destroy existing custody.
     pub fn new(
         application: ApplicationService<P>,
-        mut backend: B,
+        backend: B,
         limits: RecordingLimits,
     ) -> Result<Self, Box<RecordingBuildError<P, B>>> {
-        let current = application.read();
-        if backend.managed_runtime() && current.runtime().has_runtime_claims() {
-            return Err(Box::new(RecordingBuildError {
-                reason: RecordingError::Intent(
-                    "managed construction requires an idle or ended coordinator",
-                ),
-                application,
-                backend,
-            }));
-        }
-        if let Err(error) = backend.preflight_runtime_bind(&current) {
-            return Err(Box::new(RecordingBuildError {
-                reason: error.into(),
-                application,
-                backend,
-            }));
-        }
         let bytes = limits
             .rows
             .get()
@@ -173,7 +144,6 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             row: None,
             disposed: None,
         });
-        backend.bind_runtime(&application.read());
         Ok(Self {
             application,
             backend,

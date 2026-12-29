@@ -38,6 +38,7 @@ use perty_engine::schedule::CompiledPayload;
 use perty_engine::stream::StreamControl;
 use perty_engine::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor};
 
+mod automated_fields;
 mod envelopes;
 mod filters;
 mod fixtures;

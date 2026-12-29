@@ -780,6 +780,9 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::StereoVelocityScaler {
             sensitivity: crate::quantities::NormalizedValue::FULL,
         },
+        IrNodeKind::LaneGate {
+            lane: crate::articulation::NoteLane::FIRST,
+        },
         IrNodeKind::StereoMonitor,
         IrNodeKind::StereoToMono,
         IrNodeKind::Envelope {

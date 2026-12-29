@@ -27,7 +27,7 @@ fn absolute_slot_bound(snapshot: &ProjectSnapshot, target: &AbsoluteTarget) -> u
                 matches!(&target.parameter, ParameterSelector::Native(k) if k.as_str() == "mute");
             channel_slot_bound(snapshot, *channel_id, is_mute)
         }
-        _ => 1,
+        owner => 1 + send_chains::copies(snapshot.document().data(), owner),
     }
 }
 
@@ -48,6 +48,12 @@ fn clip_lane_slot_bound(
             owner,
             parameter,
         })) => absolute_slot_bound(snapshot, &AbsoluteTarget { owner, parameter }),
+        Ok(ClipTargetResolution::Resolved(ResolvedClipTarget::InstanceTrim(id))) => {
+            1 + send_chains::copies(snapshot.document().data(), &TargetOwner::Instance(id))
+        }
+        Ok(ClipTargetResolution::Resolved(ResolvedClipTarget::Node { node, .. })) => {
+            1 + send_chains::copies(snapshot.document().data(), &TargetOwner::Node(node))
+        }
         _ => 1,
     }
 }

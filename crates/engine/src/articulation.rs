@@ -203,6 +203,28 @@ impl NoteVibratoIntent {
     }
 }
 
+/// One of the note lanes that share an instrument's voices, such as one track of several.
+///
+/// The lane travels with the note, so each voice knows which lane it plays for and a
+/// [`crate::ir::IrNodeKind::LaneGate`] can let through the voices of one lane only.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
+pub struct NoteLane(u16);
+
+impl NoteLane {
+    /// The lane of every note that names none.
+    pub const FIRST: Self = Self(0);
+
+    pub const fn new(index: u16) -> Self {
+        Self(index)
+    }
+
+    /// The lane as the normalized magnitude a note writes. Distinct for every lane.
+    pub(crate) fn as_f32(self) -> f32 {
+        f32::from(self.0) / f32::from(u16::MAX)
+    }
+}
+
 /// Complete engine-domain per-note articulation intent attached to a projected note target.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[must_use]
@@ -213,6 +235,8 @@ pub struct NoteArticulation {
     pub glide: Option<NoteGlideIntent>,
     /// Optional per-note additive pitch vibrato (applied post-glide).
     pub vibrato: Option<NoteVibratoIntent>,
+    /// Which lane of a shared instrument the note belongs to.
+    pub lane: NoteLane,
 }
 
 impl NoteArticulation {
@@ -221,6 +245,7 @@ impl NoteArticulation {
         legato: false,
         glide: None,
         vibrato: None,
+        lane: NoteLane::FIRST,
     };
 }
 
@@ -240,6 +265,7 @@ pub struct PreparedVoiceArticulation {
     pub(crate) override_glide: bool,
     pub(crate) stepped: bool,
     pub(crate) vibrato_shape: VibratoShape,
+    pub(crate) lane: NoteLane,
 }
 
 impl Default for PreparedVoiceArticulation {
@@ -259,6 +285,7 @@ impl PreparedVoiceArticulation {
         override_glide: false,
         stepped: false,
         vibrato_shape: VibratoShape::Sine,
+        lane: NoteLane::FIRST,
     };
 
     /// Whether this articulation has neither an explicit glide override nor active vibrato.
@@ -336,6 +363,7 @@ impl PreparedVoiceArticulation {
             override_glide,
             stepped,
             vibrato_shape,
+            lane: intent.lane,
         })
     }
 }

@@ -7,14 +7,13 @@ use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::operations::{AtomicEdit, HistoryDirection},
     automation::AutomationCurve,
-    values::ProjectSeed,
 };
 use perty_render::owned_patch::jobs::inspect_arrangement;
 use std::collections::BTreeSet;
 
 type Checked<T = ()> = Result<T, Error>;
 
-/// A bundled song that plays by itself: with a seed, and without Mod Grids, whose own
+/// A bundled song that plays by itself, without Mod Grids, whose own
 /// refusals would hide those of a lane.
 fn open(name: &str) -> Checked<Song> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -29,7 +28,6 @@ fn open(name: &str) -> Checked<Song> {
         return Err("a native project".into());
     };
     let mut project = document.into_candidate();
-    project.seed = Some(ProjectSeed::new(73));
     project.mod_grids.clear();
     project.editor.layouts.clear();
     Song::from_document(crate::document::open_core(project, assets)?)
@@ -80,7 +78,6 @@ fn diagnostic(refusal: Refusal, target: &Target) -> Checked<&'static str> {
         return Err("an absolute target".into());
     };
     Ok(match (refusal, &target.owner) {
-        (Refusal::Shared, _) => "shared-instrument track mix automation",
         (Refusal::Silent, TargetOwner::Track(_)) => "automation track mix outside compiled graph",
         (Refusal::Silent, TargetOwner::Channel(_)) => "automation channel mix",
         (Refusal::Silent, TargetOwner::Instance(_)) => "automation instance trim",
@@ -197,17 +194,14 @@ fn a_parameter_that_is_not_offered_does_not_play() -> Checked {
 }
 
 #[test]
-fn tracks_that_share_an_instrument_have_no_mix_of_their_own() -> Checked {
-    let mut song = open("Chrome & Graph Teaching Demo")?;
-    assert!(agrees(&mut song)?.contains(Refusal::Shared.text()));
+fn tracks_that_share_an_instrument_have_a_mix_each() -> Checked {
+    agrees(&mut open("Chrome & Graph Teaching Demo")?)?;
     Ok(())
 }
 
-/// A track that lost its clips takes its instrument with it.
-#[test]
-fn a_track_without_clips_is_silent() -> Checked {
+/// Removes the clips of the first track.
+fn silence_first_track(song: &mut Song) -> Checked<TrackId> {
     use perty_project::authoring::operations::DeleteEntity;
-    let mut song = open("Expression & Note-Processor Demo")?;
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
     let track = (instrument_tracks(data).next()).ok_or("track")?.id;
@@ -216,6 +210,14 @@ fn a_track_without_clips_is_silent() -> Checked {
         .map(|placement| Op::Delete(DeleteEntity::Placement(placement.id())))
         .collect();
     song.apply_all(AtomicEdit::new(clips))?;
+    Ok(track)
+}
+
+/// A track that lost its clips takes its instrument with it.
+#[test]
+fn a_track_without_clips_is_silent() -> Checked {
+    let mut song = open("Expression & Note-Processor Demo")?;
+    let _track = silence_first_track(&mut song)?;
     assert!(agrees(&mut song)?.contains(Refusal::Silent.text()));
     Ok(())
 }
@@ -223,18 +225,18 @@ fn a_track_without_clips_is_silent() -> Checked {
 /// A lane without points stops nothing, whatever it is for.
 #[test]
 fn an_empty_lane_never_stops_the_arrangement() -> Checked {
-    let mut song = open("Chrome & Graph Teaching Demo")?;
+    let mut song = open("Expression & Note-Processor Demo")?;
+    let track = silence_first_track(&mut song)?;
     let snapshot = song.core.snapshot();
-    let track = (instrument_tracks(snapshot.document().data()).next()).ok_or("track")?;
-    let owner = Owner::Track(track.id);
+    let owner = Owner::Track(track);
     let sections = sections(&snapshot, owner)?;
-    let shared = (sections.iter().flat_map(|section| &section.choices))
-        .find(|choice| choice.refusal == Some(Refusal::Shared))
-        .ok_or("shared")?;
+    let silent = (sections.iter().flat_map(|section| &section.choices))
+        .find(|choice| choice.refusal.is_some())
+        .ok_or("refused")?;
     assert_eq!(
         refused(
             &mut song,
-            vec![owner.create(snapshot.document().data(), shared.target.clone())?]
+            vec![owner.create(snapshot.document().data(), silent.target.clone())?]
         )?,
         None
     );
@@ -296,36 +298,45 @@ fn a_lane_for_an_instrument_that_no_longer_plays_is_refused() -> Checked {
     Ok(())
 }
 
-/// The renderer knows a delay's tone by two names, and Studio by one of them.
+/// The renderer knows some parameters by two names, and Studio by one of them.
 #[test]
 fn an_older_parameter_name_is_not_called_unplayable() -> Checked {
     let mut song = open("Expression & Note-Processor Demo")?;
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
-    for track in instrument_tracks(data) {
-        let owner = Owner::Track(track.id);
-        let offered = sections(&snapshot, owner)?;
-        let delay = (offered.iter().flat_map(|section| &section.choices))
-            .find(|choice| choice.key == "high_cut_position" && choice.refusal.is_none());
-        let Some(Target::Track(TrackLaneTarget::Absolute(known))) =
-            delay.map(|choice| &choice.target)
-        else {
-            continue;
+    for (current, older) in [
+        ("high_cut_position", "tone"),
+        ("unison_detune", "uni_detune"),
+    ] {
+        let mut found = None;
+        for track in instrument_tracks(data) {
+            let owner = Owner::Track(track.id);
+            let offered = sections(&snapshot, owner)?;
+            found = (offered.iter().flat_map(|section| &section.choices))
+                .find(|choice| choice.key == current && choice.refusal.is_none())
+                .map(|choice| (owner, choice.target.clone()))
+                .or(found);
+        }
+        let Some((owner, Target::Track(TrackLaneTarget::Absolute(known)))) = found else {
+            return Err(format!("no {current} plays").into());
         };
         let older = absolute(AbsoluteTarget {
-            owner: known.owner.clone(),
-            parameter: ParameterKey::try_from("tone".to_owned())?.into(),
+            owner: known.owner,
+            parameter: ParameterKey::try_from(older.to_owned())?.into(),
         });
-        let told = told(&snapshot, owner, &older)?.1;
-        assert_eq!(told, None);
-        assert_eq!(
-            refused(
-                &mut song,
-                vec![with_point(snapshot.document().data(), owner, &older)?]
-            )?,
-            None
-        );
-        return Ok(());
+        assert_eq!(told(&snapshot, owner, &older)?.1, None);
+        let op = with_point(data, owner, &older)?;
+        assert_eq!(refused(&mut song, vec![op])?, None);
     }
-    Err("no delay plays".into())
+    Ok(())
+}
+
+/// Songs from V1 automate the detune, the reverb mix and the pulse width of a SID voice.
+#[test]
+fn songs_that_automate_module_fields_play() -> Checked {
+    for name in ["Karu Sydän — Suomalainen Tango", "Nemesis_the_Warlock"] {
+        let song = open(name)?;
+        inspect_arrangement(&song.core.snapshot(), DeviceSampleRate::DVD_QUALITY)?;
+    }
+    Ok(())
 }

@@ -1,12 +1,7 @@
 use super::*;
 use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, render, requests};
-use perty_engine::{
-    quantities::{MidiNote, Velocity},
-    schedule::exact::notes::ProjectedNoteIntent,
-};
-use perty_engine::{
-    schedule::exact::ExactCompiledPayload, tempo::projection::IntervalProjectionDisposition,
-};
+use perty_engine::schedule::exact::notes::ProjectedNoteIntent;
+use perty_engine::tempo::projection::IntervalProjectionDisposition;
 use perty_project::{
     automation::SongTick,
     transport::{TempoBpm, TempoShape},
@@ -21,157 +16,6 @@ fn with_tempo() -> ProjectSnapshot {
             shape: TempoShape::LinearPeriod,
         });
     capture(data, assets)
-}
-type NoteEventRecord = (
-    perty_engine::time::PlanPosition,
-    usize,
-    bool,
-    usize,
-    MidiNote,
-    Option<Velocity>,
-);
-fn events(program: &NativeProgram) -> Vec<NoteEventRecord> {
-    program
-        .notes()
-        .stream()
-        .events()
-        .iter()
-        .map(|event| match event.payload() {
-            ExactCompiledPayload::NoteOn {
-                slot,
-                key,
-                velocity,
-                note,
-                ..
-            } => (
-                event.position(),
-                program
-                    .notes()
-                    .references()
-                    .iter()
-                    .position(|r| *r == Some(note))
-                    .unwrap(),
-                true,
-                slot.index(),
-                key,
-                Some(velocity),
-            ),
-            ExactCompiledPayload::NoteOff { slot, key, note } => (
-                event.position(),
-                program
-                    .notes()
-                    .references()
-                    .iter()
-                    .position(|r| *r == Some(note))
-                    .unwrap(),
-                false,
-                slot.index(),
-                key,
-                None,
-            ),
-            _ => panic!("source compiler emitted a non-note edge"),
-        })
-        .collect()
-}
-fn compare_payload(new: &NativeIntent, old: &NativeIntent) {
-    assert_eq!(new.source(), old.source());
-    assert_eq!(new.voice_filter(), old.voice_filter());
-    let target = |intent: &NativeIntent| {
-        intent
-            .target()
-            .map(|t| (t.slot().index(), t.key(), t.velocity()))
-    };
-    assert_eq!(target(new), target(old));
-}
-pub(in super::super) fn compare(new: &NativeProgram, old: &NativeProgram) {
-    let new_projection = new.notes().projection();
-    let old_projection = old.notes().projection();
-    assert_eq!(new_projection.work(), old_projection.work());
-    assert_eq!(new_projection.sample_rate(), old_projection.sample_rate());
-    assert_eq!(
-        new_projection.dispositions().len(),
-        old_projection.dispositions().len()
-    );
-    assert_eq!(
-        new.notes().references().len(),
-        old.notes().references().len()
-    );
-    for (a, b) in new
-        .notes()
-        .references()
-        .iter()
-        .zip(old.notes().references())
-    {
-        assert_eq!(a.is_some(), b.is_some());
-    }
-    for (a, b) in new_projection
-        .dispositions()
-        .iter()
-        .zip(old_projection.dispositions())
-    {
-        match (a, b) {
-            (
-                IntervalProjectionDisposition::Interval(a),
-                IntervalProjectionDisposition::Interval(b),
-            ) => {
-                assert_eq!(a.musical_interval(), b.musical_interval());
-                assert_eq!(a.start(), b.start());
-                assert_eq!(a.end(), b.end());
-                compare_payload(a.payload(), b.payload());
-            }
-            (
-                IntervalProjectionDisposition::Collapsed(a),
-                IntervalProjectionDisposition::Collapsed(b),
-            ) => {
-                assert_eq!(a.musical_interval(), b.musical_interval());
-                assert_eq!(a.position(), b.position());
-                compare_payload(a.payload(), b.payload());
-            }
-            (
-                IntervalProjectionDisposition::Omitted(a),
-                IntervalProjectionDisposition::Omitted(b),
-            ) => compare_payload(a, b),
-            _ => panic!("projection disposition changed"),
-        }
-    }
-    assert_eq!(new.authored(), old.authored());
-    assert_eq!(new.derived(), old.derived());
-    assert_eq!(new.lowered_nodes(), old.lowered_nodes());
-    assert_eq!(new.lowered_edges(), old.lowered_edges());
-    assert_eq!(new.modulations(), old.modulations());
-    assert_eq!(new.dispositions(), old.dispositions());
-    assert_eq!(new.notes().event_inputs(), old.notes().event_inputs());
-    assert_eq!(new.notes().work(), old.notes().work());
-    assert_eq!(events(new), events(old));
-    assert_eq!(new.contexts().len(), old.contexts().len());
-    for (a, b) in new.contexts().iter().zip(old.contexts()) {
-        assert_eq!(a.request(), b.request());
-        assert_eq!(a.revision(), b.revision());
-        assert_eq!(a.source(), b.source());
-        assert_eq!(a.source().work(), b.source().work());
-        assert_eq!(
-            a.source().source_intent().raw(),
-            b.source().source_intent().raw()
-        );
-        assert_eq!(
-            a.source().source_intent().ornamented(),
-            b.source().source_intent().ornamented()
-        );
-        assert_eq!(
-            a.source().stream_rejections(),
-            b.source().stream_rejections()
-        );
-        assert_eq!(a.source().diagnostics(), b.source().diagnostics());
-        assert_eq!(
-            a.source().probability_rejections(),
-            b.source().probability_rejections()
-        );
-        assert_eq!(
-            a.source().script_rejections(),
-            b.source().script_rejections()
-        );
-    }
-    assert_eq!(render(new, 512), render(old, 512));
 }
 #[test]
 fn native_source_quote_is_readonly_and_matches_actual_retained_arrays_and_metadata() {
@@ -201,10 +45,6 @@ fn native_source_quote_is_readonly_and_matches_actual_retained_arrays_and_metada
             program.source_retained_backing_bytes().unwrap().as_u64()
                 <= quote.retained_backing_bound().as_u64()
         );
-        let old =
-            sources::original::compile_original(&snapshot, &requests, profile(), limits(), policy)
-                .unwrap();
-        compare(&program, &old);
         assert!(render(&program, 512).iter().any(|v| *v != 0.0));
         let notes = program.notes().projection().dispositions();
         // Actual NativeIntent callbacks and its logical-key comparison do not allocate.
@@ -314,58 +154,6 @@ fn native_tempo_adapter_actual_peak_fits_its_separate_input_and_map_quotes() {
         map.storage_backing_bytes().unwrap(),
         map_quote.retained_backing_bound()
     );
-}
-#[test]
-fn source_boundaries_empty_material_and_first_semantic_refusals_match_parent() {
-    for empty in [false, true] {
-        let (mut data, assets) = fixture();
-        if empty {
-            data.patterns[0].notes.clear();
-            data.patterns[0].note_order.clear();
-        }
-        let snapshot = capture(data, assets);
-        let base = requests(&snapshot);
-        for repetitions in [1, 2, 4] {
-            let selected: Vec<_> = base.iter().copied().cycle().take(repetitions).collect();
-            let mut cap = limits();
-            if empty {
-                cap.source.sources = NoteSourceCount::new(0);
-                cap.source.material = NoteMaterialCount::new(0);
-            }
-            for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-                let new = sources::compile(&snapshot, &selected, profile(), cap, policy);
-                let old = sources::original::compile_original(
-                    &snapshot,
-                    &selected,
-                    profile(),
-                    cap,
-                    policy,
-                );
-                match (new, old) {
-                    (Ok(new), Ok(old)) => compare(&new, &old),
-                    (Err(new), Err(old)) => assert_eq!(new.to_string(), old.to_string()),
-                    _ => panic!("assembly changed acceptance"),
-                }
-            }
-        }
-        for count in [0, 1, 2] {
-            let mut cap = limits();
-            cap.source.material = NoteMaterialCount::new(count);
-            let new = sources::compile(&snapshot, &base, profile(), cap, MixPolicy::FloatHeadroom);
-            let old = sources::original::compile_original(
-                &snapshot,
-                &base,
-                profile(),
-                cap,
-                MixPolicy::FloatHeadroom,
-            );
-            match (new, old) {
-                (Ok(new), Ok(old)) => compare(&new, &old),
-                (Err(new), Err(old)) => assert_eq!(new.to_string(), old.to_string()),
-                _ => panic!("material refusal changed"),
-            }
-        }
-    }
 }
 #[test]
 fn real_layout_allocator_grant_full_and_readonly_overflow_refusals_are_typed() {
@@ -485,15 +273,6 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
         let quote = NativeProgram::source_storage_quote(&snapshot, &selected, limits()).unwrap();
         for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
             let new = sources::compile(&snapshot, &selected, profile(), limits(), policy).unwrap();
-            let old = sources::original::compile_original(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
-            )
-            .unwrap();
-            compare(&new, &old);
             assert!(
                 new.source_retained_backing_bytes().unwrap().as_u64()
                     <= quote.retained_backing_bound().as_u64()
@@ -511,30 +290,6 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
                 _ => unreachable!(),
             }
         }
-    }
-}
-
-#[test]
-fn actual_native_sampler_graph_audio_matches_frozen_bank() {
-    use crate::owned_patch::{self, MixPolicy};
-    use crate::tests::owned_patch_cases::{
-        capture, fixture as native_fixture, limits, profile, requests,
-    };
-    let (data, assets) = native_fixture();
-    let snapshot = capture(data, assets);
-    let selected = requests(&snapshot);
-    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let new = owned_patch::sources::compile(&snapshot, &selected, profile(), limits(), policy)
-            .unwrap();
-        let old = owned_patch::sources::sampler_original::compile_original_sampler(
-            &snapshot,
-            &selected,
-            profile(),
-            limits(),
-            policy,
-        )
-        .unwrap();
-        owned_patch::source_storage::tests::compare(&new, &old);
     }
 }
 
@@ -569,42 +324,29 @@ fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_error
             b.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         );
     }
-    for graph_failure in [false, true] {
-        let (mut data, assets) = fixture();
-        data.seed = None;
-        // A probability gate needs a seed. Straight notes have no random operand.
-        data.patterns[0].notes[0].expression = Some(perty_project::notes::NoteExpression {
-            vibrato: None,
-            accent: None,
-            gate: None,
-            ghost: false,
-            probability: Some(perty_project::sampling::UnitValue::try_from(0.5).unwrap()),
-        });
-        if graph_failure {
-            data.instruments[0].performance.max_voices = 1024_u32.try_into().unwrap();
-        }
-        let snapshot = capture(data, assets);
-        let selected = requests(&snapshot);
-        let current = sources::compile(
+    let (mut data, assets) = fixture();
+    data.instruments[0].performance.max_voices = 1024_u32.try_into().unwrap();
+    let snapshot = capture(data, assets);
+    let selected = requests(&snapshot);
+    let current = sources::compile(
+        &snapshot,
+        &selected,
+        profile(),
+        limits(),
+        MixPolicy::FloatHeadroom,
+    )
+    .unwrap_err();
+    let parent = source_storage::pipeline_reference::with_parent(|| {
+        sources::compile(
             &snapshot,
             &selected,
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
         )
-        .unwrap_err();
-        let parent = source_storage::pipeline_reference::with_parent(|| {
-            sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                MixPolicy::FloatHeadroom,
-            )
-        })
-        .unwrap_err();
-        assert_eq!(format!("{current:?}"), format!("{parent:?}"));
-    }
+    })
+    .unwrap_err();
+    assert_eq!(format!("{current:?}"), format!("{parent:?}"));
 }
 
 #[test]

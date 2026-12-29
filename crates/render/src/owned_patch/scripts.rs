@@ -106,9 +106,7 @@ pub(super) fn compile_script(
         script_input_sums,
     } = context;
     let data = snapshot.document().data();
-    let seed = data
-        .seed
-        .ok_or_else(|| unsupported(script_id, "missing project seed"))?;
+    let seed = data.effective_seed();
     let ns = namespace(snapshot);
     let logical = checked(LogicalNodeIdentity::new(ns, script_id.as_u64()))?;
     let canonical = CanonicalScriptIdentity::new(logical, ScriptStateId::new(def.state().as_u64()))

@@ -23,9 +23,6 @@ pub use migration::GlobalMigrationError;
 pub(crate) use migration::PreparedGlobalMigration;
 
 pub mod storage;
-#[cfg(test)]
-mod storage_original;
-
 use crate::diagnostics::{CompileError, DiagnosticsReport, RenderError};
 use crate::node::kernels::{NodeState, TimedControl};
 use crate::plan::{CompiledPlan, PlanOp};
@@ -879,10 +876,6 @@ impl PreparedRenderer {
         epoch: StreamEpoch,
         minter: crate::identity::TableId,
     ) -> Result<Self, CompileError> {
-        #[cfg(test)]
-        if storage_original::enabled() {
-            return Self::prepare_original(plan, anchor, epoch, minter);
-        }
         let quote = storage::RendererStorageQuote::for_plan(&plan)?;
         let shape = quote.shape;
         let storage = storage::STORAGE;

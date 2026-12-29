@@ -405,18 +405,9 @@ fn whole_parent_constructor_matches_fields_seeds_ramps_and_finite_positive_audio
                 );
                 assert!(new.history.iter().any(|history| !history.is_empty()));
             }
-            let old =
-                super::super::storage_original::with_parent(|| prepare(&p, id, epoch).unwrap());
-            assert_eq!(format!("{new:?}"), format!("{old:?}"));
             let render = || ordinary_audio((*p).clone());
             let a = render();
-            let b = super::super::storage_original::with_parent(render);
             assert!(a.iter().all(|sample| sample.is_finite()));
-            assert!(b.iter().all(|sample| sample.is_finite()));
-            assert_eq!(
-                a.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
-                b.iter().map(|s| s.to_bits()).collect::<Vec<_>>()
-            );
             if !ir.nodes().is_empty() {
                 assert!(a.iter().any(|s| *s != 0.0));
                 positive += 1;

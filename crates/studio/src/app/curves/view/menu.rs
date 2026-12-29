@@ -41,7 +41,6 @@ impl Curves {
         let mut items = Vec::new();
         // A lane for something silent can be drawn before it plays.
         let mut refused = [
-            (Refusal::Shared, false, Vec::new()),
             (Refusal::Pitch, false, Vec::new()),
             (Refusal::Silent, true, Vec::new()),
             // Its clips can be given a module afterwards.

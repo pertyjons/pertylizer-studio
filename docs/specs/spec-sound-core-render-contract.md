@@ -747,8 +747,11 @@ storage assigned to compiled signal lifetimes.
     which no case exists is not covered by either.
 
 21. **SOUND-INV-021 — The note payload's magnitudes.** A note **on** carries, beside the
-    occurrence SOUND-INV-017 gives it and the node SOUND-INV-016 gives it, exactly two
-    magnitudes: a **key identity** and a **velocity**. A release carries neither. Since
+    occurrence SOUND-INV-017 gives it and the node SOUND-INV-016 gives it, two musical
+    magnitudes: a **key identity** and a **velocity**. A release carries neither. A note
+    on and a legato repitch also write the **lane** of the note's track, which a
+    `LaneGate` compares with its own to let through one track of a shared instrument
+    (ADR-0034). A polyphonic legato note continues only a note of its own lane. Since
     ADR-0026 a kind may also declare a **trigger** destination, which carries no magnitude
     of its own: the expansion writes the note's on edge to it with the note-on and its off
     edge with the release, so a kind that must start and stop on a note without being its
@@ -1365,7 +1368,10 @@ storage assigned to compiled signal lifetimes.
     `IrNodeKind::MonoSum` and `IrNodeKind::ControlSum` provide stateless mono audio and
     control fan-in summing (`FanIn::Summed`) in any scope. `VoiceAmplifier` exposes
     `VOICE_AMPLIFIER_PAN` (`BipolarAdditive`) and `Oscillator` exposes `OSCILLATOR_LEVEL`
-    (`ParameterUnit::LinearGain`, `PhysicalLinearAdditive`).
+    (`ParameterUnit::LinearGain`, `PhysicalLinearAdditive`) and `OSCILLATOR_UNISON_DETUNE`
+    (`ParameterUnit::Cents`, `PhysicalLinearAdditive`). `SidOscillator` exposes
+    `SID_OSCILLATOR_PULSE_WIDTH`, a part of the 12-bit register, and `Reverb` exposes
+    `REVERB_MIX`; both are normalized.
 
     **The LFO.** A control-domain output (`out`) plus optional
     control-domain inputs (`retrigger` on `PortId(0)`, rising-edge reset when
