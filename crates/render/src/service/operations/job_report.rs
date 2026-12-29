@@ -263,11 +263,7 @@ pub(super) fn summarize_observation(
     kind: JobKindSummary,
     current_revision: ProjectRevision,
 ) -> Result<JobStatusSummary, ServiceError> {
-    let InputIdentity::Canonical(pinned_revision) = observation.input else {
-        return Err(ServiceError::Execution(bounded_error_text(
-            "unexpected non-canonical job in native service registry",
-        )));
-    };
+    let pinned_revision = observation.input;
     let published_count = observation
         .publications
         .iter()

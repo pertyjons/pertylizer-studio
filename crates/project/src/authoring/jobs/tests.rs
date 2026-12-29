@@ -1,5 +1,14 @@
 use super::*;
-fn work(_: WorkerContext<(), (), ()>) -> Result<(), JobError> {
+use crate::authoring::revision::{OpenInstanceCount, OpenInstanceRegistry};
+
+fn snapshot() -> ProjectSnapshot {
+    let (document, assets) = crate::canonical_test_fixture::fixture();
+    OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+        .open(document, assets)
+        .unwrap()
+        .snapshot()
+}
+fn work(_: WorkerContext<(), ()>) -> Result<(), JobError> {
     Ok(())
 }
 fn request() -> JobRequest<()> {
@@ -24,8 +33,10 @@ fn cancellation_after_worker_outcome_is_fixed_is_too_late_before_join() {
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
     };
-    let mut registry = JobRegistry::<(), (), ()>::new(limits, &[]).unwrap();
-    let id = registry.admit_legacy((), request(), work).unwrap();
+    let mut registry = JobRegistry::<(), ()>::new(limits, &[]).unwrap();
+    let id = registry
+        .admit(snapshot(), JobBytes::new(1), request(), work)
+        .unwrap();
     registry.dispatch().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while !registry
@@ -62,8 +73,10 @@ fn failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_r
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
     };
-    let mut registry = JobRegistry::<(), (), ()>::new(limits, &[]).unwrap();
-    let failed = registry.admit_legacy((), request(), work).unwrap();
+    let mut registry = JobRegistry::<(), ()>::new(limits, &[]).unwrap();
+    let failed = registry
+        .admit(snapshot(), JobBytes::new(1), request(), work)
+        .unwrap();
     registry
         .dispatch_with(|_| Err(std::io::Error::other("injected spawn refusal")))
         .unwrap();
@@ -75,7 +88,9 @@ fn failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_r
         JobDiagnosticCode::SpawnFailure
     );
     registry.forget(observation.token.unwrap()).unwrap();
-    let next = registry.admit_legacy((), request(), work).unwrap();
+    let next = registry
+        .admit(snapshot(), JobBytes::new(1), request(), work)
+        .unwrap();
     registry.dispatch().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
@@ -104,7 +119,7 @@ impl Drop for DropResult {
         assert!(!self.panic_on_drop, "actual host payload destructor panic");
     }
 }
-fn late_destructor(ctx: WorkerContext<(), (), DropResult>) -> Result<DropResult, JobError> {
+fn late_destructor(ctx: WorkerContext<(), DropResult>) -> Result<DropResult, JobError> {
     ctx.retain_failure_result(DropResult {
         panic_on_drop: false,
     })?;
@@ -125,9 +140,9 @@ fn only_actual_join_publishes_terminal_including_late_host_destructor_panic() {
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
     };
-    let mut registry = JobRegistry::<(), (), DropResult>::new(limits, &[]).unwrap();
+    let mut registry = JobRegistry::<(), DropResult>::new(limits, &[]).unwrap();
     let id = registry
-        .admit_legacy((), request(), late_destructor)
+        .admit(snapshot(), JobBytes::new(1), request(), late_destructor)
         .unwrap();
     registry.dispatch().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

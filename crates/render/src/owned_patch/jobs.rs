@@ -40,8 +40,8 @@ use perty_project::{
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
-pub type NativeJobs = JobRegistry<(), NativeJobOptions, NativeJobResult>;
-type Context = WorkerContext<(), NativeJobOptions, NativeJobResult>;
+pub type NativeJobs = JobRegistry<NativeJobOptions, NativeJobResult>;
+type Context = WorkerContext<NativeJobOptions, NativeJobResult>;
 
 fn preparation(error: impl std::fmt::Display) -> JobError {
     JobError::Preparation(error.to_string())

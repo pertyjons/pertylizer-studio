@@ -38,7 +38,7 @@ use perty_project::{
     authoring::{
         application::ApplicationService,
         jobs::{
-            JobBytes, JobCapture, JobError, JobId, JobMaterial, JobProgress, JobRequest, JobStage,
+            JobBytes, JobError, JobId, JobMaterial, JobProgress, JobRequest, JobStage,
             OutputDigest, WorkCount, WorkUnit,
         },
         revision::{ExpectedRevision, ProjectRevision, ProjectSnapshot},
@@ -73,9 +73,7 @@ pub(super) fn run_pattern_analysis(
     request: PatternAudioJobRequest,
 ) -> Result<PatternAudioJobResult, JobError> {
     let capture = context.capture()?;
-    let JobCapture::Canonical(snapshot) = capture.as_ref() else {
-        return Err(JobError::State);
-    };
+    let snapshot = capture.as_ref();
     let rendered = render_pattern_pcm_cancellable(
         context,
         snapshot,
@@ -117,9 +115,7 @@ pub(super) fn run_pattern_svg(
     request: PatternSvgJobRequest,
 ) -> Result<PatternSvgJobResult, JobError> {
     let capture = context.capture()?;
-    let JobCapture::Canonical(snapshot) = capture.as_ref() else {
-        return Err(JobError::State);
-    };
+    let snapshot = capture.as_ref();
     let rendered = render_pattern_pcm_cancellable(
         context,
         snapshot,

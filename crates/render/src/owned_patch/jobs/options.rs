@@ -1,5 +1,6 @@
 //! What a job renders and the host it runs on.
 use super::*;
+use perty_engine::profile::{HostCapabilities, RenderLimits};
 
 #[derive(Clone, Copy)]
 pub enum AudioJobKind {
@@ -29,8 +30,8 @@ pub struct NativeHostSettings {
 }
 
 impl NativeHostSettings {
-    /// Prepare a `HostProfile` for single-instrument audition using `HostProfile::harness`'s
-    /// single-instrument defaults (128 session events, 128 observation taps, 16 MiB scratch).
+    /// Prepare a `HostProfile` for single-instrument audition with
+    /// `RenderLimits::engine_defaults` (128 session events, 128 observation taps, 16 MiB scratch).
     pub(in super::super) fn prepare_audition(
         self,
         shape: PcmShape,
@@ -52,14 +53,18 @@ impl NativeHostSettings {
         }
         // No HostProfile exists for this request until its rate and format pass.
         let rate = perty_engine::quantities::SampleRate::new(requested).map_err(preparation)?;
-        HostProfile::harness(rate, self.maximum_block_size, ChannelLayout::Stereo)
+        let capabilities =
+            HostCapabilities::offline(rate, self.maximum_block_size, ChannelLayout::Stereo)
+                .map_err(preparation)?;
+        let limits = RenderLimits::engine_defaults(capabilities).map_err(preparation)?;
+        HostProfile::new(capabilities, limits)
             .map(|profile| profile.with_sampler_selection(self.selection))
             .map_err(preparation)
     }
 
     /// Prepare a `HostProfile` for full multi-instrument arrangements (live playback,
     /// inspection, and WAV export) with host-sized observation, session-event, and scratch
-    /// budgets above `HostProfile::harness`'s minimal fixture defaults.
+    /// budgets above `RenderLimits::engine_defaults`.
     pub(super) fn prepare(self, shape: PcmShape) -> std::result::Result<HostProfile, JobError> {
         let base = self.prepare_audition(shape)?;
         let defaults = base.limits();

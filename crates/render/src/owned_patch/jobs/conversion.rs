@@ -148,9 +148,7 @@ pub(super) fn run(
 ) -> Result<ConvertedWave, JobError> {
     context.checkpoint()?;
     let capture = context.capture()?;
-    let JobCapture::Canonical(snapshot) = capture.as_ref() else {
-        return Err(JobError::State);
-    };
+    let snapshot = capture.as_ref();
     let source = snapshot
         .assets()
         .lease(request.source, AssetEncoding::SourceBytesV1)

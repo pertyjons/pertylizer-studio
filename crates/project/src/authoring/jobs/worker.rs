@@ -7,10 +7,10 @@ use std::{
 
 /// Only the supervised worker receives this capability. It cannot forget a row,
 /// alter a canonical owner, create a registry, or acknowledge its own result.
-pub struct WorkerContext<L, O, R> {
-    pub(super) record: Arc<Mutex<Record<L, O, R>>>,
+pub struct WorkerContext<O, R> {
+    pub(super) record: Arc<Mutex<Record<O, R>>>,
 }
-impl<L, O, R> WorkerContext<L, O, R> {
+impl<O, R> WorkerContext<O, R> {
     /// The exact canonical destinations admitted by the registry. Workers must
     /// use these paths for prepared/publication facts and actual replacement.
     pub fn outputs(&self) -> Result<Vec<PathBuf>, JobError> {
@@ -21,7 +21,7 @@ impl<L, O, R> WorkerContext<L, O, R> {
             .outputs
             .clone())
     }
-    pub fn capture(&self) -> Result<Arc<JobCapture<L>>, JobError> {
+    pub fn capture(&self) -> Result<Arc<ProjectSnapshot>, JobError> {
         Ok(Arc::clone(
             &self.record.lock().map_err(|_| JobError::Poisoned)?.capture,
         ))
@@ -326,10 +326,7 @@ impl<L, O, R> WorkerContext<L, O, R> {
     }
 }
 
-pub(super) fn run<L: JobMaterial, O: JobMaterial, R: JobMaterial>(
-    context: WorkerContext<L, O, R>,
-    task: Task<L, O, R>,
-) {
+pub(super) fn run<O: JobMaterial, R: JobMaterial>(context: WorkerContext<O, R>, task: Task<O, R>) {
     let record = Arc::clone(&context.record);
     // Host panics, result-material auditing and host destructors are supervised
     // outside the record lock. The owner keeps original capture/custody leases.
@@ -469,7 +466,7 @@ pub(super) fn run<L: JobMaterial, O: JobMaterial, R: JobMaterial>(
     r.pending_terminal = Some(terminal);
 }
 
-impl<L, O, R: JobMaterial> WorkerContext<L, O, R> {
+impl<O, R: JobMaterial> WorkerContext<O, R> {
     /// Preserve typed failure/partial-result metadata before returning Err.
     /// It does not publish success and is never a canonical mutation.
     pub fn retain_failure_result(&self, result: R) -> Result<(), JobError> {
@@ -493,7 +490,7 @@ impl<L, O, R: JobMaterial> WorkerContext<L, O, R> {
 }
 
 /// A request becomes an observed cancellation at a bounded worker boundary.
-fn check_cancellation<L, O, R>(r: &mut Record<L, O, R>) -> Result<(), JobError> {
+fn check_cancellation<O, R>(r: &mut Record<O, R>) -> Result<(), JobError> {
     if r.observation.cancel_requested && r.observation.state != JobState::Publishing {
         r.observation.state = JobState::Discarding;
         Err(JobError::Cancelled)

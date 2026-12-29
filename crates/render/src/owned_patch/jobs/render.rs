@@ -59,9 +59,7 @@ pub(super) fn run_audio(
     host: HostProfile,
 ) -> std::result::Result<NativeAudioResult, JobError> {
     let capture = context.capture()?;
-    let JobCapture::Canonical(snapshot) = capture.as_ref() else {
-        return Err(JobError::State);
-    };
+    let snapshot = capture.as_ref();
     context.progress(JobProgress {
         stage: JobStage::Preparation,
         unit: WorkUnit::Frames,

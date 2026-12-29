@@ -1,7 +1,7 @@
 //! Resolve and forget retained job results.
 use super::*;
 
-impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
+impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
     /// Append exact owner disposition after the worker has really been joined.
     pub fn resolve(
         &mut self,
@@ -181,7 +181,7 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
         Ok(())
     }
 }
-pub(super) fn terminal_token<L, O, R>(r: &mut Record<L, O, R>) {
+pub(super) fn terminal_token<O, R>(r: &mut Record<O, R>) {
     r.observation.token = Some(ResultToken {
         job: r.observation.id,
         resolution: r.resolution,

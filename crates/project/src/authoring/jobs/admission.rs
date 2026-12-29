@@ -1,37 +1,27 @@
-//! Admit canonical and legacy job captures.
+//! Admit jobs over captured project revisions.
 use super::*;
 
-impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
+impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
     pub fn admit_canonical<P>(
         &mut self,
         service: &ApplicationService<P>,
         expected: ExpectedRevision,
         request: JobRequest<O>,
-        task: JobWorker<L, O, R>,
+        task: JobWorker<O, R>,
     ) -> Result<JobId, JobError> {
         let snapshot = service.read().snapshot().clone();
         if snapshot.revision().expected() != expected {
             return Err(JobError::Revision);
         }
         let bytes = JobBytes::new(capture_bytes(&snapshot)?);
-        self.admit(JobCapture::Canonical(snapshot), bytes, request, task)
+        self.admit(snapshot, bytes, request, task)
     }
-    /// Caller has already validated/copied the entire immutable V1 closure.
-    pub fn admit_legacy(
+    pub(super) fn admit(
         &mut self,
-        input: L,
-        request: JobRequest<O>,
-        task: JobWorker<L, O, R>,
-    ) -> Result<JobId, JobError> {
-        let bytes = input.retained_bytes()?;
-        self.admit(JobCapture::Legacy(input), bytes, request, task)
-    }
-    fn admit(
-        &mut self,
-        capture: JobCapture<L>,
+        capture: ProjectSnapshot,
         bytes: JobBytes,
         request: JobRequest<O>,
-        task: Task<L, O, R>,
+        task: Task<O, R>,
     ) -> Result<JobId, JobError> {
         if self.closing {
             return Err(JobError::Closing);
@@ -121,13 +111,9 @@ impl<L: JobMaterial, O: JobMaterial, R: JobMaterial> JobRegistry<L, O, R> {
             registry: self.identity,
             ordinal,
         };
-        let input = match &capture {
-            JobCapture::Canonical(s) => InputIdentity::Canonical(s.revision()),
-            JobCapture::Legacy(_) => InputIdentity::Legacy(LegacyCaptureId(id)),
-        };
         let observation = JobObservation {
             id,
-            input,
+            input: capture.revision(),
             state: JobState::Queued,
             cancel_requested: false,
             progress: None,
