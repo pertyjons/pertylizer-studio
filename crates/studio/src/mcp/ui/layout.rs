@@ -37,7 +37,8 @@ fn brief(component: &ComponentInspection) -> Value {
         "id": component.id,
         "key": component.key,
         "name": semantics.and_then(|semantics| semantics.name.as_ref()),
-        "bounds": component.details.box_model.border_box,
+        "bounds": (component.details.box_model.border_box)
+            .map(|bounds| bounds.map(|side| (f64::from(side) * 100.).round() / 100.)),
     })
 }
 

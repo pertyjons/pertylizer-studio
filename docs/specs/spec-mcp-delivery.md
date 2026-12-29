@@ -232,13 +232,13 @@ window stay open, and the client reads the end of the stream. A request unanswer
 
 Input frames are limited to 64 KiB, as in the snapshot host, and complete replies
 to 128 KiB. An answer is one text with JSON. A tool error is
-`{"error": {"code", "message"}}` with pert-ui's code. Studio's own tools answer
-`application`, and a file that could not be made `file_failed` or `file_limit`.
+`{"error": {"code", "message"}}` with pert-ui's code. An error of Studio's own has
+the code `application` and tells more in `reason`: `invalid_arguments`, `no_playback`,
+`no_audio`, `no_capture_a`, `measure_failed`, `too_large`, and `file_failed` or
+`file_limit` for a file that could not be made, also by `ui_capture`.
 
-pert-ui's tools are attached to the root of the interface, which opening another
-project replaces. Before each call the UI thread compares the roots. If they
-differ, it attaches the tools again and opens a new session. Ids of the earlier
-project answer `gone`, and its observations and cursors have expired.
+The session lasts from the client's start to its end, also when it opens another
+project. Ids of the earlier project then answer `gone`.
 
 ### Console activity
 
@@ -259,7 +259,7 @@ refusal of a target that is gone, hidden, covered, disabled or without focus.
 Studio relies on them and tests what matters to a document:
 
 - Input held at the end of a request stays held for at most 60 seconds.
-- `cancel`, expiry, a new session and a disconnect abort held input. They never
+- `cancel`, expiry and a disconnect abort held input. They never
   synthesize a release, because a release can commit an edit.
 - A request that was queued when the client left has no effect.
 
@@ -271,10 +271,11 @@ moved since it was inspected. `ui_info` reports the revision as `state.revision`
 pert-ui takes and encodes the image. Write PNG files with
 mode 0600 in a new directory with mode 0700 under the system temporary
 directory. Limits are 16 files per process, shared with
-measured audio, 8 MiB per file and 5 seconds to write one. An image has at most
+measured audio, 8 MiB per file and 5 seconds to write an image. An image has at most
 10 megapixels. The reply holds the path and what pert-ui tells about the image, and never
 the image itself.
-Remove the directory when the process exits normally. Remove directories left by
+Remove the directory when the process exits normally, after a file that is being
+written. Remove directories left by
 dead processes of the same user at the next start. A mark in the directory names the
 directory itself. Without it, whatever its name and files are, a directory stays.
 The mark also lists each file the session made. Remove no other file. Know an image or
@@ -291,7 +292,7 @@ Without audio it is refused. The source can be a Mod Grid signal.
 Its reply has the lowest, highest, mean, first and last value, the repetition rate
 when it is regular, and a curve of values. It has no levels, loudness or pitch,
 which say nothing about a control signal. Take the interval on the UI
-thread and compute elsewhere.
+thread and compute on the thread of the call.
 
 The reply has levels for left and right, clipped samples, jumps, offset, stereo
 values, loudness, onsets, pitch, octave bands, the highest spectrum peaks and an
@@ -308,8 +309,9 @@ is null and the curve of changes is left out. Between a control signal and audio
 there is no change to report, and A is described as what it is.
 
 A client can also request the audio. Write it as a 32-bit float stereo WAV under
-the rules and limits for captures. The five seconds start when the measurement
-is ready. Samples never travel in a reply. Refuse audio
+the rules and limits for captures, but on the thread of the call and without a limit of
+its own for the time. Begin no file for a client that has left, or while an earlier
+file is still being written. Samples never travel in a reply. Refuse audio
 that has a non-finite sample.
 
 ### Playback load
@@ -347,9 +349,9 @@ effects.
 | MCP-INV-004 | `mcp_inv_004_short_write_disconnect_after_peek_preserves_commit_and_reconciliation_state`, `abandoned_partial_request_is_reported_separately`. Gap: reconciliation with older and newer recovery copies. |
 | Startup negotiation | `initialize_with_a_newer_version_is_answered_with_the_session_version` |
 | Lab startup and profile | `every_other_flag_combination_is_refused_before_a_window`, `a_project_is_opened_as_a_copy`, `a_project_that_a_start_would_remove_is_recognized`, `copied_text_returns_from_the_clipboard_in_memory`, `the_lab_can_import_a_wav_outside_its_working_directory` |
-| Lab session and activity | `the_catalog_has_the_tools_of_both`, `the_tools_follow_an_opened_project`, `a_client_that_left_changes_nothing`, `a_disconnected_client_leaves_the_window_open`, `a_broken_frame_ends_the_stream_but_not_the_window`, `activity_paging_preserves_escaped_messages_and_rejects_bad_offsets` |
+| Lab session and activity | `the_catalog_has_the_tools_of_both`, `the_tools_follow_an_opened_project`, `a_client_that_left_changes_nothing`, `playback_stops_when_the_client_leaves`, `a_disconnected_client_leaves_the_window_open`, `a_broken_frame_ends_the_stream_but_not_the_window`, `activity_paging_preserves_escaped_messages_and_rejects_bad_offsets` |
 | Lab targets and input | `every_abort_cancels_a_chord_without_writing_it`, `a_drag_is_whole_or_absent`, `the_tools_follow_an_opened_project`. pert-ui tests its own refusals of targets. |
-| Lab captures and measurements | `a_captured_window_is_a_private_image`, `images_are_private_counted_and_removed`, `a_removal_cut_short_never_takes_a_later_file`, `only_the_copy_of_a_project_ends_with_the_session`, `a_measurement_needs_audio_and_valid_steps`, `bad_requests_are_refused_with_a_reason` |
+| Lab captures and measurements | `a_captured_window_is_a_private_image`, `images_are_private_counted_and_removed`, `a_removal_cut_short_never_takes_a_later_file`, `only_the_copy_of_a_project_ends_with_the_session`, `a_removal_waits_for_the_file_that_is_being_written`, `a_file_that_nobody_waits_for_is_not_begun`, `an_image_is_not_written_once_the_client_has_left`, `a_measurement_needs_audio_and_valid_steps`, `bad_requests_are_refused_with_a_reason`, `rendered_audio_is_measured_and_saved` |
 | Lab playback load and layout check | `playback_and_layout_are_reported`, `deliberate_mistakes_are_found`, `what_no_scrolling_can_show_is_cut_off` |
 
 ## Unresolved questions

@@ -1,7 +1,8 @@
 //! The tools against a mounted lab, without a window or a transport.
 use super::*;
 use pert_ui::{Viewport, host::HostIntegration};
-use pert_ui_mcp::{HostKind, ToolError};
+use pert_ui_mcp::ToolError;
+use serde_json::{Value, json};
 use std::time::Instant;
 
 mod aborts;
@@ -9,18 +10,19 @@ mod panels;
 mod tools_of_studio;
 mod tracker;
 
-pub(super) type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
+type Checked<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-pub(super) struct Lab {
+struct Lab {
     ui: Runtime,
-    window: Window,
-    pub(super) link: Link,
-    app: crate::app::Automation,
-    taken: measure::Taken,
+    host: ToolHost,
+    session: Arc<ToolSession>,
+    app: Automation,
+    images: Images,
+    _folder: tempfile::TempDir,
 }
 
 impl Lab {
-    pub(super) fn new() -> Checked<Self> {
+    fn new() -> Checked<Self> {
         let song = crate::app::tracker_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
         Self::open(song, true)
     }
@@ -30,33 +32,23 @@ impl Lab {
         ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
         let (app, _) = crate::app::mount_automated(&mut ui, song, None, tracker)?;
         ui.flush_windows(ui.now())?;
-        let taken = measure::Taken::default();
-        let (window, link) = Window::open(&mut ui, app.clone(), HostKind::Headless, &taken)?;
+        let folder = tempfile::tempdir()?;
+        let images = Images::create_in(folder.path()).map_err(|e| e.to_string())?;
+        let host = offer(&mut ui, &app, HostKind::Headless, &images)?;
+        let session = admit(&host)?;
         Ok(Self {
             ui,
-            window,
-            link,
+            host,
+            session,
             app,
-            taken,
+            images,
+            _folder: folder,
         })
-    }
-
-    /// A new client on the same window, to look at what the last one left.
-    fn renew(&mut self) -> Checked {
-        let app = self.app.clone();
-        let (window, link) = Window::open(&mut self.ui, app, HostKind::Headless, &self.taken)?;
-        (self.window, self.link) = (window, link);
-        Ok(())
     }
 
     /// Calls a tool as the server does, and flushes as the window does.
     fn tool(&mut self, name: &str, arguments: Value) -> Checked<Result<Value, ToolError>> {
-        let (ready, _answer) = tokio::sync::oneshot::channel();
-        self.window.run(&mut self.ui, Command::Follow(ready));
-        let Some(session) = self.link.session() else {
-            return Ok(Err(ToolError::Closed));
-        };
-        let mut call = session.call(name, arguments);
+        let mut call = self.session.call(name, arguments);
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(15) {
             // pert-ui waits out the time of a double click before it clicks again.
@@ -74,8 +66,7 @@ impl Lab {
         for part in ["geometry", "items", "properties"] {
             filter[part] = true.into();
         }
-        let mut found = self.tool("ui_inspect", filter)??;
-        whole(&mut found);
+        let found = self.tool("ui_inspect", filter)??;
         Ok(found["components"].as_array().ok_or("components")?.clone())
     }
 
@@ -127,20 +118,6 @@ impl Lab {
         let y = state["first_row_y"].as_f64().ok_or("y")? + 4.;
         self.input(json!([{"do":"click","id":editor["id"],"at":at(&editor, x, y)?}]))?;
         Ok(())
-    }
-}
-
-/// Writes 4.0 as 4, so that tests can compare counts.
-fn whole(value: &mut Value) {
-    match value {
-        Value::Array(values) => values.iter_mut().for_each(whole),
-        Value::Object(fields) => fields.values_mut().for_each(whole),
-        Value::Number(number) => {
-            if let Some(exact) = number.as_f64().filter(|n| n.fract() == 0.) {
-                *value = json!(exact as i64);
-            }
-        }
-        _ => {}
     }
 }
 

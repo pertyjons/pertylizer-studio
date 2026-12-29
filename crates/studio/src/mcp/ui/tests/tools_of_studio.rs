@@ -19,7 +19,7 @@ fn activity_reads_hidden_console_without_changing_ui_or_revision() -> Checked {
     );
     assert_eq!(lab.ui.inspect().components, before);
     assert_eq!(lab.revision()?, revision);
-    lab.link.end();
+    lab.session.close();
     let after = lab.tool("studio_activity", json!({}))?;
     assert!(matches!(after, Err(ToolError::Closed)), "{after:?}");
     Ok(())
@@ -28,60 +28,76 @@ fn activity_reads_hidden_console_without_changing_ui_or_revision() -> Checked {
 #[test]
 fn bad_requests_are_refused_with_a_reason() -> Checked {
     let mut lab = Lab::new()?;
-    for (tool, arguments, code, reason) in [
-        (
-            "studio_activity",
-            json!({"unknown":1}),
-            "invalid_arguments",
-            "unknown",
-        ),
-        ("studio_activity", json!({"offset":-1}), "application", "-1"),
-        (
-            "studio_activity",
-            json!({"offset":999}),
-            "application",
-            "offset",
-        ),
+    let invalid = Some("invalid_arguments");
+    for (tool, arguments, reason, text) in [
+        ("studio_activity", json!({"offset":-1}), invalid, "-1"),
+        ("studio_activity", json!({"offset":999}), invalid, "offset"),
+        ("studio_measure", json!({"steps":0}), invalid, "1 to 200"),
+        ("studio_measure", json!({"steps":201}), invalid, "1 to 200"),
         (
             "studio_playback",
             json!({}),
-            "application",
+            Some("no_playback"),
             "Start playback",
         ),
         (
             "studio_measure",
-            json!({"steps":0}),
-            "application",
-            "from 1 to 200",
-        ),
-        (
-            "studio_measure",
-            json!({"steps":201}),
-            "application",
-            "from 1 to 200",
-        ),
-        (
-            "studio_measure",
             json!({"save":true}),
-            "application",
+            Some("no_audio"),
             "no audio",
         ),
         (
             "studio_measure",
             json!({"compare":true}),
-            "application",
+            Some("no_audio"),
             "no audio",
         ),
     ] {
         let error = lab.tool(tool, arguments)?.expect_err(tool);
-        assert_eq!(error.code(), code, "{tool}: {error}");
-        assert!(error.to_string().contains(reason), "{tool}: {error}");
+        assert_eq!(error.code(), "application", "{tool}: {error}");
+        assert_eq!(error.reason(), reason, "{tool}: {error}");
+        assert!(error.to_string().contains(text), "{tool}: {error}");
     }
-    assert!(lab.taken.take().is_none());
+    let error = lab.tool("studio_activity", json!({"unknown":1}))?;
+    let error = error.expect_err("unknown");
+    assert_eq!(error.code(), "invalid_arguments", "{error}");
     Ok(())
 }
 
-/// Without this, revealing would fail for good once a project was opened.
+/// Renders a bar in Analyze, measures it and saves it.
+#[test]
+fn rendered_audio_is_measured_and_saved() -> Checked {
+    let song = crate::app::arrangement_lab().map_err(|e| e.to_string())?;
+    let mut lab = Lab::open(song, false)?;
+    lab.pick("views", "Arrangement")?;
+    let timeline = lab.control("timeline")?;
+    let state = &timeline["properties"]["timeline"];
+    let x = state["first_bar_x"].as_f64().ok_or("x")? + 10.;
+    let y = state["tracks"][0]["y"].as_f64().ok_or("y")? + 10.;
+    lab.input(json!([{"do":"click","id":timeline["id"],"at":at(&timeline, x, y)?}]))?;
+    lab.pick("views", "Analyze")?;
+    lab.pick("stripe-right", "Render")?;
+    lab.click("render-arrangement")?;
+    let start = Instant::now();
+    let reading = loop {
+        match lab.tool("studio_measure", json!({"steps":10,"save":true}))? {
+            Ok(reading) => break reading,
+            Err(error) => assert_eq!(error.reason(), Some("no_audio"), "{error}"),
+        }
+        assert!(start.elapsed() < Duration::from_secs(60), "not rendered");
+    };
+    let path = reading["path"].as_str().ok_or("path")?;
+    assert!(std::fs::read(path)?.starts_with(b"RIFF"), "{reading}");
+    let curve = reading["curve"]["left_rms_dbfs"]
+        .as_array()
+        .ok_or("curve")?;
+    assert_eq!(curve.len(), 10, "{reading}");
+    let error = lab.tool("studio_measure", json!({"compare":true}))?;
+    assert_eq!(error.expect_err("A").reason(), Some("no_capture_a"));
+    Ok(())
+}
+
+/// Opening a project replaces the whole interface.
 #[test]
 fn the_tools_follow_an_opened_project() -> Checked {
     let boxed = crate::document::app_error;

@@ -49,9 +49,60 @@ fn read_only_parameter_stays_focusable_and_refuses_edits() -> Result<(), Box<dyn
         driver.semantics(&root)?.value,
         Some(SemanticValue::Number {
             value: 1.0,
-            minimum: Some(f64::from(0.01_f32)),
-            maximum: Some(1000.0),
+            minimum: Some(0.0),
+            maximum: Some(super::decimal(f32::MAX)),
         })
     );
+    Ok(())
+}
+
+/// A tool names a value, and gets that one or none.
+#[test]
+fn an_exact_number_is_set_or_refused_whole() -> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui::{
+        PointerButton, SetNumberOutcome, Viewport,
+        parameter::{ParameterId, ParameterSpec},
+    };
+    let mut ui = crate::test_runtime();
+    ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
+    let spec = ParameterSpec::new("Rate", 0.0, f32::MAX, 1.0)?;
+    let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "rate")?, spec)?;
+    let scale = LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")?;
+    let knob = ProgressiveKnob::new(parameter.clone(), scale);
+    let root = ui.mount_tree(Element::new("rate", knob))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    let base = || -> Result<f32, RuntimeError> { Ok(parameter.snapshot().get()?.base) };
+    // Beyond the scale too, as when it is typed.
+    for number in [0.8, 0.0, 5000.0, 5000.0] {
+        assert_eq!(ui.set_number(&root, number)?, SetNumberOutcome::Set);
+        assert_eq!(super::decimal(base()?), number);
+    }
+    // The last would round to zero.
+    for number in [-1.0, 1e39, -1e-60] {
+        assert_eq!(ui.set_number(&root, number)?, SetNumberOutcome::Refused);
+        assert_eq!(base()?, 5000.0);
+    }
+    // A gesture in progress goes on.
+    let centre = ui.bounds(&root)?.ok_or("bounds")?.center();
+    let press = PointerKind::Press(PointerButton::Primary);
+    ui.pointer_input(PointerEvent::new(centre, press))?;
+    assert_eq!(ui.set_number(&root, 1.0)?, SetNumberOutcome::Unavailable);
+    let release = PointerKind::Release(PointerButton::Primary);
+    ui.pointer_input(PointerEvent::new(centre, release))?;
+    assert_eq!(ui.set_number(&root, 1.0)?, SetNumberOutcome::Set);
+    assert_eq!(base()?, 1.0);
+    // A bound is both the number that is stored and the decimal that is shown.
+    let spec = ParameterSpec::new("Rate", 0.01, 0.8, 0.5)?;
+    let (parameter, _host) = ui.parameter(ParameterId::new(1, 2, "rate")?, spec)?;
+    let bounded = ui.mount_tree(Element::new(
+        "bounded",
+        ProgressiveKnob::new(parameter, scale),
+    ))?;
+    for number in [f64::from(0.01_f32), 0.8, f64::from(0.8_f32), 0.01] {
+        assert_eq!(ui.set_number(&bounded, number)?, SetNumberOutcome::Set);
+    }
+    for number in [0.0099, 0.8001] {
+        assert_eq!(ui.set_number(&bounded, number)?, SetNumberOutcome::Refused);
+    }
     Ok(())
 }

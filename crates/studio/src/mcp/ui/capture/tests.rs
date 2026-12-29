@@ -1,4 +1,5 @@
 use super::*;
+use std::{sync::mpsc, time::Duration};
 
 /// Writes the mark of a session that ended without cleaning up.
 fn abandon(directory: &Path, made: &[Made]) -> Result<(), Error> {
@@ -29,23 +30,23 @@ fn images_are_private_counted_and_removed() -> Result<(), Error> {
         Ok(std::fs::metadata(path)?.permissions().mode() & 0o777)
     };
     assert_eq!(mode(&images.0.path)?, 0o700);
-    let small = Encoded::image(vec![0; 8]).map_err(|r| r.message)?;
-    let first = Encoded::sound(vec![0; 8]).map_err(|r| r.message)?;
-    let path = images.write(&first).map_err(|r| r.message)?;
+    let small = Encoded::image(vec![0; 8])?;
+    let first = Encoded::sound(vec![0; 8])?;
+    let path = images.write(&first, || true)?;
     assert_eq!(mode(&path)?, 0o600);
     assert_eq!(path.extension().and_then(|kind| kind.to_str()), Some("wav"));
     for large in [Encoded::image, Encoded::sound] {
         let refusal = large(vec![0; FILE + 1]).err().ok_or("limit")?;
-        assert_eq!(refusal.code, LIMIT);
+        assert_eq!(refusal.code(), LIMIT);
     }
     for _ in 1..IMAGES {
-        let path = images.write(&small).map_err(|r| r.message)?;
+        let path = images.write(&small, || true)?;
         assert_eq!(mode(&path)?, 0o600);
     }
-    let sound = Encoded::sound(vec![0; 8]).map_err(|r| r.message)?;
-    assert_eq!(images.write(&sound).unwrap_err().code, LIMIT);
-    assert_eq!(images.check().unwrap_err().code, LIMIT);
-    assert_eq!(images.write(&small).unwrap_err().code, LIMIT);
+    let sound = Encoded::sound(vec![0; 8])?;
+    assert_eq!(images.write(&sound, || true).unwrap_err().code(), LIMIT);
+    assert_eq!(images.check().unwrap_err().code(), LIMIT);
+    assert_eq!(images.write(&small, || true).unwrap_err().code(), LIMIT);
     images.remove()?;
     assert_eq!(std::fs::read_dir(parent.path())?.count(), 0);
     Ok(())
@@ -114,22 +115,45 @@ fn a_start_removes_only_abandoned_directories() -> Result<(), Error> {
     Ok(())
 }
 
+/// A window can close while a call still writes, because nothing waits for the call.
 #[test]
-fn a_late_image_is_not_kept() -> Result<(), Error> {
+fn a_removal_waits_for_the_file_that_is_being_written() -> Result<(), Error> {
     let parent = tempfile::tempdir()?;
     let images = Images::create_in(parent.path())?;
-    let lab = crate::mcp::ui::tests::Lab::new().map_err(|error| error.to_string())?;
-    let png = || Encoded::image(vec![0; 8]);
-    let end = || Instant::now() + TIME;
-    let late = images.store(png, Instant::now(), lab.link.clone());
-    assert_eq!(late.unwrap_err().code, FAILED);
-    let path = images
-        .store(png, end(), lab.link.clone())
-        .map_err(|refusal| refusal.message)?;
-    assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("01.png"));
-    lab.link.end();
-    assert!(images.store(png, end(), lab.link.clone()).is_err());
+    let image = Encoded::image(vec![0; 8])?;
+    let (began, begins) = mpsc::channel();
+    let (go, goes) = mpsc::channel::<()>();
+    std::thread::scope(|scope| -> Result<(), Error> {
+        // The writer has begun when it asks, and goes on when it is told to.
+        let (files, sent) = (&images, &image);
+        let writer = scope
+            .spawn(move || files.write(sent, || began.send(()).is_ok() && goes.recv().is_ok()));
+        begins.recv()?;
+        let busy = images.write(&image, || true).unwrap_err();
+        assert!(busy.message().contains("earlier"), "{busy:?}");
+        let removal = scope.spawn(|| images.remove().map_err(|error| error.to_string()));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!removal.is_finished());
+        go.send(())?;
+        assert!(writer.join().map_err(|_| "writer")?.is_ok());
+        removal.join().map_err(|_| "removal")??;
+        Ok(())
+    })?;
+    assert_eq!(std::fs::read_dir(parent.path())?.count(), 0);
+    let late = images.write(&image, || true).unwrap_err();
+    assert!(late.message().contains("ended"), "{late:?}");
     Ok(())
+}
+
+#[test]
+fn a_file_that_nobody_waits_for_is_not_begun() -> Result<(), Error> {
+    let parent = tempfile::tempdir()?;
+    let images = Images::create_in(parent.path())?;
+    let left = images.write(&Encoded::image(vec![0; 8])?, || false);
+    assert_eq!(left.unwrap_err().code(), FAILED);
+    // Only the mark.
+    assert_eq!(std::fs::read_dir(&images.0.path)?.count(), 1);
+    images.remove()
 }
 
 #[test]
@@ -181,8 +205,7 @@ fn a_replaced_directory_is_neither_written_nor_removed() -> Result<(), Error> {
     std::fs::rename(&path, parent.path().join("moved"))?;
     std::os::unix::fs::symlink(&other, &path)?;
     let sound = Encoded::sound(vec![1]).map_err(|_| "sound")?;
-    assert!(images.write(&sound).is_err() && images.remove().is_err());
-    images.discard(&path.join("01.png"));
+    assert!(images.write(&sound, || true).is_err() && images.remove().is_err());
     assert_eq!(std::fs::read_dir(&other)?.count(), 2);
     assert_eq!(
         std::fs::read(other.join(PROJECTS).join("song.ptz.zip"))?,
@@ -193,7 +216,7 @@ fn a_replaced_directory_is_neither_written_nor_removed() -> Result<(), Error> {
     let live = Images::create_in(parent.path())?;
     std::fs::remove_file(&path)?;
     std::fs::rename(&live.0.path, &path)?;
-    assert!(images.write(&sound).is_err() && images.remove().is_err());
+    assert!(images.write(&sound, || true).is_err() && images.remove().is_err());
     assert!(path.join(MARK).exists());
     Ok(())
 }
@@ -234,15 +257,15 @@ fn only_the_copy_of_a_project_ends_with_the_session() -> Result<(), Error> {
 #[test]
 fn a_file_saved_under_the_name_of_an_output_is_kept() -> Result<(), Error> {
     let parent = tempfile::tempdir()?;
-    let sound = Encoded::sound(vec![1; 8]).map_err(|r| r.message)?;
+    let sound = Encoded::sound(vec![1; 8])?;
     for at_exit in [true, false] {
         let images = Images::create_in(parent.path())?;
         let path = images.0.path.clone();
         // One before the session used the name, and one in place of its file.
         std::fs::write(path.join("01.wav"), "mine")?;
-        assert!(images.write(&sound).is_err());
-        let second = images.write(&sound).map_err(|r| r.message)?;
-        let third = images.write(&sound).map_err(|r| r.message)?;
+        assert!(images.write(&sound, || true).is_err());
+        let second = images.write(&sound, || true)?;
+        let third = images.write(&sound, || true)?;
         let export = path.join("export");
         std::fs::write(&export, [2; 8])?;
         std::fs::rename(&export, &second)?;

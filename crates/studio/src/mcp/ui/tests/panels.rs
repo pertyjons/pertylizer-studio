@@ -93,11 +93,16 @@ fn a_number_is_typed_over_and_escape_keeps_it() -> Checked {
         let id = number(&mut lab)?["id"].clone();
         lab.input(json!([
             {"do":"click","id":id},
-            {"do":"key","key":"Enter"},
-            {"do":"text","id":id,"text":"37"},
+            {"do":"text","text":"37"},
             {"do":"key","key":key},
         ]))?;
         assert_eq!(number(&mut lab)?["value"]["number"], expected, "{key}");
     }
+    // Without the focus, and as one step.
+    lab.press("Tab")?;
+    assert_ne!(number(&mut lab)?["focused"], true);
+    let id = number(&mut lab)?["id"].clone();
+    lab.input(json!([{"do":"set_value","id":id,"value":41}]))?;
+    assert_eq!(number(&mut lab)?["value"]["number"], 41);
     Ok(())
 }

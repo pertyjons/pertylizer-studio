@@ -1,16 +1,15 @@
-//! What Studio tells beside pert-ui's own tools. These run on the UI thread.
-use super::{
-    activity, layout,
-    measure::{self, Taken},
-    playback,
-};
+//! What Studio tells beside pert-ui's own tools. They read on the UI thread.
+use super::{activity, capture::Images, layout, measure, playback};
 use crate::app::Automation;
-use pert_ui::{ApplicationError, Runtime, RuntimeError};
-use pert_ui_mcp::ApplicationTool;
+use pert_ui::{Runtime, RuntimeError};
+use pert_ui_mcp::{ApplicationTool, ToolFailure};
 use schemars::JsonSchema;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::cell::RefCell;
+
+/// Arguments that a client can put right by reading the message.
+pub(super) const INVALID: &str = "invalid_arguments";
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +24,14 @@ pub(super) struct Activity {
 #[serde(deny_unknown_fields)]
 struct Nothing {}
 
+pub(super) fn schema<T: JsonSchema>() -> Value {
+    schemars::schema_for!(T).to_value()
+}
+
+pub(super) fn read<T: DeserializeOwned>(arguments: Value) -> Result<T, ToolFailure> {
+    serde_json::from_value(arguments).map_err(|error| ToolFailure::new(INVALID, error.to_string()))
+}
+
 /// A read-only tool whose schema is that of the arguments it takes.
 fn reading<T: DeserializeOwned + JsonSchema>(
     name: &str,
@@ -32,23 +39,15 @@ fn reading<T: DeserializeOwned + JsonSchema>(
     run: impl Fn(&mut Runtime, T) -> Result<Value, RuntimeError> + 'static,
 ) -> ApplicationTool {
     ApplicationTool::new(name, description, move |ui, arguments| {
-        run(
-            ui,
-            serde_json::from_value(arguments).map_err(ApplicationError::new)?,
-        )
+        run(ui, read(arguments)?)
     })
-    .input_schema(schemars::schema_for!(T).to_value())
+    .input_schema(schema::<T>())
     .read_only(true)
 }
 
-pub(super) fn refuse<T>(message: impl Into<String>) -> Result<T, RuntimeError> {
-    Err(ApplicationError::from(message.into()).into())
-}
-
-pub(super) fn all(app: &Automation, taken: &Taken) -> Vec<ApplicationTool> {
-    let (console, played, shown) = (app.clone(), app.clone(), app.clone());
+pub(super) fn all(app: &Automation, images: &Images) -> Vec<ApplicationTool> {
+    let (console, played) = (app.clone(), app.clone());
     let snapshot = RefCell::new(activity::Snapshot::default());
-    let taken = taken.clone();
     vec![
         reading(
             "studio_activity",
@@ -57,7 +56,7 @@ pub(super) fn all(app: &Automation, taken: &Taken) -> Vec<ApplicationTool> {
                 if request.offset == 0 {
                     snapshot.replace(activity::Snapshot::new(console.activity()?));
                 }
-                snapshot.borrow().page(request.offset)
+                Ok(snapshot.borrow().page(request.offset)?)
             },
         ),
         reading(
@@ -65,14 +64,13 @@ pub(super) fn all(app: &Automation, taken: &Taken) -> Vec<ApplicationTool> {
             "Tell how long the latest playback took to render, block by block, while it plays or after it ended. Percent compares with block_ms, the time a block plays. blocks_too_slow counts blocks that took longer than that, which a queue can hide. missing_frames counts what the audio device lacked, and is null in a muted session. percent_99_of_100 is null above 200.",
             move |_, _: Nothing| match played.playback()? {
                 Some(latest) => Ok(playback::describe(latest)),
-                None => refuse("Nothing has played. Start playback first"),
+                None => {
+                    let message = "Nothing has played. Start playback first";
+                    Err(ToolFailure::new("no_playback", message).into())
+                }
             },
         ),
-        reading(
-            measure::NAME,
-            "Measure the audio that Analyze shows: the frozen or inspected interval, or up to the last four seconds while playing. Open Analyze before playback starts, or use Render bars there to get the same bars every time. Returns levels, clipped samples, jumps in the waveform, offset, stereo, loudness, onsets, pitch, octave bands, spectrum peaks and a level curve. Set compare to get the change from pinned capture A. If both show the same bars or note, it includes whether they are identical and the level of their difference. Set save to also get a WAV file. Files share the limit of 16 with ui_capture.",
-            move |_, request| measure::take(&shown, &taken, request),
-        ),
+        measure::tool(app.clone(), images.clone()),
         reading(
             "studio_layout_check",
             "List controls that are cut off where no scrolling can show the rest, and texts that end in an ellipsis for lack of room. ui_check finds overlaps and other mistakes. It covers what is mounted now, so open each view, tool window and dialog first.",

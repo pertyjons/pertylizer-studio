@@ -84,6 +84,16 @@ The maintainer approved serving the lab window through pert-ui's MCP crate.
    repeat, and a chosen physical key.
 5. Raise the reply limit of this host to 128 KiB and its time limit to 75 seconds.
 
+### Error reasons amendment, 2026-12-29
+
+The maintainer approved two changes to the protocol that come with pert-ui 0.3.229.
+
+1. An error of Studio's own always has the code `application` and tells more in
+   `reason`: `{"error": {"code", "reason", "message"}}`. `file_failed` and
+   `file_limit` move from `code` to `reason`.
+2. Inspection writes numbers as short decimals. A component has its `key`, and its
+   `path` only when the client asks for it.
+
 ## Options
 
 Classifying each control by its effect was rejected. A menu item, a shortcut

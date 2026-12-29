@@ -281,3 +281,24 @@ paint outside its box, so this is better.
 
 Outside this crate: `testing::Driver` returns `TestError`, which is not `Send`. It cannot
 be turned into a `RuntimeError` with `?` or `ApplicationError::new`, only through its text.
+
+## After 0.3.229
+
+2026-12-29, at `ed577aaa`, in the same kind of window. Studio's half of the tools became simpler:
+the code for a replaced root, for deferred measuring and for its own kinds of errors is gone.
+
+| Problem | Now |
+|---|---|
+| 1. New root | Solved (tested). `reveal` works in the project that was opened, in the same session. |
+| 2. Self-drawn rows | Solved (tried). `{"name_contains":"Analy"}` answers with the tab at once, and `Render` with the tool window's button. |
+| 3. Size of answers | Solved (tried). The first page of the ten views is 9 to 27 KB, and at most 28 KB with everything asked for. |
+| 4. Setting a number | Solved (tried). `set_value` set Frequency to exactly 10000 as one undo step, and refused 1e9. Typing into a focused number works too (tested). |
+| 5. Long work | Solved (tested). `with_work` replaced our shared slot. |
+| 6. A clock that stands still | Not tried again. Our tests let it run. |
+| 7. Smaller things | Numbers are short, `text` goes to the focus, and hovering a tool window's button gives a `Tooltip` after 0.6 seconds (tried). Minimized windows and titles: not tried again. |
+
+Two small wishes remain:
+
+- **Make the conversion from `f32` to its short decimal public.** A component of one's own should
+  report numbers as the built-in ones do, and Studio had to copy that line.
+- **Let `ui_check` report what is cut off or shortened.** Studio keeps a tool for it.

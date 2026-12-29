@@ -96,7 +96,7 @@ authored routes, and the Script card shows two declared parameters. See
 Run from the repository root with Python 3.9+ and Pillow. This local check
 uses the locked pert-ui CPU renderer, bundled fonts and display scale 1.
 Review the [references](visual/) on Linux x86-64 with the locked
-pert-ui revision `94853fb3`.
+pert-ui revision `ed577aaa`.
 
 ```sh
 python3 -B crates/pertylizer-studio/check_visual.py
@@ -1318,7 +1318,7 @@ cargo run --locked
 ```
 
 The remaining commands assume this crate's directory. Cargo fetches pert-ui,
-pert-ui-extras and pert-ui-noto 0.3.228 at Git revision `94853fb3`.
+pert-ui-extras and pert-ui-noto 0.3.229 at Git revision `ed577aaa`.
 A clean build needs access to that commit, either on the remote or in Cargo's Git cache.
 Studio starts with system fonts unless the user has chosen others.
 Headless `--capture` uses system defaults and ignores user preferences.
@@ -1361,8 +1361,8 @@ The tools that start with `ui_` come from pert-ui, and those that start with
 | Tool | Use |
 |---|---|
 | `ui_info` | Tells the windows, the tools and the project's `revision`. |
-| `ui_inspect` | Finds components by `key`, `role`, `name` and more, and gives their `id`, value and place. Set `items` to get the rows of a menu or list, and `properties` for what Studio reports. The key `note-editor` gives the Tracker's cursor, voices, automation lanes, held chord and visible notes, `song-tracker` the rows of every track, and `timeline` the Arrangement's visible tracks and clips. |
-| `ui_input` | Clicks, drags, scrolls, presses keys, types and reveals, in up to 20 steps. A step is refused when something covers its target. |
+| `ui_inspect` | Finds components by `key`, `role`, `name` and more, and gives their `id`, value and place. `name_contains` also finds tabs, menu rows and tool window buttons by their text. Set `items` to get the rows of a menu or list, at most 100 and fewer when they are long (`item_count` counts all), and `properties` for what Studio reports. The key `note-editor` gives the Tracker's cursor, voices, automation lanes, held chord and visible notes, `song-tracker` the rows of every track, and `timeline` the Arrangement's visible tracks and clips. |
+| `ui_input` | Clicks, drags, scrolls, presses keys, types, sets exact numbers and reveals, in up to 20 steps. The pointer is refused when something covers its target. |
 | `ui_wait`, `ui_diff` | Wait for a component or a value, and compare with an earlier inspection. |
 | `ui_hit_test`, `ui_check` | Tell what a press would reach, and list overlaps and other layout mistakes. `ui_check` needs a debug build. |
 | `ui_capture` | Saves a PNG and returns its path. With `marks` the controls are framed and numbered with their ids. |
@@ -1371,11 +1371,13 @@ The tools that start with `ui_` come from pert-ui, and those that start with
 | `studio_playback` | Tells how long the latest playback took to render, how many blocks were too slow and how many frames the audio device lacked. |
 | `studio_layout_check` | Lists controls that are cut off for good and texts that are shortened. |
 
-An error has the form `{"error": {"code": …, "message": …}}`. Opening another
-project replaces every component, and ids from before answer `gone`.
+An error has the form `{"error": {"code": …, "message": …}}`. Those that Studio adds
+have the code `application` and a `reason`, such as `no_audio` or `file_limit`. Opening
+another project replaces every component, and ids from before answer `gone`.
 
-To set a number, click it, press `Enter`, send `text` to its id and press
-`Enter` again.
+To set a slider, a dial or a number field, use the step
+`{"do": "set_value", "id": …, "value": …}`. It sets the exact number, as one
+edit, or refuses it.
 
 Each `studio_activity` entry contains `elapsed_ms` from session start, `source`,
 `level` (Info, Warning or Error), `message` and `continued`. When `continued`
