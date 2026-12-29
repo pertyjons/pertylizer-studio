@@ -122,8 +122,6 @@ pub struct SaveSessionClosure<E: std::error::Error + 'static> {
     /// Failed allocation may have left a directory without a claimed head.
     /// Close releases that reservation explicitly through this receipt.
     pub abandoned_allocation: Option<RecoveryAllocationAbandonment>,
-    /// Failure to discover/inherit old untracked cleanup never reverses close.
-    pub warning: Option<SaveError<E>>,
 }
 #[must_use]
 pub struct SaveReplacement<P, E: std::error::Error + 'static> {

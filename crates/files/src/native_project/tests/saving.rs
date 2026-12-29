@@ -39,7 +39,7 @@ fn native_save_round_trips_real_pcm_and_retains_the_exact_opened_path() {
     }
     assert_eq!(service.observe(&id).unwrap().dirty, DirtyState::Clean);
     let closed = service.close(&id, CloseDisposition::Clean).unwrap();
-    assert!(closed.cleanup.is_empty() && closed.warning.is_none());
+    assert!(closed.cleanup.is_empty());
     assert!(service.snapshot(&id).is_err());
 }
 
@@ -78,7 +78,7 @@ fn failed_open_foreign_handle_and_refused_close_preserve_the_dirty_incumbent() {
     assert_eq!(service.observe(&id).unwrap().dirty, DirtyState::Dirty);
     assert_eq!(service.active_path(&id).unwrap().unwrap().as_path(), source);
     let closed = service.close(&id, CloseDisposition::Discard).unwrap();
-    assert!(closed.warning.is_none() && closed.cleanup.is_empty());
+    assert!(closed.cleanup.is_empty());
 }
 
 #[test]

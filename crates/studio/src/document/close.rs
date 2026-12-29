@@ -17,15 +17,12 @@ impl CloseDocument {
             return Err("The document changed before replacement".into());
         }
         let receipt = service.close(&self.id, self.disposition)?;
-        if receipt.cleanup.is_empty()
-            && receipt.warning.is_none()
-            && receipt.abandoned_allocation.is_none()
-        {
+        if receipt.cleanup.is_empty() && receipt.abandoned_allocation.is_none() {
             Ok(None)
         } else {
             Ok(Some(format!(
-                "Recovery cleanup: {:?}; warning: {:?}; abandoned allocation: {:?}",
-                receipt.cleanup, receipt.warning, receipt.abandoned_allocation
+                "Recovery cleanup: {:?}; abandoned allocation: {:?}",
+                receipt.cleanup, receipt.abandoned_allocation
             )))
         }
     }

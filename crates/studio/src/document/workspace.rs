@@ -95,15 +95,13 @@ impl Workspace {
                 })();
                 match cleanup {
                     Ok(receipt)
-                        if receipt.cleanup.is_empty()
-                            && receipt.warning.is_none()
-                            && receipt.abandoned_allocation.is_none() =>
+                        if receipt.cleanup.is_empty() && receipt.abandoned_allocation.is_none() =>
                     {
                         Err(error)
                     }
                     Ok(receipt) => Err(format!(
-                        "{error}. Candidate cleanup: {:?}, warning: {:?}, allocation: {:?}",
-                        receipt.cleanup, receipt.warning, receipt.abandoned_allocation
+                        "{error}. Candidate cleanup: {:?}, allocation: {:?}",
+                        receipt.cleanup, receipt.abandoned_allocation
                     )
                     .into()),
                     Err(cleanup) => {

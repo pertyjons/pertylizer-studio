@@ -102,6 +102,9 @@ fn a_finished_export_makes_way_for_the_next_and_for_quitting() -> Result<(), Err
     assert!(message.starts_with("WAV export failed: "), "{message}");
     assert_eq!(std::fs::read(&taken)?, b"Not an export");
     assert!(!workspace.has_render()?);
+    // A close that something else stops leaves the exporter usable.
     assert!(workspace.can_quit()?);
+    let (level, message) = settle(&song, &directory.path().join("later.wav"))?;
+    assert_eq!(level, Level::Info, "{message}");
     Ok(())
 }

@@ -77,10 +77,8 @@ impl Workspace {
             }
             return Ok(false);
         }
-        Ok(matches!(
-            jobs.close()?,
-            perty_project::authoring::jobs::CloseResult::Ready
-        ))
+        // The window can still stay open, so the exporter must keep taking jobs.
+        Ok(true)
     }
     pub fn render_status(&self) -> Result<JobObservation, Error> {
         let mut retained = self.renders.borrow_mut();

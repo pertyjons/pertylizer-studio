@@ -2,7 +2,6 @@ use super::*;
 
 pub(super) struct ClosePreparation<E: std::error::Error + 'static> {
     cleanup: Vec<RecoveryCleanup<E>>,
-    warning: Option<SaveError<E>>,
 }
 
 /// Preflighted file-session close. Hold exclusive root authority while the host
@@ -314,7 +313,6 @@ impl<B: SaveBackend> SaveHost<B> {
     ) -> HostResult<ClosePreparation<B::Error>, B> {
         Ok(ClosePreparation {
             cleanup: self.receipt::<SaveSessionClosure<B::Error>>()?,
-            warning: None,
         })
     }
     pub(super) fn finish_close(
@@ -386,7 +384,6 @@ impl<B: SaveBackend> SaveHost<B> {
             }),
             session: closed.id,
             cleanup,
-            warning: preparation.warning,
         }
     }
     /// One-call close for an idle incumbent. Live runtimes first use
