@@ -248,11 +248,10 @@ impl LiveInputStream {
         )
         .map_err(preparation)?;
         control.latch_store(&mut ingress)?;
-        let publication_bytes = arbiter.retained_backing_bytes().map_err(preparation)?;
         let bytes = PreparedBytes::measured(
             metadata
-                .checked_add(ingress.storage_bytes().map_err(preparation)?.get())
-                .and_then(|n| n.checked_add(publication_bytes.get()))
+                .checked_add(ingress.storage_bytes().get())
+                .and_then(|n| n.checked_add(arbiter.storage_bytes().get()))
                 .ok_or(LiveInputError::Bytes)?,
         );
         if bytes > ceiling {

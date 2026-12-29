@@ -55,18 +55,18 @@ impl ProjectSnapshot {
     pub(in crate::authoring) fn lifetime(&self) -> SnapshotLifetime {
         SnapshotLifetime(Arc::clone(&self.owner))
     }
-    /// Complete retained requested backing for one pin, including its inline
-    /// handle and all reachable owners without sharing credit. This is separate
-    /// from encoded-size admission. See snapshot_storage's supported-build Arc
-    /// assumption and allocator-overhead exclusions before using it as a grant.
-    pub fn retained_storage_bytes(
-        &self,
-    ) -> Result<
-        crate::snapshot_storage::SnapshotStorageBytes,
-        crate::snapshot_storage::SnapshotStorageError,
-    > {
-        use crate::snapshot_storage::{HeapBacking, bytes};
-        self.heap_backing()?.add(bytes::<Self>(1)?)
+    /// Estimated memory of this snapshot, for bounding what is kept for undo:
+    /// eight times the encoded document, plus its audio. Audio that other
+    /// snapshots share is counted in each of them.
+    pub fn retained_bytes(&self) -> super::operations::HistoryByteCount {
+        const DOCUMENT_FACTOR: u64 = 8;
+        let count = |bytes: usize| u64::try_from(bytes).unwrap_or(u64::MAX);
+        let document = count(self.content.encoded.len()).saturating_mul(DOCUMENT_FACTOR);
+        super::operations::HistoryByteCount::new(
+            self.assets().iter().fold(document, |total, asset| {
+                total.saturating_add(count(asset.bytes().len()))
+            }),
+        )
     }
     pub(super) fn shares_lifetime(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.owner, &other.owner)
@@ -84,16 +84,6 @@ impl ProjectSnapshot {
         &self.content.assets
     }
 }
-crate::snapshot_storage::fields!(SnapshotContent {
-    document,
-    assets,
-    encoded
-});
-crate::snapshot_storage::fields!(ProjectSnapshot {
-    revision,
-    content,
-    owner
-});
 
 /// Privileged publication primitive. 10B must still admit typed operation effects
 /// and fresh creation IDs; a high-water floor alone cannot distinguish ID reuse

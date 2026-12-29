@@ -1,5 +1,4 @@
 //! Lower project, track, and clip automation lanes into sorted exact Core parameter events.
-mod quote;
 mod segments;
 mod targets;
 mod values;
@@ -8,7 +7,7 @@ use perty_engine::{
     ir::parameters,
     plan::{CompiledPlan, ParameterSlot},
     quantities::ParameterValue,
-    schedule::exact::{ExactCompiledPayload, ExactPlanEvent},
+    schedule::exact::{ExactCompiledPayload, ExactPlanEvent, notes::ExactNoteEventCount},
     tempo::{MusicalTick, TempoMap},
     time::{PlanPosition, QUANTUM_FRAMES},
 };
@@ -24,10 +23,9 @@ use perty_project::{
         ClipLane, ClipTargetResolution, LoopMode, MixParameter, Placement, ResolvedClipTarget,
     },
 };
-pub(super) use quote::AutomationStorageQuote;
 use segments::{
-    AutomationSegment, ClipWindow, ExpandedLane, effective_clip_span, expand_absolute_segments,
-    expand_clip_segments, first_staggered_sample, staggered_sample_count,
+    AutomationSegment, ClipWindow, ExpandedLane, expand_absolute_segments, expand_clip_segments,
+    first_staggered_sample, staggered_sample_count,
 };
 use targets::{resolve_absolute_target, resolve_clip_lane};
 use values::{ValueMap, evaluate_curve, find_authored_node, node_parameter};
@@ -144,23 +142,20 @@ pub(super) fn has_automation(snapshot: &ProjectSnapshot) -> bool {
 pub(super) fn collect_events(
     snapshot: &ProjectSnapshot,
     plan: &CompiledPlan,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     tempo_map: &TempoMap,
     stop_tick: Option<SongTick>,
-    quote: AutomationStorageQuote,
+    limit: ExactNoteEventCount,
     reserved_note_events: usize,
 ) -> Result<Vec<ExactPlanEvent>> {
-    if !has_automation(snapshot) || quote.max_segments().get() == 0 {
+    if !has_automation(snapshot) {
         return Ok(Vec::new());
     }
     let data = snapshot.document().data();
-    let mut lanes: Vec<ExpandedLane> =
-        source_storage::reserve(quote.max_lanes(), "automation lanes")?;
-    let mut all_slots: Vec<(ParameterSlot, ValueMap)> =
-        source_storage::reserve(quote.max_slots(), "automation target slots")?;
-    let mut all_segments: Vec<AutomationSegment> =
-        source_storage::reserve(quote.max_segments(), "automation segments")?;
+    let mut lanes: Vec<ExpandedLane> = Vec::new();
+    let mut all_slots: Vec<(ParameterSlot, ValueMap)> = Vec::new();
+    let mut all_segments: Vec<AutomationSegment> = Vec::new();
 
     // 1. Project-level automation lanes.
     for lane in &data.automation {
@@ -177,18 +172,14 @@ pub(super) fn collect_events(
             &mut all_slots,
         )?;
         let seg_start = all_segments.len();
-        let seg_len = expand_absolute_segments(&lane.points, &mut all_segments)?;
-        source_storage::push(
-            &mut lanes,
-            ExpandedLane {
-                slot_start,
-                slot_len,
-                seg_start,
-                seg_len,
-                phase_bucket: 0,
-            },
-            "automation lanes",
-        )?;
+        let seg_len = expand_absolute_segments(&lane.points, &mut all_segments, limit)?;
+        lanes.push(ExpandedLane {
+            slot_start,
+            slot_len,
+            seg_start,
+            seg_len,
+            phase_bucket: 0,
+        });
     }
 
     // 2. Track-level automation lanes (instrument tracks & enabled automation tracks).
@@ -216,18 +207,14 @@ pub(super) fn collect_events(
                         &mut all_slots,
                     )?;
                     let seg_start = all_segments.len();
-                    let seg_len = expand_absolute_segments(&lane.points, &mut all_segments)?;
-                    source_storage::push(
-                        &mut lanes,
-                        ExpandedLane {
-                            slot_start,
-                            slot_len,
-                            seg_start,
-                            seg_len,
-                            phase_bucket: 0,
-                        },
-                        "automation lanes",
-                    )?;
+                    let seg_len = expand_absolute_segments(&lane.points, &mut all_segments, limit)?;
+                    lanes.push(ExpandedLane {
+                        slot_start,
+                        slot_len,
+                        seg_start,
+                        seg_len,
+                        phase_bucket: 0,
+                    });
                 }
             }
             Track::Automation(t) => {
@@ -260,18 +247,14 @@ pub(super) fn collect_events(
                         &mut all_slots,
                     )?;
                     let seg_start = all_segments.len();
-                    let seg_len = expand_absolute_segments(&lane.points, &mut all_segments)?;
-                    source_storage::push(
-                        &mut lanes,
-                        ExpandedLane {
-                            slot_start,
-                            slot_len,
-                            seg_start,
-                            seg_len,
-                            phase_bucket: 0,
-                        },
-                        "automation lanes",
-                    )?;
+                    let seg_len = expand_absolute_segments(&lane.points, &mut all_segments, limit)?;
+                    lanes.push(ExpandedLane {
+                        slot_start,
+                        slot_len,
+                        seg_start,
+                        seg_len,
+                        phase_bucket: 0,
+                    });
                 }
             }
         }
@@ -306,6 +289,7 @@ pub(super) fn collect_events(
                             stop_tick,
                         },
                         &mut all_segments,
+                        limit,
                     )?;
                     if seg_len == 0 {
                         continue;
@@ -320,17 +304,13 @@ pub(super) fn collect_events(
                         lane,
                         &mut all_slots,
                     )?;
-                    source_storage::push(
-                        &mut lanes,
-                        ExpandedLane {
-                            slot_start,
-                            slot_len,
-                            seg_start,
-                            seg_len,
-                            phase_bucket: 0,
-                        },
-                        "automation lanes",
-                    )?;
+                    lanes.push(ExpandedLane {
+                        slot_start,
+                        slot_len,
+                        seg_start,
+                        seg_len,
+                        phase_bucket: 0,
+                    });
                 }
             }
             Placement::Automation(ap) => {
@@ -364,6 +344,7 @@ pub(super) fn collect_events(
                             stop_tick,
                         },
                         &mut all_segments,
+                        limit,
                     )?;
                     if seg_len == 0 {
                         continue;
@@ -378,17 +359,13 @@ pub(super) fn collect_events(
                         lane,
                         &mut all_slots,
                     )?;
-                    source_storage::push(
-                        &mut lanes,
-                        ExpandedLane {
-                            slot_start,
-                            slot_len,
-                            seg_start,
-                            seg_len,
-                            phase_bucket: 0,
-                        },
-                        "automation lanes",
-                    )?;
+                    lanes.push(ExpandedLane {
+                        slot_start,
+                        slot_len,
+                        seg_start,
+                        seg_len,
+                        phase_bucket: 0,
+                    });
                 }
             }
         }
@@ -403,10 +380,9 @@ pub(super) fn collect_events(
         None => None,
     };
 
-    // Pre-project segment endpoints once into a single flat pre-quoted buffer so we can compute
-    // exact ramp strides within both compiled_event_share and quote.max_events().
-    let mut seg_frames: Vec<(u64, u64)> =
-        source_storage::reserve(quote.max_segments(), "automation segment frames")?;
+    // Pre-project segment endpoints once into a single flat buffer so we can compute
+    // exact ramp strides within both compiled_event_share and the event limit.
+    let mut seg_frames: Vec<(u64, u64)> = Vec::new();
     let mut breakpoint_events = 0usize;
     let mut total_ramp_slot_frames = 0u128;
     for lane in &lanes {
@@ -419,22 +395,16 @@ pub(super) fn collect_events(
             let p1 = tempo_map
                 .position_of(MusicalTick::new(seg.emit_end_tick.as_u64()))?
                 .as_u64();
-            source_storage::push(&mut seg_frames, (p0, p1), "automation segment frames")?;
+            seg_frames.push((p0, p1));
             if stop_pos.is_none_or(|stop| p0 < stop.as_u64()) {
-                breakpoint_events = breakpoint_events.checked_add(slot_count).ok_or(
-                    source_storage::SourceStorageError::Capacity {
-                        name: "automation raw events",
-                        limit: quote.max_events(),
-                    },
-                )?;
+                breakpoint_events = breakpoint_events
+                    .checked_add(slot_count)
+                    .ok_or(Fault::AutomationEvents { limit })?;
             }
             if seg.emit_end && stop_pos.is_none_or(|stop| p1 < stop.as_u64()) {
-                breakpoint_events = breakpoint_events.checked_add(slot_count).ok_or(
-                    source_storage::SourceStorageError::Capacity {
-                        name: "automation raw events",
-                        limit: quote.max_events(),
-                    },
-                )?;
+                breakpoint_events = breakpoint_events
+                    .checked_add(slot_count)
+                    .ok_or(Fault::AutomationEvents { limit })?;
             }
             if !matches!(seg.curve, AutomationCurve::Step) && p1 > p0 {
                 let end = stop_pos.map_or(p1, |stop| p1.min(stop.as_u64()));
@@ -446,16 +416,12 @@ pub(super) fn collect_events(
         }
     }
 
-    let max_events = quote.max_events().get();
+    let max_events = limit.get();
     if breakpoint_events > max_events {
-        return Err(source_storage::SourceStorageError::Capacity {
-            name: "automation raw events",
-            limit: quote.max_events(),
-        }
-        .into());
+        return Err(Fault::AutomationEvents { limit });
     }
 
-    // Respect compiled_event_share and the quoted event budget (minus reserved note events)
+    // Respect compiled_event_share and the event limit (minus reserved note events)
     // by packing whole lanes (keeping channel fader + post-fader sends synchronized) into
     // quantum phase buckets and choosing a stride that preserves ramp interpolation.
     let share = usize::try_from(plan.compiled_event_share().get()).unwrap_or(1);
@@ -504,11 +470,7 @@ pub(super) fn collect_events(
     let ramp_budget = available_events.saturating_sub(breakpoint_events);
     if ramped_slots_needing_interior > 0 {
         if ramp_budget < ramped_slots_needing_interior {
-            return Err(source_storage::SourceStorageError::Capacity {
-                name: "automation raw events",
-                limit: quote.max_events(),
-            }
-            .into());
+            return Err(Fault::AutomationEvents { limit });
         }
         if total_ramp_slot_frames > 0 {
             let min_step_frames = total_ramp_slot_frames.div_ceil(ramp_budget as u128).max(1);
@@ -523,11 +485,7 @@ pub(super) fn collect_events(
         let final_samples: u128;
         loop {
             let Some(candidate_step) = stride_quanta.checked_mul(u64::from(QUANTUM_FRAMES)) else {
-                return Err(source_storage::SourceStorageError::Capacity {
-                    name: "automation raw events",
-                    limit: quote.max_events(),
-                }
-                .into());
+                return Err(Fault::AutomationEvents { limit });
             };
             let mut exact_samples: u128 = 0;
             for lane in &lanes {
@@ -556,20 +514,12 @@ pub(super) fn collect_events(
                 break;
             }
             let Some(doubled) = stride_quanta.checked_mul(2) else {
-                return Err(source_storage::SourceStorageError::Capacity {
-                    name: "automation raw events",
-                    limit: quote.max_events(),
-                }
-                .into());
+                return Err(Fault::AutomationEvents { limit });
             };
             stride_quanta = doubled;
         }
         if final_samples == 0 {
-            return Err(source_storage::SourceStorageError::Capacity {
-                name: "automation raw events",
-                limit: quote.max_events(),
-            }
-            .into());
+            return Err(Fault::AutomationEvents { limit });
         }
     }
     let step_frames = if ramped_slots_needing_interior == 0 {
@@ -582,9 +532,8 @@ pub(super) fn collect_events(
 
     let ticks_per_beat = f64::from(perty_engine::tempo::TICKS_PER_QUARTER);
 
-    // Collect (position, lane_order, slot, physical_value) within pre-quoted capacity.
-    let mut raw: Vec<(u64, usize, ParameterSlot, f32)> =
-        source_storage::reserve(quote.max_events(), "automation raw events")?;
+    // Collect (position, lane_order, slot, physical_value) within the event limit.
+    let mut raw: Vec<(u64, usize, ParameterSlot, f32)> = Vec::new();
     for (lane_ord, lane) in lanes.iter().enumerate() {
         let lane_slots = &all_slots[lane.slot_start..lane.slot_start + lane.slot_len];
         let segs = &all_segments[lane.seg_start..lane.seg_start + lane.seg_len];
@@ -603,11 +552,7 @@ pub(super) fn collect_events(
                 return Ok(());
             }
             for &(slot, map) in lane_slots {
-                source_storage::push(
-                    raw,
-                    (pos, lane_ord, slot, map.map(unit_val)),
-                    "automation raw events",
-                )?;
+                raw.push((pos, lane_ord, slot, map.map(unit_val)));
             }
             Ok(())
         };
@@ -654,10 +599,7 @@ pub(super) fn collect_events(
 
     // Sort by (position, slot index, lane_ord) to deduplicate same-(position, slot) keeping the last writer.
     raw.sort_by_key(|&(pos, lane_ord, slot, _)| (pos, slot.index(), lane_ord));
-    let mut deduped: Vec<(u64, usize, ParameterSlot, f32)> = source_storage::reserve(
-        source_storage::SourceStorageEntries::new(raw.len()),
-        "automation deduped events",
-    )?;
+    let mut deduped: Vec<(u64, usize, ParameterSlot, f32)> = Vec::new();
     for entry in raw {
         if let Some(last) = deduped.last_mut()
             && last.0 == entry.0
@@ -665,29 +607,22 @@ pub(super) fn collect_events(
         {
             *last = entry;
         } else {
-            source_storage::push(&mut deduped, entry, "automation deduped events")?;
+            deduped.push(entry);
         }
     }
     // Re-sort strictly by (position, lane_ord, slot) for deterministic emission order.
     deduped.sort_by_key(|&(pos, lane_ord, slot, _)| (pos, lane_ord, slot.index()));
 
-    let mut events = source_storage::reserve(
-        source_storage::SourceStorageEntries::new(deduped.len()),
-        "automation exact events",
-    )?;
+    let mut events = Vec::new();
     for (pos, _, slot, value) in deduped {
         let param_val = ParameterValue::new(value)?;
-        source_storage::push(
-            &mut events,
-            ExactPlanEvent::new(
-                PlanPosition::new(pos),
-                ExactCompiledPayload::SetParameter {
-                    slot,
-                    value: param_val,
-                },
-            ),
-            "automation exact events",
-        )?;
+        events.push(ExactPlanEvent::new(
+            PlanPosition::new(pos),
+            ExactCompiledPayload::SetParameter {
+                slot,
+                value: param_val,
+            },
+        ));
     }
     Ok(events)
 }

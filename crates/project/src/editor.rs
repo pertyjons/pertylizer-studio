@@ -1,8 +1,5 @@
 //! Persisted presentation intent and typed references; no frontend widget state.
 
-#[path = "snapshot_storage/editor.rs"]
-mod snapshot_backing;
-
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 

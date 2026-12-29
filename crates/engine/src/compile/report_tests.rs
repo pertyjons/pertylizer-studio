@@ -1,11 +1,9 @@
 use super::*;
 use crate::{
-    compile::storage::{PreparationEntries, PreparationStage, PreparationStorageError, faults},
     ir::{ExecutionScope, SignalDomain},
-    latency::{CompensationPolicy, LatencyStorageShape},
+    latency::CompensationPolicy,
     quantities::{Amplitude, CostRatio, CutoffFrequency, Resonance, SampleRate},
-    report::{LatencyAccounting, LatencyContributor, ReportStorageQuote},
-    tests::render_allocation::measure_allocations,
+    report::{LatencyAccounting, LatencyContributor},
 };
 fn profile(layout: ChannelLayout, hz: f32, advisory: bool) -> HostProfile {
     let p =
@@ -243,7 +241,7 @@ fn fixed_rows_match_all_original_formulas_and_complete_reports() {
                                 arena,
                                 inserted,
                                 tuning,
-                                input.map(|x| x.try_copy_for_report().unwrap()),
+                                input.cloned(),
                                 history,
                             );
                             assert_eq!(actual.rows().len(), ResourceField::COUNT);
@@ -256,144 +254,6 @@ fn fixed_rows_match_all_original_formulas_and_complete_reports() {
                 }
             }
         }
-    }
-}
-#[test]
-fn compiler_envelope_is_inline_and_direct_copy_quote_matches_actual_backing() {
-    let ir = feedback(false);
-    let p = profile(ChannelLayout::Stereo, 48_000.0, false);
-    let source = paths(&ir, &p);
-    let rows = build_rows(&ir, &p, 137, 3, 211, 511, Some(&source));
-    let quantities = ReportedQuantities::new(
-        crate::quantities::ScriptWorkPerQuantum::NONE,
-        IrObject::Plan,
-        None,
-    );
-    let mut quote = None;
-    assert_eq!(
-        measure_allocations(|| quote = Some(ReportStorageQuote::for_graph(&ir).unwrap()))
-            .count_total,
-        0
-    );
-    let quote = quote.unwrap();
-    let mut held = None;
-    let info = measure_allocations(|| {
-        held = Some(ResourceReport::compiler(
-            rows,
-            None,
-            quantities,
-            p.capabilities().source(),
-        ))
-    });
-    assert_eq!(info.count_total, 0);
-    assert_eq!(info.bytes_current, 0);
-    assert_eq!(
-        held.take().unwrap().storage_backing_bytes().unwrap(),
-        PreparedBytes::NONE
-    );
-    let info = measure_allocations(|| {
-        held = Some(ResourceReport::compiler(
-            rows,
-            Some(source.try_copy_for_report().unwrap()),
-            quantities,
-            p.capabilities().source(),
-        ))
-    });
-    let held = held.unwrap();
-    assert_eq!(info.count_total, 3);
-    assert!(info.bytes_max <= quote.backing_bound().get());
-    assert_eq!(
-        i64::try_from(held.storage_backing_bytes().unwrap().get()).unwrap(),
-        info.bytes_current
-    );
-    let copied = held.latency().paths().unwrap();
-    assert_eq!(
-        ReportStorageQuote::for_shape(LatencyStorageShape {
-            nodes: PreparationEntries::new(copied.paths().len()),
-            edges: PreparationEntries::new(copied.edges().len()),
-            feedback: PreparationEntries::new(copied.feedback_boundaries().len()),
-        })
-        .unwrap()
-        .backing_bound(),
-        copied.storage_backing_bytes().unwrap()
-    );
-    assert_eq!(held.latency().paths(), Some(&source));
-    assert_eq!(
-        held.latency().paths().unwrap().prepared_bytes(),
-        source.prepared_bytes()
-    );
-    for extreme in [
-        LatencyStorageShape {
-            nodes: PreparationEntries::new(usize::MAX),
-            ..LatencyStorageShape::default()
-        },
-        LatencyStorageShape {
-            edges: PreparationEntries::new(usize::MAX),
-            ..LatencyStorageShape::default()
-        },
-        LatencyStorageShape {
-            feedback: PreparationEntries::new(usize::MAX),
-            ..LatencyStorageShape::default()
-        },
-    ] {
-        assert!(matches!(
-            ReportStorageQuote::for_shape(extreme),
-            Err(PreparationStorageError::Layout {
-                stage: PreparationStage::Report
-            })
-        ));
-    }
-}
-#[test]
-fn every_direct_copy_reservation_refuses_without_leaking_then_succeeds() {
-    let ir = feedback(false);
-    let p = profile(ChannelLayout::Stereo, 48_000.0, false);
-    let source = paths(&ir, &p);
-    for after in 0..3 {
-        let info = measure_allocations(|| {
-            assert!(matches!(
-                faults::after(PreparationStage::Report, after, || source
-                    .try_copy_for_report()),
-                Err(PreparationStorageError::Allocation {
-                    stage: PreparationStage::Report,
-                    ..
-                })
-            ))
-        });
-        assert_eq!(info.bytes_current, 0);
-        assert_eq!(info.count_current, 0);
-    }
-    let mut copy = None;
-    let info = measure_allocations(|| {
-        copy = Some(
-            faults::after(PreparationStage::Report, 3, || source.try_copy_for_report()).unwrap(),
-        )
-    });
-    assert_eq!(info.count_total, 3);
-    assert_eq!(copy.unwrap(), source);
-}
-#[test]
-fn semantic_lowering_fault_wins_over_failed_exact_report_copy() {
-    let ir = feedback(true);
-    let p = profile(ChannelLayout::Stereo, 48_000.0, false);
-    let normal = compile(&ir, &RenderConfig::new(p));
-    assert!(matches!(
-        normal.plan(),
-        Err(CompileError::NodeNotPreparable { .. })
-    ));
-    for after in 3..6 {
-        let outcome = faults::after(PreparationStage::Report, after, || {
-            compile(&ir, &RenderConfig::new(p))
-        });
-        assert_eq!(outcome.plan().unwrap_err(), normal.plan().unwrap_err());
-        assert!(outcome.report().arena_is_estimated());
-        assert!(outcome.report().latency().paths().is_some());
-        assert!(
-            !outcome
-                .warnings()
-                .iter()
-                .any(|w| matches!(w, CompileWarning::ConversionInserted { .. }))
-        );
     }
 }
 #[test]
@@ -439,15 +299,7 @@ fn custom_rows_and_duplicate_latency_contributors_preserve_sequence_and_equality
     );
     assert_ne!(inline, changed);
     let source = paths(&ir, &profile(ChannelLayout::Stereo, 48_000.0, false));
-    let complete = build_report(
-        &ir,
-        &p,
-        0,
-        0,
-        0,
-        Some(source.try_copy_for_report().unwrap()),
-        0,
-    );
+    let complete = build_report(&ir, &p, 0, 0, 0, Some(source.clone()), 0);
     let no_paths = complete.latency().contributors().iter().fold(
         LatencyAccounting::default(),
         |latency, (contributor, frames)| latency.with(*contributor, *frames),
@@ -499,88 +351,4 @@ fn custom_rows_and_duplicate_latency_contributors_preserve_sequence_and_equality
         Some(FrameCount::ZERO)
     );
     assert_eq!(latency, latency.clone());
-}
-
-#[test]
-fn report_copy_preserves_nonzero_voice_compensation_scalars() {
-    let ir = voice();
-    let p = profile(ChannelLayout::Mono, 48_000.0, false);
-    let source = paths(&ir, &p);
-    assert!(source.voice_groups() > 0);
-    assert!(source.compensation_records().get() > 0);
-    assert!(source.compensation_history().get() > 0);
-    let mut copy = None;
-    let info = measure_allocations(|| copy = Some(source.try_copy_for_report().unwrap()));
-    assert_eq!(copy.as_ref(), Some(&source));
-    assert!(
-        info.bytes_max
-            <= ReportStorageQuote::for_graph(&ir)
-                .unwrap()
-                .backing_bound()
-                .get()
-    );
-    assert_eq!(
-        i64::try_from(copy.unwrap().storage_backing_bytes().unwrap().get()).unwrap(),
-        info.bytes_current
-    );
-}
-
-#[test]
-fn complete_report_arithmetic_allocates_only_its_explicit_latency_copy() {
-    let p = profile(ChannelLayout::Stereo, 48_000.0, false);
-    let sample = super::sampler_map_tests::graph(crate::sample::SampleMap::new(vec![
-        super::sampler_map_tests::zone(),
-    ]));
-    let selected = super::sampler_map_tests::graph(crate::sample::SampleMap::first_match(vec![
-        super::sampler_map_tests::zone(),
-    ]));
-    for ir in [
-        feedback(false),
-        voice(),
-        capacity_declarations(),
-        sample,
-        selected,
-    ] {
-        let source = paths(&ir, &p);
-        let mut report = None;
-        let info = measure_allocations(|| {
-            report = Some(build_report(
-                &ir,
-                &p,
-                arena_upper_bound(&ir, &p),
-                inserted_records_upper_bound(&ir, &p),
-                ir.tuning_bytes()
-                    .saturating_add(ir.sample_bytes())
-                    .saturating_add(ir.sampler_map_bytes().get())
-                    .saturating_add(ir.script_bytes()),
-                None,
-                0,
-            ))
-        });
-        assert_eq!(info.count_total, 0);
-        assert_eq!(info.count_current, 0);
-        drop(report.take());
-        let info = measure_allocations(|| {
-            report = Some(build_report(
-                &ir,
-                &p,
-                arena_upper_bound(&ir, &p),
-                inserted_records_upper_bound(&ir, &p),
-                ir.tuning_bytes()
-                    .saturating_add(ir.sample_bytes())
-                    .saturating_add(ir.sampler_map_bytes().get())
-                    .saturating_add(ir.script_bytes()),
-                Some(source.try_copy_for_report().unwrap()),
-                source.compensation_history().get(),
-            ))
-        });
-        let expected = usize::from(!source.feedback_boundaries().is_empty())
-            + usize::from(!source.paths().is_empty())
-            + usize::from(!source.edges().is_empty());
-        assert_eq!(info.count_total, u64::try_from(expected).unwrap());
-        assert_eq!(
-            info.bytes_current,
-            i64::try_from(report.unwrap().storage_backing_bytes().unwrap().get()).unwrap()
-        );
-    }
 }

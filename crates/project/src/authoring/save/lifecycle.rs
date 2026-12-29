@@ -54,11 +54,6 @@ impl<B: SaveBackend> SaveHost<B> {
                 .checked_add(1)
                 .ok_or(SaveError::CounterExhausted)?,
         );
-        let mut extra = arc_body::<()>()?.add(arc_body::<()>()?)?;
-        if let Some(path) = active {
-            extra = extra.add(path.storage()?)?;
-        }
-        self.check_extra(extra)?;
         Ok((index, ordinal))
     }
     pub(super) fn prepare_registration<P>(
@@ -236,7 +231,7 @@ impl<B: SaveBackend> SaveHost<B> {
         }
         let index = self.session_index(id)?;
         self.check_close(index, application, disposition)?;
-        let cleanup = self.receipt::<SaveSessionClosure<B::Error>>()?;
+        let cleanup = self.receipt()?;
         let closed = self
             .sessions
             .get_mut(index)

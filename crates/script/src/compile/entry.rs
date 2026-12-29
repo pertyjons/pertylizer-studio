@@ -70,10 +70,8 @@ pub fn compile_rate_bound_audio_with_ast(
         fixed_audio_rate: true,
         optimize: true,
     };
-    match compile_parsed_opts(src, &opts, mode, &program, diags, Host) {
-        Ok((compiled, diags)) => (compiled, program, diags),
-        Err(error) => match error {},
-    }
+    let (compiled, diags) = compile_parsed(src, &opts, mode, &program, diags);
+    (compiled, program, diags)
 }
 
 /// Compile YAMS source and return the parsed [`Program`] AST alongside the
@@ -138,10 +136,8 @@ fn compile_with_note_params_and_ast(
         fixed_audio_rate: false,
         optimize: true,
     };
-    match compile_parsed_opts(src, opts, mode, &program, diags, Host) {
-        Ok((compiled, diags)) => (compiled, program, diags),
-        Err(error) => match error {},
-    }
+    let (compiled, diags) = compile_parsed(src, opts, mode, &program, diags);
+    (compiled, program, diags)
 }
 
 #[cfg(test)]
@@ -157,104 +153,62 @@ pub(super) fn compile_unoptimized(
         fixed_audio_rate: false,
         optimize: false,
     };
-    match compile_parsed_opts(src, opts, mode, &program, diags, Host) {
-        Ok(output) => output,
-        Err(error) => match error {},
-    }
+    compile_parsed(src, opts, mode, &program, diags)
 }
 
-/// Compile the bounded native note transform profile with software scalar math.
+/// Compile the native note transform profile with software scalar math.
 /// Unlike Host compilation, parser descent is capped at 64 and every AST
 /// subtree at 32 levels, including constants. No engine or parameter dialect
 /// is enabled. Evaluate through [`PortableNoteProgram::eval_note`], which also
 /// checks the required floating-point environment.
-/// Storage failures return `Err` separately from language diagnostics.
-/// Construction and retained program backings have allocation-free storage quotes.
 ///
 /// Unversioned V2 semantic break (explicitly approved by the user on
 /// 2026-12-13/14): dynamic `lag`/`smooth` (`t <= 0` -> `alpha = 1.0`) and
 /// negative `slew` rates (independent non-negative clamping to `0.0`) are
 /// unified with Host execution without bumping the persisted schema version.
-pub fn compile_note_portable(
-    src: &str,
-) -> Result<(Option<PortableNoteProgram>, Vec<Diagnostic>), PortableScriptStorageError> {
-    compile_note_portable_with_parser(src, parse_note_portable)
-}
-pub(super) fn compile_note_portable_with_parser(
-    src: &str,
-    parse: impl FnOnce(&str) -> Result<(Program, Vec<Diagnostic>), PortableScriptStorageError>,
-) -> Result<(Option<PortableNoteProgram>, Vec<Diagnostic>), PortableScriptStorageError> {
+#[must_use]
+pub fn compile_note_portable(src: &str) -> (Option<PortableNoteProgram>, Vec<Diagnostic>) {
+    let refuse = |message: String| (None, vec![Diagnostic::error(Span::new(0, 0), message)]);
+    if let Err(error) = validate_portable_note_environment() {
+        return refuse(error.to_string());
+    }
+    // Refuse before the parser reads a source of any length.
+    if src.len() > MAX_SOURCE_LEN {
+        return refuse(too_long(src));
+    }
     let opts = CompileOptions {
         note_event: true,
         ..CompileOptions::default()
     };
-    let quote = PortableCompileStorageQuote::for_source(src)?;
-    if !portable_environment() {
-        return Ok((
-            None,
-            compiler_storage::preflight(PortableNoteEvaluationError::FloatingPointEnvironment)?,
-        ));
-    }
-    if src.len() > MAX_SOURCE_LEN {
-        return Ok((
-            None,
-            compiler_storage::preflight(format_args!(
-                "script is too long ({} > {MAX_SOURCE_LEN} bytes)",
-                src.len()
-            ))?,
-        ));
-    }
-    let (program, diags) = parse(src)?;
-    let (program, diagnostics) = compile_parsed(
-        src,
-        &opts,
-        false,
-        true,
-        &program,
-        diags,
-        Bounded::new(quote),
-    )?;
-    Ok((program.map(PortableNoteProgram), diagnostics))
-}
-
-pub(super) fn compile_parsed<S: Storage>(
-    src: &str,
-    opts: &CompileOptions,
-    note_params: bool,
-    portable: bool,
-    program: &Program,
-    diags: Vec<Diagnostic>,
-    storage: S,
-) -> Result<(Option<CompiledProgram>, Vec<Diagnostic>), S::Error> {
     let mode = CompilerMode {
-        note_params,
-        portable,
+        note_params: false,
+        portable: true,
         fixed_audio_rate: false,
-        optimize: !portable,
+        optimize: false,
     };
-    compile_parsed_opts(src, opts, mode, program, diags, storage)
+    let (program, diags) = parse_note_portable(src);
+    let (compiled, diags) = compile_parsed(src, &opts, mode, &program, diags);
+    (compiled.map(PortableNoteProgram), diags)
 }
 
-fn compile_parsed_opts<S: Storage>(
+fn too_long(src: &str) -> String {
+    format!(
+        "script is too long ({} > {MAX_SOURCE_LEN} bytes)",
+        src.len()
+    )
+}
+
+fn compile_parsed(
     src: &str,
     opts: &CompileOptions,
     mode: CompilerMode,
     program: &Program,
     diags: Vec<Diagnostic>,
-    storage: S,
-) -> Result<(Option<CompiledProgram>, Vec<Diagnostic>), S::Error> {
-    let mut compiler = Compiler::new(opts, mode, diags, storage);
+) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
+    let mut compiler = Compiler::new(opts, mode, diags);
     if src.len() > MAX_SOURCE_LEN {
-        compiler.error(
-            Span::new(0, 0),
-            format_args!(
-                "script is too long ({} > {MAX_SOURCE_LEN} bytes)",
-                src.len()
-            ),
-        );
+        compiler.error(Span::new(0, 0), too_long(src));
     }
     let result = compiler.run(program);
-    let diags = compiler.storage.compact(compiler.diags);
-    compiler.storage.finish()?;
-    Ok((result, diags))
+    (result, compiler.diags)
 }

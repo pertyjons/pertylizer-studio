@@ -47,27 +47,6 @@ fn stale_gesture_owner_token_does_not_pin_trimmed_document_content() {
     assert_eq!(reserved.publish().effect(), OperationEffect::None);
 }
 #[test]
-fn snapshot_storage_arc_layout_matches_the_isolated_request() {
-    let (candidate, assets) = crate::canonical_test_fixture::fixture();
-    let content = SnapshotContent {
-        document: candidate.validate(&assets).unwrap(),
-        assets,
-        encoded: Vec::new().into_boxed_slice(),
-    };
-    let mut pin = None;
-    let actual = allocation_counter::measure(|| {
-        pin = Some(Arc::new(content));
-    });
-    assert_eq!(actual.count_total, 1);
-    assert_eq!(
-        u64::try_from(actual.bytes_current).unwrap(),
-        crate::snapshot_storage::arc_body::<SnapshotContent>()
-            .unwrap()
-            .as_u64()
-    );
-    drop(pin);
-}
-#[test]
 fn token_encoding_is_exact_and_preconditions_are_not_registry_admission() {
     let registry = OpenInstanceRegistry::new(OpenInstanceCount::new(4));
     for value in [

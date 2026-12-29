@@ -144,10 +144,9 @@ fn root_reports_session_capacity_and_keeps_destination_ownership_visible_when_fu
 }
 
 #[test]
-fn root_initial_storage_refusal_happens_before_instance_minting() {
-    let minimum = host().retained_storage_bytes().unwrap();
+fn root_without_a_free_session_refuses_before_instance_minting() {
     let mut small = limits();
-    small.storage = minimum;
+    small.sessions = SaveSessionCount::new(0);
     let mut root =
         ProjectFileRoot::new(MemoryBackend::default(), small, OpenInstanceCount::new(1)).unwrap();
     assert!(matches!(

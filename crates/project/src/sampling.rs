@@ -1,13 +1,11 @@
 //! Authored sample metadata and ordered zone maps; no prepared audio objects.
 
 mod portability;
-pub(crate) use portability::{redact_source_provenance, source_redaction_count};
-#[path = "snapshot_storage/sampling.rs"]
-mod snapshot_backing;
 pub use portability::{
     PortableProjectError, PreparedPortableProject, ProvenanceRedaction, SourceProvenancePolicy,
     prepare_portable_project,
 };
+pub(crate) use portability::{redact_source_provenance, source_redaction_count};
 
 use std::collections::{BTreeMap, BTreeSet};
 

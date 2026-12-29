@@ -362,13 +362,9 @@ pub(super) fn validate_mapping(
     NoteCommitWindow::new(destination.origin, ClipTick::new(end))
         .map_err(|_| RecordingError::Intent("destination interval is invalid"))
 }
-/// Supported-build full retained snapshot backing for ONE independent pin.
-/// The separate pin_bytes helper remains logical encoded-size admission.
-pub(super) fn retained_pin_bytes(snapshot: &ProjectSnapshot) -> Option<u64> {
-    snapshot
-        .retained_storage_bytes()
-        .ok()
-        .map(|bytes| bytes.as_u64())
+/// Estimated memory of one retained snapshot. `pin_bytes` is its encoded size.
+pub(super) fn retained_pin_bytes(snapshot: &ProjectSnapshot) -> u64 {
+    snapshot.retained_bytes().as_u64()
 }
 pub(super) fn pin_bytes(snapshot: &ProjectSnapshot) -> Option<u64> {
     snapshot.assets().iter().try_fold(

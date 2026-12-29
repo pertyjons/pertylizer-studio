@@ -41,7 +41,7 @@ impl ProjectDocument {
                 .render(arp, &notes, context.window, ledger)?;
                 continue;
             }
-            let mut out = MaterialBuffer::prepare(ledger.limits.material)?;
+            let mut out = Vec::new();
             for source in notes {
                 ledger.charge(Some(node))?;
                 match config {
@@ -184,12 +184,12 @@ impl ProjectDocument {
                             })?;
                             let slot = tones
                                 .get_mut(ordinal)
-                                .ok_or(NoteTransformError::StorageCapacity("chord tones"))?;
+                                .ok_or(NoteTransformError::Arithmetic { node })?;
                             *slot = (ordinal, pitch);
                         }
                         let tones = tones
                             .get_mut(..active.len())
-                            .ok_or(NoteTransformError::StorageCapacity("chord tones"))?;
+                            .ok_or(NoteTransformError::Arithmetic { node })?;
                         if strum.as_u64() > 0 {
                             tones.sort_unstable_by(|a, b| {
                                 (match direction {
@@ -223,13 +223,7 @@ impl ProjectDocument {
                         feedback,
                         ..
                     } => {
-                        ledger.emit(
-                            &mut out,
-                            source
-                                .try_copy()
-                                .map_err(|cause| NoteTransformError::Occurrence { node, cause })?,
-                            Some(node),
-                        )?;
+                        ledger.emit(&mut out, source.clone(), Some(node))?;
                         let Some(delay) = delay.effective_spacing() else {
                             continue;
                         };
@@ -294,7 +288,7 @@ impl ProjectDocument {
                     _ => return Err(NoteTransformError::Arithmetic { node }.into()),
                 }
             }
-            notes = out.finish()?;
+            notes = in_onset_order(out);
         }
         ledger.filter_stream(&mut notes, NoteStreamBoundary::Output)?;
         Ok(notes)

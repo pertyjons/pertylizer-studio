@@ -20,7 +20,7 @@ impl GroupPolicy {
             .filter(|_| note.plan() == self.plan)
             .ok_or(IdentityError::GroupTarget { note })?;
         let column = usize::from(producer.as_u16());
-        if column >= self.producers.get() {
+        if column >= self.producers {
             return Err(IdentityError::GroupNotGranted {
                 producer,
                 instrument: group,
@@ -28,7 +28,7 @@ impl GroupPolicy {
         }
         let index = note
             .index()
-            .checked_mul(self.producers.get())
+            .checked_mul(self.producers)
             .and_then(|start| start.checked_add(column))
             .ok_or(IdentityError::GroupPolicyLayout)?;
         self.lookup

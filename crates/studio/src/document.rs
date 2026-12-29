@@ -46,7 +46,6 @@ use perty_project::{
         revision::{ExpectedRevision, ProjectSnapshot},
         save::*,
     },
-    snapshot_storage::SnapshotStorageBytes,
 };
 use std::{cell::RefCell, path::Path, rc::Rc};
 

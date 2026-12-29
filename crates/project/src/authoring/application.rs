@@ -98,8 +98,8 @@ impl<P> ApplicationService<P> {
     pub fn history(&self) -> &[CommittedChange] {
         self.core.history()
     }
-    /// Reports the history storage charge including reserved entry capacity.
-    pub fn retained_history_bytes(&self) -> Option<super::operations::HistoryByteCount> {
+    /// Estimated memory of the undo and redo entries.
+    pub fn retained_history_bytes(&self) -> super::operations::HistoryByteCount {
         self.core.retained_history_bytes()
     }
 
@@ -109,9 +109,8 @@ impl<P> ApplicationService<P> {
     pub fn capture(
         &self,
         expected: ExpectedRevision,
-        storage: crate::snapshot_storage::SnapshotStorageBytes,
     ) -> Result<super::operations::CanonicalCapture, super::operations::CaptureError> {
-        self.core.capture(expected, storage)
+        self.core.capture(expected)
     }
     pub fn prepare_rollback(
         &mut self,

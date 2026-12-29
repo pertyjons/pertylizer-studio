@@ -125,8 +125,7 @@ fn prepare_play_at_seeks_and_loops_exact_stream_while_playing() {
     let (plan, _) = notes_plan();
     let stream = exact_notes(&plan);
     let (mut control, mut audio) =
-        SessionControl::prepare_exact(plan.into(), stream.try_copy().unwrap(), profile(), limits())
-            .unwrap();
+        SessionControl::prepare_exact(plan.into(), stream.clone(), profile(), limits()).unwrap();
 
     // Start from position 64 directly (skipping the first quantum's 0.25 note).
     let start = control
@@ -255,8 +254,7 @@ fn prepare_parameters_refuses_duplicates_sample_rate_budget_and_post_start() {
         .unwrap();
     let stream = exact_notes(&plan);
     let (control, mut audio) =
-        SessionControl::prepare_exact(plan.into(), stream.try_copy().unwrap(), profile(), limits())
-            .unwrap();
+        SessionControl::prepare_exact(plan.into(), stream.clone(), profile(), limits()).unwrap();
 
     // Duplicate slot refused.
     assert!(matches!(

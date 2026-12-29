@@ -1009,29 +1009,6 @@ impl CompiledScript {
         }
     }
 
-    /// Copy metadata from `template` onto freshly copied `code` and `constants`
-    /// backings (used by fallible `PreparedScript` construction without extra
-    /// allocations).
-    #[must_use]
-    pub fn clone_with_backings(&self, code: Vec<RegOp>, constants: Vec<f32>) -> Self {
-        Self {
-            code,
-            constants,
-            source_count: self.source_count,
-            state_count: self.state_count,
-            scalar_const_base: self.scalar_const_base,
-            scalar_const_count: self.scalar_const_count,
-            mono_reg: self.mono_reg,
-            has_mono_reg: self.has_mono_reg,
-            reg_count: self.reg_count,
-            const_fingerprint: self.const_fingerprint,
-            admission: self.admission,
-            state_inits: self.state_inits,
-            delays: self.delays,
-            delay_count: self.delay_count,
-        }
-    }
-
     /// Attach verified pre-lowering admission metadata.
     #[must_use]
     pub fn with_admission(mut self, admission: ScriptAdmissionMeta) -> Self {

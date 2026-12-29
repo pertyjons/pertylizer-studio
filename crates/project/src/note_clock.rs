@@ -5,68 +5,32 @@ use crate::{
     document::ProjectDocument,
     transport::{TempoBpm, TempoShape},
 };
-mod storage;
-pub use storage::{
-    NoteClockObservationCount, NoteClockObservationStorageQuote, NoteClockStorageBytes,
-    NoteClockStorageQuote,
-};
-use storage::{ObservedPoint, TempoPoint, push, reserve};
+use std::collections::{BTreeMap, btree_map::Entry};
 use thiserror::Error;
 
 /// Off-thread observed-point ordering, including non-adjacent lookahead.
+#[derive(Default)]
 #[must_use]
-pub(crate) struct ClockSamples(Vec<ObservedPoint>);
+pub(crate) struct ClockSamples(BTreeMap<ProjectClockPoint, ProjectClockSeconds>);
 impl ClockSamples {
-    pub(crate) fn prepare(quote: NoteClockObservationStorageQuote) -> Result<Self, NoteClockError> {
-        let entries = reserve(quote.observations().get(), "clock observations")?;
-        #[cfg(test)]
-        storage::trace_new(quote.observations().get());
-        Ok(Self(entries))
-    }
     pub(crate) fn get(&self, point: ProjectClockPoint) -> Option<ProjectClockSeconds> {
-        #[cfg(test)]
-        storage::trace_get();
-        self.0
-            .binary_search_by_key(&point, |(point, _)| *point)
-            .ok()
-            .and_then(|index| self.0.get(index))
-            .map(|(_, value)| *value)
+        self.0.get(&point).copied()
     }
-    pub(crate) fn record(
-        &mut self,
-        point: ProjectClockPoint,
-        value: ProjectClockSeconds,
-    ) -> Result<bool, NoteClockError> {
-        match self.0.binary_search_by_key(&point, |(point, _)| *point) {
-            Ok(index) => Ok(self
-                .0
-                .get(index)
-                .is_some_and(|(_, previous)| *previous == value)),
-            Err(index) => {
-                if index
-                    .checked_sub(1)
-                    .and_then(|i| self.0.get(i))
-                    .is_some_and(|(_, previous)| previous.as_f64() >= value.as_f64())
-                    || self
-                        .0
-                        .get(index)
-                        .is_some_and(|(_, next)| next.as_f64() <= value.as_f64())
-                {
-                    return Ok(false);
+    /// Refuses a value that does not lie strictly between its neighbours' values.
+    pub(crate) fn record(&mut self, point: ProjectClockPoint, value: ProjectClockSeconds) -> bool {
+        let earlier = self.0.range(..point).next_back();
+        let later = self.0.range(point..).find(|(at, _)| **at != point);
+        let ordered = earlier.is_none_or(|(_, seconds)| seconds.as_f64() < value.as_f64())
+            && later.is_none_or(|(_, seconds)| value.as_f64() < seconds.as_f64());
+        match self.0.entry(point) {
+            Entry::Occupied(known) => *known.get() == value,
+            Entry::Vacant(slot) => {
+                if ordered {
+                    let _recorded = slot.insert(value);
                 }
-                if self.0.len() == self.0.capacity() {
-                    return Err(NoteClockError::StorageCapacity("clock observations"));
-                }
-                self.0.insert(index, (point, value));
-                #[cfg(test)]
-                storage::trace_insert(self.0.len());
-                Ok(true)
+                ordered
             }
         }
-    }
-    #[cfg(test)]
-    fn backing_bytes(&self) -> Result<NoteClockStorageBytes, NoteClockError> {
-        storage::bytes::<ObservedPoint>(self.0.capacity())
     }
 }
 
@@ -155,12 +119,6 @@ impl NoteClockSegmentCount {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteClockError {
-    #[error("note clock storage layout overflows")]
-    StorageLayout,
-    #[error("note clock storage allocation refused for {0}")]
-    StorageAllocation(&'static str),
-    #[error("note clock storage grant/capacity violated for {0}")]
-    StorageCapacity(&'static str),
     #[error("clock point {tick:?} {offset:?} is outside the exact half-tick domain")]
     Position {
         tick: SignedSongTick,
@@ -280,12 +238,6 @@ impl PreparedProjectNoteClock {
 }
 
 impl ProjectDocument {
-    pub fn project_note_clock_storage_quote(
-        &self,
-        capacity: NoteClockSegmentCount,
-    ) -> Result<NoteClockStorageQuote, NoteClockError> {
-        NoteClockStorageQuote::for_document(self, capacity)
-    }
     pub fn prepare_project_note_clock(
         &self,
         capacity: NoteClockSegmentCount,
@@ -295,29 +247,30 @@ impl ProjectDocument {
             .tempo_changes
             .first()
             .is_none_or(|change| change.at.as_u64() != 0);
-        let quote = self.project_note_clock_storage_quote(capacity)?;
-        let count = quote.segments().get();
+        let count = transport
+            .tempo_changes
+            .len()
+            .checked_add(usize::from(baseline_needed))
+            .ok_or(NoteClockError::CountOverflow)?;
+        if count > capacity.get() {
+            return Err(NoteClockError::Capacity {
+                required: NoteClockSegmentCount::new(count),
+                capacity,
+            });
+        }
         let zero = ProjectClockPoint::at_tick(SignedSongTick::new(0))?;
-        let mut points: Vec<TempoPoint> = reserve(count, "clock tempo points")?;
+        let mut points = Vec::with_capacity(count);
         if baseline_needed {
-            push(
-                &mut points,
-                (zero, transport.default_tempo, TempoShape::Step),
-                "clock tempo points",
-            )?;
+            points.push((zero, transport.default_tempo, TempoShape::Step));
         }
         for change in &transport.tempo_changes {
-            push(
-                &mut points,
-                (
-                    ProjectClockPoint::at_tick(change.at.into())?,
-                    change.bpm,
-                    change.shape,
-                ),
-                "clock tempo points",
-            )?;
+            points.push((
+                ProjectClockPoint::at_tick(change.at.into())?,
+                change.bpm,
+                change.shape,
+            ));
         }
-        let mut segments: Vec<Segment> = reserve(count, "clock segments")?;
+        let mut segments: Vec<Segment> = Vec::with_capacity(count);
         for (index, &(start, bpm, shape)) in points.iter().enumerate() {
             let seconds = if let Some(previous) = segments.last() {
                 ProjectClockSeconds::checked(
@@ -334,16 +287,12 @@ impl ProjectDocument {
             } else {
                 None
             };
-            push(
-                &mut segments,
-                Segment {
-                    start,
-                    bpm,
-                    seconds,
-                    ramp,
-                },
-                "clock segments",
-            )?;
+            segments.push(Segment {
+                start,
+                bpm,
+                seconds,
+                ramp,
+            });
         }
         Ok(PreparedProjectNoteClock {
             baseline: transport.default_tempo,
@@ -365,4 +314,4 @@ fn signed_f64(value: i64) -> f64 {
 }
 
 #[cfg(test)]
-mod storage_tests;
+mod tests;

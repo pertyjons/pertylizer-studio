@@ -309,81 +309,14 @@ pub struct PublicationArbiter {
     id: ArbiterId,
 }
 
-// The same typed array shape drives pricing and actual checked construction.
-struct PublicationStorageShape {
-    events: crate::compile::storage::PreparationEntries,
-    quanta: crate::compile::storage::PreparationEntries,
-    ledger: crate::compile::storage::PreparationEntries,
-    backing: crate::quantities::PreparedBytes,
-}
-impl PublicationStorageShape {
-    fn for_window(
-        profile: &HostProfile,
-        max_quanta: QuantumCount,
-    ) -> Result<Self, crate::profile::ProfileError> {
-        use crate::{compile::storage::PreparationEntries, schedule::storage as arrays};
-        let extent = profile
-            .limits()
-            .events()
-            .max_events_per_quantum()
-            .checked_over(max_quanta)
-            .ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
-                total: "the sealed-batch extent for one callback",
-            })?;
-        let events =
-            extent
-                .as_usize()
-                .ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
-                    total: "the sealed-batch extent as an allocation",
-                })?;
-        let quanta = max_quanta.as_usize().ok_or(
-            crate::profile::ProfileError::EventTotalUnrepresentable {
-                total: "max_quanta_per_callback as an allocation",
-            },
-        )?;
-        let ledger = quanta
-            .checked_mul(ProducerClass::ALL.len())
-            .ok_or(crate::schedule::ScheduleStorageError::Layout)?;
-        let backing = arrays::add(
-            arrays::bytes::<TimedEvent>(events)?,
-            arrays::add(
-                arrays::bytes::<EventCount>(ledger)?,
-                arrays::bytes::<EventCount>(quanta)?,
-            )?,
-        )?;
-        Ok(Self {
-            events: PreparationEntries::new(events),
-            quanta: PreparationEntries::new(quanta),
-            ledger: PreparationEntries::new(ledger),
-            backing,
-        })
-    }
-}
-
 impl PublicationArbiter {
-    /// Actual capacities of all publication arrays, excluding the inline owner.
-    pub fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, crate::schedule::ScheduleStorageError> {
-        use crate::schedule::storage as arrays;
-        arrays::add(
-            arrays::add(
-                arrays::bytes::<TimedEvent>(self.events.capacity())?,
-                arrays::bytes::<EventCount>(self.ledger.capacity())?,
-            )?,
-            arrays::bytes::<EventCount>(self.totals.capacity())?,
+    /// Bytes held by the publication arrays.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn storage_bytes(&self) -> crate::quantities::PreparedBytes {
+        crate::quantities::PreparedBytes::measured(
+            (size_of_val(&*self.events) + size_of_val(&*self.ledger) + size_of_val(&*self.totals))
+                as u64,
         )
-    }
-    /// Allocation-free array backing for the callback geometry. Inline owner and
-    /// allocator metadata are separate; no arbiter identity is issued here.
-    pub fn preparation_backing_bound(
-        profile: &HostProfile,
-    ) -> Result<crate::quantities::PreparedBytes, crate::profile::ProfileError> {
-        Ok(PublicationStorageShape::for_window(
-            profile,
-            profile.capabilities().max_quanta_per_callback()?,
-        )?
-        .backing)
     }
     #[cfg(feature = "simulated-ingress")]
     pub(crate) const fn session_share(&self) -> EventCount {
@@ -413,7 +346,22 @@ impl PublicationArbiter {
     ) -> Result<Self, crate::profile::ProfileError> {
         let max_events_per_quantum = profile.limits().events().max_events_per_quantum();
 
-        let shape = PublicationStorageShape::for_window(profile, max_quanta_per_callback)?;
+        let extent = max_events_per_quantum
+            .checked_over(max_quanta_per_callback)
+            .ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
+                total: "the sealed-batch extent for one callback",
+            })?;
+        let events =
+            extent
+                .as_usize()
+                .ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
+                    total: "the sealed-batch extent as an allocation",
+                })?;
+        let quanta = max_quanta_per_callback.as_usize().ok_or(
+            crate::profile::ProfileError::EventTotalUnrepresentable {
+                total: "max_quanta_per_callback as an allocation",
+            },
+        )?;
 
         let mut shares = [EventCount::NONE; 6];
         for class in ProducerClass::ALL {
@@ -425,22 +373,10 @@ impl PublicationArbiter {
 
         Ok(Self {
             id,
-            events: crate::schedule::storage::filled(
-                shape.events.get(),
-                fill_event(),
-                "publication events",
-            )?,
+            events: vec![fill_event(); events],
             len: 0,
-            ledger: crate::schedule::storage::filled(
-                shape.ledger.get(),
-                EventCount::NONE,
-                "publication ledger",
-            )?,
-            totals: crate::schedule::storage::filled(
-                shape.quanta.get(),
-                EventCount::NONE,
-                "publication totals",
-            )?,
+            ledger: vec![EventCount::NONE; quanta * ProducerClass::ALL.len()],
+            totals: vec![EventCount::NONE; quanta],
             high_water: [EventCount::NONE; 6],
             high_water_external_total: EventCount::NONE,
             start: SampleTime::ZERO,

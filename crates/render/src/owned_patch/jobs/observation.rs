@@ -7,7 +7,7 @@
 use super::super::NativeProgram;
 use super::super::{
     DerivedNodeIdentity, DerivedNodeRole, GraphProduct, LogicalBusIdentity, LogicalChannelIdentity,
-    NativeBindings, mod_grids, namespace,
+    mod_grids, namespace,
 };
 use perty_engine::{
     ir::{NodeId as CoreNode, PortId},
@@ -169,8 +169,8 @@ impl ObservationMap {
     fn build(
         snapshot: &ProjectSnapshot,
         plan: &CompiledPlan,
-        authored: &NativeBindings<NodeId, CoreNode>,
-        derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+        authored: &BTreeMap<NodeId, CoreNode>,
+        derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
         single_instrument: Option<InstrumentId>,
     ) -> Self {
         let mut map = Self::empty(plan.id());
@@ -297,7 +297,7 @@ impl ObservationMap {
         &mut self,
         graph: &GraphDefinition,
         plan: &CompiledPlan,
-        authored: &NativeBindings<NodeId, CoreNode>,
+        authored: &BTreeMap<NodeId, CoreNode>,
         instrument: Option<InstrumentId>,
     ) {
         let voice_instances = usize::try_from(plan.voice_instances().get()).unwrap_or(0);

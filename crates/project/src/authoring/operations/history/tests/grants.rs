@@ -34,8 +34,8 @@ fn retained_byte_refusal_preserves_redo_and_document() {
         OperationEffect::Complete
     );
     let before = core.snapshot();
-    let retained = core.retained_history_bytes().unwrap();
-    core.limits.history_bytes = HistoryByteCount::new(capacity_bytes(&core.history).unwrap());
+    let retained = core.retained_history_bytes();
+    core.limits.history_bytes = HistoryByteCount::new(0);
     let refused = core
         .execute(before.revision().expected(), pitch(&core, 64))
         .unwrap();
@@ -45,7 +45,7 @@ fn retained_byte_refusal_preserves_redo_and_document() {
     assert_eq!(core.snapshot().document(), before.document());
     assert_eq!(core.history_position().get(), 1);
     assert_eq!(core.history().len(), 2);
-    assert_eq!(core.retained_history_bytes(), Some(retained));
+    assert_eq!(core.retained_history_bytes(), retained);
     core.limits.history_bytes = retained;
     assert_eq!(
         travel(&mut core, HistoryDirection::Redo).effect(),
@@ -61,7 +61,7 @@ fn exact_retained_byte_limit_allows_full_history_restoration() {
         set_pitch(&mut core, if index % 2 == 0 { 62 } else { 63 });
     }
     assert_eq!(core.history.len(), core.history.capacity());
-    core.limits.history_bytes = core.retained_history_bytes().unwrap();
+    core.limits.history_bytes = core.retained_history_bytes();
     for direction in [HistoryDirection::Undo, HistoryDirection::Redo] {
         let before = core.snapshot();
         let prepared = core
@@ -73,8 +73,7 @@ fn exact_retained_byte_limit_allows_full_history_restoration() {
             .unwrap()
             .history
             .after
-            .retained_storage_bytes()
-            .unwrap()
+            .retained_bytes()
             .as_u64();
         core.limits.restoration_bytes = HistoryByteCount::new(quote - 1);
         let result = core.finish_preparation(prepared).unwrap();
@@ -115,18 +114,10 @@ fn reservation_rechecks_retention_without_publishing_or_losing_redo() {
 }
 
 #[test]
-fn initial_history_capacity_and_current_snapshot_are_admitted() {
+fn a_project_larger_than_the_restoration_limit_is_refused() {
     use super::super::super::HistoryByteCount;
     let core = super::super::super::tests::core();
     let mut limits = core.limits;
-    limits.history_bytes = HistoryByteCount::new(0);
-    let owner = core.owner;
-    assert!(matches!(
-        ApplicationCore::new(owner, limits),
-        Err(super::super::super::OperationAdmissionError::InitialHistoryLimit)
-    ));
-    let core = super::super::super::tests::core();
-    limits = core.limits;
     limits.restoration_bytes = HistoryByteCount::new(0);
     assert!(matches!(
         ApplicationCore::new(core.owner, limits),
@@ -159,8 +150,7 @@ fn forward_history_admission_is_exact_and_one_byte_under_refuses() {
     let prepared = core
         .prepare(before.revision().expected(), pitch(&core, 62))
         .unwrap();
-    let quote = capacity_bytes(&core.history).unwrap()
-        + entry_storage_bytes(&prepared.change.as_ref().unwrap().history).unwrap();
+    let quote = history_bytes([prepared.change.as_ref().unwrap().history.as_ref()]).as_u64();
     core.limits.history_bytes = HistoryByteCount::new(quote - 1);
     let result = core
         .execute(before.revision().expected(), pitch(&core, 62))
@@ -172,25 +162,17 @@ fn forward_history_admission_is_exact_and_one_byte_under_refuses() {
     core.limits.history_bytes = HistoryByteCount::new(quote);
     let result = core.finish_preparation(prepared).unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(core.retained_history_bytes().unwrap().as_u64(), quote);
+    assert_eq!(core.retained_history_bytes().as_u64(), quote);
 }
 
 #[test]
-fn initial_capacity_and_current_capture_accept_exact_grants() {
-    use super::super::super::HistoryByteCount;
+fn an_empty_history_and_exact_restoration_limit_are_accepted() {
     let core = super::super::super::tests::core();
     let mut limits = core.limits;
-    limits.history_bytes = core.retained_history_bytes().unwrap();
-    limits.restoration_bytes =
-        HistoryByteCount::new(core.snapshot().retained_storage_bytes().unwrap().as_u64());
+    limits.history_bytes = core.retained_history_bytes();
+    limits.restoration_bytes = core.snapshot().retained_bytes();
     let core = ApplicationCore::new(core.owner, limits).unwrap();
-    assert_eq!(core.retained_history_bytes(), Some(limits.history_bytes));
-    let mut insufficient = limits;
-    insufficient.history_bytes = HistoryByteCount::new(limits.history_bytes.as_u64() - 1);
-    assert!(matches!(
-        ApplicationCore::new(core.owner, insufficient),
-        Err(super::super::super::OperationAdmissionError::InitialHistoryLimit)
-    ));
+    assert_eq!(core.retained_history_bytes(), limits.history_bytes);
 }
 
 #[test]
@@ -225,14 +207,13 @@ fn exact_branch_grant_counts_the_prefix_and_replacement_but_not_redo() {
     let prepared = core
         .prepare(before.revision().expected(), pitch(&core, 65))
         .unwrap();
-    let quote = core
-        .history
-        .iter()
-        .take(2)
-        .fold(capacity_bytes(&core.history).unwrap(), |total, entry| {
-            total + entry_storage_bytes(entry).unwrap()
-        })
-        + entry_storage_bytes(&prepared.change.as_ref().unwrap().history).unwrap();
+    let quote = history_bytes(
+        core.history
+            .iter()
+            .take(2)
+            .chain([prepared.change.as_ref().unwrap().history.as_ref()]),
+    )
+    .as_u64();
     core.limits.history_bytes = HistoryByteCount::new(quote - 1);
     let refused = core
         .execute(before.revision().expected(), pitch(&core, 65))
@@ -247,7 +228,7 @@ fn exact_branch_grant_counts_the_prefix_and_replacement_but_not_redo() {
         core.finish_preparation(prepared).unwrap().effect(),
         OperationEffect::Complete
     );
-    assert_eq!(core.retained_history_bytes().unwrap().as_u64(), quote);
+    assert_eq!(core.retained_history_bytes().as_u64(), quote);
     assert_eq!(core.history_position().get(), 3);
     assert_eq!(
         travel(&mut core, HistoryDirection::Redo).effect(),

@@ -1,9 +1,9 @@
 //! Lower general project Mod Grids (Global and Track scope) into the unified project IR.
 mod modules;
-mod quote;
 mod reach;
 mod refusal;
 mod signals;
+mod size;
 mod targets;
 use super::*;
 use modules::{lower_module_kind, module_inlet, module_outlet, module_outlets};
@@ -15,7 +15,6 @@ use perty_engine::{
     },
 };
 use perty_project::{
-    authoring::recording::RuntimeBytes,
     automation::{AbsoluteTarget, TargetOwner},
     document::{AudioTap, AudioTapOwner, TapPosition, Track},
     graph::{GraphNode, NodeDefinition},
@@ -28,14 +27,14 @@ use perty_project::{
     timeline::{MixParameter, RelativeTarget},
     values::PortKey,
 };
-pub(super) use quote::{ModGridQuote, quote};
 pub use reach::{MixChannel, ModGridReach, mod_grid_channels};
 pub use refusal::ModGridRefusal;
 use refusal::{LowerError, Lowered};
 pub(super) use signals::{ModGridSignal, identity as signal_identity, signals};
+pub(super) use size::size;
 use targets::{
-    ResolvedTargetEntry, ResolvedTargetList, find_authored_node, node_mod_spec, resolve_audio_tap,
-    resolve_mod_target, unknown_parameter,
+    ResolvedTargetList, find_authored_node, node_mod_spec, resolve_audio_tap, resolve_mod_target,
+    unknown_parameter,
 };
 
 /// Returns `true` when `snapshot` has Mod Grids that require general runtime lowering
@@ -216,31 +215,22 @@ pub(super) fn emit(
     mut builder: perty_engine::ir::GraphIrBuilder,
     next: &mut u32,
     snapshot: &ProjectSnapshot,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &mut NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
     modulations: &mut Vec<NativeModulationIdentity>,
-    mg_quote: ModGridQuote,
+    watched: bool,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
     if !has_general_mod_grids(snapshot) {
         return Ok(builder);
     }
     let data = snapshot.document().data();
-    let mut local_nodes: Vec<LocalNode> = source_storage::reserve(
-        source_storage::SourceStorageEntries::new(mg_quote.max_grid_nodes),
-        "mod grid local nodes",
-    )?;
-    let mut delayed: Vec<NodeId> = source_storage::reserve(
-        source_storage::SourceStorageEntries::new(mg_quote.max_grid_nodes),
-        "mod grid delayed sources",
-    )?;
-    let mut targets: ResolvedTargetList = source_storage::reserve(
-        source_storage::SourceStorageEntries::new(mg_quote.max_resolved_targets),
-        "mod grid resolved targets",
-    )?;
+    let mut local_nodes: Vec<LocalNode> = Vec::new();
+    let mut delayed: Vec<NodeId> = Vec::new();
+    let mut targets: ResolvedTargetList = Vec::new();
     for grid in &data.mod_grids {
         let candidate = grid.data();
         for (assigned_track, first) in signals::runs(grid) {
-            let observed = mg_quote.watched.nodes > 0 && first;
+            let observed = watched && first;
             local_nodes.clear();
             delayed.clear();
             for node in &candidate.nodes {
@@ -327,7 +317,7 @@ pub(super) fn emit(
                 }
                 if first && is_lfo(&node.config) {
                     let lfo = signals::lfo_identity(snapshot, node.id, assigned_track)?;
-                    if derived.insert(lfo, core_id)?.is_some() {
+                    if derived.insert(lfo, core_id).is_some() {
                         return Err(Fault::ProjectGraph("duplicate Mod Grid LFO identity"));
                     }
                 }
@@ -335,23 +325,19 @@ pub(super) fn emit(
                     let signal = signals::identity(snapshot, node.id, *port, assigned_track)?;
                     builder = signals::watch(builder, next, (core_id, *port), signal, derived)?;
                 }
-                source_storage::push(
-                    &mut local_nodes,
-                    LocalNode {
-                        id: node.id,
-                        core: core_id,
-                        heard,
-                        runs_ahead: runs_ahead(&node.config),
-                    },
-                    "mod grid local nodes",
-                )?;
+                local_nodes.push(LocalNode {
+                    id: node.id,
+                    core: core_id,
+                    heard,
+                    runs_ahead: runs_ahead(&node.config),
+                });
             }
 
             // A source that runs in the main walk, and everything after it, is read one
             // quantum later. Patches follow the same rule for their own modulators.
             for node in &local_nodes {
                 if !node.runs_ahead {
-                    source_storage::push(&mut delayed, node.id, "mod grid delayed sources")?;
+                    delayed.push(node.id);
                 }
             }
             let mut changed = true;
@@ -359,11 +345,7 @@ pub(super) fn emit(
                 changed = false;
                 for edge in &candidate.edges {
                     if delayed.contains(&edge.from.node) && !delayed.contains(&edge.to.node) {
-                        source_storage::push(
-                            &mut delayed,
-                            edge.to.node,
-                            "mod grid delayed sources",
-                        )?;
+                        delayed.push(edge.to.node);
                         changed = true;
                     }
                 }
@@ -410,17 +392,13 @@ pub(super) fn emit(
                                 depth,
                                 timing,
                             );
-                            source_storage::push(
-                                modulations,
-                                NativeModulationIdentity::mod_grid(
-                                    candidate.id,
-                                    edge.id,
-                                    assigned_track,
-                                    target_identity,
-                                    param,
-                                ),
-                                "project modulation identities",
-                            )?;
+                            modulations.push(NativeModulationIdentity::mod_grid(
+                                candidate.id,
+                                edge.id,
+                                assigned_track,
+                                target_identity,
+                                param,
+                            ));
                         }
                     }
                     _ => {

@@ -56,7 +56,7 @@ fn text(capacity: usize) -> String {
     value
 }
 fn retention(base: &ProjectSnapshot, backing: usize) -> RecordingBytes {
-    RecordingBytes::new(retained_pin_bytes(base).unwrap() + u64::try_from(backing).unwrap())
+    RecordingBytes::new(retained_pin_bytes(base) + u64::try_from(backing).unwrap())
 }
 struct TrackedProjection {
     notes: OwnedNoteProjection,

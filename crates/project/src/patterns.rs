@@ -3,9 +3,6 @@
 //! Relative automation and placement bindings are integrated into the root.
 //! Saved Note Grid data remains unfinished; there is no native event consumer.
 
-#[path = "snapshot_storage/patterns.rs"]
-mod snapshot_backing;
-
 use std::{collections::BTreeSet, num::NonZeroU64};
 
 use serde::{Deserialize, Serialize};

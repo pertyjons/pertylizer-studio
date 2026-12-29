@@ -1,9 +1,6 @@
-use crate::{
-    authoring::{
-        operations::{CanonicalCapture, CaptureError, HistoryControlError, HistoryStateId},
-        revision::ProjectRevision,
-    },
-    snapshot_storage::{SnapshotStorageBytes, SnapshotStorageError, bytes},
+use crate::authoring::{
+    operations::{CanonicalCapture, CaptureError, HistoryControlError, HistoryStateId},
+    revision::ProjectRevision,
 };
 use std::{
     collections::TryReserveError,

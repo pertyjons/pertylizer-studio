@@ -1,7 +1,6 @@
 //! Full captured source bodies become projected exact notes for the real owned graph.
 mod intent;
 mod timing;
-use super::timing_sites::{NativeTimingSite, is_timing_site};
 use super::*;
 pub use intent::{NativeIntent, VoiceFilter};
 use perty_engine::{
@@ -111,7 +110,7 @@ pub(super) enum InstrumentTargets {
         instrument: InstrumentId,
         slot: NoteSlot,
     },
-    Project(NativeBindings<InstrumentId, NoteSlot>),
+    Project(BTreeMap<InstrumentId, NoteSlot>),
 }
 impl InstrumentTargets {
     fn for_instrument(&self, instrument: InstrumentId) -> Result<NoteSlot> {
@@ -158,50 +157,25 @@ pub(super) fn compile(
 ) -> Result<NativeProgram> {
     check_pcm_profile(host, &limits)?;
     let bindings = compiler_bindings(snapshot, requests, &limits)?;
-    let timing_quote = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
-    let (source_quote, mut graph) = match bindings {
+    let mut graph = match bindings {
         CompilerBindings::Single(binding) => {
-            let source_quote = SourceAssemblyStorageQuote::for_binding(
-                snapshot,
-                &binding,
-                requests,
-                &limits,
-                timing_quote,
-            )?;
-            let graph =
-                lower_graph(snapshot, &binding, host, &limits, policy)?.map_target(|slot| {
-                    InstrumentTargets::Single {
-                        instrument: binding.instance.id,
-                        slot,
-                    }
-                });
-            (source_quote, graph)
+            lower_graph(snapshot, &binding, host, &limits, policy)?.map_target(|slot| {
+                InstrumentTargets::Single {
+                    instrument: binding.instance.id,
+                    slot,
+                }
+            })
         }
-        CompilerBindings::Project(input) => {
-            let quote = project_graph::ProjectGraphQuote::prepare(input, &limits, policy)?;
-            let sources = SourceAssemblyStorageQuote::for_project(
-                snapshot,
-                requests,
-                &limits,
-                timing_quote,
-                quote,
-            )?;
-            let graph = project_graph::compile(snapshot, requests, host, &limits, policy)?
-                .map_target(InstrumentTargets::Project);
-            (sources, graph)
+        CompilerBindings::Project => {
+            project_graph::compile(snapshot, requests, host, &limits, policy)?
+                .map_target(InstrumentTargets::Project)
         }
     };
-    source_quote.validate_plan(&graph.plan)?;
     let map = tempo(snapshot, host, limits.clock)?;
-    let mut contexts = source_storage::reserve(source_quote.context_entries(), "source contexts")?;
-    let mut native_timing_sites =
-        NativeSet::prepare(timing_quote.global_entries(), "global timing sites")?;
-    let mut inputs = source_storage::reserve(source_quote.input_entries(), "source inputs")?;
-    let mut dispositions =
-        source_storage::reserve(source_quote.disposition_entries(), "source dispositions")?;
-    for disposition in std::mem::take(&mut graph.dispositions) {
-        source_storage::push(&mut dispositions, disposition, "source dispositions")?;
-    }
+    let mut contexts = Vec::new();
+    let mut native_timing_sites = BTreeSet::new();
+    let mut inputs = Vec::new();
+    let mut dispositions = std::mem::take(&mut graph.dispositions);
     let mut work = 0_usize;
     let mut material = 0_usize;
     let mut raw = 0_usize;
@@ -223,13 +197,7 @@ pub(super) fn compile(
                 placement: request.placement(),
                 source,
             })?;
-        let local_sites = note_timing_sites(snapshot, placed, &limits)?;
-        for site in local_sites.iter() {
-            native_timing_sites.insert(*site)?;
-        }
-        // A single local set is live during each merge. Destroy it before the
-        // next request, as the quote uses the largest local backing, not a sum.
-        drop(local_sites);
+        native_timing_sites.extend(note_timing_sites(snapshot, placed, &limits)?);
         let clock = checked(
             snapshot
                 .document()
@@ -278,12 +246,8 @@ pub(super) fn compile(
                 limit: limits.source.material,
             });
         }
-        source_storage::push(
-            &mut dispositions,
-            Disposition::V1InertPlacementGain(placed.id),
-            "source dispositions",
-        )?;
-        source_storage::push(&mut contexts, context, "source contexts")?;
+        dispositions.push(Disposition::V1InertPlacementGain(placed.id));
+        contexts.push(context);
         for body in bodies {
             let payload = NativeIntent::prepare(body, placed, instance, target, lane)?;
             let input = match (&payload.source, payload.filter) {
@@ -303,7 +267,7 @@ pub(super) fn compile(
                 }
                 _ => IntervalProjectionInput::Omitted(payload),
             };
-            source_storage::push(&mut inputs, input, "source inputs")?;
+            inputs.push(input);
         }
     }
     let projection = project_intervals(map, inputs, limits.projection)?;
@@ -332,7 +296,7 @@ pub(super) fn compile(
         &graph.derived,
         projection.tempo_map(),
         requests.iter().map(|r| r.stop()).max(),
-        source_quote.automation(),
+        limits.notes.events,
         reserved_note_events,
     )?;
     let notes = if controls.is_empty() {
@@ -345,17 +309,9 @@ pub(super) fn compile(
             &controls,
         )?
     };
-    source_storage::push(
-        &mut dispositions,
-        Disposition::NativeConfiguredNoteResources,
-        "source dispositions",
-    )?;
+    dispositions.push(Disposition::NativeConfiguredNoteResources);
     for (note, graph, node) in native_timing_sites.iter().copied() {
-        source_storage::push(
-            &mut dispositions,
-            Disposition::NativeNoteScopeTiming { note, graph, node },
-            "source dispositions",
-        )?;
+        dispositions.push(Disposition::NativeNoteScopeTiming { note, graph, node });
     }
     Ok(NativeProgram {
         snapshot: snapshot.clone(),
@@ -372,3 +328,6 @@ pub(super) fn compile(
         dispositions,
     })
 }
+
+#[cfg(test)]
+mod tests;

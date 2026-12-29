@@ -29,11 +29,6 @@
 //! and it is the one case whose arena row is that upper bound, because no assignment
 //! exists to describe.
 
-mod storage;
-pub use storage::{
-    ValidationEntries, ValidationStorageError, ValidationStorageQuote, ValidationStorageShape,
-};
-
 use crate::diagnostics::{CompileError, CompileWarning};
 use crate::ir::{EdgeId, ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use crate::quantities::{ChannelLayout, EventCount, NodeCount};
@@ -178,19 +173,6 @@ pub struct Validated {
 }
 
 impl Validated {
-    /// Actual owned backing; excludes this inline record and the input graph.
-    pub fn storage_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, ValidationStorageError> {
-        storage::add(
-            storage::add(
-                storage::bytes::<NodeId>(self.order.capacity())?,
-                storage::bytes::<EdgeConversion>(self.conversions.capacity())?,
-            )?,
-            storage::bytes::<CompileWarning>(self.warnings.capacity())?,
-        )
-    }
-
     /// The nodes in an execution order: every node appears after all of its sources.
     ///
     /// The order is a **function of node identity**, not of declaration position:
@@ -253,45 +235,33 @@ struct Index<'a> {
     outgoing_modulations: Vec<ModulationAdjacency>,
 }
 impl<'a> Index<'a> {
-    fn build(ir: &'a GraphIr, stream: ChannelLayout) -> Result<Self, ValidationStorageError> {
-        let mut position = storage::reserve(ir.nodes().len(), "node identity index")?;
-        let mut ports = storage::reserve(ir.nodes().len(), "node port views")?;
+    fn build(ir: &'a GraphIr, stream: ChannelLayout) -> Self {
+        let mut position = Vec::new();
+        let mut ports = Vec::new();
         for (slot, node) in ir.nodes().iter().enumerate() {
-            storage::push(&mut position, (node.id(), slot), "node identity index")?;
-            storage::push(
-                &mut ports,
-                ir.port_specs(node.kind(), stream),
-                "node port views",
-            )?;
+            position.push((node.id(), slot));
+            ports.push(ir.port_specs(node.kind(), stream));
         }
         position.sort_unstable_by_key(|(id, _)| *id);
         let mut out = Self {
             ir,
             position,
             ports,
-            outgoing: storage::reserve(ir.edges().len(), "outgoing cables")?,
-            incoming: storage::reserve(ir.edges().len(), "incoming cables")?,
-            outgoing_modulations: storage::reserve(ir.modulations().len(), "outgoing modulations")?,
+            outgoing: Vec::new(),
+            incoming: Vec::new(),
+            outgoing_modulations: Vec::new(),
         };
         for (position, edge) in ir.edges().iter().enumerate() {
-            storage::push(
-                &mut out.incoming,
-                IncomingCable {
+            out.incoming.push(IncomingCable {
+                target: edge.to(),
+                position,
+            });
+            if out.slot(edge.from().0).is_some() {
+                out.outgoing.push(CableAdjacency {
+                    source: edge.from().0,
                     target: edge.to(),
                     position,
-                },
-                "incoming cables",
-            )?;
-            if out.slot(edge.from().0).is_some() {
-                storage::push(
-                    &mut out.outgoing,
-                    CableAdjacency {
-                        source: edge.from().0,
-                        target: edge.to(),
-                        position,
-                    },
-                    "outgoing cables",
-                )?;
+                });
             }
         }
         out.outgoing
@@ -300,20 +270,16 @@ impl<'a> Index<'a> {
             .sort_unstable_by_key(|entry| (entry.target, entry.position));
         for (position, edge) in ir.modulations().iter().enumerate() {
             if out.slot(edge.source_node()).is_some() {
-                storage::push(
-                    &mut out.outgoing_modulations,
-                    ModulationAdjacency {
-                        source: edge.source_node(),
-                        target: edge.target().0,
-                        position,
-                    },
-                    "outgoing modulations",
-                )?;
+                out.outgoing_modulations.push(ModulationAdjacency {
+                    source: edge.source_node(),
+                    target: edge.target().0,
+                    position,
+                });
             }
         }
         out.outgoing_modulations
             .sort_unstable_by_key(|entry| (entry.source, entry.target, entry.position));
-        Ok(out)
+        out
     }
     fn slot(&self, id: NodeId) -> Option<usize> {
         self.position
@@ -370,7 +336,7 @@ impl<'a> Index<'a> {
     }
 }
 
-/// Check structural graph rules with bounded cold storage, without admitting a plan.
+/// Check structural graph rules, without admitting a plan.
 /// The surrounding compiler separately returns its resource report.
 pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, CompileError> {
     crate::ir::voice_groups::validate(ir)?;
@@ -415,12 +381,7 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
     // no producer reference, and an independent review found the hole: nothing tied a source
     // to the `note_producers` entry holding its entitlement, so a source could declare holds
     // that no partition had granted and the compiler could not tell.
-    let _quote = ValidationStorageQuote::for_graph(ir)?;
-    let mut holds_by_producer =
-        storage::reserve(ir.declarations().note_producers.len(), "authored holds")?;
-    for _ in &ir.declarations().note_producers {
-        storage::push(&mut holds_by_producer, 0_u64, "authored holds")?;
-    }
+    let mut holds_by_producer = vec![0_u64; ir.declarations().note_producers.len()];
     for (index, source) in ir.declarations().authored_sources.iter().enumerate() {
         // A producer's position in the declaration *is* its `ProducerId`, which is the same
         // numbering the identity ranges and hold entitlements are carried in.
@@ -446,9 +407,9 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
         // entitlement they share. This is the same rule the destination aggregate below
         // follows, and checking it per source instead was a hole in this function's first
         // draft — a plan with two three-hold sources against a four-hold producer passed.
-        let spent = holds_by_producer
-            .get_mut(usize::from(source.producer.as_u16()))
-            .ok_or(ValidationStorageError::Capacity("authored holds"))?;
+        let Some(spent) = holds_by_producer.get_mut(usize::from(source.producer.as_u16())) else {
+            continue;
+        };
         *spent = spent.saturating_add(u64::from(source.simultaneous_holds.get()));
         if *spent > u64::from(producer.simultaneous_holds.get()) {
             return Err(CompileError::AuthoredSourceHoldsAboveEntitlement {
@@ -465,8 +426,8 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
     for program in ir.scripts() {
         program.validate_bindings(ir, stream)?;
     }
-    let index = Index::build(ir, stream)?;
-    let mut conversions = storage::reserve(ir.edges().len(), "edge conversions")?;
+    let index = Index::build(ir, stream);
+    let mut conversions = Vec::new();
 
     for edge in ir.edges() {
         let (source_node, source_port) = edge.from();
@@ -545,14 +506,10 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
 
         match (source.layout(), target.layout()) {
             (a, b) if a == b => {}
-            (ChannelLayout::Mono, ChannelLayout::Stereo) => storage::push(
-                &mut conversions,
-                EdgeConversion {
-                    edge: edge.id(),
-                    conversion: Conversion::MonoToStereo,
-                },
-                "edge conversions",
-            )?,
+            (ChannelLayout::Mono, ChannelLayout::Stereo) => conversions.push(EdgeConversion {
+                edge: edge.id(),
+                conversion: Conversion::MonoToStereo,
+            }),
             (source_layout, target_layout) => {
                 return Err(CompileError::LayoutMismatch {
                     edge: edge.id(),
@@ -891,9 +848,9 @@ fn scope_records(
     records.get(start..end).unwrap_or(&[])
 }
 fn mixer_scopes(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
-    let mut strips = storage::reserve(ir.nodes().len(), "mixer strips")?;
-    let mut entries = storage::reserve(ir.nodes().len(), "bus entries")?;
-    let mut sends = storage::reserve(ir.nodes().len(), "mixer sends")?;
+    let mut strips = Vec::new();
+    let mut entries = Vec::new();
+    let mut sends = Vec::new();
     for (position, node) in ir.nodes().iter().enumerate() {
         let scope = node.scope();
         let tagged = matches!(scope, ExecutionScope::Channel(_) | ExecutionScope::Bus(_));
@@ -905,11 +862,11 @@ fn mixer_scopes(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
                         scope,
                     });
                 }
-                storage::push(&mut strips, (scope, position, node.id()), "mixer strips")?;
+                strips.push((scope, position, node.id()));
             }
             IrNodeKind::Mix => {
                 if let ExecutionScope::Bus(_) = scope {
-                    storage::push(&mut entries, (scope, position, node.id()), "bus entries")?;
+                    entries.push((scope, position, node.id()));
                 }
             }
             IrNodeKind::Send { .. } => {
@@ -919,12 +876,10 @@ fn mixer_scopes(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
                         scope,
                     });
                 }
-                storage::push(&mut sends, (node.id(), scope), "mixer sends")?;
+                sends.push((node.id(), scope));
             }
             IrNodeKind::PostFaderSend { .. } => match scope {
-                ExecutionScope::Channel(_) => {
-                    storage::push(&mut sends, (node.id(), scope), "mixer sends")?
-                }
+                ExecutionScope::Channel(_) => sends.push((node.id(), scope)),
                 ExecutionScope::Bus(_) => {
                     return Err(CompileError::PostFaderSendOnBus { node: node.id() });
                 }
@@ -1037,20 +992,10 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
     let ir = index.ir;
     // Ascending identity, so the order is a function of what the nodes *are* rather
     // than of the order someone happened to declare them in.
-    let mut marks = storage::reserve(ir.nodes().len(), "traversal marks")?;
-    for _ in ir.nodes() {
-        storage::push(&mut marks, Mark::Unvisited, "traversal marks")?;
-    }
-    let mut order = storage::reserve(ir.nodes().len(), "validated order")?;
-    let mut stack = storage::reserve(ir.nodes().len(), "traversal stack")?;
-    let mut cycle = storage::reserve(
-        if ir.scripts().is_empty() {
-            0
-        } else {
-            ir.nodes().len()
-        },
-        "cycle diagnostic",
-    )?;
+    let mut marks = vec![Mark::Unvisited; ir.nodes().len()];
+    let mut order = Vec::new();
+    let mut stack = Vec::new();
+    let mut cycle = Vec::new();
 
     for (_, root) in &index.position {
         if marks.get(*root).copied().unwrap_or(Mark::Done) != Mark::Unvisited {
@@ -1059,14 +1004,14 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
         if let Some(mark) = marks.get_mut(*root) {
             *mark = Mark::OnStack;
         }
-        storage::push(&mut stack, (*root, 0), "traversal stack")?;
+        stack.push((*root, 0));
 
         while let Some((slot, cursor)) = stack.pop() {
             // A node's successors are the targets of its cables and then of its modulation
             // edges (`SOUND-INV-027`), one list after the other under one cursor, so a
             // modulation is a dependency the order honours exactly as a cable is.
             let Some(node) = ir.nodes().get(slot) else {
-                return Err(ValidationStorageError::Capacity("traversal node").into());
+                continue;
             };
             let cables = index.cables(node.id());
             let next = if cursor < cables.len() {
@@ -1088,7 +1033,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
             };
             match next {
                 Some((successor, dependency)) => {
-                    storage::push(&mut stack, (slot, cursor + 1), "traversal stack")?;
+                    stack.push((slot, cursor + 1));
                     if matches!(dependency, Dependency::Modulation(_, false)) {
                         continue;
                     }
@@ -1112,7 +1057,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
                                 cycle.clear();
                                 for (at, _) in stack.iter().skip(start) {
                                     if let Some(node) = ir.nodes().get(*at) {
-                                        storage::push(&mut cycle, node.id(), "cycle diagnostic")?;
+                                        cycle.push(node.id());
                                     }
                                 }
                                 if let Some(error) = crate::script::cycle_diagnostic(ir, &cycle) {
@@ -1141,7 +1086,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
                             if let Some(mark) = marks.get_mut(successor_slot) {
                                 *mark = Mark::OnStack;
                             }
-                            storage::push(&mut stack, (successor_slot, 0), "traversal stack")?;
+                            stack.push((successor_slot, 0));
                         }
                     }
                 }
@@ -1150,7 +1095,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
                         *mark = Mark::Done;
                     }
                     if let Some(node) = ir.nodes().get(slot) {
-                        storage::push(&mut order, node.id(), "validated order")?;
+                        order.push(node.id());
                     }
                 }
             }
@@ -1217,13 +1162,7 @@ fn outputs(ir: &GraphIr) -> Result<Vec<CompileWarning>, CompileError> {
         // the moment a cable is unplugged. What it must not do is stay quiet about it,
         // and that holds whether or not the plan also has sources: an output-only plan
         // renders exactly the silence this warning exists to explain.
-        let mut warnings = storage::reserve(1, "validation warnings")?;
-        storage::push(
-            &mut warnings,
-            CompileWarning::OutputNotReached { output },
-            "validation warnings",
-        )?;
-        return Ok(warnings);
+        return Ok(vec![CompileWarning::OutputNotReached { output }]);
     }
     Ok(Vec::new())
 }
@@ -1262,6 +1201,3 @@ fn feedback_boundaries(ir: &GraphIr) -> Result<(), CompileError> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod storage_tests;

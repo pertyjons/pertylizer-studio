@@ -22,36 +22,14 @@ fn source_region(start: u64, end: u64) -> SourceRegion {
 }
 
 #[test]
-fn one_bank_keeps_rate_specific_images_and_quotes_actual_cold_and_warm_overlap() {
-    let (snapshot, _, node) = storage_tests::fixture(2);
+fn one_bank_keeps_rate_specific_images() {
+    let (snapshot, _, node) = tests::fixture(2);
     let tuning = &snapshot.document().data().tunings[0];
     let mut bank = SamplerResourceBank::new(&snapshot, PreparedBytes::measured(4096));
     let original = snapshot.assets().clone();
     for rate in [44_100, 48_000, 96_000, 48_000, 44_100] {
         let target = host(rate);
-        let before = bank.storage_backing_bytes().unwrap();
-        let mut quote = None;
-        let measured = allocation_counter::measure(|| {
-            quote = Some(bank.storage_quote(&node, target).unwrap());
-        });
-        assert_eq!(measured.count_total, 0);
-        let quote = quote.unwrap();
-        let mut result = None;
-        let measured = allocation_counter::measure(|| {
-            result = Some(bank.prepare(&node, tuning, target).unwrap());
-        });
-        let result = result.unwrap();
-        assert!(measured.bytes_max + before.get() <= quote.construction_backing_bound().get());
-        let retained = storage::add(
-            bank.storage_backing_bytes().unwrap(),
-            result.map_backing_bytes().unwrap(),
-        )
-        .unwrap();
-        assert!(retained.get() <= quote.retained_backing_bound().get());
-        assert_eq!(
-            measured.bytes_current + i64::try_from(before.get()).unwrap(),
-            i64::try_from(retained.get()).unwrap()
-        );
+        let result = bank.prepare(&node, tuning, target).unwrap();
         let pcm = &bank.samples()[result.map.zones()[0].sample().index()];
         assert_eq!(pcm.rate(), target.capabilities().sample_rate());
         let expected = match rate {
@@ -72,7 +50,7 @@ fn one_bank_keeps_rate_specific_images_and_quotes_actual_cold_and_warm_overlap()
 }
 
 fn cropped(looping: bool) -> (ProjectSnapshot, SamplerDefinition) {
-    let (snapshot, mut node, _) = storage_tests::fixture(1);
+    let (snapshot, mut node, _) = tests::fixture(1);
     let mut data = snapshot.document().candidate();
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
@@ -214,7 +192,7 @@ fn loop_projection_is_used_and_collapsed_loop_refusal_keeps_the_accepted_bank() 
 
 #[test]
 fn fractional_host_rate_refuses_before_bank_allocation_or_mutation() {
-    let (snapshot, node, _) = storage_tests::fixture(1);
+    let (snapshot, node, _) = tests::fixture(1);
     let target = HostProfile::harness(
         SampleRate::new(44_100.5).unwrap(),
         perty_engine::time::FrameCount::new(256),

@@ -6,10 +6,9 @@ use crate::{
     identity::{GraphId, NodeId, NoteId, PatternId},
 };
 use std::{cmp::Reverse, num::NonZeroU32};
-mod storage;
-use storage::{Link, NodeIndex, Workspace, push, reserve, virtual_read};
-pub use storage::{NoteGridStorageBytes, NoteGridStorageQuote, PatternNoteGridStorageQuote};
+mod workspace;
 use thiserror::Error;
+use workspace::{Link, NodeIndex, Workspace, virtual_read};
 
 macro_rules! capacity {
     ($name:ident) => {
@@ -165,48 +164,10 @@ pub enum NoteGridAnalysisError {
     StreamFanOut(NodeId),
     #[error("graph contains a directed dependency cycle")]
     Cycle,
-    #[error("topology-analysis storage layout overflows")]
-    StorageLayout,
-    #[error("topology-analysis allocation refused for {0}")]
-    StorageAllocation(&'static str),
-    #[error("topology-analysis storage grant/capacity violated for {0}")]
-    StorageCapacity(&'static str),
+    #[error("topology analysis has no {0}")]
+    Lookup(&'static str),
 }
 impl ProjectDocument {
-    /// Construction peak and retained backing bounds, without allocation or
-    /// graph execution. Headers and caller-created clones are separate owners.
-    pub fn note_graph_storage_quote(
-        &self,
-        graph: GraphId,
-        limits: NoteGridAnalysisLimits,
-    ) -> Result<NoteGridStorageQuote, NoteGridAnalysisError> {
-        let graph = self
-            .data()
-            .note_graphs
-            .iter()
-            .find(|candidate| candidate.id == graph)
-            .ok_or(NoteGridAnalysisError::NotNoteGraph(graph))?;
-        NoteGridStorageQuote::for_graph(graph, limits)
-    }
-    /// Conservatively includes all authored seeds even if analysis will find
-    /// that the pattern generator does not consume them.
-    pub fn pattern_note_graph_storage_quote(
-        &self,
-        pattern: PatternId,
-        limits: NoteGridAnalysisLimits,
-    ) -> Result<PatternNoteGridStorageQuote, NoteGridAnalysisError> {
-        let pattern = self
-            .data()
-            .patterns
-            .iter()
-            .find(|candidate| candidate.id == pattern)
-            .ok_or(NoteGridAnalysisError::MissingPattern(pattern))?;
-        let graph = pattern
-            .note_graph
-            .map(|id| self.note_graph_storage_quote(id, limits))
-            .transpose()?;
-        PatternNoteGridStorageQuote::new(graph, pattern.notes.len())
-    }
     pub fn analyze_pattern_note_graph(
         &self,
         pattern: PatternId,
@@ -218,7 +179,6 @@ impl ProjectDocument {
             .iter()
             .find(|candidate| candidate.id == pattern)
             .ok_or(NoteGridAnalysisError::MissingPattern(pattern))?;
-        let _quote = self.pattern_note_graph_storage_quote(pattern.id, limits)?;
         let graph = pattern
             .note_graph
             .map(|graph| self.analyze_note_graph(graph, limits))
@@ -229,18 +189,14 @@ impl ProjectDocument {
         {
             // Hidden authored notes may own active generators/lead-in figures;
             // source dependency collection never filters them by onset/length.
-            let mut seeds = reserve(pattern.notes.len(), "pattern seeds")?;
-            for note in &pattern.notes {
-                push(
-                    &mut seeds,
-                    SeededNoteSource {
-                        note: note.id,
-                        note_graph: note.note_graph,
-                    },
-                    "pattern seeds",
-                )?;
-            }
-            seeds
+            pattern
+                .notes
+                .iter()
+                .map(|note| SeededNoteSource {
+                    note: note.id,
+                    note_graph: note.note_graph,
+                })
+                .collect()
         } else {
             Vec::new()
         };
@@ -269,8 +225,13 @@ fn analyze(
     graph: &NoteGrid,
     limits: NoteGridAnalysisLimits,
 ) -> Result<NoteGridAnalysis, NoteGridAnalysisError> {
-    let quote = NoteGridStorageQuote::for_graph(graph, limits)?;
-    let mut work = Workspace::new(graph, quote)?;
+    let exceeds = |count: usize, limit: u32| u32::try_from(count).map_or(true, |n| n > limit);
+    if exceeds(graph.nodes.len(), limits.nodes.get())
+        || exceeds(graph.edges.len(), limits.edges.get())
+    {
+        return Err(NoteGridAnalysisError::Capacity);
+    }
+    let mut work = Workspace::new(graph);
     work.edges(graph)?;
     work.output(&graph.output)?;
     work.reads(graph)?;
@@ -315,19 +276,15 @@ impl Workspace<'_> {
             if self
                 .writers
                 .get(first)
-                .ok_or(NoteGridAnalysisError::StorageCapacity("writer index"))?
+                .ok_or(NoteGridAnalysisError::Lookup("writer index"))?
                 .ordinal
                 != ordinal
             {
                 return Err(NoteGridAnalysisError::InputWriter(edge.to));
             }
             self.degree(to)?;
-            push(&mut self.outgoing, Link { from, to }, "outgoing links")?;
-            push(
-                &mut self.predecessors,
-                Link { from, to },
-                "drawn predecessors",
-            )?;
+            self.outgoing.push(Link { from, to });
+            self.predecessors.push(Link { from, to });
         }
         Ok(())
     }
@@ -349,21 +306,13 @@ impl Workspace<'_> {
             let id = self.node(index)?.id;
             let reads = self.node(index)?.config.external_reads();
             for &source in reads {
-                push(
-                    &mut self.external_reads,
-                    NoteGridRead { node: id, source },
-                    "legacy reads",
-                )?;
+                self.external_reads.push(NoteGridRead { node: id, source });
                 if virtual_read(source, &graph.output)
                     && let NoteGridOutput::Node(terminal) = graph.output
                 {
                     let from = self.index(terminal)?;
                     self.degree(index)?;
-                    push(
-                        &mut self.outgoing,
-                        Link { from, to: index },
-                        "outgoing links",
-                    )?;
+                    self.outgoing.push(Link { from, to: index });
                 }
             }
         }
@@ -377,19 +326,19 @@ impl Workspace<'_> {
         for offset in 0..self.nodes.len() {
             let index = NodeIndex::at(offset);
             if self.state(index)?.degree == 0 {
-                self.ready(index)?;
+                self.ready.push(Reverse(index));
             }
         }
         while let Some(Reverse(index)) = self.ready.pop() {
             let id = self.node(index)?.id;
-            push(&mut self.processing_order, id, "processing order")?;
+            self.processing_order.push(id);
             let start = self.outgoing.partition_point(|link| link.from < index);
             let end = self.outgoing.partition_point(|link| link.from <= index);
             for offset in start..end {
                 let to = self
                     .outgoing
                     .get(offset)
-                    .ok_or(NoteGridAnalysisError::StorageCapacity("outgoing index"))?
+                    .ok_or(NoteGridAnalysisError::Lookup("outgoing index"))?
                     .to;
                 let state = self.state_mut(to)?;
                 state.degree = state
@@ -397,7 +346,7 @@ impl Workspace<'_> {
                     .checked_sub(1)
                     .ok_or(NoteGridAnalysisError::Cycle)?;
                 if state.degree == 0 {
-                    self.ready(to)?;
+                    self.ready.push(Reverse(to));
                 }
             }
         }
@@ -414,7 +363,7 @@ impl Workspace<'_> {
             let mut index = self.index(*id)?;
             loop {
                 let id = self.node(index)?.id;
-                push(&mut self.stream_spine, id, "stream spine")?;
+                self.stream_spine.push(id);
                 let Some(previous) = self.state(index)?.previous else {
                     break;
                 };
@@ -434,14 +383,10 @@ impl Workspace<'_> {
                 .unwrap_or(false);
         if seeded {
             if let Some(node) = head {
-                push(
-                    &mut self.external_reads,
-                    NoteGridRead {
-                        node,
-                        source: NoteGridReadSource::SeededNotes,
-                    },
-                    "legacy reads",
-                )?;
+                self.external_reads.push(NoteGridRead {
+                    node,
+                    source: NoteGridReadSource::SeededNotes,
+                });
             }
             Ok(NoteGridSeedInput::Required)
         } else {
@@ -463,7 +408,7 @@ impl Workspace<'_> {
                 let from = self
                     .predecessors
                     .get(offset)
-                    .ok_or(NoteGridAnalysisError::StorageCapacity("predecessor index"))?
+                    .ok_or(NoteGridAnalysisError::Lookup("predecessor index"))?
                     .from;
                 self.enqueue_active(from)?;
             }
@@ -472,31 +417,24 @@ impl Workspace<'_> {
             let id = *self
                 .processing_order
                 .get(offset)
-                .ok_or(NoteGridAnalysisError::StorageCapacity("processing index"))?;
+                .ok_or(NoteGridAnalysisError::Lookup("processing index"))?;
             let index = self.index(id)?;
             if !self.state(index)?.active {
                 continue;
             }
-            push(&mut self.active_nodes, id, "active nodes")?;
+            self.active_nodes.push(id);
             for &source in self.node(index)?.config.native_external_reads() {
-                push(
-                    &mut self.native_external_reads,
-                    NoteGridRead { node: id, source },
-                    "native reads",
-                )?;
+                self.native_external_reads
+                    .push(NoteGridRead { node: id, source });
             }
         }
         if seeded == NoteGridSeedInput::Required
             && let Some(&node) = self.stream_spine.first()
         {
-            push(
-                &mut self.native_external_reads,
-                NoteGridRead {
-                    node,
-                    source: NoteGridReadSource::SeededNotes,
-                },
-                "native reads",
-            )?;
+            self.native_external_reads.push(NoteGridRead {
+                node,
+                source: NoteGridReadSource::SeededNotes,
+            });
         }
         Ok(())
     }
@@ -507,9 +445,8 @@ mod tests;
 
 /// Check a proposed connection against the same rules as a captured graph.
 pub(crate) fn check_topology(graph: &NoteGrid) -> Result<(), NoteGridAnalysisError> {
-    let capacity = |count: usize| {
-        u32::try_from(count.max(1)).map_err(|_| NoteGridAnalysisError::StorageLayout)
-    };
+    let capacity =
+        |count: usize| u32::try_from(count.max(1)).map_err(|_| NoteGridAnalysisError::Capacity);
     let _analysis = analyze(
         graph,
         NoteGridAnalysisLimits {

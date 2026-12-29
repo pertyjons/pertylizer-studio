@@ -3,12 +3,10 @@ use perty_core::DeviceSampleRate;
 use perty_project::{
     assets::{
         CanonicalAsset, DerivedPcmFrame, DerivedPcmRegion, PcmPreparationError,
-        PcmPreparationGeometry, PcmPreparationLimits, PcmPreparationProfile, PcmPreparationQuote,
-        PcmPreparationWork, PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate,
-        prepare_derived_pcm,
+        PcmPreparationGeometry, PcmPreparationProfile, PcmShape, SourceChannelCount,
+        SourceFrameCount, SourceSampleRate, prepare_derived_pcm,
     },
     sampling::{SampleFrame, SampleRegion},
-    snapshot_storage::SnapshotStorageBytes,
 };
 
 fn region(start: u64, end: u64) -> SampleRegion {
@@ -83,37 +81,29 @@ fn every_projected_interval_matches_exact_rational_source_phase_membership() {
 }
 
 #[test]
-fn quote_and_projected_crop_share_one_exact_grid_and_refuse_outside_boundaries() {
+fn a_projected_crop_keeps_its_grid_and_refuses_outside_boundaries() {
     let shape = shape(44_100, 200);
     let crop = region(17, 117);
     let target = profile(48_000);
     let geometry = PcmPreparationGeometry::for_source(shape, crop, target).unwrap();
-    let mut quote = None;
-    let measured = allocation_counter::measure(|| {
-        quote = Some(PcmPreparationQuote::for_source(shape, crop, target).unwrap());
-        assert_eq!(geometry.project_region(crop).unwrap(), derived(0, 109));
-        assert_eq!(
-            geometry.project_region(region(18, 116)).unwrap(),
-            derived(2, 108)
-        );
-        for boundary in [16, 118, u64::MAX] {
-            assert!(matches!(
-                geometry.project_boundary(SampleFrame::new(boundary)),
-                Err(PcmPreparationError::Geometry)
-            ));
-        }
-        for outside in [region(16, 18), region(116, 118)] {
-            assert!(matches!(
-                geometry.project_region(outside),
-                Err(PcmPreparationError::Geometry)
-            ));
-        }
-    });
-    assert_eq!(measured.count_total, 0);
-    let quote = quote.unwrap();
-    assert_eq!(quote.geometry(), geometry);
-    assert_eq!(quote.frames(), geometry.frames());
-    assert_eq!(quote.values().as_usize(), 109 * 2);
+    assert_eq!(geometry.project_region(crop).unwrap(), derived(0, 109));
+    assert_eq!(
+        geometry.project_region(region(18, 116)).unwrap(),
+        derived(2, 108)
+    );
+    for boundary in [16, 118, u64::MAX] {
+        assert!(matches!(
+            geometry.project_boundary(SampleFrame::new(boundary)),
+            Err(PcmPreparationError::Geometry)
+        ));
+    }
+    for outside in [region(16, 18), region(116, 118)] {
+        assert!(matches!(
+            geometry.project_region(outside),
+            Err(PcmPreparationError::Geometry)
+        ));
+    }
+    assert_eq!(geometry.frames().as_usize(), 109);
     assert_eq!(geometry.source_region(), crop);
     assert_eq!(geometry.profile(), target);
 }
@@ -163,16 +153,7 @@ fn actual_stereo_ramp_evaluation_and_its_owned_geometry_share_the_rational_grid(
         for target_rate in 1..=8 {
             for origin in 1..=3 {
                 let selected = region(origin, origin + 7);
-                let data = prepare_derived_pcm(
-                    &lease,
-                    selected,
-                    profile(target_rate),
-                    PcmPreparationLimits {
-                        storage: SnapshotStorageBytes::new(16_384),
-                        work: PcmPreparationWork::new(112),
-                    },
-                )
-                .unwrap();
+                let data = prepare_derived_pcm(&lease, selected, profile(target_rate)).unwrap();
                 let geometry = data.geometry();
                 let selected_output = geometry.project_region(selected).unwrap();
                 assert_eq!(selected_output.length(), data.frames());

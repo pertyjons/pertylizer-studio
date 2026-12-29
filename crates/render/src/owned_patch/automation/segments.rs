@@ -1,7 +1,7 @@
 //! Expands lanes into sampled segments.
 use super::*;
 
-pub(super) fn effective_clip_span(
+fn effective_clip_span(
     start: SongTick,
     clip_len: u64,
     placed_span: u64,
@@ -57,6 +57,7 @@ pub(super) struct ClipWindow {
 pub(super) fn expand_absolute_segments(
     points: &[AutomationPoint],
     out: &mut Vec<AutomationSegment>,
+    limit: ExactNoteEventCount,
 ) -> Result<usize> {
     let start_len = out.len();
     for (idx, pt) in points.iter().enumerate() {
@@ -82,7 +83,7 @@ pub(super) fn expand_absolute_segments(
                 emit_end: false,
             }
         };
-        source_storage::push(out, seg, "automation segments")?;
+        push(out, seg, limit)?;
     }
     Ok(out.len() - start_len)
 }
@@ -91,6 +92,7 @@ pub(super) fn expand_clip_segments(
     lane: &ClipLane,
     window: ClipWindow,
     out: &mut Vec<AutomationSegment>,
+    limit: ExactNoteEventCount,
 ) -> Result<usize> {
     let ClipWindow {
         start,
@@ -104,6 +106,14 @@ pub(super) fn expand_clip_segments(
     }
     let max_offset = effective_clip_span(start, clip_len, placed_span, loop_mode, stop_tick);
     if max_offset == 0 {
+        return Ok(0);
+    }
+    if lane
+        .points
+        .first()
+        .is_some_and(|first| first.at.as_u64() > clip_len)
+    {
+        // No repeat reaches a point, so a long placement need not be walked.
         return Ok(0);
     }
     let start_len = out.len();
@@ -126,7 +136,7 @@ pub(super) fn expand_clip_segments(
             if local == cycle_limit {
                 // Retain the exact boundary point as a Step endpoint so the incoming segment
                 // completes its ramp without interpolating across a loop cycle boundary.
-                source_storage::push(
+                push(
                     out,
                     AutomationSegment {
                         orig_start_tick: SongTick::new(abs_start),
@@ -137,7 +147,7 @@ pub(super) fn expand_clip_segments(
                         curve: AutomationCurve::Step,
                         emit_end: false,
                     },
-                    "automation segments",
+                    limit,
                 )?;
                 break;
             }
@@ -145,7 +155,7 @@ pub(super) fn expand_clip_segments(
                 None => {
                     // Last point in the cycle holds flat until the cycle boundary; never ramp
                     // across the boundary into the next repeated cycle's first point.
-                    source_storage::push(
+                    push(
                         out,
                         AutomationSegment {
                             orig_start_tick: SongTick::new(abs_start),
@@ -156,7 +166,7 @@ pub(super) fn expand_clip_segments(
                             curve: AutomationCurve::Step,
                             emit_end: false,
                         },
-                        "automation segments",
+                        limit,
                     )?;
                 }
                 Some(next) if next.at.as_u64() > cycle_limit => {
@@ -168,7 +178,7 @@ pub(super) fn expand_clip_segments(
                     let emit_end = cycle_base
                         .checked_add(cycle_limit)
                         .ok_or(Fault::Overflow("automation clip end tick"))?;
-                    source_storage::push(
+                    push(
                         out,
                         AutomationSegment {
                             orig_start_tick: SongTick::new(abs_start),
@@ -179,7 +189,7 @@ pub(super) fn expand_clip_segments(
                             curve: pt.curve,
                             emit_end: true,
                         },
-                        "automation segments",
+                        limit,
                     )?;
                     break;
                 }
@@ -187,7 +197,7 @@ pub(super) fn expand_clip_segments(
                     let abs_end = cycle_base
                         .checked_add(next.at.as_u64())
                         .ok_or(Fault::Overflow("automation clip end tick"))?;
-                    source_storage::push(
+                    push(
                         out,
                         AutomationSegment {
                             orig_start_tick: SongTick::new(abs_start),
@@ -198,7 +208,7 @@ pub(super) fn expand_clip_segments(
                             curve: pt.curve,
                             emit_end: false,
                         },
-                        "automation segments",
+                        limit,
                     )?;
                 }
             }
@@ -236,4 +246,17 @@ pub(super) fn staggered_sample_count(
         return 0;
     }
     ((end - 1 - first) / step_frames) + 1
+}
+
+/// A short looping clip can give any number of segments, so their count is limited.
+fn push(
+    out: &mut Vec<AutomationSegment>,
+    segment: AutomationSegment,
+    limit: ExactNoteEventCount,
+) -> Result<()> {
+    if out.len() >= limit.get() {
+        return Err(Fault::AutomationEvents { limit });
+    }
+    out.push(segment);
+    Ok(())
 }

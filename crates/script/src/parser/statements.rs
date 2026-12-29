@@ -1,13 +1,13 @@
 //! Locals, assignments, delay writes and outputs.
 use super::*;
 
-impl<S: ParserStorage> Parser<S> {
+impl Parser {
     /// Parse the body: an ordered sequence of `let` locals and `<name> = expr`
     /// state assignments, terminated by one or more `out` statements (a single
     /// mono `out`, or `out.left` / `out.right`). Order is preserved (it matters
     /// for state).
     pub(super) fn parse_body(&mut self) -> (Vec<BodyStmt>, Vec<Output>) {
-        let mut body = self.storage.root(Root::Body);
+        let mut body = Vec::new();
         // Phase 1: body statements (`let` locals, `s = expr` state assigns), up to
         // the first output. A numbered-output identifier (`out1..out4`) ends the
         // body just like the `out` keyword does — both are handled by the output
@@ -15,7 +15,7 @@ impl<S: ParserStorage> Parser<S> {
         loop {
             match self.cur_kind() {
                 TokenKind::Let => match self.parse_local() {
-                    Some(l) => self.storage.push_root(&mut body, BodyStmt::Local(l)),
+                    Some(l) => body.push(BodyStmt::Local(l)),
                     None => self.recover_to_sep(),
                 },
                 // `delay_write(<name>, <expr>)` statement.
@@ -23,7 +23,7 @@ impl<S: ParserStorage> Parser<S> {
                     if name == "delay_write" && matches!(self.peek_kind(1), TokenKind::LParen) =>
                 {
                     match self.parse_delay_write() {
-                        Some(w) => self.storage.push_root(&mut body, BodyStmt::DelayWrite(w)),
+                        Some(w) => body.push(BodyStmt::DelayWrite(w)),
                         None => self.recover_to_sep(),
                     }
                 }
@@ -31,7 +31,7 @@ impl<S: ParserStorage> Parser<S> {
                 // a numbered CV output; the latter ends the body block.
                 TokenKind::Ident(_) if self.peek_numbered_output().is_none() => {
                     match self.parse_assign() {
-                        Some(a) => self.storage.push_root(&mut body, BodyStmt::Assign(a)),
+                        Some(a) => body.push(BodyStmt::Assign(a)),
                         None => self.recover_to_sep(),
                     }
                 }
@@ -43,16 +43,16 @@ impl<S: ParserStorage> Parser<S> {
         // control-ports Script module), interleaved in any order. Numbered outputs
         // route here regardless of dialect; the compiler rejects them outside the
         // control-ports dialect (like `out.left` outside audio-rate).
-        let mut outputs = self.storage.root(Root::Outputs);
+        let mut outputs = Vec::new();
         loop {
             match self.cur_kind() {
                 TokenKind::Out => match self.parse_output() {
-                    Some(o) => self.storage.push_root(&mut outputs, o),
+                    Some(o) => outputs.push(o),
                     None => self.recover_to_sep(),
                 },
                 TokenKind::Ident(_) => match self.peek_numbered_output() {
                     Some(Ok(slot)) => match self.parse_numbered_output(OutChannel::Out(slot)) {
-                        Some(o) => self.storage.push_root(&mut outputs, o),
+                        Some(o) => outputs.push(o),
                         None => self.recover_to_sep(),
                     },
                     Some(Err(())) => {

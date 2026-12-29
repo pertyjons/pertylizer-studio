@@ -1,8 +1,5 @@
 //! Reusable relative automation and explicit concrete placement bindings.
 
-#[path = "snapshot_storage/timeline.rs"]
-mod snapshot_backing;
-
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};

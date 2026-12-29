@@ -2,7 +2,7 @@
 use super::*;
 use perty_project::voice_signals::{ControlMixers, resolve_control_mixers};
 
-struct VoiceKinds(NativeBindings<NodeId, Option<IrNodeKind>>);
+struct VoiceKinds(BTreeMap<NodeId, Option<IrNodeKind>>);
 
 impl ControlMixers for VoiceKinds {
     type Error = Fault;
@@ -15,9 +15,8 @@ impl ControlMixers for VoiceKinds {
         let Some(Some(IrNodeKind::Mixer { settings })) = self.0.get(&id).copied() else {
             return Err(unsupported(id, "mixer binding"));
         };
-        let _previous = self
-            .0
-            .insert(id, Some(IrNodeKind::ControlMixer { settings }))?;
+        self.0
+            .insert(id, Some(IrNodeKind::ControlMixer { settings }));
         Ok(())
     }
 }
@@ -25,7 +24,7 @@ impl ControlMixers for VoiceKinds {
 pub(super) fn active_nodes(
     graph: &GraphDefinition,
     limits: &NativeLimits,
-) -> Result<NativeSet<NodeId>> {
+) -> Result<BTreeSet<NodeId>> {
     let limit = limits.graph_nodes;
     let count = NodeCount::measured(
         u32::try_from(graph.nodes.len()).map_err(|_| Fault::Overflow("source graph nodes"))?,
@@ -59,14 +58,14 @@ pub(super) fn active_nodes(
         return Err(unsupported(graph.id, "output port"));
     }
     // Note routing is an undirected voice-island property, including side branches.
-    let mut active = NativeSet::prepare(BindingEntries::new(graph.nodes.len()), "active nodes")?;
-    active.insert(output.node)?;
+    let mut active = BTreeSet::new();
+    active.insert(output.node);
     loop {
         let before = active.len();
         for edge in &graph.edges {
             if active.contains(&edge.from.node) || active.contains(&edge.to.node) {
-                active.insert(edge.from.node)?;
-                active.insert(edge.to.node)?;
+                active.insert(edge.from.node);
+                active.insert(edge.to.node);
             }
         }
         if active.len() == before {
@@ -79,7 +78,7 @@ pub(super) fn active_nodes(
 pub(super) fn selector_preflight(
     snapshot: &ProjectSnapshot,
     graph: &GraphDefinition,
-    active: &NativeSet<NodeId>,
+    active: &BTreeSet<NodeId>,
     host: HostProfile,
 ) -> Result<()> {
     let mut zones = 0_u32;
@@ -215,8 +214,8 @@ fn track_mix(
 pub(super) struct GraphProduct<Target = NoteSlot> {
     pub(super) plan: CompiledPlan,
     pub(super) target: Target,
-    pub(super) authored: NativeBindings<NodeId, CoreNode>,
-    pub(super) derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
+    pub(super) authored: BTreeMap<NodeId, CoreNode>,
+    pub(super) derived: BTreeMap<DerivedNodeIdentity, CoreNode>,
     pub(super) lowered_nodes: Vec<IrNode>,
     pub(super) lowered_edges: Vec<perty_engine::ir::IrEdge>,
     pub(super) modulations: Vec<LoweredModulation>,
@@ -253,8 +252,8 @@ pub(super) struct GraphIrProduct {
     pub(super) ir: GraphIr,
     pub(super) gate: CoreNode,
     pub(super) gate_source: NodeId,
-    pub(super) authored: NativeBindings<NodeId, CoreNode>,
-    pub(super) derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
+    pub(super) authored: BTreeMap<NodeId, CoreNode>,
+    pub(super) derived: BTreeMap<DerivedNodeIdentity, CoreNode>,
     pub(super) lowered_nodes: Vec<IrNode>,
     pub(super) lowered_edges: Vec<perty_engine::ir::IrEdge>,
     pub(super) modulations: Vec<LoweredModulation>,
@@ -273,10 +272,6 @@ pub(super) fn lower_graph_ir<'a>(
     let data = snapshot.document().data();
     let instance = route.instance();
     let graph = &instance.patch.graph;
-    let binding_quote = BindingTableQuote::for_binding(snapshot, route, limits, policy)?;
-    let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, route)?;
-    let graph_quote = NativeGraphArrayStorageQuote::for_binding(snapshot, route, policy)?;
-    let core_quote = NativeCoreStorageQuote::for_binding(snapshot, route, graph_quote)?;
     validate_settings(snapshot, instance, host)?;
     let allow_runtime_mod_grids = matches!(route, GraphRoute::Arrangement(_));
     let (master_gain, master_disposition) =
@@ -295,13 +290,11 @@ pub(super) fn lower_graph_ir<'a>(
         namespace(snapshot),
     )?;
     let mut active = active_nodes(graph, limits)?;
-    auxiliary_quote.validate_active(&active)?;
     let routes = modulation::routes(graph, &mut active, namespace(snapshot), limits, extra_edges)?;
-    let mut nodes =
-        source_storage::reserve(graph_quote.reference_entries(), "active node references")?;
+    let mut nodes = Vec::new();
     for node in &graph.nodes {
         if active.contains(&node.id) {
-            source_storage::push(&mut nodes, node, "active node references")?;
+            nodes.push(node);
         }
     }
     // Canonical ProjectSnapshot validation guarantees globally unique node IDs.
@@ -329,8 +322,7 @@ pub(super) fn lower_graph_ir<'a>(
                 .find(|node| matches!(node.definition, NodeDefinition::Envelope(_)))
         })
         .map(|node| node.id);
-    let mut simple =
-        NativeBindings::prepare(BindingEntries::new(nodes.len()), "simple node kinds")?;
+    let mut simple = BTreeMap::new();
     let mut gate = None;
     for node in &nodes {
         let kind = simple_kind_with_transport(node, Some(&data.transport))?
@@ -385,7 +377,7 @@ pub(super) fn lower_graph_ir<'a>(
             }
             other => other,
         };
-        if simple.insert(node.id, kind)?.is_some() {
+        if simple.insert(node.id, kind).is_some() {
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
     }
@@ -445,9 +437,9 @@ pub(super) fn lower_graph_ir<'a>(
         .ok_or_else(|| unsupported(instance.id, "tuning binding"))?;
     let prepared_tuning = checked(sampler_core_bridge::prepare_tuning(tuning))?;
     let ns = namespace(snapshot);
-    let mut builder = GraphIr::builder_with_storage(graph_quote.ir_quote().shape())?;
-    let mut authored = NativeBindings::prepare(binding_quote.authored, "authored node bindings")?;
-    let mut derived = NativeBindings::prepare(binding_quote.derived, "derived node bindings")?;
+    let mut builder = GraphIr::builder();
+    let mut authored = BTreeMap::new();
+    let mut derived = BTreeMap::new();
     let mut next = 1_u32;
     let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let mut map_index = 0_u32;
@@ -458,7 +450,7 @@ pub(super) fn lower_graph_ir<'a>(
         next = next
             .checked_add(1)
             .ok_or(Fault::Overflow("execution node address"))?;
-        if authored.insert(node.id, id)?.is_some() {
+        if authored.insert(node.id, id).is_some() {
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
         if let NodeDefinition::Script(script_def) = &node.definition {
@@ -544,7 +536,7 @@ pub(super) fn lower_graph_ir<'a>(
         next = next
             .checked_add(1)
             .ok_or(Fault::Overflow("execution node address"))?;
-        if authored.insert(script_node, id)?.is_some() {
+        if authored.insert(script_node, id).is_some() {
             return Err(unsupported(script_node, "duplicate executable identity"));
         }
         pending_scripts.push((script_node, id, script_def));
@@ -594,7 +586,7 @@ pub(super) fn lower_graph_ir<'a>(
             .ok_or(Fault::Overflow("derived macro node address"))?;
         let identity = checked(DerivedNodeIdentity::new(role))?;
         builder = builder.derived_node(id, identity, kind, scope);
-        if derived.insert(identity, id)?.is_some() {
+        if derived.insert(identity, id).is_some() {
             return Err(unsupported(instance.id, "duplicate derived identity"));
         }
         macro_nodes[idx] = Some(id);
@@ -920,7 +912,7 @@ pub(super) fn lower_graph_ir<'a>(
                         (sum, PortId::FIRST),
                         SignalDomain::Audio,
                     );
-                if derived.insert(identity, mix)?.is_some() {
+                if derived.insert(identity, mix).is_some() {
                     return Err(unsupported(track.id, "duplicate derived identity"));
                 }
             }
@@ -1041,7 +1033,7 @@ pub(super) fn lower_graph_ir<'a>(
             (id, PortId::FIRST),
             SignalDomain::Audio,
         );
-        if derived.insert(identity, id)?.is_some() {
+        if derived.insert(identity, id).is_some() {
             return Err(unsupported(instance.id, "duplicate derived identity"));
         }
         previous = id;
@@ -1061,20 +1053,14 @@ pub(super) fn lower_graph_ir<'a>(
     }
     let voices = route.voices();
     let mut declarations = match route {
-        GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?)?,
+        GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?),
         GraphRoute::Audition(_) => {
             let capacity = HeldNoteCount::measured(voices.get());
-            let mut producers =
-                source_storage::reserve(SourceStorageEntries::new(1), "audition producer")?;
-            source_storage::push(
-                &mut producers,
-                NoteProducerDeclaration {
-                    compiled: false,
-                    simultaneous_notes: capacity,
-                    simultaneous_holds: EventCount::measured(voices.get()),
-                },
-                "audition producer",
-            )?;
+            let producers = vec![NoteProducerDeclaration {
+                compiled: false,
+                simultaneous_notes: capacity,
+                simultaneous_holds: EventCount::measured(voices.get()),
+            }];
             PlanDeclarations {
                 note_producers: producers,
                 held_notes: capacity,
@@ -1098,7 +1084,7 @@ pub(super) fn lower_graph_ir<'a>(
     let prepared_glide = checked(perty_engine::quantities::Seconds::new(
         instrument_glide.as_seconds().as_f32(),
     ))?;
-    let ir = ir_storage::checked_ir(
+    let ir = checked(
         builder
             .instrument_performance(
                 ExecutionScope::Voice,
@@ -1110,71 +1096,49 @@ pub(super) fn lower_graph_ir<'a>(
             .declaring(declarations)
             .build(),
     )?;
-    core_quote.check_graph(&ir)?;
-    let mut lowered_nodes = source_storage::reserve(graph_quote.node_entries(), "lowered nodes")?;
+    let mut lowered_nodes = Vec::new();
     for node in ir.nodes() {
-        source_storage::push(&mut lowered_nodes, *node, "lowered nodes")?;
+        lowered_nodes.push(*node);
     }
-    let mut lowered_edges = source_storage::reserve(graph_quote.edge_entries(), "lowered edges")?;
+    let mut lowered_edges = Vec::new();
     for edge in ir.edges() {
-        source_storage::push(&mut lowered_edges, *edge, "lowered edges")?;
+        lowered_edges.push(*edge);
     }
     if routes.len() != ir.modulations().len() {
         return Err(unsupported(graph.id, "modulation record count"));
     }
-    let mut modulations =
-        source_storage::reserve(graph_quote.modulation_entries(), "lowered modulations")?;
+    let mut modulations = Vec::new();
     for (route, ir) in routes.iter().zip(ir.modulations()) {
-        source_storage::push(
-            &mut modulations,
-            LoweredModulation::new(route.identity, *ir),
-            "lowered modulations",
-        )?;
+        modulations.push(LoweredModulation::new(route.identity, *ir));
     }
-    let mut matrices = NativeSet::prepare(
-        BindingEntries::new(graph.nodes.len()),
-        "modulation matrices",
-    )?;
+    let mut matrices = BTreeSet::new();
     for route in &routes {
-        matrices.insert(route.matrix)?;
+        matrices.insert(route.matrix);
     }
-    let mut dispositions =
-        source_storage::reserve(graph_quote.disposition_entries(), "graph dispositions")?;
-    source_storage::push(
-        &mut dispositions,
-        Disposition::UnqualifiedWholePerformance,
-        "graph dispositions",
-    )?;
+    let mut dispositions = Vec::new();
+    dispositions.push(Disposition::UnqualifiedWholePerformance);
     if let Some(disposition) = stealing_disposition(instance) {
-        source_storage::push(&mut dispositions, disposition, "graph dispositions")?;
+        dispositions.push(disposition);
     }
     if let Some(disposition) = master_disposition {
-        source_storage::push(&mut dispositions, disposition, "graph dispositions")?;
+        dispositions.push(disposition);
     }
     for disposition in channel_effects
         .dispositions()
         .iter()
         .chain(master_effects.dispositions())
     {
-        source_storage::push(&mut dispositions, disposition.clone(), "graph dispositions")?;
+        dispositions.push(disposition.clone());
     }
     for node in matrices.iter().copied() {
-        source_storage::push(
-            &mut dispositions,
-            Disposition::ModulationContainer(node),
-            "graph dispositions",
-        )?;
+        dispositions.push(Disposition::ModulationContainer(node));
     }
     for node in graph
         .nodes
         .iter()
         .filter(|node| !active.contains(&node.id) && !matrices.contains(&node.id))
     {
-        source_storage::push(
-            &mut dispositions,
-            Disposition::InertNode(node.id),
-            "graph dispositions",
-        )?;
+        dispositions.push(Disposition::InertNode(node.id));
     }
     Ok(GraphIrProduct {
         ir,

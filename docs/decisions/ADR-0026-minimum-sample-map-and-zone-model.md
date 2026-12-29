@@ -256,9 +256,7 @@ scratch is the maximum. Retained layout includes selector header/copied authored
 zones/runs, resolved-zone payload and prepared-map header. PCM is charged once
 by the existing immutable-plan budget. Shared ownership control blocks and
 allocator metadata are excluded from logical layouts. Both budgets apply.
-A failed checked preflight is unavailable and refuses, never a saturated estimate
-claimed as measured work. Actual reservations exceeding the preflight layout
-refuse before publication.
+A count that overflows refuses.
 
 The common node carries pitch tracking and node fine tuning. Accepted node and
 zone cents are each within Core's +/-12000 domain; their binary64 sum gives a

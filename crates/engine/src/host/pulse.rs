@@ -70,16 +70,13 @@ impl PulseStream {
         }
         let arbiter = PublicationArbiter::prepare_one_quantum(&profile)
             .map_err(|e| PulseError::Preparation(e.to_string()))?;
-        let publication_bytes = arbiter
-            .retained_backing_bytes()
-            .map_err(|error| PulseError::Preparation(error.to_string()))?;
         let bytes = pulses
             .len()
             .checked_mul(2)
             .and_then(|n| n.checked_mul(size_of::<TimedEvent>()))
             .and_then(|n| n.checked_add(size_of::<Self>()))
             .and_then(|n| u64::try_from(n).ok())
-            .and_then(|n| n.checked_add(publication_bytes.get()))
+            .and_then(|n| n.checked_add(arbiter.storage_bytes().get()))
             .ok_or(PulseError::Bytes)?;
         if bytes > ceiling.get() {
             return Err(PulseError::Bytes);

@@ -3,12 +3,6 @@ use super::*;
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteTransformError {
-    #[error("note preparation storage layout overflows")]
-    StorageLayout,
-    #[error("note preparation storage allocation refused for {0}")]
-    StorageAllocation(&'static str),
-    #[error("note preparation storage grant/capacity violated for {0}")]
-    StorageCapacity(&'static str),
     #[error("transform placement is missing or is not a pattern placement")]
     Placement,
     #[error("transform pattern is missing")]

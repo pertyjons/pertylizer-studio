@@ -22,14 +22,12 @@ pub enum SaveError<E: std::error::Error + 'static> {
     #[error(transparent)]
     History(#[from] HistoryControlError),
     #[error(transparent)]
-    Storage(#[from] SnapshotStorageError),
-    #[error(transparent)]
     Allocation(#[from] TryReserveError),
     #[error(transparent)]
     Open(#[from] crate::authoring::revision::RevisionError),
     #[error(transparent)]
     Application(#[from] crate::authoring::operations::OperationAdmissionError),
-    #[error("save host retained storage or registry capacity is exhausted")]
+    #[error("too many open documents or queued saves")]
     Capacity,
     #[error("native recovery is unavailable for this file host")]
     RecoveryUnavailable,

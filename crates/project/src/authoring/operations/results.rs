@@ -154,10 +154,8 @@ pub enum OperationAdmissionError {
     InitialDocumentLimit,
     #[error("initial owner assets exceed the application retained-asset limit")]
     InitialAssetLimit,
-    #[error("initial current capture or history capacity exceeds retained storage limits")]
+    #[error("the project exceeds the memory limit for undo and redo")]
     InitialHistoryLimit,
     #[error("cannot reserve the configured history capacity")]
     HistoryCapacity,
-    #[error("cannot quote initial current capture storage: {0}")]
-    InitialStorageQuote(#[from] crate::snapshot_storage::SnapshotStorageError),
 }

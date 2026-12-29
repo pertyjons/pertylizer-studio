@@ -1,4 +1,4 @@
-//! Complete material and peak checks against the frozen execution pipeline.
+//! Note transforms through the real pipeline.
 use super::*;
 use crate::{
     authoring::AllocationAuthority,
@@ -90,160 +90,8 @@ pub(super) fn setup(configs: &[String], shared: bool) -> (ProjectDocument, Place
     (data.validate(&assets).unwrap(), placement)
 }
 
-fn empty_ledger(cap: NoteTransformLimits, window: Option<GeneratorWindow>) -> Ledger<'static> {
-    Ledger {
-        stream_domain: window,
-        stream_rejections: reserve_metadata(
-            if window.is_some() {
-                cap.material.get()
-            } else {
-                0
-            },
-            "stream rejections",
-        )
-        .unwrap(),
-        limits: cap,
-        work: NoteTransformWork::new(0),
-        random: None,
-        probability_rejections: NoteMaterialCount::new(0),
-        script_rejections: NoteMaterialCount::new(0),
-        generation: None,
-        arpeggiation: None,
-    }
-}
 #[test]
-fn real_builders_sort_ties_move_paths_and_refuse_growth_without_hidden_copies() {
-    let (doc, placement) = setup(&[], false);
-    let sources = doc
-        .prepare_note_sources(
-            placement,
-            PlacementPass::new(0),
-            TransportPass::new(0),
-            limits().sources,
-        )
-        .unwrap();
-    let cap = NoteMaterialCount::new(sources.ornamented().len());
-    let mut expected = sources.ornamented().to_vec();
-    expected.reverse();
-    let mut subject = None;
-    let construction = allocation_counter::measure(|| {
-        let mut buffer = MaterialBuffer::prepare(cap).unwrap();
-        for note in expected.iter() {
-            buffer.push(note.try_copy().unwrap()).unwrap();
-        }
-        subject = Some(buffer);
-    });
-    let mut buffer = subject.unwrap();
-    assert_eq!(
-        construction.bytes_total,
-        buffer.backing_bytes().unwrap().as_u64()
-    );
-    let extra = expected[0].try_copy().unwrap();
-    let full = allocation_counter::measure(|| {
-        assert_eq!(
-            buffer.push(extra),
-            Err(NoteTransformError::StorageCapacity("material builder"))
-        );
-    });
-    assert_eq!(full.count_total, 0);
-    expected.sort_by_key(NoteSourceRecord::onset);
-    let mut output = None;
-    let sorted = allocation_counter::measure(|| {
-        output = Some(buffer.finish().unwrap());
-    });
-    let output = output.unwrap();
-    assert_eq!(output, expected);
-    assert_eq!(output.capacity(), cap.get());
-    assert_eq!(
-        sorted.bytes_total,
-        u64::try_from(cap.get() * size_of::<NoteSourceRecord>()).unwrap()
-    );
-}
-#[test]
-fn bounded_real_execution_peak_and_rejection_retention_fit_the_quote() {
-    let families = [
-        r#"{"delay":{"version":2,"delay":5,"repeats":2,"feedback":0.5}}"#,
-        r#"{"arpeggiator":{"mode":"chord","rate":{"ticks":30},"octaves":2,"gate":0.5,"swing":0.2,"velocity":"as_played","latch":true,"legato":false,"continuous_phase":true,"custom":[]}}"#,
-    ];
-    for config in families {
-        let (doc, placement) = setup(&[config.to_owned()], false);
-        let cap = limits();
-        let (sources, controls, _) = doc
-            .prepare_generation_inputs(
-                NotePipelineTarget::Placement(placement),
-                PlacementPass::new(0),
-                TransportPass::new(0),
-                cap,
-            )
-            .unwrap();
-        let graph = doc.data().patterns[0].note_graph.unwrap();
-        let program = doc
-            .prepare_transform_program(
-                graph,
-                cap.graph,
-                controls.get(&graph),
-                ProgramCapabilities {
-                    seeded: true,
-                    generation: true,
-                    arpeggiation: true,
-                    scripts: None,
-                },
-            )
-            .unwrap();
-        let window = GeneratorWindow::new(LocalNoteTick::new(0), LocalNoteTick::new(240)).unwrap();
-        let binding = doc
-            .placement_clock_binding(placement, PlacementPass::new(0))
-            .unwrap();
-        let mut quote = None;
-        let quote_info = allocation_counter::measure(|| {
-            quote = Some(NoteMaterialStorageQuote::for_limits(cap).unwrap());
-        });
-        assert_eq!(quote_info.count_total, 0);
-        let mut actual = None;
-        let info = allocation_counter::measure(|| {
-            let mut state = empty_ledger(
-                cap,
-                Some(GeneratorWindow::new(LocalNoteTick::new(1), LocalNoteTick::new(125)).unwrap()),
-            );
-            state.random = Some(NoteRandomContext::new(doc.data().seed.unwrap()));
-            state.generation = Some(GenerationContext {
-                target: NotePipelineTarget::Placement(placement),
-                placement_pass: PlacementPass::new(0),
-                transport_pass: TransportPass::new(0),
-                window,
-            });
-            state.arpeggiation = Some(ArpeggiationContext {
-                binding: binding.into(),
-                clock: None,
-            });
-            let mut seeded = MaterialBuffer::prepare(cap.material).unwrap();
-            let mut notes = reserve_metadata(cap.material.get(), "test input").unwrap();
-            for source in sources.ornamented() {
-                seeded.push(source.try_copy().unwrap()).unwrap();
-                push_metadata(&mut notes, source.try_copy().unwrap(), "test input").unwrap();
-            }
-            let notes = doc
-                .run_transforms(
-                    &program,
-                    NoteHost::Pattern(doc.data().patterns[0].id),
-                    notes,
-                    &mut state,
-                    &[],
-                )
-                .unwrap();
-            actual = Some((notes, state.stream_rejections));
-            drop(seeded);
-        });
-        assert!(info.bytes_max <= quote.unwrap().peak_backing_bytes().as_u64());
-        let (notes, rejected) = actual.unwrap();
-        assert!(!notes.is_empty());
-        assert!(rejected.capacity() <= cap.material.get());
-        assert!(!rejected.is_empty());
-    }
-}
-
-#[test]
-fn note_then_pattern_paths_reach_the_quoted_depth() {
+fn note_then_pattern_paths_hold_every_step() {
     let chord =
         r#"{"chord":{"selection":"all","intervals":[0],"strum":0,"direction":"up"}}"#.to_owned();
     let (doc, placement) = setup(&[chord.clone(), chord], true);
@@ -266,82 +114,13 @@ fn note_then_pattern_paths_reach_the_quoted_depth() {
             .iter()
             .map(|note| note.occurrence().path().len())
             .max(),
-        Some(
-            NoteMaterialStorageQuote::for_limits(cap)
-                .unwrap()
-                .max_path_steps()
-                .get()
-        )
+        // One step for the ornament and one per node in each of the two scopes.
+        Some(5)
     );
 }
 
 #[test]
-fn branching_allocates_only_the_new_path_and_filtering_moves_it_without_allocation() {
-    let chord =
-        r#"{"chord":{"selection":"all","intervals":[0],"strum":0,"direction":"up"}}"#.to_owned();
-    let (doc, placement) = setup(&[chord], true);
-    let sources = doc
-        .prepare_note_sources(
-            placement,
-            PlacementPass::new(0),
-            TransportPass::new(0),
-            limits().sources,
-        )
-        .unwrap();
-    let source = sources
-        .ornamented()
-        .iter()
-        .find(|note| !note.occurrence().path().is_empty())
-        .unwrap();
-    let before = source.clone();
-    let NoteOrigin::Authored(id) = source.occurrence().origin() else {
-        panic!()
-    };
-    let node = doc
-        .data()
-        .note_graphs
-        .iter()
-        .find(|graph| graph.id == source.note_graph().unwrap())
-        .unwrap()
-        .nodes[0]
-        .id;
-    let mut branched = None;
-    let info = allocation_counter::measure(|| {
-        branched = Some(
-            doc.branch(
-                source,
-                NoteHost::Note(id),
-                node,
-                EmissionRole::ChordTone(EmissionOrdinal::new(0)),
-                0,
-            )
-            .unwrap(),
-        );
-    });
-    let branched = branched.unwrap();
-    assert_eq!(source, &before);
-    assert_eq!(info.count_total, 1);
-    assert_eq!(
-        info.bytes_total,
-        u64::try_from((source.occurrence().path().len() + 1) * size_of::<EmissionStep>()).unwrap()
-    );
-    let mut notes = vec![branched];
-    let mut state = empty_ledger(
-        limits(),
-        Some(GeneratorWindow::new(LocalNoteTick::new(1000), LocalNoteTick::new(1001)).unwrap()),
-    );
-    let expected = notes[0].occurrence().clone();
-    let info = allocation_counter::measure(|| {
-        state
-            .filter_stream(&mut notes, NoteStreamBoundary::Input)
-            .unwrap();
-    });
-    assert_eq!(info.count_total, 0);
-    assert!(notes.is_empty());
-    assert_eq!(state.stream_rejections[0].occurrence(), &expected);
-}
-#[test]
-fn failed_real_preparations_release_all_new_material_and_paths() {
+fn material_and_work_limits_refuse_the_preparation() {
     let (doc, placement) = setup(
         &[r#"{"delay":{"version":2,"delay":5,"repeats":2,"feedback":0.5}}"#.to_owned()],
         true,
@@ -357,19 +136,15 @@ fn failed_real_preparations_release_all_new_material_and_paths() {
         let mut cap = limits();
         cap.material = NoteMaterialCount::new(material);
         cap.work = NoteTransformWork::new(work);
-        let mut result = None;
-        let info = allocation_counter::measure(|| {
-            result = Some(doc.prepare_scripted_note_transforms(
-                placement,
-                PlacementPass::new(0),
-                TransportPass::new(0),
-                window,
-                cap,
-                NoteClockSegmentCount::new(64),
-            ));
-        });
-        assert!(result.unwrap().is_err());
-        assert_eq!(info.bytes_current, 0);
+        let result = doc.prepare_scripted_note_transforms(
+            placement,
+            PlacementPass::new(0),
+            TransportPass::new(0),
+            window,
+            cap,
+            NoteClockSegmentCount::new(64),
+        );
+        assert!(result.is_err());
     }
 }
 

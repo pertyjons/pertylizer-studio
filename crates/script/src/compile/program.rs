@@ -82,29 +82,6 @@ impl PortableNoteProgram {
         self.0.script.admission().vm_work_units
     }
 
-    /// Actual backing bytes of this compact native program, excluding its inline header.
-    /// The private compiler checks exact code/constant grants before publication.
-    pub fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::portable_storage::ScriptStorageBytes, PortableScriptStorageError> {
-        use crate::portable_storage::bytes;
-        if !self.0.params.is_empty()
-            || self.0.inputs.iter().any(|input| {
-                matches!(
-                    input,
-                    SourceInput::Module { .. } | SourceInput::LocalParam(_)
-                )
-            })
-        {
-            return Err(PortableScriptStorageError::Capacity(
-                "native program owners",
-            ));
-        }
-        bytes::<RegOp>(self.code().len())?
-            .add(bytes::<f32>(self.constants().len())?)?
-            .add(bytes::<SourceInput>(self.0.inputs.capacity())?)
-    }
-
     /// Create a [`RegisterFile`](crate::eval::RegisterFile) seeded with this
     /// program's declared `state` initializers.
     #[must_use]

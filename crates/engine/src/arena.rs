@@ -14,12 +14,6 @@
 //! share a slot, and the behavioural one, which compiles the same plan with reuse
 //! *disabled* and requires bit-identical output.
 
-use crate::compile::storage::{
-    PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
-};
-pub(crate) mod storage;
-use storage::ArenaStorageQuote;
-const STORAGE: StorageContext = StorageContext::new(PreparationStage::Arena);
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -64,30 +58,6 @@ pub(crate) struct Assignment {
     pub(crate) mapping: Vec<BufferSlot>,
     /// One entry per value chain, in schedule order.
     pub(crate) chains: Vec<Chain>,
-}
-
-impl Assignment {
-    pub(crate) fn storage_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, PreparationStorageError> {
-        let mut bytes = STORAGE.add(
-            STORAGE.add(
-                STORAGE.bytes::<BufferRegion>(self.regions.capacity())?,
-                STORAGE.bytes::<BufferSlot>(self.mapping.capacity())?,
-            )?,
-            STORAGE.bytes::<Chain>(self.chains.capacity())?,
-        )?;
-        for chain in &self.chains {
-            bytes = STORAGE.add(bytes, STORAGE.bytes::<usize>(chain.members.capacity())?)?;
-        }
-        Ok(bytes)
-    }
-    fn checked(self, quote: ArenaStorageQuote) -> Result<Self, PreparationStorageError> {
-        if self.storage_backing_bytes()? > quote.retained_backing_bound() {
-            return Err(STORAGE.capacity("retained assignment"));
-        }
-        Ok(self)
-    }
 }
 
 /// The free list: physical regions, ordered by ascending offset, coalescing on release.
@@ -153,15 +123,12 @@ impl FreeList {
     /// released in, the result is the same set of maximal disjoint holes, so the
     /// assignment stays a pure function of the plan — ADR-0005 clause 3, which a digest
     /// comparison depends on.
-    fn release(&mut self, region: BufferRegion) -> Result<(), PreparationStorageError> {
+    fn release(&mut self, region: BufferRegion) {
         let at = self
             .holes
             .iter()
             .position(|hole| hole.offset() > region.offset())
             .unwrap_or(self.holes.len());
-        if self.holes.len() == self.holes.capacity() {
-            return Err(STORAGE.capacity("free holes"));
-        }
         self.holes.insert(at, region);
 
         // Merge with the neighbour above, then with the one below. Two checks, because a
@@ -191,7 +158,6 @@ impl FreeList {
             }
             let _merged = self.holes.remove(at);
         }
-        Ok(())
     }
 }
 
@@ -244,53 +210,41 @@ pub(crate) fn assign(
     widths: &[usize],
     policy: ArenaPolicy,
     tapped: &[usize],
-) -> Result<Assignment, PreparationStorageError> {
-    let quote = ArenaStorageQuote::for_buffers(PreparationEntries::new(widths.len()))?;
-    let virtual_count = quote.buffers().get();
+) -> Assignment {
+    let virtual_count = widths.len();
     if policy == ArenaPolicy::NoReuse {
         // Clause 9's mode: every value keeps its own region, laid out consecutively, and
         // the chains still describe the same lives so the structural check reads the same
         // shape.
-        let mut mapping = STORAGE.reserve(virtual_count, "arena mapping")?;
-        let mut regions = STORAGE.reserve(virtual_count, "arena regions")?;
-        let mut chains = STORAGE.reserve(virtual_count, "arena chains")?;
+        let mut mapping = Vec::new();
+        let mut regions = Vec::new();
+        let mut chains = Vec::new();
         let mut offset = 0_usize;
         for (index, width) in widths.iter().enumerate() {
-            STORAGE.push(&mut mapping, BufferSlot::new(index), "arena mapping")?;
-            STORAGE.push(
-                &mut regions,
-                BufferRegion::raw(offset, *width),
-                "arena regions",
-            )?;
+            mapping.push(BufferSlot::new(index));
+            regions.push(BufferRegion::raw(offset, *width));
             offset = offset.saturating_add(*width);
         }
-        for (index, (first, last)) in live_ranges(ops, virtual_count)?.into_iter().enumerate() {
-            let mut members = STORAGE.reserve(1, "chain members")?;
-            STORAGE.push(&mut members, index, "chain members")?;
-            STORAGE.push(
-                &mut chains,
-                Chain {
-                    first,
-                    last,
-                    slot: BufferSlot::new(index),
-                    region: regions
-                        .get(index)
-                        .copied()
-                        .unwrap_or(BufferRegion::raw(0, 0)),
-                    members,
-                },
-                "arena chains",
-            )?;
+        for (index, (first, last)) in live_ranges(ops, virtual_count).into_iter().enumerate() {
+            chains.push(Chain {
+                first,
+                last,
+                slot: BufferSlot::new(index),
+                region: regions
+                    .get(index)
+                    .copied()
+                    .unwrap_or(BufferRegion::raw(0, 0)),
+                members: vec![index],
+            });
         }
         return Assignment {
             regions,
             mapping,
             chains,
-        }
-        .checked(quote);
+        };
     }
 
-    let mut ranges = live_ranges(ops, virtual_count)?;
+    let mut ranges = live_ranges(ops, virtual_count);
     // ADR-0005 clause 6: an observation tap is a reader, and it reads after the schedule
     // has run. A tapped value is therefore live to the end of the quantum — its region is
     // never handed to a later chain, and no in-place operation may write over it, which
@@ -305,10 +259,7 @@ pub(crate) fn assign(
     // values that happen to overlap. `chain_of[v]` is the chain a virtual buffer belongs
     // to, and merging is what makes the alias legal instead of an exception to the
     // overlap rule.
-    let mut chain_of = STORAGE.reserve(virtual_count, "arena parent links")?;
-    for i in 0..virtual_count {
-        STORAGE.push(&mut chain_of, i, "arena parent links")?;
-    }
+    let mut chain_of: Vec<usize> = (0..virtual_count).collect();
     for (index, op) in ops.iter().enumerate() {
         let (reads, writes) = accesses(op);
         let (Some(out), Some(source)) = (writes, reads.into_iter().flatten().next()) else {
@@ -332,10 +283,8 @@ pub(crate) fn assign(
     }
 
     // One chain per root, spanning every member's range.
-    let mut chains: Vec<Chain> = STORAGE.reserve(virtual_count, "arena chains")?;
-    let mut chain_index: Vec<Option<usize>> =
-        STORAGE.filled(virtual_count, None, "arena chain index")?;
-    let mut member_counts = STORAGE.filled(virtual_count, 0_usize, "arena member counts")?;
+    let mut chains: Vec<Chain> = Vec::new();
+    let mut chain_index: Vec<Option<usize>> = vec![None; virtual_count];
     for virtual_slot in 0..virtual_count {
         let root = root_of(&chain_of, virtual_slot);
         let Some((first, last)) = ranges.get(virtual_slot).copied() else {
@@ -346,56 +295,23 @@ pub(crate) fn assign(
                 if let Some(chain) = chains.get_mut(existing) {
                     chain.first = chain.first.min(first);
                     chain.last = chain.last.max(last);
-                    let count = member_counts
-                        .get_mut(existing)
-                        .ok_or_else(|| STORAGE.capacity("arena member counts"))?;
-                    *count += 1;
+                    chain.members.push(virtual_slot);
                 }
             }
             None => {
                 if let Some(entry) = chain_index.get_mut(root) {
                     *entry = Some(chains.len());
                 }
-                let count = member_counts
-                    .get_mut(chains.len())
-                    .ok_or_else(|| STORAGE.capacity("arena member counts"))?;
-                *count = 1;
-                STORAGE.push(
-                    &mut chains,
-                    Chain {
-                        first,
-                        last,
-                        // Both replaced by the scan below; a chain never keeps these values.
-                        slot: BufferSlot::new(usize::MAX),
-                        region: BufferRegion::raw(0, 0),
-                        members: Vec::new(),
-                    },
-                    "arena chains",
-                )?;
+                chains.push(Chain {
+                    first,
+                    last,
+                    // Both replaced by the scan below; a chain never keeps these values.
+                    slot: BufferSlot::new(usize::MAX),
+                    region: BufferRegion::raw(0, 0),
+                    members: vec![virtual_slot],
+                });
             }
         }
-    }
-
-    for (index, chain) in chains.iter_mut().enumerate() {
-        chain.members = STORAGE.reserve(
-            member_counts
-                .get(index)
-                .copied()
-                .ok_or_else(|| STORAGE.capacity("arena member counts"))?,
-            "chain members",
-        )?;
-    }
-    for virtual_slot in 0..virtual_count {
-        let root = root_of(&chain_of, virtual_slot);
-        let index = chain_index
-            .get(root)
-            .copied()
-            .flatten()
-            .ok_or_else(|| STORAGE.capacity("arena chain index"))?;
-        let chain = chains
-            .get_mut(index)
-            .ok_or_else(|| STORAGE.capacity("arena chains"))?;
-        STORAGE.push(&mut chain.members, virtual_slot, "chain members")?;
     }
 
     // ADR-0041 clause 13's **total** order: ascending index, in the compiled schedule, of
@@ -405,10 +321,7 @@ pub(crate) fn assign(
     // first read, and two of those would otherwise be ordered by whichever the enumerator
     // reached first. Without a total order the free list is deterministic and the
     // *sequence of requests* is not, which is the same non-determinism one level up.
-    let mut order = STORAGE.reserve(virtual_count, "arena chain order")?;
-    for i in 0..chains.len() {
-        STORAGE.push(&mut order, i, "arena chain order")?;
-    }
+    let mut order: Vec<usize> = (0..chains.len()).collect();
     order.sort_unstable_by_key(|index| {
         chains
             .get(*index)
@@ -422,16 +335,9 @@ pub(crate) fn assign(
     // copying the live set for every chain moves hundreds of megabytes on a plan near
     // `max_nodes` — and a vector for the second because first fit *is* a scan, bounded by
     // the number of holes rather than by the size of the plan.
-    let mut free = FreeList {
-        holes: STORAGE.reserve(virtual_count, "free holes")?,
-        extent: 0,
-    };
-    let mut in_flight: BinaryHeap<Reverse<(usize, usize, usize)>> =
-        BinaryHeap::from(STORAGE.reserve(virtual_count, "in-flight regions")?);
-    if in_flight.capacity() != virtual_count {
-        return Err(STORAGE.capacity("in-flight regions"));
-    }
-    let mut regions = STORAGE.reserve(virtual_count, "arena regions")?;
+    let mut free = FreeList::default();
+    let mut in_flight: BinaryHeap<Reverse<(usize, usize, usize)>> = BinaryHeap::new();
+    let mut regions = Vec::new();
     for index in order.iter().copied() {
         let Some(chain) = chains.get(index) else {
             continue;
@@ -453,7 +359,7 @@ pub(crate) fn assign(
                 break;
             }
             let _expired = in_flight.pop();
-            free.release(BufferRegion::raw(offset, hole))?;
+            free.release(BufferRegion::raw(offset, hole));
         }
 
         let region = free.take(length);
@@ -467,7 +373,7 @@ pub(crate) fn assign(
         let slot = match regions.iter().position(|existing| *existing == region) {
             Some(index) => BufferSlot::new(index),
             None => {
-                STORAGE.push(&mut regions, region, "arena regions")?;
+                regions.push(region);
                 BufferSlot::new(regions.len().saturating_sub(1))
             }
         };
@@ -475,13 +381,10 @@ pub(crate) fn assign(
             chain.slot = slot;
             chain.region = region;
         }
-        if in_flight.len() == in_flight.capacity() {
-            return Err(STORAGE.capacity("in-flight regions"));
-        }
         in_flight.push(Reverse((last, region.offset(), region.length())));
     }
 
-    let mut mapping = STORAGE.filled(virtual_count, BufferSlot::new(0), "arena mapping")?;
+    let mut mapping = vec![BufferSlot::new(0); virtual_count];
     for chain in &chains {
         for member in &chain.members {
             if let Some(entry) = mapping.get_mut(*member) {
@@ -490,15 +393,6 @@ pub(crate) fn assign(
         }
     }
 
-    // Only the used region table reaches Lowered/the plan. The full scratch grant
-    // and exact retained copy coexist here and are both included in the quote.
-    if regions.capacity() != regions.len() {
-        let mut retained = STORAGE.reserve(regions.len(), "retained arena regions")?;
-        for region in &regions {
-            STORAGE.push(&mut retained, *region, "retained arena regions")?;
-        }
-        regions = retained;
-    }
     let assignment = Assignment {
         regions,
         mapping,
@@ -517,14 +411,12 @@ pub(crate) fn assign(
     // repository's release gate has been caught by before.
     #[cfg(debug_assertions)]
     {
-        let mut sweep = STORAGE.reserve(virtual_count, "overlap order")?;
-        let mut live = STORAGE.reserve(virtual_count, "overlap live")?;
         assert!(
-            overlap_indices(&assignment, &mut sweep, &mut live)?.is_none(),
+            overlap_indices(&assignment).is_none(),
             "the arena gave two values that are live at the same time regions that intersect"
         );
     }
-    assignment.checked(quote)
+    assignment
 }
 
 /// Follow the merge links to a chain's root.
@@ -541,11 +433,8 @@ fn root_of(chain_of: &[usize], mut slot: usize) -> usize {
 }
 
 /// First write and last read, per virtual buffer.
-fn live_ranges(
-    ops: &[PlanOp],
-    virtual_count: usize,
-) -> Result<Vec<(usize, usize)>, PreparationStorageError> {
-    let mut ranges = STORAGE.filled(virtual_count, (usize::MAX, 0_usize), "arena live ranges")?;
+fn live_ranges(ops: &[PlanOp], virtual_count: usize) -> Vec<(usize, usize)> {
+    let mut ranges = vec![(usize::MAX, 0_usize); virtual_count];
     for (index, op) in ops.iter().enumerate() {
         let (reads, writes) = accesses(op);
         let auxiliary = match op {
@@ -574,7 +463,7 @@ fn live_ranges(
             range.0 = range.1;
         }
     }
-    Ok(ranges)
+    ranges
 }
 
 /// Rewrite `ops` to the physical slots, and resolve each step's borrow order over the
@@ -617,11 +506,7 @@ pub(crate) fn rewrite(ops: &mut [PlanOp], mapping: &[BufferSlot], regions: &[Buf
 /// `test` half of the gate is what keeps `cargo test --release` compiling, where
 /// `debug_assertions` is off and the test module still imports this.
 #[cfg(any(test, debug_assertions))]
-fn overlap_indices(
-    assignment: &Assignment,
-    order: &mut Vec<usize>,
-    live: &mut Vec<(usize, usize, usize, usize)>,
-) -> Result<Option<(usize, usize)>, PreparationStorageError> {
+fn overlap_indices(assignment: &Assignment) -> Option<(usize, usize)> {
     // A sweep over the **schedule**, not a scan over pairs. The pairwise form is
     // quadratic, and this runs on every compile in a debug or test build: 16 383
     // independent producers would be 134 million comparisons for a graph the profile
@@ -637,11 +522,8 @@ fn overlap_indices(
     // *live* one. The live set is what the arena bounds — its regions are disjoint when
     // the invariant holds — so the search is a scan of at most the neighbours a region
     // can reach, and eviction is amortized.
-    order.clear();
-    live.clear();
-    for i in 0..assignment.chains.len() {
-        STORAGE.push(order, i, "overlap order")?;
-    }
+    let mut order: Vec<usize> = (0..assignment.chains.len()).collect();
+    let mut live: Vec<(usize, usize, usize, usize)> = Vec::new();
     order.sort_unstable_by_key(|index| {
         assignment
             .chains
@@ -669,44 +551,24 @@ fn overlap_indices(
             && assignment.chains.get(index).is_some()
             && assignment.chains.get(*other).is_some()
         {
-            return Ok(Some((index, *other)));
+            return Some((index, *other));
         }
         for (offset, _, _, other) in live.iter().skip(at) {
             if *offset >= region.end() {
                 break;
             }
             if assignment.chains.get(index).is_some() && assignment.chains.get(*other).is_some() {
-                return Ok(Some((index, *other)));
+                return Some((index, *other));
             }
         }
 
-        if live.len() == live.capacity() {
-            return Err(STORAGE.capacity("overlap live"));
-        }
         live.insert(at, (region.offset(), region.end(), chain.last, index));
     }
-    Ok(None)
+    None
 }
 
 #[cfg(test)]
-pub(crate) fn overlapping_chains(
-    assignment: &Assignment,
-) -> Result<Option<(&Chain, &Chain)>, PreparationStorageError> {
-    let mut order = STORAGE.reserve(assignment.chains.len(), "overlap order")?;
-    let mut live = STORAGE.reserve(assignment.chains.len(), "overlap live")?;
-    overlap_indices(assignment, &mut order, &mut live)?
-        .map(|(a, b)| {
-            let first = assignment
-                .chains
-                .get(a)
-                .ok_or_else(|| STORAGE.capacity("overlap chain"))?;
-            let second = assignment
-                .chains
-                .get(b)
-                .ok_or_else(|| STORAGE.capacity("overlap chain"))?;
-            Ok((first, second))
-        })
-        .transpose()
+pub(crate) fn overlapping_chains(assignment: &Assignment) -> Option<(&Chain, &Chain)> {
+    let (a, b) = overlap_indices(assignment)?;
+    Some((assignment.chains.get(a)?, assignment.chains.get(b)?))
 }
-#[cfg(test)]
-mod storage_tests;

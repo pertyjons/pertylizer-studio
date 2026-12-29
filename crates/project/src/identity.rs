@@ -3,9 +3,6 @@
 //! This module contains plain snapshot data and boundary decoding. Minting and
 //! retained history belong to the separate Application authoring capability.
 
-#[path = "snapshot_storage/identity.rs"]
-mod snapshot_backing;
-
 use std::{fmt, num::NonZeroU64, str::FromStr};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -170,7 +167,6 @@ macro_rules! identity {
         #[serde(transparent)]
         #[must_use]
         pub struct $name(EntityOrdinal);
-        crate::snapshot_storage::scalar!($name);
 
         impl $name {
             pub const fn as_u64(self) -> u64 {

@@ -75,7 +75,7 @@ impl PreparedArrangementProgram {
         let observation = ObservationMap::for_program(snapshot, &program);
         let lfos = GridLfos::for_program(&program);
         let plan = std::sync::Arc::clone(program.shared_plan());
-        let stream = program.notes().stream().try_copy().map_err(preparation)?;
+        let stream = program.notes().stream().clone();
         Ok(Box::new(Self {
             plan,
             stream,

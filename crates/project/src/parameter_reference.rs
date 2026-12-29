@@ -1,7 +1,4 @@
 //! Parameter identity separated from the explicit owner supplied by its target.
-#[path = "snapshot_storage/parameter_reference.rs"]
-mod snapshot_backing;
-
 mod project;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

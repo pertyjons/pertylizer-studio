@@ -36,79 +36,7 @@ impl StampSource for ActivationEvent {
     }
 }
 pub(crate) mod hot;
-use crate::schedule::{ScheduleStorageError, storage as arrays};
 use hot::{gate_at, reaches};
-
-pub(super) fn expanded_capacity(
-    plan: &CompiledPlan,
-    events: usize,
-) -> Result<usize, ScheduleStorageError> {
-    let groups =
-        plan.note_targets()
-            .iter()
-            .enumerate()
-            .try_fold(1usize, |maximum, (index, _)| {
-                let note = crate::plan::NoteSlot::new(plan.id(), index);
-                let groups = plan
-                    .note_magnitudes_of(note)
-                    .len()
-                    .checked_add(1)
-                    .ok_or(ScheduleStorageError::Layout)?;
-                Ok::<_, ScheduleStorageError>(maximum.max(groups))
-            })?;
-    let rows = plan
-        .parameter_targets()
-        .iter()
-        .try_fold(1usize, |maximum, target| {
-            Ok::<_, ScheduleStorageError>(
-                maximum.max(
-                    usize::try_from(target.instances.get())
-                        .map_err(|_| ScheduleStorageError::Layout)?,
-                ),
-            )
-        })?;
-    // One restore per unprotected nonempty row span, at most one span per
-    // instance. Every other event needs only one output record.
-    events
-        .checked_mul(groups)
-        .and_then(|n| n.checked_mul(rows))
-        .ok_or(ScheduleStorageError::Layout)
-}
-pub(super) fn expansion_backing(
-    plan: &CompiledPlan,
-    events: usize,
-) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
-    let output = expanded_capacity(plan, events)?;
-    let voices =
-        usize::try_from(plan.voice_instances().get()).map_err(|_| ScheduleStorageError::Layout)?;
-    let rows = plan
-        .parameter_targets()
-        .iter()
-        .try_fold(0usize, |maximum, target| {
-            Ok::<_, ScheduleStorageError>(
-                maximum.max(
-                    usize::try_from(target.instances.get())
-                        .map_err(|_| ScheduleStorageError::Layout)?,
-                ),
-            )
-        })?;
-    let mut bytes = arrays::bytes::<TimedEvent>(events)?;
-    for term in [
-        arrays::bytes::<TimedEvent>(output)?,
-        arrays::bytes::<PlanPosition>(output)?,
-        arrays::bytes::<
-            Option<(
-                crate::identity::NoteIdentity,
-                crate::plan::NoteSlot,
-                Option<SampleTime>,
-            )>,
-        >(voices)?,
-        arrays::bytes::<bool>(rows)?,
-    ] {
-        bytes = arrays::add(bytes, term)?;
-    }
-    Ok(bytes)
-}
 
 pub(super) fn expand(
     plan: &CompiledPlan,
@@ -116,36 +44,8 @@ pub(super) fn expand(
 ) -> Result<Vec<TimedEvent>, super::ActivationBuildError> {
     let count = usize::try_from(plan.voice_instances().get())
         .map_err(|_| super::ActivationBuildError::CrossingGateLayout)?;
-    let mut held = super::storage::filled(count, None, "crossing held notes")?;
-    let capacity = events.iter().try_fold(0usize, |total, event| {
-        let count = if let EventPayload::ScopedRestore(restore) = event.payload()
-            && let Some(note) = restore.crossing_note()
-        {
-            let mut rows = 0usize;
-            for position in 0..=plan.note_magnitudes_of(note).len() {
-                let Some(group) = gate_at(plan, note, position) else {
-                    continue;
-                };
-                let target = plan
-                    .parameter_targets()
-                    .get(group.index())
-                    .ok_or(super::ActivationBuildError::CrossingGateLayout)?;
-                rows = rows
-                    .checked_add(
-                        usize::try_from(target.instances.get())
-                            .map_err(|_| super::ActivationBuildError::CrossingGateLayout)?,
-                    )
-                    .ok_or(super::ActivationBuildError::CrossingGateLayout)?;
-            }
-            rows
-        } else {
-            1
-        };
-        total
-            .checked_add(count)
-            .ok_or(super::ActivationBuildError::CrossingGateLayout)
-    })?;
-    let mut output = arrays::reserve(capacity, "crossing events")?;
+    let mut held = vec![None; count];
+    let mut output = Vec::new();
     for event in events {
         match event.payload() {
             EventPayload::Note {
@@ -193,26 +93,22 @@ pub(super) fn expand(
                         .get(group.index())
                         .ok_or(super::ActivationBuildError::CrossingGateLayout)?;
                     if target.instances.get() == 1 && target.voice_group.is_none() {
-                        arrays::push(
-                            &mut output,
-                            TimedEvent::new(
-                                event.envelope(),
-                                EventPayload::SetParameter {
-                                    slot: group,
-                                    value: ParameterValue::ZERO,
-                                },
-                            ),
-                            "crossing events",
-                        )?;
+                        output.push(TimedEvent::new(
+                            event.envelope(),
+                            EventPayload::SetParameter {
+                                slot: group,
+                                value: ParameterValue::ZERO,
+                            },
+                        ));
                         continue;
                     }
                     let count = target.instances.get();
-                    let mut protected_rows = super::storage::filled(
-                        usize::try_from(count)
-                            .map_err(|_| super::ActivationBuildError::CrossingGateLayout)?,
-                        false,
-                        "crossing protected rows",
-                    )?;
+                    let mut protected_rows = vec![
+                        false;
+                        usize::try_from(count).map_err(|_| {
+                            super::ActivationBuildError::CrossingGateLayout
+                        })?
+                    ];
                     for (identity, slot, until) in held.iter().flatten() {
                         if until.is_none_or(|end| end > event.envelope().time())
                             && reaches(plan, *slot, group)
@@ -246,32 +142,24 @@ pub(super) fn expand(
                         let span =
                             ParameterInstanceSpan::checked(first, end - first, target.instances)
                                 .ok_or(super::ActivationBuildError::CrossingGateLayout)?;
-                        arrays::push(
-                            &mut output,
-                            TimedEvent::new(
-                                event.envelope(),
-                                EventPayload::ScopedRestore(
-                                    ScopedParameterRestore::exclusive_gate(group, span),
-                                ),
-                            ),
-                            "crossing events",
-                        )?;
+                        output.push(TimedEvent::new(
+                            event.envelope(),
+                            EventPayload::ScopedRestore(ScopedParameterRestore::exclusive_gate(
+                                group, span,
+                            )),
+                        ));
                     }
                 }
                 continue;
             }
             _ => {}
         }
-        arrays::push(&mut output, event, "crossing events")?;
+        output.push(event);
     }
-    let mut positions = arrays::reserve(output.len(), "crossing positions")?;
-    for event in &output {
-        arrays::push(
-            &mut positions,
-            PlanPosition::new(event.envelope().time().as_u64()),
-            "crossing positions",
-        )?;
-    }
+    let positions: Vec<_> = output
+        .iter()
+        .map(|event| PlanPosition::new(event.envelope().time().as_u64()))
+        .collect();
     crate::admit::admit_linear(&positions, plan.compiled_event_share())
         .map_err(|source| super::ActivationBuildError::CrossingGateShare { source })?;
     Ok(output)

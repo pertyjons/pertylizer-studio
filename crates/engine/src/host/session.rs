@@ -149,10 +149,7 @@ impl SessionRuntime {
                 available: limits.command_bytes,
             });
         }
-        let mut slots = crate::schedule::storage::reserve(count, "session command slots")?;
-        for _ in 0..count {
-            crate::schedule::storage::push(&mut slots, None, "session command slots")?;
-        }
+        let slots: Vec<Option<Box<CommandEntry>>> = (0..count).map(|_| None).collect();
         let arbiter = PublicationArbiter::prepare(profile)?;
         let play_cost = Self::play_cost(control.plan())?;
         // All other fallible preparation precedes the schedule's ownership latch.

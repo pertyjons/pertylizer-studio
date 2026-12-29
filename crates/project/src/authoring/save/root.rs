@@ -307,7 +307,7 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         application_limits: ApplicationLimits,
         mode: RecoveryOpenMode,
     ) -> OpenResult<SaveRecoveryOpen<P, B::Error>, B> {
-        let _recovery = self.host.preflight_recovery_open::<P>(offer)?;
+        let _recovery = self.host.preflight_recovery_open(offer)?;
         let row = self
             .admitted
             .iter_mut()

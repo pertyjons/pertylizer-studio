@@ -41,8 +41,6 @@
 mod table_tests;
 
 pub(crate) mod crossing;
-mod storage;
-pub use storage::TransportActivationStorageQuote;
 mod live;
 
 use std::sync::Arc;
@@ -54,7 +52,9 @@ use crate::identity::{IdentityTable, NoteIdentity, ProducerId};
 use crate::plan::{CompiledPlan, PlanId};
 use crate::quantities::HeldNoteCount;
 use crate::render::PreparedRenderer;
-use crate::schedule::{AdmittedCompiledStream, NoteAddress, SchedulePrepareError, StampPayload};
+use crate::schedule::{
+    AdmittedCompiledStream, NoteAddress, OpenNotes, SchedulePrepareError, StampPayload,
+};
 use crate::time::{Located, PlanPosition, SampleTime, StreamAnchor, StreamEpoch, issue_epoch};
 use crate::transport::{ActivationSequence, LoopInterval, TransportActivation};
 
@@ -101,11 +101,6 @@ pub struct ActivationRequest {
 /// copy is dropped and the authoritative table never saw a mint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ActivationBuildError {
-    #[error(transparent)]
-    Storage(#[from] crate::schedule::ScheduleStorageError),
-    /// Cold identity-copy storage could not be reserved; no state was published.
-    #[error(transparent)]
-    IdentityStorage(#[from] crate::identity::IdentityStorageError),
     #[error("crossing gate expansion has invalid admitted group geometry")]
     CrossingGateLayout,
     #[error("crossing gate expansion exceeds the compiled event share: {source}")]
@@ -357,12 +352,9 @@ fn write_magnitudes(
 /// ADR-0051 clause 3: a note edge and a `SetParameter` can address one physical
 /// `(node, control)`. A plan currently lowers one target per physical pair; a
 /// future aliasing node must define the last-write half before admission.
-fn gate_rows(
-    plan: &CompiledPlan,
-) -> Result<Vec<Vec<usize>>, crate::schedule::ScheduleStorageError> {
-    use crate::schedule::storage as arrays;
+fn gate_rows(plan: &CompiledPlan) -> Vec<Vec<usize>> {
     let targets = plan.parameter_targets();
-    let mut rows = arrays::reserve(plan.note_targets().len(), "note gate rows")?;
+    let mut rows = Vec::new();
     for (index, note) in plan.note_targets().iter().enumerate() {
         let slot = crate::plan::NoteSlot::new(plan.id(), index);
         let magnitudes = plan.note_magnitudes_of(slot);
@@ -374,16 +366,16 @@ fn gate_rows(
                         && magnitude.control == target.control
                 })
         };
-        let count = targets.iter().filter(|target| is_gate(target)).count();
-        let mut gates = arrays::reserve(count, "note gate destinations")?;
-        for (index, target) in targets.iter().enumerate() {
-            if is_gate(target) {
-                arrays::push(&mut gates, index, "note gate destinations")?;
-            }
-        }
-        arrays::push(&mut rows, gates, "note gate rows")?;
+        rows.push(
+            targets
+                .iter()
+                .enumerate()
+                .filter(|(_, target)| is_gate(target))
+                .map(|(index, _)| index)
+                .collect(),
+        );
     }
-    Ok(rows)
+    rows
 }
 
 /// Rewrite a stamping error's event index from the suffix back to the admitted stream.
@@ -404,7 +396,6 @@ pub(crate) fn rebase(error: SchedulePrepareError, sources: &[usize]) -> Schedule
             slot,
             key,
         }),
-        SchedulePrepareError::Phrase(crate::schedule::PhraseError::Storage(_)) => error,
         SchedulePrepareError::UnmatchedRelease { event_index } => {
             SchedulePrepareError::UnmatchedRelease {
                 event_index: at(event_index),
@@ -465,9 +456,7 @@ pub(crate) fn rebase(error: SchedulePrepareError, sources: &[usize]) -> Schedule
         SchedulePrepareError::ForeignStream { .. }
         | SchedulePrepareError::GroupPlanBinding
         | SchedulePrepareError::CandidateOutstanding { .. }
-        | SchedulePrepareError::SchedulerExists
-        | SchedulePrepareError::IdentityStorage(_)
-        | SchedulePrepareError::Storage(_) => error,
+        | SchedulePrepareError::SchedulerExists => error,
     }
 }
 
@@ -568,32 +557,6 @@ pub struct StreamControl {
 }
 
 impl StreamControl {
-    /// Retained backing for an exclusive loop control, including its plan view.
-    pub(crate) fn loop_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, crate::looping::LoopPrepareError> {
-        use crate::looping::LoopPrepareError;
-        let outstanding = self
-            .outstanding
-            .capacity()
-            .checked_mul(size_of::<NoteIdentity>())
-            .and_then(|n| u64::try_from(n).ok())
-            .ok_or(LoopPrepareError::Layout)?;
-        let plan = self
-            .plan
-            .retained_view_backing_bytes()
-            .map_err(|error| LoopPrepareError::Preparation(error.to_string()))?;
-        let minter = self
-            .minter
-            .retained_backing_bytes()
-            .map_err(|error| LoopPrepareError::Preparation(error.to_string()))?;
-        plan.get()
-            .checked_add(minter.get())
-            .and_then(|n| n.checked_add(outstanding))
-            .map(crate::quantities::PreparedBytes::measured)
-            .ok_or(LoopPrepareError::Layout)
-    }
-
     /// Open a stream, returning both halves.
     ///
     /// The epoch is issued here rather than inside the renderer because it identifies the
@@ -885,12 +848,7 @@ impl StreamControl {
 
         // The table as it will be **after** the activation: the schedule in force releases
         // its reservations, because clause 5's boundary release ends its notes.
-        let quote = TransportActivationStorageQuote::for_mode(
-            &self.plan,
-            crate::schedule::ScheduleEventCount::new(events.len()),
-            mode,
-        )?;
-        let mut minter = self.minter.working_copy()?;
+        let mut minter = self.minter.working_copy();
         for identity in &self.outstanding {
             // **The resolution is checked rather than discarded.** This set is what the
             // control believes the schedule in force reserves, and releasing it is a state
@@ -939,67 +897,41 @@ impl StreamControl {
         // never entitled to emit would still decide which crossing releases the suffix omits —
         // and `plan_activation` would accept a stream that preparing refuses. An independent
         // review found the asymmetry.
-        let admitted_notes = self
-            .plan
-            .compiled_note_producer()
-            .and_then(|producer| {
-                self.plan
-                    .note_producer_ranges()
-                    .get(producer.as_u16() as usize)
-                    .copied()
-            })
-            .map_or(0, crate::quantities::HeldNoteCount::get);
+        let admitted_notes = self.admitted_notes();
         // ADR-0058 and `SOUND-INV-025` in one place: `OpenNotes` pairs by the complete
         // address and steals under the plan's policy when a
         // producer is full. Two books, because the boundary release ends every history note
         // at the anchor: the suffix begins with nothing sounding, so it must not see the
         // history's notes as held, while a release in the suffix must still learn that its
         // note-on lies before the anchor.
-        let mut before_anchor = storage::book(&self.plan, events.len())?;
-        let mut in_suffix = storage::book(&self.plan, events.len())?;
+        let mut before_anchor = OpenNotes::new(admitted_notes, self.plan.stealing());
+        let mut in_suffix = OpenNotes::new(admitted_notes, self.plan.stealing());
         let mut released_after_steal = 0_usize;
         let mut omitted_expressions = 0_usize;
-        let mut placed = crate::schedule::storage::reserve(
-            quote.input_events().get(),
-            "activation source events",
-        )?;
+        let mut placed = Vec::new();
         // Where each placed event came from in the caller's admitted stream. The suffix drops
         // history and crossing-note releases, so a stamping error's index would otherwise name
         // a position in a list the caller has never seen — an independent review found it
         // reporting the fourth event of a stream as its first.
-        let mut sources = crate::schedule::storage::reserve(
-            quote.input_events().get(),
-            "activation source events",
-        )?;
+        let mut sources = Vec::new();
         let mut omitted_releases = 0_usize;
         // ADR-0051. The last write before the destination, per prepared target. Note edges
         // write here too: a gate raised by automation and then dropped by a note-off before
         // the destination must be restored **low**, and a history that saw only
         // `SetParameter` would restore the raised value the note-off had undone.
-        let mut values: Vec<Option<crate::quantities::ParameterValue>> = storage::filled(
-            self.plan.parameter_targets().len(),
-            None,
-            "activation parameter history",
-        )?;
+        let mut values: Vec<Option<crate::quantities::ParameterValue>> =
+            vec![None; self.plan.parameter_targets().len()];
         // Which prepared rows each note slot's gate is, resolved once by **physical**
         // `(node, control)` rather than by slot. Two prepared parameters aliasing one gate
         // would otherwise disagree — one forced low, a later one restoring what it read —
         // and whichever published last would win.
-        let mut controllers = storage::filled(
-            self.plan.parameter_targets().len(),
-            None,
-            "activation parameter history",
-        )?;
-        let gate_rows = gate_rows(&self.plan)?;
+        let mut controllers = vec![None; self.plan.parameter_targets().len()];
+        let gate_rows = gate_rows(&self.plan);
         // Note-ons still unpaired at the anchor, per note slot. Kept apart from
         // `before_anchor`, which the suffix decrements as it omits crossing releases: reusing
         // one counter for both erases the record that the note was open there, and the seek
         // then re-opens a gate nothing will lower.
-        let mut open_at_anchor = storage::filled(
-            self.plan.note_targets().len(),
-            0_u32,
-            "activation open depths",
-        )?;
+        let mut open_at_anchor = vec![0_u32; self.plan.note_targets().len()];
 
         for (event_index, event) in events.iter().copied().enumerate() {
             let time = match anchor.locate(event.position()) {
@@ -1082,13 +1014,12 @@ impl StreamControl {
                             if let Some(depth) = open_at_anchor.get_mut(slot.index()) {
                                 *depth = depth.saturating_add(1);
                             }
-                            match before_anchor
-                                .open_for_plan_with::<crate::schedule::storage::Fixed>(
-                                    event.position().as_u64(),
-                                    note,
-                                    (),
-                                    Some(&self.plan),
-                                )? {
+                            match before_anchor.open_for_plan(
+                                event.position().as_u64(),
+                                note,
+                                (),
+                                Some(&self.plan),
+                            ) {
                                 crate::schedule::Opened::Admitted => {}
                                 // The book's `Refused` is the minter's over-emission, which
                                 // the history never reaches `stamp_into` to have reported —
@@ -1181,12 +1112,12 @@ impl StreamControl {
                     // The suffix's own steals are `stamp_into`'s to perform; the book here
                     // only has to agree with it about which notes are open, which it does by
                     // holding the same rule.
-                    let _ = in_suffix.open_for_plan_with::<crate::schedule::storage::Fixed>(
+                    let _ = in_suffix.open_for_plan(
                         event.position().as_u64(),
                         note,
                         (),
                         Some(&self.plan),
-                    )?;
+                    );
                 }
                 StampPayload::NoteOff { note } => {
                     let slot = note.slot;
@@ -1225,16 +1156,8 @@ impl StreamControl {
                                     event_index,
                                     slot,
                                 })?;
-                        crate::schedule::storage::push(
-                            &mut placed,
-                            crossing::ActivationEvent::crossing(time, restore),
-                            "activation placed events",
-                        )?;
-                        crate::schedule::storage::push(
-                            &mut sources,
-                            event_index,
-                            "activation source indices",
-                        )?;
+                        placed.push(crossing::ActivationEvent::crossing(time, restore));
+                        sources.push(event_index);
                         continue;
                     }
                     // Neither side has a note-on for it. That is a malformed list rather
@@ -1256,12 +1179,11 @@ impl StreamControl {
                     }
                 }
             }
-            crate::schedule::storage::push(
-                &mut placed,
-                crossing::ActivationEvent::addressed(time, event.addressed()),
-                "activation placed events",
-            )?;
-            crate::schedule::storage::push(&mut sources, event_index, "activation source indices")?;
+            placed.push(crossing::ActivationEvent::addressed(
+                time,
+                event.addressed(),
+            ));
+            sources.push(event_index);
         }
 
         // ADR-0046 clause 4, and **against what repeats** — which is neither the stream this
@@ -1370,7 +1292,7 @@ impl StreamControl {
                 return Err(ActivationBuildError::NoteContextHistory { slot: address.slot });
             }
         }
-        let catch_up = self.catch_up(request.at, &values, &controllers)?;
+        let catch_up = self.catch_up(request.at, &values, &controllers);
 
         let stamped = crate::schedule::commit(&mut minter, &self.plan, self.epoch, &placed)
             .map_err(|error| ActivationBuildError::Stamp(rebase(error, &sources)))?;
@@ -1380,8 +1302,8 @@ impl StreamControl {
             stamped.events
         };
         let outstanding = stamped.outstanding;
-        let ended = storage::filled(self.index_space()?, None, "activation ended notes")?;
-        let producers = self.note_producers()?;
+        let ended = vec![None; self.index_space()];
+        let producers = self.note_producers();
 
         self.last_issued = sequence;
         self.live_candidates = self.live_candidates.saturating_add(1);
@@ -1539,13 +1461,13 @@ impl StreamControl {
         at: SampleTime,
         values: &[Option<crate::quantities::ParameterValue>],
         controllers: &[Option<crate::quantities::ParameterValue>],
-    ) -> Result<Vec<crate::render::TimedEvent>, crate::schedule::ScheduleStorageError> {
+    ) -> Vec<crate::render::TimedEvent> {
         // One row per **addressable** parameter: a group's rows are its voice instances, and
         // the renderer fans the restored write out over them (`P06-S001`), so the batch is
         // the address count — the figure the catch-up share admits.
         let targets = self.plan.parameter_targets();
         let addresses = self.plan.parameter_addresses();
-        let mut batch = crate::schedule::storage::reserve(addresses.len(), "activation catch-up")?;
+        let mut batch = Vec::new();
         for address in addresses {
             let index = address.slot.index();
             let Some(target) = targets.get(index) else {
@@ -1560,34 +1482,30 @@ impl StreamControl {
             } else {
                 values.get(index).copied().flatten().unwrap_or(target.base)
             };
-            crate::schedule::storage::push(
-                &mut batch,
-                crate::render::TimedEvent::new(
-                    crate::render::EventEnvelope::new(
-                        self.epoch,
-                        at,
-                        crate::time::TimeSource::Compiled,
-                    ),
-                    self.plan.resolve_controller(address.node).map_or(
-                        crate::render::EventPayload::SetParameter {
-                            slot: address.slot,
-                            value,
-                        },
-                        |slot| {
-                            crate::render::EventPayload::RestoreController(
-                                crate::controller::ControllerRestore {
-                                    slot,
-                                    override_value: value,
-                                    controller: controllers.get(index).copied().flatten(),
-                                },
-                            )
-                        },
-                    ),
+            batch.push(crate::render::TimedEvent::new(
+                crate::render::EventEnvelope::new(
+                    self.epoch,
+                    at,
+                    crate::time::TimeSource::Compiled,
                 ),
-                "activation catch-up",
-            )?;
+                self.plan.resolve_controller(address.node).map_or(
+                    crate::render::EventPayload::SetParameter {
+                        slot: address.slot,
+                        value,
+                    },
+                    |slot| {
+                        crate::render::EventPayload::RestoreController(
+                            crate::controller::ControllerRestore {
+                                slot,
+                                override_value: value,
+                                controller: controllers.get(index).copied().flatten(),
+                            },
+                        )
+                    },
+                ),
+            ));
         }
-        Ok(batch)
+        batch
     }
 
     /// What a wrap replays: every event the loop interval contains, and how many notes it
@@ -1635,13 +1553,7 @@ impl StreamControl {
         events: &[E],
         interval: LoopInterval,
     ) -> Result<RepeatingPass, ActivationBuildError> {
-        let mut positions = crate::schedule::storage::reserve(
-            events
-                .len()
-                .checked_mul(3)
-                .ok_or(crate::schedule::ScheduleStorageError::Layout)?,
-            "loop admission positions",
-        )?;
+        let mut positions = Vec::with_capacity(events.len());
         // Open on edges by complete address, on each side of the loop's start. Two tables rather
         // than one, because a release consults them in order and a shared counter could not
         // say which side the note it pairs with is on.
@@ -1650,12 +1562,8 @@ impl StreamControl {
         // opened before the loop is there only so a release inside it can be told apart from
         // an unmatched one, and never counts toward the producer's capacity. The outside
         // book therefore has no capacity to fill and never steals.
-        let mut before = crate::schedule::storage::fixed_book(
-            crate::schedule::ScheduleEventCount::new(events.len()),
-            crate::quantities::HeldNoteCount::measured(u32::MAX),
-            crate::ir::StealingPolicy::None,
-        )?;
-        let mut inside = storage::book(&self.plan, events.len())?;
+        let mut before = OpenNotes::new(u32::MAX, crate::ir::StealingPolicy::None);
+        let mut inside = OpenNotes::new(self.admitted_notes(), self.plan.stealing());
         let mut live = 0_u32;
         let mut peak = 0_u32;
         for event in events.iter().copied() {
@@ -1663,12 +1571,7 @@ impl StreamControl {
             if position < interval.start() {
                 match event.addressed() {
                     StampPayload::NoteOn { note, .. } => {
-                        let _ = before.open_for_plan_with::<crate::schedule::storage::Fixed>(
-                            position.as_u64(),
-                            note,
-                            (),
-                            Some(&self.plan),
-                        )?;
+                        let _ = before.open_for_plan(position.as_u64(), note, (), Some(&self.plan));
                     }
                     StampPayload::NoteOff { note } => {
                         let _ = before.close_at(position.as_u64(), note);
@@ -1687,17 +1590,8 @@ impl StreamControl {
             match event.addressed() {
                 StampPayload::NoteOn { note, .. } => {
                     let NoteAddress { slot, key, .. } = note;
-                    crate::schedule::storage::push(
-                        &mut positions,
-                        position,
-                        "loop admission positions",
-                    )?;
-                    match inside.open_for_plan_with::<crate::schedule::storage::Fixed>(
-                        position.as_u64(),
-                        note,
-                        (),
-                        Some(&self.plan),
-                    )? {
+                    positions.push(position);
+                    match inside.open_for_plan(position.as_u64(), note, (), Some(&self.plan)) {
                         // A steal ends one note as it starts another: the count is unmoved.
                         // Its **expansion** is charged where it lands (ADR-0058 clause 7): a
                         // retrigger is a release beside the note-on, and a fade-then-start
@@ -1705,31 +1599,17 @@ impl StreamControl {
                         // release displaced likewise. An independent read found only the
                         // authored position charged.
                         crate::schedule::Opened::Stole(victim) => {
-                            match crate::schedule::OpenNotes::steal_shape(
+                            match OpenNotes::steal_shape(
                                 self.plan.stealing_for(slot),
                                 &victim,
                                 slot,
                                 key,
                             ) {
-                                crate::schedule::StealShape::Retrigger => {
-                                    crate::schedule::storage::push(
-                                        &mut positions,
-                                        position,
-                                        "loop admission positions",
-                                    )?
-                                }
+                                crate::schedule::StealShape::Retrigger => positions.push(position),
                                 crate::schedule::StealShape::FadeThenStart(fade) => {
                                     if let Ok(starts) = position.checked_add(fade) {
-                                        crate::schedule::storage::push(
-                                            &mut positions,
-                                            starts,
-                                            "loop admission positions",
-                                        )?;
-                                        crate::schedule::storage::push(
-                                            &mut positions,
-                                            starts,
-                                            "loop admission positions",
-                                        )?;
+                                        positions.push(starts);
+                                        positions.push(starts);
                                     }
                                 }
                             }
@@ -1749,20 +1629,12 @@ impl StreamControl {
                             live = live.saturating_sub(1);
                             // Where the release lands, displaced with a delayed note.
                             if let Ok(ends) = position.checked_add(note.delay) {
-                                crate::schedule::storage::push(
-                                    &mut positions,
-                                    ends,
-                                    "loop admission positions",
-                                )?;
+                                positions.push(ends);
                             }
                         }
                         crate::schedule::Closed::DroppedAfterSteal(()) => {}
                         crate::schedule::Closed::Unmatched => {
-                            crate::schedule::storage::push(
-                                &mut positions,
-                                position,
-                                "loop admission positions",
-                            )?;
+                            positions.push(position);
                             let _ = before.close_at(position.as_u64(), note);
                         }
                     }
@@ -1772,11 +1644,7 @@ impl StreamControl {
                 | StampPayload::SetParameter { .. }
                 | StampPayload::Bend { .. }
                 | StampPayload::Expression { .. } => {
-                    crate::schedule::storage::push(
-                        &mut positions,
-                        position,
-                        "loop admission positions",
-                    )?;
+                    positions.push(position);
                 }
             }
         }
@@ -1800,37 +1668,33 @@ impl StreamControl {
     /// producers and still be admitted, because admission charges the identity **span**; an
     /// earlier revision walked the declarations and skipped the empty ones inside the loop,
     /// which left it `O(declarations)` while its comment claimed otherwise.
-    fn note_producers(&self) -> Result<Vec<ProducerId>, crate::schedule::ScheduleStorageError> {
-        let Some(compiled) = self.plan.compiled_note_producer() else {
-            return Ok(Vec::new());
-        };
-        let admits = self
-            .plan
-            .note_producer_ranges()
-            .get(compiled.as_u16() as usize)
-            .copied()
-            .is_some_and(|range| range.get() > 0);
-        let mut producers =
-            crate::schedule::storage::reserve(usize::from(admits), "activation producers")?;
-        if admits {
-            crate::schedule::storage::push(&mut producers, compiled, "activation producers")?;
-        }
-        Ok(producers)
+    fn note_producers(&self) -> Vec<ProducerId> {
+        self.plan
+            .compiled_note_producer()
+            .filter(|_| self.admitted_notes() > 0)
+            .into_iter()
+            .collect()
+    }
+
+    /// How many notes the compiled producer may hold open at once.
+    fn admitted_notes(&self) -> u32 {
+        self.plan
+            .compiled_note_producer()
+            .and_then(|producer| {
+                self.plan
+                    .note_producer_ranges()
+                    .get(usize::from(producer.as_u16()))
+            })
+            .map_or(0, |range| range.get())
     }
 
     /// How many identity indices the partition holds, which bounds one boundary release.
-    fn index_space(&self) -> Result<usize, crate::schedule::ScheduleStorageError> {
+    fn index_space(&self) -> usize {
         self.plan
             .note_producer_ranges()
             .iter()
-            .try_fold(0usize, |total, range| {
-                total
-                    .checked_add(
-                        usize::try_from(range.get())
-                            .map_err(|_| crate::schedule::ScheduleStorageError::Layout)?,
-                    )
-                    .ok_or(crate::schedule::ScheduleStorageError::Layout)
-            })
+            .map(|range| range.get() as usize)
+            .sum()
     }
 
     /// Whether this stream's one schedule has been prepared.
@@ -1895,23 +1759,8 @@ impl StreamControl {
     /// admitted to holding — an independent review found it. Promotion at collection is what
     /// resets the set, and it may, because the candidate was stamped against a copy with
     /// **all** of these already released.
-    pub(crate) fn prepare_outstanding(
-        &self,
-        outstanding: &[NoteIdentity],
-    ) -> Result<Vec<NoteIdentity>, crate::schedule::ScheduleStorageError> {
-        let count = self
-            .outstanding
-            .len()
-            .checked_add(outstanding.len())
-            .ok_or(crate::schedule::ScheduleStorageError::Layout)?;
-        let mut combined = crate::schedule::storage::reserve(count, "control outstanding notes")?;
-        for note in self.outstanding.iter().chain(outstanding) {
-            crate::schedule::storage::push(&mut combined, *note, "control outstanding notes")?;
-        }
-        Ok(combined)
-    }
-    pub(crate) fn install_outstanding(&mut self, outstanding: Vec<NoteIdentity>) {
-        self.outstanding = outstanding;
+    pub(crate) fn record_outstanding(&mut self, outstanding: &[NoteIdentity]) {
+        self.outstanding.extend_from_slice(outstanding);
     }
 }
 

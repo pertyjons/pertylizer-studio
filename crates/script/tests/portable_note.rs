@@ -8,7 +8,7 @@ use perty_script::{
 };
 
 fn evaluate(source: &str, inputs: &[f32]) -> u32 {
-    let (program, diagnostics) = compile_note_portable(source).unwrap();
+    let (program, diagnostics) = compile_note_portable(source);
     assert!(
         !diagnostics.iter().any(perty_script::Diagnostic::is_error),
         "{source}: {diagnostics:?}"
@@ -144,7 +144,7 @@ fn operators_and_lag_use_matching_portable_math() {
             evaluate(&format!("out.pitch = note_pitch {op} note_vel"), &[a, b])
         );
     }
-    let (program, diagnostics) = compile_note_portable("out.pitch = lag(note_pitch, 5ms)").unwrap();
+    let (program, diagnostics) = compile_note_portable("out.pitch = lag(note_pitch, 5ms)");
     assert!(!diagnostics.iter().any(perty_script::Diagnostic::is_error));
     let program = program.unwrap();
     assert_eq!(
@@ -190,7 +190,7 @@ fn portable_stack_child() {
             ] {
                 let mut padded = source.clone();
                 padded.extend(std::iter::repeat_n(' ', MAX_SOURCE_LEN - source.len()));
-                let (program, diagnostics) = compile_note_portable(&padded).unwrap();
+                let (program, diagnostics) = compile_note_portable(&padded);
                 assert!(
                     program.is_some(),
                     "accepted boundary {source}: {diagnostics:?}"
@@ -201,7 +201,7 @@ fn portable_stack_child() {
                 format!("out.pitch = {}1", "-".repeat(32)),
                 format!("out.pitch = {}1", "1+".repeat(32)),
             ] {
-                let (native, diagnostics) = compile_note_portable(&source).unwrap();
+                let (native, diagnostics) = compile_note_portable(&source);
                 assert!(native.is_none(), "native bound accepted {source}");
                 assert!(diagnostics.iter().any(perty_script::Diagnostic::is_error));
                 let opts = CompileOptions {
@@ -229,13 +229,13 @@ fn portable_stack_child() {
             ];
             for source in shapes {
                 assert!(source.len() <= MAX_SOURCE_LEN);
-                let (program, diagnostics) = compile_note_portable(&source).unwrap();
+                let (program, diagnostics) = compile_note_portable(&source);
                 assert!(program.is_none(), "deep source was accepted");
                 assert!(diagnostics.iter().any(perty_script::Diagnostic::is_error));
             }
             for size in [4097, 100_000] {
                 let source = "(".repeat(size);
-                let (program, diagnostics) = compile_note_portable(&source).unwrap();
+                let (program, diagnostics) = compile_note_portable(&source);
                 assert!(program.is_none());
                 assert_eq!(diagnostics.len(), 1);
                 assert!(diagnostics[0].message.contains("too long"));
@@ -261,7 +261,7 @@ fn bounded_preparation_and_ast_drop_fit_two_megabyte_stack() {
 
 #[test]
 fn portable_program_refuses_flush_to_zero_before_compilation_or_evaluation() {
-    let (program, diagnostics) = compile_note_portable("out.pitch = note_pitch * 0.5").unwrap();
+    let (program, diagnostics) = compile_note_portable("out.pitch = note_pitch * 0.5");
     assert!(!diagnostics.iter().any(perty_script::Diagnostic::is_error));
     let program = program.unwrap();
     let mut registers = RegisterFile::new(0, 42);
@@ -281,7 +281,7 @@ fn portable_program_refuses_flush_to_zero_before_compilation_or_evaluation() {
             program.eval_note(&[f32::MIN_POSITIVE], &mut registers),
             Err(perty_script::PortableNoteEvaluationError::FloatingPointEnvironment)
         );
-        let (compiled, diagnostics) = compile_note_portable("out.pitch = 1").unwrap();
+        let (compiled, diagnostics) = compile_note_portable("out.pitch = 1");
         assert!(compiled.is_none());
         assert!(
             diagnostics
@@ -303,13 +303,13 @@ fn portable_program_refuses_flush_to_zero_before_compilation_or_evaluation() {
 
 #[test]
 fn portable_dynamic_lag_and_slew_match_host_semantics() {
-    let (dyn_prog, d1) = compile_note_portable("out.vel = lag(note_vel, in1)").unwrap();
+    let (dyn_prog, d1) = compile_note_portable("out.vel = lag(note_vel, in1)");
     assert!(d1.is_empty(), "{d1:?}");
     let dyn_prog = dyn_prog.unwrap();
-    let (const_pos, d2) = compile_note_portable("out.vel = lag(note_vel, 50ms)").unwrap();
+    let (const_pos, d2) = compile_note_portable("out.vel = lag(note_vel, 50ms)");
     assert!(d2.is_empty(), "{d2:?}");
     let const_pos = const_pos.unwrap();
-    let (const_zero, d3) = compile_note_portable("out.vel = lag(note_vel, 0)").unwrap();
+    let (const_zero, d3) = compile_note_portable("out.vel = lag(note_vel, 0)");
     assert!(d3.is_empty(), "{d3:?}");
     let const_zero = const_zero.unwrap();
 
@@ -343,7 +343,7 @@ fn portable_dynamic_lag_and_slew_match_host_semantics() {
     }
 
     // Negative slew rates clamp independently to 0.0 in portable mode too.
-    let (slew_prog, sd) = compile_note_portable("out.vel = slew(note_vel, -5, -5)").unwrap();
+    let (slew_prog, sd) = compile_note_portable("out.vel = slew(note_vel, -5, -5)");
     assert!(sd.is_empty(), "{sd:?}");
     let slew_prog = slew_prog.unwrap();
     let mut r_slew = RegisterFile::new(0, 7);

@@ -1,7 +1,7 @@
 //! Compile stateful functions and their state cells.
 use super::*;
 
-impl<S: Storage> Compiler<S> {
+impl Compiler {
     pub(super) fn compile_stateful(
         &mut self,
         kind: Stateful,
@@ -24,48 +24,48 @@ impl<S: Storage> Compiler<S> {
             Stateful::Lag => {
                 self.compile_expr(&args[0], d); // x
                 self.emit_lag_alpha(&args[1], d);
-                self.storage.push(&mut self.code, Op::Lag(base));
+                self.code.push(Op::Lag(base));
             }
             Stateful::Slew => {
                 self.compile_expr(&args[0], d);
                 self.compile_expr(&args[1], d);
                 self.compile_expr(&args[2], d);
-                self.storage.push(&mut self.code, Op::Slew(base));
+                self.code.push(Op::Slew(base));
             }
             Stateful::Sah => {
                 self.compile_expr(&args[0], d);
                 self.compile_expr(&args[1], d);
-                self.storage.push(&mut self.code, Op::Sah(base));
+                self.code.push(Op::Sah(base));
             }
             Stateful::Accum => {
                 self.compile_expr(&args[0], d);
                 if args.len() == 2 {
                     self.compile_expr(&args[1], d); // reset
-                    self.storage.push(&mut self.code, Op::AccumReset(base));
+                    self.code.push(Op::AccumReset(base));
                 } else {
-                    self.storage.push(&mut self.code, Op::Accum(base));
+                    self.code.push(Op::Accum(base));
                 }
             }
             Stateful::Delta => {
                 self.compile_expr(&args[0], d);
-                self.storage.push(&mut self.code, Op::Delta(base));
+                self.code.push(Op::Delta(base));
             }
             Stateful::Phasor => {
                 self.compile_expr(&args[0], d); // rate
                 if args.len() == 2 {
                     self.compile_expr(&args[1], d); // sync
-                    self.storage.push(&mut self.code, Op::PhasorSync(base));
+                    self.code.push(Op::PhasorSync(base));
                 } else {
-                    self.storage.push(&mut self.code, Op::Phasor(base));
+                    self.code.push(Op::Phasor(base));
                 }
             }
             Stateful::Edge => {
                 self.compile_expr(&args[0], d);
-                self.storage.push(&mut self.code, Op::Edge(base));
+                self.code.push(Op::Edge(base));
             }
             Stateful::Counter => {
                 self.compile_expr(&args[0], d);
-                self.storage.push(&mut self.code, Op::Counter(base));
+                self.code.push(Op::Counter(base));
             }
             Stateful::Rand => {
                 if args.len() == 2 {
@@ -75,16 +75,16 @@ impl<S: Storage> Compiler<S> {
                     self.emit_const(0.0);
                     self.emit_const(1.0);
                 }
-                self.storage.push(&mut self.code, Op::Rand);
+                self.code.push(Op::Rand);
             }
             Stateful::White => {
                 self.emit_const(-1.0);
                 self.emit_const(1.0);
-                self.storage.push(&mut self.code, Op::Rand);
+                self.code.push(Op::Rand);
             }
             Stateful::RandSmooth => {
                 self.compile_expr(&args[0], d); // rate
-                self.storage.push(&mut self.code, Op::RandSmooth(base));
+                self.code.push(Op::RandSmooth(base));
             }
             Stateful::Pulse => {
                 // `pulse(div)` accepts any positive divisor (including 1, 0.5,
@@ -100,9 +100,9 @@ impl<S: Storage> Compiler<S> {
                 self.push_source(SourceInput::Context(Context::Beat));
                 self.compile_expr(&args[0], d); // div
                 if self.note_event {
-                    self.storage.push(&mut self.code, Op::PulseNote);
+                    self.code.push(Op::PulseNote);
                 } else {
-                    self.storage.push(&mut self.code, Op::Pulse(base));
+                    self.code.push(Op::Pulse(base));
                 }
             }
             Stateful::Z1 => {
@@ -110,7 +110,7 @@ impl<S: Storage> Compiler<S> {
                     self.error(span, "`z1`/`prev` is not available in note-event scripts");
                 }
                 self.compile_expr(&args[0], d);
-                self.storage.push(&mut self.code, Op::Z1(base));
+                self.code.push(Op::Z1(base));
             }
             Stateful::DcBlock => {
                 if !self.audio_rate {
@@ -126,15 +126,12 @@ impl<S: Storage> Compiler<S> {
                         0.0
                     };
                     let coeff_idx = self.intern_const(r);
-                    self.storage.push(
-                        &mut self.code,
-                        Op::DcBlockFixed {
-                            state: base,
-                            coeff_idx,
-                        },
-                    );
+                    self.code.push(Op::DcBlockFixed {
+                        state: base,
+                        coeff_idx,
+                    });
                 } else {
-                    self.storage.push(&mut self.code, Op::DcBlock(base));
+                    self.code.push(Op::DcBlock(base));
                 }
             }
         }
@@ -200,18 +197,18 @@ impl<S: Storage> Compiler<S> {
             if direct_const.is_some() {
                 self.emit_const(-1.0 / t);
                 self.push_source(SourceInput::Context(Context::Sr));
-                self.storage.push(&mut self.code, Op::Div); // -1 / (t * sr)
-                self.storage.push(&mut self.code, Op::Call(Builtin::Exp));
-                self.storage.push(&mut self.code, Op::Neg);
+                self.code.push(Op::Div); // -1 / (t * sr)
+                self.code.push(Op::Call(Builtin::Exp));
+                self.code.push(Op::Neg);
                 self.emit_const(1.0);
-                self.storage.push(&mut self.code, Op::Add); // 1 - exp(...)
+                self.code.push(Op::Add); // 1 - exp(...)
                 return;
             }
             // Generic audio rate with a local-propagated time: keep the exact
             // dynamic `Op::LagAlpha` arithmetic order (`-1 / (t * sr)`).
             self.emit_const(t);
             self.push_source(SourceInput::Context(Context::Sr));
-            self.storage.push(&mut self.code, Op::LagAlpha);
+            self.code.push(Op::LagAlpha);
             return;
         }
         let rate = if self.audio_rate {
@@ -223,7 +220,7 @@ impl<S: Storage> Compiler<S> {
         // matching constant-time `lag_alpha` (including `t <= 0 -> alpha = 1`).
         self.compile_expr(time, depth + 1);
         self.push_source(SourceInput::Context(rate));
-        self.storage.push(&mut self.code, Op::LagAlpha);
+        self.code.push(Op::LagAlpha);
     }
 
     fn lag_alpha(&self, t_seconds: f32) -> f32 {

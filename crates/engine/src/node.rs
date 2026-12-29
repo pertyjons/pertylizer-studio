@@ -531,7 +531,6 @@ pub(crate) struct PrepareContext<'a> {
     pub(crate) plan: crate::plan::PlanId,
     pub(crate) tuning: Option<&'a crate::tuning::PreparedTuning>,
     pub(crate) sampler_maps: &'a mut Vec<crate::sample::prepared::PreparedSamplerMap>,
-    pub(crate) sampler_preparation: &'a mut dyn crate::sample::preparation::SamplerPreparation,
 }
 
 /// What a declaration answers when handed a kind that is not its own.
@@ -1526,13 +1525,7 @@ fn prepare_sampler(
             ));
         }
     }
-    let mut resolved = Vec::new();
-    ctx.sampler_preparation
-        .reserve_zones(node, &mut resolved, zones.len())
-        .map_err(|_error| fault("resolved-zone allocation failed"))?;
-    if resolved.capacity() != zones.len() {
-        return Err(fault("zone reservation exceeds preflight layout"));
-    }
+    let mut resolved = Vec::with_capacity(zones.len());
     let instrument_rate = ctx
         .ir
         .scope_of(node)
@@ -1576,9 +1569,8 @@ fn prepare_sampler(
         );
     }
     let prepared_map = if selection {
-        ctx.sampler_preparation
-            .first_match(node, resolved.into_boxed_slice(), map)
-            .map_err(|error| fault(crate::sample::preparation::selection_message(&error)))?
+        crate::sample::prepared::PreparedSamplerMap::first_match(resolved.into_boxed_slice(), map)
+            .map_err(|_error| fault("selector preparation failed"))?
     } else {
         crate::sample::prepared::PreparedSamplerMap::try_singleton(resolved.into_boxed_slice())
             .map_err(|_error| fault("singleton zone missing"))?
@@ -2994,11 +2986,6 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-/// Borrow the closed registry for cold metadata accounting.
-pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
-    &DECLARED
-}
-
 static DECLARED: [&NodeDeclaration; 116] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
@@ -8818,7 +8805,7 @@ fn prepare_voiceoutput(
     })
 }
 
-/// Build cold-start tables in the history allocation quoted by admission.
+/// Build cold-start tables in the prepared history buffer.
 pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) -> bool {
     match prepared {
         kernels::PreparedNode::Convolver {

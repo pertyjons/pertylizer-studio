@@ -12,18 +12,14 @@ use crate::ast::{
     ArrayDecl, Assign, BinaryOp, Binding, BodyStmt, DelayDecl, DelayWrite, Expr, Local, OutChannel,
     Output, ParamDecl, Program, StateDecl, UnaryOp,
 };
-use crate::diag::{Diagnostic, Severity};
-use compiler_storage::{Bounded, Host, Storage, Table};
-pub use compiler_storage::{CompilerStorageEntries, PortableCompileStorageQuote};
-mod compiler_storage;
 use crate::bytecode::{
     Builtin, CompiledScript, DelayLineSpec, MAX_ARRAY_STORAGE, MAX_ARRAYS, MAX_DELAY_STORAGE,
     MAX_DELAYS, MAX_INSTRUCTIONS, MAX_LOCALS, MAX_NESTING_DEPTH, MAX_SOURCE_LEN, MAX_SOURCES,
     MAX_STACK, MAX_STATE, Op, RegOp, SCRIPT_MAX_PARAMS, safe_div,
 };
+use crate::diag::{Diagnostic, Severity};
 use crate::lexer::DurationUnit;
 use crate::parser::{parse, parse_note_portable};
-use crate::portable_storage::PortableScriptStorageError;
 use crate::span::Span;
 use crate::symbols::{
     self, Context, FnKind, Macro, Stateful, audio_in_channel, constant_value, context_from_name,
@@ -76,7 +72,7 @@ struct StateEntry {
     cell: u16,
 }
 
-struct Compiler<S: Storage> {
+struct Compiler {
     control_rate: f32,
     audio_rate: bool,
     note_event: bool,
@@ -96,7 +92,7 @@ struct Compiler<S: Storage> {
     params: Vec<ScriptParamDecl>,
     array_storage: usize,
     locals: Vec<String>,
-    /// Host-only parallel tables (empty when `!optimize`, zero portable storage):
+    /// Host-only parallel tables (empty when `!optimize`):
     /// `local_consts[i]` caches a pure compile-time constant `let` binding, and
     /// `local_phys[i]` maps a runtime `let` binding to its compacted scratch slot.
     local_consts: Vec<Option<f32>>,
@@ -118,16 +114,10 @@ struct Compiler<S: Storage> {
     next_state: u16,
     depth_error: bool,
     diags: Vec<Diagnostic>,
-    storage: S,
 }
 
-impl<S: Storage> Compiler<S> {
-    fn new(
-        opts: &CompileOptions,
-        mode: CompilerMode,
-        diags: Vec<Diagnostic>,
-        mut storage: S,
-    ) -> Self {
+impl Compiler {
+    fn new(opts: &CompileOptions, mode: CompilerMode, diags: Vec<Diagnostic>) -> Self {
         Self {
             control_rate: opts.control_rate,
             audio_rate: opts.audio_rate,
@@ -137,15 +127,15 @@ impl<S: Storage> Compiler<S> {
             fixed_audio_rate: mode.fixed_audio_rate,
             optimize: mode.optimize,
             control_ports: opts.control_ports,
-            code: storage.root(Table::Code),
-            constants: storage.root(Table::Constants),
-            inputs: storage.root(Table::Inputs),
-            bindings: storage.root(Table::Bindings),
-            arrays: storage.root(Table::Arrays),
-            states: storage.root(Table::States),
-            params: storage.root(Table::Params),
+            code: Vec::new(),
+            constants: Vec::new(),
+            inputs: Vec::new(),
+            bindings: Vec::new(),
+            arrays: Vec::new(),
+            states: Vec::new(),
+            params: Vec::new(),
             array_storage: 0,
-            locals: storage.root(Table::Locals),
+            locals: Vec::new(),
             local_consts: Vec::new(),
             local_phys: Vec::new(),
             live_slots: [None; MAX_LOCALS],
@@ -159,19 +149,24 @@ impl<S: Storage> Compiler<S> {
             delay_storage: 0,
             next_state: 0,
             depth_error: false,
-            diags: storage.migrate(diags),
-            storage,
+            diags,
         }
     }
 
     fn error(&mut self, span: Span, message: impl std::fmt::Display) {
-        self.storage
-            .diagnostic(&mut self.diags, span, Severity::Error, message);
+        self.diags.push(Diagnostic {
+            span,
+            severity: Severity::Error,
+            message: message.to_string(),
+        });
     }
 
     fn warn(&mut self, span: Span, message: impl std::fmt::Display) {
-        self.storage
-            .diagnostic(&mut self.diags, span, Severity::Warning, message);
+        self.diags.push(Diagnostic {
+            span,
+            severity: Severity::Warning,
+            message: message.to_string(),
+        });
     }
 
     fn run(&mut self, program: &Program) -> Option<CompiledProgram> {
@@ -245,46 +240,42 @@ impl<S: Storage> Compiler<S> {
                 format_args!("too many sources (max {MAX_SOURCES})"),
             );
         }
-        if !self.storage.failed() {
-            let has_prior_error = self.diags.iter().any(Diagnostic::is_error);
-            let has_mono = program
-                .outputs
-                .iter()
-                .any(|o| o.channel == OutChannel::Mono);
-            let expected_final = (!has_prior_error).then_some(usize::from(has_mono));
-            match verify_stack(&self.code, expected_final) {
-                Ok(_) => {
-                    if !self.rate_bound_alpha_sites.is_empty()
-                        && let Some(depth) = generic_rate_bound_stack_overflow(
-                            &self.code,
-                            &self.rate_bound_alpha_sites,
-                        )
-                    {
-                        self.error(
-                            fallback,
-                            format_args!(
-                                "script exceeds evaluation stack depth ({depth} > {MAX_STACK})"
-                            ),
-                        );
-                    }
-                }
-                Err(StackVerifyError::Overflow { depth, limit }) => {
+        let has_prior_error = self.diags.iter().any(Diagnostic::is_error);
+        let has_mono = program
+            .outputs
+            .iter()
+            .any(|o| o.channel == OutChannel::Mono);
+        let expected_final = (!has_prior_error).then_some(usize::from(has_mono));
+        match verify_stack(&self.code, expected_final) {
+            Ok(_) => {
+                if !self.rate_bound_alpha_sites.is_empty()
+                    && let Some(depth) =
+                        generic_rate_bound_stack_overflow(&self.code, &self.rate_bound_alpha_sites)
+                {
                     self.error(
                         fallback,
-                        format_args!("script exceeds evaluation stack depth ({depth} > {limit})"),
+                        format_args!(
+                            "script exceeds evaluation stack depth ({depth} > {MAX_STACK})"
+                        ),
                     );
                 }
-                Err(err) if !has_prior_error => {
-                    self.error(fallback, err);
-                }
-                Err(_) => {}
             }
+            Err(StackVerifyError::Overflow { depth, limit }) => {
+                self.error(
+                    fallback,
+                    format_args!("script exceeds evaluation stack depth ({depth} > {limit})"),
+                );
+            }
+            Err(err) if !has_prior_error => {
+                self.error(fallback, err);
+            }
+            Err(_) => {}
         }
 
-        if self.storage.failed() || self.diags.iter().any(Diagnostic::is_error) {
+        if self.diags.iter().any(Diagnostic::is_error) {
             return None;
         }
-        let mut reg_code = self.storage.root(Table::RegCode);
+        let mut reg_code = Vec::new();
         let lowered = lower_to_reg_into(
             &self.code,
             &self.constants,
@@ -295,11 +286,8 @@ impl<S: Storage> Compiler<S> {
                 scalar_const_base: self.array_storage as u16,
                 ..crate::bytecode::RegLayout::default()
             },
-            |op| self.storage.push(&mut reg_code, op),
+            |op| reg_code.push(op),
         );
-        if self.storage.failed() {
-            return None;
-        }
         let (layout, mut admission) = match lowered {
             Ok(pair) => pair,
             Err(err) => {
@@ -314,14 +302,14 @@ impl<S: Storage> Compiler<S> {
         admission.logical_instructions = u16::try_from(admitted_instructions).unwrap_or(u16::MAX);
         Some(CompiledProgram {
             script: CompiledScript::from_reg_parts(
-                self.storage.compact(reg_code),
-                self.storage.compact(std::mem::take(&mut self.constants)),
+                reg_code,
+                std::mem::take(&mut self.constants),
                 layout,
             )
             .with_admission(admission)
             .with_state_inits(self.state_inits)
             .with_delays(self.delay_specs, self.delay_names.len() as u8),
-            inputs: self.storage.compact(std::mem::take(&mut self.inputs)),
+            inputs: std::mem::take(&mut self.inputs),
             params: std::mem::take(&mut self.params),
         })
     }
@@ -331,7 +319,4 @@ impl<S: Storage> Compiler<S> {
 mod tests;
 
 #[cfg(test)]
-mod storage_tests;
-
-#[cfg(test)]
-mod compiler_storage_tests;
+mod limit_tests;

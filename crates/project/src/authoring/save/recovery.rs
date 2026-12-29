@@ -209,13 +209,10 @@ impl<B: SaveBackend> SaveHost<B> {
         }
         Ok(outcome)
     }
-    pub(super) fn preflight_recovery_open<P>(
+    pub(super) fn preflight_recovery_open(
         &self,
         offer: &RecoveryId,
     ) -> HostResult<(usize, RecoveryIncarnation, usize), B> {
-        if bytes::<SaveRecoveryOpen<P, B::Error>>(1)? > self.limits.receipt_storage {
-            return Err(SaveError::Capacity);
-        }
         let index = self.recovery_index(offer)?;
         let row = self.recovery[index]
             .as_ref()
@@ -255,8 +252,7 @@ impl<B: SaveBackend> SaveHost<B> {
         limits: ApplicationLimits,
         mode: RecoveryOpenMode,
     ) -> HostResult<SaveRecoveryOpen<P, B::Error>, B> {
-        let (recovery_index, incarnation, destination) =
-            self.preflight_recovery_open::<P>(offer)?;
+        let (recovery_index, incarnation, destination) = self.preflight_recovery_open(offer)?;
         let row = self.recovery[recovery_index]
             .as_ref()
             .ok_or(SaveError::ExpiredRecovery)?;

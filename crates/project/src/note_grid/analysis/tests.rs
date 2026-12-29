@@ -1,4 +1,4 @@
-//! Order independence and exact backing-allocation witnesses.
+//! Topology analysis does not depend on storage order.
 use super::super::{NoteGridEdge, NoteGridNode};
 use super::*;
 use crate::{
@@ -83,39 +83,8 @@ fn check_order(graph: &NoteGrid) {
         "graph {graph:?}"
     );
 }
-fn measured(graph: &NoteGrid) -> NoteGridAnalysis {
-    let mut quote = None;
-    let count = allocation_counter::measure(|| {
-        quote = Some(NoteGridStorageQuote::for_graph(graph, limits()).unwrap());
-    });
-    assert_eq!(count.count_total, 0);
-    let quote = quote.unwrap();
-    let mut result = None;
-    let allocations = allocation_counter::measure(|| {
-        result = Some(analyze(graph, limits()).unwrap());
-    });
-    assert_eq!(allocations.bytes_total, quote.peak_backing_bytes().as_u64());
-    assert_eq!(allocations.bytes_max, quote.peak_backing_bytes().as_u64());
-    let result = result.unwrap();
-    assert_eq!(
-        u64::try_from(allocations.bytes_current).unwrap(),
-        result.backing_bytes().unwrap().as_u64()
-    );
-    assert_eq!(
-        result.backing_bytes().unwrap(),
-        quote.retained_backing_bytes()
-    );
-    result
-}
-fn refused_within_quote(graph: &NoteGrid, expected: NoteGridAnalysisError) {
-    let quote = NoteGridStorageQuote::for_graph(graph, limits()).unwrap();
-    let allocation = allocation_counter::measure(|| {
-        assert_eq!(analyze(graph, limits()), Err(expected));
-    });
-    assert_eq!(allocation.bytes_total, quote.peak_backing_bytes().as_u64());
-    assert_eq!(allocation.bytes_max, quote.peak_backing_bytes().as_u64());
-    assert_eq!(allocation.bytes_current, 0);
-    assert_eq!(allocation.count_current, 0);
+fn analyzed(graph: &NoteGrid) -> NoteGridAnalysis {
+    analyze(graph, limits()).unwrap()
 }
 #[test]
 fn three_node_graphs_do_not_depend_on_storage_order() {
@@ -153,7 +122,7 @@ fn inactive_final_stream_reader_moves_after_terminal_without_joining_active_clos
     // orders it after the terminal. No drawn edge makes it active.
     let (mut g, _) = graph(&[4, 0]);
     g.output = NoteGridOutput::Node(g.nodes[1].id);
-    let result = measured(&g);
+    let result = analyzed(&g);
     check_order(&g);
     assert_eq!(result.processing_order(), [g.nodes[1].id, g.nodes[0].id]);
     assert_eq!(result.active_nodes(), [g.nodes[1].id]);
@@ -165,7 +134,7 @@ fn inactive_final_stream_reader_moves_after_terminal_without_joining_active_clos
         }]
     );
     g.output = NoteGridOutput::Source;
-    let result = measured(&g);
+    let result = analyzed(&g);
     check_order(&g);
     assert_eq!(result.processing_order(), [g.nodes[0].id, g.nodes[1].id]);
     assert!(result.active_nodes().is_empty());
@@ -180,25 +149,25 @@ fn parallel_control_inputs_and_shared_ancestors_keep_multiplicity_and_pending_bo
     edge(&mut g, &mut batch, 1, 2, None);
     edge(&mut g, &mut batch, 2, 3, None);
     g.output = NoteGridOutput::Node(g.nodes[3].id);
-    let result = measured(&g);
+    let result = analyzed(&g);
     check_order(&g);
     assert_eq!(result.active_nodes().len(), 4);
     let expected = result.clone();
     g.nodes.reverse();
     g.edges.reverse();
-    assert_eq!(measured(&g), expected);
+    assert_eq!(analyzed(&g), expected);
     check_order(&g);
 }
 #[test]
-fn exact_graph_backings_cover_empty_disconnected_generator_and_read_inventory_variants() {
+fn empty_disconnected_and_generator_graphs_are_analyzed() {
     let (empty, _) = graph(&[]);
-    drop(measured(&empty));
+    drop(analyzed(&empty));
     check_order(&empty);
     let (mut g, _) = graph(&[0, 1, 2, 3, 4, 5, 6]);
-    drop(measured(&g));
+    drop(analyzed(&g));
     check_order(&g);
     g.output = NoteGridOutput::Node(g.nodes[2].id);
-    let result = measured(&g);
+    let result = analyzed(&g);
     check_order(&g);
     assert_eq!(result.seeded_input(), NoteGridSeedInput::Unused);
     for config in [
@@ -207,30 +176,23 @@ fn exact_graph_backings_cover_empty_disconnected_generator_and_read_inventory_va
         r#"{"chord":{"selection":"all","intervals":[0,4,7],"strum":10,"direction":"up"}}"#,
     ] {
         g.nodes[0].config = serde_json::from_str(config).unwrap();
-        drop(measured(&g));
+        drop(analyzed(&g));
         check_order(&g);
     }
 }
 #[test]
-fn caps_refuse_without_allocation_and_cycle_output_and_writer_errors_remain() {
+fn caps_cycles_and_consumed_outputs_are_refused() {
     let (mut g, mut batch) = graph(&[0, 0, 0]);
     edge(&mut g, &mut batch, 0, 1, None);
     edge(&mut g, &mut batch, 1, 2, None);
     edge(&mut g, &mut batch, 2, 0, None);
     check_order(&g);
-    refused_within_quote(&g, NoteGridAnalysisError::Cycle);
+    assert_eq!(analyze(&g, limits()), Err(NoteGridAnalysisError::Cycle));
     let cap = NoteGridAnalysisLimits {
         nodes: 2.try_into().unwrap(),
         edges: 1024.try_into().unwrap(),
     };
-    let allocations = allocation_counter::measure(|| {
-        assert_eq!(analyze(&g, cap), Err(NoteGridAnalysisError::Capacity));
-        assert_eq!(
-            NoteGridStorageQuote::for_graph(&g, cap),
-            Err(NoteGridAnalysisError::Capacity)
-        );
-    });
-    assert_eq!(allocations.count_total, 0);
+    assert_eq!(analyze(&g, cap), Err(NoteGridAnalysisError::Capacity));
     g.output = NoteGridOutput::Node(g.nodes[1].id);
     check_order(&g);
     assert_eq!(
@@ -241,5 +203,5 @@ fn caps_refuse_without_allocation_and_cycle_output_and_writer_errors_remain() {
     edge(&mut g, &mut batch, 0, 1, Some("in1"));
     g.output = NoteGridOutput::Node(g.nodes[1].id);
     check_order(&g);
-    refused_within_quote(&g, NoteGridAnalysisError::Cycle);
+    assert_eq!(analyze(&g, limits()), Err(NoteGridAnalysisError::Cycle));
 }

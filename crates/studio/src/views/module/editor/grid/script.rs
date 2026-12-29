@@ -75,22 +75,18 @@ pub(super) fn editor(
 }
 
 fn diagnostics(source: &str) -> String {
-    match perty_script::compile_note_portable(source) {
-        Err(error) => error.to_string(),
-        Ok((program, messages)) => {
-            if let Some(d) = messages
-                .iter()
-                .find(|d| d.is_error())
-                .or_else(|| messages.first())
-            {
-                let pos = perty_script::span::LineCol::resolve(source, d.span.start);
-                format!("{:?} {}:{} · {}", d.severity, pos.line, pos.col, d.message)
-            } else if program.is_some() {
-                "Saved source compiled".into()
-            } else {
-                "No note program".into()
-            }
-        }
+    let (program, messages) = perty_script::compile_note_portable(source);
+    if let Some(d) = messages
+        .iter()
+        .find(|d| d.is_error())
+        .or_else(|| messages.first())
+    {
+        let pos = perty_script::span::LineCol::resolve(source, d.span.start);
+        format!("{:?} {}:{} · {}", d.severity, pos.line, pos.col, d.message)
+    } else if program.is_some() {
+        "Saved source compiled".into()
+    } else {
+        "No note program".into()
     }
 }
 

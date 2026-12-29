@@ -7,8 +7,8 @@ mod target;
 use super::super::NativeProgram;
 use super::super::{
     DerivedNodeIdentity, DerivedNodeRole, GraphProduct, LogicalBusIdentity, LogicalChannelIdentity,
-    LogicalInstrumentIdentity, LogicalPatchIdentity, LogicalTrackIdentity, NativeBindings,
-    NodeDefinition, namespace,
+    LogicalInstrumentIdentity, LogicalPatchIdentity, LogicalTrackIdentity, NodeDefinition,
+    namespace,
 };
 use crate::owned_patch::send_chains;
 use perty_core::DeviceSampleRate;

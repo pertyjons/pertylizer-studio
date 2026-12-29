@@ -232,28 +232,11 @@ fn restoration_effect(
 #[cfg(test)]
 mod tests;
 
-// Requested backing, not allocator overhead or RSS. No sharing credit: every
-// retained pin charges all reachable owners (including shared PCM) independently.
-// This intentionally overcharges shared captures/assets and never copies them.
-pub(super) fn capacity_bytes(history: &Vec<CommittedChange>) -> Option<u64> {
-    u64::try_from(
-        history
-            .capacity()
-            .checked_mul(size_of::<CommittedChange>())?,
-    )
-    .ok()
-}
-
 impl ApplicationCore {
-    /// Conservative history charge, including unused reserved entry capacity.
-    /// External captures and preparations have their own host-owned budgets.
-    pub fn retained_history_bytes(&self) -> Option<super::HistoryByteCount> {
-        self.history
-            .iter()
-            .try_fold(capacity_bytes(&self.history)?, |bytes, entry| {
-                bytes.checked_add(entry_storage_bytes(entry)?)
-            })
-            .map(super::HistoryByteCount::new)
+    /// Estimated memory of the undo and redo entries. Captures and preparations
+    /// held elsewhere have their own limits.
+    pub fn retained_history_bytes(&self) -> super::HistoryByteCount {
+        history_bytes(&self.history)
     }
 
     pub(super) fn check_history_storage(
@@ -261,61 +244,32 @@ impl ApplicationCore {
         change: &CommittedChange,
         movement: HistoryMovement,
     ) -> Result<(), super::OperationDiagnostic> {
-        let retained = (|| {
-            let count = match movement {
-                HistoryMovement::Append => self.history_position.get(),
-                HistoryMovement::Restore(_) => self.history.len(),
-            };
-            let mut bytes = capacity_bytes(&self.history)?;
-            for entry in self.history.iter().take(count) {
-                bytes = bytes.checked_add(entry_storage_bytes(entry)?)?;
-            }
-            if matches!(movement, HistoryMovement::Append) {
-                bytes = bytes.checked_add(entry_storage_bytes(change)?)?;
-            }
-            Some(bytes)
-        })();
-        let unquotable = || {
-            diagnostic(
-                DiagnosticCode::InternalFailure,
-                DiagnosticPath::History,
-                "cannot compute retained history storage charge",
-            )
+        let applied = self.history.iter().take(self.history_position.get());
+        let retained = match movement {
+            HistoryMovement::Append => history_bytes(applied.chain([change])),
+            HistoryMovement::Restore(_) => self.retained_history_bytes(),
         };
-        let retained = retained.ok_or_else(unquotable)?;
-        let current = change
-            .after
-            .retained_storage_bytes()
-            .map_err(|_| unquotable())?;
-        if retained > self.limits.history_bytes.as_u64()
-            || current.as_u64() > self.limits.restoration_bytes.as_u64()
+        if retained > self.limits.history_bytes
+            || change.after.retained_bytes() > self.limits.restoration_bytes
         {
             return Err(diagnostic(
                 DiagnosticCode::ResourceLimit,
                 DiagnosticPath::History,
-                "history backing or current restoration capture exceeds retained storage limits",
+                "the undo history or the restored project exceeds its memory limit",
             ));
         }
         Ok(())
     }
 }
 
-fn entry_storage_bytes(entry: &CommittedChange) -> Option<u64> {
-    entry
-        .before
-        .retained_storage_bytes()
-        .ok()?
-        .as_u64()
-        .checked_add(entry.after.retained_storage_bytes().ok()?.as_u64())?
-        .checked_add(
-            u64::try_from(
-                entry
-                    .affected
-                    .capacity()
-                    .checked_mul(size_of::<super::AffectedReference>())?,
-            )
-            .ok()?,
-        )
+fn history_bytes<'a>(
+    entries: impl IntoIterator<Item = &'a CommittedChange>,
+) -> super::HistoryByteCount {
+    super::HistoryByteCount::new(entries.into_iter().fold(0_u64, |total, entry| {
+        total
+            .saturating_add(entry.before.retained_bytes().as_u64())
+            .saturating_add(entry.after.retained_bytes().as_u64())
+    }))
 }
 
 /// Stable within an open lifetime, independent of cursor indices and revisions.

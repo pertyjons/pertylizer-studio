@@ -308,15 +308,6 @@ fn loop_take_projection_rejects_each_exhausted_budget_and_keeps_the_take() {
     let (mut source, mut producer) =
         exact::exact_loop_source(instrument, DeviceSampleRate::DVD_QUALITY);
     source.prepare(&arm).unwrap();
-    let (stream, _, _) = perty_render::owned_patch::jobs::loop_take::prepare_capture_stream(
-        &arm,
-        instrument,
-        DeviceSampleRate::DVD_QUALITY,
-        perty_engine::quantities::PreparedBytes::limit(32 << 20).unwrap(),
-    )
-    .unwrap();
-    let minimum = (17 << 20) + stream.retained_backing_bound().unwrap().get();
-    assert!(source.reserved_bytes() >= RecordingBytes::new(minimum));
     source.activate().unwrap();
     for (at, status) in [(0, 0x90), (200, 0x80)] {
         let input = Midi1Input::from_bytes([status, 64, 100]).unwrap();

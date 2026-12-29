@@ -31,16 +31,6 @@ pub(crate) struct PcmCustody {
 }
 
 impl PcmCustody {
-    pub(super) fn body_backing_bound() -> Result<PreparedBytes, PcmCaptureError> {
-        let layout = std::alloc::Layout::new::<[std::sync::atomic::AtomicUsize; 2]>()
-            .extend(std::alloc::Layout::new::<Self>())
-            .map_err(|_| CaptureError::LayoutOverflow)?
-            .0
-            .pad_to_align();
-        Ok(PreparedBytes::measured(
-            u64::try_from(layout.size()).map_err(|_| CaptureError::LayoutOverflow)?,
-        ))
-    }
     pub(super) fn metadata_bytes(
         limits: RecordingLimits,
     ) -> Result<PreparedBytes, PcmCaptureError> {
@@ -56,7 +46,8 @@ impl PcmCustody {
                     .map_err(|_| CaptureError::LayoutOverflow)?,
             )
             .ok_or(CaptureError::LayoutOverflow)?;
-        let state = Self::body_backing_bound()?.get();
+        let state = u64::try_from(size_of::<(usize, usize, Self)>())
+            .map_err(|_| CaptureError::LayoutOverflow)?;
         Ok(PreparedBytes::measured(
             state
                 .checked_add(inline_rows)
@@ -230,6 +221,3 @@ impl Drop for PcmEntitlement {
         }
     }
 }
-
-#[cfg(test)]
-mod storage_tests;

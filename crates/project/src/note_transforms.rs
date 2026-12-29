@@ -1,29 +1,7 @@
 //! Finite Note Grid transforms, before window/admission qualification.
 //! Unsupported active stages refuse; no shipping saved-input consumer is enabled.
 
-mod storage;
-use storage::{FixedMap, push as push_metadata, reserve as reserve_metadata};
-pub use storage::{
-    NotePreparationEntries, NotePreparationStorageBytes, NotePreparationStorageQuote,
-};
-
-mod partition;
-pub use partition::NotePartitionStorageBytes;
-use partition::SourcePartition;
-
-mod material_storage;
-pub(crate) use material_storage::{MaterialBuffer, sort_held};
-pub use material_storage::{
-    NoteMaterialPathSteps, NoteMaterialStorageBytes, NoteMaterialStorageQuote,
-};
-
-mod script_storage;
-pub use script_storage::{NoteScriptCacheStorageBytes, NoteScriptCacheStorageQuote};
-
-mod pipeline_storage;
-pub use pipeline_storage::{
-    PlacementSourceStorageBytes, PlacementSourceStorageError, PlacementSourceStorageQuote,
-};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use perty_core::MidiNote;
 use thiserror::Error;
@@ -42,9 +20,7 @@ use crate::{
     note_placement_clock::{NoteClockBinding, PlacementNoteClockError},
     note_random::{NodeRandomDomain, NoteRandomContext},
     note_script::{NoteScriptDiagnostic, NoteScriptError, PreparedScript},
-    note_sources::{
-        NoteSourceCount, NoteSourceError, NoteSourceRecord, PreparedNoteSources, SelectedNoteIds,
-    },
+    note_sources::{NoteSourceCount, NoteSourceError, NoteSourceRecord, PreparedNoteSources},
     notes::{NoteVelocity, TickSpan},
     occurrence::{
         EmissionOrdinal, EmissionRole, EmissionStep, LocalNoteTick, NoteHost, NoteOrigin,
@@ -112,7 +88,7 @@ pub struct CheckedImportedNoteSources {
 }
 
 struct ScriptCache<'a> {
-    programs: FixedMap<NodeId, PreparedScript<'a>>,
+    programs: BTreeMap<NodeId, PreparedScript<'a>>,
     work: NoteTransformWork,
 }
 #[derive(Clone, Copy)]
@@ -123,8 +99,8 @@ struct ProgramCapabilities<'a> {
     scripts: Option<&'a ScriptCache<'a>>,
 }
 
-type ControlGraph<'a> = FixedMap<NodeId, ControlSource<'a>>;
-type ControlCache<'a> = FixedMap<GraphId, ControlGraph<'a>>;
+type ControlGraph<'a> = BTreeMap<NodeId, ControlSource<'a>>;
+type ControlCache<'a> = BTreeMap<GraphId, ControlGraph<'a>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NotePipelineTarget {
@@ -198,17 +174,6 @@ impl ProjectDocument {
                 .ok_or(NoteTransformError::Pattern),
         }
     }
-
-    /// Only selection/control/program metadata backings; source, topology, VM
-    /// and event material need their own grants. Quotation executes no graph.
-    pub fn note_preparation_storage_quote(
-        &self,
-        placement: PlacementId,
-        limits: NoteTransformLimits,
-    ) -> Result<NotePreparationStorageQuote, NoteTransformError> {
-        let pattern = self.resolve_target_pattern(NotePipelineTarget::Placement(placement))?;
-        NotePreparationStorageQuote::for_pattern(self, pattern, limits)
-    }
 }
 
 #[cfg(test)]
@@ -229,31 +194,22 @@ fn graph_config(
         .ok_or_else(|| NoteGridAnalysisError::MissingNode(node).into())
 }
 
-#[cfg(test)]
-mod preparation_tests;
-
-fn prepare_raw_onsets(
-    sources: &PreparedNoteSources,
-    enabled: bool,
-) -> Result<Vec<LocalNoteTick>, NoteTransformError> {
-    let mut onsets = reserve_metadata(if enabled { sources.raw().len() } else { 0 }, "raw onsets")?;
+fn prepare_raw_onsets(sources: &PreparedNoteSources, enabled: bool) -> Vec<LocalNoteTick> {
+    let mut onsets = Vec::new();
     if enabled {
-        for source in sources.raw() {
-            push_metadata(&mut onsets, source.onset(), "raw onsets")?;
-        }
+        onsets.extend(sources.raw().iter().map(NoteSourceRecord::onset));
     }
     onsets.sort_unstable();
-    Ok(onsets)
+    onsets
 }
-
-#[cfg(test)]
-mod partition_tests;
 
 #[cfg(test)]
 mod material_tests;
 
-pub(crate) fn reserve_held<'a>() -> Result<Vec<&'a NoteSourceRecord>, NoteTransformError> {
-    reserve_metadata(16, "arpeggiator held view")
+/// Sorts by onset. Notes with the same onset keep the order they were made in.
+pub(crate) fn in_onset_order(mut notes: Vec<NoteSourceRecord>) -> Vec<NoteSourceRecord> {
+    notes.sort_by_key(NoteSourceRecord::onset);
+    notes
 }
 
 #[cfg(test)]

@@ -1,13 +1,10 @@
 //! Immutable plan-bound instrument shares. Each producer owns disjoint physical
-//! subranges; aliases carry no mutable quota state and are charged as full views.
+//! subranges; aliases carry no mutable quota state.
 mod hot;
-use super::{
-    IdentityError, IdentityProducerCount, IdentityStorageError, ProducerId, Range, storage,
-};
+use super::{IdentityError, ProducerId, Range};
 use crate::{
     logical::LogicalInstrumentIdentity,
     plan::{CompiledPlan, PlanId},
-    quantities::PreparedBytes,
 };
 use std::sync::Arc;
 
@@ -21,71 +18,10 @@ struct GroupRange {
 pub(super) struct GroupPolicy {
     plan: PlanId,
     targets: Vec<Option<LogicalInstrumentIdentity>>,
-    producers: IdentityProducerCount,
+    producers: usize,
     lookup: Vec<Option<Range>>,
 }
 
-/// Full immutable policy views and the separate cold sorting scratch.
-/// Every retained alias pays the complete shared body and arrays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct IdentityGroupStorageQuote {
-    construction: PreparedBytes,
-    retained: PreparedBytes,
-}
-impl IdentityGroupStorageQuote {
-    pub fn for_plan(plan: &CompiledPlan) -> Result<Self, IdentityStorageError> {
-        if !plan.has_voice_group_policy() {
-            return Ok(Self {
-                construction: PreparedBytes::NONE,
-                retained: PreparedBytes::NONE,
-            });
-        }
-        Self::for_shape(
-            crate::compile::storage::PreparationEntries::new(plan.note_targets().len()),
-            crate::compile::storage::PreparationEntries::new(plan.voice_group_grants().len()),
-            IdentityProducerCount::new(plan.note_producer_ranges().len()),
-        )
-    }
-    /// Layout only. Semantic validation and plan identity issuance are separate.
-    pub fn for_shape(
-        targets: crate::compile::storage::PreparationEntries,
-        grants: crate::compile::storage::PreparationEntries,
-        producers: IdentityProducerCount,
-    ) -> Result<Self, IdentityStorageError> {
-        let cells = targets
-            .get()
-            .checked_mul(producers.get())
-            .ok_or(IdentityStorageError::Layout)?;
-        let retained = Self::retained_layout(targets.get(), cells)?;
-        Ok(Self {
-            construction: storage::add(retained, storage::bytes::<GroupRange>(grants.get())?)?,
-            retained,
-        })
-    }
-    // Both shape and observation use this layout; observation supplies actual
-    // independent capacities and never derives one array's capacity from another.
-    fn retained_layout(
-        targets: usize,
-        lookup: usize,
-    ) -> Result<PreparedBytes, IdentityStorageError> {
-        let arrays = storage::add(
-            storage::bytes::<Option<LogicalInstrumentIdentity>>(targets)?,
-            storage::bytes::<Option<Range>>(lookup)?,
-        )?;
-        let body = storage::add(
-            storage::bytes::<usize>(2)?,
-            storage::bytes::<GroupPolicy>(1)?,
-        )?;
-        storage::add(body, arrays)
-    }
-    pub const fn construction_backing_bound(self) -> PreparedBytes {
-        self.construction
-    }
-    pub const fn retained_view_backing_bound(self) -> PreparedBytes {
-        self.retained
-    }
-}
 impl GroupPolicy {
     pub(super) fn prepare(plan: &CompiledPlan) -> Result<Option<Arc<Self>>, IdentityError> {
         if !plan.has_voice_group_policy() {
@@ -94,20 +30,14 @@ impl GroupPolicy {
             }
             return Ok(None);
         }
-        let _quote = IdentityGroupStorageQuote::for_plan(plan)?;
-        let mut targets = storage::reserve(plan.note_targets().len(), "identity group targets")?;
+        let mut targets = Vec::new();
         for target in plan.note_targets() {
             if target.scope_instrument.is_none() {
                 return Err(IdentityError::GroupPolicyLayout);
             }
-            storage::push(
-                &mut targets,
-                target.scope_instrument,
-                "identity group targets",
-            )?;
+            targets.push(target.scope_instrument);
         }
-        let mut grants =
-            storage::reserve(plan.voice_group_grants().len(), "identity group grants")?;
+        let mut grants = Vec::new();
         for grant in plan.voice_group_grants() {
             if plan
                 .note_producer_ranges()
@@ -116,18 +46,14 @@ impl GroupPolicy {
             {
                 return Err(IdentityError::GroupPolicyLayout);
             }
-            storage::push(
-                &mut grants,
-                GroupRange {
-                    instrument: grant.instrument(),
-                    producer: grant.producer(),
-                    span: Range {
-                        start: 0,
-                        len: grant.notes().get(),
-                    },
+            grants.push(GroupRange {
+                instrument: grant.instrument(),
+                producer: grant.producer(),
+                span: Range {
+                    start: 0,
+                    len: grant.notes().get(),
                 },
-                "identity group grants",
-            )?;
+            });
         }
         grants.sort_unstable_by_key(|grant| (grant.producer, grant.instrument));
         if grants.windows(2).any(|pair| {
@@ -160,15 +86,11 @@ impl GroupPolicy {
             }
             base = end;
         }
-        let producers = IdentityProducerCount::new(plan.note_producer_ranges().len());
-        let cells = targets
-            .len()
-            .checked_mul(producers.get())
-            .ok_or(IdentityStorageError::Layout)?;
-        let mut lookup = storage::reserve(cells, "identity group note ranges")?;
+        let producers = plan.note_producer_ranges().len();
+        let mut lookup = Vec::new();
         for target in &targets {
             let instrument = target.ok_or(IdentityError::GroupPolicyLayout)?;
-            for index in 0..producers.get() {
+            for index in 0..producers {
                 let producer = ProducerId::new(
                     u16::try_from(index).map_err(|_| IdentityError::GroupPolicyLayout)?,
                 );
@@ -179,20 +101,15 @@ impl GroupPolicy {
                     .ok()
                     .and_then(|index| grants.get(index))
                     .map(|grant| grant.span);
-                storage::push(&mut lookup, span, "identity group note ranges")?;
+                lookup.push(span);
             }
         }
-        // Only the indexed policy survives. Sorting scratch is not an alias fee.
-        drop(grants);
         Ok(Some(Arc::new(Self {
             plan: plan.id(),
             targets,
             producers,
             lookup,
         })))
-    }
-    pub(super) fn retained_backing_bytes(&self) -> Result<PreparedBytes, IdentityStorageError> {
-        IdentityGroupStorageQuote::retained_layout(self.targets.capacity(), self.lookup.capacity())
     }
 }
 

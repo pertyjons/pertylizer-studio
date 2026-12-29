@@ -139,8 +139,7 @@ Both slices are implemented and approved for merge by the maintainer.
 ### `synth_project_v2`
 
 Module paths and public names stay the same, and so do serialized formats. The
-version starts at 0.1.0 and its patch number rises for each slice. The backing
-quotes stay together in `snapshot_storage/`.
+version starts at 0.1.0 and its patch number rises for each slice.
 
 1. **Layout.** Move modules that are declared with `#[path]` to their natural
    place, such as `note_transforms/`, and give the unit tests their own files.

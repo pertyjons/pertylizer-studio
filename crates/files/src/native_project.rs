@@ -61,7 +61,6 @@ pub struct NativeProjectFiles {
     root: ProjectFileRoot<NativeFileBackend>,
     reserved_root: NativeRecoveryRoot,
     archive_limits: ArchiveLimits,
-    capture_storage: perty_project::snapshot_storage::SnapshotStorageBytes,
     documents: Vec<Option<ColdDocument>>,
     application_limits: ApplicationLimits,
 }
@@ -130,7 +129,6 @@ impl NativeProjectFiles {
             root,
             reserved_root,
             archive_limits: limits.archive,
-            capture_storage: limits.saves.capture_storage,
             documents,
             application_limits: limits.application,
         })

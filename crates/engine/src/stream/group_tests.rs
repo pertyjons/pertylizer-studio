@@ -7,7 +7,7 @@ use crate::{
     publish::PublicationArbiter,
     quantities::{ChannelLayout, MidiNote, PreparedBytes, SampleRate, Velocity},
     render::AudioBlockMut,
-    schedule::{CompiledEventScheduler, CompiledPayload, PlanEvent, ScheduleEventCount},
+    schedule::{CompiledEventScheduler, CompiledPayload, PlanEvent},
     time::FrameCount,
 };
 fn profile() -> HostProfile {
@@ -64,17 +64,7 @@ fn grouped_activation_history_candidates_keep_original_identity_owner_through_wi
                     LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(256)).unwrap()
                 }),
             };
-            let quote = TransportActivationStorageQuote::for_plan(
-                control.plan(),
-                ScheduleEventCount::new(stream.events().len()),
-            )
-            .unwrap();
-            let mut candidate = None;
-            let measured = crate::tests::render_allocation::measure_allocations(|| {
-                candidate = Some(control.plan_activation(&stream, request).unwrap());
-            });
-            assert!(measured.bytes_max <= quote.construction_backing_bound().get());
-            let candidate = candidate.unwrap();
+            let candidate = control.plan_activation(&stream, request).unwrap();
             assert!(candidate.minter.matches_group_policy(control.plan()));
             assert_eq!(format!("{:?}", control.minter), before);
             assert_eq!(control.outstanding_candidates(), 1);

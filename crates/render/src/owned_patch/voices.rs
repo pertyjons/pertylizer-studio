@@ -1,52 +1,18 @@
 //! Voice counts, stealing and allocation of one instrument.
 use super::*;
 
-/// The compiled note producer's admitted range, one voice per simultaneous note.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ProducerShape([HeldNoteCount; 1]);
-
-impl ProducerShape {
-    pub(super) const fn for_voices(voices: VoiceCount) -> Self {
-        Self([HeldNoteCount::measured(voices.get())])
-    }
-    pub(super) const fn ranges(&self) -> &[HeldNoteCount] {
-        &self.0
-    }
-    pub(super) const fn compiled(self) -> HeldNoteCount {
-        let [compiled] = self.0;
-        compiled
-    }
-}
-
-pub(super) fn declarations(
-    voices: VoiceCount,
-    stealing: StealingPolicy,
-) -> Result<PlanDeclarations> {
-    let mut producers = source_storage::reserve(SourceStorageEntries::new(1), "note producers")?;
-    source_storage::push(
-        &mut producers,
-        NoteProducerDeclaration {
+pub(super) fn declarations(voices: VoiceCount, stealing: StealingPolicy) -> PlanDeclarations {
+    PlanDeclarations {
+        note_producers: vec![NoteProducerDeclaration {
             compiled: true,
-            simultaneous_notes: ProducerShape::for_voices(voices).compiled(),
+            simultaneous_notes: HeldNoteCount::measured(voices.get()),
             simultaneous_holds: EventCount::NONE,
-        },
-        "note producers",
-    )?;
-    Ok(PlanDeclarations {
-        note_producers: producers,
+        }],
         held_notes: HeldNoteCount::measured(voices.get()),
         voices_per_instrument: voices,
         stealing,
         ..PlanDeclarations::default()
-    })
-}
-
-#[cfg(test)]
-pub(super) fn require_no_stealing(instance: &InstrumentInstance) -> Result<()> {
-    if instance.performance.stealing_strategy != StealingStrategy::None {
-        return Err(unsupported(instance.id, "allocation/stealing policy"));
     }
-    Ok(())
 }
 
 pub(super) fn stealing_disposition(instance: &InstrumentInstance) -> Option<Disposition> {

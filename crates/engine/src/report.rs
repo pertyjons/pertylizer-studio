@@ -23,9 +23,6 @@ use crate::quantities::{
 };
 use crate::time::FrameCount;
 
-mod storage;
-pub use storage::ReportStorageQuote;
-
 /// Every profile field that carries an amount.
 ///
 /// The three queried capabilities and all forty-one limits are here. The fourth
@@ -1008,29 +1005,6 @@ impl ResourceReport {
             capability_source,
             arena_estimated: false,
         }
-    }
-
-    /// Actual requested heap backing; inline rows/contributors live in this header.
-    /// Custom reports can retain arbitrary caller arrays outside compiler quotes.
-    pub fn storage_backing_bytes(
-        &self,
-    ) -> Result<PreparedBytes, crate::compile::storage::PreparationStorageError> {
-        let storage = crate::compile::storage::StorageContext::new(
-            crate::compile::storage::PreparationStage::Report,
-        );
-        let rows =
-            storage.bytes::<ResourceRow>(self.rows.caller.as_ref().map_or(0, Vec::capacity))?;
-        let contributors = storage.bytes::<(LatencyContributor, FrameCount)>(
-            self.latency
-                .caller_contributors
-                .as_ref()
-                .map_or(0, Vec::capacity),
-        )?;
-        let mut bytes = storage.add(rows, contributors)?;
-        if let Some(paths) = &self.latency.paths {
-            bytes = storage.add(bytes, paths.storage_backing_bytes_with(storage)?)?;
-        }
-        Ok(bytes)
     }
 
     /// Mark the arena row as an upper bound rather than a measurement.

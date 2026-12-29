@@ -78,9 +78,8 @@ impl PreparedChain {
         {
             return Err(unsupported(graph.id, "effect order"));
         }
-        let quote = EffectStorageQuote::for_entries(SourceStorageEntries::new(order.len()))?;
-        let mut effects = source_storage::reserve(quote.entries, "prepared effects")?;
-        let mut dormant = source_storage::reserve(quote.entries, "dormant effect fields")?;
+        let mut effects = Vec::new();
+        let mut dormant = Vec::new();
         for id in order {
             let node = graph
                 .nodes
@@ -90,42 +89,19 @@ impl PreparedChain {
                 .ok_or_else(|| unsupported(*id, "effect binding"))?;
             let (kind, fields) = kind(node)?;
             if let Some(field) = fields {
-                source_storage::push(
-                    &mut dormant,
-                    Disposition::DormantEffectField { node: *id, field },
-                    "dormant effect fields",
-                )?;
+                dormant.push(Disposition::DormantEffectField { node: *id, field });
             }
-            source_storage::push(
-                &mut effects,
-                ReadyEffect {
-                    source: *id,
-                    identity: checked(LogicalNodeIdentity::new(ns, id.as_u64()))?,
-                    kind,
-                },
-                "prepared effects",
-            )?;
+            effects.push(ReadyEffect {
+                source: *id,
+                identity: checked(LogicalNodeIdentity::new(ns, id.as_u64()))?,
+                kind,
+            });
         }
         Ok(Self {
             effects,
             scope,
             dormant,
         })
-    }
-    #[cfg(test)]
-    pub(in super::super) fn storage_backing_bytes(
-        &self,
-    ) -> Result<perty_project::authoring::recording::RuntimeBytes> {
-        source_storage::add(
-            source_storage::bytes::<ReadyEffect>(
-                SourceStorageEntries::new(self.effects.capacity()),
-                "prepared effects",
-            )?,
-            source_storage::bytes::<Disposition>(
-                SourceStorageEntries::new(self.dormant.capacity()),
-                "dormant effect fields",
-            )?,
-        )
     }
     pub(in super::super) fn dispositions(&self) -> &[Disposition] {
         &self.dormant
@@ -138,14 +114,14 @@ impl PreparedChain {
         mut builder: GraphIrBuilder,
         mut previous: CoreNode,
         next: &mut u32,
-        authored: &mut NativeBindings<NodeId, CoreNode>,
+        authored: &mut BTreeMap<NodeId, CoreNode>,
     ) -> Result<(GraphIrBuilder, CoreNode)> {
         for effect in &self.effects {
             let id = CoreNode::new(*next);
             *next = next
                 .checked_add(1)
                 .ok_or(Fault::Overflow("effect node address"))?;
-            if authored.insert(effect.source, id)?.is_some() {
+            if authored.insert(effect.source, id).is_some() {
                 return Err(unsupported(effect.source, "duplicate executable identity"));
             }
             builder = builder
@@ -158,24 +134,5 @@ impl PreparedChain {
             previous = id;
         }
         Ok((builder, previous))
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub(in super::super) struct EffectStorageQuote {
-    pub(in super::super) entries: SourceStorageEntries,
-    pub(in super::super) backing: perty_project::authoring::recording::RuntimeBytes,
-}
-
-impl EffectStorageQuote {
-    pub(in super::super) fn for_entries(entries: SourceStorageEntries) -> Result<Self> {
-        Ok(Self {
-            entries,
-            backing: source_storage::add(
-                source_storage::bytes::<ReadyEffect>(entries, "prepared effects")?,
-                source_storage::bytes::<Disposition>(entries, "dormant effect fields")?,
-            )?,
-        })
     }
 }

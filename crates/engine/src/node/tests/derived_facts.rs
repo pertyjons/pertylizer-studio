@@ -163,7 +163,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             plan: crate::plan::PlanId::FILL,
             tuning: None,
             sampler_maps: &mut sampler_maps,
-            sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
         };
         let prepared =
             prepare(NodeId::new(0), kind, &mut context).expect("a declared kind prepares");

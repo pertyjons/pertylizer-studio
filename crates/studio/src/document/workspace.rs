@@ -56,7 +56,6 @@ impl Workspace {
     }
 
     pub(super) fn limits() -> Result<NativeFileLimits, Error> {
-        let storage = SnapshotStorageBytes::new(512 << 20);
         Ok(NativeFileLimits {
             archive: ArchiveLimits::DEFAULT,
             application: application_limits()?,
@@ -65,9 +64,6 @@ impl Workspace {
                 queued_per_session: SaveQueueCount::new(1),
                 recovery_slots: RecoverySlotCount::new(16),
                 recovery_inspections: RecoverySlotCount::new(4),
-                storage,
-                capture_storage: storage,
-                receipt_storage: SnapshotStorageBytes::new(8 << 20),
             },
             instances: OpenInstanceCount::new(65_536),
         })

@@ -87,10 +87,6 @@ use crate::time::{SampleTime, StreamEpoch};
 pub(crate) mod hot;
 mod offers;
 mod release;
-mod storage;
-pub use storage::IngressStorageQuote;
-#[cfg(all(test, feature = "simulated-ingress"))]
-mod storage_tests;
 pub(crate) use release::RELEASE_GROUP_CAPACITY;
 pub use release::{ReleaseCause, ReleaseGroup};
 
@@ -546,8 +542,6 @@ pub struct PerformanceIngress {
 /// Why a store could not be prepared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IngressPrepareError {
-    #[error(transparent)]
-    Storage(#[from] crate::compile::storage::PreparationStorageError),
     /// The plan does not declare the named producer.
     #[error("the plan declares no note producer {producer}")]
     UnknownProducer {
@@ -670,14 +664,16 @@ pub enum IngressPrepareError {
 }
 
 impl PerformanceIngress {
-    /// Checked physical capacity of the inline store and all five arrays.
-    pub fn storage_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
-    {
-        storage::STORAGE.add(
-            self.retained_backing_bytes()?,
-            storage::STORAGE.bytes::<Self>(1)?,
+    /// Bytes held by the store and its five arrays.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn storage_bytes(&self) -> crate::quantities::PreparedBytes {
+        crate::quantities::PreparedBytes::measured(
+            (size_of::<Self>()
+                + size_of_val(&*self.entries)
+                + size_of_val(&*self.pending)
+                + size_of_val(&*self.delayed_expressions)
+                + size_of_val(&*self.stolen_with_hold)
+                + size_of_val(&*self.stolen_transferred)) as u64,
         )
     }
 
@@ -779,9 +775,9 @@ impl PerformanceIngress {
             .events()
             .queues()
             .performance_ingress_capacity();
-        if capacity.as_usize().is_none() {
+        let Some(depth) = capacity.as_usize() else {
             return Err(IngressPrepareError::CapacityUnrepresentable { capacity });
-        }
+        };
         if capacity < hold_entitlement {
             return Err(IngressPrepareError::CapacityBelowEntitlement {
                 capacity,
@@ -809,8 +805,11 @@ impl PerformanceIngress {
             }
         }
 
-        let quote = IngressStorageQuote::for_plan(profile, plan, producer)?;
-        let buffers = quote.prepare()?;
+        let partition: usize = plan
+            .note_producer_ranges()
+            .iter()
+            .map(|range| range.get() as usize)
+            .sum();
         let Some(id) = issue() else {
             return Err(IngressPrepareError::IdentitySpaceExhausted);
         };
@@ -818,19 +817,19 @@ impl PerformanceIngress {
         Ok(Self {
             time_source,
             id,
-            entries: buffers.entries,
+            entries: vec![None; depth],
             head: 0,
             tail: 0,
             len: 0,
             stealing: plan.stealing(),
-            pending: buffers.pending,
+            pending: vec![None; partition],
             pending_len: 0,
-            delayed_expressions: buffers.expressions,
+            delayed_expressions: vec![None; depth],
             expression_head: 0,
             expression_tail: 0,
             expression_len: 0,
-            stolen_with_hold: buffers.held,
-            stolen_transferred: buffers.transferred,
+            stolen_with_hold: vec![None; hold_entitlement.get() as usize],
+            stolen_transferred: vec![None; partition * 4],
             stolen_next: 0,
             producer,
             hold_entitlement,

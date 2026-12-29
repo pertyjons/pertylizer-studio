@@ -8,16 +8,14 @@ use thiserror::Error;
 use crate::{
     document::ProjectDocument,
     identity::NodeId,
-    note_clock::{
-        ClockSamples, NoteClockObservationStorageQuote, PreparedProjectNoteClock, ProjectClockPoint,
-    },
+    note_clock::{ClockSamples, PreparedProjectNoteClock, ProjectClockPoint},
     note_generation::GeneratorWindow,
     note_grid::{ArpMilliHertz, ArpMode, ArpRate, ArpVelocity, Arpeggiator},
     note_placement_clock::{NoteClockBinding, PlacementNoteClockError},
     note_random::{ArpRandomKey, NoteRandomContext},
     note_sources::{NoteSourceRecord, gated_gap},
     note_transforms::{
-        ExecutionError, Ledger, MaterialBuffer, NoteMaterialCount, NoteTransformError, sort_held,
+        ExecutionError, Ledger, NoteMaterialCount, NoteTransformError, in_onset_order,
     },
     notes::{NoteVelocity, TickSpan},
     occurrence::{EmissionOrdinal, EmissionRole, EmissionStep, LocalNoteTick, NoteHost},
@@ -88,17 +86,9 @@ impl ArpProcessor<'_> {
         window: GeneratorWindow,
         ledger: &mut Ledger<'_>,
     ) -> Result<Vec<NoteSourceRecord>, ExecutionError> {
-        let mut out = MaterialBuffer::prepare(ledger.material_capacity())?;
-        let mut held = crate::note_transforms::reserve_held()?;
-        let work = if matches!(arp.rate, ArpRate::MilliHertz(_)) {
-            ledger.work_capacity()
-        } else {
-            crate::note_transforms::NoteTransformWork::new(0)
-        };
-        let quote = NoteClockObservationStorageQuote::for_work(work)
-            .map_err(|e| self.error(PlacementNoteClockError::from(e)))?;
-        let mut clock_queries = ClockSamples::prepare(quote)
-            .map_err(|e| self.error(PlacementNoteClockError::from(e)))?;
+        let mut out = Vec::new();
+        let mut held = Vec::new();
+        let mut clock_queries = ClockSamples::default();
         let mut tick = window.start().get();
         while tick < window.end().get() {
             ledger.charge(Some(self.node))?;
@@ -159,7 +149,7 @@ impl ArpProcessor<'_> {
             }
             tick = tick.checked_add(1).ok_or_else(|| self.arithmetic())?;
         }
-        Ok(out.finish()?)
+        Ok(in_onset_order(out))
     }
 
     fn held_at<'a>(
@@ -250,10 +240,7 @@ impl ArpProcessor<'_> {
             .ok_or_else(|| self.error(ArpeggiatorError::Precision))?
             .seconds_at(point)
             .map_err(|e| self.error(PlacementNoteClockError::from(e)))?;
-        if !queries
-            .record(point, value)
-            .map_err(|e| self.error(PlacementNoteClockError::from(e)))?
-        {
+        if !queries.record(point, value) {
             return Err(self.error(ArpeggiatorError::Precision));
         }
         Ok(value.as_f64())
@@ -377,7 +364,7 @@ impl ArpProcessor<'_> {
         arp: &Arpeggiator,
         held: &mut [&NoteSourceRecord],
         selection: StepSelection,
-        out: &mut MaterialBuffer,
+        out: &mut Vec<NoteSourceRecord>,
         ledger: &mut Ledger<'_>,
     ) -> Result<(), ExecutionError> {
         let StepSelection {
@@ -387,8 +374,10 @@ impl ArpProcessor<'_> {
             step,
         } = selection;
         match arp.mode {
-            ArpMode::Up | ArpMode::UpDown => sort_held(held, false),
-            ArpMode::Down | ArpMode::DownUp => sort_held(held, true),
+            ArpMode::Up | ArpMode::UpDown => held.sort_by_key(|note| note.pitch()),
+            ArpMode::Down | ArpMode::DownUp => {
+                held.sort_by_key(|note| std::cmp::Reverse(note.pitch()))
+            }
             _ => {}
         }
         let count = u32::try_from(held.len()).map_err(|_| self.arithmetic())?;
@@ -498,7 +487,7 @@ impl ArpProcessor<'_> {
         arp: &Arpeggiator,
         source: &NoteSourceRecord,
         voice: Voice,
-        out: &mut MaterialBuffer,
+        out: &mut Vec<NoteSourceRecord>,
         ledger: &mut Ledger<'_>,
     ) -> Result<(), ExecutionError> {
         let Voice {

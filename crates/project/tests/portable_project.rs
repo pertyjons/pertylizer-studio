@@ -12,12 +12,10 @@ use perty_project::{
         PortableProjectError, ProvenanceRedaction, SampleAsset, SampleOrigin, SampleSource,
         SamplingData, SamplingError, SourceProvenancePolicy, prepare_portable_project,
     },
-    snapshot_storage::SnapshotStorageBytes,
 };
 
 const PRIVATE_PATH: &str = "/home/private-user/recordings/private-take.wav";
 const ORIGINAL: &[u8] = b"opaque original: PRIVATE_DEVICE_749; /home/private-user/raw";
-const GRANT: SnapshotStorageBytes = SnapshotStorageBytes::new(64 * 1024 * 1024);
 
 fn replace_source(candidate: &mut ProjectCandidate, source: SampleSource) {
     let old = &candidate.sampling.samples()[0];
@@ -69,8 +67,8 @@ fn explicit_redaction_removes_hints_and_opaque_originals_with_exact_report_and_a
         &mut expected,
         SampleSource::new(SampleOrigin::Imported { path_hint: None }, None),
     );
-    let image = prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, GRANT)
-        .unwrap();
+    let image =
+        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact).unwrap();
     assert_eq!(image.policy(), SourceProvenancePolicy::Redact);
     assert_eq!(
         image.redactions(),
@@ -102,7 +100,6 @@ fn explicit_redaction_removes_hints_and_opaque_originals_with_exact_report_and_a
             .as_ptr(),
         pointer
     );
-    assert!(image.storage_bytes() <= GRANT);
     let json = encode_envelope(
         image.document(),
         image.assets(),
@@ -143,8 +140,7 @@ fn explicit_preservation_keeps_complete_authored_document_and_original_bytes() {
     });
     let expected = candidate.clone().validate(&assets).unwrap();
     let image =
-        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Preserve, GRANT)
-            .unwrap();
+        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Preserve).unwrap();
     assert_eq!(image.document(), &expected);
     assert_eq!(
         SemanticProjectDigest::of(image.document()).unwrap(),
@@ -176,8 +172,7 @@ fn absent_empty_recorded_and_generated_provenance_have_deliberate_dispositions()
         let id = candidate.sampling.samples()[0].id();
         let had_hint = matches!(&origin, SampleOrigin::Imported { path_hint: Some(_) });
         let image =
-            prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, GRANT)
-                .unwrap();
+            prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact).unwrap();
         let expected_origin = match origin {
             SampleOrigin::Imported { .. } => SampleOrigin::Imported { path_hint: None },
             value => value,
@@ -214,73 +209,9 @@ fn invalid_original_reference_is_not_repaired_by_a_policy_that_would_remove_it()
         SampleSource::new(SampleOrigin::Generated {}, Some(missing)),
     );
     assert!(matches!(
-        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, GRANT),
+        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact),
         Err(PortableProjectError::Sampling(_))
     ));
-}
-
-#[test]
-fn zero_retained_grant_refuses() {
-    let (candidate, assets, original) = fixture(SampleOrigin::Imported {
-        path_hint: Some(PRIVATE_PATH.into()),
-    });
-    assert!(matches!(
-        prepare_portable_project(
-            candidate,
-            &assets,
-            SourceProvenancePolicy::Redact,
-            SnapshotStorageBytes::NONE
-        ),
-        Err(PortableProjectError::StorageLimit)
-    ));
-    assert_eq!(
-        assets
-            .get(original, AssetEncoding::SourceBytesV1)
-            .unwrap()
-            .bytes(),
-        ORIGINAL
-    );
-}
-
-#[test]
-fn asset_payloads_are_charged_to_retained_output_without_charging_removed_originals() {
-    let (mut candidate, mut assets, _) = fixture(SampleOrigin::Generated {});
-    let large = assets
-        .insert(
-            CanonicalAsset::from_bytes(
-                AssetEncoding::SourceBytesV1,
-                vec![73; 1_000_000].into_boxed_slice(),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-    replace_source(
-        &mut candidate,
-        SampleSource::new(SampleOrigin::Generated {}, Some(large)),
-    );
-    let grant = SnapshotStorageBytes::new(200_000);
-    assert!(matches!(
-        prepare_portable_project(
-            candidate.clone(),
-            &assets,
-            SourceProvenancePolicy::Preserve,
-            grant
-        ),
-        Err(PortableProjectError::StorageLimit)
-    ));
-    let redacted =
-        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, grant)
-            .unwrap();
-    assert!(redacted.storage_bytes() <= grant);
-    assert_eq!(redacted.assets().iter().count(), 1);
-    assert_eq!(
-        assets
-            .get(large, AssetEncoding::SourceBytesV1)
-            .unwrap()
-            .bytes()
-            .len(),
-        1_000_000
-    );
 }
 
 #[test]
@@ -290,30 +221,9 @@ fn invalid_root_reference_still_refuses_after_valid_sample_redaction() {
     });
     candidate.default_tuning = perty_project::identity::TuningId::try_from(999_999_u64).unwrap();
     assert!(matches!(
-        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, GRANT),
+        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact),
         Err(PortableProjectError::Document(_))
     ));
-}
-
-#[test]
-fn conservative_input_preflight_refuses_even_when_the_eventual_image_would_fit() {
-    let (candidate, assets, _) = fixture(SampleOrigin::Imported {
-        path_hint: Some("p".repeat(1_000_000)),
-    });
-    let smaller = SnapshotStorageBytes::new(200_000);
-    assert!(matches!(
-        prepare_portable_project(
-            candidate.clone(),
-            &assets,
-            SourceProvenancePolicy::Redact,
-            smaller
-        ),
-        Err(PortableProjectError::StorageLimit)
-    ));
-    let admitted =
-        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, GRANT)
-            .unwrap();
-    assert!(admitted.storage_bytes() < smaller);
 }
 
 #[test]
@@ -338,18 +248,13 @@ fn shared_original_has_one_asset_and_separate_ordered_redactions_for_each_sample
     candidate.sampling =
         SamplingData::new(vec![second, first], candidate.sampling.maps().to_vec()).unwrap();
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
-    let preserved = prepare_portable_project(
-        candidate.clone(),
-        &assets,
-        SourceProvenancePolicy::Preserve,
-        GRANT,
-    )
-    .unwrap();
+    let preserved =
+        prepare_portable_project(candidate.clone(), &assets, SourceProvenancePolicy::Preserve)
+            .unwrap();
     assert_eq!(preserved.assets().iter().count(), 2);
     assert!(preserved.redactions().is_empty());
     let redacted =
-        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, GRANT)
-            .unwrap();
+        prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact).unwrap();
     assert_eq!(redacted.assets().iter().count(), 1);
     let expected: Vec<_> = [first_id, second_id]
         .into_iter()
@@ -375,7 +280,7 @@ fn wrong_original_encoding_is_not_hidden_by_redaction() {
         SampleSource::new(SampleOrigin::Generated {}, Some(pcm)),
     );
     assert!(
-        matches!(prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact, GRANT),
+        matches!(prepare_portable_project(candidate, &assets, SourceProvenancePolicy::Redact),
         Err(PortableProjectError::Sampling(SamplingError::Asset(AssetError::EncodingMismatch { id, .. }))) if id == pcm)
     );
 }

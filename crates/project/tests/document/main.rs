@@ -98,5 +98,5 @@ mod saved_script_graph;
 #[path = "../support/reference_copy_cases.rs"]
 mod reference_copy_cases;
 
-#[path = "../support/note_grid_storage.rs"]
-mod note_grid_storage;
+#[path = "../support/pattern_graph_analysis.rs"]
+mod pattern_graph_analysis;

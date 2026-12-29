@@ -53,7 +53,7 @@ fn insert(ns: CoreNamespace, track: &InstrumentTrack, node: NodeId) -> Result<De
 /// The trims beside the instrument's own.
 pub(super) fn trims(
     snapshot: &ProjectSnapshot,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     instrument: InstrumentId,
 ) -> Result<Vec<CoreNode>> {
     let mut found = Vec::new();
@@ -66,7 +66,7 @@ pub(super) fn trims(
 /// The copies of one of the instrument's effects.
 pub(super) fn inserts(
     snapshot: &ProjectSnapshot,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     node: NodeId,
 ) -> Result<Vec<CoreNode>> {
     let mut found = Vec::new();
@@ -85,7 +85,7 @@ pub(super) fn emit(
     (instance, track): (&InstrumentInstance, &InstrumentTrack),
     scope: ExecutionScope,
     next: &mut u32,
-    derived: &mut NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
 ) -> Result<(GraphIrBuilder, CoreNode)> {
     let ns = namespace(snapshot);
     let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;
@@ -122,7 +122,7 @@ pub(super) fn emit(
             (id, PortId::FIRST),
             SignalDomain::Audio,
         );
-        if derived.insert(identity, id)?.is_some() {
+        if derived.insert(identity, id).is_some() {
             return Err(unsupported(track.id, "duplicate derived identity"));
         }
         previous = id;

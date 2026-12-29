@@ -13,11 +13,7 @@ fn cache_hit_checks_equal_digest_bytes_and_rejects_a_forged_collision() {
     let region = SampleRegion::new(SampleFrame::new(0), SampleFrame::new(2)).unwrap();
     let profile =
         PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(8).unwrap()).unwrap();
-    let limits = PcmPreparationLimits {
-        storage: SnapshotStorageBytes::new(4096),
-        work: PcmPreparationWork::new(100),
-    };
-    let prepared = prepare_derived_pcm(&source, region, profile, limits).unwrap();
+    let prepared = prepare_derived_pcm(&source, region, profile).unwrap();
     let equal = CanonicalAsset::from_pcm(shape, &[0.25, 0.5])
         .unwrap()
         .into_lease();

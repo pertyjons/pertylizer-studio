@@ -600,10 +600,7 @@ fn a_voice_waiting_to_start_is_not_taken_and_a_released_one_stays_committed_to_i
             )
         })
         .collect();
-    let mut minter = control
-        .minter_mut()
-        .working_copy()
-        .expect("working identity storage");
+    let mut minter = control.minter_mut().working_copy();
     let (stamped, _) = crate::schedule::stamp_into(&mut minter, &plan, control.epoch(), &placed)
         .expect("the list stamps");
     let fades: Vec<(u64, u16)> = stamped

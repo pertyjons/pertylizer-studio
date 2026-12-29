@@ -26,8 +26,7 @@ fn references_sample(
 /// Borrowed upper bound over identical-rate unique full-source images and
 /// differing-rate authored zone images in sampler maps.
 /// Inactive samplers may overcharge; this is deliberately checked before any
-/// decoding or staging allocation. PCM Arc bodies belong to the backing quote,
-/// whereas this material limit counts only interleaved f32 payload bytes.
+/// decoding or staging allocation. It counts only interleaved f32 payload bytes.
 pub(super) fn check_pcm_upper_bound(
     input: ProjectBindings<'_>,
     limit: PreparedBytes,

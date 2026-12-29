@@ -10,8 +10,6 @@ pub enum Fault {
     },
     #[error("native project IR assembly failed: {0}")]
     ProjectGraph(&'static str),
-    #[error(transparent)]
-    SnapshotStorage(#[from] perty_project::snapshot_storage::SnapshotStorageError),
     #[error("project prepared PCM payload upper bound requires {required:?}, limit {limit:?}")]
     ProjectPcmUpperBound {
         required: PreparedBytes,
@@ -39,8 +37,6 @@ pub enum Fault {
     #[error(transparent)]
     Selector(#[from] perty_engine::sample::selection::SelectionError),
     #[error(transparent)]
-    SampleStorage(#[from] perty_engine::sample::SampleStorageError),
-    #[error(transparent)]
     Ir(#[from] perty_engine::ir::IrError),
     #[error(transparent)]
     VoiceGroup(#[from] perty_engine::ir::VoiceGroupError),
@@ -59,43 +55,9 @@ pub enum Fault {
     LegacyJson(#[from] serde_json::Error),
     #[error(transparent)]
     Tuning(#[from] sampler_core_bridge::BridgeError),
-    #[error(transparent)]
-    CoreStorage(#[from] perty_engine::compile::storage::CompilationStorageError),
-    #[error(transparent)]
-    PlanViewBacking(#[from] perty_engine::compile::storage::PreparationStorageError),
-    #[error(transparent)]
-    InputViewBacking(#[from] perty_engine::schedule::ScheduleStorageError),
-    #[error("native plan view requires {required:?}, reserved {reserved:?}")]
-    PlanViewUnderquoted {
-        required: perty_project::authoring::recording::RuntimeBytes,
-        reserved: perty_project::authoring::recording::RuntimeBytes,
-    },
-    #[error("native exact input view requires {required:?}, reserved {reserved:?}")]
-    InputViewUnderquoted {
-        required: perty_project::authoring::recording::RuntimeBytes,
-        reserved: perty_project::authoring::recording::RuntimeBytes,
-    },
-    #[error(transparent)]
-    IrStorage(#[from] perty_engine::ir::IrStorageError),
-    #[error(transparent)]
-    SourceStorage(#[from] source_storage::SourceStorageError),
-    #[error("native binding table layout overflow")]
-    BindingLayout,
-    #[error("{name} binding table allocation refused: {source}")]
-    BindingAllocation {
-        name: &'static str,
-        source: std::collections::TryReserveError,
-    },
-    #[error("{name} binding table requested {requested:?} entries but got {granted:?}")]
-    BindingGranted {
-        name: &'static str,
-        requested: BindingEntries,
-        granted: BindingEntries,
-    },
-    #[error("{name} binding table exceeds {limit:?}")]
-    BindingCapacity {
-        name: &'static str,
-        limit: BindingEntries,
+    #[error("automation needs more than {limit:?} events")]
+    AutomationEvents {
+        limit: perty_engine::schedule::exact::notes::ExactNoteEventCount,
     },
     #[error("{owner} cannot be played yet · {field}")]
     Unsupported {

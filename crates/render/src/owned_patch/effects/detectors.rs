@@ -36,8 +36,8 @@ pub(in super::super) fn connect_detectors(
     mut builder: GraphIrBuilder,
     snapshot: &ProjectSnapshot,
     instance: &InstrumentInstance,
-    authored: &NativeBindings<NodeId, CoreNode>,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     detectors: Detectors,
 ) -> Result<GraphIrBuilder> {
     use perty_project::document::{AudioTapOwner, TapPosition};

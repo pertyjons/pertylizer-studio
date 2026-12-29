@@ -73,17 +73,13 @@ pub enum CompileError {
     },
     #[error("node {node} has fractional base-frame latency in its instrument scope")]
     FractionalInstrumentLatency { node: crate::ir::NodeId },
-    /// A cold-start table could not be initialized in its quoted backing.
+    /// A cold-start table could not be initialized in its prepared buffer.
     #[error("prepared record {record:?} has inconsistent history storage")]
     InvalidHistoryStorage { record: crate::plan::PreparedSlot },
     #[error(transparent)]
     VoiceGroup(#[from] crate::ir::VoiceGroupError),
     #[error("instrument voice grants require a qualified exclusive compiled source")]
     VoiceGroupExecutionUnavailable,
-    #[error(transparent)]
-    PreparationStorage(#[from] crate::compile::storage::PreparationStorageError),
-    #[error(transparent)]
-    ValidationStorage(#[from] crate::validate::ValidationStorageError),
     #[error("sampler {node} cannot be prepared: {message}")]
     SamplerSelection {
         node: crate::ir::NodeId,
@@ -967,14 +963,9 @@ pub enum PreparationFault {
     },
 }
 
-/// Compilation findings, including advisories and explicit incomplete diagnostic storage.
+/// Compilation findings, including advisories.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CompileWarning {
-    /// Warning details could not be retained. This marker always accompanies a refusal;
-    /// an error already established by compilation may remain the primary error.
-    WarningStorageUnavailable {
-        cause: crate::compile::storage::PreparationStorageError,
-    },
     /// Audio-rate work at maximum configured polyphony exceeds the static advisory threshold.
     AudioScriptWork {
         estimate: crate::script::AudioScriptCost,
@@ -1023,10 +1014,6 @@ pub enum CompileWarning {
 impl std::fmt::Display for CompileWarning {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::WarningStorageUnavailable { cause } => write!(
-                f,
-                "warning details are incomplete because diagnostic storage is unavailable: {cause}"
-            ),
             Self::AudioScriptWork { estimate } => write!(
                 f,
                 "{} audio script: {} VM work units/evaluation x {} frames x {} voices = {} units/quantum (advisory threshold {}); this is not a CPU-time estimate",

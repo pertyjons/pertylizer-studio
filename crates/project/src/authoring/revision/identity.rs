@@ -139,5 +139,3 @@ pub enum RevisionEncodingError {
     #[error("an expected revision must have instance:ordinal form")]
     Separator,
 }
-
-crate::snapshot_storage::scalar!(ProjectRevision);

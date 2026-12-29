@@ -1,7 +1,5 @@
 //! Fresh-generation compiled-owner reset. No old minter snapshot is promoted.
 mod hot;
-mod storage;
-pub use storage::RunningExactResetStorageQuote;
 
 use super::{
     PlanPublicationId, PlanReplacementError, PreparedPlanReplacement, REPLACEMENT_CREDITS,
@@ -257,7 +255,7 @@ impl SessionControl {
     /// authored LFO in the candidate. The caller owns that identity, since node ids are
     /// local to a plan. An LFO whose shape, seed or sync changed starts fresh, as does one
     /// that is not listed. Everything else is reset as before. The pairs are charged to the
-    /// metadata allowance of the replacement, beside its storage quote. The first
+    /// metadata allowance of the replacement. The first
     /// accepted list is final, also when none of its pairs carries.
     ///
     /// # Errors
@@ -360,49 +358,6 @@ impl SessionControl {
         Ok((expected_anchor, index, serial))
     }
 
-    /// Pure resource and boundary preflight for an exact reset. No identities,
-    /// credits or buffers are constructed. Repeat if control or boundary changes.
-    /// Position-dependent history/crossing admission, native identity exhaustion
-    /// and allocator failure remain fallible during actual preparation; this is
-    /// not an adoption certificate. Actual delivery may also arrive too late.
-    pub fn preflight_running_exact_replacement(
-        &self,
-        plan: &CompiledPlan,
-        stream: &crate::schedule::exact::AdmittedExactCompiledStream,
-        request: RunningReplacementRequest,
-        at: SampleTime,
-    ) -> Result<RunningExactResetStorageQuote, PlanReplacementError> {
-        if !matches!(request.mode, RunningEditMode::Reset) {
-            return Err(crate::plan::ContinuationError::Unavailable.into());
-        }
-        let (expected_anchor, _, _) =
-            self.check_running_input(plan, stream.events().len(), request)?;
-        if stream.plan() != plan.id() {
-            return Err(HostError::from(SessionError::from(
-                crate::schedule::SchedulePrepareError::ForeignStream {
-                    expected: plan.id(),
-                    actual: stream.plan(),
-                },
-            ))
-            .into());
-        }
-        let anchor = boundary_anchor(expected_anchor, at, self.acknowledged.clock)?;
-        Self::check_profile(plan, &request.profile).map_err(HostError::from)?;
-        let cost =
-            crate::host::session::SessionRuntime::play_cost(plan).map_err(HostError::from)?;
-        if request.song_end.is_none_or(|end| anchor.position() < end)
-            && cost
-                > request
-                    .profile
-                    .limits()
-                    .events()
-                    .shares()
-                    .session_event_share()
-        {
-            return Err(HostError::from(SessionError::SessionShare).into());
-        }
-        RunningExactResetStorageQuote::for_input(plan, stream, request)
-    }
     /// Prepare a running edit off-thread. Exact native continuation keeps the actual
     /// authority; other edits use a fresh owner with its initial activation collected.
     /// The boundary chooser runs after proof/copy/pair preparation. A late publication

@@ -25,7 +25,7 @@ count!(FactoryNodePosition);
 
 macro_rules! byte_count {
     ($name:ident) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
         #[must_use]
         pub struct $name(u64);
         impl $name {
@@ -47,15 +47,15 @@ byte_count!(HistoryByteCount);
 /// Explicit orphan collection credits payloads only after exclusive release. Preparation counts encoded before/candidate documents and
 /// incoming asset payload bytes; forks additionally count their source capture and
 /// intermediate copy document. History retains at most `history_units` transactions,
-/// with a separate conservative retained-backing grant and current-capture grant.
+/// and its estimated memory, like that of the current project, has its own limit.
 #[derive(Debug, Clone, Copy)]
 pub struct ApplicationLimits {
     pub operations: OperationCount,
     pub document_bytes: DocumentByteCount,
     pub history_units: HistoryUnitCount,
-    /// Conservative retained charge for history backing, excluding current capture.
+    /// Estimated memory of the undo and redo entries.
     pub history_bytes: HistoryByteCount,
-    /// Separate charge for the current capture, including floor-reconciled undo.
+    /// Estimated memory of the current project, also after undo or redo.
     pub restoration_bytes: HistoryByteCount,
     pub retained_asset_bytes: RetainedAssetByteCount,
     pub preparation_bytes: PreparationByteCount,

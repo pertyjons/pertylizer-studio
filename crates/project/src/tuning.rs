@@ -6,9 +6,6 @@
 mod builtin;
 pub use builtin::TuningPreset;
 mod interval_json;
-#[path = "snapshot_storage/tuning.rs"]
-mod snapshot_backing;
-
 use std::{cmp::Ordering, num::NonZeroU32};
 
 use perty_core::{Cents, Hertz, MidiNote};

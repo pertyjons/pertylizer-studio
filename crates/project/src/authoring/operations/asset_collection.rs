@@ -5,15 +5,12 @@ use super::{
 use crate::{
     assets::{AssetError, AssetId, AssetPayloadBytes},
     authoring::revision::{ExpectedRevision, RevisionError, SnapshotLifetime},
-    snapshot_storage::{SnapshotStorageBytes, SnapshotStorageError, arc_body, bytes},
 };
 
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct AssetCollectionLimits {
     pub entries: AssetCollectionEntryCount,
-    /// Conservative report backing: inline plan, owner token and full Vec capacity.
-    pub storage: SnapshotStorageBytes,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,14 +50,10 @@ pub struct AssetCollectionPlan {
     expected: ExpectedRevision,
     epoch: PreparationEpoch,
     entries: Vec<AssetCollectionEntry>,
-    storage: SnapshotStorageBytes,
 }
 impl AssetCollectionPlan {
     pub fn entries(&self) -> &[AssetCollectionEntry] {
         &self.entries
-    }
-    pub const fn storage_bytes(&self) -> SnapshotStorageBytes {
-        self.storage
     }
     pub const fn expected_revision(&self) -> ExpectedRevision {
         self.expected
@@ -91,12 +84,8 @@ pub enum AssetCollectionError {
     Revision(#[from] RevisionError),
     #[error(transparent)]
     Asset(#[from] AssetError),
-    #[error(transparent)]
-    Storage(#[from] SnapshotStorageError),
-    #[error("asset report exceeds its entry or retained-storage grant")]
+    #[error("asset report exceeds its entry limit")]
     ReportLimit,
-    #[error("cannot reserve asset report backing: {0}")]
-    ReportAllocation(#[from] std::collections::TryReserveError),
     #[error("asset collection plan predates history or registry reclamation")]
     StalePreparation,
     #[error("preparation epoch is exhausted; no asset was collected")]
@@ -111,43 +100,18 @@ pub enum AssetCollectionOutcome {
     Foreign(AssetCollectionPlan),
 }
 
-fn report_storage(capacity: usize) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
-    bytes::<AssetCollectionPlan>(1)?
-        .add(arc_body::<()>()?)?
-        .add(bytes::<AssetCollectionEntry>(capacity)?)
-}
-
 impl ApplicationCore {
     pub fn prepare_asset_collection(
         &self,
         expected: ExpectedRevision,
         limits: AssetCollectionLimits,
     ) -> Result<AssetCollectionPlan, AssetCollectionError> {
-        self.prepare_asset_collection_with(expected, limits, |entries, count| {
-            entries.try_reserve_exact(count)
-        })
-    }
-
-    fn prepare_asset_collection_with(
-        &self,
-        expected: ExpectedRevision,
-        limits: AssetCollectionLimits,
-        reserve: impl FnOnce(
-            &mut Vec<AssetCollectionEntry>,
-            usize,
-        ) -> Result<(), std::collections::TryReserveError>,
-    ) -> Result<AssetCollectionPlan, AssetCollectionError> {
         self.owner.check_expected(expected)?;
         let count = self.owner.admitted_assets().entry_count();
-        if count > limits.entries.get() || report_storage(count)? > limits.storage {
+        if count > limits.entries.get() {
             return Err(AssetCollectionError::ReportLimit);
         }
-        let mut entries = Vec::new();
-        reserve(&mut entries, count)?;
-        let storage = report_storage(entries.capacity())?;
-        if entries.capacity() < count || storage > limits.storage {
-            return Err(AssetCollectionError::ReportLimit);
-        }
+        let mut entries = Vec::with_capacity(count);
         let current = self.snapshot();
         for asset in self.owner.admitted_assets().iter() {
             let id = asset.id();
@@ -183,7 +147,6 @@ impl ApplicationCore {
             expected,
             epoch: self.preparation_epoch,
             entries,
-            storage,
         })
     }
 
@@ -230,7 +193,7 @@ impl ApplicationCore {
         };
         let mut released_bytes = 0_u64;
         let mut released_count = 0_usize;
-        // All arithmetic/storage/epoch failures precede this cold exclusive cut.
+        // All arithmetic/epoch failures precede this cold exclusive cut.
         // The selected sum is bounded by the checked upper_bound; each sorted,
         // unique registry entry can invoke the selector only once.
         self.owner.release_exclusive_assets(|id| {

@@ -1,3 +1,4 @@
+use super::ir::ProjectGraphIr;
 use super::*;
 use crate::tests::owned_patch_cases::{capture, fixture, limits, profile, requests};
 use perty_project::{
@@ -488,48 +489,6 @@ fn grouped_instruments_keep_separate_stealing_policies() {
 }
 
 #[test]
-fn whole_project_quote_is_pure_and_covers_raw_assembly_retention() {
-    let snapshot = grouped();
-    let selected = requests(&snapshot);
-    let input = ProjectBindings::prepare(&snapshot, &selected, &limits()).unwrap();
-    let mut quote = None;
-    let priced = allocation_counter::measure(|| {
-        quote =
-            Some(ProjectGraphQuote::prepare(input, &limits(), MixPolicy::FloatHeadroom).unwrap());
-    });
-    assert_eq!(priced.count_total, 0);
-    let quote = quote.unwrap();
-    let mut raw = None;
-    let measured = allocation_counter::measure(|| {
-        raw = Some(
-            prepare(
-                &snapshot,
-                &selected,
-                profile(),
-                &limits(),
-                MixPolicy::FloatHeadroom,
-                true,
-            )
-            .unwrap(),
-        );
-    });
-    let raw = raw.unwrap();
-    assert_eq!(
-        raw.retained_backing_bytes().unwrap().as_u64(),
-        u64::try_from(measured.bytes_current).unwrap()
-            + u64::try_from(size_of::<ProjectGraphIr>()).unwrap(),
-        "every returned logical owner equals independently measured new backing plus its inline header",
-    );
-    assert_eq!(raw.retained_backing_bound(), quote.retained);
-    assert!(
-        u64::try_from(measured.bytes_current).unwrap() <= quote.retained.as_u64(),
-        "{measured:?}"
-    );
-    assert!(raw.ir.storage_backing_bytes().unwrap().get() <= quote.retained.as_u64());
-    assert_whole_project(&raw, &snapshot);
-}
-
-#[test]
 fn whole_project_request_and_instrument_order_do_not_rebind_targets_or_resources() {
     let snapshot = grouped();
     let selected = requests(&snapshot);
@@ -732,82 +691,5 @@ fn whole_project_relocates_modulation_and_effect_chains_under_both_mix_policies(
                 usize::from(policy == MixPolicy::V1Saturation)
             );
         }
-    }
-}
-
-#[test]
-fn project_source_preplan_pays_fresh_group_policy_without_retaining_it() {
-    use perty_engine::identity::{
-        IdentityGroupStorageQuote, IdentityProducerCount, IdentityStorageError,
-    };
-    let snapshot = grouped();
-    let selected = requests(&snapshot);
-    let limits = limits();
-    let input = ProjectBindings::prepare(&snapshot, &selected, &limits).unwrap();
-    let timing = TimingSiteStorageQuote::for_requests(&snapshot, &selected, &limits).unwrap();
-    for mix in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let graph = ProjectGraphQuote::prepare(input, &limits, mix).unwrap();
-        let raw = prepare(&snapshot, &selected, profile(), &limits, mix, true).unwrap();
-        assert!(graph.shape.nodes.get() >= raw.ir.nodes().len());
-        assert_eq!(
-            graph.groups.get(),
-            raw.ir.declarations().voice_group_grants.len()
-        );
-        assert_eq!(graph.groups.get(), 2);
-        assert!(graph.shape.nodes.get() > graph.groups.get());
-        let expected = IdentityGroupStorageQuote::for_shape(
-            PreparationEntries::new(graph.shape.nodes.get()),
-            PreparationEntries::new(graph.groups.get()),
-            IdentityProducerCount::new(raw.ir.declarations().note_producers.len()),
-        )
-        .unwrap();
-        // Isolate the previously omitted fee without changing any other source
-        // inputs. This layout counterfactual never constructs or admits a plan.
-        let mut without_groups = graph;
-        without_groups.groups = SourceStorageEntries::new(0);
-        let baseline = SourceAssemblyStorageQuote::for_project(
-            &snapshot,
-            &selected,
-            &limits,
-            timing,
-            without_groups,
-        )
-        .unwrap();
-        let mut priced = None;
-        let measured = allocation_counter::measure(|| {
-            priced = Some(SourceAssemblyStorageQuote::for_project(
-                &snapshot, &selected, &limits, timing, graph,
-            ));
-        });
-        assert_eq!(measured.count_total, 0);
-        let priced = priced.unwrap().unwrap();
-        assert_eq!(
-            priced.construction_backing_bound().as_u64()
-                - baseline.construction_backing_bound().as_u64(),
-            expected.construction_backing_bound().get()
-        );
-        assert_eq!(
-            priced.retained_backing_bound(),
-            baseline.retained_backing_bound()
-        );
-        // An impossible target-array layout must fail during quotation, before
-        // any native buffers, serials, or compiler inputs can be consumed.
-        let mut overflowing = graph;
-        overflowing.shape.nodes = IrStorageEntries::new(usize::MAX);
-        let measured = allocation_counter::measure(|| {
-            assert!(matches!(
-                SourceAssemblyStorageQuote::for_project(
-                    &snapshot,
-                    &selected,
-                    &limits,
-                    timing,
-                    overflowing,
-                ),
-                Err(Fault::SourceStorage(
-                    source_storage::SourceStorageError::Identity(IdentityStorageError::Layout)
-                ))
-            ));
-        });
-        assert_eq!(measured.count_total, 0);
     }
 }

@@ -13,13 +13,6 @@ pub(crate) struct Ledger<'a> {
     pub(super) arpeggiation: Option<ArpeggiationContext<'a>>,
 }
 impl Ledger<'_> {
-    pub(crate) const fn work_capacity(&self) -> NoteTransformWork {
-        self.limits.work
-    }
-    pub(crate) const fn material_capacity(&self) -> NoteMaterialCount {
-        self.limits.material
-    }
-
     pub(super) fn filter_stream(
         &mut self,
         notes: &mut Vec<NoteSourceRecord>,
@@ -46,11 +39,8 @@ impl Ledger<'_> {
                         capacity: self.limits.work,
                     })?;
             self.material(count, node)?;
-            push_metadata(
-                &mut self.stream_rejections,
-                NoteStreamRejection::new(note, boundary),
-                "stream rejections",
-            )?;
+            self.stream_rejections
+                .push(NoteStreamRejection::new(note, boundary));
         }
         Ok(())
     }
@@ -104,7 +94,7 @@ impl Ledger<'_> {
     }
     pub(crate) fn emit(
         &mut self,
-        out: &mut MaterialBuffer,
+        out: &mut Vec<NoteSourceRecord>,
         note: NoteSourceRecord,
         node: Option<NodeId>,
     ) -> Result<(), NoteTransformError> {
@@ -130,13 +120,7 @@ impl Ledger<'_> {
             })?;
         self.material(count, node)?;
         self.charge(node)?;
-        if note.occurrence().path().len()
-            > NoteMaterialPathSteps::for_graph(self.limits.graph)?.get()
-        {
-            return Err(NoteTransformError::StorageCapacity(
-                "material occurrence path",
-            ));
-        }
-        out.push(note)
+        out.push(note);
+        Ok(())
     }
 }

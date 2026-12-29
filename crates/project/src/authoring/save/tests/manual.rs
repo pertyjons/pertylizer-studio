@@ -314,32 +314,6 @@ fn storage_queue_and_counter_admission_refuse_without_displacing_existing_reques
     for expected in requests {
         assert_eq!(publish(&mut host, &id).request, expected);
     }
-    let used = host.retained_storage_bytes().unwrap();
-    let capture = a
-        .capture(
-            a.read().snapshot().revision().expected(),
-            SnapshotStorageBytes::new(u64::MAX),
-        )
-        .unwrap();
-    let exact = used
-        .add(capture.storage_bytes())
-        .unwrap()
-        .add(arc_body::<()>().unwrap())
-        .unwrap();
-    host.limits.storage = SnapshotStorageBytes::new(exact.as_u64() - 1);
-    assert!(matches!(
-        host.request(
-            &id,
-            &a,
-            a.read().snapshot().revision().expected(),
-            SaveIntent::Save
-        ),
-        Err(SaveError::Capacity)
-    ));
-    host.limits.storage = exact;
-    let admitted = request(&mut host, &id, &a, SaveIntent::Save);
-    assert_eq!(host.retained_storage_bytes().unwrap(), exact);
-    assert_eq!(host.cancel(&admitted).unwrap(), admitted);
     host.state_mut(host.session_index(&id).unwrap())
         .unwrap()
         .last_sequence = SaveSequence(u64::MAX);
@@ -438,41 +412,16 @@ fn clean_close_after_undo_keeps_unsaved_floor_metadata_out_of_the_persisted_file
 }
 
 #[test]
-fn constructor_and_receipt_storage_grants_are_checked_before_file_publication() {
-    let initial = host();
-    let exact = initial.retained_storage_bytes().unwrap();
+fn an_impossible_session_count_is_refused() {
     let mut configured = limits();
-    configured.storage = exact;
-    let _exact = SaveHost::new(MemoryBackend::default(), configured).unwrap();
-    configured.storage = SnapshotStorageBytes::new(exact.as_u64() - 1);
-    assert!(matches!(
-        SaveHost::new(MemoryBackend::default(), configured)
-            .err()
-            .unwrap()
-            .cause,
-        SaveError::Capacity
-    ));
-    configured = limits();
     configured.sessions = SaveSessionCount::new(usize::MAX);
     assert!(matches!(
         SaveHost::new(MemoryBackend::default(), configured)
             .err()
             .unwrap()
             .cause,
-        SaveError::Storage(_)
+        SaveError::Allocation(_)
     ));
-    let mut host = host();
-    let a = application();
-    let id = host.register_new(&a).unwrap();
-    host.limits.receipt_storage = SnapshotStorageBytes::NONE;
-    let _request = request(&mut host, &id, &a, SaveIntent::SaveAs(path("no-receipt")));
-    assert!(matches!(
-        host.publish_next(&id).unwrap_err().cause,
-        SaveError::Capacity
-    ));
-    assert!(host.backend.writes.is_empty());
-    assert!(host.active_path(&id).unwrap().is_none());
-    assert_eq!(host.observe(&id, &a).unwrap().dirty, DirtyState::Unsaved);
 }
 
 #[test]

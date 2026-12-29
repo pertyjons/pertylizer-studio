@@ -59,7 +59,7 @@ fn script_vm_seed_matches_independent_sha256_and_splitmix_golden() {
         ]
     );
     assert_eq!(draw.vm_seed().get(), 0xd8353e15afb7dd90);
-    let (program, _) = perty_script::compile_note_portable("out.vel = rand(0, 1)").unwrap();
+    let (program, _) = perty_script::compile_note_portable("out.vel = rand(0, 1)");
     let actual = program
         .unwrap()
         .eval_note(

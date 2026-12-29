@@ -1,12 +1,4 @@
 use super::*;
-#[test]
-fn typed_compiler_diagnostic_slots_cover_oversized_preflight() {
-    let quote = perty_script::PortableCompileStorageQuote::for_source(&" ".repeat(4097)).unwrap();
-    assert_eq!(quote.diagnostic_slots().get(), 1);
-    let (program, diags) = perty_script::compile_note_portable(&" ".repeat(4097)).unwrap();
-    assert!(program.is_none());
-    assert_eq!(diags.len(), 1);
-}
 
 use crate::{
     authoring::AllocationAuthority,
@@ -90,24 +82,8 @@ fn setup(
 fn limits() -> NoteTransformLimits {
     material_tests::limits()
 }
-fn compare(doc: &ProjectDocument, graphs: &[GraphId], cap: NoteTransformLimits) {
-    let mut quote = None;
-    let measured = allocation_counter::measure(|| {
-        quote = Some(
-            doc.note_script_cache_storage_quote(graphs, cap.graph)
-                .unwrap(),
-        );
-    });
-    assert_eq!(measured.count_total, 0);
-    let quote = quote.unwrap();
-    let mut actual = None;
-    let measured = allocation_counter::measure(|| {
-        actual = Some(doc.prepare_script_cache(|| graphs.iter().copied(), cap.graph, cap.work));
-    });
-    assert!(measured.bytes_max <= quote.construction_backing_bound().as_u64());
-}
 #[test]
-fn import_inventory_and_first_refusal_match_original_with_inactive_and_bad_graphs() {
+fn an_import_with_a_bad_missing_or_oversized_graph_is_refused() {
     let oversized = " ".repeat(4097);
     let (doc, ids, missing, _) = setup(
         &[
@@ -127,87 +103,24 @@ fn import_inventory_and_first_refusal_match_original_with_inactive_and_bad_graph
         for nodes in [1, 32] {
             let mut cap = limits();
             cap.graph.nodes = nodes.try_into().unwrap();
-            let quote = doc
-                .note_script_cache_storage_quote(&graphs, cap.graph)
-                .unwrap();
-            let mut actual = None;
-            let measured = allocation_counter::measure(|| {
-                actual = Some(doc.check_imported_note_graph_sources(
-                    || graphs.iter().copied(),
-                    cap.graph,
-                    cap.work,
-                ));
-            });
-            assert!(measured.bytes_max <= quote.construction_backing_bound().as_u64());
+            let checked = doc.check_imported_note_graph_sources(
+                || graphs.iter().copied(),
+                cap.graph,
+                cap.work,
+            );
+            // The second graph does not compile, and the third is missing.
+            assert_eq!(
+                checked.is_ok(),
+                graphs.iter().all(|graph| *graph == ids[0]) && (nodes == 32 || graphs.is_empty())
+            );
         }
     }
 }
 
 #[test]
-fn diagnostic_reservation_and_invalid_grants_release_all_cached_owners() {
-    let (doc, ids, _, _) = setup(&[(&["arr a = [0,1]\nout.pitch = a[99]"], None)], 0);
-    let cap = limits();
-    for mode in 0..3 {
-        let measured = allocation_counter::measure(|| {
-            let cache = doc
-                .prepare_script_cache(|| ids.iter().copied(), cap.graph, cap.work)
-                .unwrap();
-            let result = cache.into_diagnostics_with(|count| match mode {
-                0 => {
-                    let mut actual = Vec::<NoteScriptDiagnostic>::new();
-                    actual.try_reserve_exact(usize::MAX).map_err(|_| {
-                        NoteTransformError::StorageAllocation("injected diagnostic reservation")
-                    })?;
-                    Ok(actual)
-                }
-                1 => reserve_metadata(count + 1, "injected diagnostic overgrant"),
-                _ => {
-                    let mut out = reserve_metadata(count, "injected nonempty diagnostic grant")?;
-                    push_metadata(
-                        &mut out,
-                        NoteScriptDiagnostic {
-                            graph: ids[0],
-                            node: doc
-                                .data()
-                                .note_graphs
-                                .iter()
-                                .find(|g| g.id == ids[0])
-                                .unwrap()
-                                .nodes[0]
-                                .id,
-                            diagnostic: perty_script::Diagnostic::error(
-                                perty_script::Span::new(0, 0),
-                                "injected",
-                            ),
-                        },
-                        "injected nonempty",
-                    )?;
-                    Ok(out)
-                }
-            });
-            match mode {
-                0 => assert!(matches!(
-                    result,
-                    Err(NoteTransformError::StorageAllocation(
-                        "injected diagnostic reservation"
-                    ))
-                )),
-                _ => assert!(matches!(
-                    result,
-                    Err(NoteTransformError::StorageCapacity(
-                        "script diagnostic output"
-                    ))
-                )),
-            }
-        });
-        assert_eq!(measured.bytes_current, 0);
-    }
-}
-#[test]
 fn inactive_source_output_and_bad_topology_preserve_inventory_and_first_error() {
     let oversized = " ".repeat(4097);
     let (doc, ids, _, _) = setup(&[(&[], Some(&oversized))], 0);
-    compare(&doc, &ids, limits());
     let actual = doc
         .check_imported_note_graph_sources(|| ids.iter().copied(), limits().graph, limits().work)
         .unwrap();
@@ -230,8 +143,6 @@ fn inactive_source_output_and_bad_topology_preserve_inventory_and_first_error() 
     graph.edges[0].from = graph.edges[0].to;
     let assets = fixture::fixture().1;
     let doc = data.validate(&assets).unwrap();
-    compare(&doc, &ids, limits());
-    compare(&doc, &[ids[1], ids[0]], limits());
     for graphs in [ids.clone(), vec![ids[1], ids[0]]] {
         let actual = doc.check_imported_note_graph_sources(
             || graphs.iter().copied(),

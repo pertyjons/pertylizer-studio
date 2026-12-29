@@ -347,9 +347,6 @@ fn limits() -> SaveLimits {
         queued_per_session: SaveQueueCount::new(8),
         recovery_slots: RecoverySlotCount::new(8),
         recovery_inspections: RecoverySlotCount::new(8),
-        storage: SnapshotStorageBytes::new(512 * 1024 * 1024),
-        capture_storage: SnapshotStorageBytes::new(256 * 1024 * 1024),
-        receipt_storage: SnapshotStorageBytes::new(1_000_000),
     }
 }
 fn application_limits() -> crate::authoring::operations::ApplicationLimits {

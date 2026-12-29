@@ -1,10 +1,9 @@
-//! Stale plans, epochs and storage limits.
+//! Stale plans, epochs and entry limits.
 use super::*;
 
 pub(super) fn limits() -> AssetCollectionLimits {
     AssetCollectionLimits {
         entries: AssetCollectionEntryCount::new(16),
-        storage: SnapshotStorageBytes::new(4096),
     }
 }
 
@@ -82,60 +81,18 @@ fn stale_revision_and_reclamation_epoch_refuse_without_registry_mutation() {
 }
 
 #[test]
-fn report_exact_storage_limits_and_allocation_failures_preserve_every_owner() {
+fn a_report_over_its_entry_limit_releases_nothing() {
     let mut core = core();
     let _id = orphan(&mut core);
-    let quote = plan(&core).storage_bytes();
-    let exact = AssetCollectionLimits {
-        storage: quote,
-        ..limits()
-    };
-    assert_eq!(
-        core.prepare_asset_collection(core.snapshot().revision().expected(), exact)
-            .unwrap()
-            .storage_bytes(),
-        quote
-    );
-    for restriction in [
-        AssetCollectionLimits {
-            storage: SnapshotStorageBytes::new(quote.as_u64() - 1),
-            ..limits()
-        },
-        AssetCollectionLimits {
-            entries: AssetCollectionEntryCount::new(0),
-            ..limits()
-        },
-    ] {
-        assert!(matches!(
-            core.prepare_asset_collection(core.snapshot().revision().expected(), restriction),
-            Err(AssetCollectionError::ReportLimit)
-        ));
-    }
     assert!(matches!(
-        core.prepare_asset_collection_with(
+        core.prepare_asset_collection(
             core.snapshot().revision().expected(),
-            limits(),
-            |entries, _| entries.try_reserve_exact(usize::MAX)
-        ),
-        Err(AssetCollectionError::ReportAllocation(_))
-    ));
-    assert!(matches!(
-        core.prepare_asset_collection_with(
-            core.snapshot().revision().expected(),
-            exact,
-            |entries, count| entries.try_reserve_exact(count + 1)
+            AssetCollectionLimits {
+                entries: AssetCollectionEntryCount::new(0),
+            }
         ),
         Err(AssetCollectionError::ReportLimit)
     ));
-    assert!(matches!(
-        core.prepare_asset_collection_with(
-            core.snapshot().revision().expected(),
-            exact,
-            |_, _| Ok(())
-        ),
-        Err(AssetCollectionError::ReportLimit)
-    ));
-    assert!(report_storage(usize::MAX).is_err());
     assert_eq!(core.owner.admitted_assets().entry_count(), 1);
     assert_eq!(
         collected(core.collect_assets(plan(&core)))

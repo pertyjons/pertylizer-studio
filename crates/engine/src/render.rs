@@ -22,7 +22,7 @@ pub use migration::GlobalMigrationError;
 #[cfg(feature = "simulated-ingress")]
 pub(crate) use migration::PreparedGlobalMigration;
 
-pub mod storage;
+mod shape;
 use crate::diagnostics::{CompileError, DiagnosticsReport, RenderError};
 use crate::node::kernels::{NodeState, TimedControl};
 use crate::plan::{CompiledPlan, PlanOp};
@@ -876,22 +876,19 @@ impl PreparedRenderer {
         epoch: StreamEpoch,
         minter: crate::identity::TableId,
     ) -> Result<Self, CompileError> {
-        let quote = storage::RendererStorageQuote::for_plan(&plan)?;
-        let shape = quote.shape;
-        let storage = storage::STORAGE;
+        let shape = shape::Shape::for_plan(&plan)?;
         let quantum = QUANTUM_FRAMES as usize;
         let channels = plan.channel_layout().channels();
 
-        let carry_samples = shape.carry_samples.get();
+        let carry_samples = shape.carry_samples;
 
         // One state per prepared node, built from the prepared record so the two tables
         // are parallel by construction rather than by two counters agreeing.
         // One state per **scheduled step**, from the prepared record the step names: since
         // `P06-S001` a voice-scope node has one prepared record and one state per instance,
         // so the two tables are no longer parallel — the step is what pairs them.
-        let steps = shape.records.get();
-        let mut node_states: Vec<NodeState> =
-            storage.filled(steps, NodeState::Stateless, "renderer node states")?;
+        let steps = shape.records;
+        let mut node_states: Vec<NodeState> = vec![NodeState::Stateless; steps];
         for op in plan.ops() {
             if let PlanOp::Node(step) = op
                 && let (Some(prepared), Some(state)) = (
@@ -945,15 +942,12 @@ impl PreparedRenderer {
             }
         }
         // One slot per target row, from the row itself, for the same reason.
-        let mut parameter_slots =
-            storage.reserve(shape.parameters.get(), "renderer parameter slots")?;
+        let mut parameter_slots = Vec::new();
         for target in plan.parameter_targets() {
-            storage.push(
-                &mut parameter_slots,
+            parameter_slots.push(
                 slot::SlotState::prepared(target.law, target.unit, target.smoothing, target.base)
                     .at_rate(target.processing_rate),
-                "renderer parameter slots",
-            )?;
+            );
         }
         // One quantum of values per quantum-rate slot, laid out **node by node**, each
         // node's buffers in the order its rows appear in the target table — which is its
@@ -967,66 +961,50 @@ impl PreparedRenderer {
         // controls another instance's buffer. `P07-S001`'s LFO — two such controls, two
         // voices — is what found it: one instance read the other's depth as its rate.
         let records = node_states.len();
-        let mut per_node = storage.filled(records, 0_usize, "renderer ramp counts")?;
+        let mut per_node = vec![0_usize; records];
         for target in plan.parameter_targets() {
             if matches!(target.rate, crate::plan::ControlRate::Quantum)
                 && let Some(count) = per_node.get_mut(target.node.index())
             {
-                *count = storage::add(*count, target.processing_rate.factor())?;
+                *count += target.processing_rate.factor();
             }
         }
-        let mut ramp_starts =
-            storage.filled(shape.record_ends.get(), 0_usize, "renderer ramp starts")?;
+        let mut ramp_starts = vec![0_usize; records + 1];
         let mut running = 0_usize;
         for (node, count) in per_node.iter().enumerate() {
-            running = storage::add(running, storage::mul(*count, quantum)?)?;
-            if let Some(next) = ramp_starts.get_mut(storage::add(node, 1)?) {
+            running += *count * quantum;
+            if let Some(next) = ramp_starts.get_mut(node + 1) {
                 *next = running;
             }
         }
-        let mut placed = storage.filled(records, 0_usize, "renderer ramp placed")?;
-        let mut ramp_offsets = storage.reserve(parameter_slots.len(), "renderer ramp offsets")?;
+        let mut placed = vec![0_usize; records];
+        let mut ramp_offsets = Vec::new();
         for target in plan.parameter_targets() {
             match target.rate {
                 crate::plan::ControlRate::Quantum => {
                     let node = target.node.index();
                     let start = ramp_starts.get(node).copied().unwrap_or(0);
                     let already = placed.get(node).copied().unwrap_or(0);
-                    storage.push(
-                        &mut ramp_offsets,
-                        storage::add(start, storage::mul(already, quantum)?)?,
-                        "renderer ramp offsets",
-                    )?;
+                    ramp_offsets.push(start + already * quantum);
                     if let Some(count) = placed.get_mut(node) {
-                        *count = storage::add(*count, target.processing_rate.factor())?;
+                        *count += target.processing_rate.factor();
                     }
                 }
-                crate::plan::ControlRate::Sample => {
-                    storage.push(&mut ramp_offsets, usize::MAX, "renderer ramp offsets")?
-                }
+                crate::plan::ControlRate::Sample => ramp_offsets.push(usize::MAX),
             }
         }
-        let ramp_buffers = storage.filled(running, 0.0_f32, "renderer ramp samples")?;
+        let ramp_buffers = vec![0.0_f32; running];
         // One owner per scheduled step, including empty buffers for stateless
         // nodes. Unlike an offset table, an owner table needs no terminator.
-        let mut history = storage.reserve(records, "renderer history owners")?;
-        for _ in 0..records {
-            storage.push(
-                &mut history,
-                Box::<[f32]>::default(),
-                "renderer history owners",
-            )?;
-        }
+        let mut history = vec![Box::<[f32]>::default(); records];
         for op in plan.ops() {
             if let PlanOp::Node(step) = op
                 && let Some(prepared) = plan.prepared_nodes().get(step.prepared().index())
                 && let Some(buffer) = history.get_mut(step.node().index())
             {
                 let frames = crate::node::kernels::history_frames(prepared);
-                let samples = storage::mul(frames, step.out_layout().channels())?;
-                *buffer = storage
-                    .filled(samples, 0.0_f32, "renderer history samples")?
-                    .into_boxed_slice();
+                let samples = frames * step.out_layout().channels();
+                *buffer = vec![0.0_f32; samples].into_boxed_slice();
                 if !crate::node::initialize_history(prepared, buffer) {
                     return Err(CompileError::InvalidHistoryStorage {
                         record: step.prepared(),
@@ -1036,8 +1014,7 @@ impl PreparedRenderer {
         }
         // `SOUND-INV-027`: which rows the pre-pass composes, from the steps the lowering
         // built, so the two advance sites cannot both advance one row.
-        let mut modulated =
-            storage.filled(parameter_slots.len(), false, "renderer modulation marks")?;
+        let mut modulated = vec![false; parameter_slots.len()];
         for op in plan.ops() {
             if let PlanOp::Modulate(step) = op
                 && let Some(mark) = modulated.get_mut(step.row())
@@ -1045,31 +1022,14 @@ impl PreparedRenderer {
                 *mark = true;
             }
         }
-        let voices = shape.voices.get();
-        let prepass_resets =
-            storage.filled(voices, TimedControl::FILL, "renderer prepass resets")?;
-        let prepass_marks = storage.filled(
-            voices,
-            PrepassMarks::default(),
-            "renderer prepass reset marks",
-        )?;
-        let voice_articulations = storage.filled(
-            voices,
-            VoiceArticulationLane::default(),
-            "renderer voice articulations",
-        )?;
-        let voice_pitch_buffers = storage.filled(
-            shape.voice_pitch_samples.get(),
-            crate::articulation::VoicePitchSample::IDENTITY,
-            "renderer voice pitch buffers",
-        )?;
-        let voice_art_events = storage.filled(
-            shape.quantum_events.get(),
-            TimedArticulation::EMPTY,
-            "renderer voice articulation events",
-        )?;
-        let mut record_instance =
-            storage.filled(node_states.len(), u16::MAX, "renderer record instances")?;
+        let voices = shape.voices;
+        let prepass_resets = vec![TimedControl::FILL; voices];
+        let prepass_marks = vec![PrepassMarks::default(); voices];
+        let voice_articulations = vec![VoiceArticulationLane::default(); voices];
+        let voice_pitch_buffers =
+            vec![crate::articulation::VoicePitchSample::IDENTITY; voices * quantum];
+        let voice_art_events = vec![TimedArticulation::EMPTY; shape.quantum_events];
+        let mut record_instance = vec![u16::MAX; node_states.len()];
         if plan.has_local_voice_layout() {
             let owners = plan.instance_group_owners();
             let groups = plan.instance_groups();
@@ -1090,8 +1050,7 @@ impl PreparedRenderer {
                             break;
                         }
                         if let Some(first) = groups.get(index)
-                            && let Some(slot) =
-                                record_instance.get_mut(storage::add(first.index(), local)?)
+                            && let Some(slot) = record_instance.get_mut(first.index() + local)
                         {
                             *slot = logical_tag;
                         }
@@ -1101,16 +1060,14 @@ impl PreparedRenderer {
         } else {
             for first in plan.instance_groups() {
                 for instance in 0..voices {
-                    if let Some(entry) =
-                        record_instance.get_mut(storage::add(first.index(), instance)?)
-                    {
+                    if let Some(entry) = record_instance.get_mut(first.index() + instance) {
                         *entry = u16::try_from(instance).unwrap_or(u16::MAX);
                     }
                 }
             }
         }
 
-        let mut output_carry = storage.filled(carry_samples, 0.0, "renderer output carry")?;
+        let mut output_carry = vec![0.0; carry_samples];
         output_carry.fill(0.0);
 
         // ADR-0047 clause 3's identity partition, from what admission copied in. A plan with
@@ -1136,28 +1093,23 @@ impl PreparedRenderer {
             // ADR-0041 clause 13: the arena is one allocation of variable-width regions,
             // sized by the extent the assignment reached rather than by a count of
             // uniform slots.
-            buffers: storage.filled(shape.arena.get(), 0.0, "renderer arena samples")?,
+            buffers: vec![0.0; plan.arena_samples()],
             output_carry,
             // Primed: `Q` frames of silence are already available to serve.
             carry_frames: quantum,
             live_notes,
             input_frames: 0,
             input_offset: 0,
-            input_carry: storage.filled(carry_samples, 0.0, "renderer input carry")?,
+            input_carry: vec![0.0; carry_samples],
             node_states,
             script_values: {
-                let mut values =
-                    storage.reserve(shape.script_values.get(), "renderer script values")?;
-                for slot in parameter_slots.iter().take(shape.script_values.get()) {
-                    storage.push(
-                        &mut values,
-                        crate::script::ParameterLayers {
-                            base: slot.base(),
-                            automated: slot.automated(),
-                            previous: slot.resolved(),
-                        },
-                        "renderer script values",
-                    )?;
+                let mut values = Vec::new();
+                for slot in parameter_slots.iter().take(shape.script_values) {
+                    values.push(crate::script::ParameterLayers {
+                        base: slot.base(),
+                        automated: slot.automated(),
+                        previous: slot.resolved(),
+                    });
                 }
                 values
             },
@@ -1167,11 +1119,7 @@ impl PreparedRenderer {
             history,
             ramp_starts,
             modulated,
-            delayed_modulations: storage.filled(
-                shape.delayed_modulations.get(),
-                0.0,
-                "renderer delayed modulations",
-            )?,
+            delayed_modulations: vec![0.0; plan.delayed_modulation_voices().len()],
             prepass_resets,
             prepass_marks,
             voice_articulations,
@@ -1182,39 +1130,19 @@ impl PreparedRenderer {
             record_instance,
             has_output,
             has_modulated_sample_rows,
-            event_scratch: storage.filled(
-                shape.events.get(),
-                DueEvent::FILL,
-                "renderer event scratch",
-            )?,
+            event_scratch: vec![DueEvent::FILL; shape.events],
             scratch_len: 0,
-            quantum_counts: storage.filled(shape.quanta.get(), 0, "renderer quantum counts")?,
+            quantum_counts: vec![0; shape.quanta],
             // ADR-0001 clause 14's storage. One quantum at a time, because an edge is
             // applied inside the quantum it falls in and nothing outlives that. Sized on
             // what a note-on **expands** to since `SOUND-INV-021`, from the plan's own
             // figure, so preparation takes exactly what admission charged.
-            timed_controls: storage.filled(
-                shape.timed.get(),
-                TimedControl::FILL,
-                "renderer timed controls",
-            )?,
-            adoption_gates: storage.filled(
-                shape.adoption.get(),
-                TimedControl::FILL,
-                "renderer adoption gates",
-            )?,
-            adoption_gate_slots: storage.filled(
-                shape.adoption.get(),
-                0,
-                "renderer adoption slots",
-            )?,
+            timed_controls: vec![TimedControl::FILL; shape.timed],
+            adoption_gates: vec![TimedControl::FILL; shape.adoption],
+            adoption_gate_slots: vec![0; shape.adoption],
             adoption_gate_len: 0,
-            control_starts: storage.filled(
-                shape.record_ends.get(),
-                0,
-                "renderer control starts",
-            )?,
-            control_fill: storage.filled(records, 0, "renderer control fill")?,
+            control_starts: vec![0; records + 1],
+            control_fill: vec![0; records],
             plan,
             epoch,
             anchor,

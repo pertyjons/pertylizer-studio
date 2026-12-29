@@ -1,137 +1,14 @@
-//! Bounded cold note-magnitude binding; island identity and append order stay authored.
-use super::storage::{
-    PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
-};
+//! Which controls a played note's magnitudes reach, and the tunings they resolve through.
 use super::*;
 use crate::node::kernels::ControlIndex;
-const STORAGE: StorageContext = StorageContext::new(PreparationStage::NoteBinding);
-
-/// Physical record upper bounds; counts are not node, note, or slot identities.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct NoteBindingShape {
-    parameters: PreparationEntries,
-    notes: PreparationEntries,
-    magnitudes: PreparationEntries,
-    tunings: PreparationEntries,
-}
-impl NoteBindingShape {
-    /// Describe parameter rows, note addresses, authored magnitude controls and scope tunings.
-    pub const fn new(
-        parameters: PreparationEntries,
-        notes: PreparationEntries,
-        magnitudes: PreparationEntries,
-        tunings: PreparationEntries,
-    ) -> Self {
-        Self {
-            parameters,
-            notes,
-            magnitudes,
-            tunings,
-        }
-    }
-    /// Count borrowed declarations without allocation or musical execution.
-    /// Output uses these bounds only after refusing duplicate played islands, so
-    /// each authored node/control can append at most once, regardless of voice count.
-    pub fn for_graph(
-        ir: &GraphIr,
-        parameters: PreparationEntries,
-        notes: PreparationEntries,
-    ) -> Result<Self, PreparationStorageError> {
-        let mut magnitudes = 0_usize;
-        for node in ir.nodes() {
-            let count = ir.descriptor(node.kind()).map_or(0, |descriptor| {
-                descriptor
-                    .controls
-                    .iter()
-                    .filter(|spec| spec.magnitude.is_some())
-                    .count()
-            });
-            magnitudes = magnitudes
-                .checked_add(count)
-                .ok_or(PreparationStorageError::Layout {
-                    stage: PreparationStage::NoteBinding,
-                })?;
-        }
-        Ok(Self::new(
-            parameters,
-            notes,
-            PreparationEntries::new(magnitudes),
-            PreparationEntries::new(ir.tunings().len()),
-        ))
-    }
-}
-/// Conservative requested array backing only; allocator overhead/RSS and other owners are separate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct NoteBindingStorageQuote {
-    construction: PreparedBytes,
-    retained: PreparedBytes,
-}
-impl NoteBindingStorageQuote {
-    /// Check all four backing layouts and their overlap without allocation.
-    pub fn for_shape(shape: NoteBindingShape) -> Result<Self, PreparationStorageError> {
-        let retained = STORAGE.add(
-            STORAGE.bytes::<NoteMagnitudeTarget>(shape.magnitudes.get())?,
-            STORAGE.bytes::<crate::tuning::PreparedTuning>(shape.tunings.get())?,
-        )?;
-        let scratch = STORAGE.add(
-            STORAGE.bytes::<ParameterRow>(shape.parameters.get())?,
-            STORAGE.bytes::<(crate::ir::NoteIsland, NodeId)>(shape.notes.get())?,
-        )?;
-        Ok(Self {
-            construction: STORAGE.add(retained, scratch)?,
-            retained,
-        })
-    }
-    /// Bound simultaneous parameter/island scratch and magnitude/tuning output capacity.
-    pub const fn construction_backing_bound(self) -> PreparedBytes {
-        self.construction
-    }
-    /// Bound output Vec capacities handed to the plan, including unused records.
-    pub const fn retained_backing_bound(self) -> PreparedBytes {
-        self.retained
-    }
-}
-
-type ParameterRow = ((NodeSlot, ControlIndex), ParameterSlot);
-struct ParameterIndex {
-    rows: Vec<ParameterRow>,
-}
-impl ParameterIndex {
-    fn new(
-        targets: &[ParameterTarget],
-        plan: crate::plan::PlanId,
-    ) -> Result<Self, PreparationStorageError> {
-        let mut rows = STORAGE.reserve(targets.len(), "note parameter index")?;
-        for (index, target) in targets.iter().enumerate() {
-            STORAGE.push(
-                &mut rows,
-                (
-                    (target.node, target.control),
-                    ParameterSlot::new(plan, index),
-                ),
-                "note parameter index",
-            )?;
-        }
-        rows.sort_unstable_by_key(|(key, slot)| (*key, slot.index()));
-        Ok(Self { rows })
-    }
-    fn get(&self, key: &(NodeSlot, ControlIndex)) -> Option<&ParameterSlot> {
-        let end = self.rows.partition_point(|(held, _)| held <= key);
-        self.rows
-            .get(end.checked_sub(1)?)
-            .filter(|(held, _)| held == key)
-            .map(|(_, slot)| slot)
-    }
-}
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy)]
 pub(super) struct Inputs<'a> {
     pub(super) ir: &'a GraphIr,
     pub(super) plan_id: crate::plan::PlanId,
-    pub(super) node_slots: &'a lookup::NodeBindings<NodeSlot>,
-    pub(super) prepared_slots: &'a lookup::NodeBindings<crate::plan::PreparedSlot>,
+    pub(super) node_slots: &'a BTreeMap<NodeId, NodeSlot>,
+    pub(super) prepared_slots: &'a BTreeMap<NodeId, crate::plan::PreparedSlot>,
     pub(super) parameter_targets: &'a [ParameterTarget],
     pub(super) note_addresses: &'a [NoteAddress],
 }
@@ -146,27 +23,21 @@ impl Inputs<'_> {
     /// names those destinations, preserving SOUND-INV-016 ownership.
     ///
     /// Duplicate played islands, missing velocity and pitch without scope tuning
-    /// retain the old semantic refusal order and partial output. Storage failures
-    /// abort the candidate rather than hiding behind an earlier semantic fault.
-    pub(super) fn bind(
-        self,
-        note_targets: &mut [NoteTarget],
-    ) -> Result<Output, PreparationStorageError> {
+    /// retain the old semantic refusal order and partial output.
+    pub(super) fn bind(self, note_targets: &mut [NoteTarget]) -> Output {
         let mut output = Output {
             note_magnitudes: Vec::new(),
             prepared_tunings: Vec::new(),
             fault: None,
         };
-        match self.bind_into(
-            note_targets,
-            &mut output.note_magnitudes,
-            &mut output.prepared_tunings,
-        ) {
-            Ok(()) => {}
-            Err(CompileError::PreparationStorage(error)) => return Err(error),
-            Err(error) => output.fault = Some(error),
-        }
-        Ok(output)
+        output.fault = self
+            .bind_into(
+                note_targets,
+                &mut output.note_magnitudes,
+                &mut output.prepared_tunings,
+            )
+            .err();
+        output
     }
     fn bind_into(
         &self,
@@ -191,14 +62,23 @@ impl Inputs<'_> {
         // lookup rather than a search over the target table per destination, which an
         // independent review found quadratic in the node count for a scope of many pitch
         // destinations — and lowering runs before the exact budget refusal.
-        let slot_of = ParameterIndex::new(parameter_targets, plan_id)?;
+        let slot_of: BTreeMap<(NodeSlot, ControlIndex), ParameterSlot> = parameter_targets
+            .iter()
+            .enumerate()
+            .map(|(index, target)| {
+                (
+                    (target.node, target.control),
+                    ParameterSlot::new(plan_id, index),
+                )
+            })
+            .collect();
 
         // Two playable nodes in one island share one set of destinations, so playing either
         // would move the other's velocity. Checked over the note addresses, which is exactly
         // the set of playable nodes. The invariant states the rule over the voice scope — that
         // is where two instruments land — and the check is over every scope's islands because
         // the reason is: the binding merges within an island, whichever scope it is in.
-        let mut played = STORAGE.reserve(note_addresses.len(), "played note islands")?;
+        let mut played = Vec::new();
         for address in note_addresses {
             let (Some(scope), Some(island)) = (
                 ir.scope_of(address.node),
@@ -213,16 +93,8 @@ impl Inputs<'_> {
                     scope,
                 });
             }
-            STORAGE.push(&mut played, (island, address.node), "played note islands")?;
+            played.push((island, address.node));
         }
-
-        let shape = NoteBindingShape::for_graph(
-            ir,
-            PreparationEntries::new(parameter_targets.len()),
-            PreparationEntries::new(note_addresses.len()),
-        )?;
-        *note_magnitudes = STORAGE.reserve(shape.magnitudes.get(), "note magnitude records")?;
-        *prepared_tunings = STORAGE.reserve(shape.tunings.get(), "note tuning records")?;
 
         for address in note_addresses {
             let (Some(scope), Some(island)) = (
@@ -277,11 +149,7 @@ impl Inputs<'_> {
                                 index
                             } else {
                                 let index = prepared_tunings.len();
-                                STORAGE.push(
-                                    prepared_tunings,
-                                    tuning.clone(),
-                                    "note tuning records",
-                                )?;
+                                prepared_tunings.push(tuning.clone());
                                 index
                             };
                             Some(crate::plan::TuningSlot::new(plan_id, index))
@@ -297,20 +165,14 @@ impl Inputs<'_> {
                         .get(&node.id())
                         .copied()
                         .ok_or(CompileError::MagnitudeWithoutPreparedRecord { node: node.id() })?;
-                    STORAGE.push(
-                        note_magnitudes,
-                        NoteMagnitudeTarget {
-                            node: *slot,
-                            prepared: crate::plan::NotePreparedBinding::new(
-                                plan_id, *slot, prepared,
-                            ),
-                            control: spec.control,
-                            parameter,
-                            magnitude,
-                            tuning,
-                        },
-                        "note magnitude records",
-                    )?;
+                    note_magnitudes.push(NoteMagnitudeTarget {
+                        node: *slot,
+                        prepared: crate::plan::NotePreparedBinding::new(plan_id, *slot, prepared),
+                        control: spec.control,
+                        parameter,
+                        magnitude,
+                        tuning,
+                    });
                 }
             }
             if !has_velocity {
@@ -345,6 +207,3 @@ impl Inputs<'_> {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;

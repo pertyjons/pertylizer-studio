@@ -3,7 +3,7 @@ use super::*;
 
 fn derived_slot(
     plan: &CompiledPlan,
-    derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
     role: DerivedNodeRole,
     param: ParameterId,
 ) -> Option<(ParameterSlot, ParameterUnit)> {
@@ -19,7 +19,7 @@ impl LiveParameterTable {
         &mut self,
         snapshot: &ProjectSnapshot,
         plan: &CompiledPlan,
-        derived: &NativeBindings<DerivedNodeIdentity, CoreNode>,
+        derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
         only_instrument: Option<InstrumentId>,
     ) {
         let ns = namespace(snapshot);

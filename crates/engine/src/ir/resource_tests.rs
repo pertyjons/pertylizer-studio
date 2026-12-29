@@ -6,32 +6,6 @@ use crate::{
     sample::{PlaybackRegion, SampleFrame, SampleRef, SampleZone},
     tests::render_allocation::measure_allocations,
 };
-const ANALYSIS_ROLES: [&str; 13] = [
-    "resource identities",
-    "resource islands",
-    "resource summaries",
-    "resource voice sources",
-    "resource parents",
-    "resource summary positions",
-    "resource tuning set",
-    "resource sample set",
-    "resource fanout ports",
-    "resource modulation targets",
-    "resource send scopes",
-    "resource input cables",
-    "resource boundary sources",
-];
-const WORKSPACE_ROLES: [&str; 9] = [
-    "node kinds",
-    "logical Scripts",
-    "derived identities",
-    "logical identities",
-    "incoming cables",
-    "modulation pending",
-    "modulation visited",
-    "modulation prepass",
-    "normalized Script work",
-];
 fn profile(layout: ChannelLayout) -> HostProfile {
     HostProfile::harness(
         SampleRate::new(48_000.0).unwrap(),
@@ -289,75 +263,6 @@ fn cached_resources_match_complete_parent_algorithms_for_rich_and_generated_grap
     }
 }
 #[test]
-fn analysis_quote_and_actual_peak_retention_and_every_reservation_are_bounded() {
-    let ir = rich(false, true, true);
-    let shape = ir.resource_shape();
-    let mut quote = None;
-    assert_eq!(
-        measure_allocations(|| quote = Some(IrResourceStorageQuote::for_shape(shape).unwrap()))
-            .count_total,
-        0
-    );
-    let quote = quote.unwrap();
-    let mut retained = None;
-    let info =
-        measure_allocations(|| retained = Some(resources::Resources::build(&ir, shape).unwrap()));
-    assert_eq!(info.count_total, 13);
-    assert_eq!(info.bytes_max, quote.construction_backing_bound().get());
-    let bytes = retained.as_ref().unwrap().backing_bytes().unwrap();
-    assert_eq!(i64::try_from(bytes.get()).unwrap(), info.bytes_current);
-    assert_eq!(bytes, quote.retained_backing_bound());
-    for after in 0..13 {
-        let info = measure_allocations(|| {
-            assert!(matches!(
-                storage::faults::after(after, || resources::Resources::build(&ir, shape)),
-                Err(IrStorageError::Allocation(role)) if role==ANALYSIS_ROLES[after]
-            ))
-        });
-        assert_eq!(info.bytes_current, 0);
-        assert_eq!(info.count_current, 0);
-    }
-    let mut success = None;
-    let info = measure_allocations(|| {
-        success =
-            Some(storage::faults::after(13, || resources::Resources::build(&ir, shape)).unwrap())
-    });
-    assert_eq!(info.count_total, 13);
-    assert_eq!(success.unwrap().backing_bytes().unwrap(), bytes);
-    let mut overflow = shape;
-    overflow.edges = IrStorageEntries::new(usize::MAX);
-    assert!(IrResourceStorageQuote::for_shape(overflow).is_err());
-    let mut overflow = shape;
-    overflow.nodes = IrStorageEntries::new(usize::MAX);
-    assert!(IrResourceStorageQuote::for_shape(overflow).is_err());
-    let empty = GraphIr::default();
-    assert_eq!(
-        measure_allocations(|| {
-            let _empty = resources::Resources::build(&empty, empty.resource_shape()).unwrap();
-        })
-        .count_total,
-        0
-    );
-}
-#[test]
-fn default_fixed_and_growing_graphs_keep_logical_equality_and_debug() {
-    let growing = GraphIr::builder()
-        .node(NodeId::FIRST, IrNodeKind::Silence, ExecutionScope::Global)
-        .build()
-        .unwrap();
-    let fixed = GraphIr::builder_with_storage(IrStorageShape {
-        nodes: IrStorageEntries::new(7),
-        ..IrStorageShape::default()
-    })
-    .unwrap()
-    .node(NodeId::FIRST, IrNodeKind::Silence, ExecutionScope::Global)
-    .build()
-    .unwrap();
-    assert_eq!(growing, fixed);
-    assert_eq!(format!("{growing:?}"), format!("{fixed:?}"));
-    assert_eq!(GraphIr::empty(), GraphIr::builder().build().unwrap());
-}
-#[test]
 fn iterator_identity_accounting_preserves_u64_indices_and_span_counts_without_backing() {
     for ranges in [
         vec![],
@@ -461,26 +366,4 @@ fn forbidden_sampler_trigger_retains_semantic_error_and_matching_initial_advisor
         .unwrap();
     assert_eq!(row.fit(), Fit::Exceeds);
     assert!(outcome.warnings().iter().any(|warning|matches!(warning,CompileWarning::AdvisoryBudgetExceeded {field,predicted,permitted,contributor} if *field==row.field() && *predicted==row.requested() && *permitted==row.available() && *contributor==row.contributor())));
-}
-
-#[test]
-fn complete_builder_refuses_every_workspace_and_analysis_reservation_without_partial_owners() {
-    for after in 0..22 {
-        let info = measure_allocations(|| {
-            let builder = rich_builder(false, true, true);
-            assert!(matches!(
-                storage::faults::after(after, || builder.build()),
-                Err(IrError::Storage(IrStorageError::Allocation(role))) if role==if after<WORKSPACE_ROLES.len(){WORKSPACE_ROLES[after]}else{ANALYSIS_ROLES[after-WORKSPACE_ROLES.len()]}
-            ));
-        });
-        assert_eq!(info.bytes_current, 0, "fault rank {after}");
-        assert_eq!(info.count_current, 0, "fault rank {after}");
-    }
-    let info = measure_allocations(|| {
-        let builder = rich_builder(false, true, true);
-        let graph = storage::faults::after(22, || builder.build()).unwrap();
-        assert!(graph.resource_backing_bytes().unwrap().get() > 0);
-    });
-    assert_eq!(info.bytes_current, 0);
-    assert_eq!(info.count_current, 0);
 }

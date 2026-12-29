@@ -13,7 +13,6 @@ fn voice_modules_and_inserts_refuse_out_of_range_settings_before_rendering() {
         plan: crate::plan::PlanId::FILL,
         tuning: None,
         sampler_maps: &mut Vec::new(),
-        sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
     };
     let node = NodeId::new(0);
     let smallest_tempo = crate::tempo::Bpm::new(f64::from(f32::from_bits(1))).unwrap();
@@ -410,7 +409,6 @@ fn prepare_compressor_rejects_mismatched_kind_and_declarations_match_phase2() {
         .build()
         .expect("empty output graph");
     let mut sampler_maps = Vec::new();
-    let mut sampler_preparation = crate::sample::preparation::NativeSamplerPreparation;
     let mut ctx = PrepareContext {
         base_rate: SampleRate::DVD_QUALITY,
         rate: SampleRate::DVD_QUALITY,
@@ -419,7 +417,6 @@ fn prepare_compressor_rejects_mismatched_kind_and_declarations_match_phase2() {
         plan: crate::plan::PlanId::FILL,
         tuning: None,
         sampler_maps: &mut sampler_maps,
-        sampler_preparation: &mut sampler_preparation,
     };
     let err = prepare_compressor(NodeId::new(9), IrNodeKind::Silence, &mut ctx)
         .expect_err("prepare_compressor must reject a mismatched IrNodeKind");

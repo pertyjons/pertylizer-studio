@@ -9,7 +9,6 @@ use super::{
     INDEX_SPACE, IdentityError, IdentityTable, LiveNotes, NoteIdentity, PRODUCER_SPACE, ProducerId,
     Range, Slot, TableId, issue_table_id,
 };
-use super::{IdentityStorageError, storage};
 use crate::quantities::HeldNoteCount;
 
 /// The disjoint index spans a producer list implies, in declaration order.
@@ -17,21 +16,19 @@ use crate::quantities::HeldNoteCount;
 /// Shared by both identity halves rather than written twice. They must agree exactly —
 /// [`IdentityTable`] mints inside a producer's span and [`LiveNotes`] clears inside the same
 /// one — and two loops computing one partition is how they come to disagree.
-fn producer_spans(producer_ranges: &[HeldNoteCount]) -> Result<Vec<Range>, IdentityStorageError> {
-    let mut ranges = storage::reserve(producer_ranges.len(), "producer spans")?;
+fn producer_spans(producer_ranges: &[HeldNoteCount]) -> Vec<Range> {
     let mut start = 0_u32;
-    for range in producer_ranges {
-        storage::push(
-            &mut ranges,
-            Range {
+    producer_ranges
+        .iter()
+        .map(|range| {
+            let span = Range {
                 start,
                 len: range.get(),
-            },
-            "producer spans",
-        )?;
-        start = start.saturating_add(range.get());
-    }
-    Ok(ranges)
+            };
+            start = start.saturating_add(range.get());
+            span
+        })
+        .collect()
 }
 
 impl IdentityTable {
@@ -71,7 +68,6 @@ impl IdentityTable {
     }
 
     /// Use the actual admitted plan's sealed target map and producer shares.
-    /// Callers reserve the complete construction quote before invoking this.
     pub fn from_admitted_plan(plan: &crate::plan::CompiledPlan) -> Result<Self, IdentityError> {
         let group_policy = super::groups::GroupPolicy::prepare(plan)?;
         let mut table = Self::from_admitted_ranges(plan.note_producer_ranges())?;
@@ -118,15 +114,8 @@ impl IdentityTable {
         // and fail every mint, which is worse than a construction that says it cannot.
         let total =
             usize::try_from(needed).map_err(|_| IdentityError::ExtentUnallocatable { needed })?;
-        let ranges = producer_spans(producer_ranges)?;
-        let mut slots = storage::reserve(total, "identity slots")?;
-        for _ in 0..total {
-            storage::push(
-                &mut slots,
-                Slot::Free { next_generation: 0 },
-                "identity slots",
-            )?;
-        }
+        let ranges = producer_spans(producer_ranges);
+        let slots = vec![Slot::Free { next_generation: 0 }; total];
 
         Ok(Self {
             group_policy: None,
@@ -140,24 +129,6 @@ impl IdentityTable {
         })
     }
 
-    /// Full retained table/policy view, excluding the inline owner. An aliased
-    /// immutable policy still pays its complete body and array backing here.
-    pub fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        let arrays = storage::add(
-            storage::bytes::<Slot>(self.slots.capacity())?,
-            storage::bytes::<Range>(self.ranges.capacity())?,
-        )?;
-        storage::add(
-            arrays,
-            self.group_policy
-                .as_ref()
-                .map_or(Ok(crate::quantities::PreparedBytes::NONE), |policy| {
-                    policy.retained_backing_bytes()
-                })?,
-        )
-    }
     /// A raw legacy partition must not substitute for a plan-bound group policy.
     pub(crate) fn matches_group_policy(&self, plan: &crate::plan::CompiledPlan) -> bool {
         match &self.group_policy {
@@ -171,24 +142,6 @@ impl IdentityTable {
         self.id
     }
 
-    /// Additional array backing for a copy, excluding the inherited source owner.
-    pub(crate) fn working_copy_backing_bound(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        let arrays = storage::add(
-            storage::bytes::<Slot>(self.slots.len())?,
-            storage::bytes::<Range>(self.ranges.len())?,
-        )?;
-        storage::add(
-            arrays,
-            self.group_policy
-                .as_ref()
-                .map_or(Ok(crate::quantities::PreparedBytes::NONE), |policy| {
-                    policy.retained_backing_bytes()
-                })?,
-        )
-    }
-
     /// A working copy, for an operation that must either complete or leave nothing behind.
     ///
     /// **Not a general clone, and deliberately not `Clone`.** The copy carries the same
@@ -200,20 +153,17 @@ impl IdentityTable {
     /// without reimplementing allocation. Restoring by releasing what was minted would not
     /// restore: a release advances the generation, and the paired releases the aborted list
     /// already performed are not recoverable that way.
-    pub(crate) fn working_copy(&self) -> Result<Self, IdentityStorageError> {
-        let _backing_bound = self.working_copy_backing_bound()?;
-        let slots = storage::copy(&self.slots, "working identity slots")?;
-        let ranges = storage::copy(&self.ranges, "working producer spans")?;
-        Ok(Self {
+    pub(crate) fn working_copy(&self) -> Self {
+        Self {
             group_policy: self.group_policy.as_ref().map(std::sync::Arc::clone),
             id: self.id,
-            slots,
-            ranges,
+            slots: self.slots.clone(),
+            ranges: self.ranges.clone(),
             generation_ceiling: self.generation_ceiling,
             retired: self.retired,
             live: self.live,
             minted: self.minted,
-        })
+        }
     }
 
     /// How many indices this table has retired.
@@ -304,23 +254,11 @@ impl LiveNotes {
         }
         let total =
             usize::try_from(needed).map_err(|_| IdentityError::ExtentUnallocatable { needed })?;
-        let mut slots = storage::reserve(total, "live slots")?;
-        for _ in 0..total {
-            storage::push(&mut slots, None, "live slots")?;
-        }
-        let ranges = producer_spans(producer_ranges)?;
+        let slots = vec![None; total];
+        let ranges = producer_spans(producer_ranges);
         Ok(Self { id, slots, ranges })
     }
 
-    /// Actual retained backing capacities of both arrays, excluding the inline owner.
-    pub fn retained_backing_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, IdentityStorageError> {
-        storage::add(
-            storage::bytes::<Option<super::LiveNote>>(self.slots.capacity())?,
-            storage::bytes::<Range>(self.ranges.capacity())?,
-        )
-    }
     /// Mutable slot/range bytes for the renderer's resource report. The immutable
     /// instrument policy is accounted separately by full source/host quotes.
     ///

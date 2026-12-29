@@ -47,20 +47,6 @@ pub(in super::super) fn signals(
     })
 }
 
-#[derive(Clone, Copy)]
-pub(in super::super) struct Storage {
-    pub(in super::super) nodes: usize,
-    pub(in super::super) edges: usize,
-}
-
-/// What [`watch`] adds for this many outputs.
-pub(super) const fn storage(outlets: usize) -> Storage {
-    Storage {
-        nodes: outlets.saturating_mul(3),
-        edges: outlets.saturating_mul(3),
-    }
-}
-
 /// The identity of the monitor on one output.
 pub(in super::super) fn identity(
     snapshot: &ProjectSnapshot,
@@ -101,7 +87,7 @@ pub(super) fn watch(
     next: &mut u32,
     source: (CoreNode, PortId),
     signal: DerivedNodeIdentity,
-    derived: &mut NativeBindings<DerivedNodeIdentity, CoreNode>,
+    derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
     let mut node = || -> Result<CoreNode> {
         let id = CoreNode::new(*next);
@@ -111,7 +97,7 @@ pub(super) fn watch(
         Ok(id)
     };
     let (one, product, monitor) = (node()?, node()?, node()?);
-    if derived.insert(signal, monitor)?.is_some() {
+    if derived.insert(signal, monitor).is_some() {
         return Err(Fault::ProjectGraph("duplicate Mod Grid signal identity"));
     }
     Ok(builder

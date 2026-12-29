@@ -1,5 +1,5 @@
 //! Resolve a keyed producer's physical presses into the sounding instrument phrase.
-use super::{CompiledEvent, CompiledPayload, PlanEvent, ScheduleStorageError, storage};
+use super::{CompiledEvent, CompiledPayload, PlanEvent};
 use crate::{
     controller::NoteExpression,
     plan::{CompiledPlan, NoteSlot},
@@ -91,21 +91,17 @@ pub(super) fn expand<'a, E: KeyedEvent>(
     if !required(plan) {
         return Ok((Cow::Borrowed(events), Vec::new()));
     }
-    let mut held: Vec<Press> = storage::reserve(events.len(), "physical key presses")?;
-    let capacity = events
-        .len()
-        .checked_mul(2)
-        .ok_or(ScheduleStorageError::Layout)?;
-    let mut output = storage::reserve(capacity, "articulated events")?;
-    let mut origins = storage::reserve(capacity, "articulated origins")?;
+    let mut held: Vec<Press> = Vec::new();
+    let mut output = Vec::new();
+    let mut origins = Vec::new();
     // Each release expression links to the previous expression on the same physical
     // press. A self-link marks a paired expression suppressed by a legato fallback.
-    let mut releases = storage::filled(events.len(), None, "release expression origins")?;
+    let mut releases = vec![None; events.len()];
     for (event_index, &event) in events.iter().enumerate() {
         let payload = event.payload();
         let mut emit = |p| {
-            storage::push(&mut origins, event_index, "articulated origins")?;
-            storage::push(&mut output, event.replace(p), "articulated events")
+            origins.push(event_index);
+            output.push(event.replace(p))
         };
         let (slot, key) = match payload {
             CompiledPayload::NoteOn { slot, key, .. }
@@ -113,7 +109,7 @@ pub(super) fn expand<'a, E: KeyedEvent>(
             | CompiledPayload::Expression { slot, key, .. }
             | CompiledPayload::Bend { slot, key, .. } => (slot, key),
             _ => {
-                emit(payload)?;
+                emit(payload);
                 continue;
             }
         };
@@ -123,7 +119,7 @@ pub(super) fn expand<'a, E: KeyedEvent>(
             .filter(|_| slot.plan() == plan.id())
             .map_or(Articulation::Polyphonic, |target| target.articulation);
         if mode == Articulation::Polyphonic {
-            emit(payload)?;
+            emit(payload);
             continue;
         }
         let current = held
@@ -143,16 +139,16 @@ pub(super) fn expand<'a, E: KeyedEvent>(
                 if mode == Articulation::Legato {
                     press.anchor = held[i].anchor;
                     press.anchor_slot = held[i].anchor_slot;
-                    emit(press.repitch())?;
+                    emit(press.repitch());
                 } else {
-                    emit(held[i].release())?;
+                    emit(held[i].release());
                     held[i].superseded = mode == Articulation::Unison;
-                    emit(press.attack())?;
+                    emit(press.attack());
                 }
             } else {
-                emit(press.attack())?;
+                emit(press.attack());
             }
-            storage::push(&mut held, press, "physical key presses")?;
+            held.push(press);
             continue;
         }
         let i = held
@@ -183,11 +179,11 @@ pub(super) fn expand<'a, E: KeyedEvent>(
                 continue;
             }
             match (mode, recalled) {
-                (Articulation::Legato, Some(next)) => emit(next.repitch())?,
+                (Articulation::Legato, Some(next)) => emit(next.repitch()),
                 (_, next) => {
-                    emit(press.release())?;
+                    emit(press.release());
                     if let Some(next) = next {
-                        emit(next.attack())?;
+                        emit(next.attack());
                     }
                 }
             }
@@ -204,13 +200,13 @@ pub(super) fn expand<'a, E: KeyedEvent>(
                         slot: press.anchor_slot,
                         key: press.anchor,
                         expression,
-                    })?
+                    })
                 }
                 CompiledPayload::Bend { cents, .. } => emit(CompiledPayload::Bend {
                     slot: press.anchor_slot,
                     key: press.anchor,
                     cents,
-                })?,
+                }),
                 _ => {}
             }
         }

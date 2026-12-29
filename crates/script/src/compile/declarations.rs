@@ -1,7 +1,7 @@
 //! Register names, states, delays, parameters, bindings and arrays.
 use super::*;
 
-impl<S: Storage> Compiler<S> {
+impl Compiler {
     // ---- statements -------------------------------------------------------
 
     pub(super) fn name_taken(&self, name: &str) -> bool {
@@ -51,10 +51,10 @@ impl<S: Storage> Compiler<S> {
             *slot = init_val;
         }
         let value = StateEntry {
-            name: self.storage.text(name),
+            name: name.clone(),
             cell,
         };
-        self.storage.push(&mut self.states, value);
+        self.states.push(value);
     }
 
     /// Register a `delay <name>[<len>]` declaration (AudioScript only).
@@ -108,7 +108,7 @@ impl<S: Storage> Compiler<S> {
             len: len as u32,
         };
         self.delay_storage = next_total;
-        self.delay_names.push(self.storage.text(name));
+        self.delay_names.push(name.clone());
     }
 
     pub(super) fn find_delay(&self, name: &str) -> Option<usize> {
@@ -135,7 +135,7 @@ impl<S: Storage> Compiler<S> {
         }
         self.delay_writes_seen[idx] = self.delay_writes_seen[idx].saturating_add(1);
         self.compile_expr(&w.expr, 0);
-        self.storage.push(&mut self.code, Op::DelayWrite(idx as u8));
+        self.code.push(Op::DelayWrite(idx as u8));
     }
 
     /// Register a `param <name> = <default> [ [min, max] ] [ "label" ] [ "tooltip" ]`
@@ -175,15 +175,15 @@ impl<S: Storage> Compiler<S> {
             None => (0.0, 1.0),
         };
         let value = ScriptParamDecl {
-            name: self.storage.text(name),
+            name: name.clone(),
             default,
             min,
             max,
-            label: p.label.as_deref().map(|s| self.storage.text(s)),
-            tooltip: p.tooltip.as_deref().map(|s| self.storage.text(s)),
+            label: p.label.clone(),
+            tooltip: p.tooltip.clone(),
             unit: p.unit,
         };
-        self.storage.push(&mut self.params, value);
+        self.params.push(value);
     }
 
     pub(super) fn register_binding(&mut self, b: &Binding) {
@@ -200,12 +200,12 @@ impl<S: Storage> Compiler<S> {
             return;
         }
         let value = BindingEntry {
-            alias: self.storage.text(name),
-            module: self.storage.text(&b.address.module),
+            alias: name.clone(),
+            module: b.address.module.clone(),
             instance: b.address.instance.unwrap_or(1),
-            member: self.storage.text(&b.address.member),
+            member: b.address.member.clone(),
         };
-        self.storage.push(&mut self.bindings, value);
+        self.bindings.push(value);
     }
 
     pub(super) fn register_array(&mut self, a: &ArrayDecl) {
@@ -226,10 +226,10 @@ impl<S: Storage> Compiler<S> {
         for el in &a.elements {
             let Some(v) = self.const_eval(el) else {
                 self.error(el.span(), "array elements must be constant");
-                self.storage.push(&mut self.constants, 0.0);
+                self.constants.push(0.0);
                 continue;
             };
-            self.storage.push(&mut self.constants, v);
+            self.constants.push(v);
         }
         let len = a.elements.len();
         self.array_storage += len;
@@ -240,10 +240,10 @@ impl<S: Storage> Compiler<S> {
             );
         }
         let value = ArrayEntry {
-            name: self.storage.text(name),
+            name: name.clone(),
             base,
             len: len as u16,
         };
-        self.storage.push(&mut self.arrays, value);
+        self.arrays.push(value);
     }
 }

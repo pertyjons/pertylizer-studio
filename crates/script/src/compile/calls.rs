@@ -1,7 +1,7 @@
 //! Compile function, array and delay calls.
 use super::*;
 
-impl<S: Storage> Compiler<S> {
+impl Compiler {
     pub(super) fn compile_call(&mut self, name: &str, args: &[Expr], span: Span, depth: usize) {
         // `len(arr)` is not a stack-argument builtin — it folds to a compile-time
         // constant (the array's element count), so it is handled before the
@@ -67,7 +67,7 @@ impl<S: Storage> Compiler<S> {
                 for arg in args {
                     self.compile_expr(arg, depth + 1);
                 }
-                self.storage.push(&mut self.code, Op::Call(builtin));
+                self.code.push(Op::Call(builtin));
             }
             FnKind::Stateful(kind) => self.compile_stateful(kind, args, span, depth),
         }
@@ -136,7 +136,7 @@ impl<S: Storage> Compiler<S> {
             return;
         };
         self.compile_expr(&args[val_arg], depth + 1);
-        self.storage.push(&mut self.code, make_op(base, len));
+        self.code.push(make_op(base, len));
     }
 
     fn compile_delay_read(&mut self, args: &[Expr], span: Span, depth: usize) {
@@ -173,6 +173,6 @@ impl<S: Storage> Compiler<S> {
             return;
         };
         self.compile_expr(&args[1], depth + 1);
-        self.storage.push(&mut self.code, Op::DelayRead(idx as u8));
+        self.code.push(Op::DelayRead(idx as u8));
     }
 }

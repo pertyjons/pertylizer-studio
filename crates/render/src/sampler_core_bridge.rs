@@ -2,7 +2,6 @@
 //! This is a conformance bridge, not the complete saved-performance lowerer.
 mod bank;
 mod convert;
-use bank::{BankPcmKey, StagedPcm};
 pub use bank::{SamplerContent, SamplerResourceBank};
 pub use convert::prepare_tuning;
 use convert::{checked, derived_frame, derived_region};
@@ -20,8 +19,7 @@ use perty_engine::{
     },
     sample::{
         KeyRange, LoopRegion, PitchTracking, PlayDirection, PlayMode, PlaybackRegion,
-        PreparedSample, PreparedSampleStorageQuote, SampleFrame, SampleMap, SampleMapRef,
-        SampleRef, SampleStorageError, SampleValueCount, SampleZone, VelocityRange,
+        PreparedSample, SampleFrame, SampleMap, SampleMapRef, SampleRef, SampleZone, VelocityRange,
         selection::{SelectionLimits, SelectionRequirements},
     },
     tuning::PreparedTuning,
@@ -29,8 +27,8 @@ use perty_engine::{
 use perty_project::{
     assets::{
         AssetEncoding, AssetId, CanonicalAssetLease, DerivedPcmFrame, DerivedPcmRegion,
-        PcmPreparationAlgorithm, PcmPreparationError, PcmPreparationGeometry, PcmPreparationLimits,
-        PcmPreparationProfile, PcmPreparationQuote, PcmShape, prepare_derived_pcm,
+        PcmPreparationError, PcmPreparationGeometry, PcmPreparationProfile, PcmShape,
+        prepare_derived_pcm,
     },
     authoring::revision::ProjectSnapshot,
     graph::SamplerDefinition,
@@ -38,29 +36,15 @@ use perty_project::{
     tuning::TuningDefinition,
 };
 use thiserror::Error;
-mod storage;
-pub use storage::{SamplerBankEntries, SamplerBankStorageQuote, SamplerProgramStorageQuote};
 #[cfg(test)]
 mod rate_tests;
 #[cfg(test)]
-mod storage_tests;
+mod tests;
 
 #[derive(Debug, Error)]
 pub enum BridgeError {
-    #[error("sampler bank backing layout overflows for {0}")]
-    Layout(&'static str),
-    #[error("sampler bank backing capacity violated for {0}")]
-    Capacity(&'static str),
-    #[error(transparent)]
-    PcmStorage(#[from] SampleStorageError),
     #[error(transparent)]
     Preparation(#[from] PcmPreparationError),
-    #[error("cannot reserve {what}: {source}")]
-    Allocation {
-        what: &'static str,
-        #[source]
-        source: std::collections::TryReserveError,
-    },
     #[error("sampler bridge refuses unsupported or inconsistent {0}")]
     Unsupported(&'static str),
 }

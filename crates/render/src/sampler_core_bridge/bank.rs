@@ -7,43 +7,6 @@ pub(super) struct BankPcmKey {
     pub(super) geometry: PcmPreparationGeometry,
 }
 
-impl BankPcmKey {
-    pub(super) fn compare(self, other: Self) -> std::cmp::Ordering {
-        self.source
-            .cmp(&other.source)
-            .then_with(|| {
-                self.geometry
-                    .source_region()
-                    .start()
-                    .cmp(&other.geometry.source_region().start())
-            })
-            .then_with(|| {
-                self.geometry
-                    .source_region()
-                    .end()
-                    .cmp(&other.geometry.source_region().end())
-            })
-            .then_with(|| {
-                self.geometry
-                    .profile()
-                    .rate()
-                    .as_u32()
-                    .cmp(&other.geometry.profile().rate().as_u32())
-            })
-            .then_with(|| {
-                match (
-                    self.geometry.profile().algorithm(),
-                    other.geometry.profile().algorithm(),
-                ) {
-                    (
-                        PcmPreparationAlgorithm::LinearClampedV1,
-                        PcmPreparationAlgorithm::LinearClampedV1,
-                    ) => std::cmp::Ordering::Equal,
-                }
-            })
-    }
-}
-
 pub(super) struct StagedPcm {
     pub(super) source: CanonicalAssetLease,
     pub(super) geometry: PcmPreparationGeometry,
@@ -56,12 +19,6 @@ pub struct SamplerContent {
     pub kind: IrNodeKind,
     pub tuning: PreparedTuning,
     pub requirements: SelectionRequirements,
-}
-
-impl SamplerContent {
-    pub fn map_backing_bytes(&self) -> Result<PreparedBytes> {
-        Ok(self.map.storage_backing_bytes()?)
-    }
 }
 
 /// One capture's unique decoded PCM under an explicit payload-byte limit.
@@ -90,31 +47,6 @@ impl SamplerResourceBank {
     pub const fn used(&self) -> PreparedBytes {
         self.used
     }
-    pub fn storage_quote(
-        &self,
-        node: &SamplerDefinition,
-        host: HostProfile,
-    ) -> Result<SamplerBankStorageQuote> {
-        SamplerBankStorageQuote::for_map(self, node, preparation_profile(host)?)
-    }
-    pub fn pcm_backing_bytes(&self) -> Result<PreparedBytes> {
-        self.samples
-            .iter()
-            .try_fold(PreparedBytes::NONE, |sum, sample| {
-                storage::add(sum, sample.storage_backing_bytes()?)
-            })
-    }
-    pub fn storage_backing_bytes(&self) -> Result<PreparedBytes> {
-        storage::add(
-            storage::add(
-                storage::bytes::<PreparedSample>(SamplerBankEntries::new(self.samples.capacity()))?,
-                storage::bytes::<(BankPcmKey, SampleRef)>(SamplerBankEntries::new(
-                    self.assets.capacity(),
-                ))?,
-            )?,
-            self.pcm_backing_bytes()?,
-        )
-    }
     pub fn prepare(
         &mut self,
         node: &SamplerDefinition,
@@ -137,14 +69,10 @@ impl SamplerResourceBank {
             "node fine tuning outside Core domain",
         )?;
         let profile = preparation_profile(host)?;
-        let quote = self.storage_quote(node, host)?;
-        let mut assets = storage::reserve::<(BankPcmKey, SampleRef)>(
-            quote.zone_entries(),
-            "staged asset references",
-        )?;
-        let mut leases = storage::reserve::<StagedPcm>(quote.zone_entries(), "source leases")?;
+        let mut assets = Vec::new();
+        let mut leases = Vec::new();
         let mut total_bytes = self.used.get();
-        let mut zones = storage::reserve::<SampleZone>(quote.zone_entries(), "sample zones")?;
+        let mut zones = Vec::new();
         for authored in map.zones() {
             let source = data
                 .sampling
@@ -166,8 +94,11 @@ impl SamplerResourceBank {
                 source: source.pcm(),
                 geometry,
             };
-            let sample = if let Some(index) =
-                storage::get(&self.assets, cache_key).or_else(|| storage::get(&assets, cache_key))
+            let sample = if let Some(&(_, index)) = self
+                .assets
+                .iter()
+                .chain(&assets)
+                .find(|(key, _)| *key == cache_key)
             {
                 index
             } else {
@@ -191,21 +122,17 @@ impl SamplerResourceBank {
                     .checked_add(leases.len())
                     .ok_or(BridgeError::Unsupported("sample table overflow"))?;
                 let index = SampleRef::new(checked(u32::try_from(count), "sample table size")?);
-                storage::insert(&mut assets, cache_key, index, "staged asset references")?;
+                assets.push((cache_key, index));
                 let lease = checked(
                     snapshot
                         .assets()
                         .lease(source.pcm(), AssetEncoding::PcmF32LeV1),
                     "PCM asset lease",
                 )?;
-                storage::push(
-                    &mut leases,
-                    StagedPcm {
-                        source: lease,
-                        geometry,
-                    },
-                    "source leases",
-                )?;
+                leases.push(StagedPcm {
+                    source: lease,
+                    geometry,
+                });
                 index
             };
             let playback = derived_region(geometry.project_region(authored.settings().region())?)?;
@@ -267,27 +194,12 @@ impl SamplerResourceBank {
                 }
                 zone = zone.looping(loop_region);
             }
-            storage::push(&mut zones, zone, "sample zones")?;
+            zones.push(zone);
         }
         let map = SampleMap::first_match(zones);
         let req = checked(SelectionRequirements::for_map(&map), "selector preflight")?;
         let prepared_tuning = prepare_tuning(tuning)?;
-        let mut decoded = storage::reserve::<PreparedSample>(
-            SamplerBankEntries::new(leases.len()),
-            "PCM staging",
-        )?;
-        // A separate full-capacity candidate keeps both accepted arrays unchanged on every refusal.
-        let mut candidate = if leases.is_empty() {
-            None
-        } else {
-            Some((
-                storage::reserve::<PreparedSample>(quote.bank_entries(), "PCM bank candidate")?,
-                storage::reserve::<(BankPcmKey, SampleRef)>(
-                    quote.bank_entries(),
-                    "asset cache candidate",
-                )?,
-            ))
-        };
+        let mut decoded = Vec::new();
         for staged in leases {
             let lease = staged.source;
             let geometry = staged.geometry;
@@ -300,32 +212,17 @@ impl SamplerResourceBank {
                     .bytes()
                     .get(24..)
                     .ok_or(BridgeError::Unsupported("PCM payload"))?;
-                let count = bytes.len() / 4;
-                let mut frames =
-                    storage::reserve::<f32>(SamplerBankEntries::new(count), "PCM payload")?;
                 let (samples, remainder) = bytes.as_chunks::<4>();
                 if !remainder.is_empty() {
                     return Err(BridgeError::Unsupported("PCM scalar alignment"));
                 }
-                for bytes in samples {
-                    storage::push(&mut frames, f32::from_le_bytes(*bytes), "PCM payload")?;
-                }
-                frames
+                samples
+                    .iter()
+                    .map(|bytes| f32::from_le_bytes(*bytes))
+                    .collect()
             } else {
-                let quote = PcmPreparationQuote::for_source(
-                    shape,
-                    geometry.source_region(),
-                    geometry.profile(),
-                )?;
-                let prepared = prepare_derived_pcm(
-                    &lease,
-                    geometry.source_region(),
-                    geometry.profile(),
-                    PcmPreparationLimits {
-                        storage: quote.storage_bytes(),
-                        work: quote.work(),
-                    },
-                )?;
+                let prepared =
+                    prepare_derived_pcm(&lease, geometry.source_region(), geometry.profile())?;
                 let (_source, actual_geometry, frames) = prepared.into_parts();
                 if actual_geometry != geometry {
                     return Err(BridgeError::Unsupported("changed PCM geometry"));
@@ -338,13 +235,11 @@ impl SamplerResourceBank {
                 ChannelLayout::Stereo
             };
             let rate = host.capabilities().sample_rate();
-            let sample = match PreparedSample::prepare(frames, channels, rate) {
-                Err(perty_engine::sample::SampleError::Storage(error)) => {
-                    return Err(BridgeError::PcmStorage(error));
-                }
-                other => checked(other, "prepared PCM")?,
-            };
-            storage::push(&mut decoded, sample, "PCM staging")?;
+            let sample = checked(
+                PreparedSample::prepare(frames, channels, rate),
+                "prepared PCM",
+            )?;
+            decoded.push(sample);
         }
         let play_mode = match node.play_mode {
             perty_project::choices::SamplerPlayMode::OneShot => PlayMode::OneShot,
@@ -376,26 +271,10 @@ impl SamplerResourceBank {
             play_mode,
             direction,
         };
-        if let Some((mut samples, mut cache)) = candidate.take() {
-            for sample in &self.samples {
-                storage::push(&mut samples, sample.clone(), "PCM bank candidate")?;
-            }
-            for (id, sample) in &self.assets {
-                storage::insert(&mut cache, *id, *sample, "asset cache candidate")?;
-            }
-            for sample in decoded {
-                storage::push(&mut samples, sample, "PCM bank candidate")?;
-            }
-            for (id, sample) in assets {
-                storage::insert(&mut cache, id, sample, "asset cache candidate")?;
-            }
-            // No fallible operation follows the first replacement; retained PCM handles already exist.
-            let old_samples = std::mem::replace(&mut self.samples, samples);
-            let old_assets = std::mem::replace(&mut self.assets, cache);
-            self.used = PreparedBytes::measured(total_bytes);
-            drop(old_samples);
-            drop(old_assets);
-        }
+        // Nothing below can fail, so a refused sampler leaves the bank unchanged.
+        self.samples.extend(decoded);
+        self.assets.extend(assets);
+        self.used = PreparedBytes::measured(total_bytes);
         Ok(SamplerContent {
             map,
             kind,

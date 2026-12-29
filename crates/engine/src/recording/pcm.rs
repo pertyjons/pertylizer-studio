@@ -9,7 +9,6 @@ mod storage;
 pub(crate) use custody::PcmCustody;
 pub use custody::PcmCustodyUsage;
 pub use projection::{PcmEndpoint, PcmProjectionInput, PcmProjectionView};
-pub use storage::{PcmCaptureStorageQuote, PcmProjectionStorageInput};
 #[cfg(test)]
 pub(crate) mod tests;
 use crate::{
@@ -25,13 +24,6 @@ use crate::{
 };
 use source::SoftwareSource;
 use thiserror::Error;
-
-/// Supported-build backing for one shared custody body, without any take's PCM,
-/// projection or descriptor buffers. Price each independently retained logical
-/// view explicitly; cloning its Arc need not allocate another physical body.
-pub fn custody_backing_bound() -> Result<PreparedBytes, PcmCaptureError> {
-    PcmCustody::body_backing_bound()
-}
 
 /// A non-reused opened session's seal; authorized successor preparation retains it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

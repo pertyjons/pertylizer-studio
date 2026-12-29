@@ -470,14 +470,19 @@ impl NodeStep {
         out_layout: ChannelLayout,
         inputs: [Option<BufferSlot>; MAX_INPUTS],
         in_place_safe: bool,
-    ) -> Result<Self, crate::compile::storage::PreparationStorageError> {
+    ) -> Self {
         let mut step = Self {
             kernel,
             node,
             prepared,
             out,
             out_layout,
-            io: step_storage::prepare(inputs)?,
+            io: Box::new([StepInputs {
+                auxiliary: [None; MAX_AUXILIARY_OUTPUTS],
+                inputs,
+                bindings: [InputBinding::Unpatched; MAX_INPUTS],
+                order: [u8::MAX; MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS],
+            }]),
             host_input: false,
             in_place_safe,
             role: NodeRole::Unclassified,
@@ -487,7 +492,7 @@ impl NodeStep {
         // have no offset yet; [`Self::remap`] resolves the order again over the regions
         // they were assigned, which is the order the binding actually walks.
         step.resolve(&[]);
-        Ok(step)
+        step
     }
 
     /// Attach lowering's instance or shared-sum classification to this step.
@@ -1899,27 +1904,6 @@ impl CompiledPlan {
             .checked_add(self.path_latencies.prepared_bytes())
     }
 
-    /// Actual backing introduced by post-lowering preparation; moved lowering/path owners are separate.
-    pub fn post_lowering_storage_bytes(
-        &self,
-    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
-    {
-        use crate::compile::storage::{PreparationStage, StorageContext};
-        let s = StorageContext::new(PreparationStage::Finalization);
-        let mut bytes = crate::quantities::PreparedBytes::NONE;
-        for term in [
-            s.bytes::<HeldNoteCount>(self.note_producer_ranges.capacity())?,
-            s.bytes::<EventCount>(self.note_producer_holds.capacity())?,
-            s.bytes::<crate::ir::AuthoredSourceDeclaration>(self.authored_sources.capacity())?,
-            s.bytes::<crate::script::PreparedScript>(self.prepared_scripts.capacity())?,
-        ] {
-            bytes = s.add(bytes, term)?;
-        }
-        for script in &self.prepared_scripts {
-            bytes = s.add(bytes, script.storage_backing_bytes()?)?;
-        }
-        Ok(bytes)
-    }
     pub(crate) fn install_scripts(&mut self, scripts: Vec<crate::script::PreparedScript>) {
         self.prepared_scripts = scripts;
     }
@@ -2185,6 +2169,7 @@ impl CompiledPlan {
     }
 
     /// Number of physical instances belonging to `instance_groups[position]` (cold helper).
+    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn instance_group_len(&self, position: usize) -> usize {
         if self.voice_identity_map.is_empty() {
             return self.voice_instances().get() as usize;
@@ -2965,7 +2950,3 @@ impl CompiledPlan {
 mod sampler_storage_tests;
 
 mod sampler_hot;
-
-pub(crate) mod step_storage;
-
-mod storage;

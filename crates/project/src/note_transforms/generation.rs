@@ -18,7 +18,6 @@ impl ProjectDocument {
             })
             .into());
         }
-        let quote = NotePreparationStorageQuote::for_pattern(self, pattern, limits)?;
         let pattern_requires = match pattern.note_graph {
             Some(graph) => {
                 self.analyze_note_graph(graph, limits.graph)
@@ -28,32 +27,25 @@ impl ProjectDocument {
             }
             None => true,
         };
-        let mut selected =
-            SelectedNoteIds::prepare(quote.raw_hosts()).map_err(NoteTransformError::from)?;
+        let mut selected = BTreeSet::new();
         if pattern_requires {
-            let mut inputs = FixedMap::prepare(
-                NotePreparationEntries::new(quote.raw_hosts().get()),
-                "seed decisions",
-            )?;
+            let mut inputs = BTreeMap::new();
             for note in &pattern.notes {
                 let required = if let Some(graph) = note.note_graph {
-                    if !inputs.contains_key(&graph) {
-                        let _previous = inputs.insert(
-                            graph,
+                    match inputs.entry(graph) {
+                        Entry::Occupied(known) => *known.get(),
+                        Entry::Vacant(slot) => *slot.insert(
                             self.analyze_note_graph(graph, limits.graph)
                                 .map_err(NoteTransformError::from)?
                                 .seeded_input()
                                 == NoteGridSeedInput::Required,
-                        )?;
+                        ),
                     }
-                    *inputs.get(&graph).ok_or(NoteTransformError::Analysis(
-                        NoteGridAnalysisError::NotNoteGraph(graph),
-                    ))?
                 } else {
                     true
                 };
                 if required {
-                    selected.insert(note.id).map_err(NoteTransformError::from)?;
+                    let _new = selected.insert(note.id);
                 }
             }
         }
@@ -74,7 +66,7 @@ impl ProjectDocument {
             ),
         }
         .map_err(NoteTransformError::from)?;
-        let mut controls = ControlCache::prepare(quote.cache_entries(), "control cache")?;
+        let mut controls = ControlCache::new();
         let mut tempo_required = false;
         for graph in pattern.note_graph.into_iter().chain(
             pattern
@@ -83,7 +75,7 @@ impl ProjectDocument {
                 .filter(|_| pattern_requires)
                 .filter_map(|n| n.note_graph),
         ) {
-            if !controls.contains_key(&graph) {
+            if let Entry::Vacant(slot) = controls.entry(graph) {
                 let analysis = self
                     .analyze_note_graph(graph, limits.graph)
                     .map_err(NoteTransformError::from)?;
@@ -91,8 +83,7 @@ impl ProjectDocument {
                     .native_external_reads()
                     .iter()
                     .any(|read| read.source == crate::note_grid::NoteGridReadSource::Tempo);
-                let _previous =
-                    controls.insert(graph, self.prepare_control_graph(graph, limits.graph)?)?;
+                let _added = slot.insert(self.prepare_control_graph(graph, limits.graph)?);
             }
         }
         Ok((sources, controls, tempo_required))
@@ -114,10 +105,7 @@ impl ProjectDocument {
             .ok_or(NoteTransformError::Analysis(
                 NoteGridAnalysisError::NotNoteGraph(graph),
             ))?;
-        let mut sources = ControlGraph::prepare(
-            NotePreparationEntries::new(graph_data.nodes.len()),
-            "control graph",
-        )?;
+        let mut sources = ControlGraph::new();
         for node in analysis.stream_spine() {
             if !matches!(
                 graph_config(graph_data, *node)?,
@@ -130,7 +118,7 @@ impl ProjectDocument {
             }) {
                 let config = graph_config(graph_data, edge.from)?;
                 let source = ControlSource::prepare(graph, edge.from, config)?;
-                if sources.insert(*node, source)?.is_some() {
+                if sources.insert(*node, source).is_some() {
                     return Err(
                         NoteTransformError::Analysis(NoteGridAnalysisError::InputWriter(*node))
                             .into(),
@@ -164,12 +152,12 @@ impl ProjectDocument {
             .ok_or(NoteTransformError::Arithmetic { node })?;
         let steps = u64::from(steps.get());
         let pulses = u64::from(pulses.get()).min(steps);
-        let mut notes = MaterialBuffer::prepare(ledger.limits.material)?;
+        let mut notes = Vec::new();
         if steps == 0 || pulses == 0 || step_length.as_u64() == 0 {
-            return notes.finish();
+            return Ok(notes);
         }
         let Some(mut tick) = context.window.first_boundary(*step_length) else {
-            return notes.finish();
+            return Ok(notes);
         };
         while tick < context.window.end() {
             ledger.charge(Some(node))?;
@@ -210,6 +198,7 @@ impl ProjectDocument {
             };
             tick = LocalNoteTick::new(next);
         }
-        notes.finish()
+        // The window is walked forward, so the notes are already in onset order.
+        Ok(notes)
     }
 }

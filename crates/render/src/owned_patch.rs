@@ -19,9 +19,9 @@ pub use fault::{Disposition, Fault};
 use fault::{checked, unsupported};
 use limits::check_pcm_profile;
 pub use limits::{MixPolicy, NativeLimits, SourcePassCount};
-use lower::{GraphProduct, lower_graph, lower_graph_ir};
 #[cfg(test)]
-use lower::{active_nodes, simple_kind};
+use lower::simple_kind;
+use lower::{GraphProduct, lower_graph, lower_graph_ir};
 use perty_engine::{
     articulation::NoteLane,
     compile::{RenderConfig, compile as compile_core},
@@ -62,43 +62,27 @@ use perty_project::{
     timeline::{PatternPlacement, Placement},
     tuning::TuningSelection,
 };
-pub use program::{BindingTableQuote, NativeProgram};
+pub use program::NativeProgram;
 use route::{
-    Binding, CompilerBindings, GraphRoute, PerformanceStage, bind_instance, binding,
-    compiler_bindings, master_gain, master_gain_for_route, performance_stages, source_placement,
-    track_lane, validate_settings,
+    Binding, CompilerBindings, GraphRoute, PerformanceStage, bind_instance, compiler_bindings,
+    master_gain, master_gain_for_route, performance_stages, source_placement, track_lane,
+    validate_settings,
 };
 use sockets::{authored_outlet, control_mixer_input_port, oscillator_audio_modulation_port};
+use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
-#[cfg(test)]
-use voices::require_no_stealing;
-use voices::{
-    ProducerShape, declarations, stealing_disposition, stealing_policy, voice_allocation,
-};
+use voices::{declarations, stealing_disposition, stealing_policy, voice_allocation};
 mod automation;
-mod bindings;
-use bindings::NativeSet;
-pub use bindings::{BindingEntries, NativeBindings};
 mod effects;
 mod mod_grids;
 pub use mod_grids::{MixChannel, ModGridReach, ModGridRefusal, mod_grid_channels};
 mod modulation;
 pub(super) mod project_graph;
 mod sources;
-mod timing_sites;
 pub use modulation::{
     CUTOFF_MOD_SEMITONES, LoweredModulation, ModGridTargetIdentity, NativeModulationIdentity,
 };
 pub use sources::{NativeIntent, VoiceFilter};
-pub use timing_sites::TimingSiteStorageQuote;
-mod source_storage;
-pub use source_storage::{SourceAssemblyStorageQuote, SourceStorageEntries};
-mod graph_storage;
-pub use graph_storage::GraphAuxiliaryStorageQuote;
-mod ir_storage;
-pub use ir_storage::NativeGraphArrayStorageQuote;
-mod core_storage;
-pub use core_storage::NativeCoreStorageQuote;
 
 type Result<T> = std::result::Result<T, Fault>;
 
@@ -165,8 +149,6 @@ fn compile_route(
         ));
     }
     let ready = lower_graph_ir(snapshot, route, host, limits, policy)?;
-    #[cfg(test)]
-    core_storage::hooks::core_entry();
     let plan = compile_core(&ready.ir, &RenderConfig::new(host)).into_plan()?;
     let target = plan
         .resolve_note(ready.gate)

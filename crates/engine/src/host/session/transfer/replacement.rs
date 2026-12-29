@@ -12,7 +12,7 @@ pub use observation::{
     ObservationReplacementOutcome,
 };
 mod running;
-pub use running::{RunningEditMode, RunningExactResetStorageQuote, RunningReplacementRequest};
+pub use running::{RunningEditMode, RunningReplacementRequest};
 #[cfg(test)]
 mod stopped_observation_tests;
 #[cfg(test)]
@@ -73,12 +73,6 @@ pub enum PlanReplacementRefusal {
 /// Owning packet misuse and off-thread preparation errors.
 #[derive(Debug, Error)]
 pub enum PlanReplacementError {
-    #[error(transparent)]
-    Storage(#[from] crate::schedule::ScheduleStorageError),
-    #[error(transparent)]
-    IdentityStorage(#[from] crate::identity::IdentityStorageError),
-    #[error("running reset backing layout is not representable")]
-    RunningLayout,
     #[error("replacement requires acknowledged stopped transport with no command credits")]
     Transport,
     #[error("outgoing control still owns note obligations")]
@@ -117,21 +111,6 @@ pub enum PlanReplacementError {
     OutgoingTable,
     #[error("compatible migration preparation failed: {0}")]
     Migration(#[from] crate::render::GlobalMigrationError),
-}
-
-impl From<super::SessionPreparationStorageError> for PlanReplacementError {
-    fn from(error: super::SessionPreparationStorageError) -> Self {
-        use super::SessionPreparationStorageError;
-        // Preserve each actual cause without nesting the large SessionError in
-        // another wrapper. These causes originate during cold preparation.
-        match error {
-            SessionPreparationStorageError::Session(error) => HostError::from(error).into(),
-            SessionPreparationStorageError::Layout(error) => Self::Storage(error),
-            SessionPreparationStorageError::Identity(error) => Self::IdentityStorage(error),
-            SessionPreparationStorageError::Renderer(error) => HostError::from(error).into(),
-            SessionPreparationStorageError::Publication(error) => HostError::from(error).into(),
-        }
-    }
 }
 
 /// A scalar receipt survives off-thread destruction of all retired resources.

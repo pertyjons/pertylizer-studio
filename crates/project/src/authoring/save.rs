@@ -14,7 +14,6 @@ use super::{
     operations::{ApplicationCore, ApplicationLimits, CanonicalCapture, HistoryStateId},
     revision::{ExpectedRevision, OpenInstanceRegistry, ProjectRevision, SnapshotLifetime},
 };
-use crate::snapshot_storage::{SnapshotStorageBytes, SnapshotStorageError, arc_body, bytes};
 use std::{collections::VecDeque, sync::Arc};
 use types::{RecoveryIncarnation, SessionOrdinal};
 
@@ -86,21 +85,7 @@ impl<B: SaveBackend> SaveHost<B> {
                 .recovery_slots
                 .get()
                 .checked_add(limits.recovery_inspections.get())
-                .ok_or(SnapshotStorageError)?;
-            let minimum = bytes::<Self>(1)?
-                .add(arc_body::<()>()?)?
-                .add(bytes::<SessionSlot>(limits.sessions.get())?)?
-                .add(bytes::<PendingSave>(
-                    limits
-                        .queued_per_session
-                        .get()
-                        .checked_mul(limits.sessions.get())
-                        .ok_or(SnapshotStorageError)?,
-                )?)?
-                .add(bytes::<Option<RecoveryRow<B>>>(recovery_capacity)?)?;
-            if minimum > limits.storage {
-                return Err(SaveError::Capacity);
-            }
+                .ok_or(SaveError::Capacity)?;
             let mut sessions = Vec::new();
             sessions.try_reserve_exact(limits.sessions.get())?;
             for _ in 0..limits.sessions.get() {
@@ -117,7 +102,7 @@ impl<B: SaveBackend> SaveHost<B> {
             Ok(storage) => storage,
             Err(cause) => return Err(SaveBuildError { backend, cause }),
         };
-        let host = Self {
+        Ok(Self {
             staging_for: None,
             recovery_policy: backend.recovery_policy(),
             backend,
@@ -128,52 +113,9 @@ impl<B: SaveBackend> SaveHost<B> {
             last_session: SessionOrdinal(0),
             last_recovery: RecoveryIncarnation(0),
             offer: None,
-        };
-        if let Err(cause) = host.check_extra(SnapshotStorageBytes::NONE) {
-            return Err(SaveBuildError {
-                backend: host.backend,
-                cause,
-            });
-        }
-        Ok(host)
+        })
     }
 
-    pub fn retained_storage_bytes(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
-        let mut total = bytes::<Self>(1)?
-            .add(arc_body::<()>()?)?
-            .add(bytes::<SessionSlot>(self.sessions.capacity())?)?
-            .add(bytes::<Option<RecoveryRow<B>>>(self.recovery.capacity())?)?;
-        for slot in &self.sessions {
-            total = total.add(bytes::<PendingSave>(slot.queue.capacity())?)?;
-            if let Some(state) = &slot.state {
-                total = total.add(arc_body::<()>()?)?.add(arc_body::<()>()?)?;
-                total = total.add(bytes::<(SavePath, Option<crate::format::PublicationId>)>(
-                    state.uncertain_destinations.capacity(),
-                )?)?;
-                for (path, _) in &state.uncertain_destinations {
-                    total = total.add(path.storage()?)?;
-                }
-                if let Some(path) = &state.active {
-                    total = total.add(path.storage()?)?;
-                }
-            }
-            for pending in &slot.queue {
-                total = total
-                    .add(arc_body::<()>()?)?
-                    .add(pending.capture.storage_bytes())?
-                    .add(pending.intent.storage()?)?;
-            }
-        }
-        // Line/head backing and durable archive leases are owned by the
-        // backend's separate recovery grant, never the manual capture grant.
-        Ok(total)
-    }
-    fn check_extra(&self, extra: SnapshotStorageBytes) -> HostResult<(), B> {
-        if self.retained_storage_bytes()?.add(extra)? > self.limits.storage {
-            return Err(SaveError::Capacity);
-        }
-        Ok(())
-    }
     fn check_published_session(&self, id: &SaveSessionId) -> HostResult<(), B> {
         let state = self.state(self.session_index(id)?)?;
         if state.staged_for.is_some_and(|incumbent| {
@@ -284,13 +226,7 @@ impl<B: SaveBackend> SaveHost<B> {
             .last_sequence
             .next()
             .ok_or(SaveError::CounterExhausted)?;
-        let capture = application.capture(expected, self.limits.capture_storage)?;
-        self.check_extra(
-            capture
-                .storage_bytes()
-                .add(intent.storage()?)?
-                .add(arc_body::<()>()?)?,
-        )?;
+        let capture = application.capture(expected)?;
         let request = SaveRequestId {
             session: id.clone(),
             sequence,

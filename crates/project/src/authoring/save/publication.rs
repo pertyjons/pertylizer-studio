@@ -1,14 +1,9 @@
 use super::*;
 
 impl<B: SaveBackend> SaveHost<B> {
-    pub(super) fn receipt<T>(&self) -> HostResult<Vec<RecoveryCleanup<B::Error>>, B> {
+    pub(super) fn receipt(&self) -> HostResult<Vec<RecoveryCleanup<B::Error>>, B> {
         let mut receipts = Vec::new();
         receipts.try_reserve_exact(self.recovery.len())?;
-        if bytes::<T>(1)?.add(bytes::<RecoveryCleanup<B::Error>>(receipts.capacity())?)?
-            > self.limits.receipt_storage
-        {
-            return Err(SaveError::Capacity);
-        }
         Ok(receipts)
     }
     /// Resolve exactly the front request. Every failure returns its admitted ID
@@ -44,7 +39,7 @@ impl<B: SaveBackend> SaveHost<B> {
         if matches!(pending.intent, SaveIntent::Autosave) {
             return self.publish_autosave(index, pending);
         }
-        let mut cleanup = self.receipt::<SavePublication<B::Error>>()?;
+        let mut cleanup = self.receipt()?;
         let requested = match &pending.intent {
             SaveIntent::Save => self
                 .sessions
@@ -66,22 +61,12 @@ impl<B: SaveBackend> SaveHost<B> {
             SaveIntent::ExportCopy(_) | SaveIntent::ExportPortable(_, _)
         );
         self.check_destination(&target, Some(index), export)?;
-        let receipt_storage = bytes::<SavePublication<B::Error>>(1)?
-            .add(bytes::<RecoveryCleanup<B::Error>>(cleanup.capacity())?)?
-            .add(target.storage()?)?;
-        if receipt_storage > self.limits.receipt_storage {
-            return Err(SaveError::Capacity);
-        }
         let replacement = if export {
             None
         } else {
             Some(target.try_clone()?)
         };
         self.check_destination(&target, Some(index), export)?;
-        // Include every newly discovered recovery row in the prospective total.
-        if let Some(path) = &replacement {
-            self.check_extra(path.storage()?)?;
-        }
         // Resolve active aliases before the filesystem cut: replacement may
         // change inode identity, and no fallible probe may follow that cut.
         let replaces_active = if let Some(active) = self
@@ -102,21 +87,6 @@ impl<B: SaveBackend> SaveHost<B> {
             .ok_or(SaveError::ExpiredSession)?
             .uncertain_destinations;
         let prior = ledger.iter().position(|(path, _)| path == &target);
-        // Preflight space for either outcome before the irreversible write.
-        // On refusal the old ledger and all its witnesses stay usable.
-        let mut expanded = None;
-        if !export && prior.is_none() && ledger.len() == ledger.capacity() {
-            let count = ledger.len().checked_add(1).ok_or(SaveError::Capacity)?;
-            let mut next = Vec::new();
-            next.try_reserve_exact(count)?;
-            self.check_extra(
-                bytes::<(SavePath, Option<crate::format::PublicationId>)>(
-                    next.capacity() - ledger.capacity(),
-                )?
-                .add(target.storage()?)?,
-            )?;
-            expanded = Some(next);
-        }
         let state = self
             .sessions
             .get_mut(index)
@@ -129,12 +99,8 @@ impl<B: SaveBackend> SaveHost<B> {
                 snapshot.document().candidate(),
                 snapshot.assets(),
                 policy,
-                self.limits.capture_storage,
             )
             .map_err(|error| SaveError::Portable(Box::new(error)))?;
-            if receipt_storage.add(image.redaction_backing()?)? > self.limits.receipt_storage {
-                return Err(SaveError::Capacity);
-            }
             let outcome = self
                 .backend
                 .write_portable(&target, &image)
@@ -174,10 +140,6 @@ impl<B: SaveBackend> SaveHost<B> {
                     if let Some(index) = prior {
                         state.uncertain_destinations[index].1 = publication;
                     } else {
-                        if let Some(mut next) = expanded {
-                            next.append(&mut state.uncertain_destinations);
-                            state.uncertain_destinations = next;
-                        }
                         state.uncertain_destinations.push((path, publication));
                     }
                 }
@@ -239,7 +201,7 @@ impl<B: SaveBackend> SaveHost<B> {
         if self.offer.is_some() {
             return Err(SaveError::RecoveryOfferPending);
         }
-        let mut cleanup = self.receipt::<SavePublication<B::Error>>()?;
+        let mut cleanup = self.receipt()?;
         let owner = pending.id.session.ordinal;
         let row_index = self.ensure_session_recovery(owner)?;
         let incarnation = self.next_recovery()?;
