@@ -1017,7 +1017,8 @@ storage assigned to compiled signal lifetimes.
 
     Activation ends note-source state. For a controller source it restores both the last
     override and the last optional controller value, never a flattened result, in one sealed
-    `ControllerRestore` event. Catch-up therefore still costs one event per addressable
+    `ControllerRestore` event. During arrangement playback, a live value that the caller has
+    set replaces the catch-up value of its parameter, on a seek and on a loop wrap. Catch-up therefore still costs one event per addressable
     parameter; clearing a controller after a seek reveals the pre-seek automation value.
     New source parameters use `Smoothing::None`; no amplitude smoothing policy changes.
 
@@ -1455,6 +1456,10 @@ storage assigned to compiled signal lifetimes.
     PRNG; allocation counting starts before the first evaluation.
 
 ## Exclusive compiled loops
+
+A pattern loop chases notes, which `SOUND-INV-018` declines for ordinary activation. After a
+seek, and after an edit that replaces the loop, a note that spans the position starts again
+there. An arrangement seek leaves such a note silent until its next onset.
 
 ADR-0065 amends SOUND-INV-018 and the loop scope of ADR-0032, ADR-0046,
 ADR-0047, ADR-0050 and ADR-0055. `CompiledLoopStream` exclusively owns the
@@ -2109,6 +2114,10 @@ from current-quantum ordering. The node reads its previous quantum's history; a 
 read, so liveness and the last-read condition prohibit earlier in-place mutation of its
 source. History and capture metadata are admitted before rendering. No topology work or
 allocation runs in either phase of the boundary.
+
+A modulation route has a cut of its own. Lowering gives a route the
+`ModulationTiming::PreviousQuantum` timing when it would close a cycle of current-quantum
+routes, so its target reads the source one quantum later.
 
 Every remaining cycle is refused. A boundary in a modulation source's transitive prepass
 dependencies is refused. The boundary is exactly `Q` plan frames and requires explicit

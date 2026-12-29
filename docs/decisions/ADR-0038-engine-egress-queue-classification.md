@@ -356,3 +356,13 @@ accepted, `LIMIT-0017` remains `Investigating` under this record.
   from evidence rather than a capacity nobody has had to think about.
 - Phase 3's renderer-ingress work finds that ingress and egress need one common queue contract, which would make this
   record a part of that one rather than a standalone rule.
+
+## As built
+
+Studio's level meters show that readings were lost, without a count.
+[HOST-INV-019](../specs/spec-host-profile-and-render-limits.md) accepts such a sign.
+Playback reports reach the user interface through a mailbox of eight. A position, a
+recording preview or a sign of sound that does not fit is dropped, because a newer one
+follows. Outcomes, warnings and played keys wait with the worker, where a newer outcome or
+warning of an edit can replace an older one. Past their limits, the user interface is told
+that played keys or warnings are missing.

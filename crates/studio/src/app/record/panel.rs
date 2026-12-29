@@ -67,7 +67,7 @@ impl Recorder {
             toolbar::explained(
                 "record-apply",
                 Button::new("Apply", move |_| apply.apply()).enabled(self.applicable.read_only()),
-                "Add the chosen passes to the pattern as one undo step",
+                "Add the chosen passes to the pattern as one undo step, and remove the rest",
             ),
             toolbar::explained(
                 "record-discard",

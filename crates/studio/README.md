@@ -987,7 +987,7 @@ to select a block over rows and tracks. All its patterns change together, as one
 5. Choose passes. The panel says how many notes Apply adds, removes and trims, and
    what is missing when a note was held between passes. **Listen to chosen passes**
    plays them with the loop.
-6. **Apply** adds them as one undo step. **Discard** removes the take. A take is only in
+6. **Apply** adds them as one undo step and removes the passes you did not choose. **Discard** removes the take. A take is only in
    memory, so Studio asks for one of the two before it quits or opens another project.
 
 Choose **Mode** and **Snap** before recording. Overdub adds notes. Replace also removes

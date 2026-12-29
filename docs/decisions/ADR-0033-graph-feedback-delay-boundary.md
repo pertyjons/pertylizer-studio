@@ -109,3 +109,13 @@ implementation, new files and current specification: no defects. A focused
 independent reread of the typed compressor gain conversion also found no defects.
 The complete repository gate and the direct recurrence, capture, resource and
 transport/voice lifetime checks passed before the implementation commit.
+
+## As built
+
+Clause 3 says that modulation bindings cannot acquire a cut. They have since acquired one.
+A modulation route with the `PreviousQuantum` timing reads its source one quantum later, and
+project lowering chooses it when a route would close a cycle. It is separate from the
+`FeedbackDelay` boundary. Audio, gate and control cables still need that boundary, and the
+prepass of modulation still cannot follow it, because no source there may read audio. The
+[Sound Core specification](../specs/spec-sound-core-render-contract.md) states the rule.
+No record decided it.
