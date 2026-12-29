@@ -18,7 +18,7 @@ impl ProgressiveKnob {
                 cx.request_focus();
             }
             PointerKind::Press(PointerButton::Primary)
-                if self.begin(cx, Gesture::Drag { y, moved: false })? =>
+                if self.begin(cx, Gesture::Drag { y })? =>
             {
                 cx.request_focus();
                 if self
@@ -29,7 +29,7 @@ impl ProgressiveKnob {
                     // A double-click restores the exact default.
                     self.clicks.reset();
                     let default = self.default_value()?;
-                    self.reach_value(default)?;
+                    self.preview(default)?;
                     self.finish(cx)?;
                 } else {
                     cx.capture_pointer()?;
@@ -40,24 +40,14 @@ impl ProgressiveKnob {
                 if !e.is_outside() {
                     self.move_to(cx, y)?;
                 }
-                if matches!(
-                    self.active.as_ref().map(|a| a.gesture),
-                    Some(Gesture::Drag { moved: false, .. })
-                ) {
-                    // A click without movement records no edit.
-                    self.cancel(cx);
-                } else {
-                    self.finish(cx)?;
-                }
+                self.finish(cx)?;
             }
             PointerKind::Scroll(delta)
                 if cx.focused() && delta.y() != 0.0 && self.active.is_none() =>
             {
                 let fine = if cx.modifiers().shift { FINE } else { 1.0 };
-                if self.begin(cx, Gesture::Drag { y, moved: false })? {
-                    if let Some(from) = self.active.as_ref().map(|a| a.position) {
-                        self.reach(from - delta.y().signum() * STEP * fine)?;
-                    }
+                if self.begin(cx, Gesture::Drag { y })? {
+                    self.step(-delta.y().signum() * STEP * fine)?;
                     self.finish(cx)?;
                 }
             }
@@ -83,10 +73,9 @@ impl ProgressiveKnob {
             return Ok(InputOutcome::Handled);
         }
         let step = STEP * if k.modifiers().shift { FINE } else { 1.0 };
-        // Relative to the gesture's position, read once it has begun.
         let target = match key {
-            KeyCode::Home => Target::At(0.0),
-            KeyCode::End => Target::At(1.0),
+            KeyCode::Home => Target::At(self.scale.low as f32),
+            KeyCode::End => Target::At(self.scale.high as f32),
             KeyCode::Backspace => Target::Default,
             KeyCode::PageUp => Target::By(10.0 * step),
             KeyCode::PageDown => Target::By(-10.0 * step),
@@ -96,15 +85,15 @@ impl ProgressiveKnob {
         };
         let modifiers = k.modifiers();
         let reach = |knob: &mut Self| match target {
-            Target::At(position) => knob.reach(position),
-            Target::By(delta) => match knob.active.as_ref().map(|a| a.position) {
-                Some(from) => knob.reach(from + delta),
-                None => Ok(()),
-            },
+            Target::At(end) => {
+                let spec = knob.parameter.spec()?;
+                knob.preview(end.clamp(spec.minimum(), spec.maximum()))
+            }
+            Target::By(turns) => knob.step(turns),
             // Backspace restores the exact default, as on pert-ui's knob.
             Target::Default => {
                 let default = knob.default_value()?;
-                knob.reach_value(default)
+                knob.preview(default)
             }
         };
         match e.transition {
@@ -133,7 +122,8 @@ impl ProgressiveKnob {
             return Ok(SetNumberOutcome::Unavailable);
         }
         let spec = self.parameter.spec()?;
-        let value = number as f32;
+        // Adding zero turns -0 into 0.
+        let value = number as f32 + 0.0;
         // The bounds hold for what was asked, before it is rounded. Each is also the
         // decimal it is shown as.
         let (low, high) = (spec.minimum(), spec.maximum());

@@ -1,12 +1,21 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras and test-only Noto Sans at Git commit `ed577aaa`
-(0.3.229). The commit matters because two source trees can report the same
+Studio targets the facade, extras and test-only Noto Sans at Git commit `1dab19b2`
+(0.3.231). The commit matters because two source trees can report the same
 version. See [Cargo.toml](../../crates/studio/Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
 The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
+
+## Upgrade from ed577aaa to 1dab19b2 · 2026-12-29
+
+| pert-ui addition | Use in Studio |
+|---|---|
+| Gestures leave out digits they cannot tell apart | Knobs, faders and number fields get this without changes, so the same gesture sets a slightly other value than before. [`ProgressiveKnob`](../../crates/studio/src/components/progressive.rs) does the same with `ParameterSpec::offset` and `value_at` over its own scale. Check `keys_reach_the_values_of_the_standard_knob` and `a_drag_reaches_the_values_of_the_standard_knob`. |
+| A drag that never changed the value is cancelled | Studio's handlers already end the preview then. The progressive dial cancels too. Check `a_drag_against_the_end_is_no_edit`. |
+| `ParameterSpec::with_decimals` | Not used. It would round typed numbers, and Studio keeps those exactly. |
+| `hidden` instead of `not_in_view` for `set_value`, and names for `Tooltip` | The lab client and the tests need no change. |
 
 ## Upgrade from 94853fb3 to ed577aaa · 2026-12-29
 
@@ -47,7 +56,7 @@ Most of this answers Studio's [feedback on pert-ui-mcp](../ui-tooling/pert-ui-mc
 
 ## Console severity icons · 2026-12-26
 
-At ed577aaa, `SelectableText` flattens rich content, including inline icons.
+At 1dab19b2, `SelectableText` flattens rich content, including inline icons.
 [Console](../../crates/studio/src/console/gutter.rs) paints the three theme
 icons beside one selectable text block. It uses the same focus inset and
 wrap width to locate the first line of each entry. Check after toolkit
