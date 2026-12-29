@@ -7,12 +7,12 @@
 
 use super::{
     MAX_OSCILLATOR_UNISON, OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings,
-    OscillatorWaveform, PitchGlideState, PreparedPitchGlide,
+    OscillatorUnisonCount, OscillatorWaveform, PitchGlideState, PreparedPitchGlide,
 };
 use crate::dsp::{Phase, StereoBalance};
 use crate::dsp_math;
 use crate::hash::RtRng;
-use crate::quantities::{Hertz, SampleRate};
+use crate::quantities::{Hertz, PitchCents, SampleRate};
 
 /// Reference pitch (A4 = 440 Hz) used to interpret `settings.frequency` as the
 /// authored frequency at the reference note.
@@ -479,7 +479,28 @@ pub struct PreparedOscillator {
     pub(crate) unison_norm_gain: f32,
 }
 
+/// The frequency of each unison voice relative to the note, spread evenly over `cents`.
+fn unison_ratios(voices: OscillatorUnisonCount, cents: f32) -> [f32; MAX_UNISON] {
+    let mut ratios = [1.0_f32; MAX_UNISON];
+    let n = voices.as_usize();
+    if n > 1 {
+        for (j, ratio) in ratios.iter_mut().take(n).enumerate() {
+            let t = (j as f32) / (n - 1) as f32 * 2.0 - 1.0;
+            *ratio = dsp_math::cents_to_ratio(
+                PitchCents::new(t * cents * 0.5).unwrap_or(PitchCents::ZERO),
+            );
+        }
+    }
+    ratios
+}
+
 impl PreparedOscillator {
+    /// The unison voices' frequencies relative to the note, spread over `cents`.
+    #[must_use]
+    pub(crate) fn detuned_ratios(&self, cents: f32) -> [f32; MAX_UNISON] {
+        unison_ratios(self.settings.unison_voices, cents)
+    }
+
     /// Prepare oscillator tables from validated authored settings and sample rate.
     ///
     /// Returns `Err("pitch scaling")` if derived pitch scaling leaves the finite
@@ -500,24 +521,19 @@ impl PreparedOscillator {
         }
 
         let n = settings.unison_voices.as_usize();
-        let mut unison_detune_ratios = [1.0_f32; MAX_UNISON];
+        let unison_detune_ratios =
+            unison_ratios(settings.unison_voices, settings.unison_detune.as_f32());
+        if (unison_detune_ratios.iter()).any(|ratio| !ratio.is_finite() || *ratio <= 0.0) {
+            return Err("unison_detune");
+        }
         let center = StereoBalance::CENTER.gains();
         let mut unison_pan_gains = [(center.0.as_f32(), center.1.as_f32()); MAX_UNISON];
 
         if n > 1 {
-            let total_cents = settings.unison_detune.as_f32();
             let spread = settings.unison_spread.as_f32();
             let denom = (n - 1) as f32;
             for j in 0..n {
                 let t = (j as f32) / denom * 2.0 - 1.0;
-                let cents_val = t * total_cents * 0.5;
-                let cents =
-                    crate::quantities::PitchCents::new(cents_val).map_err(|_| "unison_detune")?;
-                let ratio = dsp_math::cents_to_ratio(cents);
-                if !ratio.is_finite() || ratio <= 0.0 {
-                    return Err("unison_detune");
-                }
-                unison_detune_ratios[j] = ratio;
                 let (l, r) = StereoBalance::saturating(t * spread).gains();
                 unison_pan_gains[j] = (l.as_f32(), r.as_f32());
             }
@@ -654,7 +670,7 @@ pub struct OscillatorState {
 
 /// Per-frame modulation and sync inputs for [`OscillatorState::frame`].
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct OscillatorFrameInputs {
+pub(crate) struct OscillatorFrameInputs<'a> {
     /// Combined control + audio FM input sample.
     pub(crate) fm: f32,
     /// Combined control + audio phase-modulation input sample.
@@ -671,6 +687,8 @@ pub(crate) struct OscillatorFrameInputs {
     pub(crate) sync_connected: bool,
     /// Resolved quantum-rate linear output gain, or `None` to use `prepared.settings.level`.
     pub(crate) level: Option<f32>,
+    /// The unison detune now, or `None` to use the authored one.
+    pub(crate) unison_ratios: Option<&'a [f32; MAX_UNISON]>,
     /// Optional per-note pitch articulation (explicit glide override and post-glide vibrato).
     pub(crate) pitch_articulation: Option<crate::articulation::VoicePitchSample>,
 }
@@ -728,8 +746,9 @@ impl OscillatorState {
     pub(crate) fn frame(
         &mut self,
         prepared: &PreparedOscillator,
-        inputs: OscillatorFrameInputs,
+        inputs: OscillatorFrameInputs<'_>,
     ) -> [f32; 4] {
+        let unison_ratios = (inputs.unison_ratios).unwrap_or(&prepared.unison_detune_ratios);
         let settings = &prepared.settings;
         let glided_pitch = self.glide.next_sample_articulated(
             self.pitch,
@@ -784,8 +803,7 @@ impl OscillatorState {
                 let frac = 1.0 - t;
                 let rate_hz = prepared.rate.as_f32();
                 for j in 0..n {
-                    let voice_dt =
-                        ((freq_hz * prepared.unison_detune_ratios[j]) / rate_hz).clamp(0.0, 0.499);
+                    let voice_dt = ((freq_hz * unison_ratios[j]) / rate_hz).clamp(0.0, 0.499);
                     self.phases[j] = Phase::new(frac * voice_dt);
                 }
             }
@@ -812,7 +830,7 @@ impl OscillatorState {
             let mut right = 0.0_f32;
             let gain = prepared.unison_norm_gain;
             for j in 0..n {
-                let voice_freq = freq_hz * prepared.unison_detune_ratios[j];
+                let voice_freq = freq_hz * unison_ratios[j];
                 let (sample, next_phase) =
                     prepared.generate_single_sample(voice_freq, self.phases[j], pm, effective_pw);
                 self.phases[j] = next_phase;
@@ -831,6 +849,7 @@ impl OscillatorState {
     pub(crate) fn render_static_block(
         &mut self,
         prepared: &PreparedOscillator,
+        unison_ratios: &[f32; MAX_UNISON],
         levels: &[f32],
         mut outputs: OscillatorBlockOutputs<'_>,
     ) {
@@ -890,7 +909,7 @@ impl OscillatorState {
             let mut voice_freqs = [0.0_f32; MAX_UNISON];
             let mut voice_dts = [0.0_f32; MAX_UNISON];
             for j in 0..n {
-                let vf = freq_hz * prepared.unison_detune_ratios[j];
+                let vf = freq_hz * unison_ratios[j];
                 voice_freqs[j] = vf;
                 voice_dts[j] = (vf / rate_hz).clamp(0.0, 0.499);
             }

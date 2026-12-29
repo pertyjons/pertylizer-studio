@@ -60,6 +60,19 @@ pub(super) fn node_mod_spec(
         (NodeDefinition::Oscillator(_), "level") => {
             (parameters::OSCILLATOR_LEVEL, ModulationUnit::Physical, 1.0)
         }
+        (NodeDefinition::Oscillator(_), "unison_detune" | "uni_detune") => (
+            parameters::OSCILLATOR_UNISON_DETUNE,
+            ModulationUnit::Physical,
+            100.0,
+        ),
+        (NodeDefinition::SidOscillator(_), "pw_reg") => (
+            parameters::SID_OSCILLATOR_PULSE_WIDTH,
+            ModulationUnit::Normalized,
+            1.0,
+        ),
+        (NodeDefinition::Reverb(_), "mix") => {
+            (parameters::REVERB_MIX, ModulationUnit::Normalized, 1.0)
+        }
         (NodeDefinition::Amplifier(_), "level") => (
             parameters::VOICE_AMPLIFIER_LEVEL,
             ModulationUnit::Decibels,

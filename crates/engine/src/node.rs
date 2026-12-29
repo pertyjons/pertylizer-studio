@@ -87,6 +87,8 @@ pub enum ParameterUnit {
     LinearAmplitude,
     /// A signed linear gain under `PhysicalLinearAdditive` (can be zero or negative).
     LinearGain,
+    /// A pitch distance in cents; any finite value.
+    Cents,
     /// A level in `[0, 1]`.
     NormalizedValue,
     /// A gate: zero or below is released, above zero is held.
@@ -285,6 +287,8 @@ pub enum ParameterDefault {
     LinearAmplitude(crate::quantities::Amplitude),
     /// A signed linear gain.
     LinearGain(crate::quantities::Gain),
+    /// A pitch distance.
+    Cents(crate::quantities::PitchCents),
     /// A level in `[0, 1]`.
     NormalizedValue(crate::quantities::NormalizedValue),
     /// A gate value: zero or below released, above zero held.
@@ -309,6 +313,7 @@ impl ParameterDefault {
             Self::Hertz(_) => ParameterUnit::Hertz,
             Self::LinearAmplitude(_) => ParameterUnit::LinearAmplitude,
             Self::LinearGain(_) => ParameterUnit::LinearGain,
+            Self::Cents(_) => ParameterUnit::Cents,
             Self::NormalizedValue(_) => ParameterUnit::NormalizedValue,
             Self::Gate(_) => ParameterUnit::Gate,
             Self::QualityFactor(_) => ParameterUnit::QualityFactor,
@@ -327,6 +332,7 @@ impl ParameterDefault {
             Self::Hertz(value) => value.as_f32(),
             Self::LinearAmplitude(value) => value.as_f32(),
             Self::LinearGain(value) => value.as_f32(),
+            Self::Cents(value) => value.as_f32(),
             Self::NormalizedValue(value) => value.as_f32(),
             Self::Gate(value) => value.as_f32(),
             Self::QualityFactor(value) => value.as_f32(),
@@ -347,6 +353,7 @@ impl ParameterDefault {
                 crate::quantities::ParameterValue::from_amplitude(value)
             }
             Self::LinearGain(value) => crate::quantities::ParameterValue::from_gain(value),
+            Self::Cents(value) => crate::quantities::ParameterValue::from_cents(value),
             Self::NormalizedValue(value) => crate::quantities::ParameterValue::from_level(value),
             Self::Gate(value) => value,
             Self::QualityFactor(value) => crate::quantities::ParameterValue::from_resonance(value),
@@ -4103,7 +4110,17 @@ static REVERB: NodeDeclaration = NodeDeclaration {
     name: "reverb",
     kernel: kernels::REVERB,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::REVERB_MIX,
+        name: "mix",
+        default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::REVERB_MIX,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -6582,7 +6599,21 @@ static SID_OSCILLATOR: NodeDeclaration = NodeDeclaration {
         AUDIO_OUT,
         SECOND_AUDIO_OUT,
     ],
-    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    controls: &[
+        VOICE_TRIGGER,
+        VOICE_PITCH,
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SID_OSCILLATOR_PULSE_WIDTH,
+            name: "pulse_width",
+            default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SID_OSCILLATOR_PULSE_WIDTH,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -6666,6 +6697,17 @@ static OSCILLATOR: NodeDeclaration = NodeDeclaration {
             law: ModulationLaw::PhysicalLinearAdditive,
             smoothing: Smoothing::None,
             control: kernels::OSCILLATOR_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::OSCILLATOR_UNISON_DETUNE,
+            name: "unison_detune",
+            default: ParameterDefault::Cents(crate::quantities::PitchCents::ZERO),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::OSCILLATOR_UNISON_DETUNE,
             rate: ControlRate::Quantum,
             magnitude: None,
         },

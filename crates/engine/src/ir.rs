@@ -1425,6 +1425,12 @@ pub mod parameters {
     pub const VOICE_AMPLIFIER_PAN: ParameterId = ParameterId::new(1);
     /// An oscillator's signed linear output gain under `PhysicalLinearAdditive`. Quantum-rate.
     pub const OSCILLATOR_LEVEL: ParameterId = ParameterId::new(2);
+    /// The cents between an oscillator's lowest and highest unison voice. Quantum-rate.
+    pub const OSCILLATOR_UNISON_DETUNE: ParameterId = ParameterId::new(3);
+    /// A SID oscillator's pulse width as a part of its 12-bit register. Quantum-rate.
+    pub const SID_OSCILLATOR_PULSE_WIDTH: ParameterId = ParameterId::new(2);
+    /// A reverb's wet part of the output. Quantum-rate.
+    pub const REVERB_MIX: ParameterId = ParameterId::new(0);
     /// A send's level, a linear amplitude under the decibel law (`SOUND-INV-034`).
     /// Quantum-rate.
     pub const SEND_LEVEL: ParameterId = ParameterId::new(0);

@@ -105,6 +105,18 @@ pub(super) fn node_parameter(
         ),
         (NodeDefinition::Filter(_), "resonance") => (parameters::FILTER_RESONANCE, ValueMap::Unit),
         (NodeDefinition::Oscillator(_), "level") => (parameters::OSCILLATOR_LEVEL, ValueMap::Unit),
+        // V1 projects name it `uni_detune`.
+        (NodeDefinition::Oscillator(_), "unison_detune" | "uni_detune") => (
+            parameters::OSCILLATOR_UNISON_DETUNE,
+            ValueMap::LinearRange {
+                min: 0.0,
+                max: 100.0,
+            },
+        ),
+        (NodeDefinition::SidOscillator(_), "pw_reg") => {
+            (parameters::SID_OSCILLATOR_PULSE_WIDTH, ValueMap::Unit)
+        }
+        (NodeDefinition::Reverb(_), "mix") => (parameters::REVERB_MIX, ValueMap::Unit),
         (NodeDefinition::Amplifier(_), "level") => {
             (parameters::VOICE_AMPLIFIER_LEVEL, ValueMap::Unit)
         }

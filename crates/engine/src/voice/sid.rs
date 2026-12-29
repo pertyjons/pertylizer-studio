@@ -1,6 +1,7 @@
 //! Fixed-point SID waveform generator and two-stage half-band decimator.
 use super::{
-    PitchGlideState, SID_FREQ_REG_MAX, SID_SEQ_STEPS, SidModel, SidOscillatorSettings, SidQuality,
+    PitchGlideState, SID_FREQ_REG_MAX, SID_SEQ_STEPS, SidModel, SidOscillatorSettings,
+    SidPulseWidthRegister, SidQuality,
 };
 use crate::quantities::{Hertz, SampleRate};
 const ACC_FRAC_BITS: u32 = 32;
@@ -184,6 +185,8 @@ impl SidOscillatorState {
 pub(crate) struct Chip<'a> {
     pub(crate) s: &'a mut SidOscillatorState,
     pub(crate) settings: &'a SidOscillatorSettings,
+    /// The pulse width now, which automation can move from the authored one.
+    pub(crate) pulse_width: SidPulseWidthRegister,
 }
 impl Chip<'_> {
     pub(crate) fn pitch(&mut self, hz: Hertz) {
@@ -555,7 +558,7 @@ impl Chip<'_> {
             self.s.last_factor = factor;
         }
         let inherited_freq_reg = f64::from(self.effective_freq_reg());
-        let base_pw = self.settings.pw_reg.as_u32();
+        let base_pw = self.pulse_width.as_u32();
         let reg_to_inc = self.reg_to_inc(f64::from(rate.as_f32()) * factor as f64);
         let seq_active = self.settings.seq_len.as_u8() > 0;
         let frame_len = rate.as_f32() / self.settings.clock.frame_rate_hz();

@@ -813,6 +813,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "from_frequency",
         "from_amplitude",
         "from_gain",
+        "from_cents",
+        // `detuned_ratios` fills a fixed array with one `exp2` per voice. It runs once per
+        // quantum, and only while automation holds the detune away from its authored value.
+        "detuned_ratios",
         // `Option::or` and `slice::last`: a select between two options and a bounds-checked
         // accessor returning `Option`. `SOUND-INV-024`'s per-frame read holds the segment's
         // last value for a frame past its buffer — a length only a test harness asks for —

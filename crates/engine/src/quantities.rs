@@ -806,6 +806,11 @@ impl ParameterValue {
         Self(feedback.as_f32())
     }
 
+    /// A validated pitch distance is finite.
+    pub const fn from_cents(cents: PitchCents) -> Self {
+        Self(cents.as_f32())
+    }
+
     /// A validated delay time is finite (`SOUND-INV-033`).
     pub const fn from_delay_time(time: DelayTime) -> Self {
         Self(time.as_f32())

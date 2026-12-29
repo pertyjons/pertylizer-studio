@@ -978,6 +978,7 @@ fn static_block_and_phase_fast_paths_are_bit_identical_to_scalar_reference() {
                     let mut blk_p = [0.0_f32; 64];
                     blk_state.render_static_block(
                         &prepared,
+                        &prepared.unison_detune_ratios,
                         &levels,
                         crate::voice::oscillator::OscillatorBlockOutputs {
                             mono: &mut blk_m,

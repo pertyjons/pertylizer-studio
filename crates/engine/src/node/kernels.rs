@@ -2708,8 +2708,17 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
-        PreparedNode::SidOscillator { .. }
-        | PreparedNode::VoiceSynth { .. }
+        PreparedNode::Reverb { settings, .. } => {
+            (control == REVERB_MIX).then_some(ParameterValue::from_level(settings.mix))
+        }
+        PreparedNode::SidOscillator { settings, .. } => match control {
+            SAMPLER_PITCH => Some(ParameterValue::from_frequency(Hertz::A4)),
+            SID_OSCILLATOR_PULSE_WIDTH => {
+                Some(ParameterValue::from_level(settings.pw_reg.as_normalized()))
+            }
+            _ => None,
+        },
+        PreparedNode::VoiceSynth { .. }
         | PreparedNode::Fof { .. }
         | PreparedNode::VocalTract { .. }
         | PreparedNode::Wavetable { .. }
@@ -2740,7 +2749,6 @@ pub(crate) fn authored_value(
         | PreparedNode::FrequencyShifter { .. }
         | PreparedNode::ModalResonator { .. }
         | PreparedNode::BbdDelay { .. }
-        | PreparedNode::Reverb { .. }
         | PreparedNode::Chorus { .. }
         | PreparedNode::Eq { .. }
         | PreparedNode::Limiter { .. }
@@ -2807,6 +2815,9 @@ pub(crate) fn authored_value(
         PreparedNode::Oscillator(prepared) => match control {
             SAMPLER_PITCH => Some(ParameterValue::from_frequency(Hertz::A4)),
             OSCILLATOR_LEVEL => Some(ParameterValue::from_gain(prepared.settings.level)),
+            OSCILLATOR_UNISON_DETUNE => {
+                Some(ParameterValue::from_cents(prepared.settings.unison_detune))
+            }
             _ => None,
         },
         PreparedNode::VoiceAmplifier { level, pan, .. } => match control {
@@ -2948,6 +2959,12 @@ pub const VOICE_AMPLIFIER_LEVEL: ControlIndex = ControlIndex::new(0);
 pub const VOICE_AMPLIFIER_PAN: ControlIndex = ControlIndex::new(1);
 /// An oscillator's linear output level, quantum-rate under `PhysicalLinearAdditive`.
 pub const OSCILLATOR_LEVEL: ControlIndex = ControlIndex::new(2);
+/// The cents between an oscillator's lowest and highest unison voice, quantum-rate.
+pub const OSCILLATOR_UNISON_DETUNE: ControlIndex = ControlIndex::new(3);
+/// A SID oscillator's pulse width as a part of its register, quantum-rate.
+pub const SID_OSCILLATOR_PULSE_WIDTH: ControlIndex = ControlIndex::new(2);
+/// A reverb's mix, quantum-rate.
+pub const REVERB_MIX: ControlIndex = ControlIndex::new(0);
 /// A send's level, quantum-rate, read per frame from its ramp (`SOUND-INV-034`).
 pub const SEND_LEVEL: ControlIndex = ControlIndex::new(0);
 /// A send's mute, sample-positioned: held from the frame it lands on.
@@ -5274,9 +5291,9 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
     let decay = 0.17 + 0.80 * settings.decay.as_f32();
     let coupling = 0.06 + 0.44 * settings.diffusion.as_f32();
     let hp = 1.0 - (-std::f32::consts::TAU * settings.low_cut.as_f32() / rate).exp();
+    let mix = control_at(io.timeline.rate.ramp(io.ramps, 0), 0, settings.mix.as_f32());
     if io.controls.is_empty() {
         let source = io.inputs[0];
-        let mix = settings.mix.as_f32();
         let width = settings.width.as_f32();
         let Some((left_line, right_line)) = io.history.split_at_mut_checked(io.history.len() / 2)
         else {
@@ -5356,7 +5373,7 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
         *input_low = in_lo;
         return;
     }
-    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
+    stereo_insert_frames(io, mix, |dry, reset, left, right| {
         if reset {
             left.fill(0.0);
             right.fill(0.0);
@@ -10686,7 +10703,15 @@ pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
     else {
         return;
     };
-    let mut chip = crate::voice::sid::Chip { s, settings };
+    let authored_width = settings.pw_reg.as_normalized().as_f32();
+    let width = control_at(io.timeline.rate.ramp(io.ramps, 0), 0, authored_width);
+    let mut chip = crate::voice::sid::Chip {
+        s,
+        settings,
+        pulse_width: crate::voice::SidPulseWidthRegister::from_normalized(
+            NormalizedValue::saturating(width),
+        ),
+    };
     let mut next = 0;
     let connected = std::array::from_fn(|p| !matches!(io.inputs[p], InputBuffer::Unpatched));
     for i in 0..io.out.len() {
@@ -10752,6 +10777,15 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         return;
     };
     let levels = io.timeline.rate.ramp(io.ramps, 0);
+    let authored_detune = prepared.settings.unison_detune.as_f32();
+    let detune = control_at(io.timeline.rate.ramp(io.ramps, 1), 0, authored_detune);
+    let moved;
+    let unison_ratios = if detune.to_bits() == authored_detune.to_bits() {
+        &prepared.unison_detune_ratios
+    } else {
+        moved = prepared.detuned_ratios(detune);
+        &moved
+    };
     let mut mod_unpatched = true;
     for port in 0..9 {
         if !matches!(io.inputs[port], InputBuffer::Unpatched) {
@@ -10768,6 +10802,7 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         let (aux1, rest2) = rest.split_at_mut(1);
         s.render_static_block(
             prepared,
+            unison_ratios,
             levels,
             crate::voice::oscillator::OscillatorBlockOutputs {
                 mono: io.out,
@@ -10813,6 +10848,7 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 sync,
                 sync_connected,
                 level: Some(level),
+                unison_ratios: Some(unison_ratios),
                 pitch_articulation: io.timeline.pitch_sample(i),
             },
         );

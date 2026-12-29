@@ -62,6 +62,11 @@ live_fields! {
     }
     Oscillator {
         level => OSCILLATOR_LEVEL, v => v.as_gain().as_f32();
+        unison_detune => OSCILLATOR_UNISON_DETUNE, v => v.as_cents().as_f32();
+    }
+    SidOscillator {
+        // The engine reads the 12-bit register as a part of its largest value.
+        pw_reg => SID_OSCILLATOR_PULSE_WIDTH, v => v.as_u32() as f32 / 4095.0;
     }
     Amplifier {
         level => VOICE_AMPLIFIER_LEVEL, v => v.as_gain().as_f32();
@@ -86,6 +91,9 @@ live_fields! {
         drive => DISTORTION_DRIVE, v => v.as_normalized().as_f32();
         tone => DISTORTION_TONE, v => v.as_normalized().as_f32();
         mix => DISTORTION_MIX, v => v.as_normalized().as_f32();
+    }
+    Reverb {
+        mix => REVERB_MIX, v => v.as_normalized().as_f32();
     }
     Delay {
         time_left => DELAY_TIME_LEFT, v => v.as_seconds().as_f32();

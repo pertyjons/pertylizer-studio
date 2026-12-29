@@ -8,25 +8,43 @@ time and peak memory of both binaries. Exits 1 if any audio or refusal differs.
 """
 
 import array
+import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDERS = ("assets/examples/native-projects", "fixtures/native-projects")
 RATE = "48000"
-# A render that ends inside a placement is refused, so try longer ones until it fits.
-END_TICKS = [61440 << step for step in range(5)]
-ENDS_EARLY = "program stop disagreement"
+# For a project without placements.
+DEFAULT_END = 61440
 WORKERS = 12
 
 
-def render_until(binary, project, output, end):
+def song_end(project):
+    """Return the tick where the last placement ends."""
+    with zipfile.ZipFile(project) as archive:
+        document = json.loads(archive.read("project.json"))["document"]
+    clips = {"pattern": document["patterns"], "clip": document["automation_clips"]}
+    lengths = {(kind, c["id"]): c["length"] for kind in clips for c in clips[kind]}
+    ends = []
+    for placement in document["placements"]:
+        (placed,) = placement.values()
+        kind = "pattern" if "pattern" in placed else "clip"
+        length = placed.get("length_override") or lengths.get((kind, placed.get(kind)))
+        if length:
+            ends.append(placed["start"] + length)
+    return max(ends, default=DEFAULT_END)
+
+
+def render(binary, project, output):
     """Return (audio path or None, message, CPU seconds, peak MiB)."""
+    end = song_end(project)
     command = [binary, "--render-wav", str(project), str(output), RATE, str(end)]
     with open(output.with_suffix(".log"), "w+b") as log:
         process = subprocess.Popen(command, stdout=log, stderr=log)
@@ -38,14 +56,6 @@ def render_until(binary, project, output, end):
     message = re.sub(r"OpenInstanceId\(\[[^\]]*\]\)", "INSTANCE", message)
     audio = output if process.returncode == 0 else None
     return audio, message, usage.ru_utime + usage.ru_stime, usage.ru_maxrss / 1024
-
-
-def render(binary, project, output):
-    for end in END_TICKS:
-        rendered = render_until(binary, project, output, end)
-        if ENDS_EARLY not in rendered[1]:
-            break
-    return rendered
 
 
 def samples(wav):

@@ -1368,7 +1368,10 @@ storage assigned to compiled signal lifetimes.
     `IrNodeKind::MonoSum` and `IrNodeKind::ControlSum` provide stateless mono audio and
     control fan-in summing (`FanIn::Summed`) in any scope. `VoiceAmplifier` exposes
     `VOICE_AMPLIFIER_PAN` (`BipolarAdditive`) and `Oscillator` exposes `OSCILLATOR_LEVEL`
-    (`ParameterUnit::LinearGain`, `PhysicalLinearAdditive`).
+    (`ParameterUnit::LinearGain`, `PhysicalLinearAdditive`) and `OSCILLATOR_UNISON_DETUNE`
+    (`ParameterUnit::Cents`, `PhysicalLinearAdditive`). `SidOscillator` exposes
+    `SID_OSCILLATOR_PULSE_WIDTH`, a part of the 12-bit register, and `Reverb` exposes
+    `REVERB_MIX`; both are normalized.
 
     **The LFO.** A control-domain output (`out`) plus optional
     control-domain inputs (`retrigger` on `PortId(0)`, rising-edge reset when
