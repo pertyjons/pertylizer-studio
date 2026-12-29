@@ -1,5 +1,6 @@
 //! Recording faults found in review.
 use super::*;
+use perty_render::owned_patch::jobs::RecordingSourceId;
 
 #[test]
 fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_exact_wrap_fence_and_delayed_fenced_onset()
@@ -463,10 +464,7 @@ fn armed(
     offset: i64,
     count_in: u64,
     passes: usize,
-) -> (
-    PatternLoopPlayback,
-    perty_render::owned_patch::jobs::RecordingSourceId,
-) {
+) -> (PatternLoopPlayback, RecordingSourceId) {
     use perty_engine::time::FrameDelta;
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
@@ -609,7 +607,9 @@ fn a_count_in_ends_when_its_last_frame_is_heard() {
 fn a_source_fenced_just_after_a_wrap_keeps_the_new_pass() {
     let (mut player, source) = armed((24_064, 23_000), 0, 0, 2);
     let _ = player.push_live_recording_input(source, press(60)).unwrap();
+    // The recorder has not observed the wrap when the fence arrives.
     player
+        .clock_mut()
         .record_consumed_frames(FrameCount::new(24_020))
         .unwrap();
     // Less than a tick after the wrap, and nearest to the first tick.
@@ -621,4 +621,159 @@ fn a_source_fenced_just_after_a_wrap_keeps_the_new_pass() {
     let sealed = player.take_sealed_recording().unwrap();
     assert_eq!(sealed.passes().len(), 2);
     assert_eq!(sealed.segments().len(), 2);
+}
+
+#[test]
+fn a_take_armed_before_the_first_frame_is_heard_ends_with_its_only_pass() {
+    let (mut player, source) = armed((24_064, 100), -250, 0, 1);
+    let mut pcm = vec![0.0_f32; 64 * 2];
+    while player.clock().rendered_frames().as_u64() < 25_600 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    assert!(player.is_recording_armed());
+    let _ = player
+        .push_recording_input(source, SampleTime::new(100), press(55))
+        .unwrap();
+    player
+        .record_consumed_frames(FrameCount::new(24_250))
+        .unwrap();
+    assert!(!player.is_recording_armed());
+}
+
+#[test]
+fn a_take_begins_in_the_pass_where_its_count_in_ends() {
+    // Capture opens just before the wrap at 24,000, and the first thing that the recorder
+    // learns comes after it.
+    let (mut player, first) = armed((9_984, 6_000), 0, 23_950 - 9_984, 2);
+    let second = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    let mut pcm = vec![0.0_f32; 64 * 2];
+    while player.clock().rendered_frames().as_u64() < 24_064 {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    player
+        .clock_mut()
+        .record_consumed_frames(FrameCount::new(24_030))
+        .unwrap();
+    let all = player
+        .fence_recording_source(first, SampleTime::new(24_030))
+        .unwrap();
+    assert!(!all);
+    let delayed = player
+        .push_recording_input(second, SampleTime::new(23_950), press(60))
+        .unwrap();
+    assert!(
+        matches!(delayed.capture, CaptureEventDisposition::Recorded { .. }),
+        "{:?}",
+        delayed.capture
+    );
+    let sealed = player.disarm_recording().unwrap();
+    assert_eq!(sealed.passes().len(), 2);
+    assert_eq!(sealed.segments()[0].start.as_u64(), 958);
+}
+
+#[test]
+fn an_offset_cannot_point_before_a_seek_whose_history_is_gone() {
+    let (mut player, _) = armed((512, 0), 0, 0, 1);
+    let _ = player.disarm_recording().unwrap();
+    player.seek(ClipTick::new(480)).unwrap();
+    player.record_consumed_frames(FrameCount::new(512)).unwrap();
+    // Both before the seek, and one of them before the first frame.
+    for offset in [-100, -600] {
+        let offset = perty_engine::time::FrameDelta::new(offset);
+        assert!(player.clock_mut().set_calibrated_offset(offset).is_err());
+    }
+}
+
+#[test]
+fn a_release_at_a_wrap_keeps_the_pass_it_closes_and_opens_no_other() {
+    // The wrap is the end of the take, or one more pass may follow.
+    for passes in [2, 3] {
+        let (mut player, source) = armed((1024, 1000), 0, 0, passes);
+        let _ = player.push_live_recording_input(source, press(60)).unwrap();
+        let mut pcm = vec![0.0_f32; 64 * 2];
+        while player.clock().rendered_frames().as_u64() < 48_640 {
+            let _ = player.render(&mut pcm).unwrap();
+        }
+        // The recorder knows of the first wrap only.
+        player
+            .record_consumed_frames(FrameCount::new(24_000))
+            .unwrap();
+        let release = CaptureSourceEvent::NoteOff {
+            key: MidiNote::new(60).unwrap(),
+        };
+        let released = player
+            .push_recording_input(source, SampleTime::new(48_000), release)
+            .unwrap();
+        let CaptureEventDisposition::Recorded { pass, .. } = released.capture else {
+            panic!("{:?}", released.capture);
+        };
+        assert_eq!(pass.as_u64(), 2, "the pass that it closes");
+        let sealed = player.disarm_recording().unwrap();
+        assert_eq!(sealed.passes().len(), 2);
+        let ends: Vec<_> = (sealed.segments().iter())
+            .map(|segment| segment.end.as_u64())
+            .collect();
+        assert_eq!(ends, [960, 960]);
+    }
+}
+
+#[test]
+fn a_take_that_is_over_before_the_recorder_learns_of_it_has_all_its_passes() {
+    // Capture opens at the wrap at 24,000 and may last one pass.
+    let after = || {
+        let (mut player, source) = armed((9_984, 6_000), 0, 24_000 - 9_984, 1);
+        let _ = player.push_live_recording_input(source, press(60)).unwrap();
+        let mut pcm = vec![0.0_f32; 64 * 2];
+        while player.clock().rendered_frames().as_u64() < 48_640 {
+            let _ = player.render(&mut pcm).unwrap();
+        }
+        (player, source)
+    };
+    let (mut player, _) = after();
+    // The last half tick of the count-in is not the end of the take.
+    let count_in = SampleTime::new(23_995);
+    assert!(!player.end_recording_passes_before(count_in).unwrap());
+    let over = SampleTime::new(48_100);
+    assert!(player.end_recording_passes_before(over).unwrap());
+    assert_eq!(player.take_sealed_recording().unwrap().passes().len(), 1);
+
+    let (mut player, source) = after();
+    let release = CaptureSourceEvent::NoteOff {
+        key: MidiNote::new(60).unwrap(),
+    };
+    let _ = player
+        .push_recording_input(source, SampleTime::new(48_000), release)
+        .unwrap();
+    assert_eq!(player.disarm_recording().unwrap().passes().len(), 1);
+}
+
+#[test]
+fn a_key_that_is_still_held_lasts_as_long_as_the_latest_input() {
+    // One key is released at the wrap or before it, ahead of what the recorder has observed.
+    for (released, end) in [(24_000, 960), (23_750, 950)] {
+        let (mut player, source) = armed((1024, 1000), 0, 0, 3);
+        let _ = player.push_live_recording_input(source, press(60)).unwrap();
+        let _ = player.push_live_recording_input(source, press(64)).unwrap();
+        let mut pcm = vec![0.0_f32; 64 * 2];
+        while player.clock().rendered_frames().as_u64() < 24_064 {
+            let _ = player.render(&mut pcm).unwrap();
+        }
+        player
+            .record_consumed_frames(FrameCount::new(23_500))
+            .unwrap();
+        let release = CaptureSourceEvent::NoteOff {
+            key: MidiNote::new(60).unwrap(),
+        };
+        let _ = player
+            .push_recording_input(source, SampleTime::new(released), release)
+            .unwrap();
+        let sealed = player.disarm_recording().unwrap();
+        assert_eq!(sealed.passes().len(), 1);
+        let ends: Vec<_> = (sealed.segments().iter())
+            .map(|segment| segment.end.as_u64())
+            .collect();
+        assert_eq!(ends, [end, end]);
+    }
 }

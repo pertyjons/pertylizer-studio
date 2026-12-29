@@ -125,6 +125,14 @@ lose what was heard since that reading. Stop carries no time of its own either: 
 render is slow, the worker can read a later count before it sees the Stop, and the key
 then ends later than it was asked to. The take is `Complete` in both cases.
 
+### Unused in the program
+
+The loop clock can hold a calibrated offset, and Studio leaves it at zero. A change of
+tempo while a negative offset still hides the first frame is not supported: rendering
+then fails with "Timestamp precedes retained loop clock segment history" until the
+listener has passed the frames consumed before the change. Decide how to place that time
+before the offset is put to use.
+
 ### Not checked
 
 - Windows and macOS.

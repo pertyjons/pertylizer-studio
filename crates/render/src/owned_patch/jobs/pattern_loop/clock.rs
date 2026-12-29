@@ -205,6 +205,14 @@ impl LoopClock {
             .transpose()
     }
 
+    /// The pass that is heard at the input time `at`, or the earliest pass still known when
+    /// that lies before the first frame or before the retained history.
+    pub(crate) fn input_pass(&self, at: FrameCount) -> Result<LoopPassIndex, JobError> {
+        let first = (self.segments.first()).map_or(FrameCount::ZERO, |s| s.rendered_origin);
+        let heard = apply_frame_offset_opt(at, self.calibrated_offset)?.unwrap_or(first);
+        Ok(self.position_at_engine_frame(heard.max(first))?.pass())
+    }
+
     /// The input time at which the stream frame `frame` is heard. The first frame when a
     /// positive offset puts it before that.
     pub(crate) fn input_time_of(&self, frame: FrameCount) -> Result<FrameCount, JobError> {

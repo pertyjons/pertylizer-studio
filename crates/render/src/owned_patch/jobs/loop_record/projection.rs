@@ -113,6 +113,18 @@ impl ActiveLoopRecorder {
                 ),
             }
         };
+        // An input can be ahead of the frontier. The take lasts at least as long as it.
+        let latest = (self.events.iter())
+            .filter(|event| event.effective_pass() + 1 == pass_count)
+            .map(|event| {
+                if event.is_wrap_close() {
+                    source_end
+                } else {
+                    event.song_tick
+                }
+            })
+            .max();
+        let seal_tick = latest.map_or(seal_tick, |latest| seal_tick.max(latest));
         let ProjectedTakeParts {
             passes, segments, ..
         } = self.build_projection(pass_count, true, Some(seal_tick))?;
@@ -141,9 +153,10 @@ impl ActiveLoopRecorder {
                 (source.fence.and_then(|fence| fence.pass_offset))
                     .is_some_and(|pass| pass + 1 >= self.captured_pass_count)
             })
-            && !self.events.iter().any(|event| {
-                event.pass_offset + 1 >= self.captured_pass_count && !event.closes_prior_pass_at_end
-            })
+            && !self
+                .events
+                .iter()
+                .any(|event| event.effective_pass() + 1 >= self.captured_pass_count)
     }
 
     fn build_projection(
@@ -176,15 +189,8 @@ impl ActiveLoopRecorder {
         //   `p+1` event — even when a rounded `NoteOn` in pass `p+1` had an earlier `at`.
         let mut sorted = self.events.clone();
         sorted.sort_by_key(|ev| {
-            let is_wrap_close =
-                ev.closes_prior_pass_at_end && matches!(ev.kind, RawEventKind::NoteOff { .. });
-            let effective_pass = if is_wrap_close {
-                ev.pass_offset.saturating_sub(1)
-            } else {
-                ev.pass_offset
-            };
-            let wrap_rank = u8::from(is_wrap_close);
-            (effective_pass, wrap_rank, ev.at, ev.source, ev.serial)
+            let wrap_rank = u8::from(ev.is_wrap_close());
+            (ev.effective_pass(), wrap_rank, ev.at, ev.source, ev.serial)
         });
 
         let mut sustain_state: BTreeMap<RecordingSourceId, bool> = self

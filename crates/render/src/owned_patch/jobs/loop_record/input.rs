@@ -32,6 +32,22 @@ pub(super) struct RawCapturedEvent {
     pub(super) kind: RawEventKind,
 }
 
+impl RawCapturedEvent {
+    /// A release that ends the pass before the wrap it landed on.
+    pub(super) const fn is_wrap_close(&self) -> bool {
+        self.closes_prior_pass_at_end && matches!(self.kind, RawEventKind::NoteOff { .. })
+    }
+
+    /// The pass that the event belongs to.
+    pub(super) const fn effective_pass(&self) -> usize {
+        if self.is_wrap_close() {
+            self.pass_offset.saturating_sub(1)
+        } else {
+            self.pass_offset
+        }
+    }
+}
+
 impl ActiveLoopRecorder {
     pub(crate) fn push_input(
         &mut self,
@@ -98,9 +114,7 @@ impl ActiveLoopRecorder {
         let Ok(mapped) = clock.map_input_timestamp(at) else {
             return Ok(CaptureEventDisposition::RefusedUnmappableTimestamp);
         };
-        let effective_base = self
-            .base_loop_pass
-            .unwrap_or_else(|| mapped.projected_pass());
+        let effective_base = self.base_pass(clock)?;
         if mapped.projected_pass() < effective_base {
             return Ok(CaptureEventDisposition::RefusedBeforeWindow);
         }
@@ -284,11 +298,15 @@ impl ActiveLoopRecorder {
         if self.base_loop_pass.is_none() {
             self.base_loop_pass = Some(effective_base);
         }
-        if !is_exact_final_wrap_release {
-            let needed = pass_offset.saturating_add(1);
-            if needed > self.captured_pass_count {
-                self.captured_pass_count = needed.min(self.config.arm.max_passes.get());
-            }
+        // A release that closes a pass at its wrap does not open the next one.
+        let closes = closes_prior_pass_at_end && matches!(raw_kind, RawEventKind::NoteOff { .. });
+        let needed = if closes {
+            pass_offset
+        } else {
+            pass_offset.saturating_add(1)
+        };
+        if needed > self.captured_pass_count {
+            self.captured_pass_count = needed.min(self.config.arm.max_passes.get());
         }
         let (completed_add, reserved_add, reserved_sub) = seg_delta;
         self.completed_segments = self.completed_segments.saturating_add(completed_add);
@@ -319,13 +337,8 @@ impl ActiveLoopRecorder {
             kind: raw_kind,
         });
 
-        let reported_pass_idx = if is_exact_final_wrap_release {
-            self.config.arm.max_passes.get()
-        } else {
-            pass_offset + 1
-        };
-        let reported_pass_u64 = u64::try_from(reported_pass_idx)
-            .map_err(|_| JobError::Limit("recorded pass ID overflow"))?;
+        let reported_pass_u64 =
+            u64::try_from(needed).map_err(|_| JobError::Limit("recorded pass ID overflow"))?;
         let pass_id = RecordedPassId::try_new(reported_pass_u64).map_err(preparation)?;
         Ok(CaptureEventDisposition::Recorded {
             pass: pass_id,

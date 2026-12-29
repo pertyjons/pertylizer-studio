@@ -179,7 +179,7 @@ impl PatternLoopPlayback {
         let Some(recorder) = self.active_recording.as_mut() else {
             return Ok(false);
         };
-        if !recorder.use_all_passes_before(at, &self.clock) {
+        if !recorder.use_all_passes_before(at, &self.clock)? {
             return Ok(false);
         }
         self.seal_all_passes()?;

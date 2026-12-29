@@ -131,7 +131,7 @@ impl ActiveLoopRecorder {
 
         let capture_origin = Self::origin(clock, config.count_in_frames)?;
         let base_loop_pass = if config.count_in_frames.as_u64() == 0 {
-            clock.input_position()?.map(|position| position.pass())
+            Some(clock.input_pass(capture_origin)?)
         } else {
             None
         };
@@ -164,6 +164,11 @@ impl ActiveLoopRecorder {
         })
     }
 
+    /// The first pass of the take: the one in which capture opens, whatever comes first.
+    fn base_pass(&self, clock: &LoopClock) -> Result<LoopPassIndex, JobError> {
+        (self.base_loop_pass).map_or_else(|| clock.input_pass(self.capture_origin), Ok)
+    }
+
     pub(crate) const fn capture_origin(&self) -> FrameCount {
         self.capture_origin
     }
@@ -173,19 +178,29 @@ impl ActiveLoopRecorder {
     }
 
     /// Counts every pass as captured when `at` lies after the last one this take may capture.
-    pub(crate) fn use_all_passes_before(&mut self, at: SampleTime, clock: &LoopClock) -> bool {
-        let (Some(base), Ok(mapped)) = (self.base_loop_pass, clock.map_input_timestamp(at)) else {
-            return false;
+    pub(crate) fn use_all_passes_before(
+        &mut self,
+        at: SampleTime,
+        clock: &LoopClock,
+    ) -> Result<bool, JobError> {
+        // A time that cannot be placed is refused as an input, which says why.
+        let Ok(mapped) = clock.map_input_timestamp(at) else {
+            return Ok(false);
         };
+        if at.as_u64() < self.capture_origin.as_u64() {
+            return Ok(false);
+        }
+        let base = self.base_pass(clock)?;
         let max_passes = self.config.arm.max_passes.get();
         let passes = mapped.projected_pass().as_u64().checked_sub(base.as_u64());
         let over = passes
             .and_then(|passes| usize::try_from(passes).ok())
             .is_some_and(|passes| passes >= max_passes);
         if over {
+            self.base_loop_pass = Some(base);
             self.captured_pass_count = max_passes;
         }
-        over
+        Ok(over)
     }
 
     /// Check render/consumption progress against the active pass limit (`arm.max_passes`).
@@ -205,9 +220,10 @@ impl ActiveLoopRecorder {
         let base = match self.base_loop_pass {
             Some(base) => base,
             None => {
-                self.base_loop_pass = Some(pos.pass());
+                let base = self.base_pass(clock)?;
+                self.base_loop_pass = Some(base);
                 self.captured_pass_count = 1;
-                pos.pass()
+                base
             }
         };
         let elapsed_passes = pos.pass().as_u64().saturating_sub(base.as_u64());

@@ -150,7 +150,7 @@ impl ActiveLoopRecorder {
             }
         } else {
             let mapped = clock.map_input_timestamp(at)?;
-            let base = self.base_loop_pass.unwrap_or_else(|| mapped.capture_pass());
+            let base = self.base_pass(clock)?;
             // Both last-half-tick wrap roundings (`projected_pass > capture_pass`) AND exact
             // frame-0 wraps (`frame_in_pass == 0 && tick == window.start && capture_pass > base`)
             // close held notes cleanly at the prior pass's `source_end` without a phantom
@@ -191,6 +191,9 @@ impl ActiveLoopRecorder {
                 };
                 let pass_offset = usize::try_from(clamped_offset_u64)
                     .map_err(|_| JobError::Limit("fence pass offset overflow"))?;
+                // The fence can be the first to tell of its pass, as an input can.
+                self.base_loop_pass = Some(base);
+                self.captured_pass_count = self.captured_pass_count.max(pass_offset + 1);
                 SourceFence {
                     at,
                     pass_offset: Some(pass_offset),
