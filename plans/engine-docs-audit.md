@@ -140,15 +140,23 @@ listener has passed the frames consumed before the change. Decide how to place t
 before the offset is put to use.
 
 The live stream takes pitch bend and a sustain pedal, and Studio sends neither. A full
-queue refuses a note and playback goes on. Two events still end playback with an error when
-they do not fit: a bend, also one that follows a voice to another channel, and the lift of a
-pedal that returns a Mono or Legato voice to a held key. Decide what to do with them before
-MIDI input is connected.
+queue refuses a note and playback goes on. A pitch bend event that does not fit still ends
+playback with an error, on purpose, so that a chord is never bent in part. Decide whether to
+keep that before MIDI input is connected.
+
+A pattern loop queues its events one quantum of 64 frames ahead, in a queue with 128
+places. When the onsets and releases of two neighbouring quanta fill it, as when 127 notes
+end together just before two others start, an onset is dropped with a diagnostic. A seek at
+such a moment can also let a Mono or Legato voice return to an older note while it ends.
+A removed note that
+lies wholly in the queued quantum still sounds. In Unison it then takes the voice from a key
+that was pressed in the same block.
 
 ### Not checked
 
 - Windows and macOS. Studio did not compile for either. It now compiles for Windows, and CI
-  checks that, but nothing has run there. macOS has not been compiled.
+  checks that. `cargo check` for `aarch64-apple-darwin` also passes, from Linux and
+  outside CI. Nothing has run on either.
 - Measured evidence (`EVD`) that was collected in the former repository. The oversampling,
   delay tail, velocity and tempo ramp figures have tests here with the same thresholds. The
   collection programs for EVD-0026 and EVD-0027 are kept, but check files of the former
