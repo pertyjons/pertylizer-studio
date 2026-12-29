@@ -120,6 +120,16 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
         named(&mut ui, &at(&["state", "proposal", "text"]))?,
         "Unbound"
     );
+    let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+    let target = ui
+        .find(&session, &at(&["line", "target"]))?
+        .ok_or("target")?;
+    let d = Driver::new(&mut ui);
+    let control = d.exposed_part(&target, "control")?;
+    assert_eq!(
+        d.semantics(&control)?.name.as_deref(),
+        Some("Target of lfo-1.out")
+    );
     // The name match is a proposal the user confirms.
     let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
     let suggest = ui
@@ -147,10 +157,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     // The editor reads the Script again: the document holds the source
     // and the binding, and the card the new parameter.
     assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
-    assert_eq!(
-        chosen(&mut ui, &at(&["line", "target-field", "target"]))?,
-        "LFO 1 › Out"
-    );
+    assert_eq!(chosen(&mut ui, &at(&["line", "target"]))?, "LFO 1 › Out");
     assert_eq!(selected(&ui).as_deref(), Some(script.as_str()));
     // Every name on the Script's card.
     let card = ui.find_descendant(&root, &script)?.ok_or("Script card")?;
@@ -211,10 +218,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     );
     assert!(status(&mut ui)?.starts_with("Line 1, column"));
     // The binding stays with the Script while its source does not compile.
-    assert_eq!(
-        chosen(&mut ui, &at(&["line", "target-field", "target"]))?,
-        "LFO 1 › Out"
-    );
+    assert_eq!(chosen(&mut ui, &at(&["line", "target"]))?, "LFO 1 › Out");
 
     // An unrelated edit and its undo preserve the compile warning.
     add(&mut ui, "Filter")?;

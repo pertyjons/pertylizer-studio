@@ -1,6 +1,5 @@
 //! Bounded console history and optional activity filters.
 use super::*;
-use crate::components::panels::named;
 use pert_ui::{Choice, Grid, Select, Track, View};
 use std::time::Duration;
 
@@ -190,7 +189,7 @@ impl Activity {
         let search = TextField::new(query.clone())
             .placeholder("Search activity")
             .key("activity-search");
-        let search = named("Search activity", search);
+        let search = search.with_label("Search activity");
         let reset = header_action(
             "reset-activity",
             Icon::Refresh,
@@ -210,8 +209,8 @@ impl Activity {
             ],
             [
                 search,
-                named("Source", by_source.key("activity-source")),
-                named("Level", by_level.key("activity-level")),
+                by_source.key("activity-source").with_label("Source"),
+                by_level.key("activity-level").with_label("Level"),
                 reset,
             ],
         )?

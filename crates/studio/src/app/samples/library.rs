@@ -11,10 +11,9 @@ impl Editor {
         let path = ui.signal(String::new());
         vec![
             Label::new("WAV file path").key("path-label"),
-            named(
-                "WAV file path",
-                TextField::new(path.clone()).key("wav-path"),
-            ),
+            TextField::new(path.clone())
+                .key("wav-path")
+                .with_label("WAV file path"),
             self.button(
                 "import-wav",
                 "Import WAV",

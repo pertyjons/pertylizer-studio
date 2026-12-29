@@ -1,7 +1,7 @@
 //! A workspace-local visual draft. Only Apply writes to the source pattern.
 mod math;
 use super::*;
-use crate::components::{panels::named, toolbar};
+use crate::components::toolbar;
 use crate::document::Error;
 use math::{Settings, Tool};
 use pert_ui::{
@@ -169,7 +169,7 @@ impl Transform {
         let content = Column::new([
             Label::new(summary).key("transform-selection"),
             Tooltip::new(
-                named("Operation", selector.key("transform-tool")),
+                selector.key("transform-tool").with_label("Operation"),
                 "How to change the selected notes",
             )
             .key("transform-tool-help"),
@@ -222,7 +222,7 @@ impl Transform {
                 "grid",
                 "Grid",
                 Tooltip::new(
-                    named("Grid", control.key("transform-grid")),
+                    control.key("transform-grid").with_label("Grid"),
                     "Step that notes move towards",
                 )
                 .key("transform-grid-help"),

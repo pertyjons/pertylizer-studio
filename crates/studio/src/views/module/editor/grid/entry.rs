@@ -151,7 +151,7 @@ pub(in crate::views::module) fn row(
             }
         })
         .key(key);
-        let entry = crate::components::panels::named(&label, entry);
+        let entry = entry.with_label(label.clone());
         if let Some(unit) = unit {
             Row::new([entry, Label::new(unit).key("unit")])
                 .gap(4)
