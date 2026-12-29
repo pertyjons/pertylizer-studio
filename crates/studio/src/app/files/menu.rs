@@ -122,6 +122,8 @@ impl Files {
                         .to_owned(),
                 };
                 request = request
+                    // An export never replaces a file.
+                    .replace_existing(action != Action::Render)
                     .suggested_name(name)
                     .map_err(pert_ui::ApplicationError::new)?;
             }

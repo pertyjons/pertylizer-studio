@@ -94,10 +94,11 @@ fn readings(status: String, sides: Option<[Option<Amplitude>; 2]>) -> Element {
         );
         let progress = pert_ui::parameter::NormalizedValue::try_from(fraction)
             .map_or(ProgressStatus::Idle, ProgressStatus::Determinate);
-        rows.push(crate::components::panels::named(
-            &format!("Peak level {side}"),
-            ProgressBar::new(progress).key(format!("level-{side}")),
-        ));
+        rows.push(
+            ProgressBar::new(progress)
+                .key(format!("level-{side}"))
+                .with_label(format!("Peak level {side}")),
+        );
     }
     Column::new(rows).gap(2).key("readings")
 }

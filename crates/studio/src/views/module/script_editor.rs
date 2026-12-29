@@ -230,10 +230,10 @@ fn row(
     let menu = InlineSelect::new(cx, cx.signal(current), choices)?
         .on_change(chosen)
         .key("target");
-    let menu = crate::components::panels::named(
-        &format!("Target of {}", script::spelling(&reference.selector)),
-        menu,
-    );
+    let menu = menu.with_label(format!(
+        "Target of {}",
+        script::spelling(&reference.selector)
+    ));
     let state = match (&reference.target, reference.used, proposal) {
         (None, _, Some(proposal)) => {
             let label = describe(&proposal, offers, names);

@@ -50,11 +50,14 @@ impl Timeline {
                 p.with_clip(
                     Rect::new(6., y, LEFT - 38., h)?,
                     |p| -> Result<(), DrawError> {
-                        crate::components::ellipsis(p, &row.name, LEFT - 41.)?.paint(
-                            p,
-                            Point::new(9., y + 4.)?,
-                            ink,
-                        )
+                        p.fitted_text(
+                            &row.name,
+                            LEFT - 41.,
+                            pert_ui::TextStyle::Caption,
+                            pert_ui::TextOverflow::Ellipsis,
+                        )?
+                        .layout()
+                        .paint(p, Point::new(9., y + 4.)?, ink)
                     },
                 )?;
                 let mute = RowData::mute(y)?;

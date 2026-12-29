@@ -1,27 +1,29 @@
 # Studio and pert-ui
 
-Studio targets the facade, extras and test-only Noto Sans at Git commit `68b0c497`
-(0.3.212). The commit matters because two source trees can report the same
+Studio targets the facade, extras and test-only Noto Sans at Git commit `94853fb3`
+(0.3.228). The commit matters because two source trees can report the same
 version. See [Cargo.toml](../../crates/studio/Cargo.toml) and the [workspace lock](../../Cargo.lock).
 Use the locked revision when checking available features and examples.
 
 The Linux [read-only MCP host](../../crates/studio/README.md#read-a-v2-archive-over-mcp-on-linux)
 uses rustix for pipe handling and starts without mounting pert-ui.
 
-## Text and names that Studio adds itself · 2026-12-27
+## Upgrade from 68b0c497 to 94853fb3 · 2026-12-29
 
-Each gap below has a request in the pert-ui wishlist. Remove the local part when
-the toolkit covers it.
-
-| Gap at 68b0c497 | Local part and check |
+| pert-ui addition | Use in Studio |
 |---|---|
-| `Painter` cannot shorten text | `components::ellipsis` finds the longest start that fits. The timeline uses it for track names. Check a long track name in Arrangement: it ends in an ellipsis before **M**. |
-| Text fields and selects have no name of their own | `components::panels::named` wraps the control in a `Field` with a hidden label. Check with `ui_inspect` that the fields in Samples, Analyze **Render** and the grid cards have names. |
-| A region of `RegionLayout` is at least 24 pixels high, also when its content is hidden | Console stacks its filters and output in a `Column`. Check that the first message touches the Console header while the filters are hidden. |
+| `Painter::fitted_text` | Shortens the track names in Arrangement. `components::ellipsis` is gone. Check a long track name: it ends in an ellipsis before **M**. |
+| `Element::with_label` names text fields, selects and plots | Replaces `components::panels::named` and its hidden `Field`. Check with `ui_inspect` that the fields in Samples, Analyze **Render** and the grid cards have names. |
+| Names of plots | An unlabeled `Plot` no longer calls itself "Interactive plot". The four plots in Samples and Analyze have labels. |
+| `Plot::fit_gutters`, `Plot::readout` | The waveform and its overview fill their areas without clipped gutters. |
+| `FileDialogRequest::replace_existing` | WAV export refuses a taken name in the dialog. The check before writing stays, since another program can create the file in between. |
+| Hidden content takes no room | Module cards are 8 pixels lower while their status is empty. Console keeps its `Column`. |
+| Controls shorten one-line captions | At 900 pixels and 125 %, the instrument selector shows "Oscillator and Fil…". It used to paint outside its own box. |
+| `ParameterSnapshot::preview_or_base`, `KeyTransition::is_down` | Used where Studio had its own expressions. |
 
 ## Console severity icons · 2026-12-26
 
-At 68b0c497, `SelectableText` flattens rich content, including inline icons.
+At 94853fb3, `SelectableText` flattens rich content, including inline icons.
 [Console](../../crates/studio/src/console/gutter.rs) paints the three theme
 icons beside one selectable text block. It uses the same focus inset and
 wrap width to locate the first line of each entry. Check after toolkit
@@ -468,9 +470,8 @@ and a pattern longer than one visible window.
 
 The [waveform](../../crates/studio/src/app/samples/wave/plot.rs) uses
 `SplitPane`, `Group`, `Grid` and a two-axis `ScrollArea`. The pinned extras
-`Plot` draws a peak band or individual mono samples. It reserves a 52 px
-gutter on each untitled axis even with ticks disabled. The host clips those
-gutters and owns the time ruler, exclusive frame bounds and simultaneous
+`Plot` draws a peak band or individual mono samples. With `fit_gutters`
+and no readout, its data fills the area. The host owns the time ruler, exclusive frame bounds and simultaneous
 selection and loop overlays. Plot dragging pans, and the extras range slider
 has its own track, so the host handles edge drags using `ResizeHandle` cursors.
 After a UI update, verify that the first and last frames align with the edges,

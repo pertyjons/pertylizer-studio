@@ -196,7 +196,7 @@ impl<T: Number> Component for NumberValue<T> {
         } else {
             cx.read_paint(&source)?
         };
-        let value = snapshot.preview.unwrap_or(snapshot.base);
+        let value = *snapshot.preview_or_base();
         self.text = value.exact(&self.readout);
         self.shown = match self.place {
             Place::Row => self.text.clone(),

@@ -733,7 +733,7 @@ dependencies = [
  "objc2-core-text",
  "objc2-foundation 0.3.2",
  "parlance",
- "read-fonts 0.47.0",
+ "read-fonts",
  "roxmltree",
  "smallvec",
  "windows",
@@ -937,7 +937,7 @@ checksum = "d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f"
 dependencies = [
  "bitflags 2.13.1",
  "bytemuck",
- "read-fonts 0.47.0",
+ "read-fonts",
  "smallvec",
  "yoke",
 ]
@@ -2067,8 +2067,8 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pert-ui"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "arboard",
  "pert-ui-cpu",
@@ -2082,8 +2082,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-core"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "loom",
  "thiserror 2.0.24",
@@ -2091,8 +2091,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-cpu"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "pert-ui-scene",
  "thiserror 2.0.24",
@@ -2100,8 +2100,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-extras"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "icu_properties",
  "pert-ui",
@@ -2111,18 +2111,18 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-noto"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 
 [[package]]
 name = "pert-ui-runtime"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "parley",
  "pert-ui-core",
  "pert-ui-scene",
- "skrifa 0.50.0",
+ "skrifa",
  "swash",
  "thiserror 2.0.24",
  "unicode-segmentation",
@@ -2130,8 +2130,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-scene"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "miniz_oxide",
  "thiserror 2.0.24",
@@ -2139,19 +2139,19 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-system-fonts"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "fontique",
  "pert-ui-runtime",
- "skrifa 0.50.0",
+ "skrifa",
  "swash",
 ]
 
 [[package]]
 name = "pert-ui-wgpu"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "pert-ui-scene",
  "pollster",
@@ -2161,8 +2161,8 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-widgets"
-version = "0.3.212"
-source = "git+https://github.com/pertyjons/pert-ui.git?rev=68b0c49703f35a0f53377f1e004729a738d56954#68b0c49703f35a0f53377f1e004729a738d56954"
+version = "0.3.228"
+source = "git+https://github.com/pertyjons/pert-ui.git?rev=94853fb3d82c8458d2262b38e21f29032659330b#94853fb3d82c8458d2262b38e21f29032659330b"
 dependencies = [
  "pert-ui-core",
  "pert-ui-runtime",
@@ -2460,17 +2460,6 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
-]
-
-[[package]]
-name = "read-fonts"
-version = "0.41.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
-dependencies = [
- "bytemuck",
- "font-types",
- "once_cell",
 ]
 
 [[package]]
@@ -2847,23 +2836,13 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "skrifa"
-version = "0.44.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
-dependencies = [
- "bytemuck",
- "read-fonts 0.41.0",
-]
-
-[[package]]
-name = "skrifa"
 version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
 dependencies = [
  "bytemuck",
  "once_cell",
- "read-fonts 0.47.0",
+ "read-fonts",
  "smallvec",
  "yoke",
 ]
@@ -2972,7 +2951,7 @@ version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6f621388fa1ef631c2d6e6349da3c850ef3a06df6b8c883b4ae7073046cde8e"
 dependencies = [
- "skrifa 0.44.0",
+ "skrifa",
  "yazi",
  "zeno",
 ]

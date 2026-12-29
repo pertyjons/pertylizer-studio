@@ -72,7 +72,7 @@ impl Part {
                     .parameter
                     .snapshot()
                     .map(move |s| {
-                        let value = readout.exact(s.preview.unwrap_or(s.base));
+                        let value = readout.exact(*s.preview_or_base());
                         format!("{text}\nValue: {}", readout.with_unit(&value))
                     })?
                     .into(),
@@ -80,7 +80,7 @@ impl Part {
                     .parameter
                     .snapshot()
                     .map(move |s| {
-                        let value = s.preview.unwrap_or(s.base).to_string();
+                        let value = s.preview_or_base().to_string();
                         format!("{text}\nValue: {}", readout.with_unit(&value))
                     })?
                     .into(),

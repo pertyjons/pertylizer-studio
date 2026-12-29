@@ -8,9 +8,6 @@ use pert_ui_extras::plot::{Plot, PlotAxis, PlotAxisStyle, PlotSeries, PlotStyle}
 const MAP: f32 = crate::components::interval::MAP_HEIGHT;
 const HEADER: f32 = MAP + 26.;
 const RULER: f32 = 26.;
-// The pinned Plot reserves 52 logical pixels on each untitled axis, even
-// without ticks. Place only the data rectangle inside the editing surface.
-const GUTTER: f32 = 52.;
 
 pub(super) fn data(
     pcm: &CanonicalAssetLease,
@@ -65,8 +62,11 @@ pub(super) fn wave(
         .x_style(axis())
         .y_style(axis())
         .legend(false)
+        .readout(false)
+        .fit_gutters(true)
         .disabled()
-        .key("pcm-plot");
+        .key("pcm-plot")
+        .with_label("Waveform");
     let mini = Plot::new(
         PlotAxis::linear(0., 1.)?,
         PlotAxis::linear(-1., 1.)?,
@@ -75,8 +75,11 @@ pub(super) fn wave(
     .x_style(axis())
     .y_style(axis())
     .legend(false)
+    .readout(false)
+    .fit_gutters(true)
     .disabled()
-    .key("pcm-overview");
+    .key("pcm-overview")
+    .with_label("Waveform overview");
     Ok(Element::new(
         "waveform",
         Wave {
@@ -248,26 +251,8 @@ impl Component for Wave {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.size.set(Some(size));
         let height = (size.height() - HEADER - RULER).max(0.);
-        cx.place_clipped(
-            1,
-            Rect::new(
-                -GUTTER,
-                -GUTTER,
-                size.width() + GUTTER * 2.,
-                MAP + GUTTER * 2.,
-            )?,
-            Rect::new(0., 0., size.width(), MAP)?,
-        )?;
-        cx.place_clipped(
-            0,
-            Rect::new(
-                -GUTTER,
-                HEADER - GUTTER,
-                size.width() + GUTTER * 2.,
-                height + GUTTER * 2.,
-            )?,
-            Rect::new(0., HEADER, size.width(), height)?,
-        )
+        cx.place(1, Rect::new(0., 0., size.width(), MAP)?)?;
+        cx.place(0, Rect::new(0., HEADER, size.width(), height)?)
     }
     fn paint(&self, _: &mut Painter) -> Result<(), DrawError> {
         Ok(())

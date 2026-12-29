@@ -3,8 +3,22 @@ use super::*;
 
 impl<A: Adapter> GraphCanvas<A> {
     pub(super) fn inspect_canvas(&self) -> ComponentDetails {
+        let view = self.view.get();
         ComponentDetails {
             properties: [
+                // Tell where the canvas is, and that what it cuts off can be reached.
+                (
+                    "pan_x".to_owned(),
+                    InspectValue::Number(view.offset().x().into()),
+                ),
+                (
+                    "pan_y".to_owned(),
+                    InspectValue::Number(view.offset().y().into()),
+                ),
+                (
+                    "zoom".to_owned(),
+                    InspectValue::Number(view.scale().get().into()),
+                ),
                 (
                     "cable_count".to_owned(),
                     InspectValue::Text(self.cables.len().to_string()),

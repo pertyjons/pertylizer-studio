@@ -9,10 +9,11 @@ pub(super) fn field(
 ) -> Signal<String> {
     let signal = ui.signal(value.to_string());
     rows.push(Label::new(label.to_owned()).key(format!("{key}-title")));
-    rows.push(named(
-        label,
-        TextField::new(signal.clone()).key(key.to_owned()),
-    ));
+    rows.push(
+        TextField::new(signal.clone())
+            .key(key.to_owned())
+            .with_label(label),
+    );
     signal
 }
 pub(super) fn key(value: &Signal<String>) -> Result<MidiNote, Error> {

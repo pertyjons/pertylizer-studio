@@ -20,7 +20,7 @@ pub(super) fn line(
         [Track::fixed(78.into()), Track::weighted(1.)?],
         [
             Label::new(label).key(format!("{key}-title")),
-            named(label, TextField::new(value).key(key.to_owned())),
+            TextField::new(value).key(key.to_owned()).with_label(label),
         ],
     )?
     .align(Align::Stretch)
@@ -196,15 +196,13 @@ impl Editor {
                 ],
                 [
                     Label::new("Start").key("start-title"),
-                    named(
-                        "Loop start",
-                        TextField::new(fields.bounds.start.clone()).key("start"),
-                    ),
+                    TextField::new(fields.bounds.start.clone())
+                        .key("start")
+                        .with_label("Loop start"),
                     Label::new("End").key("end-title"),
-                    named(
-                        "Loop end",
-                        TextField::new(fields.bounds.end.clone()).key("end"),
-                    ),
+                    TextField::new(fields.bounds.end.clone())
+                        .key("end")
+                        .with_label("Loop end"),
                 ],
             )?
             .gap(4)

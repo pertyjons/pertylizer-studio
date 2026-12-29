@@ -310,6 +310,16 @@ fn compact_actions_and_resize() -> TestResult {
     Driver::new(&mut lab.ui).settle()?;
     assert_eq!(panels(&lab.ui)?, compact);
     let transport = child(&lab.ui, &root, "transport")?;
+    let select = inspect(&lab.ui, &child(&lab.ui, &transport, "active-instrument")?)?;
+    assert_eq!(visibility(&select)?, None);
+    // Only the name may be shortened: its label and the pin stay whole.
+    assert!(
+        !lab.ui
+            .inspect()
+            .components
+            .iter()
+            .any(|c| c.visible && c.details.properties.contains_key("label_truncated"))
+    );
     click(&mut lab, &transport, "more")?;
     for key in ["navigator", "position", "time-signature", "audio-status"] {
         let control = inspect(&lab.ui, &child(&lab.ui, &transport, key)?)?;

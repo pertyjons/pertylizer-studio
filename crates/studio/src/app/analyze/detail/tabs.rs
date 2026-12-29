@@ -287,6 +287,11 @@ impl Details {
                     Plot::new(&link, PlotAxis::linear(bottom, top)?, level)?
                         .legend(true)
                         .key("envelope")
+                        .with_label(if self.readings.control.is_some() {
+                            "Value over time"
+                        } else {
+                            "Level over time"
+                        })
                         .with_grow(1),
                 );
                 if let Some(difference) = &self.difference {

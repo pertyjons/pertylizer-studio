@@ -15,7 +15,7 @@ pub(crate) enum PlusMinus {
 impl PlusMinus {
     /// Ctrl can hide the character, so with `primary` the key's own character also counts.
     pub fn read(input: CommandKeyInput, transition: KeyTransition, primary: bool) -> Self {
-        if !matches!(transition, KeyTransition::Pressed | KeyTransition::Repeated) {
+        if !transition.is_down() {
             return Self::Other;
         }
         let typed = [input.logical, input.base];

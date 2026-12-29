@@ -141,12 +141,10 @@ impl Entries {
                 pert_ui::Track::fixed(106.into()),
             ],
             [
-                named(
-                    hint,
-                    TextField::new(self.query.clone())
-                        .placeholder(hint)
-                        .key(format!("{prefix}-search")),
-                ),
+                TextField::new(self.query.clone())
+                    .placeholder(hint)
+                    .key(format!("{prefix}-search"))
+                    .with_label(hint),
                 toolbar::explained(
                     &format!("{prefix}-sort"),
                     pert_ui::Field::new(sort.key("choice"))
