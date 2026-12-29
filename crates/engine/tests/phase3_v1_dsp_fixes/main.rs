@@ -36,6 +36,7 @@ use perty_engine::voice::{
     VoiceNoiseSeed, VoiceSynthSettings, Waveform,
 };
 
+mod chaos;
 mod core_fixes;
 mod formants;
 mod high_rates;
