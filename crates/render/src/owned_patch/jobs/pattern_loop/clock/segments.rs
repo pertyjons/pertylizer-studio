@@ -27,6 +27,12 @@ pub(super) struct LocatedFrame {
 }
 
 impl LoopClock {
+    /// Whether what is heard follows the latest seek, stop, resume or change of tempo.
+    /// Until then a timestamp from before it is lost once the device passes it.
+    pub fn hears_latest_segment(&self) -> bool {
+        self.segments.len() == 1
+    }
+
     pub(in super::super) fn advance_rendered(
         &mut self,
         frames: FrameCount,

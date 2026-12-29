@@ -36,6 +36,13 @@ impl PatternLoopPlayback {
         Ok(())
     }
 
+    /// The stream frame at which the armed recording opens, after any count-in.
+    pub fn recording_origin(&self) -> Option<FrameCount> {
+        self.active_recording
+            .as_ref()
+            .map(ActiveLoopRecorder::capture_origin)
+    }
+
     /// Whether a live loop recording session is currently armed.
     pub const fn is_recording_armed(&self) -> bool {
         self.active_recording.is_some()
@@ -165,17 +172,28 @@ impl PatternLoopPlayback {
         Ok(CapturedInputOutcome { capture, monitor })
     }
 
-    /// Convenience wrapper over [`Self::push_recording_input`] timestamped at the current
-    /// audible engine time (or current producer stream frame before device consumption starts).
+    /// Seals the armed recording at the end of its last pass when an input at `at` comes
+    /// after that pass, also when the device has not reported it yet. Returns whether it did.
+    /// Call it once every input of the take has been pushed.
+    pub fn end_recording_passes_before(&mut self, at: SampleTime) -> Result<bool, JobError> {
+        let Some(recorder) = self.active_recording.as_mut() else {
+            return Ok(false);
+        };
+        if !recorder.use_all_passes_before(at, &self.clock) {
+            return Ok(false);
+        }
+        self.seal_all_passes()?;
+        Ok(true)
+    }
+
+    /// Convenience wrapper over [`Self::push_recording_input`] timestamped now, at
+    /// [`LoopClock::input_time`].
     pub fn push_live_recording_input(
         &mut self,
         source: RecordingSourceId,
         event: CaptureSourceEvent,
     ) -> Result<CapturedInputOutcome, JobError> {
-        let at = self
-            .clock
-            .audible_engine_time()?
-            .unwrap_or_else(|| SampleTime::new(self.clock.rendered_frames().as_u64()));
+        let at = SampleTime::new(self.clock.input_time().as_u64());
         self.push_recording_input(source, at, event)
     }
 
@@ -217,20 +235,25 @@ impl PatternLoopPlayback {
             None => false,
         };
         if should_seal {
-            let (sealed, release_keys) = {
-                let Some(recorder) = self.active_recording.as_mut() else {
-                    return Ok(());
-                };
-                // Non-destructive seal before dropping the recorder so an error never loses the take.
-                let sealed = recorder.seal(LoopRecordSealReason::MaxPassesReached, &self.clock)?;
-                let keys = recorder.drain_all_monitored_keys();
-                (sealed, keys)
+            self.seal_all_passes()?;
+        }
+        Ok(())
+    }
+
+    fn seal_all_passes(&mut self) -> Result<(), JobError> {
+        let (sealed, release_keys) = {
+            let Some(recorder) = self.active_recording.as_mut() else {
+                return Ok(());
             };
-            self.active_recording = None;
-            self.sealed_recording = Some(sealed);
-            for key in release_keys {
-                let _ = self.monitor_note_off(key);
-            }
+            // Non-destructive seal before dropping the recorder so an error never loses the take.
+            let sealed = recorder.seal(LoopRecordSealReason::MaxPassesReached, &self.clock)?;
+            let keys = recorder.drain_all_monitored_keys();
+            (sealed, keys)
+        };
+        self.active_recording = None;
+        self.sealed_recording = Some(sealed);
+        for key in release_keys {
+            let _ = self.monitor_note_off(key);
         }
         Ok(())
     }

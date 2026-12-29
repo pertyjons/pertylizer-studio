@@ -86,13 +86,7 @@ impl ActiveLoopRecorder {
         }
 
         // 4. Lateness check against active frontier.
-        let frontier_frame = if clock.consumed_frames().as_u64() > 0 {
-            clock
-                .audible_engine_time()?
-                .map_or(clock.rendered_frames().as_u64(), SampleTime::as_u64)
-        } else {
-            clock.rendered_frames().as_u64()
-        };
+        let frontier_frame = clock.input_time().as_u64();
         let earliest_allowed =
             frontier_frame.saturating_sub(self.config.lateness_allowance.as_u64());
         if at.as_u64() < earliest_allowed {

@@ -450,6 +450,202 @@ fn a_key_played_again_after_the_release_of_all_keys_keeps_its_length() -> Result
 }
 
 #[test]
+fn a_stop_right_after_a_wrap_keeps_what_was_heard_of_the_new_pass() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    // So much waits in the device that no render follows the wrap that is heard.
+    bench.queued = 4096;
+    let length = bench.plan.clock().loop_frames().as_u64();
+    bench.hear(length - 2000)?;
+    bench.key(60, true)?;
+    bench.hear(length - 1000)?;
+    let rendered = bench.plan.clock().rendered_frames().as_u64();
+    let _tick = Cursor::consumed(&mut bench.plan, FrameCount::new(rendered - length - 1000))?;
+    bench.sequence.disarm();
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    let state = bench.song.core.poll_take(&bench.attempt)?.state();
+    assert_eq!(state, CaptureState::Complete);
+    let projection = bench.song.core.project_take(&bench.attempt)?;
+    assert_eq!(projection.passes.len(), 2);
+    assert_eq!(projection.segments.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_released_key_after_the_last_pass_stays_silent_before_the_next_render() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.queued = 4096;
+    let end = bench.plan.clock().loop_frames().as_u64() * u64::try_from(PASSES)?;
+    bench.hear(end - 1000)?;
+    let rendered = bench.plan.clock().rendered_frames().as_u64();
+    let _tick = Cursor::consumed(&mut bench.plan, FrameCount::new(rendered - end - 100))?;
+    bench.sequence.played.advance(FrameCount::new(end + 100));
+    bench.key(60, true)?;
+    bench.sequence.release_keys(None);
+    bench.key(62, true)?;
+    assert!(bench.plan.is_recording_armed());
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    let heard = bench.cursor.heard().map(|heard| heard.key);
+    assert_eq!(heard, Some(MidiNote::new(62)?));
+    // The take has ended, so its end cannot release the key that is still held.
+    assert!(!bench.plan.is_recording_armed());
+    let state = bench.song.core.poll_take(&bench.attempt)?.state();
+    assert_eq!(state, CaptureState::Complete);
+    Ok(())
+}
+
+#[test]
+fn a_stop_exactly_at_a_wrap_adds_no_empty_pass() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.queued = 4096;
+    let length = bench.plan.clock().loop_frames().as_u64();
+    bench.hear(length - 2000)?;
+    bench.key(60, true)?;
+    bench.hear(length - 1000)?;
+    let rendered = bench.plan.clock().rendered_frames().as_u64();
+    let _tick = Cursor::consumed(&mut bench.plan, FrameCount::new(rendered - length))?;
+    bench.sequence.disarm();
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    let state = bench.song.core.poll_take(&bench.attempt)?.state();
+    assert_eq!(state, CaptureState::Complete);
+    let projection = bench.song.core.project_take(&bench.attempt)?;
+    assert_eq!(projection.passes.len(), 1);
+    assert_eq!(projection.segments.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_render_after_a_wrap_that_is_just_heard_adds_no_empty_pass() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    let length = bench.plan.clock().loop_frames().as_u64();
+    bench.hear(length - 2000)?;
+    bench.key(60, true)?;
+    bench.hear(length)?;
+    // A device period can be longer than a block, so its count stands still here.
+    assert_eq!(bench.end()?, CaptureState::Complete);
+    let projection = bench.song.core.project_take(&bench.attempt)?;
+    assert_eq!(projection.passes.len(), 1);
+    assert_eq!(projection.segments.len(), 1);
+    assert_eq!(projection.segments[0].end.as_u64(), 3840);
+    Ok(())
+}
+
+#[test]
+fn keys_lost_after_the_last_pass_do_not_damage_the_take() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.queued = 4096;
+    let end = bench.plan.clock().loop_frames().as_u64() * u64::try_from(PASSES)?;
+    bench.hear(end - 1000)?;
+    let rendered = bench.plan.clock().rendered_frames().as_u64();
+    let _tick = Cursor::consumed(&mut bench.plan, FrameCount::new(rendered - end - 100))?;
+    bench.sequence.played.advance(FrameCount::new(end + 100));
+    for _ in 0..=128 {
+        bench.key(60, true)?;
+    }
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    let state = bench.song.core.poll_take(&bench.attempt)?.state();
+    assert_eq!(state, CaptureState::Complete);
+    Ok(())
+}
+
+#[test]
+fn a_key_in_the_last_half_tick_leaves_the_held_key_whole() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    let end = bench.plan.clock().loop_frames().as_u64() * u64::try_from(PASSES)?;
+    bench.hear(end - 2000)?;
+    bench.key(60, true)?;
+    // A tick is 25 frames.
+    bench.hear(end - 10)?;
+    bench.key(62, true)?;
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    let state = bench.song.core.poll_take(&bench.attempt)?.state();
+    assert_eq!(state, CaptureState::Complete);
+    let projection = bench.song.core.project_take(&bench.attempt)?;
+    assert_eq!(projection.segments.len(), 1);
+    assert_eq!(projection.segments[0].end.as_u64(), 3840);
+    Ok(())
+}
+
+#[test]
+fn a_take_waits_until_a_seek_is_heard() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.queued = 4096;
+    bench.hear(1000)?;
+    bench.cursor.finish(&bench.sequence, &mut bench.plan, "")?;
+    let _state = bench.song.core.poll_take(&bench.attempt)?.state();
+    bench.song.core.discard_take()?;
+    bench.sequence.seek(ClipTick::new(960))?;
+    let done = bench
+        ._ui
+        .mailbox(pert_ui::Capacity::new(1)?, |_, _: String| Ok(()))?;
+    let (source, handoff) = handoff(done.sender());
+    let _attempt = bench.song.core.arm_take(bench.context.clone(), source)?;
+    bench.sequence.arm(Arm {
+        count_in: false,
+        limits: recording_limits()?,
+        handoff,
+    })?;
+    // The worker has not seen the seek, and a take would drop it.
+    bench.cursor.begin(&bench.sequence, &mut bench.plan)?;
+    assert!(bench.cursor.recording.is_none());
+    let boundary = bench.plan.clock().rendered_frames().as_u64();
+    let mut buffer = vec![0.; 512];
+    bench
+        .cursor
+        .render(&bench.sequence, &mut bench.plan, &mut buffer)?;
+    assert!(bench.cursor.sought);
+    bench.hear(boundary - 1)?;
+    bench.cursor.begin(&bench.sequence, &mut bench.plan)?;
+    assert!(bench.cursor.recording.is_none());
+    bench.hear(boundary)?;
+    bench.cursor.begin(&bench.sequence, &mut bench.plan)?;
+    assert!(bench.cursor.recording.is_some());
+    Ok(())
+}
+
+#[test]
+fn without_a_count_in_a_take_begins_at_what_is_heard() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.queued = 4096;
+    bench.hear(1000)?;
+    bench.cursor.finish(&bench.sequence, &mut bench.plan, "")?;
+    // Record again over the loop that already plays, with audio still in the device.
+    let _state = bench.song.core.poll_take(&bench.attempt)?.state();
+    bench.song.core.discard_take()?;
+    let done = bench
+        ._ui
+        .mailbox(pert_ui::Capacity::new(1)?, |_, _: String| Ok(()))?;
+    let (source, handoff) = handoff(done.sender());
+    let attempt = bench.song.core.arm_take(bench.context.clone(), source)?;
+    bench.sequence.arm(Arm {
+        count_in: false,
+        limits: recording_limits()?,
+        handoff,
+    })?;
+    bench.cursor.begin(&bench.sequence, &mut bench.plan)?;
+    bench.hear(2000)?;
+    bench.key(60, true)?;
+    bench.hear(3000)?;
+    bench.key(60, false)?;
+    assert!(bench.plan.clock().rendered_frames().as_u64() > 3000);
+    bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+    bench.cursor.finish(&bench.sequence, &mut bench.plan, "")?;
+    assert_eq!(
+        bench.song.core.poll_take(&attempt)?.state(),
+        CaptureState::Complete
+    );
+    assert_eq!(bench.song.core.project_take(&attempt)?.segments.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn a_released_key_stays_silent_when_the_passes_ran_out() -> Result<(), Error> {
     let rate = DeviceSampleRate::DVD_QUALITY;
     let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;

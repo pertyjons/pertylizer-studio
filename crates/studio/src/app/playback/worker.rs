@@ -366,7 +366,7 @@ fn render(
                         }
                     }
                     sequence::Step::ReleaseAll(_) => plan.release_keys()?,
-                    sequence::Step::Overflow => {
+                    sequence::Step::Overflow(_) => {
                         refused = Some("Too many keys · released all of them".to_owned());
                         plan.release_keys()?;
                     }

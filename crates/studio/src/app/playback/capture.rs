@@ -208,13 +208,6 @@ impl Active {
         } else {
             FrameCount::ZERO
         };
-        let origin = FrameCount::new(
-            clock
-                .rendered_frames()
-                .as_u64()
-                .checked_add(lead.as_u64())
-                .ok_or(JobError::Limit("count-in"))?,
-        );
         // Keys carry the frames already played, so they only wait for this worker's
         // next block. One second is far beyond the longest audio queue.
         let lateness_allowance = FrameCount::new(u64::from(clock.rate().as_u32()));
@@ -241,6 +234,7 @@ impl Active {
             monitor_input: true,
             count_in_frames: lead,
         })?;
+        let origin = plan.recording_origin().ok_or(JobError::State)?;
         // A computer keyboard has no pedal.
         let source = plan.bind_recording_source(CaptureSourceInitialState::known(held_keys, false));
         match source {
@@ -297,6 +291,11 @@ impl Active {
     /// Ends the recording and leaves the loop playing.
     pub fn finish(mut self, plan: &mut PatternLoopPlayback, reason: &str) -> Result<(), JobError> {
         self.handoff.reason = reason.to_owned();
+        if plan.is_recording_armed() {
+            // Every key of the take has arrived now, so the recorder can learn of a wrap
+            // that was heard since the last render. Otherwise what follows it is cut off.
+            plan.record_consumed_frames(plan.clock().consumed_frames())?;
+        }
         if plan.is_recording_armed() {
             let _sealed = plan.disarm_recording()?;
         }

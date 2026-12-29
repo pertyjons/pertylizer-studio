@@ -2,7 +2,7 @@
 use super::super::phrase::Bar;
 use super::capture::{Active, Arm};
 use perty_core::MidiNote;
-use perty_engine::time::FrameCount;
+use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::notes::{ClipTick, NoteVelocity};
 use perty_project::{
     authoring::{
@@ -129,9 +129,14 @@ impl Sequence {
         }
     }
     /// Begins a take, with what waited before it. Those steps do not belong to the take.
+    /// A seek that still waits comes first, since a take drops it.
     pub fn take_arm(&self) -> Result<Option<(Arm, Vec<Step>)>, JobError> {
         let mut queue = self.monitor.0.lock().map_err(|_| JobError::Poisoned)?;
         let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
+        // Read under the lock of the request, so a seek made before it is always seen.
+        if self.seek.lock().map_err(|_| JobError::Poisoned)?.is_some() {
+            return Ok(None);
+        }
         Ok(waiting.arm.take().map(|arm| {
             queue.recording = true;
             (*arm, std::mem::take(&mut queue.steps))
@@ -238,6 +243,9 @@ impl Sequence {
 
 const MONITOR_CAPACITY: usize = 128;
 
+/// Why a take ends when it has recorded its last pass.
+pub(super) const PASSES_USED: &str = "All passes are used. Recording stopped";
+
 /// One key press, or a release when there is no velocity.
 pub(super) struct Input {
     pub key: MidiNote,
@@ -251,8 +259,8 @@ pub(super) enum Step {
     Key(Input),
     /// With the loop frames played when it was asked for, as in [`Input::at`].
     ReleaseAll(Option<FrameCount>),
-    /// Keys were lost, so every key is released.
-    Overflow,
+    /// Keys were lost, so every key is released. With the time of the first of them.
+    Overflow(Option<FrameCount>),
     /// The recording ends here.
     Stop,
 }
@@ -281,12 +289,17 @@ impl Keys {
         let steps = &mut self.queue().steps;
         let event = event();
         let open = after_stop(steps);
-        if matches!(steps.get(open), Some(Step::Overflow)) {
+        if matches!(steps.get(open), Some(Step::Overflow(_))) {
             return;
         }
         if steps.len() - open >= MONITOR_CAPACITY {
+            let first = steps[open..].iter().find_map(|step| match step {
+                Step::Key(key) => key.at,
+                Step::ReleaseAll(at) => *at,
+                Step::Overflow(_) | Step::Stop => None,
+            });
             steps.truncate(open);
-            steps.push(Step::Overflow);
+            steps.push(Step::Overflow(first.or(event.at)));
         } else {
             steps.push(Step::Key(event));
         }
@@ -299,7 +312,7 @@ impl Keys {
         let recording = queue.recording;
         let steps = &mut queue.steps;
         let open = after_stop(steps);
-        if matches!(steps.get(open), Some(Step::Overflow)) {
+        if matches!(steps.get(open), Some(Step::Overflow(_))) {
             return;
         }
         if !recording {
@@ -717,6 +730,10 @@ impl Cursor {
         if self.recording.is_some() {
             return Ok(());
         }
+        // A seek that is not heard yet would lose the keys played before it.
+        if !plan.clock().hears_latest_segment() {
+            return Ok(());
+        }
         if let Some((arm, before)) = source.take_arm()? {
             self.steps(source, before, plan)?;
             self.recording = Active::start(
@@ -739,14 +756,22 @@ impl Cursor {
     ) -> Result<(), JobError> {
         let released = steps
             .iter()
-            .rposition(|step| matches!(step, Step::ReleaseAll(_) | Step::Overflow))
+            .rposition(|step| matches!(step, Step::ReleaseAll(_) | Step::Overflow(_)))
             .unwrap_or(0);
         for (index, step) in steps.into_iter().enumerate() {
-            // The take can end while its keys wait. A press that is released again already
-            // is then for nobody, and a one-shot sound would not stop with the key.
-            let press = matches!(&step, Step::Key(event) if event.velocity.is_some());
-            if press && index < released && self.recording.is_none() {
-                continue;
+            if let Step::Key(Input {
+                velocity: Some(_),
+                at,
+                ..
+            }) = &step
+            {
+                // The end of the take must not release a key that it does not hold.
+                self.end_passes_before(source, plan, *at)?;
+                // The take can end while its keys wait. A press that is released again
+                // already is then for nobody, and a one-shot sound would not stop with the key.
+                if index < released && self.recording.is_none() {
+                    continue;
+                }
             }
             if let Err(error) = self.step(source, step, plan) {
                 // The steps after this one are gone too.
@@ -768,7 +793,8 @@ impl Cursor {
         match step {
             Step::Key(event) => self.key(source, plan, &event),
             Step::ReleaseAll(at) => self.release_all(source, plan, at),
-            Step::Overflow => {
+            Step::Overflow(first) => {
+                self.end_passes_before(source, plan, first)?;
                 // Before the releases, which must not end the take as complete.
                 if let Some(active) = &mut self.recording {
                     active.lost_input();
@@ -780,6 +806,21 @@ impl Cursor {
             }
             Step::Stop => self.finish(source, plan, ""),
         }
+    }
+
+    /// Ends the take if its passes were over before `at`. Every key of it came earlier.
+    fn end_passes_before(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        at: Option<FrameCount>,
+    ) -> Result<(), JobError> {
+        if let Some(at) = at
+            && plan.end_recording_passes_before(SampleTime::new(at.as_u64()))?
+        {
+            self.finish(source, plan, PASSES_USED)?;
+        }
+        Ok(())
     }
 
     fn release_all(

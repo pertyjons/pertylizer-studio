@@ -456,3 +456,169 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     p_round_disarm.interrupt().unwrap();
     p_round_fence.interrupt().unwrap();
 }
+
+/// A take over a loop of 24,000 frames, armed after `rendered` and `consumed` frames.
+fn armed(
+    (rendered, consumed): (u64, u64),
+    offset: i64,
+    count_in: u64,
+    passes: usize,
+) -> (
+    PatternLoopPlayback,
+    perty_render::owned_patch::jobs::RecordingSourceId,
+) {
+    use perty_engine::time::FrameDelta;
+    use perty_project::authoring::operations::NoteCommitMode;
+    use perty_project::authoring::recording::{
+        CaptureRowCount, LoopNoteArmContext, MappingEvidence, NoteDestination, RecordedNoteCount,
+        RecordedPassCount, RecordingBytes, RecordingLimits, RecordingQuantization, SourceInterval,
+    };
+
+    let (service, pattern, instrument) = open_subtractive_service(120.0, 960);
+    let base = service.read().snapshot().clone();
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&base, pattern, instrument, rate).unwrap();
+    let mut pcm = vec![0.0_f32; 64 * 2];
+    while player.clock().rendered_frames().as_u64() < rendered {
+        let _ = player.render(&mut pcm).unwrap();
+    }
+    player
+        .record_consumed_frames(FrameCount::new(consumed))
+        .unwrap();
+    player
+        .clock_mut()
+        .set_calibrated_offset(FrameDelta::new(offset))
+        .unwrap();
+    player
+        .arm_recording(LoopRecordConfig {
+            arm: LoopNoteArmContext {
+                base,
+                pattern,
+                source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
+                destination: NoteDestination {
+                    origin: ClipTick::new(0),
+                    evidence: MappingEvidence::ExplicitPatternOrigin,
+                },
+                mode: NoteCommitMode::Overdub,
+                quantization: RecordingQuantization::Off,
+                max_passes: RecordedPassCount::try_new(passes).unwrap(),
+            },
+            limits: RecordingLimits {
+                rows: CaptureRowCount::new(4),
+                total_bytes: RecordingBytes::new(16_000_000),
+                projection_notes: RecordedNoteCount::new(16),
+                projection_bytes: RecordingBytes::new(1 << 20),
+                receipt_bytes: RecordingBytes::new(65_536),
+                pinned_bytes: RecordingBytes::new(1 << 24),
+                preparation_bytes: RecordingBytes::new(4_000_000),
+            },
+            lateness_allowance: FrameCount::new(100),
+            monitor_input: true,
+            count_in_frames: FrameCount::new(count_in),
+        })
+        .unwrap();
+    let source = player
+        .bind_recording_source(CaptureSourceInitialState::all_released())
+        .unwrap();
+    (player, source)
+}
+
+fn press(pitch: u8) -> CaptureSourceEvent {
+    CaptureSourceEvent::NoteOn {
+        key: MidiNote::new(pitch).unwrap(),
+        velocity: vel(0.8),
+    }
+}
+
+/// The start of each note of the take, in ticks of 25 frames.
+fn starts(player: &mut PatternLoopPlayback) -> Vec<u64> {
+    let sealed = player.disarm_recording().unwrap();
+    (sealed.segments().iter())
+        .map(|segment| segment.start.as_u64())
+        .collect()
+}
+
+#[test]
+fn every_input_of_a_take_gets_the_calibrated_offset_once() {
+    for (consumed, offset, tick) in [
+        (1000, 250, 50),
+        (1000, 0, 40),
+        (1000, -250, 30),
+        // Armed before the first frame is heard.
+        (100, -250, 30),
+    ] {
+        let (mut player, source) = armed((4096, consumed), offset, 0, 1);
+        let early = player
+            .push_recording_input(source, SampleTime::new(consumed - 1), press(55))
+            .unwrap();
+        assert_eq!(
+            early.capture,
+            CaptureEventDisposition::RefusedBeforeWindow,
+            "offset {offset}"
+        );
+        player
+            .record_consumed_frames(FrameCount::new(1000))
+            .unwrap();
+        let _ = player
+            .push_recording_input(source, SampleTime::new(1000), press(60))
+            .unwrap();
+        let _ = player.push_live_recording_input(source, press(64)).unwrap();
+        assert_eq!(starts(&mut player), [tick, tick], "offset {offset}");
+    }
+}
+
+#[test]
+fn a_take_near_a_wrap_agrees_with_its_inputs_before_the_device_reports() {
+    // The offset puts the listener on the other side of the wrap at 24,000.
+    for (rendered, offset, tick) in [(24_064, -250, 953), (23_808, 250, 2)] {
+        let (mut player, source) = armed((rendered, 0), offset, 0, 1);
+        let _ = player.push_live_recording_input(source, press(60)).unwrap();
+        assert_eq!(starts(&mut player), [tick], "offset {offset}");
+    }
+}
+
+#[test]
+fn a_count_in_ends_when_its_last_frame_is_heard() {
+    for offset in [-500_i64, 0, 500] {
+        let (mut player, source) = armed((9_984, 6_000), offset, 24_000 - 9_984, 1);
+        let mut pcm = vec![0.0_f32; 64 * 2];
+        while player.clock().rendered_frames().as_u64() < 25_600 {
+            let _ = player.render(&mut pcm).unwrap();
+        }
+        let start = 24_000_u64.checked_add_signed(-offset).unwrap();
+        player
+            .record_consumed_frames(FrameCount::new(start - 1))
+            .unwrap();
+        let early = player.push_live_recording_input(source, press(55)).unwrap();
+        assert_eq!(
+            early.capture,
+            CaptureEventDisposition::CountInIgnored,
+            "offset {offset}"
+        );
+        player
+            .record_consumed_frames(FrameCount::new(start))
+            .unwrap();
+        assert!(player.is_recording_armed(), "offset {offset}");
+        let _ = player.push_live_recording_input(source, press(60)).unwrap();
+        assert_eq!(starts(&mut player), [0], "offset {offset}");
+    }
+}
+
+#[test]
+fn a_source_fenced_just_after_a_wrap_keeps_the_new_pass() {
+    let (mut player, source) = armed((24_064, 23_000), 0, 0, 2);
+    let _ = player.push_live_recording_input(source, press(60)).unwrap();
+    player
+        .record_consumed_frames(FrameCount::new(24_020))
+        .unwrap();
+    // Less than a tick after the wrap, and nearest to the first tick.
+    assert!(
+        player
+            .fence_recording_source(source, SampleTime::new(24_020))
+            .unwrap()
+    );
+    let sealed = player.take_sealed_recording().unwrap();
+    assert_eq!(sealed.passes().len(), 2);
+    assert_eq!(sealed.segments().len(), 2);
+}

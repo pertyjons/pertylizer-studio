@@ -333,6 +333,12 @@ impl Device {
         remember_failure(&self.gate, &mut self.errors);
     }
 
+    /// What the device has reported as played. Keys are timed with the same count, so a
+    /// key that arrives after this reading is never earlier than it.
+    pub(super) fn consumed(&self) -> FrameCount {
+        self.gate.consumed()
+    }
+
     pub(super) fn queued(&self) -> Result<FrameCount, JobError> {
         u64::try_from(self.producer.occupied_len())
             .map(FrameCount::new)

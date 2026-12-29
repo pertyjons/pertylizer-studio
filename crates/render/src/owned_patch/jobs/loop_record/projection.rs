@@ -1,5 +1,7 @@
 //! Projects captured input into notes and passes.
+use super::super::pattern_loop::LoopPosition;
 use super::*;
+use perty_project::notes::ClipTick;
 
 #[derive(Debug, Clone, Copy)]
 struct ActiveNote {
@@ -38,7 +40,7 @@ impl ActiveLoopRecorder {
             passes,
             segments,
             held,
-        } = self.build_projection(false, None)?;
+        } = self.build_projection(self.captured_pass_count, false, None)?;
         let held_notes = held
             .into_iter()
             .map(|note| {
@@ -77,16 +79,13 @@ impl ActiveLoopRecorder {
     ) -> Result<SealedLoopTake, JobError> {
         let source_start = self.config.arm.source.start();
         let source_end = self.config.arm.source.end();
+        let mut pass_count = self.captured_pass_count;
         let seal_tick = if reason == LoopRecordSealReason::MaxPassesReached {
             source_end
         } else {
-            let frontier_pos = if clock.consumed_frames().as_u64() > 0 {
-                match clock.audible_position()? {
-                    Some(pos) => pos,
-                    None => clock.producer_position()?,
-                }
-            } else {
-                clock.producer_position()?
+            let frontier_pos = match clock.input_position()? {
+                Some(pos) => pos,
+                None => clock.producer_position()?,
             };
             let final_pass = self.base_loop_pass.map(|base| {
                 LoopPassIndex::new(
@@ -96,6 +95,11 @@ impl ActiveLoopRecorder {
             });
             match final_pass {
                 Some(fp) if frontier_pos.pass() > fp => source_end,
+                // Sealed right at a wrap that was counted already.
+                Some(fp) if self.last_pass_is_empty(frontier_pos, clock.window().start(), fp) => {
+                    pass_count -= 1;
+                    source_end
+                }
                 // If a half-tick-rounded NoteOn opened `final_pass` before the frontier itself
                 // crossed the wrap, close at `source_start` (1-tick minimum) rather than using
                 // the prior pass's near-`source_end` tick as a whole-pass closure.
@@ -111,7 +115,7 @@ impl ActiveLoopRecorder {
         };
         let ProjectedTakeParts {
             passes, segments, ..
-        } = self.build_projection(true, Some(seal_tick))?;
+        } = self.build_projection(pass_count, true, Some(seal_tick))?;
         Ok(SealedLoopTake {
             arm: self.config.arm.clone(),
             passes,
@@ -122,12 +126,32 @@ impl ActiveLoopRecorder {
         })
     }
 
+    /// Whether the last counted pass holds nothing: no input, and less than a tick of time,
+    /// which no note can express.
+    fn last_pass_is_empty(
+        &self,
+        frontier: LoopPosition,
+        start: ClipTick,
+        final_pass: LoopPassIndex,
+    ) -> bool {
+        self.captured_pass_count > 1
+            && frontier.pass() == final_pass
+            && frontier.tick() == start
+            && !self.sources.values().any(|source| {
+                (source.fence.and_then(|fence| fence.pass_offset))
+                    .is_some_and(|pass| pass + 1 >= self.captured_pass_count)
+            })
+            && !self.events.iter().any(|event| {
+                event.pass_offset + 1 >= self.captured_pass_count && !event.closes_prior_pass_at_end
+            })
+    }
+
     fn build_projection(
         &self,
+        pass_count: usize,
         close_held: bool,
         seal_tick: Option<SongTick>,
     ) -> Result<ProjectedTakeParts, JobError> {
-        let pass_count = self.captured_pass_count;
         let mut passes = Vec::with_capacity(pass_count);
         for idx in 0..pass_count {
             let pass_u64 = u64::try_from(idx.saturating_add(1))
