@@ -164,9 +164,7 @@ fn named(
             NoteTransformError::Occurrence { node, cause } => refuse(*node, &|_| cause.to_string()),
             _ => None,
         },
-        ScriptedNoteTransformError::MissingProjectSeed | ScriptedNoteTransformError::Clock(_) => {
-            None
-        }
+        ScriptedNoteTransformError::Clock(_) => None,
     }
 }
 

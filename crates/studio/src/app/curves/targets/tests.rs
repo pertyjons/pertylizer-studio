@@ -7,14 +7,13 @@ use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::operations::{AtomicEdit, HistoryDirection},
     automation::AutomationCurve,
-    values::ProjectSeed,
 };
 use perty_render::owned_patch::jobs::inspect_arrangement;
 use std::collections::BTreeSet;
 
 type Checked<T = ()> = Result<T, Error>;
 
-/// A bundled song that plays by itself: with a seed, and without Mod Grids, whose own
+/// A bundled song that plays by itself, without Mod Grids, whose own
 /// refusals would hide those of a lane.
 fn open(name: &str) -> Checked<Song> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -29,7 +28,6 @@ fn open(name: &str) -> Checked<Song> {
         return Err("a native project".into());
     };
     let mut project = document.into_candidate();
-    project.seed = Some(ProjectSeed::new(73));
     project.mod_grids.clear();
     project.editor.layouts.clear();
     Song::from_document(crate::document::open_core(project, assets)?)

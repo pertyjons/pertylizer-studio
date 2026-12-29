@@ -159,7 +159,8 @@ No runtime SampleTime, epoch or retry ledger enters native project content.
 ## Project seed and node slots
 
 `SetProjectSeed` sets the project seed as one undoable operation. No operation
-removes a seed. Undo of the edit that set the first seed restores its absence
+removes a seed. Undo of the edit that set the first seed restores its absence.
+A project without a seed plays with seed 1
 ([ADR-0112](../decisions/ADR-0112-setting-the-project-seed.md)).
 
 `CreateSlot` adds a node slot to a pattern with its first lane and exactly one

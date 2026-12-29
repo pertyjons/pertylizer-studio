@@ -310,8 +310,8 @@ Started 2026-12-28, in this order:
    with the arrangement. The loop rounds velocity to 127 steps. A refused change
    leaves the loop on the notes it had. Record keeps to plain notes, because a take
    sounds beside the notes until it is applied and among them afterwards.
-2. **Project seed.** Done. Binding a Note Grid sets the seed that it and probability need, in the
-   same undo step ([ADR-0112](../../docs/decisions/ADR-0112-setting-the-project-seed.md)).
+2. **Project seed.** Done. A project without a seed plays with a fixed one
+   ([ADR-0112](../../docs/decisions/ADR-0112-setting-the-project-seed.md)).
 3. **Edit expression.** Done. The Inspector sets accent, gate, ghost and probability
    through [actions that Tracker shares](../../crates/studio/src/app/roll/articulation.rs).
 4. **Tracker commands.** Done. The [command column](../../crates/studio/src/app/roll/tracker/commands.rs)

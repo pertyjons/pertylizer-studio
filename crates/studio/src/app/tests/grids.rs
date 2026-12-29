@@ -404,9 +404,6 @@ fn grid_workspaces_keep_pattern_properties_when_binding() -> TestResult {
         .grids
         .bind(&mut ui, graph, pattern.id, false)
         .map_err(app_error)?;
-    let seed = || owner.borrow().core.snapshot().document().data().seed;
-    let first = seed();
-    assert!(first.is_some(), "the grid cannot play without a seed");
     assert_eq!(
         session.nav.objects.current(Workspace::Notes)?,
         Some(super::super::objects::Object::NoteFx(
@@ -415,14 +412,12 @@ fn grid_workspaces_keep_pattern_properties_when_binding() -> TestResult {
     );
     Driver::new(&mut ui).chord(pert_ui::KeyChord::primary('z'), KeyCode::KeyZ)?;
     Driver::new(&mut ui).settle()?;
-    assert_eq!(seed(), None, "one step takes both back");
     assert_eq!(
         session.nav.objects.current(Workspace::Notes)?,
         Some(super::super::objects::Object::UnboundGrid(graph))
     );
     Driver::new(&mut ui).chord(pert_ui::KeyChord::primary('z').shifted(), KeyCode::KeyZ)?;
     Driver::new(&mut ui).settle()?;
-    assert_eq!(seed(), first);
     assert_eq!(
         session.nav.objects.current(Workspace::Notes)?,
         Some(super::super::objects::Object::NoteFx(
@@ -512,30 +507,3 @@ mod picker;
 mod playback;
 mod scope;
 mod written_out;
-
-/// A Script does not compile without the project seed, so the first one brings it.
-#[test]
-fn a_first_script_sets_the_project_seed() -> TestResult {
-    let mut data = crate::song::Song::connection_lab()
-        .map_err(app_error)?
-        .core
-        .snapshot()
-        .document()
-        .candidate();
-    data.seed = None;
-    let mut lab = GridLab::mount(
-        crate::song::Song::of(data).map_err(app_error)?,
-        Viewport::new(1650., 1000., 1.)?,
-    )?;
-    for (module, seeded) in [("LFO", false), ("Script", true)] {
-        let add = lab.ui.find_descendant(&lab.root, "add-module")?;
-        let mut driver = Driver::new(&mut lab.ui);
-        driver.click(&add.ok_or("add")?)?;
-        driver.type_text(module)?;
-        driver.key(KeyCode::Enter)?;
-        driver.settle()?;
-        let snapshot = lab.owner.borrow().core.snapshot();
-        assert_eq!(snapshot.document().data().seed.is_some(), seeded);
-    }
-    Ok(())
-}

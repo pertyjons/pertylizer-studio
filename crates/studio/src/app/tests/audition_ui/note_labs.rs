@@ -60,14 +60,14 @@ fn play_from_bound_patterns_and_return_to_the_same_graph() -> TestResult {
 
 #[test]
 fn original_demos_report_unsupported_playback() -> TestResult {
-    let name = "Expression & Note-Processor Demo";
+    let name = "YAMS Script Demo";
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../assets/examples/native-projects")
         .join(format!("{name}.ptz.zip"));
     let mut lab = Lab::mount(Song::open_native(&path).map_err(app_error)?)?;
     let snap = lab.snapshot();
     lab.click("play")?;
-    lab.wait("explicit authored project seed")?;
+    lab.wait("does not support automation placements")?;
     assert!(!lab.session.audition.playing_arrangement());
     assert_eq!(lab.snapshot().revision(), snap.revision());
     Ok(())
@@ -199,7 +199,6 @@ fn the_inspector_binds_note_grids_of_patterns_and_notes_as_the_loop_plays() -> T
 
     choose(&mut lab, &tab, 1)?;
     assert_eq!(bound(&lab), Some(grids[0]));
-    assert!(lab.snapshot().document().data().seed.is_some());
     choose(&mut lab, &tab, 2)?;
     assert_eq!(bound(&lab), Some(grids[1]));
     assert_eq!(playing(&lab), Some(pattern));

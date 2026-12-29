@@ -17,10 +17,7 @@ impl ProjectDocument {
         limits: NoteTransformLimits,
         clock_capacity: NoteClockSegmentCount,
     ) -> Result<PreparedSeededNoteTransforms, ArpeggiatedNoteTransformError> {
-        let seed = self
-            .data()
-            .seed
-            .ok_or(ControlledNoteTransformError::MissingProjectSeed)?;
+        let seed = self.data().effective_seed();
         let target = NotePipelineTarget::Placement(placement);
         let (sources, controls, tempo_required) =
             self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;
@@ -81,7 +78,7 @@ impl ProjectDocument {
         .map(|(material, _, _)| material)
     }
 
-    /// Native note-random v1 with an explicit project seed. Per-note probability
+    /// Native note-random v1 with the project seed. Per-note probability
     /// gates whole articulations before note-scope processing; graph probability
     /// and Humanize use their own stable, placement-qualified node domains.
     pub fn prepare_seeded_note_transforms(
@@ -90,11 +87,8 @@ impl ProjectDocument {
         placement_pass: PlacementPass,
         transport_pass: TransportPass,
         limits: NoteTransformLimits,
-    ) -> Result<PreparedSeededNoteTransforms, SeededNoteTransformError> {
-        let seed = self
-            .data()
-            .seed
-            .ok_or(SeededNoteTransformError::MissingProjectSeed)?;
+    ) -> Result<PreparedSeededNoteTransforms, NoteTransformError> {
+        let seed = self.data().effective_seed();
         let (material, probability_rejections, _) = self
             .prepare_transform_material(
                 NotePipelineTarget::Placement(placement),
@@ -124,10 +118,7 @@ impl ProjectDocument {
         transport_pass: TransportPass,
         limits: NoteTransformLimits,
     ) -> Result<PreparedSeededNoteTransforms, ControlledNoteTransformError> {
-        let seed = self
-            .data()
-            .seed
-            .ok_or(ControlledNoteTransformError::MissingProjectSeed)?;
+        let seed = self.data().effective_seed();
         let sources = self
             .prepare_note_sources(placement, placement_pass, transport_pass, limits.sources)
             .map_err(NoteTransformError::from)?;
@@ -187,10 +178,7 @@ impl ProjectDocument {
         window: GeneratorWindow,
         limits: NoteTransformLimits,
     ) -> Result<PreparedSeededNoteTransforms, ControlledNoteTransformError> {
-        let seed = self
-            .data()
-            .seed
-            .ok_or(ControlledNoteTransformError::MissingProjectSeed)?;
+        let seed = self.data().effective_seed();
         let target = NotePipelineTarget::Placement(placement);
         let (sources, controls, _) =
             self.prepare_generation_inputs(target, placement_pass, transport_pass, limits)?;

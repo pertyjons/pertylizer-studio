@@ -2,7 +2,7 @@
 use super::expression::{FRAMES, arranged, distance, looped, note, power, replaced, running, song};
 use super::*;
 use perty_project::{
-    authoring::operations::{AtomicEdit, GridEdit, PatternProperties},
+    authoring::operations::{GridEdit, PatternProperties},
     identity::{GraphId, NodeId},
     note_grid::{
         ChordSelection, ChromaticInterval, NoteGridConfig, NoteGridOutput, StrumDirection,
@@ -43,7 +43,7 @@ fn add_chord(song: &mut Song, interval: i8) -> Result<(GraphId, NodeId), Error> 
 fn bind(song: &mut Song, graph: Option<GraphId>) -> Result<(), Error> {
     let snapshot = song.core.snapshot();
     let pattern = &snapshot.document().data().patterns[0];
-    let mut ops = vec![Op::Musical(MusicalEdit::SetPatternProperties {
+    let op = Op::Musical(MusicalEdit::SetPatternProperties {
         pattern: PatternTarget::Existing(pattern.id),
         properties: PatternProperties {
             name: pattern.name.clone(),
@@ -51,9 +51,8 @@ fn bind(song: &mut Song, graph: Option<GraphId>) -> Result<(), Error> {
             length: pattern.length,
             note_graph: graph,
         },
-    })];
-    ops.extend(crate::app::seed::missing(&snapshot));
-    song.apply_all(AtomicEdit::new(ops))
+    });
+    song.apply(op)
 }
 
 #[test]

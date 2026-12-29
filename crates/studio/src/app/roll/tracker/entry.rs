@@ -36,24 +36,15 @@ impl Command {
     }
 }
 
-/// The operations for every pattern as one edit. The project seed that some need comes once,
-/// and last, so that the others keep their positions.
+/// The operations for every pattern as one edit.
 pub(super) fn over(
     targets: &Targets,
     edit: impl Fn(PatternId, &BTreeSet<NoteId>) -> Result<Vec<Op>, Error>,
 ) -> Result<Vec<Op>, Error> {
     let mut ops = Vec::new();
-    let mut seed = None;
     for (pattern, ids) in targets {
-        for op in edit(*pattern, ids)? {
-            if matches!(op, Op::SetProjectSeed(_)) {
-                seed = Some(op);
-            } else {
-                ops.push(op);
-            }
-        }
+        ops.extend(edit(*pattern, ids)?);
     }
-    ops.extend(seed);
     Ok(ops)
 }
 

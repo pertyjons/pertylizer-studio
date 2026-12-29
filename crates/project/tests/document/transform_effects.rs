@@ -18,9 +18,7 @@ fn humanize_large_duration_overflow_refuses_without_saturation_or_mutation() {
         let before = serde_json::to_vec(&document.candidate()).unwrap();
         match seeded_transform(&document, placement, 0, 0) {
             Ok(_) => fits = true,
-            Err(SeededNoteTransformError::Transform(NoteTransformError::Arithmetic { .. })) => {
-                overflow = true
-            }
+            Err(NoteTransformError::Arithmetic { .. }) => overflow = true,
             Err(error) => panic!("unexpected refusal: {error}"),
         }
         assert_eq!(serde_json::to_vec(&document.candidate()).unwrap(), before);

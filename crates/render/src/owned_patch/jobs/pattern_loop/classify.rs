@@ -283,7 +283,7 @@ pub(super) fn classify_update(
     // graphs, and arrangement automation are outside single-instrument pattern audition.
     // Notes draw from the project seed for each pass, so a new one only needs a new
     // schedule. A Script has the seed in its compiled program.
-    let seed_changed = old_doc.seed != new_doc.seed;
+    let seed_changed = old_doc.effective_seed() != new_doc.effective_seed();
     if seed_changed && instrument_compiles_seed(after, instrument_id) {
         return PatternUpdateClassification::RequiresRecompile {
             reason: "project seed changed for a Script",

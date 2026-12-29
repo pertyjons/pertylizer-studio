@@ -324,42 +324,29 @@ fn complete_pipeline_price_is_consumed_before_native_buffers_and_preserves_error
             b.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
         );
     }
-    for graph_failure in [false, true] {
-        let (mut data, assets) = fixture();
-        data.seed = None;
-        // A probability gate needs a seed. Straight notes have no random operand.
-        data.patterns[0].notes[0].expression = Some(perty_project::notes::NoteExpression {
-            vibrato: None,
-            accent: None,
-            gate: None,
-            ghost: false,
-            probability: Some(perty_project::sampling::UnitValue::try_from(0.5).unwrap()),
-        });
-        if graph_failure {
-            data.instruments[0].performance.max_voices = 1024_u32.try_into().unwrap();
-        }
-        let snapshot = capture(data, assets);
-        let selected = requests(&snapshot);
-        let current = sources::compile(
+    let (mut data, assets) = fixture();
+    data.instruments[0].performance.max_voices = 1024_u32.try_into().unwrap();
+    let snapshot = capture(data, assets);
+    let selected = requests(&snapshot);
+    let current = sources::compile(
+        &snapshot,
+        &selected,
+        profile(),
+        limits(),
+        MixPolicy::FloatHeadroom,
+    )
+    .unwrap_err();
+    let parent = source_storage::pipeline_reference::with_parent(|| {
+        sources::compile(
             &snapshot,
             &selected,
             profile(),
             limits(),
             MixPolicy::FloatHeadroom,
         )
-        .unwrap_err();
-        let parent = source_storage::pipeline_reference::with_parent(|| {
-            sources::compile(
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                MixPolicy::FloatHeadroom,
-            )
-        })
-        .unwrap_err();
-        assert_eq!(format!("{current:?}"), format!("{parent:?}"));
-    }
+    })
+    .unwrap_err();
+    assert_eq!(format!("{current:?}"), format!("{parent:?}"));
 }
 
 #[test]

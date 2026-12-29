@@ -119,8 +119,6 @@ impl From<ExecutionError> for ArpeggiatedNoteTransformError {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum ScriptedNoteTransformError {
-    #[error("scripted preparation requires an explicit authored project seed")]
-    MissingProjectSeed,
     #[error("scripted transformation failed: {0}")]
     Transform(#[from] NoteTransformError),
     #[error("scripted control preparation failed: {0}")]
@@ -144,7 +142,6 @@ pub enum ScriptedNoteTransformError {
 impl From<ControlledNoteTransformError> for ScriptedNoteTransformError {
     fn from(value: ControlledNoteTransformError) -> Self {
         match value {
-            ControlledNoteTransformError::MissingProjectSeed => Self::MissingProjectSeed,
             ControlledNoteTransformError::Transform(error) => Self::Transform(error),
             ControlledNoteTransformError::Control(error) => Self::Control(error),
         }
@@ -162,18 +159,8 @@ impl From<ExecutionError> for ScriptedNoteTransformError {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum ControlledNoteTransformError {
-    #[error("controlled note preparation requires an explicit authored project seed")]
-    MissingProjectSeed,
     #[error("controlled note preparation failed: {0}")]
     Transform(#[from] NoteTransformError),
     #[error("control preparation failed: {0}")]
     Control(#[from] NoteControlError),
-}
-
-#[derive(Debug, Clone, PartialEq, Error)]
-pub enum SeededNoteTransformError {
-    #[error("seeded note preparation requires an explicit authored project seed")]
-    MissingProjectSeed,
-    #[error("seeded note preparation failed: {0}")]
-    Transform(#[from] NoteTransformError),
 }

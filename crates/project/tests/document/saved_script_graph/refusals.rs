@@ -240,22 +240,6 @@ fn output_absence_key_domain_layout_and_seed_fail_explicitly_while_empty_is_sile
             );
         }
     }
-    let mut candidate = f.document.candidate();
-    candidate.seed = None;
-    let document = reload(&f, candidate);
-    assert!(matches!(
-        prepare(
-            &document,
-            f.graph,
-            &[(id, CoreNode::new(10))],
-            CoreNode::new(44),
-            profile(48_000.0, ChannelLayout::Stereo)
-        ),
-        Err(Fault::Preparation {
-            error: SavedScriptProbeError::MissingSeed,
-            ..
-        })
-    ));
     let (f, id) = single(ScriptDomain::Control, "out = 0.375");
     assert!(
         matches!(prepare(&f.document, f.graph, &[(id, CoreNode::new(10))], CoreNode::new(44), profile(48_000.0, ChannelLayout::Mono)), Err(Fault::Node { reason, .. }) if reason.contains("not audio"))
