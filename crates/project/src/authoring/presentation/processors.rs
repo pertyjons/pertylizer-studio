@@ -114,7 +114,7 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
             "pan" "Pan" / "Pan" "Stereo position.";
             "mute" "Mute" / "Mute" "Silence the output.";
             "limiter_enabled" "Limiter" / "Limiter" "Limit the output softly.";
-            "dither" "Dither" / "Dither" "Dither the output.";
+            "dither" "Dither" / "Dither" "Round to 24 bits and shape the error.";
         }
     }
     @Channel "level_meter" Analysis "Level meter" / "Meter"

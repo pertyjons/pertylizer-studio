@@ -18,7 +18,8 @@
 //! totality is **structural**: there is always an answer.
 //!
 //! What preparation adds is that every answer is **usable** — finite and strictly positive.
-//! Authored scale definitions and Scala/KBM parsing belong to `perty_project::tuning`;
+//! Authored scale definitions belong to `perty_project::tuning`, which keeps Scala/KBM text
+//! but does not parse it;
 //! this module owns the V2 128-note table, validation, digest, and real-time resolution.
 
 use crate::quantities::{Hertz, MidiNote};

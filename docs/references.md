@@ -27,7 +27,7 @@ independently derived from circuit analysis, with **no emulator tables copied** 
 ## Filters & EQ
 
 - [Audio EQ Cookbook (RBJ)](https://www.w3.org/TR/audio-eq-cookbook/) — Robert Bristow-Johnson's biquad coefficient
-  formulas. Source of the peaking / low-shelf / high-shelf EQ coefficients.
+  formulas. Source of the peaking EQ coefficients. The low and high shelves are first-order bilinear shelves instead.
 
 ## Voice & formant synthesis
 
@@ -40,13 +40,14 @@ independently derived from circuit analysis, with **no emulator tables copied** 
   lineage also draws on [Pink Trombone (Neil Thapen)](https://dood.al/pinktrombone/) and Voc (Paul Batchelor).
 - [PADsynth — Paul Nasca (ZynAddSubFX)](https://zynaddsubfx.sourceforge.io/doc/PADsynth/PADsynth.htm) — Wavetable
   synthesis by inverse-FFT of a per-harmonic bandwidth-spread spectrum. Behind the PADsynth module (also
-  mirrored as Music-DSP entry `Synthesis/213`).
+  mirrored as Music-DSP entry `Synthesis/213`). Each harmonic is about 2.4 times wider here than in Nasca's formula
+  for the same bandwidth, and is not divided by its width, so wide upper harmonics are louder.
 
 ## Tuning & microtonality
 
 - [Scala scale file format (Huygens-Fokker / Manuel Op de Coul)](https://www.huygens-fokker.org/scala/scl_format.html) —
-  The `.scl` scale and `.kbm` keyboard-mapping formats for arbitrary microtonal imports
-  (alongside built-in equal-temperament, just-intonation, and Pythagorean tunings).
+  The `.scl` scale and `.kbm` keyboard-mapping formats. A project can keep the text of both as the origin of a tuning.
+  Nothing here reads the text: no importer is built.
 
 ## Classic named techniques (cited by name)
 
@@ -56,39 +57,42 @@ Well-known methods reproduced from their standard descriptions:
 - **Moog** transistor-ladder filter (4-pole, 24 dB/oct).
 - **Voss–McCartney** pink-noise generator.
 - **Bode frequency shifter** — Hilbert-transform all-pass pair + single-sideband modulation.
-- **Feedback Delay Network (FDN)** reverb with a Hadamard mixing matrix (successor to the classic Schroeder
-  comb/all-pass
-  reverb).
+- **Feedback Delay Network (FDN)** with a Hadamard mixing matrix, in the Shimmer reverb. The Reverb module is two
+  cross-coupled delay lines.
 - **Weierstrass function** fractal additive synthesis.
 
 ## Algorithm implementations from the Music-DSP archive
 
-The DSP was first written from these entries of the
+The modules were first written from these entries of the
 [Music-DSP archive](https://github.com/bdejong/musicdsp/blob/master/source/) (path relative to `…/source/`), in the
-earlier Pertylizer application:
+earlier Pertylizer application. These still follow their entry:
 
 | Technique | Archive entry |
 |---|---|
 | MinBLEP band-limited step | `Synthesis/112-waveform-generator-using-minbleps` |
 | DSF (super-set of BLIT) | `Synthesis/140-dsf-super-set-of-blit` |
-| Smooth random LFO | `Synthesis/269-smooth-random-lfo-generator` |
-| Drift generator | `Synthesis/183-drift-generator` |
-| Rössler & Lorenz oscillators | `Synthesis/184-rossler-and-lorenz-oscillators` |
-| AM formantic synthesis | `Synthesis/224-am-formantic-synthesis` |
+| Rössler & Lorenz oscillators, scaled to the size of the attractor | `Synthesis/184-rossler-and-lorenz-oscillators` |
 | PADsynth method | `Synthesis/213-padsynth-synthesys-method` |
 | "Weird synthesis" | `Synthesis/11-weird-synthesis` |
-| Cubic / inverted-parabolic envelopes | `Synthesis/15-…`, `Synthesis/14-inverted-parabolic-envelope` |
-| Formant filter | `Filters/110-formant-filter` |
 | Karlsen fast ladder | `Filters/240-karlsen-fast-ladder` |
 | 4th-order Linkwitz–Riley | `Filters/266-4th-order-linkwitz-riley-filters` |
-| Simple tilt equalizer | `Filters/267-simple-tilt-equalizer` |
-| Variable-hardness clipping | `Effects/104-variable-hardness-clipping-function` |
+| Simple tilt equalizer, with a linear tilt law | `Filters/267-simple-tilt-equalizer` |
 | Stereo-field rotation matrix | `Effects/255-stereo-field-rotation-via-transformation-matrix` |
-| Univibe emulator | `Effects/277-univox-univibe-emulator` |
 | Early-echo image-mirror technique | `Effects/74-early-echo-s-with-image-mirror-technique` |
-| Dynamic convolution | `Effects/207-dynamic-convolution` |
-| Beat-detector class | `Analysis/200-beat-detector-class` |
 | LPC (autocorrelation / Levinson–Durbin) | `Analysis/137-lpc-analysis-autocorrelation-levinson-durbin-recursion` |
 | Goertzel tone detection | `Analysis/107-tone-detection-with-goertzel` |
-| Noise-shaping / dither | `Other/99-noise-shaping-class` |
 | Rational tanh approximation | `Other/238-rational-tanh-approximation` |
+
+These have the same purpose as their entry, but another method:
+
+| Module | Archive entry | What the code does |
+|---|---|---|
+| Smooth random LFO | `Synthesis/269-smooth-random-lfo-generator` | Interpolates between one random value per cycle with a cosine. The entry is a sine whose rate and level are random. |
+| Drift generator | `Synthesis/183-drift-generator` | Slews towards a new random target every cycle. The entry walks at random through a sine table. |
+| AM formantic synthesis | `Synthesis/224-am-formantic-synthesis` | Carriers sit at the frequencies of the formants, times the carrier ratio. The entry uses harmonics of the note. |
+| Formant filter | `Filters/110-formant-filter` | Three band-pass filters in parallel. The entry is one tenth-order all-pole filter. |
+| Variable-hardness clipping | `Effects/104-variable-hardness-clipping-function` | `atan(k x) / atan(k)`, from the comments of the entry. |
+| Univibe | `Effects/277-univox-univibe-emulator` | Four all-pass stages and one LFO. The entry models the lamp, the photocells and the circuit. |
+| Dynamic convolution | `Effects/207-dynamic-convolution` | Blends three responses by the level of a block. The entry picks a response for each sample. |
+| Beat detector | `Analysis/200-beat-detector-class` | An envelope with a threshold and a hold. The low-pass filter at 150 Hz is left out, so it hears every frequency. |
+| Noise shaping | `Other/99-noise-shaping-class` | First-order shaping of the error of rounding to 24 bits, with no added noise. |
