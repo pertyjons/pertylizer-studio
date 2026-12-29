@@ -64,6 +64,7 @@ impl NativeLoopSource for Source {
                 release_error: NativeFrameError::new(0),
                 ending: LoopSegmentEnding::KeyRelease,
             }],
+            controllers: false,
         })
     }
 }

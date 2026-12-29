@@ -67,7 +67,30 @@ impl ActiveLoopRecorder {
         // 2. Count-in: ignore for capture while keeping pre-existing held-key/pedal state clean.
         if at.as_u64() < self.capture_origin.as_u64() {
             if self.config.count_in_frames.as_u64() > 0 {
+                // A silent onset presses nothing, here as in the take.
+                if let CaptureSourceEvent::NoteOn { velocity, .. } = event
+                    && velocity.as_unit().as_normalized().as_f32() <= 0.0
+                {
+                    return Ok(CaptureEventDisposition::CountInIgnored);
+                }
                 if let Some(source) = self.sources.get_mut(&source_id) {
+                    // Input can come out of order. Only the last state counts.
+                    let last = match event {
+                        CaptureSourceEvent::NoteOn { key, .. }
+                        | CaptureSourceEvent::NoteOff { key } => {
+                            Some(source.key_edges.entry(key).or_insert(at))
+                        }
+                        CaptureSourceEvent::SustainPedal { .. } => {
+                            Some(source.pedal_edge.get_or_insert(at))
+                        }
+                        CaptureSourceEvent::UnsupportedMidi { .. } => None,
+                    };
+                    if let Some(last) = last {
+                        if at < *last {
+                            return Ok(CaptureEventDisposition::CountInIgnored);
+                        }
+                        *last = at;
+                    }
                     match event {
                         CaptureSourceEvent::NoteOn { key, .. } => {
                             source.live_pre_held.insert(key);
@@ -101,17 +124,20 @@ impl ActiveLoopRecorder {
             });
         }
 
+        let presses_pedal = matches!(event, CaptureSourceEvent::SustainPedal { pressed: true });
         // 4. Lateness check against active frontier.
         let frontier_frame = clock.input_time().as_u64();
         let earliest_allowed =
             frontier_frame.saturating_sub(self.config.lateness_allowance.as_u64());
         if at.as_u64() < earliest_allowed {
             let late_by = FrameCount::new(earliest_allowed - at.as_u64());
+            self.pedal_refused |= presses_pedal;
             return Ok(CaptureEventDisposition::RefusedLateInput { late_by });
         }
 
         // 5. Map timestamp using the single certified LoopClock WITHOUT mutating pass counters yet.
         let Ok(mapped) = clock.map_input_timestamp(at) else {
+            self.pedal_refused |= presses_pedal;
             return Ok(CaptureEventDisposition::RefusedUnmappableTimestamp);
         };
         let effective_base = self.base_pass(clock)?;
@@ -147,6 +173,27 @@ impl ActiveLoopRecorder {
         // 6. Validate event-specific semantics & reserved-release/segment capacity BEFORE mutating state.
         let total_held = self.total_live_held_notes();
         let max_passes_usize = self.config.arm.max_passes.get();
+        // A silent onset and an unmatched release have refusals of their own.
+        let edge = match event {
+            CaptureSourceEvent::NoteOn { key, velocity }
+                if velocity.as_unit().as_normalized().as_f32() > 0.0 =>
+            {
+                Some(key)
+            }
+            CaptureSourceEvent::NoteOff { key } => (self.sources.get(&source_id))
+                .is_some_and(|source| {
+                    source.live_held.contains_key(&key) || source.live_pre_held.contains(&key)
+                })
+                .then_some(key),
+            _ => None,
+        };
+        // Notes are paired as they arrive and placed by time, so the two must agree.
+        if let Some(key) = edge
+            && let Some(source) = self.sources.get(&source_id)
+            && source.key_edges.get(&key).is_some_and(|&last| at < last)
+        {
+            return Ok(CaptureEventDisposition::RefusedOutOfOrder);
+        }
         let (raw_kind, reported_occurrence, seg_delta, closes_prior_pass_at_end) = match event {
             CaptureSourceEvent::NoteOn { key, velocity } => {
                 let norm = velocity.as_unit().as_normalized().as_f32();
@@ -184,6 +231,8 @@ impl ActiveLoopRecorder {
                     RecordedOccurrenceOrdinal::try_new(ordinal_raw).map_err(preparation)?;
                 let occurrence = RecordedOccurrence::new(source.generation, ordinal);
                 source.next_serial = next_serial;
+                // The new onset takes over a key that was down before the take.
+                source.live_pre_held.remove(&key);
                 // If this key was already held on this source, it closes in `pass_offset`
                 // (reclaiming its unused future-pass reservations) before opening the new note.
                 let mut completed_add = 0usize;
@@ -258,6 +307,7 @@ impl ActiveLoopRecorder {
                         closes_prior_pass_at_end,
                     )
                 } else {
+                    self.unmatched_releases = self.unmatched_releases.saturating_add(1);
                     return Ok(CaptureEventDisposition::RefusedUnmatchedRelease);
                 }
             }
@@ -271,6 +321,7 @@ impl ActiveLoopRecorder {
                     > self.max_raw_events
                 {
                     self.capacity_exhausted = true;
+                    self.pedal_refused |= pressed;
                     return Ok(CaptureEventDisposition::RefusedCapacityExhausted);
                 }
                 (
@@ -295,6 +346,11 @@ impl ActiveLoopRecorder {
         };
 
         // 7. All checks passed: commit pass state, segment reservations, watermark, and event.
+        if let Some(key) = edge
+            && let Some(source) = self.sources.get_mut(&source_id)
+        {
+            source.key_edges.insert(key, at);
+        }
         if self.base_loop_pass.is_none() {
             self.base_loop_pass = Some(effective_base);
         }

@@ -468,8 +468,8 @@ fn armed(
     use perty_engine::time::FrameDelta;
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        CaptureRowCount, LoopNoteArmContext, MappingEvidence, NoteDestination, RecordedNoteCount,
-        RecordedPassCount, RecordingBytes, RecordingLimits, RecordingQuantization, SourceInterval,
+        LoopNoteArmContext, MappingEvidence, NoteDestination, RecordedPassCount,
+        RecordingQuantization, SourceInterval,
     };
 
     let (service, pattern, instrument) = open_subtractive_service(120.0, 960);
@@ -502,15 +502,7 @@ fn armed(
                 quantization: RecordingQuantization::Off,
                 max_passes: RecordedPassCount::try_new(passes).unwrap(),
             },
-            limits: RecordingLimits {
-                rows: CaptureRowCount::new(4),
-                total_bytes: RecordingBytes::new(16_000_000),
-                projection_notes: RecordedNoteCount::new(16),
-                projection_bytes: RecordingBytes::new(1 << 20),
-                receipt_bytes: RecordingBytes::new(65_536),
-                pinned_bytes: RecordingBytes::new(1 << 24),
-                preparation_bytes: RecordingBytes::new(4_000_000),
-            },
+            limits: limits(),
             lateness_allowance: FrameCount::new(100),
             monitor_input: true,
             count_in_frames: FrameCount::new(count_in),
@@ -775,5 +767,187 @@ fn a_key_that_is_still_held_lasts_as_long_as_the_latest_input() {
             .map(|segment| segment.end.as_u64())
             .collect();
         assert_eq!(ends, [end, end]);
+    }
+}
+
+#[test]
+fn a_pedal_keeps_a_take_from_being_projected_as_notes_alone() {
+    for pressed in [false, true] {
+        let (mut player, source) = armed((1024, 1000), 0, 0, 1);
+        let _ = player.push_live_recording_input(source, press(60)).unwrap();
+        let pedal = CaptureSourceEvent::SustainPedal { pressed };
+        let _ = player.push_live_recording_input(source, pedal).unwrap();
+        let sealed = player.disarm_recording().unwrap();
+        assert_eq!(sealed.segments().len(), 1);
+        assert_eq!(sealed.project(limits()).unwrap().controllers, pressed);
+    }
+}
+
+#[test]
+fn a_pedal_that_a_full_take_refuses_is_not_forgotten() {
+    for pressed in [false, true] {
+        let (mut player, source) = armed((1024, 1000), 0, 0, 1);
+        let mut push = |pressed| {
+            let pedal = CaptureSourceEvent::SustainPedal { pressed };
+            let outcome = player.push_live_recording_input(source, pedal).unwrap();
+            outcome.capture == CaptureEventDisposition::RefusedCapacityExhausted
+        };
+        while !push(false) {}
+        assert!(push(pressed));
+        let sealed = player.disarm_recording().unwrap();
+        assert_eq!(sealed.project(limits()).unwrap().controllers, pressed);
+    }
+}
+
+#[test]
+fn a_count_in_keeps_the_last_state_of_pedal_and_keys() {
+    for reversed in [false, true] {
+        let (mut player, source) = armed((1024, 1000), 0, 1000, 1);
+        let mut push = |at, event| {
+            let at = SampleTime::new(at);
+            let outcome = player.push_recording_input(source, at, event).unwrap();
+            assert_eq!(outcome.capture, CaptureEventDisposition::CountInIgnored);
+        };
+        let key = MidiNote::new(60).unwrap();
+        let down = CaptureSourceEvent::SustainPedal { pressed: true };
+        let up = CaptureSourceEvent::SustainPedal { pressed: false };
+        let release = CaptureSourceEvent::NoteOff { key };
+        if reversed {
+            push(1200, down);
+            push(1100, up);
+            push(1200, release);
+            push(1100, press(60));
+        } else {
+            push(1100, down);
+            push(1200, up);
+            push(1100, press(60));
+            push(1200, release);
+        }
+        let sealed = player.disarm_recording().unwrap();
+        assert_eq!(sealed.project(limits()).unwrap().controllers, reversed);
+    }
+}
+
+#[test]
+fn a_key_from_the_count_in_that_is_pressed_again_has_one_release() {
+    let (mut player, source) = armed((1024, 1000), 0, 64, 1);
+    let mut push = |at, event| {
+        let outcome = player.push_recording_input(source, SampleTime::new(at), event);
+        outcome.unwrap().capture
+    };
+    let key = MidiNote::new(60).unwrap();
+    let release = CaptureSourceEvent::NoteOff { key };
+    assert_eq!(
+        push(1030, press(60)),
+        CaptureEventDisposition::CountInIgnored
+    );
+    // A silent onset does not press a key.
+    let other = MidiNote::new(62).unwrap();
+    let silent = CaptureSourceEvent::NoteOn {
+        key: other,
+        velocity: perty_project::notes::NoteVelocity::new(perty_project::sampling::UnitValue::MIN),
+    };
+    assert_eq!(push(1030, silent), CaptureEventDisposition::CountInIgnored);
+    assert_eq!(
+        push(1100, CaptureSourceEvent::NoteOff { key: other }),
+        CaptureEventDisposition::RefusedUnmatchedRelease
+    );
+    for event in [press(60), release] {
+        let recorded = push(1100, event);
+        assert!(
+            matches!(recorded, CaptureEventDisposition::Recorded { .. }),
+            "{recorded:?}"
+        );
+    }
+    assert_eq!(
+        push(1100, release),
+        CaptureEventDisposition::RefusedUnmatchedRelease
+    );
+    let sealed = player.disarm_recording().unwrap();
+    assert_eq!(sealed.unmatched_releases(), 2);
+}
+
+#[test]
+fn a_pedal_that_comes_too_late_is_not_forgotten() {
+    for pressed in [false, true] {
+        let (mut player, source) = armed((1024, 1000), 0, 0, 1);
+        let mut pcm = vec![0.0_f32; 512 * 2];
+        let _ = player.render(&mut pcm).unwrap();
+        player
+            .record_consumed_frames(FrameCount::new(1500))
+            .unwrap();
+        let pedal = CaptureSourceEvent::SustainPedal { pressed };
+        let late = player
+            .push_recording_input(source, SampleTime::new(1100), pedal)
+            .unwrap();
+        assert!(matches!(
+            late.capture,
+            CaptureEventDisposition::RefusedLateInput { .. }
+        ));
+        let sealed = player.disarm_recording().unwrap();
+        assert_eq!(sealed.project(limits()).unwrap().controllers, pressed);
+    }
+}
+
+#[test]
+fn an_event_before_the_last_one_of_its_key_is_refused() {
+    let release = |key| CaptureSourceEvent::NoteOff {
+        key: MidiNote::new(key).unwrap(),
+    };
+    for early in [release(60), press(60)] {
+        let (mut player, source) = armed((1024, 1000), 0, 0, 1);
+        let at = SampleTime::new(1100);
+        let _ = player.push_recording_input(source, at, press(60)).unwrap();
+        let refused = player
+            .push_recording_input(source, SampleTime::new(1099), early)
+            .unwrap();
+        assert_eq!(refused.capture, CaptureEventDisposition::RefusedOutOfOrder);
+        let silent = CaptureSourceEvent::NoteOn {
+            key: MidiNote::new(60).unwrap(),
+            velocity: perty_project::notes::NoteVelocity::new(
+                perty_project::sampling::UnitValue::MIN,
+            ),
+        };
+        let silent = player
+            .push_recording_input(source, SampleTime::new(1099), silent)
+            .unwrap();
+        assert_eq!(
+            silent.capture,
+            CaptureEventDisposition::RefusedSilentVelocity
+        );
+        // The same time is in order. A key that the take does not have is counted.
+        let ended = player
+            .push_recording_input(source, at, release(60))
+            .unwrap();
+        assert!(matches!(
+            ended.capture,
+            CaptureEventDisposition::Recorded { .. }
+        ));
+        // An onset before that release would take the release from the first note.
+        let refused = player
+            .push_recording_input(source, SampleTime::new(1099), press(60))
+            .unwrap();
+        assert_eq!(refused.capture, CaptureEventDisposition::RefusedOutOfOrder);
+        let _ = player
+            .push_recording_input(source, at, release(62))
+            .unwrap();
+        let sealed = player.disarm_recording().unwrap();
+        assert_eq!(sealed.segments().len(), 1);
+        assert_eq!(sealed.unmatched_releases(), 1);
+    }
+}
+
+fn limits() -> perty_project::authoring::recording::RecordingLimits {
+    use perty_project::authoring::recording::{
+        CaptureRowCount, RecordedNoteCount, RecordingBytes, RecordingLimits,
+    };
+    RecordingLimits {
+        rows: CaptureRowCount::new(4),
+        total_bytes: RecordingBytes::new(16_000_000),
+        projection_notes: RecordedNoteCount::new(16),
+        projection_bytes: RecordingBytes::new(1 << 20),
+        receipt_bytes: RecordingBytes::new(65_536),
+        pinned_bytes: RecordingBytes::new(1 << 24),
+        preparation_bytes: RecordingBytes::new(4_000_000),
     }
 }

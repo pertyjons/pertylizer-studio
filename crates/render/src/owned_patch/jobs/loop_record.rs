@@ -84,6 +84,9 @@ pub(crate) struct ActiveLoopRecorder {
     completed_segments: usize,
     reserved_held_segments: usize,
     unsupported_events_refused: u64,
+    unmatched_releases: u64,
+    /// A pressed pedal was refused, because it came late or the take was full.
+    pedal_refused: bool,
     capacity_exhausted: bool,
 }
 
@@ -160,6 +163,8 @@ impl ActiveLoopRecorder {
             completed_segments: 0,
             reserved_held_segments: 0,
             unsupported_events_refused: 0,
+            unmatched_releases: 0,
+            pedal_refused: false,
             capacity_exhausted: false,
         })
     }

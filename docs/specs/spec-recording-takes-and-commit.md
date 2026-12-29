@@ -607,11 +607,16 @@ The commit owner above keeps and applies the take.
   applied through an acknowledged retry against the new revision, and the preview tells when the tempo
   has changed. Closing the document refuses until the take is applied or discarded.
 
-Four rules differ from the invariants:
+These rules differ from the invariants or add to them:
 
 - A second onset on a held key closes the first note, and the next release closes the second.
   TAKE-INV-002 requires the oldest onset to close first. The computer keyboard cannot produce
   this input. A MIDI source needs the first-in, first-out rule before use.
+- An onset, or a release of a key that is down, is refused when its time lies before the last
+  recorded onset or release of that key. Studio ends the recording there, as it does for late input.
+- The finished take counts releases of keys that were not down. Studio does not show the count.
+- A pressed pedal or refused controller data keeps a loop take from being applied. The take
+  stays. The user interface sends neither.
 - A released note shorter than one tick becomes one tick long. TAKE-INV-004
   refuses such a projection. Which rule applies is an open decision of the owner.
 - The finished take keeps the projected passes and segments, not the raw event log that

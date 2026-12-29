@@ -148,5 +148,6 @@ pub fn project_loop_capture(
     Ok(OwnedLoopNoteProjection {
         passes: ids,
         segments,
+        controllers: false,
     })
 }

@@ -288,6 +288,13 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
         LoopPassSelection::try_new(vec![pass1, pass2, pass3]).unwrap(),
         CarryOutPolicy::Refuse,
     );
+    // The take has a pedal and refused data, which notes cannot express.
+    assert!(projection.controllers);
+    assert!(preview_loop_commit(&draft, &projection, limits).is_err());
+    let projection = perty_project::authoring::recording::OwnedLoopNoteProjection {
+        controllers: false,
+        ..projection
+    };
     let commit_preview = preview_loop_commit(&draft, &projection, limits).unwrap();
     assert_eq!(commit_preview.inserted_notes.len(), 3);
 

@@ -457,7 +457,11 @@ mod loop_capture {
                     })
                 })
                 .collect::<Result<Vec<_>, BackendError>>()?;
-            Ok(OwnedLoopNoteProjection { passes, segments })
+            Ok(OwnedLoopNoteProjection {
+                passes,
+                segments,
+                controllers: false,
+            })
         }
 
         fn reserve(

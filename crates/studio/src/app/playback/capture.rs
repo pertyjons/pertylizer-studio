@@ -276,7 +276,8 @@ impl Active {
                 Some("The take is full. Recording stopped")
             }
             CaptureEventDisposition::RefusedLateInput { .. }
-            | CaptureEventDisposition::RefusedUnmappableTimestamp => {
+            | CaptureEventDisposition::RefusedUnmappableTimestamp
+            | CaptureEventDisposition::RefusedOutOfOrder => {
                 self.gap = true;
                 Some("A key arrived too late. Recording stopped")
             }

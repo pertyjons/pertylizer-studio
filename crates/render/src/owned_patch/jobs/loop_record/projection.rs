@@ -132,6 +132,8 @@ impl ActiveLoopRecorder {
             arm: self.config.arm.clone(),
             passes,
             segments,
+            unmatched_releases: self.unmatched_releases,
+            controllers: self.has_controllers(),
             unsupported_events_refused: self.unsupported_events_refused,
             capacity_exhausted: self.capacity_exhausted,
             sealed_by: reason,
@@ -157,6 +159,16 @@ impl ActiveLoopRecorder {
                 .events
                 .iter()
                 .any(|event| event.effective_pass() + 1 >= self.captured_pass_count)
+    }
+
+    /// Whether the take has more than notes can express: a pressed pedal, or controller
+    /// data that was refused.
+    fn has_controllers(&self) -> bool {
+        self.unsupported_events_refused > 0
+            || self.pedal_refused
+            || self.sources.values().any(|source| source.initial_sustain)
+            || (self.events.iter())
+                .any(|event| matches!(event.kind, RawEventKind::SustainPedal { pressed: true }))
     }
 
     fn build_projection(

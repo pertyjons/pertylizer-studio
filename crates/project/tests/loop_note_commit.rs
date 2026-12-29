@@ -248,6 +248,7 @@ fn three_pass_projection() -> OwnedLoopNoteProjection {
                 ending: LoopSegmentEnding::KeyRelease,
             },
         ],
+        controllers: false,
     }
 }
 
@@ -399,6 +400,7 @@ fn synthetic_capture_closure_is_surfaced_in_loop_commit_preview() {
                 pedal_held: Some(false),
             },
         }],
+        controllers: false,
     };
     let draft = arm.draft(
         LoopPassSelection::try_new(vec![pass(1)]).unwrap(),
@@ -487,6 +489,7 @@ fn replace_mode_only_removes_notes_starting_inside_half_open_window() {
             continues: false,
             ending: LoopSegmentEnding::KeyRelease,
         }],
+        controllers: false,
     };
     let draft = arm.draft(
         LoopPassSelection::try_new(vec![pass(1)]).unwrap(),

@@ -26,6 +26,10 @@ pub(super) struct BoundSource {
     /// across `fence` so delayed in-window `NoteOff` events (`at < fence`) still match and
     /// close their recorded notes accurately while reclaiming unused pass-segment reservations.
     pub(super) live_held: BTreeMap<MidiNote, (RecordedOccurrence, usize)>,
+    /// The time of the last recorded onset or release of each key.
+    pub(super) key_edges: BTreeMap<MidiNote, SampleTime>,
+    /// The time of the last pedal change in the count-in.
+    pub(super) pedal_edge: Option<SampleTime>,
     pub(super) live_pre_held: BTreeSet<MidiNote>,
     /// Keys currently auditioning on the player's monitor lane from this source, drained
     /// immediately on fence or auto-seal so no monitor voice is ever stranded.
@@ -72,6 +76,8 @@ impl ActiveLoopRecorder {
                 latest_event_at: None,
                 next_serial: 1,
                 live_held: BTreeMap::new(),
+                key_edges: BTreeMap::new(),
+                pedal_edge: None,
                 live_pre_held: held_keys,
                 monitored_held: BTreeMap::new(),
             },
