@@ -392,3 +392,34 @@ fn a_played_key_lands_where_the_loop_was_heard() -> Result<(), Error> {
     assert_eq!(cursor.heard(), None);
     Ok(())
 }
+
+#[test]
+fn a_stop_without_a_take_leaves_nothing_behind() -> Result<(), Error> {
+    let keys = Keys::default();
+    let press = || -> Result<Input, Error> {
+        Ok(Input {
+            key: MidiNote::new(60)?,
+            velocity: None,
+            at: None,
+        })
+    };
+    keys.stop_recording();
+    assert!(keys.take()?.is_empty());
+    keys.push(press()?);
+    keys.release();
+    assert!(matches!(keys.take()?[..], [Step::ReleaseAll]));
+    // A take that has begun keeps its keys, and is stopped once.
+    keys.queue().recording = true;
+    keys.push(press()?);
+    keys.release();
+    keys.stop_recording();
+    keys.stop_recording();
+    let steps = keys.take()?;
+    assert!(matches!(
+        steps[..],
+        [Step::Key(_), Step::ReleaseAll, Step::Stop]
+    ));
+    keys.stop_recording();
+    assert!(keys.take()?.is_empty());
+    Ok(())
+}

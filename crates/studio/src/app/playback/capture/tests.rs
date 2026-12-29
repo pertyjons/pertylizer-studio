@@ -83,15 +83,12 @@ impl Bench {
         );
         sequence.played.start();
         let mut cursor = Cursor::new(&base);
-        cursor.arm(
-            Arm {
-                count_in,
-                limits,
-                handoff,
-            },
-            &mut plan,
-            pattern,
-        );
+        sequence.arm(Arm {
+            count_in,
+            limits,
+            handoff,
+        })?;
+        cursor.begin(&sequence, &mut plan)?;
         assert!(cursor.recording.is_some());
         Ok(Self {
             song,
@@ -142,7 +139,7 @@ impl Bench {
         let mut buffer = vec![0.; self.block * 2];
         self.cursor
             .render(&self.sequence, &mut self.plan, &mut buffer)?;
-        self.cursor.finish(&mut self.plan, "")?;
+        self.cursor.finish(&self.sequence, &mut self.plan, "")?;
         Ok(self.song.core.poll_take(&self.attempt)?.state())
     }
 }
@@ -321,6 +318,131 @@ fn releasing_all_keys_ends_the_recorded_notes() -> Result<(), Error> {
         // Two ticks at this tempo are 50 frames. The keys end near frame 12000.
         assert!((470..=520).contains(&segment.end.as_u64()), "{segment:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn lost_keys_end_the_take_as_partial() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.hear(4000)?;
+    bench.key(60, true)?;
+    bench.hear(8000)?;
+    for _ in 0..=128 {
+        bench.key(62, true)?;
+    }
+    bench.hear(12_000)?;
+    assert!(bench.cursor.recording.is_none(), "the take ended by itself");
+    assert_eq!(
+        bench.song.core.poll_take(&bench.attempt)?.state(),
+        CaptureState::Partial
+    );
+    Ok(())
+}
+
+#[test]
+fn keys_that_wait_at_the_stop_belong_to_the_take() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    // Whether playback stops too, and how many keys follow the stop.
+    for (stop_playback, later) in [(true, 0), (false, 1), (false, 129)] {
+        let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+        bench.hear(4000)?;
+        bench.key(60, true)?;
+        bench.sequence.release_keys();
+        if stop_playback {
+            bench
+                .cursor
+                .close(&bench.sequence, &mut bench.plan, Ok(()))?;
+        } else {
+            bench.sequence.disarm();
+            // After the stop, before the worker saw it: focus lost, then new keys and a
+            // second click.
+            bench.key(62, true)?;
+            bench.sequence.release_keys();
+            for _ in 0..later {
+                bench.key(64, true)?;
+            }
+            bench.sequence.disarm();
+            bench.cursor.input(&bench.sequence, &mut bench.plan)?;
+            let heard = std::iter::from_fn(|| {
+                let heard = bench.cursor.heard();
+                bench.cursor.heard_delivered();
+                heard.map(|heard| heard.key)
+            });
+            let silent = MidiNote::new(62)?;
+            assert!(heard.take(8).all(|key| key != silent));
+        }
+        assert!(bench.cursor.recording.is_none());
+        assert_eq!(
+            bench.song.core.poll_take(&bench.attempt)?.state(),
+            CaptureState::Complete
+        );
+        let projection = bench.song.core.project_take(&bench.attempt)?;
+        assert_eq!(projection.segments.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_key_that_waits_when_the_passes_run_out_does_not_end_playback() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.hear(4000)?;
+    // The plan seals the take by itself, and the cursor has not seen it yet.
+    let _sealed = bench.plan.disarm_recording()?;
+    bench.key(60, true)?;
+    bench
+        .cursor
+        .close(&bench.sequence, &mut bench.plan, Ok(()))?;
+    assert!(bench.cursor.recording.is_none());
+    let heard = bench.cursor.heard().map(|heard| heard.key);
+    assert_eq!(heard, Some(MidiNote::new(60)?));
+    Ok(())
+}
+
+#[test]
+fn a_new_take_begins_without_what_waited_before_it() -> Result<(), Error> {
+    let bench = Bench::new(
+        DeviceSampleRate::DVD_QUALITY,
+        120.,
+        256,
+        recording_limits()?,
+        false,
+    )?;
+    // The first take has stopped, and the worker has not seen it.
+    bench.key(60, true)?;
+    bench.sequence.disarm();
+    let ui = crate::test_runtime();
+    let done = ui.mailbox(pert_ui::Capacity::new(1)?, |_, _: String| Ok(()))?;
+    let (_source, handoff) = handoff(done.sender());
+    bench.sequence.arm(Arm {
+        count_in: false,
+        limits: recording_limits()?,
+        handoff,
+    })?;
+    let (_arm, before) = bench.sequence.take_arm()?.ok_or("arm")?;
+    assert_eq!(before.len(), 2);
+    bench.key(62, true)?;
+    bench.sequence.disarm();
+    assert_eq!(bench.sequence.drain()?, 2, "the new key and its own stop");
+    Ok(())
+}
+
+#[test]
+fn a_failure_with_lost_keys_keeps_a_partial_take() -> Result<(), Error> {
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut bench = Bench::new(rate, 120., 256, recording_limits()?, false)?;
+    bench.hear(4000)?;
+    for _ in 0..=128 {
+        bench.key(60, true)?;
+    }
+    let failed = Err(JobError::Limit("device"));
+    let ended = bench.cursor.close(&bench.sequence, &mut bench.plan, failed);
+    assert!(ended.is_err());
+    assert_eq!(
+        bench.song.core.poll_take(&bench.attempt)?.state(),
+        CaptureState::Partial
+    );
     Ok(())
 }
 

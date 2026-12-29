@@ -47,8 +47,8 @@ pub(super) fn pattern(
             press
                 .controls
                 .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
-            if started && let Some(arm) = sequence.take_arm()? {
-                cursor.arm(arm, &mut plan, sequence.id());
+            if started {
+                cursor.begin(sequence, &mut plan)?;
             }
             let first = plan.clock().rendered_frames();
             let began = Instant::now();
@@ -81,12 +81,12 @@ pub(super) fn pattern(
                 clock.advance(super::super::device::BLOCK_FRAMES, queued, false);
             }
             let _tick = Cursor::consumed(&mut plan, queued)?;
-            if cursor.recording.is_some() {
-                if sequence.take_disarm() {
-                    cursor.finish(&mut plan, "")?;
-                } else if !plan.is_recording_armed() {
-                    cursor.finish(&mut plan, "All passes are used. Recording stopped")?;
-                }
+            if cursor.recording.is_some() && !plan.is_recording_armed() {
+                cursor.finish(
+                    sequence,
+                    &mut plan,
+                    "All passes are used. Recording stopped",
+                )?;
             }
             let at = plan.clock().audible_position()?;
             sequence.played.advance(plan.clock().consumed_frames());
@@ -163,19 +163,11 @@ pub(super) fn pattern(
         Ok(())
     };
     let ended = run();
-    // Whatever ended the loop, the keys recorded so far are kept.
-    let kept = cursor.finish(
-        &mut plan,
-        if ended.is_err() {
-            "Playback failed. The take ends there"
-        } else {
-            ""
-        },
-    );
+    let ended = cursor.close(sequence, &mut plan, ended);
     drop(sequence.take_arm()?);
     drop(device);
     let closed = plan.interrupt();
-    ended.and(kept).and(closed)
+    ended.and(closed)
 }
 
 /// Where the block that was just rendered begins within a pass.
