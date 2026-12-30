@@ -59,9 +59,7 @@ fn failed_open_foreign_handle_and_refused_close_preserve_the_dirty_incumbent() {
     assert!(matches!(
         service.open(path(&bad)),
         Err(NativeServiceError::Authority(FileOpenError::File(
-            SaveError::Backend(NativeFileError::Archive(archive::ArchiveError::Structure(
-                _
-            )))
+            SaveError::Backend(NativeFileError::Archive(archive::ArchiveError::Zip(_)))
         )))
     ));
     assert!(matches!(
@@ -88,11 +86,7 @@ fn failed_encoding_preserves_existing_bytes_and_unsaved_marker() {
     let output = dir.path().join("target.ptz.zip");
     fs::write(&output, b"last good contents").unwrap();
     let mut grants = limits();
-    grants.archive = ArchiveLimits::new(
-        FormatReadLimits::DEFAULT,
-        ByteLength::new(1_000_000),
-        ByteLength::new(1),
-    );
+    grants.archive = ArchiveLimits::new(FormatReadLimits::DEFAULT, ByteLength::new(1));
     let mut service = NativeProjectFiles::new(grants, recovery_root(&dir)).unwrap();
     let id = service.create().unwrap();
     let expected = service.snapshot(&id).unwrap().revision().expected();

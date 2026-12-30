@@ -35,11 +35,7 @@ fn resource_limited_open_retains_existing_document_and_source_bytes() {
     seed(&source);
     let original = fs::read(&source).unwrap();
     let mut grants = limits();
-    grants.archive = ArchiveLimits::new(
-        FormatReadLimits::DEFAULT,
-        ByteLength::new(1_000_000),
-        ByteLength::new(1),
-    );
+    grants.archive = ArchiveLimits::new(FormatReadLimits::DEFAULT, ByteLength::new(1));
     let mut service = NativeProjectFiles::new(grants, recovery_root(&dir)).unwrap();
     let incumbent = service.create().unwrap();
     let before = service.snapshot(&incumbent).unwrap();

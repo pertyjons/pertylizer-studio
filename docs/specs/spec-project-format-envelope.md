@@ -32,12 +32,12 @@ approved native V3, which adds it and refuses version 2
 
 ## Invariants
 
-1. **FORMAT-INV-001** — Every native project is ZIP with DEFLATE method 8 for
-   every file entry. It contains exactly one `project.json` plus the referenced
-   asset closure, sorted by canonical path on write. No encryption, multipart
-   archive, symlinks, directory entries, duplicate names, absolute/backslash paths,
-   traversal segments or undeclared files. ZIP64 is allowed within trusted read
-   limits; no automatic extraction into arbitrary filesystem paths. Write fixed
+1. **FORMAT-INV-001** — Every native project is a ZIP archive, read and written
+   with the `zip` crate. Studio writes DEFLATE; a reader also takes stored
+   members. It contains exactly one `project.json` plus the referenced
+   asset closure, sorted by canonical path on write. No encryption, duplicate
+   names, overlapping members or undeclared files, so no other path can occur.
+   ZIP64 is allowed. Nothing is extracted to the filesystem. Write fixed
    DOS timestamp 1980-01-01 00:00:00 and no comments/platform metadata. Semantic
    determinism covers authored document and canonical asset bytes, excluding
    publication metadata. Each actual manual Save, Save As or Export Copy mints
@@ -149,8 +149,7 @@ approved native V3, which adds it and refuses version 2
 5. **FORMAT-INV-005** — A trusted FormatReadLimits profile is required before
    reading. Initial defaults: 100,000 entries, 64 MiB JSON, 8 GiB per asset,
    32 GiB total decoded bytes, 128 JSON nesting levels, 64 channels and 768,000 Hz
-   PCM rate. Archive reading also limits ZIP metadata to 64 MiB and physical
-   input to 40 GiB. These are admission limits, not sample resampling/clamping rules.
+   PCM rate. Archive reading also limits physical input to 40 GiB. These are admission limits, not sample resampling/clamping rules.
    Validate checked size products, entry metadata and remaining decoded budgets
    before allocation; enforce limits while streaming even if archive headers lie.
    Reject trailing PCM bytes/invalid header, nested archive interpretation and
@@ -217,7 +216,7 @@ before the first supported Studio file workflow on each system.
 
 | Invariant | Tests |
 |---|---|
-| FORMAT-INV-001 | `native_asset_free_and_sample_packages_round_trip_canonical_source_and_digest`, `native_unsafe_paths_symlinks_directories_and_encryption_refuse`, `duplicate_directory_names_and_undeclared_local_files_refuse`, `entropy_refusal_preserves_every_destination_and_existing_witness`, `repeated_manual_writes_mint_witnesses_without_changing_authored_content` |
+| FORMAT-INV-001 | `native_asset_free_and_sample_packages_round_trip_canonical_source_and_digest`, `undeclared_paths_and_encrypted_members_refuse`, `disagreeing_repeated_and_hidden_members_refuse`, `entropy_refusal_preserves_every_destination_and_existing_witness`, `repeated_manual_writes_mint_witnesses_without_changing_authored_content` |
 | FORMAT-INV-002 | `strict_envelope_rejects_missing_unknown_null_and_wrong_version_types`, `duplicate_keys_are_rejected_before_raw_values_can_erase_them`, `every_shape_round_trips_and_refuses_each_missing_or_unknown_field`, `every_populated_root_object_rejects_unknown_and_missing_fields`, `native_v2_archive_is_explicitly_refused_without_changing_an_open_document` |
 | FORMAT-INV-003 | `pcm_manifest_round_trip_rejects_missing_length_encoding_and_duplicate_changes`, `undeclared_unreferenced_or_noncanonical_assets_refuse`, `missing_payloads_name_the_referenced_asset_before_unexpected_payloads` |
 | FORMAT-INV-004 | `corrupt_digest_nonfinite_pcm_and_trailing_asset_bytes_refuse`, `short_pcm_headers_and_payloads_are_named_length_refusals`, `invalid_pcm_shape_is_rejected_after_header_without_reading_payload` |

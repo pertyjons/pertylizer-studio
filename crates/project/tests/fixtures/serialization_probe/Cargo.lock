@@ -210,8 +210,6 @@ dependencies = [
 name = "perty-project"
 version = "0.0.0"
 dependencies = [
- "crc32fast",
- "flate2",
  "getrandom",
  "libm",
  "perty-core",

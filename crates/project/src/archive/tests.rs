@@ -1,17 +1,13 @@
 use super::{
     ArchiveError, ArchiveLimits,
     codec::{self, DecodedArchive},
-    directory, member,
 };
 use crate::{
     assets::CanonicalAssets,
     document::ProjectDocument,
     format::{ArchiveEntryLimit, ByteLength, LegacyProjectVersion, SemanticProjectDigest},
 };
-use std::{
-    cell::Cell,
-    io::{self, Cursor, Read, Seek, SeekFrom, Write},
-};
+use std::io::{self, Cursor, Seek, SeekFrom, Write};
 use zip::{CompressionMethod, write::SimpleFileOptions};
 
 use crate::{
@@ -19,11 +15,8 @@ use crate::{
 };
 
 mod containers;
-use containers::*;
-mod quotas;
-use quotas::*;
-mod source_members;
-mod zip64;
+mod legacy;
+mod limits;
 
 fn fixture(sample: bool) -> (ProjectDocument, CanonicalAssets) {
     let (mut candidate, assets) = if sample {
@@ -61,6 +54,21 @@ fn zip_entries(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// The canonical project text and an archive that holds only it.
+fn project_json() -> String {
+    let (document, assets) = fixture(false);
+    crate::format::encode_envelope(
+        &document,
+        &assets,
+        crate::format::PublicationId::from([7; 32]),
+        ArchiveLimits::DEFAULT.format,
+    )
+    .unwrap()
+}
+fn decode(bytes: &[u8]) -> Result<DecodedArchive, ArchiveError> {
+    codec::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT)
+}
+
 #[test]
 fn native_asset_free_and_sample_packages_round_trip_canonical_source_and_digest() {
     for sample in [false, true] {
@@ -87,33 +95,20 @@ fn native_asset_free_and_sample_packages_round_trip_canonical_source_and_digest(
                 original.bytes()
             );
         }
-        let mut directory =
-            directory::read(&mut Cursor::new(&bytes), ArchiveLimits::DEFAULT).unwrap();
-        directory.validate_native(&mut Cursor::new(&bytes)).unwrap();
-        let names: Vec<_> = directory
-            .entries
-            .iter()
-            .map(|entry| entry.name.as_slice())
-            .collect();
-        let mut sorted = names.clone();
-        sorted.sort_unstable();
-        assert_eq!(names, sorted);
-        for entry in directory.entries {
-            assert_eq!(entry.method, 8);
-        }
         let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
         assert!(zip.comment().is_empty());
         for index in 0..zip.len() {
             let file = zip.by_index(index).unwrap();
             assert_eq!(file.last_modified(), Some(zip::DateTime::default()));
             assert!(file.comment().is_empty());
+            assert_eq!(file.compression(), CompressionMethod::Deflated);
             assert_eq!(file.unix_mode().unwrap() & 0o7777, 0);
         }
     }
 }
 
 #[test]
-fn native_raw_json_stored_members_unknown_members_and_missing_assets_refuse() {
+fn native_raw_json_unknown_members_and_missing_assets_refuse() {
     let (document, assets) = fixture(false);
     let json = crate::format::encode_envelope(
         &document,
@@ -125,11 +120,6 @@ fn native_raw_json_stored_members_unknown_members_and_missing_assets_refuse() {
     assert!(matches!(
         codec::decode(&mut Cursor::new(json.as_bytes()), ArchiveLimits::DEFAULT),
         Err(ArchiveError::Structure(_))
-    ));
-    let stored = zip_entries(&[("project.json", json.as_bytes(), CompressionMethod::Stored)]);
-    assert!(matches!(
-        codec::decode(&mut Cursor::new(stored), ArchiveLimits::DEFAULT),
-        Err(ArchiveError::Member(_))
     ));
     let extra = zip_entries(&[
         ("project.json", json.as_bytes(), CompressionMethod::Deflated),

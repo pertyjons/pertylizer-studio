@@ -1,4 +1,4 @@
-use super::{ArchiveError, ArchiveLimits, directory, member};
+use super::{ArchiveError, ArchiveLimits};
 use crate::{
     assets::CanonicalAssets,
     document::ProjectDocument,
@@ -7,8 +7,11 @@ use crate::{
         PublicationId, dispatch_envelope, encode_envelope,
     },
 };
-use std::io::{Read, Seek, SeekFrom, Write};
-use zip::{CompressionMethod, DateTime, write::SimpleFileOptions};
+use std::{
+    collections::HashSet,
+    io::{Read, Seek, SeekFrom, Write},
+};
+use zip::{CompressionMethod, DateTime, ZipArchive, result::ZipError, write::SimpleFileOptions};
 
 /// The archive member that holds the project.
 const DOCUMENT: &str = "project.json";
@@ -68,23 +71,43 @@ pub fn read_publication<R: Read + Seek>(
     reader: &mut R,
     limits: ArchiveLimits,
 ) -> Result<PublicationId, ArchiveError> {
-    let directory = directory::read(reader, limits)?;
+    input_length(reader, limits)?;
+    let mut archive = open(reader, limits)?;
     let mut budget = FormatReadBudget::new(limits.format);
-    let json = read_document(reader, &directory, &mut budget)?;
+    let json = read_document(&mut archive, &mut budget)?;
     Ok(DecodedEnvelope::decode(&json, limits.format)?.publication())
 }
 
-fn read_document<R: Read + Seek>(
+fn input_length<R: Seek>(reader: &mut R, limits: ArchiveLimits) -> Result<u64, ArchiveError> {
+    let length = reader.seek(SeekFrom::End(0))?;
+    if length > limits.input_bytes.get() {
+        return Err(ArchiveError::InputLimit);
+    }
+    reader.seek(SeekFrom::Start(0))?;
+    Ok(length)
+}
+
+fn open<R: Read + Seek>(
     reader: &mut R,
-    directory: &directory::Directory,
+    limits: ArchiveLimits,
+) -> Result<ZipArchive<&mut R>, ArchiveError> {
+    let archive = ZipArchive::new(reader)?;
+    if archive.len() > limits.format.entries.get() {
+        return Err(ArchiveError::EntryLimit);
+    }
+    Ok(archive)
+}
+
+fn read_document<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     budget: &mut FormatReadBudget,
 ) -> Result<String, ArchiveError> {
-    let project = directory.document(DOCUMENT)?;
-    member::decode(reader, project, |input| {
-        budget
-            .read_json(input, project.decoded)
-            .map_err(ArchiveError::from)
-    })
+    let member = archive.by_name(DOCUMENT).map_err(|error| match error {
+        ZipError::FileNotFound => ArchiveError::Missing(DOCUMENT.into()),
+        error => error.into(),
+    })?;
+    let length = ByteLength::new(member.size());
+    Ok(budget.read_json(member, length)?)
 }
 
 /// Decode bounded native content or dispatch a legacy source for conversion.
@@ -93,11 +116,7 @@ pub fn decode<R: Read + Seek>(
     reader: &mut R,
     limits: ArchiveLimits,
 ) -> Result<DecodedArchive, ArchiveError> {
-    let length = reader.seek(SeekFrom::End(0))?;
-    if length > limits.input_bytes.get() {
-        return Err(ArchiveError::InputLimit);
-    }
-    reader.seek(SeekFrom::Start(0))?;
+    let length = input_length(reader, limits)?;
     let mut prefix = [0_u8; 4];
     if length >= 4 {
         reader.read_exact(&mut prefix)?;
@@ -108,22 +127,18 @@ pub fn decode<R: Read + Seek>(
         let json = budget.read_json(reader, ByteLength::new(length))?;
         return legacy_dispatch(json, limits);
     }
-    let mut directory = directory::read(reader, limits)?;
-    let json = read_document(reader, &directory, &mut budget)?;
+    let mut archive = open(reader, limits)?;
+    let json = read_document(&mut archive, &mut budget)?;
     if let EnvelopeKind::LegacyProject(version) = dispatch_envelope(&json, limits.format)? {
         return Ok(DecodedArchive::Legacy {
             version,
             project_json: json,
         });
     }
-    directory.validate_native(reader)?;
+    // Repeated names, overlapping members and members the directory leaves out.
+    archive.validate_header_consistency()?;
     let envelope = DecodedEnvelope::decode(&json, limits.format)?;
-    let assets = read_assets(
-        reader,
-        &mut directory,
-        envelope.asset_records(),
-        &mut budget,
-    )?;
+    let assets = read_assets(&mut archive, envelope.asset_records(), &mut budget)?;
     let publication = envelope.publication();
     let document = envelope.validate(&assets)?;
     Ok(DecodedArchive::Native {
@@ -134,57 +149,33 @@ pub fn decode<R: Read + Seek>(
 }
 
 fn read_assets<R: Read + Seek>(
-    reader: &mut R,
-    directory: &mut directory::Directory,
+    archive: &mut ZipArchive<R>,
     records: &[crate::format::AssetRecord],
     budget: &mut FormatReadBudget,
 ) -> Result<CanonicalAssets, ArchiveError> {
-    // Physical layout validation requires local-offset order. Only afterwards
-    // reuse this existing allocation as the canonical name lookup index.
-    directory
-        .entries
-        .sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    // Name every member that is missing or not declared before decoding audio.
     for record in records {
-        if directory
-            .entries
-            .binary_search_by(|entry| entry.name.as_slice().cmp(record.path().as_str().as_bytes()))
-            .is_err()
-        {
+        if archive.index_for_name(record.path().as_str()).is_none() {
             return Err(ArchiveError::Missing(record.path().as_str().into()));
         }
     }
-    for entry in &directory.entries {
-        // Admitted records are ordered by digest, which also orders their
-        // canonical assets/<digest>.<encoding> paths; IDs cannot repeat.
-        if entry.name != DOCUMENT.as_bytes()
-            && records
-                .binary_search_by(|record| {
-                    record.path().as_str().as_bytes().cmp(entry.name.as_slice())
-                })
-                .is_err()
-        {
-            return Err(ArchiveError::Member(
-                String::from_utf8_lossy(&entry.name).into_owned(),
-            ));
+    let declared: HashSet<_> = records
+        .iter()
+        .map(|record| record.path().as_str())
+        .collect();
+    for name in archive.file_names() {
+        let name = name?;
+        if name != DOCUMENT && !declared.contains(name.as_ref()) {
+            return Err(ArchiveError::Member(name.into_owned()));
         }
     }
     let mut assets = CanonicalAssets::default();
     for record in records {
-        let index = directory
-            .entries
-            .binary_search_by(|entry| entry.name.as_slice().cmp(record.path().as_str().as_bytes()))
-            .ok()
-            .ok_or_else(|| ArchiveError::Missing(record.path().as_str().into()))?;
-        let entry = &directory.entries[index];
-        if entry.decoded != record.byte_length() {
-            return Err(ArchiveError::Member(record.path().as_str().into()));
-        }
-        let asset = member::decode(reader, entry, |input| {
-            budget.read_asset(input, record).map_err(ArchiveError::from)
-        })?;
-        let id = assets.insert(asset)?;
-        if id != record.id() {
-            return Err(ArchiveError::Member(record.path().as_str().into()));
+        let path = record.path().as_str();
+        let member = archive.by_name(path)?;
+        let asset = budget.read_asset(member, record)?;
+        if assets.insert(asset)? != record.id() {
+            return Err(ArchiveError::Member(path.into()));
         }
     }
     Ok(assets)
