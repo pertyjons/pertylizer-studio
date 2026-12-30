@@ -45,6 +45,10 @@ fn disagreeing_repeated_and_hidden_members_refuse() {
         }
     }
     assert!(matches!(decode(&bytes), Err(ArchiveError::Zip(_))));
+    // A save reads only this before it replaces the file.
+    let publication =
+        codec::read_publication(&mut std::io::Cursor::new(&bytes), ArchiveLimits::DEFAULT);
+    assert!(matches!(publication, Err(ArchiveError::Zip(_))));
 
     // Take the first member out of the directory, but leave its data.
     let mut bytes = zip_entries(&[

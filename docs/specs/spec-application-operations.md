@@ -81,7 +81,7 @@ contract.
    Invalid input is refused and leaves the open project as it was. Valid content
    that cannot be played still opens for editing and saving; Play then reports
    why it cannot start. The new document is prepared beside the open one and
-   cannot save or export until the open one has closed. Studio
+   cannot save until the open one has closed. Studio
    cancels the old playback when it replaces the document.
 6. **APP-INV-006** — Save captures a canonical revision and assets. Advance the
    shared saved-revision marker only after successful atomic persistence of that

@@ -151,7 +151,7 @@ pub(crate) fn settings(
 }
 
 /// Two hours at 48 kHz. The song is held in memory until it is written.
-const EXPORT_FRAMES: u64 = 2 * 60 * 60 * 48_000;
+const EXPORT_FRAMES: FrameCount = FrameCount::new(2 * 60 * 60 * 48_000);
 
 /// The arrangement from tick zero to an exclusive end, ready to be written.
 pub struct ArrangementExport(Rendered);
@@ -166,14 +166,13 @@ impl ArrangementExport {
         keep_going: impl Fn(u8) -> bool,
     ) -> std::result::Result<Option<Self>, JobError> {
         let (host, options) = request(snapshot, rate, end)?;
-        match options.frames.as_u64() {
-            0 => return Err(preparation("The export has no length")),
-            1..=EXPORT_FRAMES => {}
-            _ => {
-                return Err(preparation(
-                    "The song is too long to export. The longest is two hours at 48 kHz",
-                ));
-            }
+        if options.frames == FrameCount::ZERO {
+            return Err(preparation("The export has no length"));
+        }
+        if options.frames > EXPORT_FRAMES {
+            return Err(preparation(
+                "The song is too long to export. The longest is two hours at 48 kHz",
+            ));
         }
         Ok(render(snapshot, host, &options, None, keep_going)?.map(Self))
     }

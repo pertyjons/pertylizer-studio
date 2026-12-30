@@ -12,7 +12,7 @@ revision stream.
 
 Runtime session commands and telemetry remain separate from project operations.
 A failed compile leaves the editing revision visible while the last valid plan
-continues to render. Long-running work is revision-pinned, cancellable, and
-returns an explicit receipt.
+continues to render. A WAV export keeps the revision that it started with
+and can be cancelled.
 
 Current normative contracts are under [`../specs/`](../specs/README.md).

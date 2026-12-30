@@ -69,18 +69,6 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         &self.host
     }
 
-    /// Whether `session` may export to `path`. Every live project path and the recovery
-    /// namespace are excluded.
-    pub fn check_export(&mut self, session: &SaveSessionId, path: &SavePath) -> OpenResult<(), B> {
-        self.check_session(session)?;
-        self.host
-            .check_published_session(session)
-            .map_err(FileOpenError::from)?;
-        self.host
-            .check_destination(path, None, true)
-            .map_err(FileOpenError::from)
-    }
-
     /// Verify that `session` is currently admitted on this file root.
     pub fn check_session(&self, session: &SaveSessionId) -> OpenResult<(), B> {
         self.host.session_index(session)?;

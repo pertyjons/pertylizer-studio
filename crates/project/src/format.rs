@@ -24,7 +24,7 @@ pub use limits::{
 pub use read::FormatReadBudget;
 
 /// Serialized asset byte count, independent of platform address size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 #[must_use]
 pub struct ByteLength(u64);

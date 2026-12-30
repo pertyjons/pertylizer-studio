@@ -9,6 +9,7 @@ use perty_project::{
 };
 use perty_render::owned_patch::jobs::{ArrangementExport, JobError, wav};
 use std::{
+    io::Write,
     path::PathBuf,
     sync::{
         Arc,
@@ -87,8 +88,25 @@ fn write(
     let Some(audio) = ArrangementExport::render(snapshot, rate, end, keep_going)? else {
         return Ok(Ended::Cancelled);
     };
-    crate::new_file::write::<JobError>(path, |file| wav::write(file, rate, audio.stereo()))?;
-    Ok(Ended::Written(audio.missing().map(str::to_owned)))
+    let keep_going = || !shared.cancel.load(Ordering::Relaxed);
+    let written = crate::new_file::write(path, |file| {
+        wav::write(&mut *file, rate, audio.stereo(), keep_going)?;
+        // A slow drive takes its time here, so ask once more before the file appears.
+        file.flush()?;
+        file.get_ref().sync_all()?;
+        if keep_going() {
+            Ok(())
+        } else {
+            Err(JobError::Cancelled)
+        }
+    });
+    match written {
+        Err(JobError::Cancelled) => Ok(Ended::Cancelled),
+        written => {
+            written?;
+            Ok(Ended::Written(audio.missing().map(str::to_owned)))
+        }
+    }
 }
 
 impl Workspace {

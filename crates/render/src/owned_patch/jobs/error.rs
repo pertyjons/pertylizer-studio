@@ -15,6 +15,8 @@ pub enum JobError {
     Poisoned,
     #[error("the operation is invalid in the current state")]
     State,
+    #[error("cancelled")]
+    Cancelled,
     #[error("I/O: {0}")]
     Io(#[from] std::io::Error),
     #[error("{0}")]

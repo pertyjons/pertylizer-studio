@@ -150,8 +150,8 @@ approved native V3, which adds it and refuses version 2
    reading. Initial defaults: 100,000 entries, 64 MiB JSON, 8 GiB per asset,
    32 GiB total decoded bytes, 128 JSON nesting levels, 64 channels and 768,000 Hz
    PCM rate. Archive reading also limits physical input to 40 GiB. These are admission limits, not sample resampling/clamping rules.
-   Validate checked size products, entry metadata and remaining decoded budgets
-   before allocation; enforce limits while streaming even if archive headers lie.
+   Validate checked size products and remaining decoded budgets before
+   allocation; enforce limits while streaming even if archive headers lie.
    Reject trailing PCM bytes/invalid header, nested archive interpretation and
    excessive JSON structure before publishing. User-supplied files cannot raise
    their own limits. Platform address-space/allocation failure is also refusal.

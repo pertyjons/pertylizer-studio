@@ -10,10 +10,12 @@ fn sink_error(error: impl std::fmt::Display) -> JobError {
 }
 
 /// Write captured stereo audio to a sink. Does not open, replace or publish files.
+/// Ends with [`JobError::Cancelled`] when `keep_going` answers no.
 pub fn write<W: Write + Seek>(
     sink: W,
     rate: perty_core::DeviceSampleRate,
     frames: &[[f32; 2]],
+    keep_going: impl Fn() -> bool,
 ) -> Result<(), JobError> {
     let mut writer = hound::WavWriter::new(
         sink,
@@ -25,11 +27,16 @@ pub fn write<W: Write + Seek>(
         },
     )
     .map_err(sink_error)?;
-    for &value in frames.as_flattened() {
-        if !value.is_finite() {
-            return Err(sink_error("Non-finite audio"));
+    for block in frames.chunks(4096) {
+        if !keep_going() {
+            return Err(JobError::Cancelled);
         }
-        writer.write_sample(value).map_err(sink_error)?;
+        for &value in block.as_flattened() {
+            if !value.is_finite() {
+                return Err(sink_error("Non-finite audio"));
+            }
+            writer.write_sample(value).map_err(sink_error)?;
+        }
     }
     writer.finalize().map_err(sink_error)
 }

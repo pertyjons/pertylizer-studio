@@ -71,16 +71,20 @@ pub fn read_publication<R: Read + Seek>(
     reader: &mut R,
     limits: ArchiveLimits,
 ) -> Result<PublicationId, ArchiveError> {
-    input_length(reader, limits)?;
+    let _checked = input_length(reader, limits)?;
     let mut archive = open(reader, limits)?;
+    archive.validate_header_consistency()?;
     let mut budget = FormatReadBudget::new(limits.format);
     let json = read_document(&mut archive, &mut budget)?;
     Ok(DecodedEnvelope::decode(&json, limits.format)?.publication())
 }
 
-fn input_length<R: Seek>(reader: &mut R, limits: ArchiveLimits) -> Result<u64, ArchiveError> {
-    let length = reader.seek(SeekFrom::End(0))?;
-    if length > limits.input_bytes.get() {
+fn input_length<R: Seek>(
+    reader: &mut R,
+    limits: ArchiveLimits,
+) -> Result<ByteLength, ArchiveError> {
+    let length = ByteLength::new(reader.seek(SeekFrom::End(0))?);
+    if length > limits.input_bytes {
         return Err(ArchiveError::InputLimit);
     }
     reader.seek(SeekFrom::Start(0))?;
@@ -118,13 +122,13 @@ pub fn decode<R: Read + Seek>(
 ) -> Result<DecodedArchive, ArchiveError> {
     let length = input_length(reader, limits)?;
     let mut prefix = [0_u8; 4];
-    if length >= 4 {
+    if length.get() >= 4 {
         reader.read_exact(&mut prefix)?;
     }
     reader.seek(SeekFrom::Start(0))?;
     let mut budget = FormatReadBudget::new(limits.format);
-    if length < 4 || prefix.get(..2) != Some(b"PK") {
-        let json = budget.read_json(reader, ByteLength::new(length))?;
+    if length.get() < 4 || prefix.get(..2) != Some(b"PK") {
+        let json = budget.read_json(reader, length)?;
         return legacy_dispatch(json, limits);
     }
     let mut archive = open(reader, limits)?;

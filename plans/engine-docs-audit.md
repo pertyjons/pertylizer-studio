@@ -17,7 +17,8 @@ Delete this file when every finding is closed or has moved to the
 
 `python3 -B scripts/check_docs.py --inventory` lists every invariant with the Rust
 sources that cite it. On 2026-12-28 the ten specifications in this repository defined
-124 invariants:
+124 invariants. The 21 of the `JOB` specification, all cited, were withdrawn on
+2026-12-30:
 
 - `APP`: 0 of 7 cited
 - `FORMAT`: 0 of 7 cited

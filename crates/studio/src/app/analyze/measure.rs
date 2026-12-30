@@ -63,6 +63,7 @@ impl Interval {
             &mut file,
             self.selection.clip.rate,
             self.selection.samples()?,
+            || true,
         )?;
         Ok(file.into_inner())
     }

@@ -261,7 +261,12 @@ impl Clip {
         }
         crate::new_file::write(path, |file| {
             if wav {
-                perty_render::owned_patch::jobs::wav::write(file, self.rate, &self.samples)?;
+                perty_render::owned_patch::jobs::wav::write(
+                    file,
+                    self.rate,
+                    &self.samples,
+                    || true,
+                )?;
             } else {
                 std::io::Write::write_all(file, self.json()?.as_bytes())?;
             }

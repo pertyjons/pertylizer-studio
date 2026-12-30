@@ -199,7 +199,7 @@ fn a_wav_keeps_float_headroom_and_rejects_nonfinite_samples()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut buffer = std::io::Cursor::new(Vec::new());
     let rate = DeviceSampleRate::CD_QUALITY;
-    wav::write(&mut buffer, rate, &[[1.25, -1.5]])?;
+    wav::write(&mut buffer, rate, &[[1.25, -1.5]], || true)?;
     buffer.set_position(0);
     let mut reader = hound::WavReader::new(buffer)?;
     assert_eq!(reader.spec().sample_rate, rate.as_u32());
@@ -210,6 +210,16 @@ fn a_wav_keeps_float_headroom_and_rejects_nonfinite_samples()
             .collect::<std::result::Result<Vec<_>, _>>()?,
         [1.25, -1.5]
     );
-    assert!(wav::write(std::io::Cursor::new(Vec::new()), rate, &[[0., f32::NAN]]).is_err());
+    let stopped = wav::write(std::io::Cursor::new(Vec::new()), rate, &[[0.; 2]], || false);
+    assert!(matches!(stopped, Err(JobError::Cancelled)));
+    assert!(
+        wav::write(
+            std::io::Cursor::new(Vec::new()),
+            rate,
+            &[[0., f32::NAN]],
+            || true
+        )
+        .is_err()
+    );
     Ok(())
 }
