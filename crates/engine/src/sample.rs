@@ -27,10 +27,12 @@
 use crate::quantities::{
     Cents, ChannelLayout, Gain, MidiNote, QuantityError, SampleRate, Velocity,
 };
+
 pub use perty_core::{
     midi::KeyRange,
     sampler::{PlayDirection, SamplerPlayMode},
 };
+
 /// Plan-owned generic map storage and owner-checked voice cursors.
 pub mod prepared;
 /// FirstMatch selection preparation; the compiler separately admits host limits.

@@ -346,8 +346,11 @@ positive!(QualityFactor);
 #[must_use]
 pub struct CurveShape(BipolarAmount);
 impl CurveShape {
+    pub const fn as_bipolar(self) -> BipolarValue {
+        self.0.as_bipolar()
+    }
     pub const fn as_f32(self) -> f32 {
-        self.0.as_bipolar().as_f32()
+        self.as_bipolar().as_f32()
     }
 }
 impl TryFrom<f32> for CurveShape {

@@ -15,6 +15,14 @@ choice! {
     }
 }
 
+impl LfoWaveform {
+    /// Whether the shape draws random values.
+    #[must_use]
+    pub const fn needs_seed(self) -> bool {
+        matches!(self, Self::SampleAndHold | Self::SmoothRandom)
+    }
+}
+
 choice! {
     /// Easing curve type (Penner-style "ease out" curves).
     EasingCurve {
@@ -54,21 +62,11 @@ choice! {
 }
 
 choice! {
-    /// Signal polarity (normal or inverted).
-    ///
-    /// Used for inverting modulation, panning direction, etc.
+    /// Whether a signal keeps or reverses its direction.
     Polarity {
         #[default]
         Normal = "Normal", "Keeps the direction.";
         Inverted = "Inverted", "Reverses the direction.";
-    }
-}
-
-impl LfoWaveform {
-    /// Whether the shape draws random values.
-    #[must_use]
-    pub const fn needs_seed(self) -> bool {
-        matches!(self, Self::SampleAndHold | Self::SmoothRandom)
     }
 }
 
@@ -127,7 +125,7 @@ impl MacroSource {
     /// The source with this name in a project file.
     #[must_use]
     pub fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|source| source.id() == id)
+        Self::ALL.into_iter().find(|source| source.id() == id)
     }
 }
 

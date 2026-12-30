@@ -2,7 +2,10 @@
 #[path = "../support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use perty_core::units::Gain;
+use perty_core::{
+    oscillator::Waveform,
+    units::{Gain, Hertz, Semitones},
+};
 use perty_project::{
     authoring::parameter_fields::FieldChange,
     authoring::{
@@ -105,7 +108,7 @@ fn placement(snapshot: &ProjectSnapshot, track: TrackTarget) -> ProjectOperation
     ProjectOperation::PlaceClip(PlaceClip {
         source: ClipSource::Pattern {
             pattern: snapshot.document().data().patterns[0].id,
-            transpose: Transpose::try_from(perty_core::units::Semitones::ZERO).unwrap(),
+            transpose: Transpose::try_from(Semitones::ZERO).unwrap(),
             gain: LinearGain::try_from(Gain::UNITY).unwrap(),
         },
         track,
@@ -588,7 +591,7 @@ fn a_parameter_of_a_return_effect_changes_only_that_effect() {
     let graph = batch.allocate().unwrap();
     let oscillator = batch.allocate().unwrap();
     let definition = serde_json::from_value(serde_json::json!({"oscillator": {
-        "waveform": perty_core::oscillator::Waveform::Sine, "frequency":440.0, "detune":0.0,
+        "waveform": Waveform::Sine, "frequency":440.0, "detune":0.0,
         "octave":0.0, "pulse_width":0.5, "level":1.0, "phase":0.0,
         "fm_mode":perty_core::oscillator::FmMode::default(), "fm_amount":0.0,
         "unison_voices":1, "unison_detune":0.0, "unison_spread":0.0,
@@ -622,9 +625,7 @@ fn a_parameter_of_a_return_effect_changes_only_that_effect() {
         .unwrap();
     let mut core = ApplicationCore::new(owner, limits()).unwrap();
     let before = core.snapshot();
-    let frequency =
-        perty_project::values::Frequency::try_from(perty_core::units::Hertz::new(880.0).unwrap())
-            .unwrap();
+    let frequency = perty_project::values::Frequency::try_from(Hertz::new(880.0).unwrap()).unwrap();
     let committed = core
         .execute(
             before.revision().expected(),

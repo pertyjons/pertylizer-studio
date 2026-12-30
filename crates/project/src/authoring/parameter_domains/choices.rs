@@ -5,6 +5,46 @@ use perty_core::{effects::*, filter::*, modulation::*, oscillator::*, sampler::*
 use serde::Serialize;
 use serde_json::Value;
 
+/// Gives `$then` the choice types of `perty_core` that an editor shows.
+macro_rules! with_choice_types {
+    ($then:ident) => {
+        $then!(
+            AntiAliasMode,
+            ChaoticSystem,
+            DelayMode,
+            DistortionMode,
+            EasingCurve,
+            FftSizeOption,
+            FilterMode,
+            FilterModel,
+            FmMode,
+            GrainSource,
+            GrainWindow,
+            ImpulseResponse,
+            KineticLoopMode,
+            LfoWaveform,
+            MathAlgo,
+            MechanicalNoiseType,
+            ModMatrixGridSize,
+            NoiseType,
+            PlayDirection,
+            Polarity,
+            ReverseGateMode,
+            ReverseGateTrigger,
+            SamplerPlayMode,
+            SidClock,
+            SidModel,
+            SidQuality,
+            SubOscOctave,
+            SubOscWaveform,
+            TuringScale,
+            Waveform,
+            WaveshaperCurve,
+            WavetableSelect
+        )
+    };
+}
+
 type Choices = Vec<(Value, String)>;
 
 /// One selectable value as an editor presents it.
@@ -16,18 +56,18 @@ pub struct ChoiceOption {
     pub help: Option<&'static str>,
 }
 
-fn options<T: Serialize>(
+fn options<T: Copy + Serialize>(
     items: &[T],
-    name: impl Fn(&T) -> &'static str,
-    help: impl Fn(&T) -> Option<&'static str>,
+    name: fn(T) -> &'static str,
+    help: fn(T) -> &'static str,
 ) -> Result<Vec<ChoiceOption>, serde_json::Error> {
     items
         .iter()
-        .map(|item| {
+        .map(|&item| {
             Ok(ChoiceOption {
                 value: serde_json::to_value(item)?,
                 label: name(item).to_owned(),
-                help: help(item),
+                help: Some(help(item)),
             })
         })
         .collect()
@@ -52,40 +92,7 @@ impl ParameterDomain {
                 }
             };
         }
-        enums!(
-            AntiAliasMode,
-            ChaoticSystem,
-            DelayMode,
-            DistortionMode,
-            EasingCurve,
-            FftSizeOption,
-            FilterMode,
-            FilterModel,
-            FmMode,
-            GrainSource,
-            GrainWindow,
-            ImpulseResponse,
-            KineticLoopMode,
-            LfoWaveform,
-            MathAlgo,
-            MechanicalNoiseType,
-            ModMatrixGridSize,
-            NoiseType,
-            PlayDirection,
-            Polarity,
-            ReverseGateMode,
-            ReverseGateTrigger,
-            SamplerPlayMode,
-            SidClock,
-            SidModel,
-            SidQuality,
-            SubOscOctave,
-            SubOscWaveform,
-            TuringScale,
-            Waveform,
-            WaveshaperCurve,
-            WavetableSelect
-        )
+        with_choice_types!(enums)
     }
 
     /// The choices with the domain type's own display names and descriptions.
@@ -93,7 +100,7 @@ impl ParameterDomain {
         macro_rules! named {
             ($($ty:ident),+) => {
                 match self.authored_type {
-                    $(stringify!($ty) => options(&$ty::ALL, |v| v.name(), |v| Some(v.description())),)+
+                    $(stringify!($ty) => options(&$ty::ALL, $ty::name, $ty::description),)+
                     _ => Ok(self
                         .choices()?
                         .into_iter()
@@ -102,40 +109,7 @@ impl ParameterDomain {
                 }
             };
         }
-        named!(
-            AntiAliasMode,
-            ChaoticSystem,
-            DelayMode,
-            DistortionMode,
-            EasingCurve,
-            FftSizeOption,
-            FilterMode,
-            FilterModel,
-            FmMode,
-            GrainSource,
-            GrainWindow,
-            ImpulseResponse,
-            KineticLoopMode,
-            LfoWaveform,
-            MathAlgo,
-            MechanicalNoiseType,
-            ModMatrixGridSize,
-            NoiseType,
-            PlayDirection,
-            Polarity,
-            ReverseGateMode,
-            ReverseGateTrigger,
-            SamplerPlayMode,
-            SidClock,
-            SidModel,
-            SidQuality,
-            SubOscOctave,
-            SubOscWaveform,
-            TuringScale,
-            Waveform,
-            WaveshaperCurve,
-            WavetableSelect
-        )
+        with_choice_types!(named)
     }
 
     fn normalized_choices(&self) -> Result<Choices, serde_json::Error> {

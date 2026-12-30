@@ -11,7 +11,7 @@ mod sockets;
 pub use cables::VoiceCables;
 mod voices;
 use super::sampler_core_bridge::{self, SamplerResourceBank};
-use convert::{amplitude, midi_note, namespace, pan, unit};
+use convert::{amplitude, midi_note, namespace, pan};
 pub use fault::{Disposition, Fault};
 use fault::{Part, checked, missing, note, unsupported};
 use limits::check_pcm_profile;
@@ -37,7 +37,7 @@ use perty_engine::{
     profile::HostProfile,
     quantities::{
         Amplitude, ChannelLayout, EdgeCount, EventCount, HeldNoteCount, NodeCount, NormalizedValue,
-        PreparedBytes, SamplerSelectionWork, SamplerZoneCount, Seconds, VoiceCount,
+        PreparedBytes, SamplerSelectionWork, SamplerZoneCount, VoiceCount,
     },
     report::{ResourceAmount, ResourceField},
     sample::selection::SelectionRequirements,

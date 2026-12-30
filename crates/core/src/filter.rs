@@ -17,11 +17,7 @@ choice! {
 }
 
 choice! {
-    /// Filter character model.
-    ///
-    /// Selects the analog filter algorithm used for processing.
-    /// Standard uses the existing SVF, while Fluid/Screamer/Acid
-    /// provide distinct analog character.
+    /// The algorithm of the filter, which gives it its character.
     FilterModel {
         #[default]
         Standard = "Standard", "Clean state-variable filter — neutral, transparent character.";

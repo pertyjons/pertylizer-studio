@@ -2,7 +2,6 @@
 //! deliberately separate; saved Note Grid configuration remains unfinished.
 
 use perty_core::midi::MidiNote;
-pub use perty_core::notes::{GlideInterpolation, VibratoShape};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -12,6 +11,8 @@ use crate::{
     schema::required_option,
     values::{LinearGain, ModulationRate, NoteTime, PitchOffset},
 };
+
+pub use perty_core::notes::{GlideInterpolation, VibratoShape};
 
 /// Position relative to a clip's origin, at 960 ticks per quarter note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

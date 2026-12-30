@@ -1,6 +1,6 @@
 //! Captured canonical one/two-zone maps rendered by the common Core player.
 use crate::{owned_patch, sampler_core_bridge};
-use perty_core::midi::MidiNote;
+use perty_core::{midi::MidiNote, sampler::PlayDirection, units::Cents};
 use perty_engine::{
     compile::{RenderConfig, compile},
     diagnostics::{CompileError as CoreCompileError, PreparationFault as CorePreparationFault},
@@ -227,10 +227,8 @@ fn bridge_refuses_before_decode_when_pcm_budget_or_supported_cents_fail() {
     )
     .unwrap_err();
     assert!(error.to_string().contains("PCM decode budget"));
-    sampler.fine_tune = perty_project::values::AuthoredCents::try_from(
-        perty_core::units::Cents::new(12_001.0).unwrap(),
-    )
-    .unwrap();
+    sampler.fine_tune =
+        perty_project::values::AuthoredCents::try_from(Cents::new(12_001.0).unwrap()).unwrap();
     let error = sampler_core_bridge::lower(
         &snapshot,
         &sampler,
@@ -335,15 +333,15 @@ fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_ad
         sampler_core_bridge::SamplerResourceBank::new(&snapshot, PreparedBytes::measured(32));
     for (authored, expected) in [
         (
-            perty_core::sampler::PlayDirection::Forward,
+            PlayDirection::Forward,
             perty_engine::sample::PlayDirection::Forward,
         ),
         (
-            perty_core::sampler::PlayDirection::Reverse,
+            PlayDirection::Reverse,
             perty_engine::sample::PlayDirection::Reverse,
         ),
         (
-            perty_core::sampler::PlayDirection::PingPong,
+            PlayDirection::PingPong,
             perty_engine::sample::PlayDirection::PingPong,
         ),
     ] {

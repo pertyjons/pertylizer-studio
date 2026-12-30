@@ -5,10 +5,6 @@ pub(super) fn amplitude(value: f32) -> Result<Amplitude> {
     checked(Amplitude::new(value))
 }
 
-pub(super) fn unit(value: f32) -> Result<NormalizedValue> {
-    checked(NormalizedValue::new(value))
-}
-
 pub(super) fn pan(value: f32) -> Result<BipolarValue> {
     checked(BipolarValue::new(value))
 }

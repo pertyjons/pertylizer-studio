@@ -11,11 +11,11 @@
 //! prepared/mutable state separation are Phase 2's, and nothing here should
 //! anticipate them.
 
-pub use perty_core::modulation::LfoWaveform;
 use std::collections::BTreeMap;
 mod resources;
 pub(crate) mod unison;
 pub(crate) mod voice_groups;
+pub use perty_core::modulation::LfoWaveform;
 pub use unison::UnisonSettings;
 pub use voice_groups::{VoiceGroup, VoiceGroupError, VoiceGroupGrant};
 #[cfg(test)]

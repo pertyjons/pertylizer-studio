@@ -1,10 +1,11 @@
 //! Checked authored values, independent of renderer admission and GUI ranges.
 
-use perty_core::units::{Cents, Gain, Hertz, Milliseconds, Seconds, Semitones};
+use perty_core::units::{BipolarValue, Cents, Gain, Hertz, Milliseconds, Seconds, Semitones};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use thiserror::Error;
 
 use crate::sampling::UnitValue;
+
 pub use perty_core::identity::ProjectSeed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -154,11 +155,11 @@ impl<'de> Deserialize<'de> for Pan {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
-pub struct BipolarAmount(perty_core::units::BipolarValue);
+pub struct BipolarAmount(BipolarValue);
 impl BipolarAmount {
     /// No modulation.
-    pub const ZERO: Self = Self(perty_core::units::BipolarValue::CENTER);
-    pub const fn as_bipolar(self) -> perty_core::units::BipolarValue {
+    pub const ZERO: Self = Self(BipolarValue::CENTER);
+    pub const fn as_bipolar(self) -> BipolarValue {
         self.0
     }
 }
@@ -171,7 +172,7 @@ impl TryFrom<f32> for BipolarAmount {
     type Error = ValueError;
     fn try_from(value: f32) -> Result<Self, Self::Error> {
         let raw = checked_bipolar(value)?;
-        perty_core::units::BipolarValue::new(raw)
+        BipolarValue::new(raw)
             .map(Self)
             .map_err(|_| ValueError::Range)
     }

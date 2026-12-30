@@ -7,10 +7,6 @@ use crate::{
     sampling::UnitValue,
     values::{AuthoredCents, BipolarAmount, Frequency, GlideTime, LinearGain, ModulationRate, Pan},
 };
-pub use perty_core::sid::{
-    SidFrequencyMask, SidFrequencyRegister, SidPulseWidthRegister, SidRegisterRange, SidSeed,
-    SidSequenceLength, SidSequenceRate, SidWaveformMask,
-};
 use perty_core::{
     effects::{
         DelayMode, DistortionMode, FftSizeOption, ImpulseResponse, ReverseGateMode,
@@ -26,6 +22,11 @@ use perty_core::{
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use perty_core::sid::{
+    SidFrequencyMask, SidFrequencyRegister, SidPulseWidthRegister, SidRegisterRange, SidSeed,
+    SidSequenceLength, SidSequenceRate, SidWaveformMask,
+};
 pub use values::{
     AttackTransient, AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
     AuthoredSemitones, BbdTime, ChaosRate, ChorusVoiceCount, CompressionRatio, ContinuousBitDepth,

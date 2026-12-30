@@ -6,8 +6,8 @@
 
 mod derived;
 pub use derived::*;
-
 pub use perty_core::identity::ProjectNamespace;
+
 use std::num::NonZeroU64;
 use thiserror::Error;
 

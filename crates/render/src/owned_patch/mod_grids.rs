@@ -183,7 +183,7 @@ fn module(
     Ok(Some(match &node.config {
         ModGridConfig::Macro { value, .. } => (
             IrNodeKind::ControlConstant {
-                value: checked(NormalizedValue::new(value.as_normalized().as_f32()))?,
+                value: value.as_normalized(),
             },
             None,
         ),

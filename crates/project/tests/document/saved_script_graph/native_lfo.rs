@@ -1,5 +1,6 @@
 //! Saved native LFO sources and layer selection.
 use super::*;
+use perty_core::modulation::LfoWaveform;
 
 #[test]
 fn saved_layer_selection_survives_actual_automation_with_previous_quantum_timing() {
@@ -94,7 +95,7 @@ fn saved_layer_selection_survives_actual_automation_with_previous_quantum_timing
 fn lfo_definition() -> perty_project::native::LfoDefinition {
     use perty_project::native::{AuthoredBeatDivision, PhaseCycle};
     perty_project::native::LfoDefinition {
-        waveform: perty_core::modulation::LfoWaveform::Square,
+        waveform: LfoWaveform::Square,
         rate: ModulationRate::try_from(Hertz::new(375.0).unwrap()).unwrap(),
         depth: UnitValue::try_from(0.25).unwrap(),
         phase: PhaseCycle::try_from(0.125).unwrap(),
@@ -163,8 +164,12 @@ fn lfo_fixture(
 }
 #[test]
 fn saved_native_lfo_shapes_phase_depth_and_rate_survive_reload_address_order_and_callbacks() {
-    use perty_core::modulation::LfoWaveform as Shape;
-    for shape in [Shape::Sine, Shape::Triangle, Shape::Sawtooth, Shape::Square] {
+    for shape in [
+        LfoWaveform::Sine,
+        LfoWaveform::Triangle,
+        LfoWaveform::Sawtooth,
+        LfoWaveform::Square,
+    ] {
         let mut lfo = lfo_definition();
         lfo.waveform = shape;
         let (f, (native, sink)) = lfo_fixture(
@@ -183,17 +188,17 @@ fn saved_native_lfo_shapes_phase_depth_and_rate_survive_reload_address_order_and
                     let elapsed = f64::from((frame - 64) / 64) * 64.0 / f64::from(rate);
                     let phase = (0.125 + 375.0 * elapsed).fract();
                     let raw = match shape {
-                        Shape::Sine => (std::f64::consts::TAU * phase).sin(),
-                        Shape::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
-                        Shape::Sawtooth => 2.0 * phase - 1.0,
-                        Shape::Square => {
+                        LfoWaveform::Sine => (std::f64::consts::TAU * phase).sin(),
+                        LfoWaveform::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
+                        LfoWaveform::Sawtooth => 2.0 * phase - 1.0,
+                        LfoWaveform::Square => {
                             if phase < 0.5 {
                                 1.0
                             } else {
                                 -1.0
                             }
                         }
-                        Shape::SampleAndHold | Shape::SmoothRandom => unreachable!(),
+                        LfoWaveform::SampleAndHold | LfoWaveform::SmoothRandom => unreachable!(),
                     };
                     // A bounded waveform times a unit depth fits binary32.
                     #[allow(clippy::cast_possible_truncation)]
@@ -378,7 +383,7 @@ fn saved_native_invalid_keys_ports_and_domains_keep_exact_reasons_owners_and_act
 #[test]
 fn saved_native_zero_rate_freezes_the_authored_phase_without_v1_minimum_substitution() {
     let mut lfo = lfo_definition();
-    lfo.waveform = perty_core::modulation::LfoWaveform::Sawtooth;
+    lfo.waveform = LfoWaveform::Sawtooth;
     lfo.rate = ModulationRate::try_from(Hertz::new(0.0).unwrap()).unwrap();
     let (f, (native, sink)) = lfo_fixture(
         lfo,
@@ -409,7 +414,6 @@ fn saved_native_zero_rate_freezes_the_authored_phase_without_v1_minimum_substitu
 }
 #[test]
 fn saved_native_lfo_unqualified_modes_refuse_with_native_owner_even_when_unused() {
-    use perty_core::modulation::LfoWaveform as Shape;
     for mode in 0..4 {
         let mut lfo = lfo_definition();
         let reason = match mode {
@@ -422,11 +426,11 @@ fn saved_native_lfo_unqualified_modes_refuse_with_native_owner_even_when_unused(
                 "retrigger-enabled"
             }
             2 => {
-                lfo.waveform = Shape::SampleAndHold;
+                lfo.waveform = LfoWaveform::SampleAndHold;
                 "random LFO seed"
             }
             _ => {
-                lfo.waveform = Shape::SmoothRandom;
+                lfo.waveform = LfoWaveform::SmoothRandom;
                 "random LFO seed"
             }
         };

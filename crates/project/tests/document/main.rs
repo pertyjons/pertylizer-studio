@@ -8,11 +8,9 @@ mod native_configurations;
 mod script_binding_targets;
 use perty_core::{
     midi::{MidiChannel, MidiNote},
-    units::{Cents, DeviceSampleRate, Gain, Hertz, Seconds, Semitones},
-};
-use perty_core::{
     oscillator::{AntiAliasMode, FmMode, Waveform},
     sampler::{PlayDirection, SamplerPlayMode},
+    units::{Cents, DeviceSampleRate, Gain, Hertz, Seconds, Semitones},
 };
 use perty_project::{
     assets::{

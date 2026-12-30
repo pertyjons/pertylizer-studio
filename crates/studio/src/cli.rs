@@ -3,6 +3,7 @@
 use crate::mcp;
 use crate::{app, document, song};
 use pert_ui::prelude::*;
+use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use std::path::{Path, PathBuf};
 
 pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -23,7 +24,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .ok_or("Invalid instrument ID")?
                         .parse::<u64>()?,
                 )?,
-                perty_core::midi::MidiNote::new(key.to_str().ok_or("Invalid MIDI key")?.parse()?)?,
+                MidiNote::new(key.to_str().ok_or("Invalid MIDI key")?.parse()?)?,
                 Path::new(output),
             )
             .map_err(|error| error.to_string())?;
@@ -32,9 +33,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
             render_file(
                 Path::new(project),
                 Path::new(output),
-                perty_core::units::DeviceSampleRate::new(
-                    rate.to_str().ok_or("Invalid sample rate")?.parse()?,
-                )?,
+                DeviceSampleRate::new(rate.to_str().ok_or("Invalid sample rate")?.parse()?)?,
                 perty_project::automation::SongTick::new(
                     end.to_str().ok_or("Invalid end tick")?.parse()?,
                 ),
@@ -228,7 +227,7 @@ fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, docume
 pub(crate) fn audition_file(
     project: &Path,
     instrument: perty_project::identity::InstrumentId,
-    key: perty_core::midi::MidiNote,
+    key: MidiNote,
     output: &Path,
 ) -> Result<(), document::Error> {
     use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
@@ -238,7 +237,7 @@ pub(crate) fn audition_file(
         &snapshot,
         instrument,
         key,
-        perty_core::units::DeviceSampleRate::DVD_QUALITY,
+        DeviceSampleRate::DVD_QUALITY,
         CutoffControls::Disabled,
     )?;
     let voices = preview.voices();
@@ -259,7 +258,7 @@ pub(crate) fn audition_file(
 pub(crate) fn render_file(
     project: &Path,
     output: &Path,
-    rate: perty_core::units::DeviceSampleRate,
+    rate: DeviceSampleRate,
     end_tick: perty_project::automation::SongTick,
 ) -> Result<(), document::Error> {
     let song = song::Song::open_native(project)?;

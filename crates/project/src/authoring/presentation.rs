@@ -424,8 +424,10 @@ pub fn all_ports() -> impl Iterator<Item = (&'static str, &'static [PortPresenta
 
 /// A single-voice sine source for creating an authored audio chain.
 pub fn oscillator_preset() -> Result<crate::graph::OscillatorDefinition, PresetError> {
-    use perty_core::oscillator::{AntiAliasMode, FmMode, Waveform};
-    use perty_core::units::{Cents, Gain, Hertz, Seconds, Semitones};
+    use perty_core::{
+        oscillator::{AntiAliasMode, FmMode, Waveform},
+        units::{Cents, Gain, Hertz, Seconds, Semitones},
+    };
     Ok(crate::graph::OscillatorDefinition {
         waveform: Waveform::Sine,
         frequency: Hertz::A4.try_into()?,

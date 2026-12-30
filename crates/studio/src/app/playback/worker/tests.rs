@@ -1,6 +1,7 @@
 use super::*;
 use crate::app::playback::{DEVICE_TEST, output::Gate};
 use pert_ui::{Capacity, testing::Driver};
+use perty_core::midi::MidiNote;
 use std::{
     cell::Cell,
     rc::Rc,
@@ -38,7 +39,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
         Some(live_edit::Phase::Committed),
     ] {
         let reports = ui.mailbox(Capacity::new(8)?, |_, _: Report| Ok(()))?;
-        let press = key(perty_core::midi::MidiNote::A4, snapshot.revision());
+        let press = key(MidiNote::A4, snapshot.revision());
         let mut plan = Audition::prepare(
             &snapshot,
             instrument,
@@ -55,10 +56,7 @@ fn released_tail_with_a_temporary_cutoff_is_not_reused() -> Result<(), Box<dyn s
             snapshot.clone()
         };
         let next = Request {
-            press: key(
-                perty_core::midi::MidiNote::new(72)?,
-                next_snapshot.revision(),
-            ),
+            press: key(MidiNote::new(72)?, next_snapshot.revision()),
             snapshot: next_snapshot,
         };
         let (sender, incoming) = mpsc::channel();
@@ -133,7 +131,7 @@ fn released_during_preload_reports_rendered_signal() -> Result<(), Box<dyn std::
         output: Some(gate.clone()),
         source: Source::Key(
             perty_project::identity::InstrumentId::try_from(23)?,
-            perty_core::midi::MidiNote::new(69)?,
+            MidiNote::new(69)?,
         ),
         revision: snapshot.revision(),
         controls: live_edit::Lane::default(),
@@ -191,7 +189,7 @@ fn chord_keys_join_a_held_key_and_leave_with_it() -> Result<(), Box<dyn std::err
     song.connect(cable).map_err(crate::document::app_error)?;
     let snapshot = song.core.snapshot();
     let instrument = perty_project::identity::InstrumentId::try_from(23)?;
-    let note = |key| perty_core::midi::MidiNote::new(key);
+    let note = |key| MidiNote::new(key);
     let press = Arc::new(Press {
         missing_at_press: perty_engine::time::FrameCount::ZERO,
         output: None,

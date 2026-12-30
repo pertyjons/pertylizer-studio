@@ -172,15 +172,15 @@ fn simple_kind_with_transport(
                 time_scale: checked(perty_engine::voice::EnvelopeTimeScale::new(
                     env.time_scale.as_f32(),
                 ))?,
-                attack_curve: checked(BipolarValue::new(env.attack_curve.as_f32()))?,
-                decay_curve: checked(BipolarValue::new(env.decay_curve.as_f32()))?,
-                release_curve: checked(BipolarValue::new(env.release_curve.as_f32()))?,
+                attack_curve: env.attack_curve.as_bipolar(),
+                decay_curve: env.decay_curve.as_bipolar(),
+                release_curve: env.release_curve.as_bipolar(),
             };
             IrNodeKind::Envelope {
-                attack: checked(Seconds::new(env.attack.as_seconds().as_f32()))?,
-                decay: checked(Seconds::new(env.decay.as_seconds().as_f32()))?,
+                attack: env.attack.as_seconds(),
+                decay: env.decay.as_seconds(),
                 sustain: env.sustain.as_normalized(),
-                release: checked(Seconds::new(env.release.as_seconds().as_f32()))?,
+                release: env.release.as_seconds(),
                 velocity_sensitivity: env.velocity_sensitivity.as_normalized(),
                 shaping,
             }
@@ -964,13 +964,10 @@ fn lower_rows(
                     owner: instance_owner,
                 },
                 IrNodeKind::StereoVelocityScaler {
-                    sensitivity: unit(
-                        instance
-                            .performance
-                            .velocity_amp_sensitivity
-                            .as_normalized()
-                            .as_f32(),
-                    )?,
+                    sensitivity: instance
+                        .performance
+                        .velocity_amp_sensitivity
+                        .as_normalized(),
                 },
                 ExecutionScope::Voice,
             ),
@@ -1115,15 +1112,12 @@ fn lower_rows(
         .performance
         .glide_override
         .unwrap_or(data.default_glide);
-    let prepared_glide = checked(perty_engine::quantities::Seconds::new(
-        instrument_glide.as_seconds().as_f32(),
-    ))?;
     let ir = checked(
         builder
             .instrument_performance(
                 ExecutionScope::Voice,
                 prepared_tuning,
-                prepared_glide,
+                instrument_glide.as_seconds(),
                 rate,
                 voice_allocation(instance),
             )

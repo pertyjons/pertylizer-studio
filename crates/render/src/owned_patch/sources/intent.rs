@@ -63,7 +63,7 @@ impl NativeIntent {
                 Some(
                     ExactNoteTarget::new(
                         target,
-                        checked(MidiNote::new(key.as_u8()))?,
+                        key,
                         checked(Velocity::new(
                             note.velocity()
                                 .as_velocity()

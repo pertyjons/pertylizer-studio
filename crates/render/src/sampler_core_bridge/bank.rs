@@ -1,5 +1,6 @@
 //! Prepares sample data and maps shared by samplers.
 use super::*;
+use perty_core::sampler::{PlayDirection, SamplerPlayMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct BankPcmKey {
@@ -158,10 +159,7 @@ impl SamplerResourceBank {
                     "velocity range",
                 )?)
                 .tuned_by(fine)
-                .at_gain(checked(
-                    perty_engine::quantities::Gain::new(settings.gain().as_gain().as_f32()),
-                    "zone gain",
-                )?);
+                .at_gain(settings.gain().as_gain());
             if let Some(looping) = settings.loop_region() {
                 let projected = geometry.project_region(looping.region())?;
                 let mut loop_region = checked(
@@ -173,8 +171,8 @@ impl SamplerResourceBank {
                     "loop region",
                 )?;
                 if looping.crossfade().as_u64() != 0 {
-                    if matches!(node.play_mode, perty_core::sampler::SamplerPlayMode::Loop)
-                        && matches!(node.direction, perty_core::sampler::PlayDirection::PingPong)
+                    if node.play_mode == SamplerPlayMode::Loop
+                        && node.direction == PlayDirection::PingPong
                     {
                         return Err(BridgeError::Unsupported("loop crossfade law"));
                     }
@@ -252,14 +250,8 @@ impl SamplerResourceBank {
             },
             fine_tune: node_fine,
             level: checked(Amplitude::new(node.level.as_gain().as_f32()), "node level")?,
-            velocity_sensitivity: checked(
-                NormalizedValue::new(node.velocity_sensitivity.as_normalized().as_f32()),
-                "velocity sensitivity",
-            )?,
-            start_offset: checked(
-                NormalizedValue::new(node.start_offset.as_normalized().as_f32()),
-                "start offset",
-            )?,
+            velocity_sensitivity: node.velocity_sensitivity.as_normalized(),
+            start_offset: node.start_offset.as_normalized(),
             play_mode: node.play_mode,
             direction: node.direction,
         };

@@ -1,4 +1,4 @@
-use perty_core::units::DeviceSampleRate;
+use perty_core::units::{DeviceSampleRate, Gain};
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
@@ -302,7 +302,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     // Valid structural edit (change master trim & keep notes) with a seeded live override
     // must swap seamlessly across non-quantum 240-frame blocks.
     let mut edited = base_candidate;
-    edited.master.volume = LinearGain::try_from(perty_core::units::Gain::new(0.8)?)?;
+    edited.master.volume = LinearGain::try_from(Gain::new(0.8)?)?;
     let edited_snap = registry.open(edited, assets)?.snapshot();
     let mut overrides = BTreeMap::new();
     overrides.insert(cutoff_target.clone(), ParameterValue::new(500.0)?);
@@ -516,7 +516,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     assert_eq!(live.applied_parameter(&master_target), Some(v1));
 
     let mut edited = document.clone().into_candidate();
-    edited.master.volume = LinearGain::try_from(perty_core::units::Gain::new(0.8)?)?;
+    edited.master.volume = LinearGain::try_from(Gain::new(0.8)?)?;
     let edited_snapshot = registry.open(edited, assets.clone())?.snapshot();
 
     let mut seed_overrides = BTreeMap::new();
@@ -545,7 +545,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     // 4. Intervening edit during a split mid-fade (32 frames into the 64-frame fade) also targets
     //    the successor cleanly and keeps versions monotonic.
     let mut edited2 = document.clone().into_candidate();
-    edited2.master.volume = LinearGain::try_from(perty_core::units::Gain::new(0.9)?)?;
+    edited2.master.volume = LinearGain::try_from(Gain::new(0.9)?)?;
     let edited2_snapshot = registry.open(edited2, assets.clone())?.snapshot();
     // Advance until boundary has non-zero carry or zero carry; queue replacement.
     let _ = live.render(&mut [0.0f32; 32 * 2], true)?;

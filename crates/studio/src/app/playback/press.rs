@@ -1,5 +1,6 @@
 //! One accepted gesture and its reports to the UI.
 use super::*;
+use perty_core::units::DeviceSampleRate;
 
 pub(super) enum Source {
     Capture(crate::app::analyze::Excerpt),
@@ -125,7 +126,7 @@ pub(super) enum Event {
     Recording(capture::Live),
     Underrun(UnderrunReport),
     ArrangementPrepared(
-        perty_core::units::DeviceSampleRate,
+        DeviceSampleRate,
         BTreeSet<LiveParameterTarget>,
         Option<String>,
     ),
@@ -145,11 +146,11 @@ pub(super) enum Event {
     BarRefused(ProjectRevision, String, Option<String>),
     Applied,
     Prepared(
-        perty_core::units::DeviceSampleRate,
+        DeviceSampleRate,
         BTreeSet<LiveParameterTarget>,
         Option<String>,
     ),
-    Rendering(VoiceCount, Option<perty_core::units::DeviceSampleRate>),
+    Rendering(VoiceCount, Option<DeviceSampleRate>),
     Silent,
     Finished,
     TailLimit,

@@ -8,12 +8,12 @@
 pub(crate) mod hot;
 
 pub use hot::{VoiceArticulationState, VoicePitchSample};
+pub use perty_core::notes::{GlideInterpolation, VibratoShape};
 
 use crate::{
     quantities::{Hertz, MidiNote, SampleRate, Seconds, Semitones},
     tuning::PreparedTuning,
 };
-pub use perty_core::notes::{GlideInterpolation, VibratoShape};
 use thiserror::Error;
 
 /// Maximum absolute per-note glide excursion in semitones (8 octaves).

@@ -1,4 +1,5 @@
 //! Closed nonshipping transport for actual bundled native sampler resources.
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     assets::SourceSampleRate,
     assets::{AssetEncoding, AssetId},
@@ -94,10 +95,10 @@ pub(crate) enum SourcePcmCheck {
     },
 }
 impl ProbeHost {
-    pub(crate) fn rate(self) -> perty_core::units::DeviceSampleRate {
+    pub(crate) fn rate(self) -> DeviceSampleRate {
         match self {
-            Self::Mono44100 => perty_core::units::DeviceSampleRate::CD_QUALITY,
-            Self::Mono48000 => perty_core::units::DeviceSampleRate::DVD_QUALITY,
+            Self::Mono44100 => DeviceSampleRate::CD_QUALITY,
+            Self::Mono48000 => DeviceSampleRate::DVD_QUALITY,
         }
     }
 }
@@ -141,7 +142,7 @@ pub(crate) fn sampler_bindings(
 }
 
 mod source_rate {
-    use super::SourceSampleRate;
+    use super::{DeviceSampleRate, SourceSampleRate};
     use serde::{Deserialize, Serialize, de::Error};
     pub(super) fn serialize<S: serde::Serializer>(
         rate: &SourceSampleRate,
@@ -153,7 +154,7 @@ mod source_rate {
         deserializer: D,
     ) -> Result<SourceSampleRate, D::Error> {
         let raw = u32::deserialize(deserializer)?;
-        let rate = perty_core::units::DeviceSampleRate::new(raw).map_err(D::Error::custom)?;
+        let rate = DeviceSampleRate::new(raw).map_err(D::Error::custom)?;
         SourceSampleRate::try_from(rate).map_err(D::Error::custom)
     }
 }
@@ -193,8 +194,7 @@ mod tests {
         use perty_project::assets::{
             CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount,
         };
-        let rate =
-            SourceSampleRate::try_from(perty_core::units::DeviceSampleRate::DVD_QUALITY).unwrap();
+        let rate = SourceSampleRate::try_from(DeviceSampleRate::DVD_QUALITY).unwrap();
         let shape = PcmShape::new(
             rate,
             SourceChannelCount::try_from(1).unwrap(),

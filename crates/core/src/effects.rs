@@ -70,7 +70,7 @@ choice! {
 }
 
 choice! {
-    /// FFT size option for phase vocoder.
+    /// FFT size of the spectral effects.
     FftSizeOption {
         Fft512 = "512", "512-sample FFT — low latency and CPU, coarser frequency resolution.";
         #[default]

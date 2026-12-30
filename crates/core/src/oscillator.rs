@@ -4,7 +4,6 @@ use crate::choice::choice;
 
 choice! {
     /// Oscillator waveform types.
-    /// Note: Noise waveforms have been moved to the dedicated NoiseGenerator module.
     Waveform {
         #[default]
         Sine = "Sine", "Pure fundamental with no harmonics — smooth and hollow.";
@@ -35,6 +34,17 @@ choice! {
         #[default]
         MinusOne = "-1 Oct", "One octave below the main oscillator.";
         MinusTwo = "-2 Oct", "Two octaves below the main oscillator.";
+    }
+}
+
+impl SubOscOctave {
+    /// What the frequency is divided by.
+    #[must_use]
+    pub const fn divisor(self) -> f32 {
+        match self {
+            Self::MinusOne => 2.0,
+            Self::MinusTwo => 4.0,
+        }
     }
 }
 
@@ -149,16 +159,5 @@ choice! {
         Hann = "Hann", "Raised-cosine envelope — smooth grains with low artifacts.";
         Gaussian = "Gaussian", "Bell-shaped envelope — the smoothest, cleanest grains.";
         Trapezoid = "Trapezoid", "Flat sustain with short ramps — louder but grittier grains.";
-    }
-}
-
-impl SubOscOctave {
-    /// What the frequency is divided by.
-    #[must_use]
-    pub const fn divisor(self) -> f32 {
-        match self {
-            Self::MinusOne => 2.0,
-            Self::MinusTwo => 4.0,
-        }
     }
 }

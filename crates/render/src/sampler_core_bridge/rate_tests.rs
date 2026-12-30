@@ -1,5 +1,6 @@
 use super::*;
 use crate::tests::owned_patch_cases::capture;
+use perty_core::{sampler::SamplerPlayMode, units::DeviceSampleRate};
 use perty_project::{
     authoring::AllocationAuthority,
     sampling::{
@@ -10,12 +11,7 @@ use perty_project::{
 
 fn host(rate: u32) -> HostProfile {
     HostProfile::harness(
-        SampleRate::new(
-            perty_core::units::DeviceSampleRate::new(rate)
-                .unwrap()
-                .as_f32(),
-        )
-        .unwrap(),
+        SampleRate::new(DeviceSampleRate::new(rate).unwrap().as_f32()).unwrap(),
         perty_engine::time::FrameCount::new(256),
         ChannelLayout::Mono,
     )
@@ -75,7 +71,7 @@ fn cropped(looping: bool) -> (ProjectSnapshot, SamplerDefinition) {
         .unwrap()
     };
     let zones = if looping {
-        node.play_mode = perty_core::sampler::SamplerPlayMode::Loop;
+        node.play_mode = SamplerPlayMode::Loop;
         vec![AuthoredZone::new(
             original.id(),
             original.sample(),
@@ -221,8 +217,7 @@ fn fractional_host_rate_refuses_before_bank_allocation_or_mutation() {
 fn unrepresentable_core_frame_count_refuses_in_borrowed_shape_preflight() {
     use perty_project::assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate};
     let shape = PcmShape::new(
-        SourceSampleRate::try_from(perty_core::units::DeviceSampleRate::new(8_000).unwrap())
-            .unwrap(),
+        SourceSampleRate::try_from(DeviceSampleRate::new(8_000).unwrap()).unwrap(),
         SourceChannelCount::try_from(1).unwrap(),
         SourceFrameCount::try_from(u64::from(u32::MAX) + 1).unwrap(),
     );

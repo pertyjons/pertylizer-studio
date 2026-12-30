@@ -16,11 +16,9 @@ mod tests {
     use super::{canonical_fixture, native_configurations};
     use perty_core::{
         midi::MidiNote,
-        units::{Cents, DeviceSampleRate, Gain},
-    };
-    use perty_core::{
         oscillator::{AntiAliasMode, FmMode, Waveform},
         sampler::{PlayDirection, SamplerPlayMode},
+        units::{Cents, DeviceSampleRate, Gain},
     };
     use perty_project::{
         assets::{

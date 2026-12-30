@@ -1,6 +1,6 @@
-use perty_core::oscillator::Waveform;
 use perty_core::{
     midi::MidiNote,
+    oscillator::Waveform,
     units::{DeviceSampleRate, Gain, Hertz, Milliseconds, Seconds, Semitones},
 };
 use perty_project::{

@@ -5,9 +5,9 @@ use super::super::{
     phrase::{self, BAR, Bar, Tone},
 };
 use crate::{document::Error, song::Song};
-use perty_core::oscillator::Waveform;
 use perty_core::{
     midi::MidiNote,
+    oscillator::Waveform,
     units::{Gain, Semitones},
 };
 use perty_project::{

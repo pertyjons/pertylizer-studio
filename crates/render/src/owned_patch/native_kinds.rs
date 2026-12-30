@@ -1,6 +1,6 @@
 //! Explicit, deliberately bounded saved native DSP subset; no value clamping.
 use super::*;
-use perty_engine::{output::OutputLimiting, quantities::Hertz, voice as ev};
+use perty_engine::{output::OutputLimiting, voice as ev};
 
 pub(super) fn kind(
     node: &perty_project::graph::GraphNode,
@@ -113,7 +113,7 @@ pub(super) fn kind(
             let segments = value.segments().each_ref().map(|seg| ev::MsegSegment {
                 time: seg.time.as_seconds(),
                 target: seg.level.as_normalized(),
-                curve: BipolarValue::saturating(seg.curve.as_f32()),
+                curve: seg.curve.as_bipolar(),
             });
             IrNodeKind::Mseg {
                 settings: ev::MsegSettings {
@@ -369,9 +369,7 @@ pub(super) fn kind(
                     waveform: osc.waveform,
                     frequency: osc.frequency.as_hertz(),
                     detune: osc.detune.as_cents(),
-                    octave: checked(perty_engine::quantities::Semitones::new(
-                        osc.octave.as_semitones().as_f32(),
-                    ))?,
+                    octave: osc.octave.as_semitones(),
                     pulse_width: osc.pulse_width.as_normalized(),
                     level: osc.level.as_gain(),
                     phase: osc.phase.as_normalized(),
@@ -421,7 +419,7 @@ pub(super) fn kind(
             IrNodeKind::Lfo {
                 restart_on_assignment: lfo.retrigger,
                 waveform: lfo.waveform,
-                rate: checked(Hertz::new(lfo.rate.as_hertz().as_f32()))?,
+                rate: lfo.rate.as_hertz(),
                 depth: lfo.depth.as_normalized(),
                 phase_offset: checked(perty_engine::quantities::PhaseOffset::new(
                     lfo.phase.as_f32(),
@@ -432,7 +430,7 @@ pub(super) fn kind(
             }
         }
         NodeDefinition::StereoOutput(output) => IrNodeKind::VoiceOutput {
-            master: unit(output.level.as_gain().as_f32())?,
+            master: checked(NormalizedValue::new(output.level.as_gain().as_f32()))?,
             pan: pan(output.pan.as_f32())?,
             muted: output.mute,
             limiting: if output.limiter_enabled {

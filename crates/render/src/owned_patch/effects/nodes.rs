@@ -1,5 +1,6 @@
 //! Lowers effect nodes.
 use super::*;
+use perty_core::effects::DistortionMode;
 
 pub(super) fn parameter<T, E>(
     node: NodeId,
@@ -325,7 +326,6 @@ pub(in super::super) fn kind(
             let drive = fx.drive.as_normalized();
             let tone = fx.tone.as_normalized();
             let mix = fx.mix.as_normalized();
-            use perty_core::effects::DistortionMode;
             let kind = match fx.mode {
                 DistortionMode::SoftClip => IrNodeKind::Distortion { drive, tone, mix },
                 DistortionMode::HardClip => IrNodeKind::HardClipDistortion { drive, tone, mix },

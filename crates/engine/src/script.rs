@@ -6,8 +6,8 @@ use crate::{
 };
 pub mod history;
 pub use history::{ScriptHistoryError, ScriptParameterHistory, ScriptParameterName};
-
 pub use perty_core::identity::ProjectSeed;
+
 use std::collections::BTreeMap;
 use thiserror::Error;
 

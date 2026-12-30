@@ -1,5 +1,6 @@
 //! Converts sample frames, regions and tunings.
 use super::*;
+use perty_core::{midi::MidiNote, units::Hertz};
 
 pub(super) fn derived_frame(value: DerivedPcmFrame) -> Result<SampleFrame> {
     Ok(SampleFrame::new(checked(
@@ -21,19 +22,13 @@ pub(super) fn checked<T, E>(value: std::result::Result<T, E>, what: &'static str
 
 pub fn prepare_tuning(tuning: &TuningDefinition) -> Result<PreparedTuning> {
     let derived = checked(tuning.derive_frequencies(), "authored tuning")?;
-    let mut frequencies = [perty_engine::quantities::Hertz::ZERO; 128];
+    let mut frequencies = [Hertz::ZERO; 128];
     for (raw, slot) in frequencies.iter_mut().enumerate() {
-        let hz = derived
-            .frequency_at(
-                perty_core::midi::MidiNote::new(u8::try_from(raw).unwrap_or(127))
-                    .unwrap_or(perty_core::midi::MidiNote::MAX),
-            )
-            .as_f32();
-        *slot = checked(perty_engine::quantities::Hertz::new(hz), "authored tuning")?;
+        let key = MidiNote::new(u8::try_from(raw).unwrap_or(127)).unwrap_or(MidiNote::MAX);
+        *slot = derived.frequency_at(key);
     }
-    let prepared_tuning = checked(
+    checked(
         PreparedTuning::from_frequencies(frequencies),
         "prepared tuning",
-    )?;
-    Ok(prepared_tuning)
+    )
 }

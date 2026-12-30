@@ -14,24 +14,6 @@ choice! {
     }
 }
 
-choice! {
-    /// SID chip model — selects the combined-waveform model and DAC curve.
-    SidModel {
-        #[default]
-        Mos6581 = "6581", "MOS 6581 — the original chip: non-linear DAC and gritty combined waveforms.";
-        Mos8580 = "8580", "MOS 8580 — the revision: near-linear DAC, cleaner combining.";
-    }
-}
-
-choice! {
-    /// Clock-domain conversion quality.
-    SidQuality {
-        #[default]
-        Fast = "Fast", "Hybrid — PolyBLEP at host rate; combined/noise auto-oversample. Lowest CPU.";
-        High = "High", "Always 4x oversampled with half-band decimation — cleanest.";
-    }
-}
-
 impl SidClock {
     /// The chip clock in Hz.
     #[must_use]
@@ -49,6 +31,24 @@ impl SidClock {
             Self::Pal => 50.0,
             Self::Ntsc => 60.0,
         }
+    }
+}
+
+choice! {
+    /// SID chip model — selects the combined-waveform model and DAC curve.
+    SidModel {
+        #[default]
+        Mos6581 = "6581", "MOS 6581 — the original chip: non-linear DAC and gritty combined waveforms.";
+        Mos8580 = "8580", "MOS 8580 — the revision: near-linear DAC, cleaner combining.";
+    }
+}
+
+choice! {
+    /// Clock-domain conversion quality.
+    SidQuality {
+        #[default]
+        Fast = "Fast", "Hybrid — PolyBLEP at host rate; combined/noise auto-oversample. Lowest CPU.";
+        High = "High", "Always 4x oversampled with half-band decimation — cleanest.";
     }
 }
 

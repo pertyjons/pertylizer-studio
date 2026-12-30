@@ -1,5 +1,6 @@
 //! Returns, sends and sidechains.
 use super::*;
+use perty_core::units::{Decibels, Hertz, Milliseconds, Ratio};
 
 #[test]
 fn slice2_return_buses_sends_and_return_sidechains() {
@@ -170,20 +171,14 @@ fn slice2_return_buses_sends_and_return_sidechains() {
     inst1.channel.insert_order.clear();
     let comp_id = batch.allocate().unwrap();
     let comp_def = CompressorDefinition {
-        threshold: AuthoredDecibels::try_from(perty_core::units::Decibels::new(-40.0).unwrap())
-            .unwrap(),
-        ratio: CompressionRatio::try_from(perty_core::units::Ratio::new(10.0).unwrap()).unwrap(),
-        attack: AuthoredMilliseconds::try_from(perty_core::units::Milliseconds::new(0.5).unwrap())
-            .unwrap(),
-        release: AuthoredMilliseconds::try_from(
-            perty_core::units::Milliseconds::new(50.0).unwrap(),
-        )
-        .unwrap(),
-        makeup: AuthoredDecibels::try_from(perty_core::units::Decibels::new(0.0).unwrap()).unwrap(),
+        threshold: AuthoredDecibels::try_from(Decibels::new(-40.0).unwrap()).unwrap(),
+        ratio: CompressionRatio::try_from(Ratio::new(10.0).unwrap()).unwrap(),
+        attack: AuthoredMilliseconds::try_from(Milliseconds::new(0.5).unwrap()).unwrap(),
+        release: AuthoredMilliseconds::try_from(Milliseconds::new(50.0).unwrap()).unwrap(),
+        makeup: AuthoredDecibels::try_from(Decibels::new(0.0).unwrap()).unwrap(),
         mix: UnitValue::try_from(1.0).unwrap(),
         sidechain_enabled: true,
-        sidechain_filter: Frequency::try_from(perty_core::units::Hertz::new(20.0).unwrap())
-            .unwrap(),
+        sidechain_filter: Frequency::try_from(Hertz::new(20.0).unwrap()).unwrap(),
     };
     inst1.channel.inserts.nodes.push(GraphNode {
         id: comp_id,

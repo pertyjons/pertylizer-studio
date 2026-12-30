@@ -1,5 +1,9 @@
 use super::*;
 use pert_ui::KeyChord;
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Gain, Milliseconds, Semitones},
+};
 
 fn enter(lab: &mut Lab, key: &str, text: &str) -> TestResult {
     let id = lab
@@ -114,8 +118,8 @@ fn inspector_preserves_advanced_notes_in_both_editors() -> TestResult {
         let n = &mut data.patterns[0].notes[0];
         n.legato = true;
         n.glide = Some(NoteGlide {
-            from: GlideFrom::Pitch(perty_core::midi::MidiNote::C4),
-            time: perty_core::units::Milliseconds::new(25.)?.try_into()?,
+            from: GlideFrom::Pitch(MidiNote::C4),
+            time: Milliseconds::new(25.)?.try_into()?,
             interpolation: GlideInterpolation::Continuous,
         });
         n.expression = Some(NoteExpression {
@@ -138,7 +142,7 @@ fn inspector_preserves_advanced_notes_in_both_editors() -> TestResult {
         assert!(Bar::read(&before, before.document().data().patterns[0].id).is_ok());
         let mut expected = before.document().candidate();
         enter(&mut lab, "music-note-name", "D4")?;
-        expected.patterns[0].notes[0].pitch = perty_core::midi::MidiNote::new(62)?;
+        expected.patterns[0].notes[0].pitch = MidiNote::new(62)?;
         assert_eq!(lab.snapshot().document().data(), &expected);
         let roll = lab.ui.find_descendant(&lab.root, key)?.ok_or("roll")?;
         lab.ui.focus(&roll)?;
@@ -212,7 +216,7 @@ fn independent_copy_retains_performance_details_and_undo_restores_source() -> Te
         spacing_curve: OrnamentSpacing::Accelerate,
         dynamics: OrnamentDynamics::Crescendo,
         placement: OrnamentPlacement::OnBeat,
-        pitch_offset: perty_core::units::Semitones::new(1.)?.try_into()?,
+        pitch_offset: Semitones::new(1.)?.try_into()?,
         grace_gate: perty_project::sampling::UnitValue::MAX,
     });
     let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;
@@ -417,10 +421,8 @@ fn inspector_edits_per_note_legato_glide_vibrato_and_renders_arrangement() -> Te
             start: perty_project::automation::SongTick::new(0),
             length_override: None,
             loop_mode: perty_project::timeline::LoopMode::Clip,
-            transpose: perty_project::values::Transpose::try_from(
-                perty_core::units::Semitones::ZERO,
-            )?,
-            gain: perty_project::values::LinearGain::try_from(perty_core::units::Gain::UNITY)?,
+            transpose: perty_project::values::Transpose::try_from(Semitones::ZERO)?,
+            gain: perty_project::values::LinearGain::try_from(Gain::UNITY)?,
             node_bindings: Vec::new(),
         },
     ));
@@ -462,7 +464,7 @@ fn inspector_edits_per_note_legato_glide_vibrato_and_renders_arrangement() -> Te
         .glide
         .as_ref()
         .ok_or("expected glide")?;
-    assert_eq!(glide.from, GlideFrom::Pitch(perty_core::midi::MidiNote::C4));
+    assert_eq!(glide.from, GlideFrom::Pitch(MidiNote::C4));
     assert_eq!(glide.time.as_milliseconds().as_f32(), 120.0);
     assert_eq!(glide.interpolation, GlideInterpolation::Stepped);
 
@@ -473,7 +475,7 @@ fn inspector_edits_per_note_legato_glide_vibrato_and_renders_arrangement() -> Te
     // Reject a named source pitch that exceeds the engine's +/-96 st glide limit (C4 -> C-1 = -60 ok,
     // check C0 -> G9 = +115 st fails on a low note).
     let mut low_data = snap.document().candidate();
-    low_data.patterns[0].notes[0].pitch = perty_core::midi::MidiNote::new(12)?; // C0
+    low_data.patterns[0].notes[0].pitch = MidiNote::new(12)?; // C0
     let mut low_lab = Lab::mount(Song::of(low_data).map_err(app_error)?)?;
     open(&mut low_lab, Workspace::Patterns, "note-editor")?;
     stripe(&mut low_lab, "patterns-panels", "stripe-right")?;
@@ -510,7 +512,7 @@ fn inspector_edits_per_note_legato_glide_vibrato_and_renders_arrangement() -> Te
     // 4. Arrangement playback renders cleanly with the edited per-note articulations.
     let preview = perty_render::owned_patch::jobs::ArrangementPreview::prepare(
         &snap,
-        perty_core::units::DeviceSampleRate::DVD_QUALITY,
+        DeviceSampleRate::DVD_QUALITY,
         || false,
     )
     .map_err(|e| format!("arrangement preview failed: {e}"))?

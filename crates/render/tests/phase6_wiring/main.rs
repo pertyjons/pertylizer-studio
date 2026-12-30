@@ -12,11 +12,9 @@ mod shared_tracks;
 
 use perty_core::{
     midi::MidiNote,
-    units::{Cents, DeviceSampleRate, Gain},
-};
-use perty_core::{
     modulation::{LfoWaveform, TuringScale},
     sampler::{PlayDirection, SamplerPlayMode},
+    units::{Cents, DeviceSampleRate, Gain},
 };
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},

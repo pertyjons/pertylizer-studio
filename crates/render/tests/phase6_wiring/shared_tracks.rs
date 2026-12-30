@@ -1,5 +1,6 @@
 //! Tracks that play one instrument, each with its own mix and sends.
 use super::*;
+use perty_core::units::{Decibels, Hertz, Milliseconds, Ratio};
 use perty_project::{
     document::{InstrumentInstance, InstrumentTrack},
     identity::AutomationLaneId,
@@ -33,24 +34,14 @@ fn render(second_alone: bool, edit: Edit<'_>) -> Vec<[f32; 2]> {
         id: batch.allocate().unwrap(),
         description: String::new(),
         definition: NodeDefinition::Compressor(CompressorDefinition {
-            threshold: AuthoredDecibels::try_from(perty_core::units::Decibels::new(-40.0).unwrap())
-                .unwrap(),
-            ratio: CompressionRatio::try_from(perty_core::units::Ratio::new(10.0).unwrap())
-                .unwrap(),
-            attack: AuthoredMilliseconds::try_from(
-                perty_core::units::Milliseconds::new(0.5).unwrap(),
-            )
-            .unwrap(),
-            release: AuthoredMilliseconds::try_from(
-                perty_core::units::Milliseconds::new(50.0).unwrap(),
-            )
-            .unwrap(),
-            makeup: AuthoredDecibels::try_from(perty_core::units::Decibels::new(0.0).unwrap())
-                .unwrap(),
+            threshold: AuthoredDecibels::try_from(Decibels::new(-40.0).unwrap()).unwrap(),
+            ratio: CompressionRatio::try_from(Ratio::new(10.0).unwrap()).unwrap(),
+            attack: AuthoredMilliseconds::try_from(Milliseconds::new(0.5).unwrap()).unwrap(),
+            release: AuthoredMilliseconds::try_from(Milliseconds::new(50.0).unwrap()).unwrap(),
+            makeup: AuthoredDecibels::try_from(Decibels::new(0.0).unwrap()).unwrap(),
             mix: UnitValue::try_from(1.0).unwrap(),
             sidechain_enabled: false,
-            sidechain_filter: Frequency::try_from(perty_core::units::Hertz::new(20.0).unwrap())
-                .unwrap(),
+            sidechain_filter: Frequency::try_from(Hertz::new(20.0).unwrap()).unwrap(),
         }),
     });
     let insert = instrument.channel.inserts.nodes.last().unwrap().id;

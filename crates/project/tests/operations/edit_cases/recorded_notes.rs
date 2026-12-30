@@ -1,5 +1,6 @@
 //! Recorded note replacement.
 use super::*;
+use perty_core::midi::MidiNote;
 
 #[test]
 fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_order() {
@@ -17,7 +18,7 @@ fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_orde
         .map(|start| RecordedNoteDraft {
             start: perty_project::notes::ClipTick::new(start),
             duration: perty_project::notes::TickSpan::new(150),
-            pitch: perty_core::midi::MidiNote::new(60_u8).unwrap(),
+            pitch: MidiNote::new(60_u8).unwrap(),
             velocity: original.velocity,
         })
         .collect();
@@ -57,7 +58,7 @@ fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_orde
     let draft = RecordedNoteDraft {
         start: perty_project::notes::ClipTick::new(50),
         duration: perty_project::notes::TickSpan::new(200),
-        pitch: perty_core::midi::MidiNote::new(72_u8).unwrap(),
+        pitch: MidiNote::new(72_u8).unwrap(),
         velocity: original.velocity,
     };
     let committed = core
@@ -85,7 +86,7 @@ fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_orde
         actual
             .notes
             .iter()
-            .filter(|n| n.pitch == perty_core::midi::MidiNote::new(72_u8).unwrap())
+            .filter(|n| n.pitch == MidiNote::new(72_u8).unwrap())
             .all(|n| !n.legato
                 && n.glide.is_none()
                 && n.expression.is_none()

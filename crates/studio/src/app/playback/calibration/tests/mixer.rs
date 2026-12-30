@@ -4,6 +4,7 @@ use crate::{
     app::mixer::{returns, strips::StripId},
     document::Error,
 };
+use perty_core::units::{DeviceSampleRate, Gain, Semitones};
 use perty_engine::quantities::TapCount;
 use perty_project::{
     authoring::operations::{ClipSource, PlaceClip, ProjectOperation, TrackTarget},
@@ -38,8 +39,8 @@ fn with_tracks(
         song.apply(ProjectOperation::PlaceClip(PlaceClip {
             source: ClipSource::Pattern {
                 pattern: data.patterns[0].id,
-                transpose: perty_core::units::Semitones::ZERO.try_into()?,
-                gain: perty_core::units::Gain::UNITY.try_into()?,
+                transpose: Semitones::ZERO.try_into()?,
+                gain: Gain::UNITY.try_into()?,
             },
             track: TrackTarget::Existing(track.id()),
             start: SongTick::new(0),
@@ -78,8 +79,7 @@ fn with_tracks(
 #[test]
 fn two_tracks_and_a_wet_return_have_signal() -> Result<(), Error> {
     let snapshot = fixture()?;
-    let mut player =
-        ArrangementPlayback::prepare(&snapshot, perty_core::units::DeviceSampleRate::DVD_QUALITY)?;
+    let mut player = ArrangementPlayback::prepare(&snapshot, DeviceSampleRate::DVD_QUALITY)?;
     player.enable_meters()?;
     for _ in 0..100 {
         let _progress = player.render(&mut [0.; BLOCK * 2], true)?;
@@ -207,8 +207,7 @@ fn trial(
 fn linear_send_changes_only_the_return() -> Result<(), Error> {
     let peaks = |level, enabled| -> Result<_, Error> {
         let s = routed(None, level, enabled)?;
-        let mut player =
-            ArrangementPlayback::prepare(&s, perty_core::units::DeviceSampleRate::DVD_QUALITY)?;
+        let mut player = ArrangementPlayback::prepare(&s, DeviceSampleRate::DVD_QUALITY)?;
         player.enable_meters()?;
         for _ in 0..100 {
             let _progress = player.render(&mut [0.; BLOCK * 2], true)?;
@@ -254,7 +253,7 @@ fn a_live_send_edit_changes_the_running_return() -> Result<(), Error> {
     let wet = ObservationTarget::ReturnBus {
         bus: data.returns[0].id,
     };
-    let rate = perty_core::units::DeviceSampleRate::DVD_QUALITY;
+    let rate = DeviceSampleRate::DVD_QUALITY;
     let mut live = ArrangementPlayback::prepare(&full, rate)?;
     let mut fixed = ArrangementPlayback::prepare(&half, rate)?;
     live.enable_meters()?;
@@ -301,8 +300,7 @@ fn a_send_is_a_live_target_whether_or_not_the_instrument_is_shared() -> Result<(
     use perty_render::owned_patch::jobs::LiveParameterTarget;
     for shared in [false, true] {
         let s = with_tracks(None, 0.5, true, shared)?;
-        let player =
-            ArrangementPlayback::prepare(&s, perty_core::units::DeviceSampleRate::DVD_QUALITY)?;
+        let player = ArrangementPlayback::prepare(&s, DeviceSampleRate::DVD_QUALITY)?;
         assert!(
             player
                 .live_targets()
@@ -338,7 +336,7 @@ fn mixed(second_bar: u64, pans: [f32; 2], muted: bool) -> Result<ProjectSnapshot
     let master = song.core.snapshot().document().data().master.id;
     song.apply(ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
         master,
-        volume: perty_project::values::LinearGain::try_from(perty_core::units::Gain::new(0.4)?)?,
+        volume: perty_project::values::LinearGain::try_from(Gain::new(0.4)?)?,
     }))?;
     Ok(song.core.snapshot())
 }
@@ -346,8 +344,8 @@ fn mixed(second_bar: u64, pans: [f32; 2], muted: bool) -> Result<ProjectSnapshot
 #[test]
 fn all_metered_strips_match_their_separate_raw_recordings() -> Result<(), Error> {
     for rate in [
-        perty_core::units::DeviceSampleRate::DVD_QUALITY,
-        perty_core::units::DeviceSampleRate::STUDIO_QUALITY,
+        DeviceSampleRate::DVD_QUALITY,
+        DeviceSampleRate::STUDIO_QUALITY,
     ] {
         let _peaks = compare(&fixture()?, rate, 0..100)?;
     }
@@ -356,7 +354,7 @@ fn all_metered_strips_match_their_separate_raw_recordings() -> Result<(), Error>
 
 #[test]
 fn separate_and_overlapping_panned_notes_match_their_recordings() -> Result<(), Error> {
-    let rate = perty_core::units::DeviceSampleRate::DVD_QUALITY;
+    let rate = DeviceSampleRate::DVD_QUALITY;
     let bar = 2 * usize::try_from(rate.as_u32())? / BLOCK;
     // The second track rests in the first bar and plays alone in the second.
     let apart = mixed(1, [-1., 1.], false)?;
@@ -375,9 +373,7 @@ fn separate_and_overlapping_panned_notes_match_their_recordings() -> Result<(), 
         song.apply(ProjectOperation::Routing(
             perty_project::authoring::operations::RoutingEdit::SetMasterVolume {
                 master: id,
-                volume: perty_project::values::LinearGain::try_from(perty_core::units::Gain::new(
-                    0.8,
-                )?)?,
+                volume: perty_project::values::LinearGain::try_from(Gain::new(0.8)?)?,
             },
         ))?;
         song.core.snapshot()
@@ -396,7 +392,7 @@ fn separate_and_overlapping_panned_notes_match_their_recordings() -> Result<(), 
 /// over exactly the given blocks. Returns their peaks in that order.
 fn compare(
     s: &ProjectSnapshot,
-    rate: perty_core::units::DeviceSampleRate,
+    rate: DeviceSampleRate,
     blocks: std::ops::Range<usize>,
 ) -> Result<[[f32; 2]; 4], Error> {
     let mut measured = ArrangementPlayback::prepare(s, rate)?;
