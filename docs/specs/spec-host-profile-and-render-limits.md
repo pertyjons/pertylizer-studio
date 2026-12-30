@@ -59,8 +59,8 @@ instrument, with `with_stealing_release_headroom`.
 
 - **HOST-INV-009** — Only live input may be dropped while playing, and only when it is offered. A
   live note needs a place in the queue, a release hold and an identity. If one is missing, the
-  note is dropped and counted by what was missing. When the instrument allows stealing, it takes a
-  voice first. A release always has the place that its note reserved. Events for a note that has
+  note is dropped and counted by what was missing. When only a voice is missing and the instrument allows
+  stealing, it takes one. A release always has the place that its note reserved. Events for a note that has
   ended are counted separately and do nothing.
 - **HOST-INV-013** — A live event may lie at most `forward_event_horizon` ahead, which is at least
   one block and one quantum. Its provenance says how its time was made: `Arrival` when nobody

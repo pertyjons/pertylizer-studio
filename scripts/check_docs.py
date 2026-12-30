@@ -37,7 +37,7 @@ SPAN = r"\d{3,}(?:(?:–|\.\.=?)(?:[A-Z]+-INV-)?\d{3,})?"
 INVARIANT = re.compile(rf"\b([A-Z]+)-INV-({SPAN}(?:(?:, ?|/){SPAN})*)")
 DEFINITION = re.compile(r"^- \*\*([A-Z]+-INV-\d{3})\b", re.M)
 ADR = re.compile(r"\bADR-(\d{4}(?:/\d{4})*)\b")
-IDENTIFIER = re.compile(r"(?:\w+(?:::|/))*[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?:\(\))?")
+IDENTIFIER = re.compile(r"(?:\w+(?:::|/))*[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?:\(\))?|(?:\w+::)*[A-Z][a-z0-9]+[A-Z]\w*(?:::\w+)*")
 
 
 def tracked(root, pattern):
@@ -125,7 +125,7 @@ def check(root):
             if SCHEME.match(target):
                 continue
             path, _, anchor = target.partition("#")
-            resolved = (root / folder / path).resolve() if path else root / name
+            resolved = (root / folder / path if path else root / name).resolve()
             if not resolved.exists() or not resolved.is_relative_to(root.resolve()):
                 report(name, match.start(), f"link to missing {target}")
             elif anchor and resolved.suffix == ".md" and resolved.is_file():

@@ -80,7 +80,7 @@ impl CompiledEventScheduler {
 
     /// One event moved by the activation shift.
     ///
-    /// One function for one displacement. Clause 7's catch-up batch will be published under
+    /// One function for one displacement. The catch-up batch will be published under
     /// the same shift when it lands — it is stamped against the requested time exactly as the
     /// schedule is — and an earlier revision that applied the displacement at some reads and
     /// not others named a quantum the arbiter's window did not cover, which faulted an
@@ -377,7 +377,7 @@ impl CompiledEventScheduler {
         // either**, for the opposite reason: they describe the schedule that is now in
         // force, and the control takes them when it collects.
         core::mem::swap(&mut self.events, &mut activation.events);
-        // Clause 1's uniform displacement. The candidate was stamped against the time it
+        // The uniform displacement. The candidate was stamped against the time it
         // requested; the boundary may be later, and the whole stream moves with it.
         self.shift = FrameCount::new(
             boundary
@@ -386,7 +386,7 @@ impl CompiledEventScheduler {
         );
         self.next = 0;
         self.in_force = activation.sequence;
-        // Clause 5's mass release ran inside `adopt`, and it owes the session share one
+        // The mass release ran inside `adopt`, and it owes the session share one
         // charge at the boundary quantum. Recorded rather than charged here because
         // publication belongs to the next call, which is the one that opens a window.
         core::mem::swap(&mut self.catch_up, &mut activation.catch_up);
@@ -485,7 +485,7 @@ impl CompiledEventScheduler {
         }
 
         // Publication first, and a failure here ends the stream rather than the call.
-        // Clause 7 is explicit that a share overrun is a contract violation and not a load
+        // The rule is explicit that a share overrun is a contract violation and not a load
         // condition, so there is nothing to retry and the terminal response is taken before
         // the caller learns about it.
         let mut publication = match arbiter.open(clock, quanta) {

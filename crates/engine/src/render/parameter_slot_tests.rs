@@ -137,7 +137,7 @@ fn every_law_resolves_to_its_base_at_its_identity() {
 
 #[test]
 fn an_override_replaces_the_base_and_leaves_the_modulation_in_force() {
-    // Clause 2's last sentence, on the slot alone: a replacement layer replaces the base
+    // The last sentence, on the slot alone: a replacement layer replaces the base
     // only, so an automated pitch still bends.
     let mut slot = SlotState::prepared(
         ModulationLaw::SemitoneAdditive,

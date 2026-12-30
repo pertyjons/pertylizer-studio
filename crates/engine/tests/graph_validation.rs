@@ -845,7 +845,7 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
     for kind in catalog() {
         // The output node has no kernel: it declares one input port carrying the
         // **stream's** layout, and what reads that region is the boundary copy rather
-        // than a kernel that would have to step frames. Clause 12 is an obligation on
+        // than a kernel that would have to step frames. The rule is an obligation on
         // kernels, so this is the one kind it does not reach.
         if matches!(kind, IrNodeKind::Output) {
             continue;

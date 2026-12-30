@@ -659,7 +659,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "get",
         "get_mut",
         // `Result::is_ok` and `Result::is_err`: a discriminant read on a value the caller
-        // owns. Clause 4's split path uses them to sequence its two sub-calls and to decide
+        // owns. The split path uses them to sequence its two sub-calls and to decide
         // whether the callback must be silenced whole, without moving the outcome it
         // returns. Neither allocates, locks or can panic.
         "is_ok",
@@ -987,7 +987,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "ops",
         // ADR-0041: the plan **records** where each slot's samples live, so the
         // loop reads a region's offset and length where it used to multiply a slot index
-        // by the quantum. Clause 4 adds the other two: a step carries the layout of the
+        // by the quantum. The rule adds the other two: a step carries the layout of the
         // signal it writes, and the binding hands the kernel its channel count. All are
         // field reads on `Copy` types.
         // CompiledPlan::sampler_map_resources borrows its boxed table with the plan owner;

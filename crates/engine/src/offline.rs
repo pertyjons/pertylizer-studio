@@ -7,7 +7,7 @@
 //! there is nothing to discard into — so live output carries the `Q`-frame latency
 //! while offline output carries none.
 //!
-//! Clause 10 is what that buys: content is identical between live and offline, and
+//! The rule is what that buys: content is identical between live and offline, and
 //! only the real-time delay differs. That is a stricter requirement than V1 meets,
 //! whose offline path renders at a different control rate than its live path.
 //!

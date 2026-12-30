@@ -2299,7 +2299,7 @@ fn lower_output(
                 NodeRole::Global,
             );
             state.inserted += 1;
-            // Clause 9's third requirement. The schedule and the buffer count carry the
+            // The third requirement. The schedule and the buffer count carry the
             // conversion; without this a reader of the outcome would have to infer from
             // the operation list that the compiler widened their signal.
             warnings.push(CompileWarning::ConversionInserted {

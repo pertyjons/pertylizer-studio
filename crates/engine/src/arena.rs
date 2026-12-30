@@ -184,7 +184,7 @@ fn accesses(op: &PlanOp) -> ([Option<usize>; MAX_INPUTS], Option<usize>) {
 
 /// Whether an operation may write over the buffer it reads.
 ///
-/// Clause 5's *first* condition, and the node declares it: a gain scales each sample
+/// The *first* condition, and the node declares it: a gain scales each sample
 /// independently, so reading and writing one buffer changes nothing about its result,
 /// while a copy exists to produce a second buffer and writing it over its own input
 /// would leave one buffer where the plan needs two. The registry holds that answer, and
@@ -210,7 +210,7 @@ pub(crate) fn assign(
 ) -> Assignment {
     let virtual_count = widths.len();
     if policy == ArenaPolicy::NoReuse {
-        // Clause 9's mode: every value keeps its own region, laid out consecutively, and
+        // The mode: every value keeps its own region, laid out consecutively, and
         // the chains still describe the same lives so the structural check reads the same
         // shape.
         let mut mapping = Vec::new();
@@ -252,7 +252,7 @@ pub(crate) fn assign(
         }
     }
 
-    // Clause 2's merge: an in-place operation produces one value chain rather than two
+    // The merge: an in-place operation produces one value chain rather than two
     // values that happen to overlap. `chain_of[v]` is the chain a virtual buffer belongs
     // to, and merging is what makes the alias legal instead of an exception to the
     // overlap rule.
@@ -262,7 +262,7 @@ pub(crate) fn assign(
         let (Some(out), Some(source)) = (writes, reads.into_iter().flatten().next()) else {
             continue;
         };
-        // Clause 5's *second* condition: the input's live range has to end here. A node
+        // The *second* condition: the input's live range has to end here. A node
         // that declares itself safe does not get in-place treatment where its input is
         // read again later.
         let input_ends_here = ranges.get(source).is_some_and(|(_, last)| *last == index);
@@ -396,7 +396,7 @@ pub(crate) fn assign(
         chains,
     };
 
-    // Clause 8's structural check, run **here** rather than in a test over chosen
+    // The structural check, run **here** rather than in a test over chosen
     // fixtures: every plan any test compiles passes through this function, so every one
     // of them is checked. It defines no release behaviour, which is the only thing a
     // debug assertion may not do.

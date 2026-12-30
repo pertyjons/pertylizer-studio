@@ -8,7 +8,7 @@ code is `crates/render/src/owned_patch/jobs/loop_record.rs` and
 - **TAKE-INV-001 — Capture.** Arming fixes the target, the interval, overdub or replace, the grid
   and the tempo. Nothing in the project changes while recording. A key is recorded before it is
   played, so a key that cannot sound is still in the take. A take keeps every accepted note,
-  however it ends. If keys were lost it is `Partial`, Studio says so, and it can still be applied.
+  however it ends. If keys were lost, Studio says so, and the take can still be applied.
 - **TAKE-INV-002 — Note length.** A note lasts from key down to key up. A key held when recording
   starts is not recorded. Open notes are closed where recording stops. A pedal or controller that
   the pattern cannot hold keeps the take from being applied.
@@ -28,5 +28,6 @@ code is `crates/render/src/owned_patch/jobs/loop_record.rs` and
 
 One take holds 32 passes and at most 2048 note segments, one per pass that a note reaches. With a
 count-in, recording starts at a loop start at least three beats ahead. A key more than one second
-late, or an overflow of the queue of 128 keys, ends the recording as `Partial`. The loop goes on
+late, or an overflow of the queue of 128 keys, ends the recording, and the
+take counts as incomplete. The loop goes on
 after recording stops.

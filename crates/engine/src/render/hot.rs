@@ -127,7 +127,7 @@ impl PreparedRenderer {
     /// than duplicated: a second implementation of "end the stream" is exactly how the two
     /// would drift.
     ///
-    /// The counter is not decoration. Clause 7 asks the terminal response to increment an
+    /// The counter is not decoration. The rule asks the terminal response to increment an
     /// **attributable** counter, because a stream that ended for a contract violation and
     /// one that ended for any other reason are indistinguishable without it — and the
     /// violation is the only one of the two a producer can be told to fix.
@@ -189,7 +189,7 @@ impl PreparedRenderer {
             shift,
         });
         self.anchor = crate::time::StreamAnchor::new(effective, activation.position);
-        // Clause 1's lateness, decided by the caller from `requested < clock` at the call
+        // The lateness, decided by the caller from `requested < clock` at the call
         // that adopts. **Not** `effective > requested`, which is true of every request that
         // does not land on a quantum boundary and would make the counter report snapping.
         if late {

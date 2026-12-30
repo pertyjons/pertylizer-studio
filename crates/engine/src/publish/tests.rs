@@ -104,7 +104,7 @@ fn the_destination_comes_from_the_event_and_not_from_the_caller() {
 
 #[test]
 fn a_share_overrun_is_a_fault_even_while_the_quantum_total_has_room() {
-    // Clause 7 in one case: "the same terminal response applies when an external producer
+    // The rule in one case: "the same terminal response applies when an external producer
     // exceeds its fixed share even if unusable slack means the quantum total remains below
     // `max_events_per_quantum`". A ledger that checked the total would pass this and turn
     // a declared share into a soft limit.
@@ -253,7 +253,7 @@ fn a_window_that_does_not_start_at_zero_places_events_by_offset() {
 
 #[test]
 fn both_high_water_marks_survive_a_quieter_pass() {
-    // Clause 1's high-water requirement is about the *stream*, and a mark reset by every
+    // The high-water requirement is about the *stream*, and a mark reset by every
     // call could not answer what Phase 3 has to measure. The total is kept beside the
     // class marks because it is not derivable from them: their peaks can fall in different
     // quanta, so the sum overstates and the maximum understates.

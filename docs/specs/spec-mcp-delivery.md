@@ -18,11 +18,12 @@ client that uses `server/discover` with 2026-07-28 gets that version.
 - **MCP-INV-001 — One client.** Only the process that started Studio is served, over the inherited
   pipes. There is no network, and no second client. When the client leaves, its session ends and
   cannot be taken over.
-- **MCP-INV-002 — Rights.** The operator chooses at the start what the client may read
-  (`--allow-project`, `--allow-analysis`). Without a flag it is nothing. What is not granted is not
-  listed either. `--mcp-read` never edits.
-- **MCP-INV-003 — Limits.** A request has at most 64 KiB. `--mcp-read` holds at most 32 requests and
-  replies of 16 KiB; when it is full, or the client does not read, it stops reading. A reply that is
+- **MCP-INV-002 — Rights.** With `--mcp-read` the operator chooses at the start what the client may
+  read: `--allow-project`, and after it `--allow-analysis`. Without a flag it is nothing. What is
+  not granted is not listed either, and nothing can be edited. `--mcp-ui` always gives its client
+  the window, pictures and input.
+- **MCP-INV-003 — Limits.** A request has at most 64 KiB. `--mcp-read` answers one request
+  at a time, with at most 16 KiB, and reads the next when the answer is delivered. A reply that is
   not taken within five seconds ends the session. No service work runs on the audio thread.
 - **MCP-INV-004 — When the client leaves.** Waiting work is cancelled. Finished edits stay, and the
   document and the window stay open. Studio never saves, discards or undoes because a client left.

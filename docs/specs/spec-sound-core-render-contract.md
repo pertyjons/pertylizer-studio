@@ -124,7 +124,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   that node and key.
   - When all voices are held, `None` refuses the note, `Oldest` takes the oldest note, and
     `SameNote` retriggers the same key if it sounds and otherwise takes the oldest.
-  - A taken voice fades out, is reset, and then the new note starts and keeps its length. A voice
+  - Striking the same key again under `SameNote` lowers and raises the gate at once. Any other taken
+    voice fades out, is reset, and then the new note starts and keeps its length. A voice
     whose start still waits cannot be taken. The choice is made off the audio thread or at the
     offer of a live note.
 - **SOUND-INV-026 — Samplers.** A zone has a key range, a velocity range, a root key, fine
@@ -132,8 +133,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   plays. A note outside all zones is silent and counted.
   - A sample is prepared at the stream's rate and held once per plan, whatever the number of
     voices.
-  - The rate is the tuned frequency of the key divided by that of the root, times the fine
-    tuning. Interpolation is linear between two frames. Velocity scales as for the envelope.
+  - With pitch tracking, the rate is the frequency of the note divided by that of the root, times
+    the fine tuning. Without it, the rate is the fine tuning alone. Interpolation is linear between two frames. Velocity scales as for the envelope.
   - `OneShot` ignores the release, `Sustain` fades over 512 frames after it, and `Loop` repeats
     during the fade too. A loop plays forward, in reverse or back and forth. No read leaves the
     region.
@@ -157,7 +158,8 @@ that note. Vibrato does not move the key tracking of a filter.
 An instrument can run at 1, 2 or 4 times the rate, at most 192 kHz. The voices and their sum run
 at the higher rate, and halfband filters bring the sum back before the inserts. The filters keep
 the band up to 0.42 of the rate within 0.01 dB and attenuate what would fold into it by 96 dB.
-Factor 1 changes no bits. Cables and modulation cannot cross between rates.
+Factor 1 changes no bits. Audio leaves through that sum; other cables and modulation cannot cross
+between rates.
 
 ## Scripts
 
@@ -179,7 +181,8 @@ Factor 1 changes no bits. Cables and modulation cannot cross between rates.
 - **SOUND-INV-032 — Balance, trim, clippers.** A balance stage per voice scales left by
   `sqrt(1 - pan) * level` and right by `sqrt(1 + pan) * level`. A trim is a level. The soft
   clipper leaves everything within 0.8 unchanged and bends the rest towards full scale; the hard
-  clamp stops at full scale. The `Parity` policy places them, and the `Headroom` policy does not.
+  clamp stops at full scale. `MixPolicy::V1Saturation` places them, and `MixPolicy::FloatHeadroom`, which
+  Studio uses, does not.
 - **SOUND-INV-033 — Inserts.** A node kind declares its latency, its tail and the history it
   keeps. The history is allocated before rendering. The feedback of a delay stays below one. A
   taken voice resets its own delay lines and nobody else's.
@@ -195,7 +198,8 @@ Factor 1 changes no bits. Cables and modulation cannot cross between rates.
   quantum, and the main input when nothing is connected. Every cycle of cables is refused. When
   a project is lowered, parts that cannot play are left out and named, and the rest plays.
 - **SOUND-INV-037 — Terminals and meters.** `VoiceAmplifier` has level, pan and a control input.
-  `VoiceOutput` ends a voice with gain, pan, mute, limiter and optional dither. After the voice
+  `VoiceOutput` ends a voice with gain, pan, mute, limiter and optional dither. With the
+  limiter off, the voice is still clamped at full scale. After the voice
   sum come the inserts, the strip and the master: its inserts, its volume, and the final clamp of
   the policy. Each strip has a tap before its clipper, and the master has one after its
   processing.

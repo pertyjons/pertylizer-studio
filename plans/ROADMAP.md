@@ -79,5 +79,31 @@ that depends on it.
 | P03-R004 | Note-index and generation widths are checked and fail closed, but are not endurance-qualified against a real live workload. |
 | P07-R001 | Verify saved Note Grid and note-processor rack playback path by path: ordering, timing, identity and source bounds. Every module type has one checked arrangement path; [the inventory](studio/note-grid.md#verification-and-first-playable-slice) lists what is still open. Check editing and playback separately in the [Note Grid walkthrough](studio/NEXT.md#note-grid). |
 | P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback and additional distortion modes are refused by name. Define each route's law and graph representation before lifting its refusal. |
-| ADR-0022 | Hardware time mapping (ADR-0022) is deferred. Physical timing and native input need qualification on real hardware. |
-| Audit | The [engine and documentation audit](engine-docs-audit.md#decisions-for-the-owner) lists sixteen questions that the owner has to decide. |
+| ADR-0022 | How the clock of a device relates to engine time is not decided. Physical timing and native input need checks on real hardware. |
+
+## Open questions for the owner
+
+The audit of December 2026 is closed. Its faults are fixed, and the [rules](../docs/specs/README.md)
+describe what is built. These questions remain:
+
+- Should scripts be able to read `beat`, `age`, `gate` and similar names while playing, and write
+  `out2` to `out4`? The bundled projects "YAMS Script Demo" and "YAMS Script Lab" use them and
+  do not play today.
+- A pattern loop starts a held note again after a seek or an edit. An arrangement leaves it silent
+  until its next start. Should both do the same?
+- **Apply** in the Record panel removes the whole take, also the passes that were not chosen. Should
+  they be kept?
+- Should Studio remember the keyboard octave?
+- One MCP interface: [postponed](mcp/single-interface.md).
+
+## Known limits
+
+- When recording stops, a key that is still held ends where the worker last read the clock. That can
+  be one audio block too early, or later when a render is slow.
+- If the render worker panics while it records, the take is lost.
+- A pattern loop has 128 places for events within 64 frames. When very many notes start and end
+  together, one can be left out, with a message. An edit or a seek at such a moment can affect a
+  note for about a millisecond.
+- Before MIDI input is connected, decide what happens to a pitch bend that does not fit in the
+  queue. Today it ends playback with an error.
+- Nothing has been run on Windows or macOS.

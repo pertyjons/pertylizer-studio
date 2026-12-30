@@ -6,7 +6,7 @@ use super::{
 impl TempoMap {
     /// The plan position of a musical tick.
     ///
-    /// Clause 15's single rounding: the stored prefix and the offset inside the segment are
+    /// The single rounding: the stored prefix and the offset inside the segment are
     /// summed in seconds and rounded once, half away from zero. Rounding each boundary and
     /// adding integers would instead accrue up to half a frame per tempo change.
     pub fn position_of(&self, tick: MusicalTick) -> Result<PlanPosition, TempoError> {
@@ -28,7 +28,7 @@ impl TempoMap {
             return Err(TempoError::PositionNotExactlyRepresentable { tick });
         }
 
-        // `round` is round-half-away-from-zero, which the rule names. Truncation would
+        // `round` is round-half-away-from-zero, as the tests require. Truncation would
         // bias every position early, and a listener hears a uniform early bias as a drag.
         #[allow(
             clippy::cast_possible_truncation,
@@ -139,14 +139,13 @@ impl TempoMap {
 /// quadratic term, which is the integral of a period moving linearly across the
 /// segment.
 ///
-/// **Clause 3's bit-identity comes from `linear` being one value rather than two.** Both
+/// **The bit-identity comes from `linear` being one value rather than two.** Both
 /// laws need it, and computing it once is what makes an equal-endpoint ramp — whose
 /// quadratic term is then a signed zero — produce the step's own answer bit for bit. A
 /// second copy of the expression could disagree with the first by a rounding; the sharing,
 /// not any particular order, is the property under test.
 ///
-/// **The rounded conversion is not guaranteed monotone, and ADR-0049 says so rather
-/// than claiming otherwise.** The step law is non-decreasing by composition — every operation
+/// **The rounded conversion is not guaranteed monotone.** The step law is non-decreasing by composition — every operation
 /// in it is monotone in its argument — and an accelerating ramp's is not: its exact function
 /// is a positive linear term minus a positive quadratic one, so adjacent ticks can convert to
 /// decreasing positions once the position's own rounding exceeds the per-tick increment.

@@ -26,7 +26,7 @@
 //!
 //! # What this module does not carry yet
 //!
-//! The tempo map. Clause 3 puts it in the atomic set, but nothing hands the engine a new one
+//! The tempo map. The rule puts it in the atomic set, but nothing hands the engine a new one
 //! during playback. When a caller for that arrives, the map joins [`TransportActivation`] and
 //! the retired value, and this comment goes with it.
 

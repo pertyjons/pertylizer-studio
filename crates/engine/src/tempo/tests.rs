@@ -830,7 +830,7 @@ fn the_tempo_inside_a_ramp_is_the_reciprocal_of_the_interpolated_period() {
 
 #[test]
 fn a_half_frame_position_rounds_away_from_zero_rather_than_truncating() {
-    // Clause 15 names round-half-away-from-zero, and every other value in this suite lands
+    // The rule names round-half-away-from-zero, and every other value in this suite lands
     // on an exact frame — so a mutation to truncation passed all of them. This is the case
     // that separates the two.
     //

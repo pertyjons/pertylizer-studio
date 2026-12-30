@@ -5,7 +5,7 @@ The choices that shape Pertylizer Studio, and why they were made. What the progr
 
 Write a decision here when a choice is hard to change later or when a reader would ask why: the
 file format, a protocol, a new dependency, `unsafe`, or something the user has decided. A few
-sentences are enough. Take the next number, **ADR-0119**. If a decision changes, change the text;
+sentences are enough. Take the next number, **0119**. If a decision changes, change the text;
 git keeps the old one. Other choices need no entry.
 
 Until December 2026 each decision was a long document. They can be read with
@@ -40,8 +40,8 @@ and its older decisions are in `pertylizer@3363410e`.
 
 - **ADR-0032 — Time is a count of frames.** Engine time counts from the start of the stream. The
   position in the song is another type. Whole numbers make the placement exact.
-- **ADR-0053 — Where a time comes from.** An event says if its time was measured, was the time of
-  arrival, or was made by a test.
+- **ADR-0053 — Where a time comes from.** An event says if its time comes from the timeline, was
+  measured by a device, was the time of arrival, or was made by a test.
 - **ADR-0023 — Order at the same sample.** The order follows the producers: session, timeline, live.
   Ordering by the kind of event could release a note before it starts.
 - **ADR-0043, ADR-0046, ADR-0116 — Events are never moved for room.** An earlier design moved events
@@ -62,8 +62,8 @@ and its older decisions are in `pertylizer@3363410e`.
 
 - **ADR-0006, ADR-0007 — Parameters are combined in one place.** Automation, controllers, modulation
   and ramps are combined in the slot of the parameter, so all modules behave alike.
-- **ADR-0008 — Seeds.** Random nodes and scripts get their seed from the project and their identity.
-  A song therefore sounds the same each time.
+- **ADR-0008 — Seeds.** Scripts get their seed from the project and their identity, and random modules
+  from their identity or a saved seed. A song therefore sounds the same each time.
 - **ADR-0025 — Tuning.** A note names a key. The tuning of the project turns it into a frequency when
   the plan is prepared. Another tuning needs a new plan, which is fine for something that is seldom
   changed.
@@ -72,13 +72,14 @@ and its older decisions are in `pertylizer@3363410e`.
 - **ADR-0042, ADR-0105 — Envelopes.** Segments have an exact length in frames and are straight unless
   a curve is set. This differs from the former application on purpose.
 - **ADR-0058 — Voice stealing.** The taken voice fades before the new note starts, which avoids a
-  click. The new note keeps its length.
+  click. The new note keeps its length. The same key can instead be struck again at once.
 - **ADR-0059, ADR-0107 — Velocity.** The envelope, the voice output and the filter each have their own
   sensitivity to velocity.
 
 ## Playback
 
-- **ADR-0009, ADR-0082, ADR-0115 — An edit while playing starts a new plan.** The old plan fades out
+- **ADR-0009, ADR-0082, ADR-0115 — An edit while playing starts a new plan**, unless it only
+  changes values that the running plan can take. The old plan fades out
   over 64 frames and its notes end. Carrying voices over was built and removed: it was a lot of code
   for a small gain.
 - **ADR-0111 — Global LFOs run on** through such an edit, because a restart was clearly heard.
@@ -115,7 +116,8 @@ and its older decisions are in `pertylizer@3363410e`.
 
 - **ADR-0039, ADR-0109 — One local client** over standard input and output. No network and no second
   client.
-- **ADR-0108 — Protocol versions.** Older clients get 2025-11-25.
+- **ADR-0108 — Protocol versions.** A client that starts with `initialize` gets 2025-11-25, and one that
+  uses `server/discover` can get 2026-07-28.
 - **ADR-0110 — `--mcp-ui`** gives a trusted client the window of a lab or of a copy of a project.
 
 One common interface for all of this is proposed in

@@ -111,7 +111,7 @@ pub enum ActivationBuildError {
     /// This stream has adopted a live ingress store, which ADR-0050 puts outside
     /// this contract.
     ///
-    /// Clause 5's boundary mass release ends every sounding note by freeing its index, and
+    /// The boundary mass release ends every sounding note by freeing its index, and
     /// a live note's release hold is only discharged by the release that redeems it. An
     /// activation over an open live note would therefore leave the ingress queue reserving
     /// a slot for an event that can no longer exist. The clause scopes activation to a
@@ -697,7 +697,7 @@ impl StreamControl {
         }
         // ADR-0050's scope, enforced rather than assumed. Two things go wrong
         // otherwise, and the second is why this refuses on the **store** rather than on the
-        // notes it currently holds open. Clause 5's boundary mass release ends a live note
+        // notes it currently holds open. The boundary mass release ends a live note
         // without passing through the store, stranding that note's release hold forever. And
         // ADR-0051 leaves a gate reached by two producers with no ownership law, so
         // the catch-up's row can cut a live note the activation does not own.
@@ -955,7 +955,7 @@ impl StreamControl {
                                 // Nothing to pair it with, on either side. `AdmittedCompiledStream`
                                 // does not check pairing, and the suffix stamper never sees this
                                 // event — so tolerating it here would turn a malformed timeline
-                                // into a successful activation. Clause 5 omits a release whose
+                                // into a successful activation. The rule omits a release whose
                                 // note-on **precedes the anchor**, which this is not.
                                 crate::schedule::Closed::Unmatched => {
                                     return Err(ActivationBuildError::Stamp(
@@ -1150,8 +1150,8 @@ impl StreamControl {
 
     /// Take a retired activation, promoting what it proves.
     ///
-    /// Collection is the first moment adoption is a fact rather than a plan (ADR-0050
-    /// ): the renderer can end the epoch before the boundary — an oversized
+    /// Collection is the first moment adoption is a fact rather than a plan (ADR-0050):
+    /// the renderer can end the epoch before the boundary — an oversized
     /// callback, a publication fault, a clock exhaustion — and then no later call advances
     /// toward it. Promoting at the offer would spend the candidate's generations for an
     /// activation that never happened.

@@ -1318,8 +1318,7 @@ impl IrNodeKind {
 /// **When** moving one takes effect is the node kind's declaration rather than
 /// this module's: ADR-0001 makes control evaluation causal, so a
 /// control-rate change inside a quantum takes effect at the next boundary, while
-/// the rule, as ADR-0043 restated it, a sample-positioned one — a gate — is put at
-/// the offset its render position names.
+/// a sample-positioned one — a gate — is put, by ADR-0043, at the offset its render position names.
 /// [`crate::plan::ControlRate`] is where that is compiled, and the renderer reads
 /// it there rather than inferring it from the payload a caller chose.
 pub mod parameters {

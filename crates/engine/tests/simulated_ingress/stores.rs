@@ -135,7 +135,7 @@ fn the_compiled_producer_cannot_own_a_live_store() {
 #[test]
 fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
     // ADR-0050 scopes transport activation to a stream whose note producers are
-    // compiled, and two things go wrong without the scope. Clause 5's boundary mass release
+    // compiled, and two things go wrong without the scope. The boundary mass release
     // ends a live note by freeing its index, without passing through the store — so its
     // release hold is never discharged and the queue keeps a reservation for an event that
     // can no longer exist. And ADR-0051 leaves a gate reached by two producers with

@@ -36,7 +36,7 @@
 //!
 //! # One rounding, and where the error lives
 //!
-//! Clause 15 also says musical time is "rounded to a frame exactly once", using
+//! The rule also says musical time is "rounded to a frame exactly once", using
 //! round-half-away-from-zero. [`TempoMap::position_of`] therefore accumulates **seconds**
 //! in `f64` — the stored per-segment prefix plus the offset inside the segment — and
 //! rounds that sum once. It does not round each boundary and add integers, which would
@@ -286,7 +286,7 @@ impl TempoMap {
             };
             segments.push(segment);
             if let Some(next) = next {
-                // Clause 2: the prefix is this same expression evaluated at the segment's
+                // The rule: the prefix is this same expression evaluated at the segment's
                 // own end, never a separately derived trapezoid, so a boundary cannot
                 // disagree with a query just inside the segment.
                 seconds += segment_seconds(&segment, next.tick().as_u64());

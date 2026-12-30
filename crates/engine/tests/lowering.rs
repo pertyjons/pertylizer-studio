@@ -195,7 +195,7 @@ fn a_mono_source_into_a_stereo_stream_widens_into_one_wider_region() {
 
 #[test]
 fn a_widened_signal_holds_the_same_sample_in_both_channels() {
-    // Clause 8's duplication, read off the arena rather than off the boundary: the
+    // The duplication, read off the arena rather than off the boundary: the
     // widening writes each source sample into both channels of one frame, so a reader
     // that treated the interleaved region as mono would see every sample twice and the
     // second half of the region unwritten.

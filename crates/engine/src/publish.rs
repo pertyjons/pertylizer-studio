@@ -10,13 +10,13 @@
 //!
 //! Two properties, and neither is obtainable by bounding producers one at a time.
 //!
-//! **Every event is charged to exactly one share.** Clause 1 partitions
+//! **Every event is charged to exactly one share.** The rule partitions
 //! `max_events_per_quantum` into four disjoint producer shares precisely so that the cap is
 //! safe at the *joint* peak of every class. A ledger that counted only the quantum total
 //! would admit a class overrunning its own entitlement while another class happened to be
 //! quiet, which turns a declared share into a soft limit.
 //!
-//! **Slack is not recovery capacity.** Clause 7 is explicit that a share overrun is a
+//! **Slack is not recovery capacity.** The rule is explicit that a share overrun is a
 //! fault "even if unusable slack means the quantum total remains below
 //! `max_events_per_quantum`". [`Publication::charge`] therefore refuses on the share, not
 //! on the total, and the two are tested apart.
@@ -136,7 +136,7 @@ impl ProducerClass {
 pub enum PublicationFault {
     /// A producer charged more than its own share in one quantum.
     ///
-    /// Refused on the **share**, not on the quantum total. Clause 7 makes this a fault
+    /// Refused on the **share**, not on the quantum total. The rule makes this a fault
     /// even when unusable slack leaves the total below `max_events_per_quantum`, because
     /// absorbing the over-emit would turn the declared share into a soft limit.
     #[error(

@@ -271,7 +271,7 @@ fn shapes() -> Vec<(&'static str, GraphIr, HostProfile)> {
 
 #[test]
 fn reuse_renders_bit_identically_to_no_reuse() {
-    // Clause 8's behavioural half, and the reason a later strategy change is safe: the
+    // The behavioural half, and the reason a later strategy change is safe: the
     // same test decides it. Over every shape rather than the chains alone — a chain
     // merges into one in-place value and never recycles a freed slot, so it would not
     // exercise the free list at all, and a liveness error in the shapes that do would
@@ -323,7 +323,7 @@ fn a_chain_of_gains_reuses_one_slot_rather_than_growing_the_arena() {
 
 #[test]
 fn in_place_is_declined_where_the_input_is_read_again() {
-    // Clause 5's second condition. The source feeds both a gain and a second gain, so
+    // The second condition. The source feeds both a gain and a second gain, so
     // its live range does not end at the first one — writing over it there would corrupt
     // what the second still has to read.
     const FIRST: NodeId = NodeId::new(10);
@@ -387,7 +387,7 @@ fn in_place_is_declined_where_the_input_is_read_again() {
 
 #[test]
 fn the_assignment_is_the_same_every_time_it_is_computed() {
-    // Clause 3. A digest comparison across two compilations has to be measuring audio
+    // A digest comparison across two compilations has to be measuring audio
     // rather than allocation order.
     let (ir, host) = chain(3, ChannelLayout::Stereo);
     let once = compile_with(&ir, &RenderConfig::new(host), ArenaPolicy::Reuse)

@@ -52,7 +52,8 @@ the control half to be freed.
 - A command that arrives too late is refused, not applied later. A refusal changes nothing.
 - A render failure silences the output and closes the session.
 
-**Edits while playing.** Studio compiles the edited project and replaces the running plan through
+**Edits while playing.** An edit that does not change the sound leaves playback alone, and a change
+of a value that the plan can take is sent to it. For every other edit Studio compiles the edited project and replaces the running plan through
 `PreparedPlanReplacement`. The new plan starts at the same song position, and the old one fades
 out over `Q` frames. Sounding notes end with the old plan. If the session is busy, the caller
 tries again at a later block with the same plan. If the edit moves the end before the playhead,
