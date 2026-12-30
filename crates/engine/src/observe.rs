@@ -25,8 +25,7 @@
 //! host's, bounded and non-blocking.
 //!
 //! Here a subscription is made between render calls by the same caller that hands the store
-//! over. [`transport`] adds a consumer thread that subscribes and decimates while the stream
-//! renders. There is no versioned telemetry facade.
+//! over. [`transport`] adds a consumer thread that subscribes while the stream renders. There is no versioned telemetry facade.
 
 pub use crate::plan::TapMetadata;
 use crate::plan::{CompiledPlan, PlanId, TapSlot};
@@ -34,16 +33,14 @@ use crate::profile::HostProfile;
 use crate::quantities::TapCount;
 use crate::time::FrameCount;
 
-mod handoff;
 pub(crate) mod hot;
 pub mod transport;
-pub use handoff::{ObservationConfiguration, ObservationHandoff, ObservationHandoffError};
 pub use transport::{
-    TelemetryConsumer, TelemetryHandle, TelemetryHandoff, TelemetryProducer, TelemetryRead,
-    TelemetryRefused, TelemetryTransport,
+    TelemetryConsumer, TelemetryHandle, TelemetryHandoff, TelemetryHandoffError, TelemetryProducer,
+    TelemetryRead, TelemetryRefused, TelemetryTransport,
 };
 
-/// One store's checked plan-handoff generation, independent of its subscription IDs.
+/// How many plan handoffs a telemetry transport has made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct ObservationGeneration(u64);
@@ -159,16 +156,14 @@ pub enum SubscriptionRefused {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct ObservationRead {
-    /// All returned frames belong to this plan. Handoff discards unread old frames.
+    /// All returned frames belong to this plan. A plan change discards unread old frames.
     pub plan: PlanId,
-    /// Changes even when a host later reinstalls an earlier immutable plan.
-    pub generation: ObservationGeneration,
-    /// A removed tap stays ended; a later same-ID declaration does not revive it.
+    /// The store has ended or gone over to another plan. An ended handle never revives.
     pub ended: bool,
     /// Frames copied into the caller's buffer.
     pub frames: FrameCount,
     /// Unread frames lost since the previous read, through ring eviction or a plan
-    /// handoff. Zero when every frame was read before eviction or handoff.
+    /// change.
     pub dropped: FrameCount,
     /// Frames still unread after this read: how far behind the newest rendered quantum the
     /// reader stands. Zero means the reader has everything the renderer has pushed.
@@ -197,7 +192,6 @@ struct Subscription {
 #[derive(Debug)]
 pub struct ObservationSubscriptions {
     id: StoreId,
-    generation: ObservationGeneration,
     plan: PlanId,
     ring_frames: FrameCount,
     subscriptions: Vec<Subscription>,
@@ -216,7 +210,6 @@ impl ObservationSubscriptions {
     ) -> Result<Self, SubscriptionRefused> {
         Ok(Self {
             id: StoreId::issue(&NEXT_STORE_ID)?,
-            generation: ObservationGeneration(0),
             plan: plan.id(),
             ring_frames: profile.limits().observation().telemetry_ring_frames(),
             subscriptions: Vec::new(),
@@ -329,43 +322,6 @@ impl ObservationSubscriptions {
         Ok(id)
     }
 
-    /// A host may install only handles with no prior samples or ending boundary.
-    /// Reusing an ended or previously rendered handle could hide a coverage gap.
-    pub fn is_pristine(&self) -> bool {
-        self.generation.as_u64() == 0
-            && self.subscriptions.iter().all(|subscription| {
-                subscription.tap.is_some()
-                    && subscription.written == 0
-                    && subscription.consumed == 0
-                    && subscription.dropped_since_read == 0
-            })
-            && self
-                .telemetry
-                .as_ref()
-                .is_none_or(TelemetryProducer::is_pristine)
-    }
-
-    /// Actual owned store, ring, and attached telemetry capacities, for a cold host
-    /// transport budget.
-    pub fn prepared_bytes(&self) -> Option<crate::quantities::PreparedBytes> {
-        let mut bytes = self
-            .subscriptions
-            .capacity()
-            .checked_mul(size_of::<Subscription>())?
-            .checked_add(size_of::<Self>())?;
-        for subscription in &self.subscriptions {
-            bytes =
-                bytes.checked_add(subscription.ring.capacity().checked_mul(size_of::<f32>())?)?;
-        }
-        if let Some(telemetry) = self.telemetry.as_ref() {
-            let tel_bytes = usize::try_from(telemetry.prepared_bytes()?.get()).ok()?;
-            bytes = bytes.checked_add(tel_bytes)?;
-        }
-        Some(crate::quantities::PreparedBytes::measured(
-            u64::try_from(bytes).ok()?,
-        ))
-    }
-
     /// How many subscriptions the store holds.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -389,8 +345,7 @@ impl ObservationSubscriptions {
 
     /// The bounded signal layout and processing-rate metadata for one subscription.
     ///
-    /// Updated atomically on plan handoff when a tap's processing rate changes (`1×`/`2×`/`4×`).
-    /// For an ended handle, retains the last active metadata; returns `None` for a foreign handle.
+    /// An ended handle keeps its metadata; a foreign handle has none.
     #[must_use]
     pub fn metadata(&self, id: SubscriptionId) -> Option<TapMetadata> {
         if id.store != self.id {

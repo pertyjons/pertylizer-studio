@@ -413,18 +413,6 @@ impl CompiledEventScheduler {
         matches!(self.exchange, crate::transport::Exchange::Retired(_))
     }
 
-    /// A private reset payload must remain unrendered until its exact boundary.
-    pub(crate) fn initial_reset_ready(&self) -> bool {
-        self.next == 0
-            && self.shift == FrameCount::new(0)
-            && self.arbiter.is_none()
-            && matches!(self.exchange, crate::transport::Exchange::Empty)
-            && self.session_operations == crate::quantities::EventCount::NONE
-            && Some(self.in_force) == crate::transport::ActivationSequence::INITIAL.next()
-            && self.owed_release_charge
-            && self.catch_up_len == self.catch_up.len()
-    }
-
     pub(crate) fn activation_exchange_empty(&self) -> bool {
         matches!(self.exchange, crate::transport::Exchange::Empty)
     }

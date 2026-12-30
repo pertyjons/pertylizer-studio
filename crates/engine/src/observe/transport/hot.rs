@@ -6,10 +6,9 @@
 
 use super::{
     MAX_TELEMETRY_CHANNELS, ProducerSlotState, RATE_BASE, RATE_DOUBLE, RATE_QUADRUPLE,
-    STATE_ACTIVE, STATE_ENDED, STATE_HANDING_OFF, TelemetryHandoff, TelemetryProducer,
-    TelemetrySlot,
+    STATE_ACTIVE, STATE_ENDED, STATE_HANDING_OFF, TelemetryHandoff, TelemetryHandoffError,
+    TelemetryProducer, TelemetrySlot,
 };
-use crate::observe::ObservationHandoffError;
 use crate::oversampling::InstrumentRate;
 use crate::plan::{BufferRegion, PlanId, TapTarget};
 use core::sync::atomic::Ordering;
@@ -103,15 +102,15 @@ impl TelemetryProducer {
     /// `compare_exchange` and publishes metadata under an odd/even seqlock on `handoff_epoch`
     /// so readers never observe torn `(plan, rate, samples)` tuples and reused slots on the
     /// successor plan cannot be overwritten.
-    pub fn handoff(&mut self, prepared: &TelemetryHandoff) -> Result<(), ObservationHandoffError> {
+    pub fn handoff(&mut self, prepared: &TelemetryHandoff) -> Result<(), TelemetryHandoffError> {
         if prepared.store != self.shared.id
             || prepared.generation != self.generation
             || self.active_plan != prepared.old
         {
-            return Err(ObservationHandoffError::Origin);
+            return Err(TelemetryHandoffError::Origin);
         }
         let Some(successor) = self.generation.next() else {
-            return Err(ObservationHandoffError::Exhausted);
+            return Err(TelemetryHandoffError::Exhausted);
         };
         let old_raw = prepared.old.as_u64();
         let new_raw = prepared.new.as_u64();
@@ -200,7 +199,7 @@ impl TelemetryProducer {
         Ok(())
     }
 
-    /// Execute the staged handoff inside `ObservationSubscriptions::handoff` without
+    /// Execute the staged handoff inside `ObservationSubscriptions::follow_plan` without
     /// dropping any owned heap allocation on the audio thread.
     pub(crate) fn apply_staged_handoff(&mut self, expected_old: PlanId, expected_new: PlanId) {
         let matches = self.staged_handoff.as_ref().is_some_and(|h| {

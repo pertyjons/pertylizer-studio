@@ -279,10 +279,6 @@ impl SessionControl {
         self.held != 0
     }
 
-    pub fn close_admission(&mut self) {
-        self.closed = true;
-    }
-
     fn validate(
         &self,
         at: SampleTime,

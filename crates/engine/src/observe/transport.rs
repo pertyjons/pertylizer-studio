@@ -12,7 +12,7 @@
 
 pub(crate) mod hot;
 
-use super::{NEXT_STORE_ID, ObservationGeneration, ObservationHandoffError, StoreId, TapMetadata};
+use super::{NEXT_STORE_ID, ObservationGeneration, StoreId, TapMetadata};
 use crate::node::TapData;
 use crate::oversampling::InstrumentRate;
 use crate::plan::{CompiledPlan, PlanId, TapSlot};
@@ -38,6 +38,21 @@ pub(super) const LAYOUT_MONO: u8 = 1;
 pub(super) const LAYOUT_STEREO: u8 = 2;
 
 const MAX_READ_RETRIES: usize = 4;
+
+/// Why the telemetry cannot follow to a new plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum TelemetryHandoffError {
+    #[error("telemetry handoff generations are exhausted")]
+    Exhausted,
+    #[error("telemetry handoff belongs to another transport or plan")]
+    Origin,
+    #[error("telemetry handoff exceeds its metadata budget")]
+    Bytes,
+    #[error("telemetry handoff metadata allocation failed")]
+    Allocation,
+    #[error("tap storage or channel geometry is inconsistent")]
+    Geometry,
+}
 
 /// Handle identifying one active cross-thread telemetry subscription.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -163,15 +178,15 @@ impl TelemetryHandoff {
         new: &CompiledPlan,
         allowance: PreparedBytes,
         mut resolve: impl FnMut(TapSlot) -> Option<TapSlot>,
-    ) -> Result<Self, ObservationHandoffError> {
+    ) -> Result<Self, TelemetryHandoffError> {
         if active_plan != old.id() {
-            return Err(ObservationHandoffError::Origin);
+            return Err(TelemetryHandoffError::Origin);
         }
         if generation.next().is_none() {
-            return Err(ObservationHandoffError::Exhausted);
+            return Err(TelemetryHandoffError::Exhausted);
         }
         if old.sample_rate() != new.sample_rate() {
-            return Err(ObservationHandoffError::Geometry);
+            return Err(TelemetryHandoffError::Geometry);
         }
         let len = old.taps().len();
         let bytes = |capacity: usize| {
@@ -180,28 +195,28 @@ impl TelemetryHandoff {
                 .and_then(|b| b.checked_add(size_of::<Self>()))
                 .and_then(|b| u64::try_from(b).ok())
                 .filter(|b| *b <= allowance.get())
-                .ok_or(ObservationHandoffError::Bytes)
+                .ok_or(TelemetryHandoffError::Bytes)
         };
         bytes(len)?;
         let mut remap: Vec<Option<RemappedTap>> = Vec::new();
         remap
             .try_reserve_exact(len)
-            .map_err(|_| ObservationHandoffError::Allocation)?;
+            .map_err(|_| TelemetryHandoffError::Allocation)?;
         bytes(remap.capacity())?;
 
         for (index, _) in old.taps().iter().enumerate() {
             let slot = TapSlot::new(old.id(), index);
             let old_meta = old
                 .tap_metadata(slot)
-                .ok_or(ObservationHandoffError::Geometry)?;
+                .ok_or(TelemetryHandoffError::Geometry)?;
             let mapped = match resolve(slot) {
                 Some(dst) => {
                     if dst.plan() != new.id() {
-                        return Err(ObservationHandoffError::Geometry);
+                        return Err(TelemetryHandoffError::Geometry);
                     }
                     let dst_meta = new
                         .tap_metadata(dst)
-                        .ok_or(ObservationHandoffError::Geometry)?;
+                        .ok_or(TelemetryHandoffError::Geometry)?;
                     if dst_meta.layout != old_meta.layout || dst_meta.data != old_meta.data {
                         None
                     } else {
@@ -210,7 +225,7 @@ impl TelemetryHandoff {
                             .flatten()
                             .any(|existing| existing.slot.index() == dst.index())
                         {
-                            return Err(ObservationHandoffError::Geometry);
+                            return Err(TelemetryHandoffError::Geometry);
                         }
                         Some(RemappedTap {
                             slot: dst,
@@ -348,7 +363,7 @@ impl TelemetryProducer {
         old: &CompiledPlan,
         new: &CompiledPlan,
         allowance: PreparedBytes,
-    ) -> Result<TelemetryHandoff, ObservationHandoffError> {
+    ) -> Result<TelemetryHandoff, TelemetryHandoffError> {
         self.prepare_handoff_mapped(old, new, allowance, |slot| {
             let (node, port, instance) = old.tap_address_of(slot)?;
             new.resolve_tap_instance(node, port, instance)
@@ -364,7 +379,7 @@ impl TelemetryProducer {
         new: &CompiledPlan,
         allowance: PreparedBytes,
         resolve: impl FnMut(TapSlot) -> Option<TapSlot>,
-    ) -> Result<TelemetryHandoff, ObservationHandoffError> {
+    ) -> Result<TelemetryHandoff, TelemetryHandoffError> {
         TelemetryHandoff::prepare_for(
             self.shared.id,
             self.generation,
@@ -377,15 +392,15 @@ impl TelemetryProducer {
     }
 
     /// Stage an off-thread prepared [`TelemetryHandoff`] to execute atomically on the next
-    /// matching [`super::ObservationSubscriptions::handoff`].
+    /// matching [`super::ObservationSubscriptions::follow_plan`].
     ///
     /// Returns any previously staged handoff for off-thread disposal.
     pub fn stage_handoff(&mut self, handoff: TelemetryHandoff) -> Option<TelemetryHandoff> {
         self.staged_handoff.replace(handoff)
     }
 
-    /// Clear any staged handoff off-thread (e.g. when a replacement carries a refused
-    /// observation admission so subscriptions should end instead of remapping).
+    /// Clear any staged handoff off-thread so that subscriptions end instead of
+    /// remapping.
     pub fn clear_staged_handoff(&mut self) -> Option<TelemetryHandoff> {
         self.staged_handoff.take()
     }
@@ -393,57 +408,6 @@ impl TelemetryProducer {
     /// Reclaim a retired [`TelemetryHandoff`] off the audio thread after a plan switch.
     pub fn take_retired_handoff(&mut self) -> Option<TelemetryHandoff> {
         self.retired_handoff.take()
-    }
-
-    /// Whether this producer has never published samples, handed off, staged a handoff, or ended.
-    #[must_use]
-    pub fn is_pristine(&self) -> bool {
-        self.generation.as_u64() == 0
-            && !self.shared.ended.load(Ordering::Acquire)
-            && self.staged_handoff.is_none()
-            && self.retired_handoff.is_none()
-            && self
-                .slot_states
-                .iter()
-                .all(|state| state.seen_sub_gen == 0 && state.seen_handoff_epoch == 0)
-            && self.shared.slots.iter().all(|slot| {
-                slot.end_write.load(Ordering::Acquire) == 0
-                    && slot.handoff_epoch.load(Ordering::Acquire) == 0
-            })
-    }
-
-    /// Total heap bytes backing this producer's shared slots, sample rings, local slot states,
-    /// and any staged or retired handoff remap tables.
-    #[must_use]
-    pub fn prepared_bytes(&self) -> Option<PreparedBytes> {
-        let mut bytes = size_of::<TelemetryShared>().checked_add(
-            self.slot_states
-                .len()
-                .checked_mul(size_of::<ProducerSlotState>())?,
-        )?;
-        bytes = bytes.checked_add(
-            self.shared
-                .slots
-                .len()
-                .checked_mul(size_of::<TelemetrySlot>())?,
-        )?;
-        for slot in &self.shared.slots {
-            bytes = bytes.checked_add(slot.ring.len().checked_mul(size_of::<AtomicU32>())?)?;
-        }
-        for handoff in [&self.staged_handoff, &self.retired_handoff]
-            .into_iter()
-            .flatten()
-        {
-            bytes = bytes.checked_add(
-                size_of::<TelemetryHandoff>().checked_add(
-                    handoff
-                        .remap
-                        .capacity()
-                        .checked_mul(size_of::<Option<RemappedTap>>())?,
-                )?,
-            )?;
-        }
-        Some(PreparedBytes::measured(u64::try_from(bytes).ok()?))
     }
 }
 

@@ -104,14 +104,14 @@ fn edited(first: CompiledPlan, next: CompiledPlan, pairs: &[(NodeId, NodeId)]) -
     render(&mut audio, carry.unwrap());
     let mut begun = None;
     let allocations = crate::tests::render_allocation::count_allocs(|| {
-        begun = Some(audio.begin_running_replacement(packet));
+        begun = Some(audio.begin_running_replacement(packet, None));
     });
     assert_eq!(allocations, 0);
     let mut packet = begun.unwrap().unwrap();
     let mut sound = vec![0.0; 64];
     let block = AudioBlockMut::new(&mut sound, 64, ChannelLayout::Mono).unwrap();
     audio
-        .render_running_replacement(&mut packet, block)
+        .render_running_replacement(&mut packet, block, None)
         .unwrap();
     let receipt = control.collect_replacement(packet).unwrap();
     assert!(matches!(
@@ -193,13 +193,7 @@ fn only_a_waiting_reset_takes_known_lfos_once() {
         control.carry_lfos(&mut packet, &many),
         Err(PlanReplacementError::RunningBytes)
     ));
-    let before = packet.transition_bytes().get();
     control.carry_lfos(&mut packet, &[(old, new)]).unwrap();
-    let pair = size_of::<(crate::plan::NodeSlot, crate::plan::NodeSlot)>();
-    assert_eq!(
-        packet.transition_bytes().get() - before,
-        u64::try_from(pair).unwrap()
-    );
     let carry = usize::try_from(
         audio
             .frames_until_running_boundary(&packet)
@@ -207,7 +201,7 @@ fn only_a_waiting_reset_takes_known_lfos_once() {
             .as_u64(),
     );
     render(&mut audio, carry.unwrap());
-    let mut packet = audio.begin_running_replacement(packet).unwrap();
+    let mut packet = audio.begin_running_replacement(packet, None).unwrap();
     assert!(matches!(
         control.carry_lfos(&mut packet, &[(old, new)]),
         Err(PlanReplacementError::State)
@@ -232,7 +226,7 @@ fn a_refused_candidate_takes_no_lfos() {
     let next = plan(11, LfoWaveform::Sine, RATE);
     let packet = candidate(&mut control, next, audio.clock());
     run(&mut audio, 4096);
-    let mut late = audio.begin_running_replacement(packet).unwrap();
+    let mut late = audio.begin_running_replacement(packet, None).unwrap();
     assert!(matches!(
         late.outcome(),
         Some(PlanReplacementOutcome::Refused(_))
@@ -249,9 +243,7 @@ fn the_first_accepted_list_is_final_even_when_nothing_carries() {
     let next = plan(11, LfoWaveform::Triangle, RATE);
     let mut packet = candidate(&mut control, next, audio.clock());
     let pair = [(NodeId::new(4), NodeId::new(14))];
-    let before = packet.transition_bytes();
     control.carry_lfos(&mut packet, &pair).unwrap();
-    assert_eq!(packet.transition_bytes(), before);
     assert!(matches!(
         control.carry_lfos(&mut packet, &pair),
         Err(PlanReplacementError::State)

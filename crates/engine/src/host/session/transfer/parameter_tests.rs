@@ -446,10 +446,10 @@ fn running_exact_replacement_cancels_outgoing_and_applies_seeded_successor_param
         .unwrap();
     let seed_v = UpdateVersion::new(1).unwrap();
     candidate
-        .seed_parameter(new_slot, seed_v, ParameterValue::new(0.5).unwrap())
+        .seed_parameters(&[new_slot], seed_v, ParameterValue::new(0.5).unwrap())
         .unwrap();
 
-    let mut candidate = audio.begin_running_replacement(candidate).unwrap();
+    let mut candidate = audio.begin_running_replacement(candidate, None).unwrap();
     let mut fade_and_after = [0.0; 128 * 2];
     assert_eq!(
         crate::tests::render_allocation::count_allocs(|| {
@@ -457,6 +457,7 @@ fn running_exact_replacement_cancels_outgoing_and_applies_seeded_successor_param
                 .render_running_replacement(
                     &mut candidate,
                     AudioBlockMut::new(&mut fade_and_after, 128, ChannelLayout::Stereo).unwrap(),
+                    None,
                 )
                 .unwrap();
         }),
@@ -586,10 +587,10 @@ fn seeded_parameter_applies_during_fade_even_when_catch_up_fills_session_share()
         .unwrap();
     let seed_v = UpdateVersion::new(1).unwrap();
     candidate
-        .seed_parameter(new_slots[0], seed_v, ParameterValue::new(0.5).unwrap())
+        .seed_parameters(&[new_slots[0]], seed_v, ParameterValue::new(0.5).unwrap())
         .unwrap();
 
-    let mut candidate = audio.begin_running_replacement(candidate).unwrap();
+    let mut candidate = audio.begin_running_replacement(candidate, None).unwrap();
     // Render ONLY the 64-frame fade quantum: the final frame of the fade must already carry
     // the seeded 0.5 value and confirm `Applied(seed_v)` immediately!
     let mut fade = [0.0; 64 * 2];
@@ -599,6 +600,7 @@ fn seeded_parameter_applies_during_fade_even_when_catch_up_fills_session_share()
                 .render_running_replacement(
                     &mut candidate,
                     AudioBlockMut::new(&mut fade, 64, ChannelLayout::Stereo).unwrap(),
+                    None,
                 )
                 .unwrap();
         }),
@@ -661,8 +663,7 @@ fn a_live_value_beats_the_timeline_in_the_same_quantum() {
 }
 
 #[test]
-fn seed_parameter_refuses_stopped_target_and_same_quantum_compiled_collision_and_cancel_keeps_newest()
- {
+fn seeding_refuses_same_quantum_compiled_collision_and_cancel_keeps_newest() {
     let share = usize::try_from(
         stereo_profile()
             .limits()
@@ -736,8 +737,8 @@ fn seed_parameter_refuses_stopped_target_and_same_quantum_compiled_collision_and
         .prepare_parameters(&colliding_slots, PreparedBytes::measured(1024 * 1024))
         .unwrap();
     assert!(matches!(
-        candidate.seed_parameter(
-            colliding_slots[0],
+        candidate.seed_parameters(
+            &[colliding_slots[0]],
             UpdateVersion::new(1).unwrap(),
             ParameterValue::new(0.5).unwrap(),
         ),
@@ -750,14 +751,14 @@ fn seed_parameter_refuses_stopped_target_and_same_quantum_compiled_collision_and
     let v1 = UpdateVersion::new(1).unwrap();
     let v2 = UpdateVersion::new(2).unwrap();
     candidate
-        .seed_parameter(colliding_slots[1], v1, ParameterValue::new(0.5).unwrap())
+        .seed_parameters(&[colliding_slots[1]], v1, ParameterValue::new(0.5).unwrap())
         .unwrap();
-    let mut candidate = audio.begin_running_replacement(candidate).unwrap();
+    let mut candidate = audio.begin_running_replacement(candidate, None).unwrap();
     audio
         .update_parameter(colliding_slots[1], v2, ParameterValue::new(0.25).unwrap())
         .unwrap();
     audio
-        .interrupt_running_reset_after_quiescence(&mut candidate)
+        .interrupt_running_reset_after_quiescence(&mut candidate, None)
         .unwrap();
     assert_eq!(
         audio.parameter_status(colliding_slots[1]),

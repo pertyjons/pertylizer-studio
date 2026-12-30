@@ -3,12 +3,6 @@
 //! A session has at most one unresolved candidate, including a caller-held unpublished
 //! value. Dropping an unresolved value never returns its credit. No queue type enters core.
 
-mod hot;
-mod observation;
-pub use observation::{
-    ObservationAdmission, ObservationAttachmentError, ObservationAttachmentRefusal,
-    ObservationReplacementOutcome,
-};
 mod running;
 pub use running::{RunningBoundary, RunningReplacementRequest};
 
@@ -42,8 +36,6 @@ pub enum PlanReplacementRefusal {
     Carry,
     #[error("audio session is closed or faulted")]
     Unavailable,
-    #[error("replacement custody or its preparation certificate is inconsistent")]
-    NotFresh,
     #[error("running replacement boundary {at} has passed at {clock}")]
     LateRunningBoundary {
         at: crate::time::SampleTime,
@@ -91,8 +83,6 @@ pub struct PlanReplacementReceipt {
     pub id: PlanPublicationId,
     pub plan: PlanId,
     pub outcome: PlanReplacementOutcome,
-    pub retired_compiled_notes: crate::quantities::HeldNoteCount,
-    pub observation: ObservationReplacementOutcome,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,15 +103,10 @@ pub struct PreparedPlanReplacement {
     epoch: StreamEpoch,
     plan: PlanId,
     prepared_from_table: TableId,
-    old_plan: PlanId,
-    observation: Option<ObservationAdmission>,
-    observation_outcome: ObservationReplacementOutcome,
     command_watermark: u64,
     control: SessionControl,
     audio: SessionAudio,
     outcome: Option<PlanReplacementOutcome>,
-    outgoing_table: Option<TableId>,
-    retired_compiled_notes: crate::quantities::HeldNoteCount,
     running: running::RunningReset,
 }
 
@@ -141,8 +126,6 @@ impl PreparedPlanReplacement {
             id: self.id,
             plan: self.plan,
             outcome,
-            retired_compiled_notes: self.retired_compiled_notes,
-            observation: self.observation_outcome,
         }
     }
     pub const fn id(&self) -> PlanPublicationId {
@@ -181,38 +164,8 @@ impl PreparedPlanReplacement {
             .parameters
             .prepare(self.audio.renderer.plan(), slots, ceiling)
     }
-    /// Seed an active live override onto a fresh, playing running-reset successor
-    /// before installation so live previews take effect on quantum 1 (during the fade).
-    pub fn seed_parameter(
-        &mut self,
-        slot: crate::plan::ParameterSlot,
-        version: crate::host::live::UpdateVersion,
-        value: crate::quantities::ParameterValue,
-    ) -> Result<Option<crate::host::live::UpdateVersion>, crate::host::live::LiveInputError> {
-        let reset = &self.running;
-        if self.outcome.is_some()
-            || reset.stage != running::RunningStage::Ready
-            || self.audio.runtime.closed
-            || self.audio.fault.is_some()
-        {
-            return Err(crate::host::live::LiveInputError::Configuration);
-        }
-        if slot.plan() != self.audio.origin.plan {
-            return Err(crate::host::live::LiveInputError::Identity);
-        }
-        let share = usize::try_from(self.audio.runtime.session_share.get())
-            .map_err(|_| crate::host::live::LiveInputError::Capacity)?;
-        self.audio.runtime.parameters.seed_into_initial(
-            slot,
-            version,
-            value,
-            share,
-            reset.anchor.time(),
-            &mut self.audio.runtime.scheduler,
-        )
-    }
-    /// Atomically seed a multi-slot logical parameter onto a fresh, playing running-reset
-    /// successor before installation. Fails without mutating any slot if the group cannot
+    /// Atomically seed the slots of a live override onto a fresh, playing running-reset
+    /// successor before installation, so that it is heard from quantum 1. Fails without mutating any slot if the group cannot
     /// be admitted in full for quantum 1.
     pub fn seed_parameters(
         &mut self,

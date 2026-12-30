@@ -200,35 +200,22 @@ impl ArrangementPlayback {
             }
         }
 
-        if let Some(observers) = self.observers.as_mut() {
-            let mut admission = ObservationAdmission::from(observers.prepare_retiring_handoff(
+        if let Some(telemetry) = self.observers.as_mut().and_then(|o| o.telemetry_mut()) {
+            let _ = telemetry.take_retired_handoff();
+            match telemetry.prepare_handoff_mapped(
                 &self.plan,
                 &next_plan,
-                OBSERVATION_HANDOFF_BUDGET,
-            ));
-            if let Some(telemetry) = observers.telemetry_mut() {
-                let _ = telemetry.take_retired_handoff();
-                match telemetry.prepare_handoff_mapped(
-                    &self.plan,
-                    &next_plan,
-                    OBSERVATION_HANDOFF_BUDGET,
-                    |old_slot| self.observation.remap_slot(old_slot, &new_observation),
-                ) {
-                    Ok(handoff) => {
-                        let _ = telemetry.stage_handoff(handoff);
-                    }
-                    Err(error) => {
-                        // ADR-0084: failed observation preparation never rejects an admitted sound
-                        // replacement. Carry the refusal into installation so active subscriptions
-                        // end cleanly while the sound edit proceeds.
-                        let _ = telemetry.clear_staged_handoff();
-                        admission = ObservationAdmission::Refused(error);
-                    }
+                TELEMETRY_HANDOFF_BUDGET,
+                |old_slot| self.observation.remap_slot(old_slot, &new_observation),
+            ) {
+                Ok(handoff) => {
+                    let _ = telemetry.stage_handoff(handoff);
                 }
-            }
-            if let Err(error) = candidate.attach_observation(admission) {
-                let _ = self.control.cancel_replacement(candidate);
-                return Err(preparation(error));
+                // ADR-0084: this never refuses the edit. Without a staged handoff the
+                // subscriptions end when the new plan takes over.
+                Err(_) => {
+                    let _ = telemetry.clear_staged_handoff();
+                }
             }
         }
 

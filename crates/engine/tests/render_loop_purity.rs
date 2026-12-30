@@ -45,7 +45,7 @@ use std::path::{Path, PathBuf};
 /// storage while the call runs, so an allocation there would be one the producing half
 /// never sees.
 /// `src/host/session/hot.rs` adds ordered transport at each new quantum boundary.
-const REGION: [&str; 54] = [
+const REGION: &[&str] = &[
     "src/articulation/hot.rs",
     "src/stream/crossing/hot.rs",
     "src/time/timeline.rs",
@@ -54,7 +54,6 @@ const REGION: [&str; 54] = [
     "src/host/session/hot.rs",
     "src/host/session/parameters_hot.rs",
     "src/host/session/transfer/hot.rs",
-    "src/host/session/transfer/replacement/hot.rs",
     "src/host/session/transfer/replacement/running/hot.rs",
     "src/render/hot.rs",
     "src/render/slot.rs",

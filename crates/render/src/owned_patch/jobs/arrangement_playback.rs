@@ -27,8 +27,8 @@ use perty_engine::{
             transfer::{
                 PreparedSessionCommand, SessionAudio, SessionControl, SessionTransferLimits,
                 replacement::{
-                    ObservationAdmission, PlanReplacementOutcome, PreparedPlanReplacement,
-                    RunningBoundary, RunningReplacementRequest,
+                    PlanReplacementOutcome, PreparedPlanReplacement, RunningBoundary,
+                    RunningReplacementRequest,
                 },
             },
         },
@@ -48,7 +48,7 @@ use perty_project::{authoring::revision::ProjectSnapshot, automation::SongTick};
 use std::collections::BTreeMap;
 
 const PARAM_BUDGET: PreparedBytes = PreparedBytes::measured(4 << 20);
-const OBSERVATION_HANDOFF_BUDGET: PreparedBytes = PreparedBytes::measured(1 << 20);
+const TELEMETRY_HANDOFF_BUDGET: PreparedBytes = PreparedBytes::measured(1 << 20);
 const REPLACEMENT_TIMELINE_LIMIT: u32 = 131_072;
 
 fn rendering(reason: impl std::fmt::Display) -> JobError {
@@ -287,16 +287,10 @@ impl ArrangementPlayback {
 
         if let Some(mut pending) = self.pending_replacement.take() {
             if pending.fading && pending.candidate.outcome().is_none() {
-                let interrupt_result = if let Some(observers) = self.observers.as_mut() {
-                    self.audio
-                        .interrupt_running_reset_observed_after_quiescence(
-                            &mut pending.candidate,
-                            observers,
-                        )
-                } else {
-                    self.audio
-                        .interrupt_running_reset_after_quiescence(&mut pending.candidate)
-                };
+                let interrupt_result = self.audio.interrupt_running_reset_after_quiescence(
+                    &mut pending.candidate,
+                    self.observers.as_mut(),
+                );
                 if let Err(error) = interrupt_result {
                     record(rendering(error));
                 }

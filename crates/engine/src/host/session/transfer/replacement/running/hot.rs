@@ -4,11 +4,11 @@ use crate::{
     host::session::{
         PlaybackState,
         transfer::replacement::{
-            ObservationAdmission, ObservationReplacementOutcome, PlanReplacementError,
-            PlanReplacementOutcome, PlanReplacementRefusal, PreparedPlanReplacement,
+            PlanReplacementError, PlanReplacementOutcome, PlanReplacementRefusal,
+            PreparedPlanReplacement,
         },
     },
-    observe::{ObservationHandoffError, ObservationSubscriptions},
+    observe::ObservationSubscriptions,
     render::AudioBlockMut,
     schedule::ScheduledRenderError,
     time::{FrameCount, QUANTUM_FRAMES},
@@ -20,7 +20,7 @@ impl SessionAudio {
         &self,
         candidate: &PreparedPlanReplacement,
     ) -> Result<FrameCount, PlanReplacementRefusal> {
-        let at = candidate.running_boundary();
+        let at = candidate.running.anchor.time();
         if candidate.id.generation != self.origin.generation || candidate.epoch != self.origin.epoch
         {
             return Err(PlanReplacementRefusal::Origin);
@@ -37,13 +37,13 @@ impl SessionAudio {
         let distance = at
             .as_u64()
             .checked_sub(self.clock().as_u64())
-            .ok_or(PlanReplacementRefusal::NotFresh)?;
+            .ok_or(PlanReplacementRefusal::Carry)?;
         let carry = u64::try_from(self.renderer.carry_frames())
             .map_err(|_| PlanReplacementRefusal::Carry)?;
         distance
             .checked_add(carry)
             .map(FrameCount::new)
-            .ok_or(PlanReplacementRefusal::NotFresh)
+            .ok_or(PlanReplacementRefusal::Carry)
     }
 
     fn running_refusal(
@@ -82,79 +82,16 @@ impl SessionAudio {
         {
             return Some(PlanReplacementRefusal::NoteObligations);
         }
-        if !self.running_successor_ready(candidate, reset) {
-            return Some(PlanReplacementRefusal::NotFresh);
-        }
         None
-    }
-
-    fn running_successor_ready(
-        &self,
-        candidate: &PreparedPlanReplacement,
-        reset: &RunningReset,
-    ) -> bool {
-        let fresh = &candidate.audio;
-        let playing = PlaybackState::Playing(reset.anchor);
-        let Some(samples) = (QUANTUM_FRAMES as usize)
-            .checked_mul(fresh.renderer.plan().channel_layout().channels())
-        else {
-            return false;
-        };
-        if reset.scratch.len() != samples
-            || candidate.control.held != 0
-            || candidate.control.closed
-            || candidate.control.serial != 1
-            || candidate.control.acknowledged_serial != 1
-            || candidate.control.last_offer != Some(reset.anchor.time())
-            || candidate.control.publication_serial != 0
-            || candidate.control.acknowledged
-                != (SessionSnapshot {
-                    clock: reset.anchor.time(),
-                    playback: playing,
-                })
-        {
-            return false;
-        }
-        if reset.stage != RunningStage::Ready
-            || reset.faded != FrameCount::new(0)
-            || fresh.origin != candidate.control.origin
-            || fresh.origin.generation == self.origin.generation
-            || fresh.origin.epoch == self.origin.epoch
-            || fresh.origin.table == self.origin.table
-            || fresh.origin.plan != candidate.plan
-            || fresh.clock() != reset.anchor.time()
-            || fresh.renderer.carry_frames() != 0
-            || fresh.runtime.state != playing
-            || fresh.runtime.closed
-            || fresh.fault.is_some()
-            || fresh.running_transition
-            || fresh.runtime.held != 0
-            || fresh.runtime.adopted_slot.is_some()
-            || fresh.runtime.serial != 1
-            || fresh.runtime.last_offer != Some(reset.anchor.time())
-            || !fresh.runtime.scheduler.initial_reset_ready()
-        {
-            return false;
-        }
-        true
     }
 
     /// Begin only at B. On success the returned owning box is Fading, not complete;
     /// render through `render_running_replacement` and retain it until an outcome exists.
+    /// `observers` go over to the new plan with the sound. A refused sound leaves them.
     pub fn begin_running_replacement(
         &mut self,
-        candidate: Box<PreparedPlanReplacement>,
-    ) -> Result<Box<PreparedPlanReplacement>, (Box<PreparedPlanReplacement>, PlanReplacementError)>
-    {
-        if candidate.observation.is_some() {
-            return Err((candidate, PlanReplacementError::State));
-        }
-        self.begin_running_replacement_inner(candidate)
-    }
-
-    fn begin_running_replacement_inner(
-        &mut self,
         mut candidate: Box<PreparedPlanReplacement>,
+        observers: Option<&mut ObservationSubscriptions>,
     ) -> Result<Box<PreparedPlanReplacement>, (Box<PreparedPlanReplacement>, PlanReplacementError)>
     {
         if candidate.outcome.is_some() || candidate.running.stage != RunningStage::Ready {
@@ -170,7 +107,6 @@ impl SessionAudio {
             candidate.outcome = Some(PlanReplacementOutcome::Refused(refusal));
             return Ok(candidate);
         }
-        candidate.outgoing_table = Some(self.origin.table);
         candidate.running.stage = RunningStage::Fading;
         // Keep every fresh-generation serial/epoch/table and initial adoption debt.
         self.runtime.parameters.cancel_all();
@@ -181,44 +117,23 @@ impl SessionAudio {
         core::mem::swap(self, &mut candidate.audio);
         // Retain the old take with the installed owner until explicit cold removal.
         self.running_transition = true;
-        Ok(candidate)
-    }
-
-    /// Pair with `render_running_replacement_observed` for the complete transition.
-    /// Sound refusal leaves the store untouched. After sound commits at B, an
-    /// observation refusal ends its old labelled tail without rejecting sound.
-    pub fn begin_running_replacement_observed(
-        &mut self,
-        candidate: Box<PreparedPlanReplacement>,
-        observers: &mut ObservationSubscriptions,
-    ) -> Result<Box<PreparedPlanReplacement>, (Box<PreparedPlanReplacement>, PlanReplacementError)>
-    {
-        let mut candidate = self.begin_running_replacement_inner(candidate)?;
-        if candidate.outcome.is_none() && self.running_transition {
-            self.install_observation_handoff(&mut candidate, observers);
+        if let Some(observers) = observers {
+            observers.follow_plan(self.plan_id());
         }
         Ok(candidate)
     }
 
-    fn quiesce_faded_compiled(
-        &mut self,
-    ) -> Result<crate::quantities::HeldNoteCount, ScheduledRenderError> {
+    /// The faded owner is never rendered again. Off-thread collection destroys it.
+    fn retire_faded(&mut self) -> Result<(), ScheduledRenderError> {
         if self.runtime.closed
             || self.fault.is_some()
-            || self.runtime.held != 0
-            || self.runtime.adopted_slot.is_some()
-            || !self.runtime.scheduler.activation_exchange_empty()
-            || self.renderer.carry_frames() != 0
             || self.renderer.has_readmission_obligations()
         {
             return Err(ScheduledRenderError::RunningReplacementState);
         }
-        let retired = self.renderer.readmission_retired_notes();
-        // This owner is never rendered or addressed again. Its isolated compiled
-        // minter and registry end together at off-thread collection, not via a fake Stop.
         self.runtime.closed = true;
         self.runtime.state = PlaybackState::Unavailable;
-        Ok(retired)
+        Ok(())
     }
 
     fn interrupt_running(
@@ -238,7 +153,6 @@ impl SessionAudio {
         self.running_transition = false;
         self.runtime.closed = true;
         self.runtime.state = PlaybackState::Unavailable;
-        candidate.retired_compiled_notes = candidate.audio.renderer.readmission_retired_notes();
         candidate.audio.runtime.closed = true;
         candidate.audio.runtime.state = PlaybackState::Unavailable;
         candidate.running.stage = RunningStage::Complete;
@@ -248,239 +162,64 @@ impl SessionAudio {
         }));
     }
 
-    /// Terminate a begun, unobserved reset after the host has fenced rendering.
-    /// Refusal leaves both owners and the packet unchanged. This does not render
-    /// fictitious audio or manufacture a render fault. Both owners remain held
-    /// until the ordinary cold replacement collector accepts the terminal packet.
+    /// Terminate a begun reset after the host has fenced rendering. This renders nothing.
+    /// Both owners remain held until the ordinary replacement collector accepts the packet.
     /// The outcome clock is the renderer clock, which can lead emitted output
-    /// while the interrupted quantum still has carry.
+    /// while the interrupted quantum still has carry. `observers` end with it.
     pub fn interrupt_running_reset_after_quiescence(
         &mut self,
         candidate: &mut PreparedPlanReplacement,
+        observers: Option<&mut ObservationSubscriptions>,
     ) -> Result<(), PlanReplacementError> {
-        if candidate.observation.is_some()
-            || candidate.observation_outcome != ObservationReplacementOutcome::NotAttached
-            || candidate.outcome.is_some()
-            || !self.running_transition
-        {
+        if !self.is_fading(candidate) {
             return Err(PlanReplacementError::State);
         }
-        self.fade_geometry(candidate)
-            .map_err(|_| PlanReplacementError::State)?;
-        // All proof checks precede these total scalar updates. Already closed or
-        // faulted owners remain valid members of the same begun physical pair.
-        self.finish_interrupted_reset(candidate);
-        Ok(())
-    }
-
-    /// Terminate a begun observed running reset after the host has fenced rendering.
-    ///
-    /// Validates that `observers` matches the installed observation store when a handoff
-    /// succeeded, ends it cleanly, records `ObservationReplacementOutcome::Interrupted`,
-    /// and marks the candidate interrupted so cold collection succeeds. Refuses foreign
-    /// stores without mutating them.
-    pub fn interrupt_running_reset_observed_after_quiescence(
-        &mut self,
-        candidate: &mut PreparedPlanReplacement,
-        observers: &mut ObservationSubscriptions,
-    ) -> Result<(), PlanReplacementError> {
-        if candidate.outcome.is_some() || !self.running_transition {
-            return Err(PlanReplacementError::State);
-        }
-        let next_outcome = match candidate.observation_outcome {
-            ObservationReplacementOutcome::HandedOff { generation } => {
-                let matches = match &candidate.observation {
-                    Some(ObservationAdmission::Prepared(prepared)) => {
-                        prepared.matches_installed(observers)
-                    }
-                    _ => false,
-                };
-                if !matches {
-                    return Err(PlanReplacementError::State);
-                }
-                Some(ObservationReplacementOutcome::Interrupted { generation })
-            }
-            ObservationReplacementOutcome::Ended(_)
-            | ObservationReplacementOutcome::Detached(_) => {
-                if candidate.observation.is_none() {
-                    return Err(PlanReplacementError::State);
-                }
-                None
-            }
-            ObservationReplacementOutcome::NotAttached
-            | ObservationReplacementOutcome::NotAttempted
-            | ObservationReplacementOutcome::Interrupted { .. } => {
-                return Err(PlanReplacementError::State);
-            }
-        };
-        self.fade_geometry(candidate)
-            .map_err(|_| PlanReplacementError::State)?;
-        if let Some(interrupted) = next_outcome {
+        if let Some(observers) = observers {
             observers.end();
-            candidate.observation_outcome = interrupted;
         }
         self.finish_interrupted_reset(candidate);
         Ok(())
     }
 
-    /// While Fading use this entry or its observed counterpart. Failure silences the whole
-    /// supplied outer block, closes the installed owner and retains both owners.
+    /// While Fading use only this entry. Failure silences the whole supplied outer block,
+    /// closes the installed owner, ends `observers` and retains both owners. Taps report
+    /// the successor before the fade gain; the outgoing plan is not observed.
     pub fn render_running_replacement(
         &mut self,
         candidate: &mut PreparedPlanReplacement,
-        output: AudioBlockMut<'_>,
-    ) -> Result<(), ScheduledRenderError> {
-        if matches!(
-            candidate.observation_outcome,
-            ObservationReplacementOutcome::HandedOff { .. }
-        ) {
-            candidate.observation_outcome =
-                ObservationReplacementOutcome::Detached(ObservationHandoffError::NotObserved);
-        }
-        self.render_running_replacement_with_observers(candidate, output, None)
-    }
-
-    /// Observe successor quanta, before the reset fade, once even across partial
-    /// carry. Use the same store handed to the observed begin call for every
-    /// transition fragment. The outgoing scratch owner has no observation store.
-    pub fn render_running_replacement_observed(
-        &mut self,
-        candidate: &mut PreparedPlanReplacement,
-        output: AudioBlockMut<'_>,
-        observers: &mut ObservationSubscriptions,
-    ) -> Result<(), ScheduledRenderError> {
-        if let ObservationReplacementOutcome::HandedOff { .. } = candidate.observation_outcome {
-            let matches = match &candidate.observation {
-                Some(ObservationAdmission::Prepared(prepared)) => {
-                    prepared.matches_installed(observers)
-                }
-                _ => false,
-            };
-            if !matches {
-                observers.end();
-                candidate.observation_outcome =
-                    ObservationReplacementOutcome::Detached(ObservationHandoffError::Origin);
-            }
-        } else {
-            observers.end();
-            if matches!(
-                candidate.observation_outcome,
-                ObservationReplacementOutcome::NotAttached
-                    | ObservationReplacementOutcome::NotAttempted
-            ) {
-                candidate.observation_outcome =
-                    ObservationReplacementOutcome::Ended(ObservationHandoffError::NotPrepared);
-            }
-        }
-        let result = self.render_running_replacement_with_observers(
-            candidate,
-            output,
-            Some(&mut *observers),
-        );
-        if result.is_err() {
-            observers.end();
-            if let ObservationReplacementOutcome::HandedOff { generation } =
-                candidate.observation_outcome
-            {
-                candidate.observation_outcome =
-                    ObservationReplacementOutcome::Interrupted { generation };
-            }
-        }
-        result
-    }
-
-    fn render_running_replacement_with_observers(
-        &mut self,
-        candidate: &mut PreparedPlanReplacement,
         mut output: AudioBlockMut<'_>,
-        observers: Option<&mut ObservationSubscriptions>,
+        mut observers: Option<&mut ObservationSubscriptions>,
     ) -> Result<(), ScheduledRenderError> {
-        if candidate.running.stage != RunningStage::Fading
-            || candidate.control.origin != self.origin
-            || candidate.outcome.is_some()
-        {
+        let result = if self.is_fading(candidate) {
+            self.render_running_inner(candidate, &mut output, observers.as_deref_mut())
+        } else {
+            Err(ScheduledRenderError::RunningReplacementState)
+        };
+        if let Err(error) = result {
             output.silence();
-            let error = ScheduledRenderError::RunningReplacementState;
-            if candidate.control.origin == self.origin && candidate.outgoing_table.is_some() {
+            if let Some(observers) = observers {
+                observers.end();
+            }
+            if candidate.control.origin == self.origin
+                && candidate.running.stage != RunningStage::Ready
+            {
                 self.interrupt_running(candidate, error);
             } else {
-                // A foreign payload cannot mutate its own outcome through this owner.
+                // Another owner's candidate must not be changed through this one.
                 self.runtime.parameters.cancel_all();
                 self.fault = Some(error);
                 self.runtime.closed = true;
             }
-            return Err(error);
-        }
-        let result = self.render_running_inner(candidate, &mut output, observers);
-        if let Err(error) = result {
-            output.silence();
-            self.interrupt_running(candidate, error);
         }
         result
     }
 
-    fn fade_geometry(
-        &self,
-        candidate: &PreparedPlanReplacement,
-    ) -> Result<usize, ScheduledRenderError> {
-        let reset = &candidate.running;
-        let old = &candidate.audio;
-        let faded = usize::try_from(reset.faded.as_u64())
-            .map_err(|_| ScheduledRenderError::RunningReplacementState)?;
-        let quantum = QUANTUM_FRAMES as usize;
-        if reset.stage != RunningStage::Fading || faded >= quantum {
-            return Err(ScheduledRenderError::RunningReplacementState);
-        }
-        let clock = if faded == 0 {
-            reset.anchor.time()
-        } else {
-            reset
-                .anchor
-                .time()
-                .checked_advance_quantum()
-                .map_err(|_| ScheduledRenderError::RunningReplacementState)?
-        };
-        let carry = if faded == 0 { 0 } else { quantum - faded };
-        if self.origin != candidate.control.origin
-            || self.origin.plan != candidate.plan
-            || candidate.outgoing_table != Some(old.origin.table)
-            || self.runtime.serial != candidate.control.acknowledged_serial
-            || self.runtime.held != 0
-            || self.clock() != clock
-            || old.clock() != clock
-            || self.renderer.carry_frames() != carry
-            || old.renderer.carry_frames() != carry
-        {
-            return Err(ScheduledRenderError::RunningReplacementState);
-        }
-        if old.origin.generation != candidate.id.generation
-            || old.origin.epoch != candidate.epoch
-            || old.origin.table != candidate.prepared_from_table
-            || old.origin.plan != candidate.old_plan
-            || old.runtime.serial != candidate.command_watermark
-            || old.runtime.held != 0
-        {
-            return Err(ScheduledRenderError::RunningReplacementState);
-        }
-        Ok(faded)
-    }
-
-    fn fade_position(
-        &self,
-        candidate: &PreparedPlanReplacement,
-    ) -> Result<usize, ScheduledRenderError> {
-        let faded = self.fade_geometry(candidate)?;
-        let reset = &candidate.running;
-        if self.runtime.closed
-            || self.fault.is_some()
-            || !self.running_transition
-            || self.runtime.state != PlaybackState::Playing(reset.anchor)
-            || candidate.audio.runtime.closed
-            || candidate.audio.runtime.state != PlaybackState::Playing(reset.expected_anchor)
-        {
-            return Err(ScheduledRenderError::RunningReplacementState);
-        }
-        Ok(faded)
+    /// Whether `candidate` is this owner's own replacement and still fades in.
+    fn is_fading(&self, candidate: &PreparedPlanReplacement) -> bool {
+        self.running_transition
+            && candidate.running.stage == RunningStage::Fading
+            && candidate.outcome.is_none()
+            && candidate.control.origin == self.origin
     }
 
     fn render_running_inner(
@@ -490,10 +229,17 @@ impl SessionAudio {
         mut observers: Option<&mut ObservationSubscriptions>,
     ) -> Result<(), ScheduledRenderError> {
         self.renderer.validate_output(output)?;
-        let faded = self.fade_position(candidate)?;
+        if self.runtime.closed || self.fault.is_some() {
+            return Err(ScheduledRenderError::RunningReplacementState);
+        }
         let reset = &mut candidate.running;
         let quantum = QUANTUM_FRAMES as usize;
-        let frames = output.frames().min(quantum - faded);
+        let faded = usize::try_from(reset.faded.as_u64())
+            .map_err(|_| ScheduledRenderError::RunningReplacementState)?;
+        let left = quantum
+            .checked_sub(faded)
+            .ok_or(ScheduledRenderError::RunningReplacementState)?;
+        let frames = output.frames().min(left);
         let channels = output.layout().channels();
         let samples = frames
             .checked_mul(channels)
@@ -516,7 +262,7 @@ impl SessionAudio {
                 .map_err(|_| ScheduledRenderError::RunningReplacementState)?,
         );
         if faded + frames == quantum {
-            candidate.retired_compiled_notes = candidate.audio.quiesce_faded_compiled()?;
+            candidate.audio.retire_faded()?;
             reset.stage = RunningStage::Complete;
             self.running_transition = false;
             candidate.outcome = Some(PlanReplacementOutcome::Installed(SessionSnapshot {

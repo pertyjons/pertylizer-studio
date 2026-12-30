@@ -120,24 +120,14 @@ impl ArrangementPlayback {
                         Ok(_) | Err(_) => {
                             let mut pending =
                                 self.pending_replacement.take().ok_or(JobError::State)?;
-                            let candidate = if let Some(observers) = self.observers.as_mut() {
-                                match self.audio.begin_running_replacement_observed(
-                                    pending.candidate,
-                                    observers,
-                                ) {
-                                    Ok(cand) => cand,
-                                    Err((cand, error)) => {
-                                        let _ = self.control.cancel_replacement(cand);
-                                        return Err(rendering(error));
-                                    }
-                                }
-                            } else {
-                                match self.audio.begin_running_replacement(pending.candidate) {
-                                    Ok(cand) => cand,
-                                    Err((cand, error)) => {
-                                        let _ = self.control.cancel_replacement(cand);
-                                        return Err(rendering(error));
-                                    }
+                            let candidate = match self.audio.begin_running_replacement(
+                                pending.candidate,
+                                self.observers.as_mut(),
+                            ) {
+                                Ok(cand) => cand,
+                                Err((cand, error)) => {
+                                    let _ = self.control.cancel_replacement(cand);
+                                    return Err(rendering(error));
                                 }
                             };
                             pending.candidate = candidate;
@@ -170,19 +160,13 @@ impl ArrangementPlayback {
                         let slice = &mut samples[offset * 2..(offset + emit_step) * 2];
                         let block = AudioBlockMut::new(slice, emit_step, ChannelLayout::Stereo)
                             .map_err(rendering)?;
-                        if let Some(observers) = self.observers.as_mut() {
-                            self.audio
-                                .render_running_replacement_observed(
-                                    &mut pending.candidate,
-                                    block,
-                                    observers,
-                                )
-                                .map_err(rendering)?;
-                        } else {
-                            self.audio
-                                .render_running_replacement(&mut pending.candidate, block)
-                                .map_err(rendering)?;
-                        }
+                        self.audio
+                            .render_running_replacement(
+                                &mut pending.candidate,
+                                block,
+                                self.observers.as_mut(),
+                            )
+                            .map_err(rendering)?;
                         pending.fade_remaining = pending.fade_remaining.saturating_sub(emit_step);
                         pending.fade_musical_pos = pending
                             .fade_musical_pos
@@ -203,19 +187,13 @@ impl ArrangementPlayback {
                             ChannelLayout::Stereo,
                         )
                         .map_err(rendering)?;
-                        if let Some(observers) = self.observers.as_mut() {
-                            self.audio
-                                .render_running_replacement_observed(
-                                    &mut pending.candidate,
-                                    block,
-                                    observers,
-                                )
-                                .map_err(rendering)?;
-                        } else {
-                            self.audio
-                                .render_running_replacement(&mut pending.candidate, block)
-                                .map_err(rendering)?;
-                        }
+                        self.audio
+                            .render_running_replacement(
+                                &mut pending.candidate,
+                                block,
+                                self.observers.as_mut(),
+                            )
+                            .map_err(rendering)?;
                         pending.fade_remaining = 0;
                         discarded_fade =
                             u64::try_from(discard_frames).map_err(|_| JobError::State)?;

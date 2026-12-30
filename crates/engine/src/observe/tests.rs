@@ -5,6 +5,8 @@
 //! crate-private `TapSlot::new` to construct — and because the equivalence renders drive
 //! the scheduler and renderer directly.
 
+mod plan_change;
+
 use crate::compile::{RenderConfig, compile};
 use crate::ir::{
     ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId,
@@ -732,10 +734,10 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
 }
 
 #[test]
-fn oversampled_voice_output_tap_reports_true_channels_bytes_and_supports_rate_handoff() {
+fn oversampled_voice_output_tap_reports_true_channels_and_bytes() {
     // Regression for A1.5: an oversampled `VoiceOutput` tap must report its true channel
     // layout (2 channels for stereo, never 4 or 8), charge `channels * rate.quantum() * 4`
-    // bytes per quantum, write `rate.quantum()` frames per quantum, and hand off across rates.
+    // bytes per quantum and write `rate.quantum()` frames per quantum.
     use crate::oversampling::InstrumentRate;
     let build_plan = |rate: InstrumentRate| {
         let ir = GraphIr::builder()
@@ -838,22 +840,4 @@ fn oversampled_voice_output_tap_reports_true_channels_bytes_and_supports_rate_ha
         );
         assert!(captured.iter().any(|s| s.abs() > 0.01));
     }
-
-    // Handoff across 1x -> 2x -> 4x succeeds cleanly without Geometry error.
-    let mut store = ObservationSubscriptions::prepare(&profile, &plan_1x).expect("store");
-    let slot_1x = plan_1x
-        .resolve_tap(NodeId::new(2), PortId::FIRST)
-        .expect("tap");
-    let id = store.subscribe(&plan_1x, slot_1x).expect("subscribe");
-    let budget = crate::quantities::PreparedBytes::limit(64 * 1024).expect("budget");
-    let h12 = store
-        .prepare_handoff(&plan_1x, &plan_2x, budget)
-        .expect("1x -> 2x handoff prepares");
-    store.handoff(&h12).expect("1x -> 2x handoff applies");
-    assert_eq!(store.channels(id), Some(2));
-    let h24 = store
-        .prepare_handoff(&plan_2x, &plan_4x, budget)
-        .expect("2x -> 4x handoff prepares");
-    store.handoff(&h24).expect("2x -> 4x handoff applies");
-    assert_eq!(store.channels(id), Some(2));
 }

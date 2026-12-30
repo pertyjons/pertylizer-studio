@@ -7,7 +7,7 @@ use perty_engine::ir::{
     SignalDomain,
 };
 use perty_engine::observe::{
-    ObservationHandoffError, ObservationSubscriptions, TelemetryRefused, TelemetryTransport,
+    ObservationSubscriptions, TelemetryHandoffError, TelemetryRefused, TelemetryTransport,
 };
 use perty_engine::oversampling::InstrumentRate;
 use perty_engine::plan::CompiledPlan;
@@ -207,16 +207,7 @@ fn telemetry_is_bit_invariant_and_allocation_free_on_audio_thread() {
     let (producer, mut consumer) =
         TelemetryTransport::prepare(&prof, &plan, TapCount::limit(4).unwrap()).unwrap();
     let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
-    let bytes_without_tel = store.prepared_bytes().unwrap().get();
-    assert!(store.is_pristine());
     store.attach_telemetry(producer);
-    let bytes_with_tel = store.prepared_bytes().unwrap().get();
-    assert!(
-        bytes_with_tel > bytes_without_tel + 4 * 8 * Q as u64 * 4,
-        "ObservationSubscriptions::prepared_bytes must account for attached telemetry rings"
-    );
-    assert!(store.is_pristine());
-
     let handle = consumer.subscribe(&plan, tap).unwrap();
     let mut rig = Rig::open(&prof, &plan);
     let mut observed_out = Vec::new();
@@ -257,10 +248,6 @@ fn telemetry_is_bit_invariant_and_allocation_free_on_audio_thread() {
         "ADR-0027 clause 3: telemetry must not alter any audio sample"
     );
     assert_eq!(captured, baseline[Q..]);
-    assert!(
-        !store.is_pristine(),
-        "store with rendered telemetry producer must no longer report is_pristine()"
-    );
 }
 
 #[test]
@@ -312,9 +299,6 @@ fn handoff_remaps_reordered_taps_updates_rate_and_ends_removed_taps() {
     let _ = Rig::open(&prof, &old).render_quanta(4, Some(&mut store));
 
     // Prepare handoffs off-thread and apply at boundary with zero audio allocations.
-    let store_handoff = store
-        .prepare_handoff(&old, &new, PreparedBytes::limit(65_536).unwrap())
-        .unwrap();
     let tel_handoff = store
         .telemetry_mut()
         .unwrap()
@@ -323,7 +307,7 @@ fn handoff_remaps_reordered_taps_updates_rate_and_ends_removed_taps() {
     store.telemetry_mut().unwrap().stage_handoff(tel_handoff);
 
     let allocs = allocation_counter::measure(|| {
-        store.handoff(&store_handoff).unwrap();
+        store.follow_plan(new.id());
     });
     assert_eq!(
         allocs.count_total, 0,
@@ -398,7 +382,7 @@ fn validation_refuses_invalid_inputs_by_name() {
         producer
             .prepare_handoff(&plan, &plan2, PreparedBytes::measured(0))
             .unwrap_err(),
-        ObservationHandoffError::Bytes
+        TelemetryHandoffError::Bytes
     );
 
     // Foreign-transport handoff and stale-generation same-plan replay are refused with Origin.
@@ -409,7 +393,7 @@ fn validation_refuses_invalid_inputs_by_name() {
         .unwrap();
     assert_eq!(
         producer.handoff(&foreign_handoff),
-        Err(ObservationHandoffError::Origin)
+        Err(TelemetryHandoffError::Origin)
     );
     let same_plan_handoff = producer
         .prepare_handoff(&plan, &plan, PreparedBytes::limit(65_536).unwrap())
@@ -417,7 +401,7 @@ fn validation_refuses_invalid_inputs_by_name() {
     producer.handoff(&same_plan_handoff).unwrap();
     assert_eq!(
         producer.handoff(&same_plan_handoff),
-        Err(ObservationHandoffError::Origin),
+        Err(TelemetryHandoffError::Origin),
         "replaying a same-plan handoff on a newer generation must be refused"
     );
 }
@@ -512,30 +496,24 @@ fn unread_frames_before_first_read_across_multiple_handoffs_are_reported_dropped
     let _ = Rig::open(&prof, &p1).render_quanta(4, Some(&mut store));
 
     // Handoff p1 -> p2, then write 2 rendered quanta (128 frames) on p2 without reading.
-    let s12 = store
-        .prepare_handoff(&p1, &p2, PreparedBytes::limit(65_536).unwrap())
-        .unwrap();
     let t12 = store
         .telemetry_mut()
         .unwrap()
         .prepare_handoff(&p1, &p2, PreparedBytes::limit(65_536).unwrap())
         .unwrap();
     store.telemetry_mut().unwrap().stage_handoff(t12);
-    store.handoff(&s12).unwrap();
+    store.follow_plan(p2.id());
     let _ = store.telemetry_mut().unwrap().take_retired_handoff();
     let _ = Rig::open(&prof, &p2).render_quanta(3, Some(&mut store));
 
     // Handoff p2 -> p3, then write 2 rendered quanta (128 frames) on p3 before the first read.
-    let s23 = store
-        .prepare_handoff(&p2, &p3, PreparedBytes::limit(65_536).unwrap())
-        .unwrap();
     let t23 = store
         .telemetry_mut()
         .unwrap()
         .prepare_handoff(&p2, &p3, PreparedBytes::limit(65_536).unwrap())
         .unwrap();
     store.telemetry_mut().unwrap().stage_handoff(t23);
-    store.handoff(&s23).unwrap();
+    store.follow_plan(p3.id());
     let _ = store.telemetry_mut().unwrap().take_retired_handoff();
     let _ = Rig::open(&prof, &p3).render_quanta(3, Some(&mut store));
 
@@ -595,13 +573,6 @@ fn concurrent_handoffs_and_rapid_resubscribe_never_tear_or_overwrite_successor()
                     )
                     .unwrap();
             }
-            let s_handoff = store
-                .prepare_handoff(
-                    &active_plan,
-                    &next_plan,
-                    PreparedBytes::limit(65_536).unwrap(),
-                )
-                .unwrap();
             let t_handoff = store
                 .telemetry_mut()
                 .unwrap()
@@ -612,7 +583,7 @@ fn concurrent_handoffs_and_rapid_resubscribe_never_tear_or_overwrite_successor()
                 )
                 .unwrap();
             store.telemetry_mut().unwrap().stage_handoff(t_handoff);
-            store.handoff(&s_handoff).unwrap();
+            store.follow_plan(next_plan.id());
             let _ = store.telemetry_mut().unwrap().take_retired_handoff();
             active_plan = next_plan;
             rig = Rig::open(&prof, &active_plan);
@@ -747,6 +718,6 @@ fn a_handoff_that_maps_two_taps_to_one_is_refused() {
                 Some(dst)
             })
             .unwrap_err(),
-        ObservationHandoffError::Geometry
+        TelemetryHandoffError::Geometry
     );
 }

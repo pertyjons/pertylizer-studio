@@ -6,10 +6,7 @@
 //! receives nothing. A copy is the whole of what observation costs the render, and it is
 //! the same copy whether or not anyone reads.
 
-use super::{
-    ObservationGeneration, ObservationHandoff, ObservationHandoffError, ObservationRead,
-    ObservationSubscriptions, Subscription, SubscriptionId,
-};
+use super::{ObservationRead, ObservationSubscriptions, Subscription, SubscriptionId};
 use crate::plan::{BufferRegion, PlanId, TapTarget};
 use crate::time::FrameCount;
 
@@ -95,82 +92,23 @@ impl Subscription {
 }
 
 impl ObservationSubscriptions {
-    /// Apply only at the matching sound transition's boundary, before rendering
-    /// the successor. Preflight all entries before touching any cursor or binding.
-    /// Old unread frames are counted as dropped; every subsequent read names the
-    /// successor plan, so samples from different plans are never mixed unlabelled.
-    /// The descriptor is borrowed and must be returned for off-thread destruction.
+    /// Go over to `plan` at the boundary where its sound takes over.
     ///
-    /// # Errors
-    /// Foreign/stale handoff or subscription changes; the store is untouched.
-    pub fn handoff(
-        &mut self,
-        prepared: &ObservationHandoff,
-    ) -> Result<(), ObservationHandoffError> {
-        if self.id != prepared.store
-            || self.plan != prepared.old
-            || self.generation != prepared.generation
-        {
-            return Err(ObservationHandoffError::Origin);
-        }
-        if self.subscriptions.len() != prepared.rows.len()
-            || self
-                .subscriptions
-                .iter()
-                .zip(&prepared.rows)
-                .any(|(subscription, row)| {
-                    subscription.tap != row.source.tap
-                        || subscription.metadata != row.source.metadata
-                        || subscription.channels != row.source.channels
-                        || subscription.capacity_frames != row.source.capacity_frames
-                })
-        {
-            return Err(ObservationHandoffError::Changed);
-        }
-        if self.subscriptions.iter().any(|subscription| {
-            subscription.capacity_frames == 0
-                || subscription.channels == 0
-                || subscription.channels != subscription.metadata.layout.channels()
-                || subscription
-                    .capacity_frames
-                    .checked_mul(subscription.channels)
-                    != Some(subscription.ring.len())
-                || subscription.consumed > subscription.written
-                || u64::try_from(subscription.capacity_frames)
-                    .ok()
-                    .is_none_or(|capacity| subscription.written - subscription.consumed > capacity)
-        }) {
-            return Err(ObservationHandoffError::Geometry);
-        }
-        for (subscription, row) in self.subscriptions.iter_mut().zip(&prepared.rows) {
+    /// Every subscription of this store ends, and its unread frames count as dropped. The
+    /// host subscribes afresh. Attached telemetry follows when its staged handoff leads to
+    /// `plan`, and ends otherwise.
+    pub fn follow_plan(&mut self, plan: PlanId) {
+        for subscription in &mut self.subscriptions {
             let unread = subscription.written.saturating_sub(subscription.consumed);
             subscription.dropped_since_read =
                 subscription.dropped_since_read.saturating_add(unread);
             subscription.consumed = subscription.written;
-            subscription.tap = row.destination;
-            if let Some(metadata) = row.destination_metadata {
-                subscription.metadata = metadata;
-            }
+            subscription.tap = None;
         }
-        self.plan = prepared.new;
-        self.generation = prepared.successor;
         if let Some(telemetry) = self.telemetry.as_mut() {
-            telemetry.apply_staged_handoff(prepared.old, prepared.new);
+            telemetry.apply_staged_handoff(self.plan, plan);
         }
-        Ok(())
-    }
-}
-
-impl ObservationHandoff {
-    pub const fn new_plan(&self) -> PlanId {
-        self.new
-    }
-    pub const fn successor_generation(&self) -> ObservationGeneration {
-        self.successor
-    }
-
-    pub(crate) fn matches_installed(&self, store: &ObservationSubscriptions) -> bool {
-        store.id == self.store && store.plan == self.new && store.generation == self.successor
+        self.plan = plan;
     }
 }
 
@@ -209,7 +147,6 @@ impl ObservationSubscriptions {
         let dropped = core::mem::take(&mut subscription.dropped_since_read);
         Some(ObservationRead {
             plan: self.plan,
-            generation: self.generation,
             ended: subscription.tap.is_none(),
             frames: FrameCount::new(frames),
             dropped: FrameCount::new(dropped),

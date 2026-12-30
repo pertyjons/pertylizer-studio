@@ -320,7 +320,6 @@ fn loss_without_a_final_callback_cancels_transit_and_runtime_ownership() {
     let play = control.prepare_play(SampleTime::ZERO).unwrap();
     let unpublished_stop = control.prepare_stop(SampleTime::new(64)).unwrap();
     audio.enqueue(play).unwrap();
-    control.close_admission();
     audio.close_after_quiescence().unwrap();
     audio.close_after_quiescence().unwrap();
     let receipt = control.collect(audio.take_completed().unwrap()).unwrap();
@@ -330,10 +329,6 @@ fn loss_without_a_final_callback_cancels_transit_and_runtime_ownership() {
         SessionOutcome::Cancelled
     );
     assert!(!control.has_outstanding());
-    assert!(matches!(
-        control.prepare_stop(SampleTime::new(64)),
-        Err(SessionError::Closed)
-    ));
 }
 
 #[test]
@@ -478,7 +473,6 @@ fn malformed_callback_is_terminal_silent_and_keeps_unadopted_commands_collectabl
         let (packet, error) = audio.enqueue(packet).unwrap_err();
         assert_eq!(error, SessionTransferError::Closed);
         let _receipt = control.cancel(packet).unwrap();
-        control.close_admission();
         audio.close_after_quiescence().unwrap();
         let receipt = control.collect(audio.take_completed().unwrap()).unwrap();
         assert_eq!(receipt.outcome, SessionOutcome::Cancelled);

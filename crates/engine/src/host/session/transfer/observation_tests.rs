@@ -112,7 +112,6 @@ fn run(reader: Reader, partition: usize) -> Observed {
                         length += read.frames.as_usize().expect("frames");
                         dropped += read.dropped.as_u64();
                         assert_eq!(read.plan, observed_plan.id());
-                        assert_eq!(read.generation.as_u64(), 0);
                         assert!(!read.ended);
                     }
                 }),

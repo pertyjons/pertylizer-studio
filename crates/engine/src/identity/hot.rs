@@ -314,16 +314,6 @@ impl LiveNotes {
         false
     }
 
-    pub(crate) fn live_count(&self) -> HeldNoteCount {
-        let mut count = 0_u32;
-        for note in &self.slots {
-            if note.is_some() {
-                count = count.saturating_add(1);
-            }
-        }
-        HeldNoteCount::measured(count)
-    }
-
     /// Which table's occurrences this registry accepts.
     pub const fn id(&self) -> super::TableId {
         self.id

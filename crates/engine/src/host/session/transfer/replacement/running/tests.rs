@@ -245,7 +245,7 @@ fn incoming_external_note_ranges_refuse_before_native_build_or_credit_mutation()
         PlanDeclarations {
             note_producers: vec![NoteProducerDeclaration {
                 compiled: false,
-                simultaneous_notes: HeldNoteCount::measured(1),
+                simultaneous_notes: crate::quantities::HeldNoteCount::measured(1),
                 simultaneous_holds: EventCount::NONE,
             }],
             ..PlanDeclarations::default()
@@ -460,7 +460,7 @@ fn begin(
     let mut returned = None;
     assert_eq!(
         crate::tests::render_allocation::count_allocs(
-            || returned = Some(audio.begin_running_replacement(candidate).unwrap())
+            || returned = Some(audio.begin_running_replacement(candidate, None).unwrap())
         ),
         0
     );
@@ -476,7 +476,8 @@ fn fade(
         crate::tests::render_allocation::count_allocs(|| audio
             .render_running_replacement(
                 candidate,
-                AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap()
+                AudioBlockMut::new(&mut output, frames, ChannelLayout::Mono).unwrap(),
+                None
             )
             .unwrap()),
         0
@@ -574,7 +575,8 @@ fn interrupted_fade_silences_the_outer_block_and_promotes_only_a_closed_origin()
                 audio
                     .render_running_replacement(
                         &mut candidate,
-                        AudioBlockMut::new(&mut output, 256, ChannelLayout::Mono).unwrap()
+                        AudioBlockMut::new(&mut output, 256, ChannelLayout::Mono).unwrap(),
+                        None
                     )
                     .is_err()
             );
@@ -734,21 +736,6 @@ fn running_oscillators_match_independently_started_ordinary_players_at_four_rate
 }
 
 #[test]
-fn retirement_counts_an_old_compiled_onset_during_the_fade() {
-    let (mut control, mut audio) = crate::host::session::transfer::tests::setup_notes();
-    audio
-        .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
-        .unwrap();
-    render(&mut audio, 256); // Clock 192; the old onset at 192 is still ahead.
-    collect(&mut control, &mut audio);
-    let at = audio.clock();
-    let mut candidate = begin(&mut audio, candidate(&mut control, at));
-    fade(&mut audio, &mut candidate, 64);
-    let receipt = control.collect_replacement(candidate).unwrap();
-    assert_eq!(receipt.retired_compiled_notes.get(), 1);
-}
-
-#[test]
 fn maximum_timeline_late_publication_is_refused_once_and_returns_its_credit() {
     use crate::schedule::{CompiledPayload, PlanEvent};
     let (mut control, mut audio) = playing();
@@ -809,7 +796,8 @@ fn ordinary_render_or_closed_successor_interrupts_instead_of_bypassing_the_fade(
             audio
                 .render_running_replacement(
                     &mut candidate,
-                    AudioBlockMut::new(&mut output, 256, ChannelLayout::Mono).unwrap()
+                    AudioBlockMut::new(&mut output, 256, ChannelLayout::Mono).unwrap(),
+                    None
                 )
                 .is_err()
         );
@@ -838,7 +826,8 @@ fn repeating_a_completed_fade_latches_a_terminal_interrupted_outcome() {
         audio
             .render_running_replacement(
                 &mut candidate,
-                AudioBlockMut::new(&mut output, 64, ChannelLayout::Mono).unwrap()
+                AudioBlockMut::new(&mut output, 64, ChannelLayout::Mono).unwrap(),
+                None
             )
             .is_err()
     );
@@ -866,7 +855,7 @@ fn early_begin_keeps_the_candidate_ready_and_a_second_preparation_refuses() {
         control.prepare_running_replacement(plan.into(), stream, request(), |_| Some(at)),
         Err(PlanReplacementError::RunningTransport)
     ));
-    let (prepared, error) = audio.begin_running_replacement(prepared).unwrap_err();
+    let (prepared, error) = audio.begin_running_replacement(prepared, None).unwrap_err();
     assert!(matches!(error, PlanReplacementError::State));
     assert!(prepared.outcome().is_none());
     render(&mut audio, 64);
@@ -894,7 +883,8 @@ fn a_post_fade_clock_failure_replaces_installed_with_interrupted_and_silences_th
         audio
             .render_running_replacement(
                 &mut candidate,
-                AudioBlockMut::new(&mut output, 256, ChannelLayout::Mono).unwrap()
+                AudioBlockMut::new(&mut output, 256, ChannelLayout::Mono).unwrap(),
+                None
             )
             .is_err()
     );

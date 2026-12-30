@@ -105,7 +105,7 @@ fn exact_running_reset_uses_actual_fade_acknowledgement_and_cold_collection() {
         .unwrap();
     assert!(candidate.outcome().is_none());
     assert!(control.has_replacements());
-    let mut candidate = audio.begin_running_replacement(candidate).unwrap();
+    let mut candidate = audio.begin_running_replacement(candidate, None).unwrap();
     assert!(
         candidate.outcome().is_none(),
         "begin is not fade completion"
@@ -117,6 +117,7 @@ fn exact_running_reset_uses_actual_fade_acknowledgement_and_cold_collection() {
                 .render_running_replacement(
                     &mut candidate,
                     AudioBlockMut::new(&mut faded, 64, ChannelLayout::Mono).unwrap(),
+                    None,
                 )
                 .unwrap();
         }),

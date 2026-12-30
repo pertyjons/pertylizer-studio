@@ -14,7 +14,7 @@ use crate::{
     node::kernels::PreparedNode,
     plan::{CompiledPlan, NodeSlot},
     profile::HostProfile,
-    quantities::{EventCount, HeldNoteCount, PreparedBytes},
+    quantities::{EventCount, PreparedBytes},
     schedule::AdmittedCompiledStream,
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
 };
@@ -66,7 +66,6 @@ pub(super) struct RunningReset {
     pub(super) stage: RunningStage,
     pub(super) faded: FrameCount,
     pub(super) scratch: Vec<f32>,
-    pub(super) bytes: PreparedBytes,
     /// What this replacement may still use of its metadata allowance.
     pub(super) spare: PreparedBytes,
     /// LFOs of the outgoing plan and their successors, which take over their state at B.
@@ -160,7 +159,7 @@ fn initialize_at(
 fn scratch_layout(
     request: RunningReplacementRequest,
     controller_bytes: PreparedBytes,
-) -> Result<(usize, PreparedBytes, PreparedBytes), PlanReplacementError> {
+) -> Result<(usize, PreparedBytes), PlanReplacementError> {
     let samples = (QUANTUM_FRAMES as usize)
         .checked_mul(request.profile.capabilities().channel_layout().channels())
         .ok_or(PlanReplacementError::RunningBytes)?;
@@ -179,18 +178,14 @@ fn scratch_layout(
     let spare = allowance
         .checked_sub(bytes)
         .ok_or(PlanReplacementError::RunningBytes)?;
-    Ok((
-        samples,
-        PreparedBytes::measured(bytes),
-        PreparedBytes::measured(spare),
-    ))
+    Ok((samples, PreparedBytes::measured(spare)))
 }
 
 fn prepare_scratch(
     request: RunningReplacementRequest,
     controller_bytes: PreparedBytes,
-) -> Result<(Vec<f32>, PreparedBytes, PreparedBytes), PlanReplacementError> {
-    let (samples, bytes, spare) = scratch_layout(request, controller_bytes)?;
+) -> Result<(Vec<f32>, PreparedBytes), PlanReplacementError> {
+    let (samples, spare) = scratch_layout(request, controller_bytes)?;
     let mut scratch = Vec::new();
     scratch
         .try_reserve_exact(samples)
@@ -199,7 +194,7 @@ fn prepare_scratch(
         return Err(PlanReplacementError::RunningBytes);
     }
     scratch.resize(samples, 0.0);
-    Ok((scratch, bytes, spare))
+    Ok((scratch, spare))
 }
 
 fn boundary_anchor(
@@ -281,13 +276,7 @@ impl SessionControl {
                 lfos.push((from, into));
             }
         }
-        let lfos = lfos.into_boxed_slice();
-        reset.bytes = u64::try_from(size_of_val(&*lfos))
-            .ok()
-            .and_then(|added| reset.bytes.get().checked_add(added))
-            .map(PreparedBytes::measured)
-            .ok_or(PlanReplacementError::RunningBytes)?;
-        reset.lfos = Some(lfos);
+        reset.lfos = Some(lfos.into_boxed_slice());
         Ok(())
     }
 
@@ -381,7 +370,7 @@ impl SessionControl {
         if control.control.has_replacement_obligations() {
             return Err(PlanReplacementError::NoteObligations);
         }
-        let (scratch, bytes, spare) = prepare_scratch(request, control.bytes)?;
+        let (scratch, spare) = prepare_scratch(request, control.bytes)?;
         let boundary =
             choose_boundary(expected_anchor).ok_or(PlanReplacementError::RunningBoundary)?;
         let anchor = boundary_anchor(expected_anchor, boundary, self.acknowledged.clock)?;
@@ -395,22 +384,16 @@ impl SessionControl {
             epoch: self.origin.epoch,
             plan: control.origin.plan,
             prepared_from_table: self.origin.table,
-            old_plan: self.origin.plan,
-            observation: None,
-            observation_outcome: super::ObservationReplacementOutcome::NotAttached,
             command_watermark: self.acknowledged_serial,
             control,
             audio,
             outcome: None,
-            outgoing_table: None,
-            retired_compiled_notes: HeldNoteCount::NONE,
             running: RunningReset {
                 expected_anchor,
                 anchor,
                 stage: RunningStage::Ready,
                 faded: FrameCount::new(0),
                 scratch,
-                bytes,
                 spare,
                 lfos: None,
             },

@@ -67,7 +67,7 @@ others are engine tests.
 | IO-INV-006 | `queued_retrigger_retains_the_first_backend_error_after_retirement`. |
 | Compiled session | `delayed_collection_preserves_stop_and_resume_under_every_partition`, `actual_threads_prepare_and_render_with_disjoint_mutable_owners`, `loss_without_a_final_callback_cancels_transit_and_runtime_ownership` |
 | Running reset | `prepared_start_cuts_crossing_notes_and_plays_later_onsets`, `running_fade_has_the_same_endpoint_and_receipt_under_every_partition`, `interrupted_fade_silences_the_outer_block_and_promotes_only_a_closed_origin`, `a_carried_lfo_sounds_as_if_nothing_was_edited`, `streaming_arrangement_applies_live_parameters_and_running_replacement_with_last_valid_plan` |
-| Observation | `actual_session_taps_are_passive_across_partitions_transport_and_subscriber_stalls`, `observers_follow_actual_successor_quanta_without_changing_sound` |
+| Observation | `actual_session_taps_are_passive_across_partitions_transport_and_subscriber_stalls`, `telemetry_follows_the_new_plan_before_the_fade_without_changing_sound` |
 
 ## Studio output
 
@@ -207,10 +207,11 @@ the running arrangement and its metadata.
 ### Session observation
 
 `SessionAudio::render_observed` passes rendered quanta to the meters and scopes. Idle quanta
-give no samples. [ADR-0084](../decisions/ADR-0084-observation-tap-handoff.md) moves the
-readers to the new plan when a running reset is admitted; they read the new sound before the
-fade gain. A failed handoff ends the old readers and never refuses the sound. A refused sound
-leaves the readers alone.
+give no samples. Under
+[ADR-0084](../decisions/ADR-0084-observation-tap-handoff.md) Analyze follows to the new plan
+when a running reset begins, and the mixer meters get new readers. They read the new sound
+before the fade gain. A failed handoff ends the old readers and never refuses the sound. A
+refused sound leaves the readers alone.
 
 ### Live notes
 

@@ -2361,10 +2361,6 @@ impl PreparedRenderer {
         }
     }
 
-    pub(crate) fn readmission_retired_notes(&self) -> crate::quantities::HeldNoteCount {
-        self.live_notes.live_count()
-    }
-
     /// Both streams meet at a drained output boundary. Pending live input belongs to
     /// that engine time and must reach both kernels throughout a replacement fade.
     pub(crate) fn inherit_input(&mut self, old: &Self) {
