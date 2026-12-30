@@ -9,32 +9,18 @@ fn queue_articulated_applies_glide_vibrato_and_polyphonic_legato_without_stealin
             VibratoShape,
         },
         host::{
-            EndpointId,
-            input::{InputCapacity, InputLimits, SimulatedNoteInput},
+            ConnectionGeneration,
             live::{AuditionId, AuditionOutcome, LiveInputStream},
         },
+        midi_input::Midi1Input,
         quantities::{Hertz, MidiNote, PreparedBytes, Semitones},
-        recording::notes::Midi1Input,
     };
 
     let make_sources = || {
-        let mut s0 = SimulatedNoteInput::new(
-            EndpointId::new("seq".into()).unwrap(),
-            InputLimits {
-                cells: InputCapacity::new(8).unwrap(),
-                bytes: PreparedBytes::measured(65536),
-            },
-        )
-        .unwrap();
-        let mut s1 = SimulatedNoteInput::new(
-            EndpointId::new("monitor".into()).unwrap(),
-            InputLimits {
-                cells: InputCapacity::new(8).unwrap(),
-                bytes: PreparedBytes::measured(65536),
-            },
-        )
-        .unwrap();
-        [s0.begin().unwrap(), s1.begin().unwrap()]
+        [
+            ConnectionGeneration::issue().unwrap(),
+            ConnectionGeneration::issue().unwrap(),
+        ]
     };
 
     // 1. Glide (relative & key) and vibrato alter pitch trajectory deterministically across
@@ -982,22 +968,13 @@ fn queue_articulated_refuses_absolute_key_glide_on_unpitched_plan_without_consum
             ArticulationError, GlideInterpolation, GlideSource, NoteArticulation, NoteGlideIntent,
         },
         host::{
-            EndpointId,
-            input::{InputCapacity, InputLimits, SimulatedNoteInput},
+            ConnectionGeneration,
             live::{AuditionId, LiveInputError, LiveInputStream},
         },
+        midi_input::Midi1Input,
         quantities::{MidiNote, PreparedBytes},
-        recording::notes::Midi1Input,
     };
-    let mut input = SimulatedNoteInput::new(
-        EndpointId::new("unpitched".into()).unwrap(),
-        InputLimits {
-            cells: InputCapacity::new(4).unwrap(),
-            bytes: PreparedBytes::measured(65536),
-        },
-    )
-    .unwrap();
-    let source = input.begin().unwrap();
+    let source = ConnectionGeneration::issue().unwrap();
     let plan = plan(); // gated_constant has no scope tuning
     let note = plan.resolve_note(ENVELOPE).unwrap();
     let mut live = LiveInputStream::prepare(

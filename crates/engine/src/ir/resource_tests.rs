@@ -347,7 +347,6 @@ fn forbidden_sampler_trigger_retains_semantic_error_and_matching_initial_advisor
         l.mixing(),
         l.memory(),
         l.script(),
-        l.recording(),
         CostBudget::new(CostRatio::limit(1e-9).unwrap()).unwrap(),
     )
     .unwrap();

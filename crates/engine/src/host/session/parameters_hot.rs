@@ -11,10 +11,6 @@ use crate::render::{EventEnvelope, EventPayload, TimedEvent};
 use crate::time::{SampleTime, StreamEpoch, TimeSource};
 
 impl SessionParameters {
-    pub(crate) const fn has_cells(&self) -> bool {
-        !self.cells.is_empty()
-    }
-
     /// Publish or coalesce a new value for a prepared quantum-rate slot.
     /// Returns the superseded pending version, if any.
     pub(super) fn update(

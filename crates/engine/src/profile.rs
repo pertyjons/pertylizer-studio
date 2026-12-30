@@ -34,9 +34,6 @@ macro_rules! accessors {
     };
 }
 
-mod capture;
-pub use capture::{CaptureLimits, CaptureLimitsInput};
-
 /// Refuse a zero capacity, naming the field rather than the type.
 ///
 /// The group constructors take already-built newtypes, so a caller can hand them a
@@ -61,12 +58,6 @@ fn nonzero(field: &'static str, value: u64) -> Result<(), ProfileError> {
 /// *both* fields, because naming one leaves the reader guessing which to change.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum ProfileError {
-    /// The tracker includes captured notes as well as pre-capture held state.
-    #[error("max_tracked_input_notes {tracked} is below max_held_notes_per_take {held}")]
-    CaptureTrackerBelowHeld {
-        tracked: crate::quantities::TrackedInputNoteCount,
-        held: HeldNoteCount,
-    },
     /// A single field was outside its own domain.
     #[error("profile field out of range: {0}")]
     Quantity(#[from] QuantityError),
@@ -1005,65 +996,6 @@ impl ScriptLimits {
     }
 }
 
-/// Recording capacities.
-///
-/// The profile's only **session limits** (`HOST-INV-020`): how long a take runs is
-/// not knowable when the plan is compiled, so reaching one stops the activity with
-/// a counted diagnostic and keeps everything already recorded. It never drops or
-/// overwrites a note, because a played note is authored data the moment it exists.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[must_use]
-pub struct RecordingLimits {
-    max_held_notes_per_take: HeldNoteCount,
-    max_recorded_events_per_take: EventCount,
-    capture: Option<CaptureLimits>,
-}
-
-impl RecordingLimits {
-    /// Recording limits.
-    pub fn new(
-        max_held_notes_per_take: HeldNoteCount,
-        max_recorded_events_per_take: EventCount,
-    ) -> Result<Self, ProfileError> {
-        nonzero(
-            "max_held_notes_per_take",
-            u64::from(max_held_notes_per_take.get()),
-        )?;
-        nonzero(
-            "max_recorded_events_per_take",
-            u64::from(max_recorded_events_per_take.get()),
-        )?;
-        Ok(Self {
-            max_held_notes_per_take,
-            max_recorded_events_per_take,
-            capture: None,
-        })
-    }
-
-    /// Supply all eight required capture settings. The two-field constructor alone
-    /// supports existing plan declarations but does not admit a recording reservation.
-    pub fn with_capture(mut self, capture: CaptureLimits) -> Result<Self, ProfileError> {
-        if capture.max_tracked_input_notes().get() < self.max_held_notes_per_take.get() {
-            return Err(ProfileError::CaptureTrackerBelowHeld {
-                tracked: capture.max_tracked_input_notes(),
-                held: self.max_held_notes_per_take,
-            });
-        }
-        self.capture = Some(capture);
-        Ok(self)
-    }
-
-    /// Missing settings are explicit; no fixture values are production defaults.
-    pub const fn capture(&self) -> Option<CaptureLimits> {
-        self.capture
-    }
-
-    accessors! {
-        max_held_notes_per_take: HeldNoteCount, "Notes one take may hold at once.";
-        max_recorded_events_per_take: EventCount, "Events one take may record.";
-    }
-}
-
 /// The advisory cost budget.
 ///
 /// `HOST-INV-015`: it never refuses. Exceeding it is a `CompileWarning` carrying
@@ -1111,7 +1043,6 @@ pub struct RenderLimits {
     mixing: MixingLimits,
     memory: MemoryLimits,
     script: ScriptLimits,
-    recording: RecordingLimits,
     cost: CostBudget,
     sampler_selection: Option<crate::sample::selection::SelectionLimits>,
 }
@@ -1121,7 +1052,7 @@ impl RenderLimits {
         self.sampler_selection
     }
 
-    /// Assemble the ten groups, validating the one relation that spans two of
+    /// Assemble the nine groups, validating the one relation that spans two of
     /// them.
     #[allow(
         clippy::too_many_arguments,
@@ -1136,7 +1067,6 @@ impl RenderLimits {
         mixing: MixingLimits,
         memory: MemoryLimits,
         script: ScriptLimits,
-        recording: RecordingLimits,
         cost: CostBudget,
     ) -> Result<Self, ProfileError> {
         if script.script_host_slots_per_voice() < script.mod_matrix_slots_per_voice() {
@@ -1154,7 +1084,6 @@ impl RenderLimits {
             mixing,
             memory,
             script,
-            recording,
             cost,
             sampler_selection: None,
         })
@@ -1302,7 +1231,6 @@ impl RenderLimits {
                 SlotCount::limit(16)?,
                 SlotCount::limit(16)?,
             )?,
-            RecordingLimits::new(HeldNoteCount::limit(32)?, EventCount::limit(4_096)?)?,
             CostBudget::new(CostRatio::limit(0.15)?)?,
         )
     }
@@ -1316,7 +1244,6 @@ impl RenderLimits {
         mixing: MixingLimits, "Mixing extents.";
         memory: MemoryLimits, "Prepared-memory budgets.";
         script: ScriptLimits, "Per-program script capacities.";
-        recording: RecordingLimits, "Recording session limits.";
         cost: CostBudget, "The advisory cost budget.";
     }
 }

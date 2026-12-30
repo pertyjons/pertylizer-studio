@@ -75,8 +75,7 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
     use perty_engine::{
         compile::{RenderConfig, compile},
         host::{
-            EndpointId,
-            input::{InputCapacity, InputLimits, SimulatedNoteInput},
+            ConnectionGeneration,
             live::{AuditionId, LiveInputStream},
         },
         ingress::ReleaseCause,
@@ -84,12 +83,12 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
             ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, NoteProducerDeclaration,
             PlanDeclarations, PortId, SignalDomain, StealingPolicy, VoiceAllocation,
         },
+        midi_input::Midi1Input,
         profile::HostProfile,
         quantities::{
             Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, NormalizedValue,
             PreparedBytes, SampleRate, Seconds, VoiceCount,
         },
-        recording::notes::Midi1Input,
         render::AudioBlockMut,
         time::{FrameCount, SampleTime},
         tuning::PreparedTuning,
@@ -176,19 +175,8 @@ fn slice7_live_preview_expanded_voices_articulations_and_stealing() {
                 .into_plan()
                 .unwrap();
             let slot = plan.resolve_note(CoreNode::new(2)).unwrap();
-            let source = |name: &str| {
-                SimulatedNoteInput::new(
-                    EndpointId::new(name.into()).unwrap(),
-                    InputLimits {
-                        cells: InputCapacity::new(32).unwrap(),
-                        bytes: PreparedBytes::measured(65536),
-                    },
-                )
-                .unwrap()
-                .begin()
-                .unwrap()
-            };
-            let (src, other) = (source("Phase6 live test"), source("Phase6 other"));
+            let source = || ConnectionGeneration::issue().unwrap();
+            let (src, other) = (source(), source());
             let stream = LiveInputStream::prepare(
                 plan,
                 profile,

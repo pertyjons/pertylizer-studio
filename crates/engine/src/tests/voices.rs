@@ -6,10 +6,8 @@
 //! is not, and that the report charges exactly what preparation holds per instance.
 
 use crate::compile::{RenderConfig, compile};
-#[cfg(feature = "simulated-ingress")]
 use crate::identity::ProducerId;
 use crate::identity::Resolution;
-#[cfg(feature = "simulated-ingress")]
 use crate::ingress::{ExhaustedResource, IngressRefused, PerformanceIngress};
 use crate::ir::{
     ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId,

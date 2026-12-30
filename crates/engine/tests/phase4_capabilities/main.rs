@@ -335,12 +335,6 @@ fn b1_modal_resonator_follows_scope_prepared_tuning_and_preserves_12tet_bit_exac
 }
 
 // ============================================================================
-// Phase 4b (B2): Global plan-migration expansion across Stage 9–11 inserts
-// ============================================================================
-#[cfg(feature = "simulated-ingress")]
-mod phase4b_global_migration;
-
-// ============================================================================
 // Phase 4c (B4): Sampler native stereo outputs (`out_l`/`out_r`) & `loop_crossfade`
 // ============================================================================
 mod phase4c_sampler_capabilities;

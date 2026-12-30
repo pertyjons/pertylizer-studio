@@ -98,7 +98,6 @@ fn profile(minimum: u32, maximum: u32) -> HostProfile {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();
@@ -462,14 +461,17 @@ fn grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_f
 {
     use crate::{
         ir::{StealingPolicy, VoiceAllocation},
-        looping::{CompiledLoopStream, LoopSettings},
         node::AMPLIFIER_CONTROL,
         oversampling::InstrumentRate,
+        publish::PublicationArbiter,
         quantities::{Hertz, MidiNote, NormalizedValue, PitchCents, Seconds, Velocity},
         render::AudioBlockMut,
-        schedule::{AdmittedCompiledStream, CompiledPayload as PlanPayload, PlanEvent},
-        time::PlanPosition,
-        transport::LoopInterval,
+        schedule::{
+            AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload as PlanPayload,
+            PlanEvent,
+        },
+        stream::StreamControl,
+        time::{PlanPosition, SampleTime, StreamAnchor},
         tuning::PreparedTuning,
     };
 
@@ -616,25 +618,22 @@ fn grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_f
                               frames: usize|
      -> Vec<f32> {
         let admitted = AdmittedCompiledStream::admit(target_plan, events).unwrap();
-        let mut owner = CompiledLoopStream::prepare(
+        let (mut control, mut renderer) = StreamControl::open(
             target_plan.clone(),
-            admitted,
-            host,
-            LoopSettings::new(
-                LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(1024)).unwrap(),
-                PlanPosition::ZERO,
-                crate::quantities::PreparedBytes::limit(1_000_000).unwrap(),
-            )
-            .unwrap(),
+            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
         )
         .unwrap();
+        let mut scheduler = CompiledEventScheduler::prepare(&mut control, &admitted).unwrap();
+        let mut arbiter = PublicationArbiter::prepare(&host).unwrap();
         let mut out = vec![0.0_f32; frames * 2];
         for chunk in out.chunks_mut(128 * 2) {
             let chunk_frames = chunk.len() / 2;
             assert_eq!(
                 crate::tests::render_allocation::count_allocs(|| {
-                    owner
+                    scheduler
                         .render(
+                            &mut renderer,
+                            &mut arbiter,
                             AudioBlockMut::new(chunk, chunk_frames, ChannelLayout::Stereo).unwrap(),
                         )
                         .unwrap();
@@ -642,7 +641,6 @@ fn grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_f
                 0
             );
         }
-        assert!(owner.fault().is_none());
         out
     };
     let inst2_only = render_with_events(
@@ -745,7 +743,6 @@ fn grouped_local_voice_expansion_sizes_each_instrument_and_isolates_steals_and_f
 fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
     use crate::{
         ir::StealingPolicy,
-        looping::{CompiledLoopStream, LoopSettings},
         node::AMPLIFIER_CONTROL,
         publish::PublicationArbiter,
         quantities::{Hertz, MidiNote, NormalizedValue, Seconds, Velocity},
@@ -753,7 +750,6 @@ fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
         schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent},
         stream::{ActivationRequest, StreamControl},
         time::{PlanPosition, SampleTime, StreamAnchor},
-        transport::LoopInterval,
         tuning::PreparedTuning,
     };
 
@@ -903,7 +899,7 @@ fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
     ];
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
 
-    // 1. Activation path (`stream/crossing.rs`): seeking to position 64 at sample 64 must
+    // 1. Seeking to position 64 at sample 64 must
     //    suppress Note A's crossing release at 192 so Note B (128..384) stays audible.
     let (mut control, mut renderer) = StreamControl::open(
         plan.clone(),
@@ -918,7 +914,6 @@ fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
             ActivationRequest {
                 at: SampleTime::new(64),
                 position: PlanPosition::new(64),
-                loop_interval: None,
             },
         )
         .unwrap();
@@ -942,37 +937,7 @@ fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
         "held note on 1-voice grouped gate was truncated by activation crossing release"
     );
 
-    // 2. Looping path (`looping/hot.rs`): starting inside the loop at 64 renders Note B
-    //    continuously past frame 192 (crossing release) up to its own NoteOff at 384.
-    let mut loop_stream = CompiledLoopStream::prepare(
-        plan.clone(),
-        stream,
-        host,
-        LoopSettings::new(
-            LoopInterval::new(PlanPosition::new(64), PlanPosition::new(512)).unwrap(),
-            PlanPosition::new(64),
-            crate::quantities::PreparedBytes::limit(1_000_000).unwrap(),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let mut out = vec![0.0_f32; 384 * 2];
-    for chunk in out.chunks_mut(128 * 2) {
-        let frames = chunk.len() / 2;
-        loop_stream
-            .render(AudioBlockMut::new(chunk, frames, ChannelLayout::Stereo).unwrap())
-            .unwrap();
-    }
-    assert!(loop_stream.fault().is_none());
-    // Frame 256..320 in output corresponds to plan position 256..320 (after 192 crossing
-    // release + 64-frame carry, well before 384 NoteOff). Note B must still be audible!
-    let post_crossing = &out[256 * 2..320 * 2];
-    assert!(
-        post_crossing.iter().any(|s| s.abs() > 0.05),
-        "held note on 1-voice grouped gate was truncated by crossing release"
-    );
-
-    // 3. Second instrument (nonzero logical identity base = 1): a crossing release on
+    // 2. Second instrument (nonzero logical identity base = 1): a crossing release on
     //    Instrument 2 must be accepted by `scoped_target` and silence the held voice after
     //    its crossing release position (not dropped as a foreign event).
     let slot2 = plan.resolve_note(NodeId::new(12)).unwrap();
@@ -1021,7 +986,6 @@ fn single_voice_grouped_gate_protects_held_note_across_crossing_release() {
             ActivationRequest {
                 at: SampleTime::new(128),
                 position: PlanPosition::new(64),
-                loop_interval: None,
             },
         )
         .unwrap();

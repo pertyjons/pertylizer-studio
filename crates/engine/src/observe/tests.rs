@@ -264,7 +264,6 @@ fn an_activation_adopted_inside_a_block_loses_the_observer_no_quantum() {
             crate::stream::ActivationRequest {
                 at: SampleTime::new(6 * QUANTUM_FRAMES as u64),
                 position: PlanPosition::new(16 * QUANTUM_FRAMES as u64),
-                loop_interval: None,
             },
         )
         .expect("the seek builds");
@@ -329,7 +328,6 @@ fn profile_with_ring(ring: FrameCount) -> HostProfile {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .expect("the overridden limits are internally consistent");
@@ -668,7 +666,6 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .expect("limits");

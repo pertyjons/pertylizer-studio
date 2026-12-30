@@ -24,28 +24,6 @@ fn a_sequence_changes_only_by_being_taken_and_refuses_permanently_at_its_ceiling
 }
 
 #[test]
-fn a_loop_interval_is_half_open_and_positive() {
-    // Half-open for ADR-0046 clause 4's reason: the end frame belongs to the next pass, so
-    // a closed interval would place two events one loop length apart in a window the
-    // periodic extension never checks.
-    let start = PlanPosition::new(100);
-    let end = PlanPosition::new(164);
-    let interval = LoopInterval::new(start, end).expect("a positive interval");
-    assert_eq!(interval.length(), crate::time::FrameCount::new(64));
-
-    assert_eq!(
-        LoopInterval::new(start, start),
-        None,
-        "an empty loop has no periodic extension at all"
-    );
-    assert_eq!(
-        LoopInterval::new(end, start),
-        None,
-        "and neither has an inverted one"
-    );
-}
-
-#[test]
 fn the_exchange_tells_a_pending_candidate_from_an_uncollected_retirement() {
     // `HOST-INV-022`: an offer is refused either way, but only one of the two means the
     // off-thread half has not collected — and a diagnostic that reported one as the other
@@ -80,7 +58,6 @@ fn activation() -> TransportActivation {
         omitted_expressions: 0,
         expressions_after_steal: 0,
         catch_up: Vec::new(),
-        loop_interval: None,
         producers: Vec::new(),
         ended: Vec::new(),
         late: false,

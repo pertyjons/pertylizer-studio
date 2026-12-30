@@ -7,9 +7,7 @@ mod filter;
 mod glide;
 mod inserts;
 mod kernels;
-#[cfg(feature = "simulated-ingress")]
 mod live_allocation;
-#[cfg(feature = "simulated-ingress")]
 mod live_observation;
 mod modulation;
 mod oscillator;

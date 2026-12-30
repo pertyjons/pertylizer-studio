@@ -1,12 +1,9 @@
 //! Owning command handoff between a compiled session's control and audio halves.
 //! The host must retain both halves and queue backing until its backend is quiescent.
 
-pub(crate) mod continuation;
-mod hot;
-pub(super) mod pcm;
-pub use continuation::ContinuationLimits;
 #[cfg(test)]
 mod exact_tests;
+mod hot;
 #[cfg(test)]
 mod parameter_tests;
 pub mod replacement;
@@ -116,8 +113,6 @@ pub struct SessionControl {
     control: StreamControl,
     stream: SessionTimeline,
     origin: Origin,
-    family: crate::recording::pcm::SessionFamily,
-    pcm_custody: Option<std::sync::Arc<crate::recording::pcm::PcmCustody>>,
     credits: Box<[Option<SessionBoundary>]>,
     held: usize,
     serial: u64,
@@ -128,9 +123,9 @@ pub struct SessionControl {
     play_cost: EventCount,
     closed: bool,
     bytes: PreparedBytes,
-    replacement_credits: [Option<replacement::PlanPublicationId>; replacement::REPLACEMENT_CREDITS],
+    /// The one candidate that is not collected or cancelled yet.
+    replacement: Option<replacement::PlanPublicationId>,
     publication_serial: u64,
-    active_timeline: Option<Box<continuation::AdoptedTimelineWitness>>,
 }
 
 /// Sole mutable owner of the scheduler, render state and retained command slots.
@@ -141,11 +136,7 @@ pub struct SessionAudio {
     renderer: PreparedRenderer,
     runtime: SessionRuntime,
     origin: Origin,
-    family: crate::recording::pcm::SessionFamily,
-    pcm: Option<crate::recording::pcm::PreparedPcmCapture>,
     fault: Option<crate::schedule::ScheduledRenderError>,
-    publication_serial: u64,
-    prepared_minter_obligations: bool,
     /// Only the owning crossfade entry may render until this guard is cleared.
     running_transition: bool,
 }
@@ -176,12 +167,7 @@ impl SessionControl {
         let bytes = count
             .checked_mul(size_of::<Option<SessionBoundary>>())
             .and_then(|bytes| bytes.checked_add(size_of::<Self>()))
-            .and_then(|bytes| {
-                bytes.checked_add(
-                    replacement::REPLACEMENT_CREDITS
-                        .checked_mul(size_of::<replacement::PreparedPlanReplacement>())?,
-                )
-            })
+            .and_then(|bytes| bytes.checked_add(size_of::<replacement::PreparedPlanReplacement>()))
             .filter(|bytes| *bytes <= isize::MAX.unsigned_abs())
             .and_then(|bytes| u64::try_from(bytes).ok())
             .ok_or(SessionError::Layout)?;
@@ -198,12 +184,11 @@ impl SessionControl {
         profile: HostProfile,
         limits: SessionTransferLimits,
     ) -> Result<(Self, SessionAudio), HostError> {
-        Self::prepare_pair(plan, SessionTimeline::Keyed(stream), profile, limits, None)
+        Self::prepare_pair(plan, SessionTimeline::Keyed(stream), profile, limits)
     }
 
     /// Prepare the same owning session with the original exact note references.
-    /// Exact input supports ordered Play/Stop and reset replacement, but cannot
-    /// authorize keyed-program continuation.
+    /// Exact input supports ordered Play/Stop and reset replacement.
     /// The input plan is shared with the caller without copying its nested owners.
     pub fn prepare_exact(
         plan: std::sync::Arc<CompiledPlan>,
@@ -211,7 +196,7 @@ impl SessionControl {
         profile: HostProfile,
         limits: SessionTransferLimits,
     ) -> Result<(Self, SessionAudio), HostError> {
-        Self::prepare_pair(plan, SessionTimeline::Exact(stream), profile, limits, None)
+        Self::prepare_pair(plan, SessionTimeline::Exact(stream), profile, limits)
     }
 
     fn prepare_pair(
@@ -219,7 +204,6 @@ impl SessionControl {
         stream: SessionTimeline,
         profile: HostProfile,
         limits: SessionTransferLimits,
-        previous: Option<&Self>,
     ) -> Result<(Self, SessionAudio), HostError> {
         Self::check_profile(&plan, &profile)?;
         let (count, required) = Self::metadata_layout(limits)?;
@@ -230,43 +214,22 @@ impl SessionControl {
             }
             .into());
         }
-        let (generation, mut control, renderer) = if let Some(previous) = previous {
-            let (control, renderer) = previous.control.replace_compiled_shared(plan)?;
-            (previous.origin.generation, control, renderer)
-        } else {
-            let generation = super::super::issue_generation(&super::super::NEXT_GENERATION)?;
-            let (control, renderer) = StreamControl::open_shared(
-                plan,
-                StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
-            )?;
-            (generation, control, renderer)
-        };
+        let generation = ConnectionGeneration::issue()?;
+        let (mut control, renderer) = StreamControl::open_shared(
+            plan,
+            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+        )?;
         let origin = Origin {
             generation,
             epoch: control.epoch(),
             plan: control.plan_id(),
             table: control.table_id(),
         };
-        let family = previous.map_or(
-            crate::recording::pcm::SessionFamily::opened(generation),
-            |owner| owner.family,
-        );
-        let runtime = SessionRuntime::prepare_detached(
-            generation,
-            &mut control,
-            &stream,
-            &profile,
-            limits.session,
-        )?;
-        let prepared_minter_obligations =
-            control.has_replacement_obligations() || control.minter_mut().live() != 0;
+        let runtime = SessionRuntime::prepare(&mut control, &stream, &profile, limits.session)?;
         let owner = Self {
             control,
             stream,
             origin,
-            family,
-            pcm_custody: previous
-                .and_then(|owner| owner.pcm_custody.as_ref().map(std::sync::Arc::clone)),
             credits: vec![None; count].into_boxed_slice(),
             held: 0,
             serial: 0,
@@ -280,9 +243,8 @@ impl SessionControl {
             play_cost: runtime.play_cost,
             closed: false,
             bytes: required,
-            replacement_credits: [None; replacement::REPLACEMENT_CREDITS],
+            replacement: None,
             publication_serial: 0,
-            active_timeline: None,
         };
         Ok((
             owner,
@@ -290,12 +252,8 @@ impl SessionControl {
                 renderer,
                 runtime,
                 origin,
-                family,
-                pcm: None,
                 fault: None,
                 running_transition: false,
-                publication_serial: 0,
-                prepared_minter_obligations,
             },
         ))
     }
@@ -316,9 +274,6 @@ impl SessionControl {
 
     pub const fn plan_id(&self) -> PlanId {
         self.origin.plan
-    }
-    pub const fn control_bytes(&self) -> PreparedBytes {
-        self.bytes
     }
     pub const fn has_outstanding(&self) -> bool {
         self.held != 0
@@ -397,17 +352,13 @@ impl SessionControl {
             },
             at,
             command,
-            capture: None,
         };
         let packet = PreparedSessionCommand {
             origin: self.origin,
             entry: Box::new(CommandEntry {
                 boundary,
                 activation,
-                timeline_witness: None,
-                continuation_eligible: self.stream.keyed().is_some(),
                 outcome: None,
-                capture_outcome: None,
                 expected_position,
                 delivery_error: None,
             }),
@@ -425,14 +376,9 @@ impl SessionControl {
         let PlaybackState::Stopped(position) = self.acknowledged.playback else {
             return Err(SessionError::AlreadyPlaying);
         };
-        let candidate = self.stream.plan_activation(
-            &mut self.control,
-            ActivationRequest {
-                at,
-                position,
-                loop_interval: None,
-            },
-        )?;
+        let candidate = self
+            .stream
+            .plan_activation(&mut self.control, ActivationRequest { at, position })?;
         Ok(self.packet(
             index,
             serial,
@@ -461,14 +407,9 @@ impl SessionControl {
         {
             return Err(SessionError::Boundary);
         }
-        let candidate = self.stream.plan_activation(
-            &mut self.control,
-            ActivationRequest {
-                at,
-                position,
-                loop_interval: None,
-            },
-        )?;
+        let candidate = self
+            .stream
+            .plan_activation(&mut self.control, ActivationRequest { at, position })?;
         Ok(self.packet(
             index,
             serial,
@@ -482,14 +423,6 @@ impl SessionControl {
     pub fn prepare_stop(&mut self, at: SampleTime) -> Result<PreparedSessionCommand, SessionError> {
         let (index, serial) = self.validate(at, SessionCommand::Stop)?;
         Ok(self.packet(index, serial, at, SessionCommand::Stop, None, None))
-    }
-
-    pub fn prepare_panic(
-        &mut self,
-        at: SampleTime,
-    ) -> Result<PreparedSessionCommand, SessionError> {
-        let (index, serial) = self.validate(at, SessionCommand::Panic)?;
-        Ok(self.packet(index, serial, at, SessionCommand::Panic, None, None))
     }
 
     /// Cold in-place override of a quantum-rate parameter's `catch_up` restore inside
@@ -574,7 +507,6 @@ impl SessionControl {
         Ok(SessionReceipt {
             boundary: packet.entry.boundary,
             outcome: SessionOutcome::Cancelled,
-            capture: None,
         })
     }
 
@@ -596,11 +528,6 @@ impl SessionControl {
         }
         self.credits[index] = None;
         self.held -= 1;
-        if matches!(outcome, SessionOutcome::Applied { .. })
-            && packet.entry.boundary.command == SessionCommand::Play
-        {
-            self.active_timeline = packet.entry.timeline_witness.take();
-        }
         if packet.entry.boundary.id.serial() > self.acknowledged_serial {
             self.acknowledged_serial = packet.entry.boundary.id.serial();
             self.acknowledged = packet.snapshot;
@@ -608,7 +535,6 @@ impl SessionControl {
         Ok(SessionReceipt {
             boundary: packet.entry.boundary,
             outcome,
-            capture: packet.entry.capture_outcome.take(),
         })
     }
 }
@@ -645,7 +571,6 @@ impl SessionAudio {
     /// Call only after the host has fenced callback access. All unconsumed
     /// commands become retained cancellations; collection remains available.
     pub fn close_after_quiescence(&mut self) -> Result<(), SessionError> {
-        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Closed);
         self.runtime.close(self.renderer.clock())
     }
 }

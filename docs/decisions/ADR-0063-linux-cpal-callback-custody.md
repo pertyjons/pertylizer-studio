@@ -7,7 +7,7 @@
 | Phase | 9 |
 | Created | 2026-09-12 |
 | Last reviewed | 2026-09-12 |
-| Related | ADR-0036, ADR-0061, ADR-0064, ADR-0065, IO-INV-001, IO-INV-002 |
+| Related | ADR-0036, ADR-0061, ADR-0064, IO-INV-001, IO-INV-002 |
 | Supersedes | — |
 | Superseded by | — |
 | Current behaviour | Studio has its own output owner: see [Studio output](../specs/spec-host-io-lifecycle.md#studio-output). The harness below is not in this repository |
@@ -71,45 +71,5 @@ These tests establish custody and bounded data-callback behavior, not a timing o
 whole-worker allocation measurement. CPAL backend errors may themselves own
 strings. No errors are leaked to conceal their destruction. Physical timing,
 input, MIDI and held-note plan replacement keep their existing gates.
-The concrete concurrent-transport owner and queues are covered by
-[ADR-0064](ADR-0064-concurrent-compiled-session-handoff.md#concrete-linux-queue-consumer).
-A fresh renderer starts at clock zero with its initial silent carry. ADR-0064
-also owns the separate stopped-plan mailbox and preserved-clock readmission.
-
-## Exclusive loop output consumer
-
-The `loops` mode places ADR-0065's `JournaledLoopStream` inside the same occupied
-callback-state pool. A private enum selects the ordinary session or loop owner
-once off-thread before Ready; no callback can replace or drop its variant. Only
-the session variant has a `ControlLane`. Its existing transfer-memory charge now
-counts the actual enum layout instead of the narrower `AudioLane`, once. Loop
-preparation checks that same inline-owner ceiling and sets additional heap
-ceilings of 262144 bytes for loop programs and 8192 bytes for the journal.
-
-The loop's interval is `[0,513)`, its entry is zero and its journal admits four
-observed passes. The graph remains silent for the physical custody exercise.
-Each entire backend callback calls the loop owner once. Splitting that call
-would incorrectly retain early success when a later quantum fails. Shared
-progress therefore uses the journal's latest successful acknowledgement, never
-a partly advanced underlying renderer. Ordinary sessions retain their existing
-ingress cut, quantum windows and off-thread command/plan collection.
-
-Explicit joined close finishes the loop journal and exposes it to the controller
-before any run error is propagated. Implicit close finishes and reports it after
-joining as well. The first observation endpoint cannot be overwritten by later
-playback or backend failure; backend error categories remain separate retained
-diagnostics. `Finished` means that observation was explicitly closed, not that a
-recorded take or a physical timing qualification succeeded.
-
-Four added example tests cover both output formats and callback partitions,
-whole-call refusal despite smaller admissible quanta, callback disappearance
-through both close paths and shutdown with a loop borrow in flight. The original
-transport/mailbox/custody checks remain required. An owner destroyed before join,
-a renewed pass budget, an ordinary control owner in loop mode or progress from a
-failed whole call falsifies this extension. No physical input mapper, recording
-source fence, loop Play/Stop control or live-note authority is introduced.
-
-A fresh Claude Sonnet uncommitted review found no blocking defect in this
-extension's ownership, whole-callback authority, memory charge, control exclusion
-or diagnostics. The summary's coarse `Render` fault category is supplemented by
-the retained journal's exact terminal cause.
+[ADR-0064](ADR-0064-concurrent-compiled-session-handoff.md) covers concurrent transport.
+A fresh renderer starts at clock zero with its initial silent carry.

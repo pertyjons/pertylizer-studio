@@ -311,14 +311,12 @@ pub struct PublicationArbiter {
 
 impl PublicationArbiter {
     /// Bytes held by the publication arrays.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn storage_bytes(&self) -> crate::quantities::PreparedBytes {
         crate::quantities::PreparedBytes::measured(
             (size_of_val(&*self.events) + size_of_val(&*self.ledger) + size_of_val(&*self.totals))
                 as u64,
         )
     }
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) const fn session_share(&self) -> EventCount {
         self.shares[ProducerClass::Session.index()]
     }
@@ -331,7 +329,7 @@ impl PublicationArbiter {
         Self::prepare_window(profile, max_quanta_per_callback)
     }
 
-    /// The exclusive loop owner seals one quantum at a time. A valid profile
+    /// `LiveInputStream` seals one quantum at a time. A valid profile
     /// always admits at least one quantum, including a maximum callback below Q.
     pub(crate) fn prepare_one_quantum(
         profile: &HostProfile,

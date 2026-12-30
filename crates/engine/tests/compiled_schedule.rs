@@ -701,7 +701,6 @@ fn narrow_compiled_share() -> HostProfile {
         defaults.mixing(),
         defaults.memory(),
         defaults.script(),
-        defaults.recording(),
         defaults.cost(),
     )
     .expect("only the compiled share changed");

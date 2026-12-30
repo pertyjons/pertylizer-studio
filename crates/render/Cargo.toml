@@ -9,10 +9,6 @@ repository.workspace = true
 publish = false
 description = "Project compiler, live playback, observation, and offline rendering for Pertylizer Studio"
 
-[features]
-# Exact software loop source for sibling tests. Enable only from [dev-dependencies].
-test-fixtures = []
-
 [dependencies]
 getrandom.workspace = true
 hound.workspace = true
@@ -20,7 +16,7 @@ libm.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 perty-core = { path = "../core" }
-perty-engine = { path = "../engine", default-features = false, features = ["simulated-ingress"] }
+perty-engine = { path = "../engine" }
 perty-project = { path = "../project" }
 perty-script = { path = "../script" }
 

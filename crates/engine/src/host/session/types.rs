@@ -1,4 +1,4 @@
-//! Ordered compiled transport for the simulated host.
+//! Ordered transport commands and their outcomes.
 
 use crate::host::ConnectionGeneration;
 use crate::quantities::PreparedBytes;
@@ -50,8 +50,6 @@ impl SessionCommandId {
 pub enum SessionCommand {
     Play,
     Stop,
-    /// Ordered finite capture end with Panic provenance.
-    Panic,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,13 +58,11 @@ pub struct SessionBoundary {
     pub id: SessionCommandId,
     pub at: SampleTime,
     pub command: SessionCommand,
-    pub capture: Option<crate::recording::TakeReservation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionOutcome {
     DeliveryRefused(super::transfer::SessionDeliveryError),
-    CaptureRefused,
     Applied { position: PlanPosition },
     Cancelled,
     Refused(ActivationRefused),
@@ -83,18 +79,10 @@ pub enum PlaybackState {
 }
 
 #[derive(Debug, PartialEq)]
-pub enum SessionCaptureOutcome {
-    Applied,
-    Refused(crate::recording::notes::NoteCaptureError),
-    Cancelled,
-}
-
-#[derive(Debug, PartialEq)]
 #[must_use]
 pub struct SessionReceipt {
     pub boundary: SessionBoundary,
     pub outcome: SessionOutcome,
-    pub capture: Option<SessionCaptureOutcome>,
 }
 
 #[derive(Debug, Error)]
@@ -105,24 +93,8 @@ pub enum SessionError {
     TransferProfile,
     #[error(transparent)]
     Transfer(#[from] super::transfer::SessionTransferError),
-    #[error("source-action capacity must be positive")]
-    SourceCapacity,
-    #[error(
-        "source actions must follow time order, with fences before publications at equal times"
-    )]
-    SourceOrder,
-    #[error("ordered capture is not prepared")]
-    NoCapture,
-    #[error("capture context must match the stopped position and requested Play boundary")]
-    CaptureContext,
-    #[error("capture preparation or command validation failed: {0}")]
-    Capture(#[from] crate::recording::notes::NoteCaptureError),
     #[error("same-boundary session commands and Play catch-up exceed the session share")]
     SessionShare,
-    #[error("ordered transport owns Play/Stop; use its command lane")]
-    OrderedTransport,
-    #[error("ordered session outcomes must be collected before retirement")]
-    RetainedOutcomes,
     #[error("ordered session timeline failed: {0}")]
     Timeline(#[from] crate::schedule::ScheduledRenderError),
     #[error("ordered transport requires a fresh renderer and no direct capture owner")]
@@ -138,14 +110,8 @@ pub enum SessionError {
         required: PreparedBytes,
         available: PreparedBytes,
     },
-    #[error("ordered session allocation failed")]
-    Allocation,
     #[error("the initial running activation did not reach its prepared boundary")]
     InitialActivation,
-    #[error("ordered session is already enabled")]
-    AlreadyEnabled,
-    #[error("ordered session is not enabled")]
-    NotEnabled,
     #[error("command must name this generation and a future quantum boundary in offer order")]
     Boundary,
     #[error("ordered session command and receipt slots are full")]

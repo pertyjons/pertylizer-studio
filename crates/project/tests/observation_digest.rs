@@ -94,7 +94,6 @@ fn profile(rate: SampleRate) -> HostProfile {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();

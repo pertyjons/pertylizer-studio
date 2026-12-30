@@ -382,8 +382,7 @@ fn first_refusal(
         };
         match row.fit() {
             Fit::Within => {}
-            Fit::NotConfigured if field.is_capture_configuration() => {}
-            Fit::NotConfigured | Fit::UnitMismatch => {
+            Fit::UnitMismatch => {
                 if may_refuse {
                     refusal = refusal.or(Some(CompileError::ReportUnitMismatch { field }));
                 }
@@ -911,19 +910,6 @@ fn build_rows(
 
     let script_rows = script_rows(ir, profile);
 
-    let row_max_held_notes_per_take = ResourceRow::new(
-        ResourceField::MaxHeldNotesPerTake,
-        ResourceAmount::HeldNotes(declarations.held_notes_per_take),
-        ResourceAmount::HeldNotes(limits.recording().max_held_notes_per_take()),
-        IrObject::Plan,
-    );
-    let row_max_recorded_events_per_take = ResourceRow::new(
-        ResourceField::MaxRecordedEventsPerTake,
-        ResourceAmount::Events(declarations.recorded_events_per_take),
-        ResourceAmount::Events(limits.recording().max_recorded_events_per_take()),
-        IrObject::Plan,
-    );
-
     let predicted = ir
         .predicted_quantum_cost_ratio(capabilities.sample_rate())
         .unwrap_or(limits.cost().predicted_quantum_cost_ratio());
@@ -1064,60 +1050,6 @@ fn build_rows(
         IrObject::Plan,
     );
 
-    // Configuration only: the graph does not reserve capture storage.
-    let capture = limits.recording().capture();
-    let capture_rows = [
-        (
-            ResourceField::MaxTrackedInputNotes,
-            capture
-                .map(|value| ResourceAmount::TrackedInputNotes(value.max_tracked_input_notes()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-        (
-            ResourceField::MaxCaptureSources,
-            capture
-                .map(|value| ResourceAmount::CaptureSources(value.max_capture_sources()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-        (
-            ResourceField::MaxCapturePasses,
-            capture
-                .map(|value| ResourceAmount::CapturePasses(value.max_capture_passes()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-        (
-            ResourceField::MaxPendingCaptureResults,
-            capture
-                .map(|value| ResourceAmount::CaptureResults(value.max_pending_capture_results()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-        (
-            ResourceField::MaxCaptureBytes,
-            capture
-                .map(|value| ResourceAmount::Bytes(value.max_capture_bytes()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-        (
-            ResourceField::MaxAudioCaptureFrames,
-            capture
-                .map(|value| ResourceAmount::Frames(value.max_audio_capture_frames()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-        (
-            ResourceField::MaxProjectionTicks,
-            capture
-                .map(|value| ResourceAmount::ProjectionTicks(value.max_projection_ticks()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-        (
-            ResourceField::CaptureLatenessAllowance,
-            capture
-                .map(|value| ResourceAmount::Frames(value.capture_lateness_allowance()))
-                .unwrap_or(ResourceAmount::NotConfigured),
-        ),
-    ]
-    .map(|(field, amount)| ResourceRow::new(field, amount, amount, IrObject::Plan));
-
     std::array::from_fn(|index| match ResourceField::ALL[index] {
         ResourceField::SampleRate => row_sample_rate,
         ResourceField::MaximumBlockSize => row_maximum_block_size,
@@ -1148,8 +1080,6 @@ fn build_rows(
         ResourceField::PreparedImmutableBytes => row_prepared_immutable_bytes,
         ResourceField::MutableStateBytes => row_mutable_state_bytes,
         ResourceField::BufferScratchBytes => row_buffer_scratch_bytes,
-        ResourceField::MaxHeldNotesPerTake => row_max_held_notes_per_take,
-        ResourceField::MaxRecordedEventsPerTake => row_max_recorded_events_per_take,
         ResourceField::PredictedQuantumCostRatio => row_predicted_quantum_cost_ratio,
         ResourceField::CompiledEventShare => row_compiled_event_share,
         ResourceField::AuthoredRuntimeEventShare => row_authored_runtime_event_share,
@@ -1173,14 +1103,6 @@ fn build_rows(
         ResourceField::MaxEmitsPerProgram => script_rows[7],
         ResourceField::ModMatrixSlotsPerVoice => script_rows[8],
         ResourceField::ScriptHostSlotsPerVoice => script_rows[9],
-        ResourceField::MaxTrackedInputNotes => capture_rows[0],
-        ResourceField::MaxCaptureSources => capture_rows[1],
-        ResourceField::MaxCapturePasses => capture_rows[2],
-        ResourceField::MaxPendingCaptureResults => capture_rows[3],
-        ResourceField::MaxCaptureBytes => capture_rows[4],
-        ResourceField::MaxAudioCaptureFrames => capture_rows[5],
-        ResourceField::MaxProjectionTicks => capture_rows[6],
-        ResourceField::CaptureLatenessAllowance => capture_rows[7],
     })
 }
 
@@ -1431,7 +1353,6 @@ struct Lowered {
     prepared_nodes: Vec<PreparedNode>,
     node_timings: Vec<(NodeId, crate::node::NodeTiming)>,
     non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
-    authored_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     taps: Vec<crate::plan::TapTarget>,
@@ -1505,7 +1426,6 @@ impl Lowered {
             self.prepared_nodes,
             self.node_timings,
             self.non_voice_state_nodes,
-            self.authored_state_nodes,
             self.parameter_targets,
             self.parameter_addresses,
             self.taps,
@@ -2463,13 +2383,9 @@ fn lower(
         }
     }
 
-    let authored_state_nodes: Vec<_> = node_slots
+    let non_voice_state_nodes = node_slots
         .iter()
         .filter_map(|(id, slot)| Some((*id, ir.scope_of(*id)?, *slot)))
-        .collect();
-    let non_voice_state_nodes = authored_state_nodes
-        .iter()
-        .copied()
         .filter(|(_, scope, _)| !scope.is_voice())
         .collect();
 
@@ -2483,7 +2399,6 @@ fn lower(
         prepared_nodes: state.prepared_nodes,
         node_timings,
         non_voice_state_nodes,
-        authored_state_nodes,
         instance_groups,
         instance_group_owners,
         sum_groups,

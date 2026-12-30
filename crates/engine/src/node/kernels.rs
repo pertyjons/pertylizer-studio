@@ -3342,16 +3342,6 @@ pub fn impulse(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<
         return;
     };
     io.out.fill(0.0);
-    if let Some(positions) = io.timeline.mapped_positions() {
-        for (frame, sample) in io.out.iter_mut().enumerate() {
-            if frame.is_multiple_of(io.timeline.rate.factor())
-                && positions.get(frame / io.timeline.rate.factor()) == Some(position)
-            {
-                *sample = 1.0;
-            }
-        }
-        return;
-    }
     let Some(start) = io.timeline.position_at(QuantumOffset::ZERO) else {
         return;
     };

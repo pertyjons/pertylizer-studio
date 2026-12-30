@@ -46,28 +46,14 @@
 //! The latter derives history and suffix from the full admitted exact stream, retaining
 //! exact references through pairing before publishing ordinary stamped identities.
 //!
-//! [`crate::looping::CompiledLoopStream::prepare_exact`] separately prepares a bounded
-//! exclusive repeating owner. It resolves references into the existing loop tokens during
-//! preparation, while each actual pass mints fresh runtime note identities. It retains the
-//! loop owner's profile, storage, density and no-stealing requirements.
-//!
-//! Compatible continuation refuses
-//! exact input until reference-pairing equivalence has an explicit proof.
-//!
 //! **Excluded by type**, never converted to keyed input: an exact stream is not an
-//! [`AdmittedCompiledStream`](super::AdmittedCompiledStream), so it cannot be a
-//! continuation witness or input to `stamp_compiled`,
-//! `stamp_into` or offline rendering. Direct scheduler `prepare_exact` still refuses a
+//! [`AdmittedCompiledStream`](super::AdmittedCompiledStream), so it cannot be
+//! input to `stamp_compiled`, `stamp_into` or offline rendering. Direct scheduler `prepare_exact` still refuses a
 //! position before its anchor; use exact activation for a seek after preparing the existing
 //! schedule. Keyed and exact activations can replace either running schedule; ADR-0050's
 //! boundary release ends old notes, and the candidate retains its own address family.
-//! With `simulated-ingress`, `SessionControl::prepare_exact` retains that family through
-//! the existing owning Play/Stop handoff and stopped/running reset replacement. Running
-//! exact replacement requires `Reset`; it cannot acquire a keyed continuation witness.
-//! Its fade acknowledgement and cold collector retain the actual outgoing owners.
-//! Ordinary activation loop requests are still refused by the runtime offer under ADR-0055;
-//! use the separate exclusive loop owner for wrapping. Pass-varying authored content remains
-//! outside this fixed admitted list.
+//! `SessionControl::prepare_exact` retains that family through the owning Play/Stop
+//! handoff and the running reset replacement. Its fade acknowledgement and cold collector retain the actual outgoing owners.
 
 use std::collections::BTreeMap;
 
@@ -489,9 +475,7 @@ pub enum ExactCompiledStreamError {
 /// The exact counterpart of [`AdmittedCompiledStream`](super::AdmittedCompiledStream), and a
 /// separate type on purpose: nothing that accepts the keyed type accepts this one, so no
 /// keyed walk can reinterpret an exact list. It is stored apart from keyed streams, so the
-/// keyed event size is unchanged. The exclusive loop owner consumes exact input only during
-/// preparation and charges its retained normalized templates and runtime storage by their
-/// actual sizes; exact reference labels do not enter those templates.
+/// keyed event size is unchanged.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct AdmittedExactCompiledStream {
@@ -682,18 +666,6 @@ impl AdmittedExactCompiledStream {
             issuer: issued_by,
             events: events.to_vec(),
         })
-    }
-
-    /// Keep only the admitted prefix before an exclusive loop end.
-    ///
-    /// Every retained edge keeps its earlier on, issuer and complete address.
-    /// Removing a suffix cannot add a reference, density or capacity violation;
-    /// leaving notes open is already permitted by exact admission. This consumes
-    /// preparation input and never changes a caller's separately retained clone.
-    pub(crate) fn prefix_before(mut self, end: PlanPosition) -> Self {
-        let count = self.events.partition_point(|event| event.position() < end);
-        self.events.truncate(count);
-        self
     }
 
     /// The plan this stream was admitted against.

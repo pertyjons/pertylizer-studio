@@ -33,14 +33,6 @@ fn ground_of(field: ResourceField) -> Ground {
         | ResourceField::InternalEventShare
         | ResourceField::ReleaseEventShare
         | ResourceField::ReleaseHoldCapacity
-        | ResourceField::MaxTrackedInputNotes
-        | ResourceField::MaxCaptureSources
-        | ResourceField::MaxCapturePasses
-        | ResourceField::MaxPendingCaptureResults
-        | ResourceField::MaxCaptureBytes
-        | ResourceField::MaxAudioCaptureFrames
-        | ResourceField::MaxProjectionTicks
-        | ResourceField::CaptureLatenessAllowance
         | ResourceField::SamplerSelectionZones
         | ResourceField::SamplerSelectionWork
         | ResourceField::SamplerSelectionPreparedBytes
@@ -90,9 +82,7 @@ fn ground_of(field: ResourceField) -> Ground {
         | ResourceField::MaxArrayElements
         | ResourceField::MaxEmitsPerProgram
         | ResourceField::ModMatrixSlotsPerVoice
-        | ResourceField::ScriptHostSlotsPerVoice
-        | ResourceField::MaxHeldNotesPerTake
-        | ResourceField::MaxRecordedEventsPerTake => LedgerOwned,
+        | ResourceField::ScriptHostSlotsPerVoice => LedgerOwned,
     }
 }
 
@@ -148,7 +138,7 @@ fn every_field_is_admitted_by_exactly_one_rule() {
          max_events_per_quantum, and the renderer-ingress capacity"
     );
 
-    // Ground 2 is a closed list too. ADR-0024 adds eight capture settings; ADR-0032 clause 21
+    // Ground 2 is a closed list too. ADR-0032 clause 21
     // creates the horizon, and ADR-0046 clause 1 creates the six producer shares and the
     // release-hold capacity. A field added here without an accepted record behind it is
     // exactly what `HOST-INV-005` refuses, so the list is asserted rather than counted.
@@ -171,14 +161,6 @@ fn every_field_is_admitted_by_exactly_one_rule() {
             ResourceField::InternalEventShare,
             ResourceField::ReleaseEventShare,
             ResourceField::ReleaseHoldCapacity,
-            ResourceField::MaxTrackedInputNotes,
-            ResourceField::MaxCaptureSources,
-            ResourceField::MaxCapturePasses,
-            ResourceField::MaxPendingCaptureResults,
-            ResourceField::MaxCaptureBytes,
-            ResourceField::MaxAudioCaptureFrames,
-            ResourceField::MaxProjectionTicks,
-            ResourceField::CaptureLatenessAllowance,
         ]
     );
 }

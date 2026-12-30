@@ -46,7 +46,6 @@ fn with_release_share(original: HostProfile, release_share: EventCount) -> HostP
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();

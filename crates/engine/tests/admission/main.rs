@@ -30,8 +30,8 @@ use perty_engine::ir::{
 };
 use perty_engine::profile::{
     CostBudget, EventLimits, GraphLimits, HostProfile, MemoryLimits, MixingLimits,
-    ObservationLimits, ProducerShares, QueueCapacities, RecordingLimits, RenderLimits,
-    ScriptLimits, StreamLimits, VoiceLimits,
+    ObservationLimits, ProducerShares, QueueCapacities, RenderLimits, ScriptLimits, StreamLimits,
+    VoiceLimits,
 };
 use perty_engine::quantities::{
     Amplitude, BusCount, ChannelLayout, CostRatio, EdgeCount, EventCount, FanOut, Gain,

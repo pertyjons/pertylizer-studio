@@ -85,7 +85,6 @@ pub(super) fn limited(cap: PreparedBytes) -> HostProfile {
         )
         .unwrap(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();
@@ -298,7 +297,7 @@ fn one_authored_map_gets_separate_prepared_roots_for_each_sampler_scope() {
     assert_eq!(plan.prepared_sampler_maps().len(), 2);
     let map_of = |id: NodeId| {
         let (_, _, slot) = plan
-            .authored_steps()
+            .non_voice_state_nodes()
             .iter()
             .find(|(node, _, _)| *node == id)
             .unwrap();

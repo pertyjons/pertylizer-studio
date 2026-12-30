@@ -331,7 +331,6 @@ fn actual_signal_cycles_and_actual_plan_resource_limits_keep_core_diagnostics_an
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();

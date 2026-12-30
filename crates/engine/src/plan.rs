@@ -11,13 +11,6 @@
 //! capacity reaching the audio thread without having passed admission is a defect
 //! rather than a fallback.
 
-#[cfg(feature = "simulated-ingress")]
-pub(crate) mod continuation;
-#[cfg(feature = "simulated-ingress")]
-pub(crate) mod note_binding;
-#[cfg(feature = "simulated-ingress")]
-pub use continuation::ContinuationError;
-
 use crate::ir::{NodeId, ParameterId};
 use crate::node::NoteMagnitude;
 use crate::node::kernels::{ControlIndex, Kernel, MAX_AUXILIARY_OUTPUTS, MAX_INPUTS, PreparedNode};
@@ -1332,7 +1325,7 @@ impl SampleSlot {
 ///
 /// Unlike a bare [`PreparedSlot`], this binding retains its plan and node when copied.
 /// A binding that combines two owners is detected and refused when used. Private fields keep owner, node
-/// and address together; host continuation normalizes a checked binding only for comparison.
+/// and address together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct NotePreparedBinding {
@@ -1522,8 +1515,6 @@ pub struct CompiledPlan {
     node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
     /// Stable authored non-voice identity and exact scope to runtime state.
     non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
-    /// Exact authored identity/scope/layout, including voices, for a continuation proof.
-    authored_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     /// `SOUND-INV-022`'s taps, derived from the nodes' declarations; indexed by [`TapSlot`].
@@ -1677,7 +1668,6 @@ impl CompiledPlan {
     /// Additional retained table capacity for an owning host. Compiler resource rows
     /// cover DSP payloads/scratch, not every Vec backing and the shared plan container.
     /// Some outer tables overlap those rows; charging both is deliberately conservative.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn host_table_bytes(&self) -> Option<u64> {
         let mut bytes = u64::try_from(size_of::<Self>() + 256).ok()?;
         bytes = bytes.checked_add(
@@ -1718,14 +1708,6 @@ impl CompiledPlan {
         bytes = bytes.checked_add(
             u64::try_from(
                 self.non_voice_state_nodes
-                    .capacity()
-                    .checked_mul(size_of::<(NodeId, crate::ir::ExecutionScope, NodeSlot)>())?,
-            )
-            .ok()?,
-        )?;
-        bytes = bytes.checked_add(
-            u64::try_from(
-                self.authored_state_nodes
                     .capacity()
                     .checked_mul(size_of::<(NodeId, crate::ir::ExecutionScope, NodeSlot)>())?,
             )
@@ -1934,7 +1916,6 @@ impl CompiledPlan {
         prepared_nodes: Vec<PreparedNode>,
         node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
         non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
-        authored_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
         parameter_targets: Vec<ParameterTarget>,
         parameter_addresses: Vec<ParameterAddress>,
         taps: Vec<TapTarget>,
@@ -1984,7 +1965,6 @@ impl CompiledPlan {
             prepared_nodes,
             node_timings,
             non_voice_state_nodes,
-            authored_state_nodes,
             parameter_targets,
             parameter_addresses,
             taps,
@@ -2168,22 +2148,6 @@ impl CompiledPlan {
         }
     }
 
-    /// Number of physical instances belonging to `instance_groups[position]` (cold helper).
-    #[cfg(feature = "simulated-ingress")]
-    pub(crate) fn instance_group_len(&self, position: usize) -> usize {
-        if self.voice_identity_map.is_empty() {
-            return self.voice_instances().get() as usize;
-        }
-        let Some(owner) = self.instance_group_owners.get(position).copied() else {
-            return 0;
-        };
-        self.voice_identity_map
-            .iter()
-            .filter(|entry| entry.group() == owner)
-            .count()
-            .max(1)
-    }
-
     /// The renderer's side of [`crate::ir::GraphIr::steal_expansion`]: a reset writes one
     /// control per instance group belonging to the taken voice's instrument.
     pub fn steal_expansion(&self) -> crate::quantities::WritesPerNote {
@@ -2234,14 +2198,8 @@ impl CompiledPlan {
         self.id
     }
 
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn non_voice_state_nodes(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
         &self.non_voice_state_nodes
-    }
-
-    #[cfg(test)]
-    pub(crate) fn authored_steps(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
-        &self.authored_state_nodes
     }
 
     /// The operations, in execution order.
@@ -2946,7 +2904,7 @@ impl CompiledPlan {
     }
 }
 
-#[cfg(all(test, feature = "simulated-ingress"))]
+#[cfg(test)]
 mod sampler_storage_tests;
 
 mod sampler_hot;

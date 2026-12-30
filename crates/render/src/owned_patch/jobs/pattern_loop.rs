@@ -74,10 +74,10 @@ use perty_engine::{
         PreparedVoiceArticulation, VibratoShape,
     },
     host::{
-        ConnectionGeneration, EndpointId,
-        input::{InputCapacity, InputLimits, SimulatedNoteInput},
+        ConnectionGeneration,
         live::{AuditionId, AuditionOutcome, LiveInputError, LiveInputStream, UpdateVersion},
     },
+    midi_input::Midi1Input,
     observe::{
         ObservationHandoff, ObservationSubscriptions, TelemetryConsumer, TelemetryTransport,
     },
@@ -87,9 +87,9 @@ use perty_engine::{
         ChannelLayout, EventCount, PreparedBytes, ProjectionTickCount, SampleRate, TapCount,
         VoiceCount,
     },
-    recording::{notes::Midi1Input, projection::ProjectionTable},
     render::AudioBlockMut,
     tempo::{MusicalTick, TempoMap},
+    tick_projection::ProjectionTable,
     time::{FrameCount, FrameDelta, PlanPosition, QUANTUM_FRAMES, SampleTime},
 };
 use perty_project::{
@@ -439,35 +439,8 @@ impl PatternLoopPlayback {
 }
 
 fn mint_loop_sources() -> Result<(ConnectionGeneration, ConnectionGeneration), JobError> {
-    let seq_source = SimulatedNoteInput::new(
-        EndpointId::new("Pattern loop sequencer".into()).map_err(preparation)?,
-        InputLimits {
-            cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
-            bytes: PreparedBytes::measured(256 << 10),
-        },
-    )
-    .map_err(preparation)?
-    .begin()
-    .map_err(preparation)?;
-    let monitor_source = SimulatedNoteInput::new(
-        EndpointId::new("Pattern loop monitor".into()).map_err(preparation)?,
-        InputLimits {
-            cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
-            bytes: PreparedBytes::measured(256 << 10),
-        },
-    )
-    .map_err(preparation)?
-    .begin()
-    .map_err(preparation)?;
-    Ok((seq_source, monitor_source))
-}
-
-impl Drop for PatternLoopPlayback {
-    fn drop(&mut self) {
-        if (!self.pending_outcomes.is_empty() || self.pending_replacement.is_some())
-            && let Err(error) = self.cancel_pending()
-        {
-            eprintln!("Pattern loop cancellation failed: {error}");
-        }
-    }
+    Ok((
+        ConnectionGeneration::issue().map_err(preparation)?,
+        ConnectionGeneration::issue().map_err(preparation)?,
+    ))
 }

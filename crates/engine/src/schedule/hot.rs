@@ -171,37 +171,15 @@ impl CompiledEventScheduler {
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
         output: AudioBlockMut<'_>,
     ) -> Result<(), ScheduledRenderError> {
-        #[cfg(feature = "simulated-ingress")]
-        {
-            self.render_observed_inner(renderer, arbiter, ingress, None, observers, output)
-        }
-        #[cfg(not(feature = "simulated-ingress"))]
-        {
-            self.render_observed_inner(renderer, arbiter, ingress, observers, output)
-        }
+        self.render_observed_with_parameters(renderer, arbiter, ingress, None, observers, output)
     }
 
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn render_observed_with_parameters(
         &mut self,
         renderer: &mut PreparedRenderer,
         arbiter: &mut PublicationArbiter,
         ingress: Option<&mut crate::ingress::PerformanceIngress>,
         parameters: Option<&mut crate::host::session::parameters::SessionParameters>,
-        observers: Option<&mut crate::observe::ObservationSubscriptions>,
-        output: AudioBlockMut<'_>,
-    ) -> Result<(), ScheduledRenderError> {
-        self.render_observed_inner(renderer, arbiter, ingress, parameters, observers, output)
-    }
-
-    fn render_observed_inner(
-        &mut self,
-        renderer: &mut PreparedRenderer,
-        arbiter: &mut PublicationArbiter,
-        ingress: Option<&mut crate::ingress::PerformanceIngress>,
-        #[cfg(feature = "simulated-ingress")] parameters: Option<
-            &mut crate::host::session::parameters::SessionParameters,
-        >,
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
         output: AudioBlockMut<'_>,
     ) -> Result<(), ScheduledRenderError> {
@@ -338,7 +316,6 @@ impl CompiledEventScheduler {
         // sub-call is its own publication pass: the store must be drained by both, and a
         // moved `&mut` would serve only the first.
         let mut ingress = ingress;
-        #[cfg(feature = "simulated-ingress")]
         let mut parameters = parameters;
         let mut observers = observers;
         let whole = match split {
@@ -348,7 +325,6 @@ impl CompiledEventScheduler {
                         renderer,
                         arbiter,
                         ingress.as_deref_mut(),
-                        #[cfg(feature = "simulated-ingress")]
                         parameters.as_deref_mut(),
                         observers.as_deref_mut(),
                         head.reborrow(),
@@ -359,7 +335,6 @@ impl CompiledEventScheduler {
                             renderer,
                             arbiter,
                             ingress.as_deref_mut(),
-                            #[cfg(feature = "simulated-ingress")]
                             parameters.as_deref_mut(),
                             observers.as_deref_mut(),
                             tail.reborrow(),
@@ -384,15 +359,7 @@ impl CompiledEventScheduler {
             },
             None => output,
         };
-        self.render_one(
-            renderer,
-            arbiter,
-            ingress,
-            #[cfg(feature = "simulated-ingress")]
-            parameters,
-            observers,
-            whole,
-        )
+        self.render_one(renderer, arbiter, ingress, parameters, observers, whole)
     }
 
     /// The effective point of the pending activation, if there is one.
@@ -458,7 +425,6 @@ impl CompiledEventScheduler {
 
     /// Complete an exclusively owned fresh session's initial activation off-thread.
     /// No quantum is rendered: restoration and its charge remain owed at `at`.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn adopt_initial_at(
         &mut self,
         renderer: &mut PreparedRenderer,
@@ -475,25 +441,17 @@ impl CompiledEventScheduler {
     }
 
     /// A private reset payload must remain unrendered until its exact boundary.
-    #[cfg(feature = "simulated-ingress")]
-    pub(crate) fn initial_reset_ready(&self, playing: bool) -> bool {
+    pub(crate) fn initial_reset_ready(&self) -> bool {
         self.next == 0
             && self.shift == FrameCount::new(0)
             && self.arbiter.is_none()
             && matches!(self.exchange, crate::transport::Exchange::Empty)
             && self.session_operations == crate::quantities::EventCount::NONE
-            && if playing {
-                Some(self.in_force) == crate::transport::ActivationSequence::INITIAL.next()
-                    && self.owed_release_charge
-                    && self.catch_up_len == self.catch_up.len()
-            } else {
-                self.in_force == crate::transport::ActivationSequence::INITIAL
-                    && !self.owed_release_charge
-                    && self.catch_up_len == 0
-            }
+            && Some(self.in_force) == crate::transport::ActivationSequence::INITIAL.next()
+            && self.owed_release_charge
+            && self.catch_up_len == self.catch_up.len()
     }
 
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn activation_exchange_empty(&self) -> bool {
         matches!(self.exchange, crate::transport::Exchange::Empty)
     }
@@ -504,9 +462,7 @@ impl CompiledEventScheduler {
         renderer: &mut PreparedRenderer,
         arbiter: &mut PublicationArbiter,
         ingress: Option<&mut crate::ingress::PerformanceIngress>,
-        #[cfg(feature = "simulated-ingress")] mut parameters: Option<
-            &mut crate::host::session::parameters::SessionParameters,
-        >,
+        mut parameters: Option<&mut crate::host::session::parameters::SessionParameters>,
         observers: Option<&mut crate::observe::ObservationSubscriptions>,
         mut output: AudioBlockMut<'_>,
     ) -> Result<(), ScheduledRenderError> {
@@ -665,7 +621,6 @@ impl CompiledEventScheduler {
             return Err(ScheduledRenderError::Publication(fault));
         }
 
-        #[cfg(feature = "simulated-ingress")]
         if quanta > 0
             && let Some(params) = parameters.as_deref_mut()
             && let Err(fault) = params.drain_into(&mut publication, renderer.epoch(), clock)
@@ -677,13 +632,11 @@ impl CompiledEventScheduler {
 
         let batch = publication.seal();
         if let Err(error) = renderer.render_observed(output, batch.events(), observers) {
-            #[cfg(feature = "simulated-ingress")]
             if let Some(params) = parameters {
                 params.cancel_all();
             }
             return Err(ScheduledRenderError::Render(error));
         }
-        #[cfg(feature = "simulated-ingress")]
         if let Some(params) = parameters {
             params.commit_staged();
         }
@@ -693,7 +646,6 @@ impl CompiledEventScheduler {
 }
 
 impl CompiledEventScheduler {
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn set_session_operations(&mut self, operations: crate::quantities::EventCount) {
         self.session_operations = operations;
     }
@@ -785,17 +737,6 @@ impl CompiledEventScheduler {
                 schedule: self.table,
             });
         }
-        // The interval has already passed its off-thread density and polyphony checks, but
-        // this scheduler has no runtime wrap. Accepting it would expose a loop as active
-        // while the schedule continues beyond its end. ADR-0065's exclusive loop owner
-        // does not enable wraps in ordinary activation-based transport.
-        if let Some(interval) = activation.loop_interval() {
-            let refusal = ActivationRefused::LoopPlaybackUnsupported {
-                start: interval.start(),
-                end: interval.end(),
-            };
-            return Err(refusal);
-        }
         // **The slot is asked before the sequence**, and the order is the diagnostic rather
         // than an arbitrary choice. An uncollected retired value is *why* the control's idea
         // of what is in force is stale, so a candidate built in that window is superseded as
@@ -824,37 +765,5 @@ impl CompiledEventScheduler {
                 None
             }
         }
-    }
-}
-
-#[cfg(feature = "simulated-ingress")]
-impl CompiledEventScheduler {
-    pub(crate) fn continuation_ready(
-        &self,
-        epoch: crate::time::StreamEpoch,
-        table: crate::identity::TableId,
-        sequence: crate::transport::ActivationSequence,
-        events: usize,
-    ) -> bool {
-        self.epoch == epoch
-            && self.table == table
-            && self.in_force == sequence
-            && self.events.len() == events
-            && self.next <= events
-            && self.shift == FrameCount::new(0)
-            && matches!(self.exchange, crate::transport::Exchange::Empty)
-            && !self.owed_release_charge
-            && self.catch_up_len == 0
-            && self.session_operations == crate::quantities::EventCount::NONE
-    }
-
-    /// Keep the actual cursor/sequence; both replacement owners were prepared cold.
-    pub(crate) fn continue_event_owners(
-        &mut self,
-        events: &mut Vec<crate::render::TimedEvent>,
-        catch_up: &mut Vec<crate::render::TimedEvent>,
-    ) {
-        core::mem::swap(&mut self.events, events);
-        core::mem::swap(&mut self.catch_up, catch_up);
     }
 }

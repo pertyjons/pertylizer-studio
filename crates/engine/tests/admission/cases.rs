@@ -11,7 +11,6 @@ pub(super) struct Groups {
     mixing: MixingLimits,
     pub(super) memory: MemoryLimits,
     script: ScriptLimits,
-    pub(super) recording: RecordingLimits,
     pub(super) cost: CostBudget,
 }
 
@@ -27,7 +26,6 @@ impl Groups {
             mixing: limits.mixing(),
             memory: limits.memory(),
             script: limits.script(),
-            recording: limits.recording(),
             cost: limits.cost(),
         }
     }
@@ -42,7 +40,6 @@ impl Groups {
             self.mixing,
             self.memory,
             self.script,
-            self.recording,
             self.cost,
         )
         .expect("the overridden limits are internally consistent");
@@ -247,8 +244,6 @@ pub(super) fn declared() -> PlanDeclarations {
         scheduled_events_in_flight: EventCount::measured(2),
         mod_graph_nodes: NodeCount::measured(2),
         note_graph_nodes: NodeCount::measured(2),
-        held_notes_per_take: HeldNoteCount::measured(2),
-        recorded_events_per_take: EventCount::measured(2),
         // Today's behaviour: a full producer refuses. The stealing tests declare their own.
         stealing: perty_engine::ir::StealingPolicy::None,
         programs: vec![IrProgram::new(
@@ -467,15 +462,6 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
             slots(4),
             slots(per_voice),
             slots(16),
-        )
-        .expect("the overridden capacities are above zero");
-        groups.build(host)
-    };
-    let recording = |held: u32, recorded: u32| {
-        let mut groups = Groups::of(host);
-        groups.recording = RecordingLimits::new(
-            HeldNoteCount::limit(held).expect("positive"),
-            events(recorded),
         )
         .expect("the overridden capacities are above zero");
         groups.build(host)
@@ -774,16 +760,6 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
             ResourceField::ModMatrixSlotsPerVoice,
             modulated_voice,
             matrix_slots(1),
-        ),
-        (
-            ResourceField::MaxHeldNotesPerTake,
-            declares.clone(),
-            recording(1, 4_096),
-        ),
-        (
-            ResourceField::MaxRecordedEventsPerTake,
-            declares,
-            recording(32, 1),
         ),
     ]
     .into_iter()

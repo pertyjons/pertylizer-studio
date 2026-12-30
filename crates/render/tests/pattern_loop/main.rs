@@ -141,9 +141,6 @@ fn peak_abs(samples: &[f32]) -> f32 {
     samples.iter().copied().map(f32::abs).fold(0.0f32, f32::max)
 }
 
-#[path = "../support/exact_loop.rs"]
-mod exact;
-
 fn open_seeded_subtractive_service(
     bpm: f64,
     pattern_ticks: u64,

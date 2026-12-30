@@ -79,7 +79,7 @@ still describe the former repository.
 | D1 | `SessionScheduler` in the engine. | removed |
 | D2 | The legacy input of the job registry. Only its own tests use it. | removed |
 | D3 | Four save errors and a close warning that are never produced. | removed |
-| D4 | `host::pulse` in the engine. ADR-0072 describes it. | kept, see Q13 |
+| D4 | `host::pulse` in the engine. A record described it. | removed, ADR-0115 |
 | D5 | `perty_script::REFERENCE`. | removed |
 
 ### Decisions for the owner
@@ -88,17 +88,17 @@ still describe the former repository.
 |---|---|
 | Q1 | The specification says that the headroom policy, which all playback and export use, keeps levels above full scale. In fact each voice is clipped at full scale when the Limiter of its Stereo Output is off, and limited when it is on. Following the specification changes how saved projects sound. |
 | Q2 | Keep or remove the mixed-producer route? **Answered 2026-12-29: removed**, see [ADR-0114](../docs/decisions/ADR-0114-removal-of-the-mixed-producer-route.md). |
-| Q3 | Voice continuation over a plan change (ADR-0083, 0085, 0087, 0091) works in engine tests. Studio always cuts the voices. Connect it, keep it or remove it? |
+| Q3 | Voice continuation over a plan change (records 0083, 0085, 0087 and 0091) works in engine tests. Studio always cuts the voices. Connect it, keep it or remove it? |
 | Q4 | Core Note scripts and `AuthoredNoteStream` (ADR-0060) have no user. Note Grids are expanded before playback. Keep or remove? |
 | Q5 | Solo is an edit of the other tracks' mutes and is saved. The specification calls it runtime state. |
 | Q6 | A take that lost keys can only be discarded. ADR-0024 asks for a choice to keep the rest. |
 | Q7 | Playing keys over a loop shipped with provisional event capacities. ADR-0054 asks for a new selection first. |
 | Q8 | Accept the built rules as records: ADR-0003 (event segmentation), ADR-0012 (the latest automation value wins) and ADR-0020 (seven crates)? Close ADR-0010 and ADR-0030? Record the one-quantum modulation cut, which ADR-0033 rules out? |
-| Q9 | The sampler plays a loop crossfade that ADR-0026 calls unread, and the exclusive loop accepts voice stealing that ADR-0065 refuses. Both need a recorded decision. |
+| Q9 | The sampler plays a loop crossfade that ADR-0026 calls unread, and the exclusive loop accepts voice stealing that record 0065 refuses. Both need a recorded decision. |
 | Q10 | Should Scripts be able to read `beat`, `age`, `gate` and the other names in C9 during playback, and write `out2` to `out4`? The bundled projects "YAMS Script Demo" and "YAMS Script Lab" use them, so neither plays today. |
 | Q11 | `--mcp` edits projects without the grants and frame limits that the MCP specification requires of the bounded hosts. |
 | Q12 | `ui_activity` was added to the lab without the decision that ADR-0109 asks for. **Answered 2026-12-29: approved** as `studio_activity`, see [ADR-0110](../docs/decisions/ADR-0110-lab-ui-automation.md). |
-| Q13 | `host::pulse` implements the count-in of ADR-0072, but Studio has its own metronome and nothing uses the engine's. Keep or remove? |
+| Q13 | `host::pulse` implements the count-in of record 0072, but Studio has its own metronome and nothing uses the engine's. Keep or remove? |
 | Q14 | A take that becomes full is labelled `Complete`. ADR-0024 asks for `Partial`. |
 | Q15 | ADR-0013 makes the keyboard octave a saved preference. Studio forgets it when it closes. |
 | Q16 | The finished take keeps the notes of each pass, not the raw events or the times of late keys, which ADR-0024 asks for. |
@@ -118,7 +118,7 @@ still describe the former repository.
   server, its release and its parameter kinds. So were two finished plans, for the
   engine and for YAMS.
 - Ten records did not name the later records that amend them. An empty line in the
-  index ended its table before ADR-0065.
+  index ended its table before record 0065.
 
 ### Known limit
 

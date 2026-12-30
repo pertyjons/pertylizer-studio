@@ -2,12 +2,6 @@
 use super::StreamControl;
 use crate::{identity::NoteIdentity, quantities::HeldNoteCount, time::SampleTime};
 impl StreamControl {
-    /// The new stopped pair has already installed this anchor on audio.
-    #[cfg(feature = "simulated-ingress")]
-    pub(crate) fn synchronize_replacement_anchor(&mut self, anchor: crate::time::StreamAnchor) {
-        self.anchor = anchor;
-    }
-
     /// Offer a live note-on into a producer's ingress store.
     ///
     /// Articulated targets require physical key occurrences, channel ownership and
@@ -19,7 +13,6 @@ impl StreamControl {
     ///
     /// `HOST-INV-009`'s three resources are acquired together or not at all, and the store
     /// names which one was exhausted.
-    #[cfg(feature = "simulated-ingress")]
     pub fn offer_note_on(
         &mut self,
         store: &mut crate::ingress::PerformanceIngress,
@@ -60,7 +53,6 @@ impl StreamControl {
 
     /// Internal offer path for callers that own physical key-occurrence tracking and recall
     /// (such as [`crate::host::live::LiveInputStream`]).
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn offer_articulated_note_on(
         &mut self,
         store: &mut crate::ingress::PerformanceIngress,
@@ -106,7 +98,6 @@ impl StreamControl {
     /// offer that bypassed that latch would let a second store fill a queue the stream never
     /// adopted — and overwrite the first store's cumulative counters in the report, because
     /// the drain mirrors those totals rather than accumulating them.
-    #[cfg(feature = "simulated-ingress")]
     pub fn offer_parameter(
         &mut self,
         store: &mut crate::ingress::PerformanceIngress,
@@ -142,7 +133,6 @@ impl StreamControl {
     }
 
     /// Whether `identity` is still live (not released, stolen, or pending end) in `store`.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn is_note_live(
         &self,
         store: &crate::ingress::PerformanceIngress,
@@ -212,7 +202,6 @@ impl StreamControl {
     ///
     /// Freeing the index is a move of the authoritative minter too, so it takes the same
     /// refusal while a candidate is outstanding.
-    #[cfg(feature = "simulated-ingress")]
     pub fn offer_note_off(
         &mut self,
         store: &mut crate::ingress::PerformanceIngress,
@@ -228,7 +217,6 @@ impl StreamControl {
 
     /// Release a note occurrence tracked by a live physical-key host, gracefully handling
     /// transferred steal records evicted after repeated steals on the same voice.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn offer_held_note_off(
         &mut self,
         store: &mut crate::ingress::PerformanceIngress,

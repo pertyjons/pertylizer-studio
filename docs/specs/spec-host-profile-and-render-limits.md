@@ -6,7 +6,7 @@
 | Phase            | 00A                                    |
 | Created          | 2026-08-13                             |
 | Last reviewed    | 2026-12-29                             |
-| Based on         | ADR-0021, ADR-0001, ADR-0032, ADR-0037, ADR-0038, ADR-0043, ADR-0046, ADR-0050, ADR-0053, ADR-0054, ADR-0027, ADR-0024, ADR-0036, ADR-0104 |
+| Based on         | ADR-0021, ADR-0001, ADR-0032, ADR-0037, ADR-0038, ADR-0043, ADR-0046, ADR-0050, ADR-0053, ADR-0054, ADR-0027, ADR-0036, ADR-0104 |
 | Invariant prefix | HOST                                   |
 | Supersedes       | —                                      |
 | Superseded by    | —                                      |
@@ -75,7 +75,6 @@ refusing it with an attributable diagnostic.
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md), [ADR-0051](../decisions/ADR-0051-locate-catch-up-gate-exception.md) | The single-slot activation exchange and the locate catch-up batch |
 | [ADR-0038](../decisions/ADR-0038-engine-egress-queue-classification.md) | Engine egress is not a live bounded queue and has its own loss rule |
 | [ADR-0027](../decisions/ADR-0027-observation-and-analyzer-ownership.md) | A subscription is host-owned, bounded and lossy, and cannot change a compilation |
-| [ADR-0024](../decisions/ADR-0024-recording-take-and-commit-semantics.md) | Recording units, reservation and retained-result budgets |
 | [ADR-0036](../decisions/ADR-0036-audio-device-and-input-lifecycle.md) | The [host I/O lifecycle](spec-host-io-lifecycle.md) that consumes device capabilities |
 
 ## Invariants
@@ -105,7 +104,7 @@ refusing it with an attributable diagnostic.
 
    1. a ledger entry owned by `HostProfile`;
    2. an accepted ADR that creates it: ADR-0032 for `forward_event_horizon`, ADR-0046 for the six event shares and
-      `release_hold_capacity`, ADR-0024 for the eight additional recording fields, and ADR-0026 for the four
+      `release_hold_capacity`, and ADR-0026 for the four
       sampler-selection fields;
    3. this closed list: `max_active_voices`, `max_scheduled_events_in_flight`, `max_mix_channels`, `max_buses`,
       `max_concurrent_retiring_voices`, `predicted_quantum_cost_ratio`, `max_held_notes`, `max_events_per_quantum` and
@@ -121,8 +120,8 @@ refusing it with an attributable diagnostic.
 7. **HOST-INV-007.** A plan that exceeds a render limit is refused with a `CompileError` that names the field, both
    amounts and the responsible object. Admission never truncates, clamps or drops to make a plan fit.
 
-   This binds the limits a plan can exceed. The report has **62** fields, and **38** of them are admission-checked. The
-   other **24** are:
+   This binds the limits a plan can exceed. The report has **52** fields, and **35** of them are admission-checked. The
+   other **17** are:
 
    - the three capabilities, which a plan is prepared against;
    - `accepted_sample_rates`, because no plan carries a rate. HOST-INV-016 refuses the profile instead;
@@ -133,8 +132,7 @@ refusing it with an attributable diagnostic.
    - `predicted_quantum_cost_ratio`, which only warns;
    - `max_events_per_quantum`, which cannot be exceeded without exceeding a share first;
    - the live and release shares, which are enforced at publication;
-   - the eight additional recording fields, which capture preparation checks. Without them their rows report
-     `NotConfigured`.
+   - the internal share, which no plan can request.
 
    Script program counts come from the compiled program, so a caller cannot understate them.
 
@@ -205,13 +203,9 @@ refusing it with an attributable diagnostic.
 19. **HOST-INV-019.** A field marked *lossy* bounds retention or presentation data and evicts by design. Its owner
     exposes the evicted count or an equivalent sign that the view is incomplete. A lossy field may never bound project
     data, topology, render input, automation, routing, sample mapping or polyphony.
-20. **HOST-INV-020.** Recording configuration and storage are validated and reserved before arm. No arm succeeds without
-    storage and result entitlement.
-
-    A field marked *session limit* bounds an activity while it runs. Reaching it stops the activity with a counted
-    diagnostic and keeps everything already produced. The [recording contract](spec-recording-takes-and-commit.md)
-    owns finalization, sealing, quality retention and reclamation. [*Recording*](#recording) states which recorder
-    these fields bound.
+20. **HOST-INV-020.** The profile has no recording fields. A take reserves its storage before recording starts, and the
+    [recording contract](spec-recording-takes-and-commit.md) owns its limits. A take that becomes full stops and keeps
+    everything it has.
 21. **HOST-INV-021. Destination admission makes renderer capacity a construction invariant.** An on-time event renders
     at its envelope `time`. A late event is clamped to the first boundary not yet rendered. Capacity never changes
     either position. The renderer does not defer, trim, drop or reorder an event to make a quantum fit.
@@ -260,12 +254,8 @@ refusing it with an attributable diagnostic.
     wait for the next one. A batch whose meaning is indivisible commits whole or
     not at all.
 
-    **Loops and tempo maps are admitted off the audio thread.** A loop is checked over its periodic extension, with
-    enough repetitions to cover one `Q`-frame window, also when the loop is shorter than `Q`. A refusal names the
-    interval, phase and counts and leaves the transport state unchanged. Ordinary activation refuses loops under
-    ADR-0055. The exclusive loop owner of ADR-0065 also admits the repeated session work and the initial suffix
-    junction. A new tempo map is admitted with its plan, and a failure leaves the old pair active. A new sample rate
-    requires a new profile and epoch.
+    **Tempo maps are admitted off the audio thread.** A new tempo map is admitted with its plan, and a failure leaves the
+    old pair active. A new sample rate requires a new profile and epoch.
 
     **Authored runtime expansion is admitted by declared maxima.** Each source declares finite maxima for events per
     quantum, retained future events and outstanding releases, over all legal placements, branches, loop states and
@@ -364,7 +354,6 @@ pub struct RenderLimits {
     mixing: MixingLimits,
     memory: MemoryLimits,
     script: ScriptLimits,
-    recording: RecordingLimits,
     cost: CostBudget,
     sampler_selection: Option<SelectionLimits>,
 }
@@ -384,7 +373,7 @@ pub struct RenderLimits {
 | `SlotCount`, `InstructionCount` | Script and modulation slots, instructions per program |
 | `PreparedBytes` | Bytes. The field says of what |
 | `SamplerZoneCount`, `SamplerSelectionWork` | Zones, and steps to build a zone selector |
-| `TrackedInputNoteCount`, `CaptureSourceCount`, `CapturePassCount`, `CaptureResultCount`, `ProjectionTickCount` | Recording quantities. They are counts, not identities |
+| `ProjectionTickCount` | Entries in the tick table of a recording. It is a count, not an identity |
 | `CostRatio` | Predicted time of a quantum divided by its real-time budget |
 
 `SampleRate` has a private field and a fallible constructor that rejects a non-finite or non-positive rate.
@@ -593,36 +582,6 @@ The report also gives `script_instructions_per_quantum`: instructions times eval
 limit refuses on it. A separate warning, `AudioScriptWork`, compares the weighted work of one program with
 `max_instructions_per_program`. The [render contract](spec-sound-core-render-contract.md) defines that warning.
 
-### Recording
-
-[ADR-0024](../decisions/ADR-0024-recording-take-and-commit-semantics.md) fixes the units, and the
-[recording contract](spec-recording-takes-and-commit.md) fixes custody and finalization. These fields bound the engine's
-capture stores in `perty_engine::recording`.
-
-| Field | Type | Default | Meaning at the limit |
-|---|---|---|---|
-| `max_held_notes_per_take` (`H`) | `HeldNoteCount` | 32, provisional | Stop before onset `H + 1` and use the finalization reserve. Session limit |
-| `max_recorded_events_per_take` (`E`) | `EventCount` | 4 096, provisional | Each onset, release, sustain or expression record costs one. Stop before `E + 1`. Session limit |
-| `max_tracked_input_notes` | `TrackedInputNoteCount` | Required, positive | All held keys, captured or not. At least `H`. Overflow invalidates pairing until reset. Session limit |
-| `max_capture_sources` | `CaptureSourceCount` | Required, positive | Refuse more sources at arm |
-| `max_capture_passes` (`P`) | `CapturePassCount` | Required, positive | Empty passes count. Seal before `P + 1`. Session limit |
-| `max_pending_capture_results` | `CaptureResultCount` | Required, positive | Active and sealed results. Refuse when full. A commit alone does not free one |
-| `max_capture_bytes` | `PreparedBytes` | Required, positive | All capture storage. Refuse the arm, or stop at the last item that is fully retained |
-| `max_audio_capture_frames` | `FrameCount` | Required, positive | Frames per audio segment. Seal before the first excess frame. Session limit |
-| `max_projection_ticks` | `ProjectionTickCount` | Required, positive | Table entries per interval. Refuse before allocation |
-| `capture_lateness_allowance` | `FrameCount` | Required, zero allowed | The source watermark of `TAKE-INV-001` |
-
-The first two replace `LIMIT-0051`. The other eight form the optional `CaptureLimits`. A profile for rendering omits
-them, and capture preparation then refuses with `MissingConfiguration`. Construction checks that the values are positive
-and that the tracker covers `H`. Storage preparation checks that the layout is representable and within the byte budget
-before it allocates.
-
-**Studio's recorder does not read these fields.** `LoopRecordConfig` in `crates/render` takes its bounds from the project
-crate's `RecordingLimits`, a different type with the same name. Studio allows 2 048 projected notes and 32 passes per
-take. There is no separate limit on held keys. A note-on reserves room for its release, and the take stops when it is
-full. The engine capture stores have no shipped caller. Which of the two should own the limits of a shipped take is an
-[open decision](#unresolved-questions).
-
 ### Cost
 
 | Field | Type | Default | Basis |
@@ -699,8 +658,6 @@ meters. The scratch budget grows with `max_events_per_quantum`.
 | A caller-supplied span exceeds the event cap in one quantum | `RenderError` before state or output changes | Caller result |
 | A producer exceeds its share, a sealed batch, the scheduled store or the internal arena | HOST-INV-021's terminal fault | Diagnostics report |
 | A lossy ring is full | The oldest data is evicted and counted | The reader |
-| A capture configuration or reservation cannot be admitted | Refused before arm. No other data changes | Capture result |
-| A session limit is reached | The activity stops, and everything already produced is kept | Capture result |
 | A callback exceeds `maximum_block_size` | Terminal fault: silence, invalid carries and `needs_reprepare` | Diagnostics report |
 
 Sizing fields have no failure row because no plan can exceed them.
@@ -708,8 +665,8 @@ Sizing fields have no failure row because no plan can exceed them.
 ## Real-time and resource constraints
 
 - The profile is read only off the audio thread.
-- Everything the audio thread needs is allocated at preparation: the carries, sealed batches, event scratch, recording
-  buffers and node state.
+- Everything the audio thread needs is allocated at preparation: the carries, sealed batches, event scratch
+  and node state.
 - The render loop never consults a limit to decide whether to allocate.
 - Publication allocates nothing and reads only declared capacities.
 
@@ -753,17 +710,17 @@ A gap means that no test covers that part of the rule.
 | HOST-INV-017 | `script_host_slots_below_mod_matrix_slots_fail_naming_both`, `raising_the_host_slots_alone_is_accepted` |
 | HOST-INV-018 | `every_counted_quantity_refuses_a_zero_capacity`, `a_cost_ratio_refuses_nan_from_both_constructors`. The `compile_fail` examples of `HeldNoteCount` refuse a conversion to `VoiceCount`. Gap: nothing enumerates the fields by quantity and kind |
 | HOST-INV-019 | `a_saturated_reader_loses_the_oldest_frames_and_is_told_how_many`, `slow_consumer_counts_evicted_oldest_frames_and_retains_newest` |
-| HOST-INV-020 | `all_configuration_is_required_and_every_positive_field_rejects_zero`, `aggregate_byte_limit_accounts_for_every_result_before_allocating`, `exhausted_ordinary_storage_preserves_data_and_all_finalization_reserves`, `stalled_notifications_and_result_readers_do_not_release_entitlement`. For Studio's recorder: `pattern_loop_live_recording_audible_tail_and_reserved_release_capacity` |
+| HOST-INV-020 | `pattern_loop_live_recording_audible_tail_and_reserved_release_capacity`, `a_full_take_ends_with_every_note_it_accepted` |
 | HOST-INV-021, construction and ingress | `every_share_refuses_zero_under_its_own_name`, `the_share_sum_may_equal_the_cap_but_not_exceed_it`, `the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy`, `the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary`, `an_index_space_below_max_held_notes_is_refused_at_construction`, `no_stealing_ingress_refuses_a_release_share_below_its_queue_depth`, `stealing_ingress_reserves_release_share_for_deferred_indices` |
-| HOST-INV-021, plan admission | `an_over_full_window_is_found_wherever_it_sits`, `two_authored_sources_that_each_fit_are_refused_together`, `authored_retained_future_is_admitted_above_the_compiled_floor`, `a_loop_wrap_puts_the_tail_and_the_head_in_one_window`, `a_loop_shorter_than_a_quantum_is_not_a_special_hole`. Gap: no named test replaces a tempo map and keeps the old pair on failure |
+| HOST-INV-021, plan admission | `an_over_full_window_is_found_wherever_it_sits`, `two_authored_sources_that_each_fit_are_refused_together`, `authored_retained_future_is_admitted_above_the_compiled_floor`. Gap: no named test replaces a tempo map and keeps the old pair on failure |
 | HOST-INV-021, runtime | `a_share_overrun_is_a_fault_even_while_the_quantum_total_has_room`, `a_renderer_internal_emission_may_not_enter_the_external_batch`, `a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated`, `both_high_water_marks_survive_a_quieter_pass` |
 | HOST-INV-022 | `an_offer_is_refused_while_a_retired_activation_is_uncollected`, `the_retired_schedule_comes_back_rather_than_being_dropped`, `the_boundary_mass_release_is_charged_to_the_session_share`, `a_seek_restores_controller_and_automation_as_separate_layers`, `a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it`. `every_limit_a_plan_can_exceed_has_a_refusal_case` covers a batch above the session share |
 | HOST-INV-023 | `a_subscription_is_admitted_against_the_plans_taps_and_refused_by_name`, `observation_changes_no_sample_with_no_reader_one_reader_or_a_saturated_one`, `telemetry_is_bit_invariant_and_allocation_free_on_audio_thread`, `concurrent_live_subscribe_unsubscribe_and_reads_never_tear_or_leak`, `reordered_taps_keep_the_handle_and_never_mix_old_and_new_plan_frames`, `exhausted_store_ids_refuse_permanently_without_reissuing_a_foreign_handle_owner` |
 
 Identity exhaustion is covered by `issue_arbiter_id_is_unique_under_concurrent_last_ids_and_refuses_permanently`,
 `issue_table_id_is_unique_under_concurrent_last_ids_and_refuses_permanently`,
-`ingress_store_issuer_is_unique_under_concurrent_last_ids_and_refuses_permanently`,
-`concurrent_plan_issuers_never_alias_at_the_ceiling` and `generation_exhaustion_never_wraps_or_reuses`.
+`ingress_store_issuer_is_unique_under_concurrent_last_ids_and_refuses_permanently` and
+`concurrent_plan_issuers_never_alias_at_the_ceiling`.
 
 ## Unresolved questions
 
@@ -772,10 +729,8 @@ Identity exhaustion is covered by `issue_arbiter_id_is_unique_under_concurrent_l
 | Whether to build ADR-0047's never-minted counter or to amend ADR-0047 | ADR-0047 |
 | Whether the values in [*Profiles Studio constructs*](#profiles-studio-constructs) are accepted, and on what evidence | ADR-0054 |
 | Whether live keys in previews and loop recording needed the reselection that ADR-0054 requires before a production live adapter | ADR-0054 |
-| Whether the engine profile or the project's recording limits bound a shipped take | ADR-0024 |
 | Whether to remove the fields without a consumer, or to let lowering declare the graph and expansion sizes | ADR-0021 |
 | Which stage-count limit a note rack should have, now that the 32-node limit does not reach it | ADR-0021 |
-| Values for the eight required recording fields, and the lateness allowance of a physical source | ADR-0024, ADR-0022 |
 | A threshold for the script-work aggregate | A measured cost per instruction |
 | Whether a reset should fade for `Q` frames or for a constant time. `Q` frames last about 1.45 ms at 44.1 kHz and 0.33 ms at 192 kHz | ADR-0009 |
 | How `Hardware` and `Arrival` order at one sample, and whether the horizon suits a measured clock | ADR-0022, ADR-0023 |

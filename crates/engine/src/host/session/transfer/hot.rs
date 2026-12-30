@@ -4,7 +4,7 @@ use super::{
     CompletedSessionCommand, PreparedSessionCommand, SessionAudio, SessionDeliveryError,
     SessionSnapshot, SessionTransferError,
 };
-use crate::host::session::{PlaybackState, SessionCommand};
+use crate::host::session::PlaybackState;
 use crate::plan::PlanId;
 use crate::quantities::EventCount;
 use crate::render::AudioBlockMut;
@@ -83,7 +83,7 @@ impl SessionAudio {
         Ok(())
     }
 
-    /// All due commands use the same quantum boundary machinery as the serial host.
+    /// All due commands use one quantum boundary law.
     pub fn render(&mut self, output: AudioBlockMut<'_>) -> Result<(), ScheduledRenderError> {
         self.render_observed(output, None)
     }
@@ -99,7 +99,6 @@ impl SessionAudio {
     ) -> Result<(), ScheduledRenderError> {
         if self.running_transition {
             self.runtime.parameters.cancel_all();
-            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             let error = ScheduledRenderError::RunningReplacementState;
             self.fault = Some(error);
             self.runtime.closed = true;
@@ -116,33 +115,23 @@ impl SessionAudio {
         mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
     ) -> Result<(), ScheduledRenderError> {
         if let Some(error) = self.fault {
-            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             output.silence();
             return Err(error);
         }
         if self.runtime.closed {
-            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Closed);
             output.silence();
             return Ok(());
         }
         let foreign = observers
             .as_ref()
             .is_some_and(|store| store.plan() != self.plan_id());
-        let binding = self.pcm_binding();
-        let mut pcm = self
-            .pcm
-            .as_mut()
-            .map(|capture| super::pcm::PcmRender { capture, binding });
         let result = self.runtime.render_observed(
             &mut self.renderer,
             output.reborrow(),
-            None,
             observers.as_deref_mut(),
-            pcm.as_mut(),
         );
         if let Err(error) = result {
             self.runtime.parameters.cancel_all();
-            self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Render);
             output.silence();
             self.fault = Some(error);
         } else if foreign && let Some(store) = observers {
@@ -192,9 +181,6 @@ impl SessionAudio {
         self.runtime.head = (self.runtime.head + 1) % self.runtime.slots.len();
         self.runtime.held -= 1;
         self.runtime.completed -= 1;
-        if entry.boundary.command == SessionCommand::Play {
-            self.runtime.play_outstanding = false;
-        }
         Some(CompletedSessionCommand {
             origin: self.origin,
             entry,

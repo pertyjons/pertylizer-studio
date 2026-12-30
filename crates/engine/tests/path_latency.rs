@@ -406,7 +406,6 @@ fn compensation_is_charged_before_selecting_the_first_memory_refusal() {
             defaults.mixing(),
             memory,
             defaults.script(),
-            defaults.recording(),
             defaults.cost(),
         )
         .expect("limits");
@@ -452,7 +451,6 @@ fn unrepresentable_history_is_refused_even_under_the_largest_memory_budget() {
         defaults.mixing(),
         memory,
         defaults.script(),
-        defaults.recording(),
         defaults.cost(),
     )
     .expect("limits");

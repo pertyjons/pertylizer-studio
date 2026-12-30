@@ -85,7 +85,7 @@ fn candidate(
 ) -> Box<PreparedPlanReplacement> {
     let stream = AdmittedCompiledStream::admit(&next, &[]).unwrap();
     control
-        .prepare_running_replacement(next.into(), stream, request(None), |_| Some(at))
+        .prepare_running_replacement(next.into(), stream, request(), |_| Some(at))
         .unwrap()
 }
 

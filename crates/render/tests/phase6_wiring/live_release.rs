@@ -5,8 +5,7 @@ fn review_regression_live_sustain_recall_stealing_cleanup_onset_order_and_rhythm
     use perty_engine::{
         compile::{RenderConfig, compile},
         host::{
-            ConnectionGeneration, EndpointId,
-            input::{InputCapacity, InputLimits, SimulatedNoteInput},
+            ConnectionGeneration,
             live::{AuditionId, LiveInputStream},
         },
         ingress::ReleaseCause,
@@ -14,30 +13,19 @@ fn review_regression_live_sustain_recall_stealing_cleanup_onset_order_and_rhythm
             ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, NoteProducerDeclaration,
             PlanDeclarations, PortId, SignalDomain, StealingPolicy, VoiceAllocation,
         },
+        midi_input::Midi1Input,
         profile::HostProfile,
         quantities::{
             Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, NormalizedValue,
             PreparedBytes, SampleRate, Seconds, VoiceCount,
         },
-        recording::notes::Midi1Input,
         render::{AudioBlockMut, Renderer},
         tempo::{Bpm, MusicalTick, TempoChange as EngineTempoChange, TempoMap},
         time::{FrameCount, PlanPosition, SampleTime, StreamAnchor},
         tuning::PreparedTuning,
     };
 
-    let make_src = |name: &str| {
-        SimulatedNoteInput::new(
-            EndpointId::new(name.into()).unwrap(),
-            InputLimits {
-                cells: InputCapacity::new(32).unwrap(),
-                bytes: PreparedBytes::measured(65536),
-            },
-        )
-        .unwrap()
-        .begin()
-        .unwrap()
-    };
+    let make_src = || ConnectionGeneration::issue().unwrap();
 
     let build_live = |voices: u32,
                       allocation: VoiceAllocation,
@@ -134,8 +122,8 @@ fn review_regression_live_sustain_recall_stealing_cleanup_onset_order_and_rhythm
         .unwrap()
     };
 
-    let src_a = make_src("Source A");
-    let src_b = make_src("Source B");
+    let src_a = make_src();
+    let src_b = make_src();
     let mut block = [0.0_f32; 256];
 
     // 1. Mono & Legato last-key recall after sustain lift:

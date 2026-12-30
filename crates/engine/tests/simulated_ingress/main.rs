@@ -1,4 +1,3 @@
-#![cfg(feature = "simulated-ingress")]
 //! Phase 3's exit gate: a simulated ingress producer and the compiled path reach the same
 //! samples.
 //!

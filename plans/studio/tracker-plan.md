@@ -64,15 +64,6 @@ now retains a single recording owner through edits, saves, conflicts and
 retries. Closing or staging replacement requires explicit take disposal.
 Saving writes only the committed project.
 
-The [test-only exact loop producer](../../crates/render/tests/support/exact_loop.rs) exercises
-one neutral software source with zero lateness on a cold thread. It uses a
-separate compiled loop with an empty event schedule to observe boundaries.
-The producer fences input and retires before the application
-[projects the retained log](../../crates/render/src/owned_patch/jobs/loop_take.rs). The [Studio tests](../../crates/studio/src/document/tests/loop_take.rs) cover ten passes
-at 44.1 and 48 kHz, chords, repeated pitch, wrap release, continuation, pedal
-refusal, exhausted storage and missing fences. They also exercise overdub
-preview and handoff to the committed revision.
-
 On 2026-12-25 the live worker began placing keys played over a loop. The device
 callback counts the loop frames it takes, the UI thread stamps each key with
 that count and the worker maps it through `LoopClock`
@@ -97,7 +88,7 @@ The [loop tests](../../crates/render/tests/pattern_loop/overdub.rs) cover an
 audible release 200 frames before the next attack. At queue depths of 128 and
 200 frames the attack still fits. At 256 frames the worker reports a miss
 and plays the retained note on the following pass. This uses synthetic audio
-consumption at 48 kHz. The [exact capture tests](../../crates/project/tests/recording_exact.rs) cover the serial fixture.
+consumption at 48 kHz.
 
 ## Implementation order and exit checks
 
@@ -217,10 +208,7 @@ ADR-0022. Verify software timing separately from device and MIDI measurements.
 
 Follow the [recording contract](../../docs/specs/spec-recording-takes-and-commit.md)
 and [existing note commit path](../../crates/project/src/authoring/recording/notes.rs).
-Block live loop recording until concurrent input transfer, source fences,
-loop session controls and monitoring are qualified. Reuse the existing
-[project_loop_notes](../../crates/engine/src/recording/notes/projection/loops.rs)
-for pass-relative segments and continuation identity. Use the [loop commit path](../../crates/project/src/authoring/recording/loop_notes.rs)
+Use the [loop commit path](../../crates/project/src/authoring/recording/loop_notes.rs)
 for pass selection, explicit carry-out trimming and atomic pattern commit. Never rewrite the armed source
 or quantization to simulate a retry. Verify TAKE-INV-005 revision, identity, retry and
 undo guarantees on the actual commit path before shipping. Keep the following

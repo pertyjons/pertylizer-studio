@@ -364,7 +364,6 @@ fn the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary() 
             defaults.mixing(),
             defaults.memory(),
             defaults.script(),
-            defaults.recording(),
             defaults.cost(),
         )
         .expect("only the window changed");
@@ -575,7 +574,6 @@ fn a_horizon_below_the_block_plus_quantum_floor_fails_naming_both_fields() {
         defaults.mixing(),
         defaults.memory(),
         defaults.script(),
-        defaults.recording(),
         defaults.cost(),
     )
     .expect("only the profile checks the horizon floor");
@@ -659,7 +657,6 @@ fn script_host_slots_below_mod_matrix_slots_fail_naming_both() {
         defaults.mixing(),
         defaults.memory(),
         script,
-        defaults.recording(),
         defaults.cost(),
     );
     match built {
@@ -702,7 +699,6 @@ fn raising_the_host_slots_alone_is_accepted() {
             defaults.mixing(),
             defaults.memory(),
             script,
-            defaults.recording(),
             defaults.cost(),
         )
         .is_ok()
@@ -764,9 +760,6 @@ fn a_zero_capacity_is_refused_by_the_group_constructor_and_named_by_field() {
             PreparedBytes::limit(1).expect("positive"),
         )
         .is_err()
-    );
-    assert!(
-        RecordingLimits::new(HeldNoteCount::NONE, EventCount::limit(1).expect("positive")).is_err()
     );
     assert!(build_script_is_err());
     assert!(CostBudget::new(CostRatio::measured(0.0).expect("finite")).is_err());

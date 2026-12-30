@@ -228,7 +228,6 @@ fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
     }
 }
 
-pub mod loop_take;
 pub(crate) mod offline_export;
 pub use offline_export::admit_arrangement_analysis;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};

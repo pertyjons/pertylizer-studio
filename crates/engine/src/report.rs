@@ -110,10 +110,6 @@ pub enum ResourceField {
     ModMatrixSlotsPerVoice,
     /// Script host slots per voice.
     ScriptHostSlotsPerVoice,
-    /// Notes one take may hold.
-    MaxHeldNotesPerTake,
-    /// Events one take may record.
-    MaxRecordedEventsPerTake,
     /// The advisory quantum cost ratio.
     PredictedQuantumCostRatio,
     /// ADR-0046's compiled timeline and automation share.
@@ -132,22 +128,6 @@ pub enum ResourceField {
     ReleaseHoldCapacity,
     /// The live performance-event ingress queue's depth.
     PerformanceIngressCapacity,
-    /// Recording configuration: `max_tracked_input_notes`.
-    MaxTrackedInputNotes,
-    /// Recording configuration: `max_capture_sources`.
-    MaxCaptureSources,
-    /// Recording configuration: `max_capture_passes`.
-    MaxCapturePasses,
-    /// Recording configuration: `max_pending_capture_results`.
-    MaxPendingCaptureResults,
-    /// Recording configuration: `max_capture_bytes`.
-    MaxCaptureBytes,
-    /// Recording configuration: `max_audio_capture_frames`.
-    MaxAudioCaptureFrames,
-    /// Recording configuration: `max_projection_ticks`.
-    MaxProjectionTicks,
-    /// Recording configuration: `capture_lateness_allowance`.
-    CaptureLatenessAllowance,
     SamplerSelectionZones,
     SamplerSelectionWork,
     SamplerSelectionPreparedBytes,
@@ -156,7 +136,7 @@ pub enum ResourceField {
 
 impl ResourceField {
     /// How many fields carry an amount.
-    pub const COUNT: usize = 62;
+    pub const COUNT: usize = 52;
 
     /// Every field, once.
     pub const ALL: [Self; Self::COUNT] = [
@@ -204,8 +184,6 @@ impl ResourceField {
         Self::MaxEmitsPerProgram,
         Self::ModMatrixSlotsPerVoice,
         Self::ScriptHostSlotsPerVoice,
-        Self::MaxHeldNotesPerTake,
-        Self::MaxRecordedEventsPerTake,
         Self::PredictedQuantumCostRatio,
         Self::CompiledEventShare,
         Self::AuthoredRuntimeEventShare,
@@ -215,30 +193,7 @@ impl ResourceField {
         Self::ReleaseEventShare,
         Self::ReleaseHoldCapacity,
         Self::PerformanceIngressCapacity,
-        Self::MaxTrackedInputNotes,
-        Self::MaxCaptureSources,
-        Self::MaxCapturePasses,
-        Self::MaxPendingCaptureResults,
-        Self::MaxCaptureBytes,
-        Self::MaxAudioCaptureFrames,
-        Self::MaxProjectionTicks,
-        Self::CaptureLatenessAllowance,
     ];
-
-    /// These optional settings are admitted by capture preparation, not by a graph.
-    pub const fn is_capture_configuration(self) -> bool {
-        matches!(
-            self,
-            Self::MaxTrackedInputNotes
-                | Self::MaxCaptureSources
-                | Self::MaxCapturePasses
-                | Self::MaxPendingCaptureResults
-                | Self::MaxCaptureBytes
-                | Self::MaxAudioCaptureFrames
-                | Self::MaxProjectionTicks
-                | Self::CaptureLatenessAllowance
-        )
-    }
 
     /// This field's position in [`Self::ALL`].
     ///
@@ -287,25 +242,15 @@ impl ResourceField {
             Self::MaxEmitsPerProgram => 40,
             Self::ModMatrixSlotsPerVoice => 41,
             Self::ScriptHostSlotsPerVoice => 42,
-            Self::MaxHeldNotesPerTake => 43,
-            Self::MaxRecordedEventsPerTake => 44,
-            Self::PredictedQuantumCostRatio => 45,
-            Self::CompiledEventShare => 46,
-            Self::AuthoredRuntimeEventShare => 47,
-            Self::LiveEventShare => 48,
-            Self::SessionEventShare => 49,
-            Self::InternalEventShare => 50,
-            Self::ReleaseEventShare => 51,
-            Self::ReleaseHoldCapacity => 52,
-            Self::PerformanceIngressCapacity => 53,
-            Self::MaxTrackedInputNotes => 54,
-            Self::MaxCaptureSources => 55,
-            Self::MaxCapturePasses => 56,
-            Self::MaxPendingCaptureResults => 57,
-            Self::MaxCaptureBytes => 58,
-            Self::MaxAudioCaptureFrames => 59,
-            Self::MaxProjectionTicks => 60,
-            Self::CaptureLatenessAllowance => 61,
+            Self::PredictedQuantumCostRatio => 43,
+            Self::CompiledEventShare => 44,
+            Self::AuthoredRuntimeEventShare => 45,
+            Self::LiveEventShare => 46,
+            Self::SessionEventShare => 47,
+            Self::InternalEventShare => 48,
+            Self::ReleaseEventShare => 49,
+            Self::ReleaseHoldCapacity => 50,
+            Self::PerformanceIngressCapacity => 51,
             Self::SamplerSelectionZones => 26,
             Self::SamplerSelectionWork => 27,
             Self::SamplerSelectionPreparedBytes => 28,
@@ -356,8 +301,6 @@ impl ResourceField {
             Self::MaxEmitsPerProgram => "max_emits_per_program",
             Self::ModMatrixSlotsPerVoice => "mod_matrix_slots_per_voice",
             Self::ScriptHostSlotsPerVoice => "script_host_slots_per_voice",
-            Self::MaxHeldNotesPerTake => "max_held_notes_per_take",
-            Self::MaxRecordedEventsPerTake => "max_recorded_events_per_take",
             Self::PredictedQuantumCostRatio => "predicted_quantum_cost_ratio",
             Self::CompiledEventShare => "compiled_event_share",
             Self::AuthoredRuntimeEventShare => "authored_runtime_event_share",
@@ -367,14 +310,6 @@ impl ResourceField {
             Self::ReleaseEventShare => "release_event_share",
             Self::ReleaseHoldCapacity => "release_hold_capacity",
             Self::PerformanceIngressCapacity => "performance_ingress_capacity",
-            Self::MaxTrackedInputNotes => "max_tracked_input_notes",
-            Self::MaxCaptureSources => "max_capture_sources",
-            Self::MaxCapturePasses => "max_capture_passes",
-            Self::MaxPendingCaptureResults => "max_pending_capture_results",
-            Self::MaxCaptureBytes => "max_capture_bytes",
-            Self::MaxAudioCaptureFrames => "max_audio_capture_frames",
-            Self::MaxProjectionTicks => "max_projection_ticks",
-            Self::CaptureLatenessAllowance => "capture_lateness_allowance",
             Self::SamplerSelectionZones => "sampler_selection_zones",
             Self::SamplerSelectionWork => "sampler_selection_work",
             Self::SamplerSelectionPreparedBytes => "sampler_selection_prepared_bytes",
@@ -397,13 +332,10 @@ impl ResourceField {
     ///
     /// `HOST-INV-007` binds the limits a plan can exceed, and its conformance row asks
     /// for one refusal case per such limit — so this predicate has to be exactly the
-    /// set those cases can be written for. Thirty-four fields qualify. The remaining fields
+    /// set those cases can be written for. Thirty-five fields qualify. The remaining fields
     /// do not take that refusal, each excluded for its own
     /// reason:
     ///
-    /// - **The eight optional capture settings.** No graph requests them. Missing
-    ///   settings are reported explicitly; recording reservation refuses until all
-    ///   are supplied and its typed aggregate storage is admitted.
     /// - **The three queried capabilities.** A capability describes what the plan is
     ///   *prepared against*, not a budget it spends.
     /// - **`accepted_sample_rates`.** The named exception: no plan carries a rate, so
@@ -442,7 +374,7 @@ impl ResourceField {
     /// `HOST-INV-007`'s conformance row unsatisfiable: six of the remaining fields
     /// compare a value against itself, and no plan can be built that exceeds one.
     ///
-    /// Twenty-five of the sixty-two fields are excluded and thirty-seven qualify; capture settings are checked separately.
+    /// Seventeen of the fifty-two fields are excluded and thirty-five qualify.
     #[must_use]
     pub const fn is_admission_checked(self) -> bool {
         !matches!(
@@ -464,14 +396,6 @@ impl ResourceField {
                 | Self::InternalEventShare
                 | Self::ReleaseEventShare
                 | Self::PerformanceIngressCapacity
-                | Self::MaxTrackedInputNotes
-                | Self::MaxCaptureSources
-                | Self::MaxCapturePasses
-                | Self::MaxPendingCaptureResults
-                | Self::MaxCaptureBytes
-                | Self::MaxAudioCaptureFrames
-                | Self::MaxProjectionTicks
-                | Self::CaptureLatenessAllowance
         )
     }
 }
@@ -524,13 +448,6 @@ pub enum ResourceAmount {
     SamplerPreparationUnavailable,
     SamplerZones(crate::quantities::SamplerZoneCount),
     SamplerWork(crate::quantities::SamplerSelectionWork),
-    /// Capture has not been configured; never interpreted as zero capacity.
-    NotConfigured,
-    TrackedInputNotes(crate::quantities::TrackedInputNoteCount),
-    CaptureSources(crate::quantities::CaptureSourceCount),
-    CapturePasses(crate::quantities::CapturePassCount),
-    CaptureResults(crate::quantities::CaptureResultCount),
-    ProjectionTicks(crate::quantities::ProjectionTickCount),
     /// A number of nodes.
     Nodes(NodeCount),
     /// A number of edges.
@@ -589,8 +506,6 @@ pub enum ResourceAmount {
 /// How a requested amount stands against an available one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fit {
-    /// Optional capture settings absent; capture reservation still refuses.
-    NotConfigured,
     /// The request fits.
     Within,
     /// The request is larger than what is available.
@@ -615,12 +530,6 @@ impl ResourceAmount {
             ) => return Fit::Exceeds,
             (Self::SamplerZones(a), Self::SamplerZones(b)) => a <= b,
             (Self::SamplerWork(a), Self::SamplerWork(b)) => a <= b,
-            (Self::NotConfigured, Self::NotConfigured) => return Fit::NotConfigured,
-            (Self::TrackedInputNotes(a), Self::TrackedInputNotes(b)) => a <= b,
-            (Self::CaptureSources(a), Self::CaptureSources(b)) => a <= b,
-            (Self::CapturePasses(a), Self::CapturePasses(b)) => a <= b,
-            (Self::CaptureResults(a), Self::CaptureResults(b)) => a <= b,
-            (Self::ProjectionTicks(a), Self::ProjectionTicks(b)) => a <= b,
 
             (Self::Nodes(a), Self::Nodes(b)) => a <= b,
             (Self::Edges(a), Self::Edges(b)) => a <= b,
@@ -673,17 +582,11 @@ impl ResourceAmount {
 impl std::fmt::Display for ResourceAmount {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotConfigured => f.write_str("not configured"),
             Self::SamplerPreparationUnavailable => {
                 f.write_str("checked sampler preflight unavailable")
             }
             Self::SamplerZones(v) => write!(f, "{v}"),
             Self::SamplerWork(v) => write!(f, "{v}"),
-            Self::TrackedInputNotes(value) => write!(f, "{value}"),
-            Self::CaptureSources(value) => write!(f, "{value}"),
-            Self::CapturePasses(value) => write!(f, "{value}"),
-            Self::CaptureResults(value) => write!(f, "{value}"),
-            Self::ProjectionTicks(value) => write!(f, "{value}"),
 
             Self::Nodes(v) => write!(f, "{v}"),
             Self::Edges(v) => write!(f, "{v}"),
@@ -932,8 +835,8 @@ struct ReportRows {
 }
 const UNUSED_ROW: ResourceRow = ResourceRow::new(
     ResourceField::SampleRate,
-    ResourceAmount::NotConfigured,
-    ResourceAmount::NotConfigured,
+    ResourceAmount::SamplerPreparationUnavailable,
+    ResourceAmount::SamplerPreparationUnavailable,
     IrObject::Plan,
 );
 impl ReportRows {

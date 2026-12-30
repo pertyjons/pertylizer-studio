@@ -128,16 +128,7 @@ impl Audition {
                 .find(|&key| check_pitch(&tuning, key, rate).is_ok())
                 .ok_or_else(|| preparation("No playable key in the instrument range"))?
         };
-        let source = SimulatedNoteInput::new(
-            EndpointId::new("Studio patch preview".into()).map_err(preparation)?,
-            InputLimits {
-                cells: InputCapacity::new(KEYS.get()).map_err(preparation)?,
-                bytes: PreparedBytes::measured(65536),
-            },
-        )
-        .map_err(preparation)?
-        .begin()
-        .map_err(preparation)?;
+        let source = ConnectionGeneration::issue().map_err(preparation)?;
         let max_slots = usize::try_from(
             host.limits()
                 .events()

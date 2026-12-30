@@ -1,7 +1,60 @@
-use super::{AllocationBudget, FrameProjectionError, TickProjection, array_bytes};
-use crate::quantities::ProjectionTickCount;
-use crate::tempo::{MusicalTick, TempoError, TempoMap};
-use crate::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
+//! The nearest musical tick of a frame, from a table of the tempo map's own answers.
+use crate::{
+    quantities::{PreparedBytes, ProjectionTickCount},
+    tempo::{MusicalTick, TempoError, TempoMap},
+    time::{FrameDelta, PlanPosition, TimeError},
+};
+use thiserror::Error;
+
+/// A nearest musical tick and its signed forward-frame error, before grid snapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct TickProjection {
+    tick: MusicalTick,
+    error: FrameDelta,
+}
+impl TickProjection {
+    pub const fn tick(self) -> MusicalTick {
+        self.tick
+    }
+    pub const fn error(self) -> FrameDelta {
+        self.error
+    }
+}
+
+#[derive(Debug, PartialEq, Error)]
+pub enum FrameProjectionError {
+    #[error("the projection needs {required}, more than its budget {available}")]
+    ByteBudget {
+        required: PreparedBytes,
+        available: PreparedBytes,
+    },
+    #[error("the projection could not be allocated")]
+    Allocation,
+    #[error(transparent)]
+    Time(#[from] TimeError),
+    #[error("projection interval count or layout cannot be represented")]
+    IntervalOverflow,
+    #[error("projection requires {required}, exceeding max_projection_ticks {available}")]
+    TickBudget {
+        required: ProjectionTickCount,
+        available: ProjectionTickCount,
+    },
+    #[error("tempo conversion failed at {tick}: {error}")]
+    Conversion {
+        tick: MusicalTick,
+        error: TempoError,
+    },
+    #[error("tempo position decreases from {previous_tick} ({previous}) to {tick} ({position})")]
+    Decreasing {
+        previous_tick: MusicalTick,
+        previous: PlanPosition,
+        tick: MusicalTick,
+        position: PlanPosition,
+    },
+    #[error("position {position} is outside the certified frame range")]
+    OutsideTable { position: PlanPosition },
+}
 
 #[must_use]
 pub struct ProjectionTable {
@@ -17,55 +70,42 @@ impl ProjectionTable {
         start: MusicalTick,
         end: MusicalTick,
         max_ticks: ProjectionTickCount,
-        max_bytes: crate::quantities::PreparedBytes,
+        max_bytes: PreparedBytes,
     ) -> Result<Self, FrameProjectionError> {
-        let count = Self::count(start, end, max_ticks)?;
-        Self::prepare(
-            tempo,
-            start,
-            count,
-            AllocationBudget {
-                occupied: crate::quantities::PreparedBytes::measured(0),
-                limit: max_bytes,
-            },
-        )
-    }
-    pub(in crate::recording) fn count(
-        start: MusicalTick,
-        end: MusicalTick,
-        limit: ProjectionTickCount,
-    ) -> Result<usize, FrameProjectionError> {
         let count = end
             .as_u64()
             .checked_sub(start.as_u64())
             .and_then(|n| n.checked_add(1))
             .ok_or(FrameProjectionError::IntervalOverflow)?;
-        if count > limit.get() {
+        if count > max_ticks.get() {
             return Err(FrameProjectionError::TickBudget {
                 required: ProjectionTickCount::measured(count),
-                available: limit,
+                available: max_ticks,
+            });
+        }
+        let required = count
+            .checked_mul(size_of::<PlanPosition>() as u64)
+            .map(PreparedBytes::measured)
+            .ok_or(FrameProjectionError::IntervalOverflow)?;
+        if required > max_bytes {
+            return Err(FrameProjectionError::ByteBudget {
+                required,
+                available: max_bytes,
             });
         }
         let count = usize::try_from(count).map_err(|_| FrameProjectionError::IntervalOverflow)?;
-        array_bytes::<PlanPosition>(count)?;
-        Ok(count)
-    }
-    pub(in crate::recording) fn prepare(
-        tempo: &TempoMap,
-        start: MusicalTick,
-        count: usize,
-        budget: AllocationBudget,
-    ) -> Result<Self, FrameProjectionError> {
-        Self::enumerate(start, count, budget, |tick| tempo.position_of(tick))
+        Self::enumerate(start, count, |tick| tempo.position_of(tick))
     }
     // The production forward law and injected inversion tests use this same exhaustive pass.
     fn enumerate(
         start: MusicalTick,
         count: usize,
-        budget: AllocationBudget,
         mut forward: impl FnMut(MusicalTick) -> Result<PlanPosition, TempoError>,
     ) -> Result<Self, FrameProjectionError> {
-        let mut positions = budget.reserve::<PlanPosition>(count)?;
+        let mut positions = Vec::new();
+        positions
+            .try_reserve_exact(count)
+            .map_err(|_| FrameProjectionError::Allocation)?;
         for offset in 0..count {
             let tick = MusicalTick::new(
                 start
@@ -97,22 +137,6 @@ impl ProjectionTable {
     }
     pub fn is_empty(&self) -> bool {
         self.positions.is_empty()
-    }
-    pub fn lookup_time(
-        &self,
-        anchor: StreamAnchor,
-        time: SampleTime,
-    ) -> Result<TickProjection, FrameProjectionError> {
-        let frames = time
-            .as_u64()
-            .checked_sub(anchor.time().as_u64())
-            .ok_or(FrameProjectionError::OutsideMapping { time })?;
-        let position = anchor.position().checked_add(FrameCount::new(frames))?;
-        // Hold StreamAnchor's signed-difference limit as well as its forward-only rule.
-        if anchor.time_of(position) != Some(time) {
-            return Err(FrameProjectionError::OutsideMapping { time });
-        }
-        self.lookup(position)
     }
     pub fn lookup(&self, position: PlanPosition) -> Result<TickProjection, FrameProjectionError> {
         let Some((&first, &last)) = self.positions.first().zip(self.positions.last()) else {

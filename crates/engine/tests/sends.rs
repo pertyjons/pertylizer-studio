@@ -531,7 +531,6 @@ fn roomy_profile() -> perty_engine::profile::HostProfile {
         defaults.mixing(),
         defaults.memory(),
         defaults.script(),
-        defaults.recording(),
         defaults.cost(),
     )
     .expect("consistent limits");

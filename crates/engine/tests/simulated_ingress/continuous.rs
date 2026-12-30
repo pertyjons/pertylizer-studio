@@ -1,30 +1,19 @@
 use super::*;
 use perty_engine::{
+    compile::{RenderConfig, compile},
     host::{
-        ConnectionGeneration, EndpointId,
-        input::{InputCapacity, InputLimits, SimulatedNoteInput},
+        ConnectionGeneration,
         live::{
-            AuditionId, AuditionOutcome, LiveInputError, LiveInputStream, PreparedLivePlan,
-            SwappingLiveStream, UpdateStatus, UpdateVersion,
+            AuditionId, AuditionOutcome, LiveInputError, LiveInputStream, UpdateStatus,
+            UpdateVersion,
         },
     },
     ingress::ReleaseCause,
-    profile::HostProfile,
+    midi_input::Midi1Input,
     quantities::{ParameterValue, PreparedBytes},
-    recording::notes::Midi1Input,
-    time::FrameCount,
 };
 fn source() -> ConnectionGeneration {
-    SimulatedNoteInput::new(
-        EndpointId::new("continuous".into()).unwrap(),
-        InputLimits {
-            cells: InputCapacity::new(4).unwrap(),
-            bytes: PreparedBytes::measured(65536),
-        },
-    )
-    .unwrap()
-    .begin()
-    .unwrap()
+    ConnectionGeneration::issue().unwrap()
 }
 fn live(plan: CompiledPlan, source: ConnectionGeneration, capacity: u32) -> LiveInputStream {
     let note = plan.resolve_note(ENVELOPE).unwrap();
@@ -359,7 +348,6 @@ fn full_uncollected_outcomes_do_not_block_protected_stop() {
     live.end_at(live.clock(), ReleaseCause::Panic).unwrap();
     assert!(render(&mut live, 64).iter().all(|v| *v == 0.0));
     assert_eq!(live.holds(), EventCount::NONE);
-    assert!(!live.has_sounding_obligations());
 }
 #[test]
 fn bend_tracks_channel_sustain_and_is_inherited_by_new_notes() {
@@ -458,162 +446,6 @@ fn parameter_flood_coalesces_without_spending_release_custody_and_cancels_at_sto
     );
 }
 #[test]
-fn running_swap_fades_releases_retires_and_preserves_old_key_tombstones() {
-    let source = source();
-    let graph = gated_constant(live_only(4, 4));
-    let mut live = SwappingLiveStream::prepare(
-        &graph,
-        common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono),
-        ENVELOPE,
-        &[source],
-        &[],
-        EventCount::measured(16),
-        PreparedBytes::measured(8_000_000),
-    )
-    .unwrap();
-    let mut pcm = [0.0; 64];
-    live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-        .unwrap();
-    live.queue(
-        AuditionId::new(source, 1).unwrap(),
-        SampleTime::ZERO,
-        Midi1Input::from_bytes([0x90, 60, 127]).unwrap(),
-    )
-    .unwrap();
-    live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-        .unwrap();
-    assert_eq!(pcm, [1.0; 64]);
-    let epoch = live.active().epoch();
-    let old_plan = live.active().plan_id();
-    let invalid = GraphIr::builder()
-        .node(NodeId::new(99), IrNodeKind::Silence, ExecutionScope::Global)
-        .build()
-        .unwrap();
-    assert!(live.prepare_candidate(&invalid, ENVELOPE, &[]).is_err());
-    assert_eq!(live.active().plan_id(), old_plan);
-    let new_plan = live.prepare_candidate(&graph, ENVELOPE, &[]).unwrap();
-    assert!(live.prepare_candidate(&graph, ENVELOPE, &[]).is_err());
-    live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-        .unwrap();
-    assert_eq!(live.active().plan_id(), new_plan);
-    assert_ne!(live.active().epoch(), epoch);
-    assert_eq!(pcm[0], 63.0 / 64.0);
-    assert_eq!(pcm[63], 0.0);
-    assert!(pcm.windows(2).all(|p| p[0] >= p[1]));
-    assert!(
-        live.prepare_candidate(&graph, ENVELOPE, &[]).is_err(),
-        "retirement holds its candidate credit"
-    );
-    assert!(
-        matches!(live.take_outcome(AuditionId::new(source, 1).unwrap()),
-        Some(AuditionOutcome::Executed { epoch: executed_epoch, .. }) if executed_epoch == epoch)
-    );
-    assert!(live.collect_retired(|old| {
-        assert_eq!(old.holds(), EventCount::NONE);
-        assert!(!old.has_sounding_obligations());
-        assert_eq!(old.outcomes().count(), 0);
-    }));
-    let at = live.active().clock();
-    for (serial, bytes) in [(2, [0x90, 60, 127]), (3, [0x80, 60, 0])] {
-        live.queue(
-            AuditionId::new(source, serial).unwrap(),
-            at,
-            Midi1Input::from_bytes(bytes).unwrap(),
-        )
-        .unwrap();
-    }
-    live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-        .unwrap();
-    assert_eq!(
-        pcm, [1.0; 64],
-        "old physical release consumes the inherited tombstone"
-    );
-    live.end_at(live.active().clock(), ReleaseCause::Panic)
-        .unwrap();
-    live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-        .unwrap();
-    assert_eq!(pcm, [0.0; 64]);
-}
-
-/// Phase 9A: a failed compile and a refused prepared candidate leave the active plan's
-/// audio bit-identical to a stream that never saw either, not merely its plan id.
-#[test]
-fn failed_compile_and_refused_candidate_keep_the_active_plan_sounding() {
-    let source = source();
-    let graph = gated_constant(live_only(4, 4));
-    let prepare = || {
-        SwappingLiveStream::prepare(
-            &graph,
-            common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono),
-            ENVELOPE,
-            &[source],
-            &[],
-            EventCount::measured(16),
-            PreparedBytes::measured(8_000_000),
-        )
-        .unwrap()
-    };
-    let render = |live: &mut SwappingLiveStream| {
-        let mut pcm = [0.0; 64];
-        live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
-            .unwrap();
-        pcm
-    };
-    let mut reference = prepare();
-    let mut live = prepare();
-    for stream in [&mut reference, &mut live] {
-        render(stream);
-        stream
-            .queue(
-                AuditionId::new(source, 1).unwrap(),
-                SampleTime::ZERO,
-                Midi1Input::from_bytes([0x90, 60, 127]).unwrap(),
-            )
-            .unwrap();
-        assert_eq!(render(stream), [1.0; 64]);
-    }
-    let plan = live.active().plan_id();
-
-    let invalid = GraphIr::builder()
-        .node(NodeId::new(99), IrNodeKind::Silence, ExecutionScope::Global)
-        .build()
-        .unwrap();
-    assert!(live.prepare_candidate(&invalid, ENVELOPE, &[]).is_err());
-    assert_eq!(render(&mut live), render(&mut reference));
-
-    let wrong_rate = HostProfile::harness(
-        common::rate(44_100.0),
-        FrameCount::new(TOTAL_FRAMES as u64),
-        ChannelLayout::Mono,
-    )
-    .unwrap();
-    let mut cell = Some(
-        PreparedLivePlan::prepare(
-            &graph,
-            wrong_rate,
-            ENVELOPE,
-            &[source],
-            &[],
-            EventCount::measured(16),
-            PreparedBytes::measured(4_000_000),
-        )
-        .unwrap(),
-    );
-    assert!(matches!(
-        live.accept_prepared(&mut cell),
-        Err(LiveInputError::Configuration)
-    ));
-    assert!(cell.is_some(), "the refused payload stays with its sender");
-
-    for _ in 0..4 {
-        let (actual, expected) = (render(&mut live), render(&mut reference));
-        assert_eq!(actual, [1.0; 64]);
-        assert_eq!(actual, expected);
-    }
-    assert_eq!(live.active().plan_id(), plan);
-    assert_eq!(live.swap_outcome(), None);
-}
-#[test]
 fn bend_overload_is_terminal_silent_and_never_reports_partial_execution() {
     let source = source();
     let mut live = live(pitched(live_only(8, 8)), source, 128);
@@ -641,71 +473,32 @@ fn bend_overload_is_terminal_silent_and_never_reports_partial_execution() {
             .is_err()
     );
 }
-#[test]
-fn swap_output_and_release_are_equal_under_small_and_irregular_callbacks() {
-    fn run(maximum: u64, partitions: &[usize]) -> Vec<f32> {
-        let source = source();
-        let graph = gated_constant(live_only(4, 4));
-        let mut live = SwappingLiveStream::prepare(
-            &graph,
-            common::profile(maximum, ChannelLayout::Mono),
-            ENVELOPE,
-            &[source],
-            &[],
-            EventCount::measured(16),
-            PreparedBytes::measured(8_000_000),
-        )
-        .unwrap();
-        let mut step = 0;
-        let mut render = |live: &mut SwappingLiveStream, count: usize| {
-            let mut pcm = vec![0.0; count];
-            let mut offset = 0;
-            while offset < count {
-                let frames = partitions[step % partitions.len()].min(count - offset);
-                step += 1;
-                live.render(
-                    AudioBlockMut::new(
-                        &mut pcm[offset..offset + frames],
-                        frames,
-                        ChannelLayout::Mono,
-                    )
-                    .unwrap(),
-                )
-                .unwrap();
-                offset += frames;
-            }
-            pcm
-        };
-        render(&mut live, 64);
-        live.queue(
-            AuditionId::new(source, 1).unwrap(),
-            SampleTime::ZERO,
-            Midi1Input::from_bytes([0x90, 60, 127]).unwrap(),
-        )
-        .unwrap();
-        render(&mut live, 64);
-        let _plan = live.prepare_candidate(&graph, ENVELOPE, &[]).unwrap();
-        let pcm = render(&mut live, 128);
-        assert!(live.collect_retired(|old| assert!(!old.has_sounding_obligations())));
-        pcm
-    }
-    assert_eq!(run(256, &[128]), run(16, &[3, 16, 1, 7]));
-}
 
 #[test]
 fn outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_versions() {
     let source = source();
     let graph = gated_constant(live_only(8, 8));
-    let mut live = SwappingLiveStream::prepare(
+    let plan = compile(
         &graph,
+        &RenderConfig::new(common::profile(256, ChannelLayout::Mono)),
+    )
+    .into_plan()
+    .unwrap();
+    let slot = plan
+        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
+        .unwrap();
+    let note = plan.resolve_note(ENVELOPE).unwrap();
+    let mut live = LiveInputStream::prepare(
+        plan,
         common::profile(256, ChannelLayout::Mono),
-        ENVELOPE,
+        note,
         &[source],
-        &[(ENVELOPE, parameters::ENVELOPE_SUSTAIN)],
         EventCount::measured(128),
         PreparedBytes::measured(8_000_000),
     )
     .unwrap();
+    live.prepare_parameters(&[slot], PreparedBytes::measured(1_000_000))
+        .unwrap();
     let mut pcm = [0.0; 64];
     live.render(AudioBlockMut::new(&mut pcm, 64, ChannelLayout::Mono).unwrap())
         .unwrap();
@@ -734,10 +527,6 @@ fn outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_version
         )
         .unwrap();
     }
-    let slot = live
-        .active()
-        .resolve_parameter(ENVELOPE, parameters::ENVELOPE_SUSTAIN)
-        .unwrap();
     let version = UpdateVersion::new(1).unwrap();
     live.update_parameter(slot, version, ParameterValue::new(0.5).unwrap())
         .unwrap();
@@ -749,7 +538,7 @@ fn outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_version
     assert_eq!(pcm, [0.0; 128]);
     assert_eq!(live.take_outcome(on), Some(AuditionOutcome::Cancelled));
     assert_eq!(
-        live.active().parameter_status(slot),
+        live.parameter_status(slot),
         Some(UpdateStatus::Cancelled(version))
     );
     assert!(
@@ -886,81 +675,7 @@ fn one_million_real_note_identity_generations_reject_stale_handles() {
 }
 
 #[test]
-fn live_swap_preserves_pending_stereo_capture_through_the_fade() {
-    let graph = GraphIr::builder()
-        .node(
-            SOURCE,
-            IrNodeKind::AudioInput {
-                settings: perty_engine::quantities::Gain::UNITY,
-            },
-            ExecutionScope::Global,
-        )
-        .node(
-            ENVELOPE,
-            IrNodeKind::Envelope {
-                attack: Seconds::ZERO,
-                decay: Seconds::ZERO,
-                sustain: NormalizedValue::FULL,
-                release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedValue::ZERO,
-                shaping: perty_engine::voice::EnvelopeShaping::LINEAR,
-            },
-            ExecutionScope::Voice,
-        )
-        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
-        .connect(
-            (SOURCE, PortId::FIRST),
-            (OUTPUT, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .declaring(live_only(4, 4))
-        .build()
-        .unwrap();
-    let mut live = SwappingLiveStream::prepare(
-        &graph,
-        common::profile(128, ChannelLayout::Stereo),
-        ENVELOPE,
-        &[source()],
-        &[],
-        EventCount::measured(16),
-        PreparedBytes::measured(8_000_000),
-    )
-    .unwrap();
-    let mut candidate = None;
-    let mut offset = 0_u16;
-    for frames in [37_u16, 27, 11, 34, 83, 64] {
-        if offset == 37 {
-            candidate = Some(live.prepare_candidate(&graph, ENVELOPE, &[]).unwrap());
-        }
-        let mut input = Vec::new();
-        for index in offset..offset + frames {
-            input.extend([f32::from(index) / 256.0, -0.5]);
-        }
-        let mut output = vec![0.0; input.len()];
-        let block = AudioBlockMut::new(&mut output, usize::from(frames), ChannelLayout::Stereo)
-            .unwrap()
-            .with_input(&input)
-            .unwrap();
-        live.render(block).unwrap();
-        for (frame, stereo) in (offset..offset + frames).zip(output.as_chunks::<2>().0) {
-            let expected = frame
-                .checked_sub(64)
-                .map_or(0.0, |captured| (f32::from(captured) / 256.0 - 0.5) * 0.5);
-            assert_eq!(
-                stereo,
-                &[expected, expected],
-                "capture at output frame {frame}"
-            );
-        }
-        offset += frames;
-    }
-    assert_eq!(Some(live.active().plan_id()), candidate);
-    assert!(live.collect_retired(|_| {}));
-}
-
-#[test]
 fn live_freeze_gate_parameters_accept_booleans_and_reject_fractions() {
-    use perty_engine::compile::{RenderConfig, compile};
     use perty_engine::inserts::{FftSizeOption, GranularFxSettings, SpectralBlurSettings};
     use perty_engine::quantities::{Milliseconds, NormalizedValue, Seconds};
 

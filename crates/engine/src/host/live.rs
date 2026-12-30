@@ -1,27 +1,24 @@
-//! Bounded simulated MIDI audition through the real ingress, identity and voice path.
+//! Live MIDI input through the real ingress, identity and voice path.
 //! This exclusive immutable-plan owner has no activation or voice-stealing authority.
 mod hot;
 mod parameter;
 mod parameter_hot;
-mod swap;
-mod swap_hot;
 use crate::quantities::MidiChannel;
 use crate::{
     host::ConnectionGeneration,
     identity::NoteIdentity,
     ingress::{IngressRefused, PerformanceIngress, ReleaseCause},
+    midi_input::Midi1Input,
     plan::{CompiledPlan, NoteSlot},
     profile::HostProfile,
     publish::PublicationArbiter,
     quantities::{EventCount, MidiNote, PreparedBytes},
-    recording::notes::Midi1Input,
     render::PreparedRenderer,
     schedule::ScheduledRenderError,
     stream::StreamControl,
     time::{SampleTime, StreamEpoch},
 };
 pub use parameter::{UpdateStatus, UpdateVersion};
-pub use swap::{PreparedLivePlan, SwapOutcome, SwappingLiveStream};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,8 +52,6 @@ pub enum AuditionOutcome {
 }
 #[derive(Debug, Error)]
 pub enum LiveInputError {
-    #[error("live plan preparation or retirement is still outstanding")]
-    Busy,
     #[error("live audition has closed")]
     Closed,
     #[error("invalid or repeated audition identity")]
@@ -302,25 +297,22 @@ impl LiveInputStream {
         input: Midi1Input,
         articulation: crate::articulation::NoteArticulation,
     ) -> Result<(), LiveInputError> {
-        let prepared =
-            if let crate::recording::notes::Midi1Event::NoteOn { key, .. } = input.event() {
-                let plan = self.control.plan();
-                let tuning = self
-                    .pitch_tuning
-                    .and_then(|slot| plan.prepared_tunings().get(slot.index()));
-                crate::articulation::PreparedVoiceArticulation::prepare(
-                    articulation,
-                    key,
-                    tuning,
-                    plan.sample_rate(),
-                )?
-            } else {
-                crate::articulation::PreparedVoiceArticulation::NONE
-            };
-        let legato = matches!(
-            input.event(),
-            crate::recording::notes::Midi1Event::NoteOn { .. }
-        ) && articulation.legato;
+        let prepared = if let crate::midi_input::Midi1Event::NoteOn { key, .. } = input.event() {
+            let plan = self.control.plan();
+            let tuning = self
+                .pitch_tuning
+                .and_then(|slot| plan.prepared_tunings().get(slot.index()));
+            crate::articulation::PreparedVoiceArticulation::prepare(
+                articulation,
+                key,
+                tuning,
+                plan.sample_rate(),
+            )?
+        } else {
+            crate::articulation::PreparedVoiceArticulation::NONE
+        };
+        let legato = matches!(input.event(), crate::midi_input::Midi1Event::NoteOn { .. })
+            && articulation.legato;
         self.queue_prepared(id, nominal, input, prepared, legato, None)
     }
 
@@ -336,7 +328,7 @@ impl LiveInputStream {
     ) -> Result<(), LiveInputError> {
         if !matches!(
             input.event(),
-            crate::recording::notes::Midi1Event::KeyRelease { .. }
+            crate::midi_input::Midi1Event::KeyRelease { .. }
         ) || target_onset.source() != id.source()
         {
             return Err(LiveInputError::Identity);
@@ -370,7 +362,7 @@ impl LiveInputStream {
                 && waits(entry)
                 && matches!(
                     entry.input.event(),
-                    crate::recording::notes::Midi1Event::NoteOn { .. }
+                    crate::midi_input::Midi1Event::NoteOn { .. }
                 )
         }) {
             return;

@@ -21,25 +21,21 @@ use perty_engine::schedule::{
 };
 use perty_engine::stream::{ActivationBuildError, ActivationRequest, StreamControl};
 use perty_engine::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor};
-use perty_engine::transport::{ActivationRefused, ActivationSequence, LoopInterval};
+use perty_engine::transport::{ActivationRefused, ActivationSequence};
 
 mod boundary;
 mod exact;
 mod fixtures;
 use fixtures::*;
 mod histories;
-mod loops;
 mod offers;
 mod producers;
-use producers::*;
 mod timing;
 
 const SOURCE: NodeId = NodeId::new(1);
 const OUTPUT: NodeId = NodeId::new(2);
 const ENVELOPE: NodeId = NodeId::new(11);
 const AMPLIFIER: NodeId = NodeId::new(12);
-const SECOND_ENVELOPE: NodeId = NodeId::new(13);
-const SECOND_AMPLIFIER: NodeId = NodeId::new(14);
 
 const Q: u64 = QUANTUM_FRAMES as u64;
 const ORIGIN: StreamAnchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
@@ -216,17 +212,4 @@ fn an_activation_needs_a_schedule_to_replace() {
     control
         .withdraw(candidate)
         .expect("the control withdraws its own candidate");
-}
-
-fn note_on_node(plan: &CompiledPlan, node: NodeId, position: u64, on: bool) -> PlanEvent {
-    let slot = plan.resolve_note(node).expect("the node is playable");
-    let payload = if on {
-        common::note_on(slot)
-    } else {
-        CompiledPayload::NoteOff {
-            slot,
-            key: common::any_key(),
-        }
-    };
-    PlanEvent::new(PlanPosition::new(position), payload)
 }

@@ -169,7 +169,6 @@ impl ObservationHandoff {
         self.successor
     }
 
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn matches_installed(&self, store: &ObservationSubscriptions) -> bool {
         store.id == self.store && store.plan == self.new && store.generation == self.successor
     }

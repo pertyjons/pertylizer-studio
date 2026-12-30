@@ -161,7 +161,6 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let candidate = control
         .plan_activation(&empty, request)
@@ -183,7 +182,6 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let refused = control
         .plan_activation(&empty, request)
@@ -207,7 +205,6 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let refused = control
         .plan_activation(&empty, request)
@@ -471,7 +468,6 @@ fn a_store_cannot_be_adopted_between_a_candidates_build_and_its_offer() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let candidate = control
         .plan_activation(&empty, request)

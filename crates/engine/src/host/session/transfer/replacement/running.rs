@@ -1,9 +1,7 @@
 //! Fresh-generation compiled-owner reset. No old minter snapshot is promoted.
 mod hot;
 
-use super::{
-    PlanPublicationId, PlanReplacementError, PreparedPlanReplacement, REPLACEMENT_CREDITS,
-};
+use super::{PlanPublicationId, PlanReplacementError, PreparedPlanReplacement};
 use crate::{
     host::{
         HostError,
@@ -18,7 +16,7 @@ use crate::{
     profile::HostProfile,
     quantities::{EventCount, HeldNoteCount, PreparedBytes},
     schedule::AdmittedCompiledStream,
-    time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
+    time::{FrameCount, QUANTUM_FRAMES, SampleTime, StreamAnchor},
 };
 
 /// Preparation policy for the running-edit consumer. Producer shares are unchanged.
@@ -27,31 +25,8 @@ use crate::{
 pub struct RunningReplacementRequest {
     pub profile: HostProfile,
     pub transfer: SessionTransferLimits,
-    /// None is an unbounded authored graph, not an inferred saved-song end.
-    pub song_end: Option<PlanPosition>,
     /// Bounds position-dependent preparation work, not callback event density.
     pub maximum_timeline_events: EventCount,
-    /// Try exact-program voice continuation; otherwise use the fresh reset path.
-    pub mode: RunningEditMode,
-}
-
-/// The host's graph-identity permission and cold witness selection.
-#[derive(Debug, Clone, Copy)]
-#[must_use]
-pub enum RunningEditMode {
-    Reset,
-    ResetWithWitness(crate::host::session::transfer::ContinuationLimits),
-    /// The host also binds its own unchanged end/loop policy; the core proves the
-    /// compiled program and excludes loop/capture/external-source ownership.
-    ContinueOrReset(crate::host::session::transfer::ContinuationLimits),
-}
-impl RunningEditMode {
-    const fn witness_limits(self) -> Option<crate::host::session::transfer::ContinuationLimits> {
-        match self {
-            Self::Reset => None,
-            Self::ResetWithWitness(limits) | Self::ContinueOrReset(limits) => Some(limits),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +39,6 @@ pub(super) enum RunningStage {
 pub(super) struct RunningReset {
     pub(super) expected_anchor: StreamAnchor,
     pub(super) anchor: StreamAnchor,
-    pub(super) target: PlaybackState,
     pub(super) stage: RunningStage,
     pub(super) faded: FrameCount,
     pub(super) scratch: Vec<f32>,
@@ -121,35 +95,20 @@ fn initialize_at(
     control: &mut SessionControl,
     audio: &mut SessionAudio,
     anchor: StreamAnchor,
-    target: PlaybackState,
-    witness: Option<crate::host::session::transfer::ContinuationLimits>,
-) -> Result<Option<crate::plan::ContinuationError>, HostError> {
+) -> Result<(), HostError> {
     control.acknowledged = SessionSnapshot {
         clock: anchor.time(),
         playback: PlaybackState::Stopped(anchor.position()),
     };
     audio.runtime.state = control.acknowledged.playback;
     audio.renderer.install_stopped_clock(anchor);
-    if target == PlaybackState::Stopped(anchor.position()) {
-        control.control.synchronize_replacement_anchor(anchor);
-        return Ok(None);
-    }
-    if target != PlaybackState::Playing(anchor) {
-        return Err(SessionError::InitialActivation.into());
-    }
-    let mut play = control.prepare_play(anchor.time())?;
-    // This copy is optional metadata for a later edit. Its failure leaves the
-    // ordinary activation intact; report it to the host instead of disabling reset.
-    let witness_error = match witness {
-        Some(limits) => play.prepare_continuation_witness(limits).err(),
-        None => None,
-    };
+    let play = control.prepare_play(anchor.time())?;
     audio
         .enqueue(play)
         .map_err(|(_packet, error)| SessionError::from(error))?;
     audio
         .runtime
-        .boundary(&mut audio.renderer, None)
+        .boundary(&mut audio.renderer)
         .map_err(SessionError::from)?;
     if !audio
         .runtime
@@ -171,9 +130,7 @@ fn initialize_at(
     {
         return Err(SessionError::InitialActivation.into());
     }
-    audio.prepared_minter_obligations =
-        control.control.has_replacement_obligations() || control.control.minter_mut().live() != 0;
-    Ok(witness_error)
+    Ok(())
 }
 
 fn scratch_layout(
@@ -194,8 +151,7 @@ fn scratch_layout(
         .control_bytes
         .get()
         .checked_sub(controller_bytes.get())
-        .ok_or(PlanReplacementError::RunningBytes)?
-        / REPLACEMENT_CREDITS as u64;
+        .ok_or(PlanReplacementError::RunningBytes)?;
     let spare = allowance
         .checked_sub(bytes)
         .ok_or(PlanReplacementError::RunningBytes)?;
@@ -268,13 +224,11 @@ impl SessionControl {
         pairs: &[(NodeId, NodeId)],
     ) -> Result<(), PlanReplacementError> {
         self.replacement_credit(candidate)?;
-        let reset = (candidate.running.as_mut())
-            .filter(|reset| {
-                candidate.outcome.is_none()
-                    && reset.stage == RunningStage::Ready
-                    && reset.lfos.is_none()
-            })
-            .ok_or(PlanReplacementError::State)?;
+        let reset = &mut candidate.running;
+        if candidate.outcome.is_some() || reset.stage != RunningStage::Ready || reset.lfos.is_some()
+        {
+            return Err(PlanReplacementError::State);
+        }
         let successor = candidate.audio.renderer.plan();
         let spare = usize::try_from(reset.spare.get()).unwrap_or(usize::MAX);
         let most = spare / size_of::<(NodeSlot, NodeSlot)>();
@@ -316,7 +270,7 @@ impl SessionControl {
         plan: &CompiledPlan,
         event_count: usize,
         request: RunningReplacementRequest,
-    ) -> Result<(StreamAnchor, usize, u64), PlanReplacementError> {
+    ) -> Result<(StreamAnchor, u64), PlanReplacementError> {
         let PlaybackState::Playing(expected_anchor) = self.acknowledged.playback else {
             return Err(PlanReplacementError::RunningTransport);
         };
@@ -346,21 +300,15 @@ impl SessionControl {
         {
             return Err(PlanReplacementError::Geometry);
         }
-        let index = self
-            .replacement_credits
-            .iter()
-            .position(Option::is_none)
-            .ok_or(PlanReplacementError::Full)?;
         let serial = self
             .publication_serial
             .checked_add(1)
             .ok_or(PlanReplacementError::IdentityExhausted)?;
-        Ok((expected_anchor, index, serial))
+        Ok((expected_anchor, serial))
     }
 
-    /// Prepare a running edit off-thread. Exact native continuation keeps the actual
-    /// authority; other edits use a fresh owner with its initial activation collected.
-    /// The boundary chooser runs after proof/copy/pair preparation. A late publication
+    /// Prepare a running edit off-thread: a fresh owner with its initial activation collected.
+    /// The boundary chooser runs after pair preparation. A late publication
     /// must be collected/destroyed, never retimed in place.
     pub fn prepare_running_replacement(
         &mut self,
@@ -378,8 +326,7 @@ impl SessionControl {
     }
 
     /// Prepare a fresh exact-reference owner through the same acknowledged
-    /// crossfade and cold retirement path. Only Reset is accepted: exact
-    /// reference equivalence is not a keyed continuation proof.
+    /// crossfade and cold retirement path.
     pub fn prepare_running_exact_replacement(
         &mut self,
         plan: std::sync::Arc<CompiledPlan>,
@@ -387,9 +334,6 @@ impl SessionControl {
         request: RunningReplacementRequest,
         choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
     ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
-        if !matches!(request.mode, RunningEditMode::Reset) {
-            return Err(crate::plan::ContinuationError::Unavailable.into());
-        }
         self.prepare_running_timeline_replacement(
             plan,
             crate::host::session::SessionTimeline::Exact(stream),
@@ -405,61 +349,17 @@ impl SessionControl {
         request: RunningReplacementRequest,
         choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
     ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
-        let (expected_anchor, index, serial) =
+        let (expected_anchor, serial) =
             self.check_running_input(&plan, stream.event_count(), request)?;
-        let mut continuation = match request.mode {
-            RunningEditMode::ContinueOrReset(limits)
-                if request
-                    .profile
-                    .limits()
-                    .events()
-                    .shares()
-                    .session_event_share()
-                    == self.session_share
-                    && u32::try_from(self.credits.len()).ok()
-                        == Some(request.transfer.session.commands.as_u32()) =>
-            {
-                if let Some(stream) = stream.keyed() {
-                    self.try_continuation(&plan, stream, limits)?
-                } else {
-                    None
-                }
-            }
-            RunningEditMode::ContinueOrReset(_) => None,
-            RunningEditMode::Reset | RunningEditMode::ResetWithWitness(_) => None,
-        };
         let (mut control, mut audio) =
-            Self::prepare_pair(plan, stream, request.profile, request.transfer, None)?;
-        control.family = self.family;
-        control.pcm_custody = self.pcm_custody.as_ref().map(std::sync::Arc::clone);
-        audio.family = self.family;
+            Self::prepare_pair(plan, stream, request.profile, request.transfer)?;
         if control.control.has_replacement_obligations() {
             return Err(PlanReplacementError::NoteObligations);
         }
         let (scratch, bytes, spare) = prepare_scratch(request, control.bytes)?;
         let at = choose_boundary(expected_anchor).ok_or(PlanReplacementError::RunningBoundary)?;
         let anchor = boundary_anchor(expected_anchor, at, self.acknowledged.clock)?;
-        let position = anchor.position();
-        let target = if request.song_end.is_some_and(|end| position >= end) {
-            PlaybackState::Stopped(position)
-        } else {
-            PlaybackState::Playing(anchor)
-        };
-        if matches!(target, PlaybackState::Stopped(_)) {
-            continuation = None;
-        }
-        let continuation_unavailable = if let Some(continuation) = continuation.as_mut() {
-            continuation.boundary = at;
-            None
-        } else {
-            initialize_at(
-                &mut control,
-                &mut audio,
-                anchor,
-                target,
-                request.mode.witness_limits(),
-            )?
-        };
+        initialize_at(&mut control, &mut audio, anchor)?;
         let id = PlanPublicationId {
             generation: self.origin.generation,
             serial,
@@ -472,33 +372,24 @@ impl SessionControl {
             old_plan: self.origin.plan,
             observation: None,
             observation_outcome: super::ObservationReplacementOutcome::NotAttached,
-            expected_position: position,
             command_watermark: self.acknowledged_serial,
             control,
             audio,
             outcome: None,
             outgoing_table: None,
-            migration: None,
             retired_compiled_notes: HeldNoteCount::NONE,
-            running: if continuation.is_none() {
-                Some(Box::new(RunningReset {
-                    expected_anchor,
-                    anchor,
-                    target,
-                    stage: RunningStage::Ready,
-                    faded: FrameCount::new(0),
-                    scratch,
-                    bytes,
-                    spare,
-                    lfos: None,
-                }))
-            } else {
-                None
+            running: RunningReset {
+                expected_anchor,
+                anchor,
+                stage: RunningStage::Ready,
+                faded: FrameCount::new(0),
+                scratch,
+                bytes,
+                spare,
+                lfos: None,
             },
-            continuation: continuation.map(Box::new),
-            continuation_unavailable,
         });
-        self.replacement_credits[index] = Some(id);
+        self.replacement = Some(id);
         self.publication_serial = serial;
         Ok(candidate)
     }
@@ -516,13 +407,7 @@ fn prepare_initial(
     if control.control.has_replacement_obligations() {
         return Err(SessionError::FreshStreamRequired.into());
     }
-    let _no_witness = initialize_at(
-        &mut control,
-        &mut audio,
-        anchor,
-        PlaybackState::Playing(anchor),
-        None,
-    )?;
+    initialize_at(&mut control, &mut audio, anchor)?;
     Ok((control, audio))
 }
 #[cfg(test)]

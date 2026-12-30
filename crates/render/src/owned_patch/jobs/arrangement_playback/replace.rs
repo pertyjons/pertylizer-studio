@@ -141,10 +141,8 @@ impl ArrangementPlayback {
                 RunningReplacementRequest {
                     profile: self.host,
                     transfer: self.transfers,
-                    song_end: None,
                     maximum_timeline_events: EventCount::limit(REPLACEMENT_TIMELINE_LIMIT)
                         .map_err(preparation)?,
-                    mode: RunningEditMode::Reset,
                 },
                 |_| Some(at),
             )

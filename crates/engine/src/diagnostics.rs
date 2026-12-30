@@ -1061,16 +1061,6 @@ pub enum RenderError {
     /// A prepared note target cannot fit the group's cached index representation.
     #[error("prepared note target index {index} is not representable")]
     NoteTargetUnrepresentable { index: usize },
-    /// A caller supplied one explicit quantum map for a different render span.
-    #[error(
-        "a mapped timeline requires one new quantum and empty carry (quanta={quanta}, carry={carry})"
-    )]
-    MappedTimelineSpan {
-        /// New quanta requested by the output block.
-        quanta: usize,
-        /// Already rendered frames still waiting for delivery.
-        carry: FrameCount,
-    },
     #[error("live input sample {sample} is not finite")]
     NonFiniteInput { sample: usize },
     #[error("input block has {samples} samples but the callback requires {needed}")]

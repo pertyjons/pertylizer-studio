@@ -413,7 +413,6 @@ fn feedback_admission_holds_exact_memory_limits() {
             limits.mixing(),
             memory,
             limits.script(),
-            limits.recording(),
             limits.cost(),
         )
         .expect("limits");

@@ -729,7 +729,6 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .expect("only the event capacity changed");

@@ -387,7 +387,6 @@ fn an_activation_never_ramps_even_under_a_smoothing_policy() {
             ActivationRequest {
                 at: SampleTime::new(4 * Q),
                 position: PlanPosition::new(8 * Q),
-                loop_interval: None,
             },
         )
         .expect("the seek builds");
@@ -575,7 +574,6 @@ fn an_activations_catch_up_is_an_override_write_and_keeps_the_modulation_in_forc
             ActivationRequest {
                 at: SampleTime::new(4 * Q),
                 position: PlanPosition::new(8 * Q),
-                loop_interval: None,
             },
         )
         .expect("the seek builds");

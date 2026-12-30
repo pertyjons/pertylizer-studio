@@ -940,7 +940,6 @@ fn b6_note_identity_generation_exhaustion_and_fail_closed_retirement() {
     );
 }
 
-#[cfg(feature = "simulated-ingress")]
 mod live_ingress_endurance {
     use super::*;
     use perty_engine::controller::NoteExpression;
@@ -999,7 +998,6 @@ mod live_ingress_endurance {
             limits.mixing(),
             limits.memory(),
             limits.script(),
-            limits.recording(),
             limits.cost(),
         )
         .unwrap();

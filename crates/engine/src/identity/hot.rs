@@ -287,7 +287,6 @@ impl IdentityTable {
 
 impl LiveNotes {
     /// At most the admitted identity partition is inspected; no table is mutated.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn has_live(&self) -> bool {
         for slot in &self.slots {
             if slot.is_some() {
@@ -298,7 +297,6 @@ impl LiveNotes {
     }
 
     /// Compiled-session readmission may retire only this explicitly declared range.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn has_live_outside(&self, producer: ProducerId) -> bool {
         let Some(range) = self.ranges.get(usize::from(producer.as_u16())) else {
             return self.has_live();
@@ -318,7 +316,6 @@ impl LiveNotes {
         false
     }
 
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn live_count(&self) -> HeldNoteCount {
         let mut count = 0_u32;
         for note in &self.slots {
@@ -531,39 +528,6 @@ impl IdentityTable {
                 Some(Slot::Live { .. })
             )
         })
-    }
-}
-
-#[cfg(feature = "simulated-ingress")]
-impl LiveNotes {
-    pub(crate) fn can_continue_notes(
-        &self,
-        bindings: &crate::plan::note_binding::NoteBindings,
-    ) -> bool {
-        // Exhaustive: only `slots` names a plan; IDs and producer ranges are plan-free.
-        let Self {
-            id: _,
-            slots: _,
-            ranges: _,
-        } = self;
-        for entry in &self.slots {
-            if let Some(note) = entry
-                && !bindings.accepts_note(note.note)
-            {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// Actual identities and pool indices stay in place; only target bindings change.
-    pub(crate) fn continue_note_bindings(
-        &mut self,
-        bindings: &crate::plan::note_binding::NoteBindings,
-    ) {
-        for note in self.slots.iter_mut().flatten() {
-            bindings.apply_note(&mut note.note);
-        }
     }
 }
 

@@ -1783,10 +1783,6 @@ pub struct PlanDeclarations {
     pub mod_graph_nodes: NodeCount,
     /// Nodes in the largest note graph.
     pub note_graph_nodes: NodeCount,
-    /// Notes one take may hold.
-    pub held_notes_per_take: HeldNoteCount,
-    /// Events one take may record.
-    pub recorded_events_per_take: EventCount,
     /// Script programs.
     pub programs: Vec<IrProgram>,
     /// Voices any one instrument declares.
@@ -1855,8 +1851,6 @@ impl Default for PlanDeclarations {
             scheduled_events_in_flight: EventCount::NONE,
             mod_graph_nodes: NodeCount::NONE,
             note_graph_nodes: NodeCount::NONE,
-            held_notes_per_take: HeldNoteCount::NONE,
-            recorded_events_per_take: EventCount::NONE,
             programs: Vec::new(),
             voices_per_instrument: VoiceCount::NONE,
             stealing: StealingPolicy::None,

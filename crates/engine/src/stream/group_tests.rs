@@ -1,11 +1,10 @@
-//! Grouped activation/loop sources, including still-unavailable mixed source populations.
+//! Grouped activation/loop sources, for more than one instrument.
 use super::*;
 use crate::{
     ir::NodeId,
-    looping::{CompiledLoopStream, LoopSettings},
     profile::HostProfile,
     publish::PublicationArbiter,
-    quantities::{ChannelLayout, MidiNote, PreparedBytes, SampleRate, Velocity},
+    quantities::{ChannelLayout, MidiNote, SampleRate, Velocity},
     render::AudioBlockMut,
     schedule::{CompiledEventScheduler, CompiledPayload, PlanEvent},
     time::FrameCount,
@@ -56,13 +55,10 @@ fn grouped_activation_history_candidates_keep_original_identity_owner_through_wi
     let _scheduler = CompiledEventScheduler::prepare(&mut control, &stream).unwrap();
     let before = format!("{:?}", control.minter);
     for position in [0, 16, 50, 100, 128, 200] {
-        for looped in [false, true] {
+        {
             let request = ActivationRequest {
                 at: SampleTime::new(64),
                 position: PlanPosition::new(position),
-                loop_interval: looped.then(|| {
-                    LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(256)).unwrap()
-                }),
             };
             let candidate = control.plan_activation(&stream, request).unwrap();
             assert!(candidate.minter.matches_group_policy(control.plan()));
@@ -91,7 +87,6 @@ fn grouped_activation_adoption_retains_original_plan_policy_and_reusable_source(
             ActivationRequest {
                 at: SampleTime::new(64),
                 position: PlanPosition::new(50),
-                loop_interval: None,
             },
         )
         .unwrap();
@@ -135,46 +130,41 @@ fn grouped_activation_adoption_retains_original_plan_policy_and_reusable_source(
             ActivationRequest {
                 at: SampleTime::new(256),
                 position: PlanPosition::ZERO,
-                loop_interval: None,
             },
         )
         .unwrap();
     control.withdraw(retry).unwrap();
 }
-fn render_loop(plan: &CompiledPlan, events: &[PlanEvent], partition: usize) -> Vec<f32> {
+/// The stream played once, and the audio thread allocates nothing.
+fn play(plan: &CompiledPlan, events: &[PlanEvent], partition: usize) -> Vec<f32> {
     let stream = AdmittedCompiledStream::admit(plan, events).unwrap();
-    let mut owner = CompiledLoopStream::prepare(
+    let (mut control, mut renderer) = StreamControl::open(
         plan.clone(),
-        stream,
-        profile(),
-        LoopSettings::new(
-            LoopInterval::new(PlanPosition::ZERO, PlanPosition::new(128)).unwrap(),
-            PlanPosition::ZERO,
-            PreparedBytes::limit(1_000_000).unwrap(),
-        )
-        .unwrap(),
+        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
     )
     .unwrap();
-    let mut output = vec![0.0; 2048];
-    let mut wraps = 0;
+    let mut scheduler = CompiledEventScheduler::prepare(&mut control, &stream).unwrap();
+    let mut arbiter = PublicationArbiter::prepare(&profile()).unwrap();
+    let mut output = vec![0.0; 512];
     for chunk in output.chunks_mut(partition * 2) {
         let frames = chunk.len() / 2;
         assert_eq!(
             crate::tests::render_allocation::count_allocs(|| {
-                owner
-                    .render(AudioBlockMut::new(chunk, frames, ChannelLayout::Stereo).unwrap())
+                scheduler
+                    .render(
+                        &mut renderer,
+                        &mut arbiter,
+                        AudioBlockMut::new(chunk, frames, ChannelLayout::Stereo).unwrap(),
+                    )
                     .unwrap();
             }),
             0
         );
-        wraps += owner.boundaries().count();
     }
-    assert!(owner.fault().is_none());
-    assert!(wraps >= 7);
     output
 }
 #[test]
-fn grouped_loop_releases_and_wraps_both_instruments_without_lending_or_muting_a_group() {
+fn two_instruments_play_without_lending_or_muting_a_group() {
     let plan = crate::identity::grouped_plan_for_tests();
     let a = [
         edge(&plan, 2, 0, true),
@@ -185,12 +175,12 @@ fn grouped_loop_releases_and_wraps_both_instruments_without_lending_or_muting_a_
     let b = [edge(&plan, 12, 32, true), edge(&plan, 12, 100, false)];
     let mut both = a.iter().chain(&b).copied().collect::<Vec<_>>();
     both.sort_by_key(|event| event.position());
-    let a = render_loop(&plan, &a, 256);
-    let b = render_loop(&plan, &b, 256);
+    let a = play(&plan, &a, 256);
+    let b = play(&plan, &b, 256);
     assert!(a[128..].iter().any(|value| value.abs() > 0.01));
     assert!(b[128..].iter().any(|value| value.abs() > 0.01));
     for partition in [1, 7, 64, 137, 256] {
-        let actual = render_loop(&plan, &both, partition);
+        let actual = play(&plan, &both, partition);
         for ((actual, a), b) in actual.iter().zip(&a).zip(&b) {
             assert!((*actual - (*a + *b)).abs() < 0.000_01);
         }

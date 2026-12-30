@@ -71,8 +71,8 @@ Premises inspected at `f34f57f6`:
   search over arbitrary ticks would therefore have an unproved premise. The
   revised proposal checks every tick of a bounded projection interval before
   permitting search; it does not change the accepted forward law.
-- ADR-0052 (`pertylizer@3363410e:plans/v2/decisions/ADR-0052-loop-wrap-note-identity.md`) remains Proposed, and ADR-0055
-  still refuses runtime loop playback. Recording cannot claim that a
+- ADR-0052 (`pertylizer@3363410e:plans/v2/decisions/ADR-0052-loop-wrap-note-identity.md`) was never accepted, and
+  the transport has no loop. Recording cannot claim that a
   pass-number field closes the sample-exact loop/identity boundary.
 
 ## Options
@@ -266,7 +266,7 @@ supply the runtime `PassBoundary` producer. ADR-0052 still owns sample-exact wra
 execution, compiled per-pass identities, repeated catch-up admission and
 precedence with pending activation. Its production consumer must establish the
 above boundary stream without changing the captured physical occurrences.
-ADR-0055 remains in force until that loop work is completed. Synthetic boundary
+The engine never got that producer (ADR-0115). Studio records over its own pattern loop. Synthetic boundary
 logs can test this recorder contract independently; no successful live-loop
 activation or Phase 9 exit is claimed by those tests.
 

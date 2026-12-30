@@ -136,7 +136,6 @@ impl NativeHostSettings {
             defaults.mixing(),
             memory,
             defaults.script(),
-            defaults.recording(),
             defaults.cost(),
         )
         .map_err(preparation)?;

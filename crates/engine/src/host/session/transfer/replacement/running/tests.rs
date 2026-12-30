@@ -1,6 +1,5 @@
 use super::super::{PlanReplacementOutcome, PlanReplacementRefusal};
 mod lfo_tests;
-mod pcm_tests;
 mod quiescent_tests;
 use super::*;
 use crate::{
@@ -28,7 +27,7 @@ fn fresh_running_owner_is_adopted_without_advancing_dsp_or_clock() {
         }
     );
     assert_eq!(audio.clock(), anchor.time());
-    assert_eq!(audio.frames_until_plan_boundary().as_u64(), 0);
+    assert_eq!(audio.renderer.carry_frames(), 0);
     assert!(!control.has_outstanding());
     assert!(!audio.has_retained_commands());
     assert!(audio.take_completed().is_none());
@@ -93,13 +92,11 @@ fn constant_with_declarations(
         .into_plan()
         .unwrap()
 }
-fn request(end: Option<PlanPosition>) -> RunningReplacementRequest {
+fn request() -> RunningReplacementRequest {
     RunningReplacementRequest {
         profile: profile(),
         transfer: limits(),
-        song_end: end,
         maximum_timeline_events: EventCount::limit(16_384).unwrap(),
-        mode: RunningEditMode::Reset,
     }
 }
 fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
@@ -142,7 +139,7 @@ fn cancelling_an_exact_reset_returns_its_credit_and_leaves_the_audio() {
         .prepare_running_exact_replacement(
             std::sync::Arc::clone(&plan),
             stream.clone(),
-            request(None),
+            request(),
             |_| Some(at),
         )
         .unwrap();
@@ -216,7 +213,7 @@ fn exact_reset_with_a_crossing_note_plays_only_the_boundary_onset() {
             .prepare_running_exact_replacement(
                 std::sync::Arc::clone(&plan),
                 stream,
-                request(None),
+                request(),
                 |_| Some(at),
             )
             .unwrap();
@@ -262,7 +259,7 @@ fn incoming_external_note_ranges_refuse_before_native_build_or_credit_mutation()
             control.prepare_running_exact_replacement(
                 std::sync::Arc::clone(&plan),
                 stream,
-                request(None),
+                request(),
                 |_| Some(at)
             ),
             Err(PlanReplacementError::NoteObligations)
@@ -323,7 +320,7 @@ fn incoming_note_script_without_an_authored_source_refuses_before_any_native_all
             Some(control.prepare_running_exact_replacement(
                 std::sync::Arc::clone(&plan),
                 stream,
-                request(None),
+                request(),
                 |_| Some(at)
             ))),
         0
@@ -357,7 +354,7 @@ fn exact_reset_limit_and_boundary_refusals_consume_no_credits() {
         Pressure::Timeline,
         Pressure::Boundary,
     ] {
-        let mut request = request(None);
+        let mut request = request();
         let mut boundary = at;
         match pressure {
             Pressure::Control => request.transfer.control_bytes = PreparedBytes::limit(1).unwrap(),
@@ -374,7 +371,7 @@ fn exact_reset_limit_and_boundary_refusals_consume_no_credits() {
         let before = (
             control.snapshot(),
             control.publication_serial,
-            control.replacement_credits,
+            control.replacement,
         );
         let error = control
             .prepare_running_exact_replacement(
@@ -404,7 +401,7 @@ fn exact_reset_limit_and_boundary_refusals_consume_no_credits() {
             (
                 control.snapshot(),
                 control.publication_serial,
-                control.replacement_credits
+                control.replacement
             ),
             before
         );
@@ -413,7 +410,7 @@ fn exact_reset_limit_and_boundary_refusals_consume_no_credits() {
         .prepare_running_exact_replacement(
             std::sync::Arc::clone(&plan),
             stream.clone(),
-            request(None),
+            request(),
             |_| Some(at),
         )
         .unwrap();
@@ -421,7 +418,7 @@ fn exact_reset_limit_and_boundary_refusals_consume_no_credits() {
         control.prepare_running_exact_replacement(
             std::sync::Arc::clone(&plan),
             stream,
-            request(None),
+            request(),
             |_| Some(at)
         ),
         Err(PlanReplacementError::RunningTransport)
@@ -468,7 +465,6 @@ fn exact_reset_refuses_an_incoming_play_cost_above_the_session_share() {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();
@@ -484,13 +480,13 @@ fn exact_reset_refuses_an_incoming_play_cost_above_the_session_share() {
     let plan = std::sync::Arc::new(plan);
     let issuer = ExactNoteIssuer::new().unwrap();
     let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
-    let mut request = request(None);
+    let mut request = request();
     request.profile = low_share;
     let at = audio.clock();
     let before = (
         control.snapshot(),
         control.publication_serial,
-        control.replacement_credits,
+        control.replacement,
     );
     assert!(matches!(
         control.prepare_running_exact_replacement(
@@ -507,22 +503,18 @@ fn exact_reset_refuses_an_incoming_play_cost_above_the_session_share() {
         (
             control.snapshot(),
             control.publication_serial,
-            control.replacement_credits
+            control.replacement
         ),
         before
     );
     assert!(!control.has_replacements());
     assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
 }
-fn candidate(
-    control: &mut SessionControl,
-    at: SampleTime,
-    end: Option<PlanPosition>,
-) -> Box<PreparedPlanReplacement> {
+fn candidate(control: &mut SessionControl, at: SampleTime) -> Box<PreparedPlanReplacement> {
     let plan = constant(crate::quantities::Amplitude::UNITY);
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     control
-        .prepare_running_replacement(plan.into(), stream, request(end), |_| Some(at))
+        .prepare_running_replacement(plan.into(), stream, request(), |_| Some(at))
         .unwrap()
 }
 fn begin(
@@ -563,7 +555,7 @@ fn running_fade_has_the_same_endpoint_and_receipt_under_every_partition() {
         let at = audio.clock();
         let old_epoch = audio.epoch();
         let old_generation = control.generation();
-        let mut candidate = begin(&mut audio, candidate(&mut control, at, None));
+        let mut candidate = begin(&mut audio, candidate(&mut control, at));
         assert!(candidate.outcome().is_none());
         assert_ne!(audio.epoch(), old_epoch);
         let mut output = Vec::new();
@@ -603,33 +595,12 @@ fn running_fade_has_the_same_endpoint_and_receipt_under_every_partition() {
 }
 
 #[test]
-fn an_edit_past_its_new_end_fades_to_silence_and_keeps_the_unclamped_position() {
-    let (mut control, mut audio) = playing();
-    let at = audio.clock();
-    let mut candidate = begin(
-        &mut audio,
-        candidate(&mut control, at, Some(PlanPosition::new(1))),
-    );
-    let output = fade(&mut audio, &mut candidate, 256);
-    assert!(output[..63].iter().any(|sample| *sample != 0.0));
-    assert!(output[63..].iter().all(|sample| *sample == 0.0));
-    let receipt = control.collect_replacement(candidate).unwrap();
-    let PlanReplacementOutcome::Installed(snapshot) = receipt.outcome else {
-        panic!("{receipt:?}");
-    };
-    let PlaybackState::Stopped(position) = snapshot.playback else {
-        panic!("{snapshot:?}");
-    };
-    assert!(position > PlanPosition::new(1));
-}
-
-#[test]
 fn late_attempt_is_collected_without_changing_the_old_sound_or_issuer() {
     let (mut control, mut audio) = playing();
     let at = audio.clock();
     let plan = audio.plan_id();
     let generation = control.generation();
-    let candidate = candidate(&mut control, at, None);
+    let candidate = candidate(&mut control, at);
     assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
     let returned = begin(&mut audio, candidate);
     assert!(matches!(
@@ -653,7 +624,7 @@ fn late_attempt_is_collected_without_changing_the_old_sound_or_issuer() {
 fn interrupted_fade_silences_the_outer_block_and_promotes_only_a_closed_origin() {
     let (mut control, mut audio) = playing();
     let at = audio.clock();
-    let mut candidate = begin(&mut audio, candidate(&mut control, at, None));
+    let mut candidate = begin(&mut audio, candidate(&mut control, at));
     assert!(
         fade(&mut audio, &mut candidate, 17)
             .iter()
@@ -695,7 +666,7 @@ fn interrupted_fade_silences_the_outer_block_and_promotes_only_a_closed_origin()
 fn an_in_flight_owner_cannot_be_cancelled_or_collected_before_its_fade_finishes() {
     let (mut control, mut audio) = playing();
     let at = audio.clock();
-    let candidate = begin(&mut audio, candidate(&mut control, at, None));
+    let candidate = begin(&mut audio, candidate(&mut control, at));
     let (candidate, error) = control.cancel_replacement(candidate).unwrap_err();
     assert!(matches!(error, PlanReplacementError::State));
     let (mut candidate, error) = control.collect_replacement(candidate).unwrap_err();
@@ -709,61 +680,28 @@ fn an_in_flight_owner_cannot_be_cancelled_or_collected_before_its_fade_finishes(
 }
 
 #[test]
-fn fresh_counters_accept_transport_and_the_next_native_replacement() {
-    let (mut control, mut audio) = crate::host::session::transfer::tests::setup();
-    render(&mut audio, 64); // Drain only the initial priming carry.
+fn a_fresh_owner_accepts_transport_and_the_next_replacement() {
+    let (mut control, mut audio) = playing();
     for _ in 0..2 {
-        let plan = constant(crate::quantities::Amplitude::new(0.25).unwrap());
-        let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
-        let candidate = control
-            .prepare_replacement(plan.into(), stream, profile(), limits())
-            .unwrap();
-        let returned = audio.install_replacement(candidate).unwrap();
+        let at = audio.clock();
+        let mut candidate = begin(&mut audio, candidate(&mut control, at));
+        fade(&mut audio, &mut candidate, 64);
         assert!(matches!(
-            control.collect_replacement(returned).unwrap().outcome,
+            control.collect_replacement(candidate).unwrap().outcome,
             PlanReplacementOutcome::Installed(_)
         ));
-    }
-    for index in 0..3 {
+        assert_eq!(audio.runtime.serial, 1);
+        audio
+            .enqueue(control.prepare_stop(audio.clock()).unwrap())
+            .unwrap();
+        render(&mut audio, 64);
+        collect(&mut control, &mut audio);
         audio
             .enqueue(control.prepare_play(audio.clock()).unwrap())
             .unwrap();
         render(&mut audio, 64);
         collect(&mut control, &mut audio);
-        if index < 2 {
-            audio
-                .enqueue(control.prepare_stop(audio.clock()).unwrap())
-                .unwrap();
-            render(&mut audio, 64);
-            collect(&mut control, &mut audio);
-        }
     }
-    assert!(audio.runtime.serial > 1);
-    assert!(audio.publication_serial > 1);
-    let at = audio.clock();
-    let mut candidate = begin(&mut audio, candidate(&mut control, at, None));
-    fade(&mut audio, &mut candidate, 64);
-    assert!(matches!(
-        control.collect_replacement(candidate).unwrap().outcome,
-        PlanReplacementOutcome::Installed(_)
-    ));
-    assert_eq!(audio.runtime.serial, 1);
-    assert_eq!(audio.publication_serial, 0);
-    audio
-        .enqueue(control.prepare_stop(audio.clock()).unwrap())
-        .unwrap();
-    render(&mut audio, 64);
-    collect(&mut control, &mut audio);
-    let plan = constant(crate::quantities::Amplitude::new(0.5).unwrap());
-    let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
-    let candidate = control
-        .prepare_replacement(plan.into(), stream, profile(), limits())
-        .unwrap();
-    let returned = audio.install_replacement(candidate).unwrap();
-    assert!(matches!(
-        control.collect_replacement(returned).unwrap().outcome,
-        PlanReplacementOutcome::Installed(_)
-    ));
 }
 
 fn oscillator(profile: HostProfile, hz: f32) -> CompiledPlan {
@@ -823,7 +761,7 @@ fn running_oscillators_match_independently_started_ordinary_players_at_four_rate
             let new = render(&mut new_reference, 512);
             let plan = oscillator(profile, 660.0);
             let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
-            let mut request = request(None);
+            let mut request = request();
             request.profile = profile;
             let at = audio.clock();
             let prepared = control
@@ -868,7 +806,7 @@ fn retirement_counts_an_old_compiled_onset_during_the_fade() {
     render(&mut audio, 256); // Clock 192; the old onset at 192 is still ahead.
     collect(&mut control, &mut audio);
     let at = audio.clock();
-    let mut candidate = begin(&mut audio, candidate(&mut control, at, None));
+    let mut candidate = begin(&mut audio, candidate(&mut control, at));
     fade(&mut audio, &mut candidate, 64);
     let receipt = control.collect_replacement(candidate).unwrap();
     assert_eq!(receipt.retired_compiled_notes.get(), 1);
@@ -893,7 +831,7 @@ fn maximum_timeline_late_publication_is_refused_once_and_returns_its_credit() {
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
     let at = audio.clock();
     let prepared = control
-        .prepare_running_replacement(plan.into(), stream, request(None), |_| Some(at))
+        .prepare_running_replacement(plan.into(), stream, request(), |_| Some(at))
         .unwrap();
     render(&mut audio, 64); // Concurrent audio can pass B even at the admitted cold limit.
     let returned = begin(&mut audio, prepared);
@@ -913,7 +851,7 @@ fn ordinary_render_or_closed_successor_interrupts_instead_of_bypassing_the_fade(
     for close in [false, true] {
         let (mut control, mut audio) = playing();
         let at = audio.clock();
-        let mut candidate = begin(&mut audio, candidate(&mut control, at, None));
+        let mut candidate = begin(&mut audio, candidate(&mut control, at));
         if close {
             audio.close_after_quiescence().unwrap();
         } else {
@@ -957,7 +895,7 @@ fn ordinary_render_or_closed_successor_interrupts_instead_of_bypassing_the_fade(
 fn repeating_a_completed_fade_latches_a_terminal_interrupted_outcome() {
     let (mut control, mut audio) = playing();
     let at = audio.clock();
-    let mut candidate = begin(&mut audio, candidate(&mut control, at, None));
+    let mut candidate = begin(&mut audio, candidate(&mut control, at));
     fade(&mut audio, &mut candidate, 64);
     let mut output = [9.0; 64];
     assert!(
@@ -985,18 +923,16 @@ fn repeating_a_completed_fade_latches_a_terminal_interrupted_outcome() {
 fn early_begin_keeps_the_candidate_ready_and_a_second_preparation_refuses() {
     let (mut control, mut audio) = playing();
     let at = audio.clock().checked_advance_quantum().unwrap();
-    let prepared = candidate(&mut control, at, None);
+    let prepared = candidate(&mut control, at);
     let plan = constant(crate::quantities::Amplitude::UNITY);
     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
     assert!(matches!(
-        control.prepare_running_replacement(plan.into(), stream, request(None), |_| Some(at)),
+        control.prepare_running_replacement(plan.into(), stream, request(), |_| Some(at)),
         Err(PlanReplacementError::RunningTransport)
     ));
-    let fence = audio.publication_serial;
     let (prepared, error) = audio.begin_running_replacement(prepared).unwrap_err();
     assert!(matches!(error, PlanReplacementError::State));
     assert!(prepared.outcome().is_none());
-    assert_eq!(audio.publication_serial, fence);
     render(&mut audio, 64);
     let mut prepared = begin(&mut audio, prepared);
     fade(&mut audio, &mut prepared, 64);
@@ -1016,7 +952,7 @@ fn a_post_fade_clock_failure_replaces_installed_with_interrupted_and_silences_th
         StreamAnchor::new(at, PlanPosition::ZERO),
     )
     .unwrap();
-    let mut candidate = begin(&mut audio, candidate(&mut control, at, None));
+    let mut candidate = begin(&mut audio, candidate(&mut control, at));
     let mut output = [9.0; 256];
     assert!(
         audio
@@ -1039,7 +975,7 @@ fn a_post_fade_clock_failure_replaces_installed_with_interrupted_and_silences_th
 fn a_timeline_over_the_cold_limit_refuses_before_reserving_a_credit() {
     let (mut control, _audio) = playing();
     let (plan, stream) = notes_plan();
-    let mut request = request(None);
+    let mut request = request();
     request.maximum_timeline_events = EventCount::limit(3).unwrap();
     let serial = control.publication_serial;
     assert!(matches!(
@@ -1105,78 +1041,4 @@ fn cold_bootstrap_matches_normal_boundary_adoption_with_nonzero_position_automat
     );
     assert_eq!(subject.publication_faults(), 0);
     assert_eq!(reference.publication_faults(), 0);
-}
-
-#[test]
-fn pcm_running_reset_retains_old_source_through_adoption_fade_and_collection() {
-    use crate::recording::pcm::{PcmCaptureStatus, PcmFault, PcmFaultReason, tests as pcm};
-    for complete in [false, true] {
-        let (mut control, mut audio) = playing();
-        let mut req = pcm::request();
-        req.source_at = audio.clock();
-        req.start = audio.clock();
-        req.end = SampleTime::new(if complete { 256 } else { 448 });
-        let PlaybackState::Playing(anchor) = audio.state() else {
-            panic!("playing fixture")
-        };
-        req.anchor = anchor;
-        let old_plan = audio.plan_id();
-        let old_epoch = audio.epoch();
-        pcm::attach(
-            &mut audio,
-            control
-                .prepare_pcm_capture(req, &pcm::original(), pcm::limits(1_000_000, 1024))
-                .unwrap(),
-        );
-        render(&mut audio, 64);
-        let at = audio.clock();
-        let retained = audio
-            .pcm_capture()
-            .unwrap()
-            .qualified_samples()
-            .iter()
-            .map(|v| v.to_bits())
-            .collect::<Vec<_>>();
-        let next = candidate(&mut control, at, None);
-        let mut next = begin(&mut audio, next);
-        assert_ne!(audio.plan_id(), old_plan);
-        assert_ne!(audio.epoch(), old_epoch);
-        let capture = audio.pcm_capture().unwrap();
-        assert_eq!(capture.plan_id(), old_plan);
-        assert_eq!(capture.window().epoch(), old_epoch);
-        if complete {
-            capture.validate_complete().unwrap();
-        } else {
-            assert_eq!(
-                capture.status(),
-                PcmCaptureStatus::Interrupted(PcmFault {
-                    at,
-                    reason: PcmFaultReason::Binding
-                })
-            );
-        }
-        fade(&mut audio, &mut next, 64);
-        let receipt = control.collect_replacement(next).unwrap();
-        assert_eq!(
-            control.pcm_capture_usage().unwrap().unwrap().retained.get(),
-            1
-        );
-        assert!(matches!(
-            receipt.outcome,
-            PlanReplacementOutcome::Installed(_)
-        ));
-        assert_eq!(
-            audio
-                .pcm_capture()
-                .unwrap()
-                .qualified_samples()
-                .iter()
-                .map(|v| v.to_bits())
-                .collect::<Vec<_>>(),
-            retained
-        );
-        if complete {
-            audio.pcm_capture().unwrap().validate_complete().unwrap();
-        }
-    }
 }

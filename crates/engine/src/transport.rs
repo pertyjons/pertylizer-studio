@@ -78,63 +78,6 @@ impl std::fmt::Display for ActivationSequence {
     }
 }
 
-/// A half-open plan interval a transport repeats.
-///
-/// ADR-0046 clause 4 admits a loop by validating the periodic extension of
-/// `[start, end)`, so the interval is half-open here for the same reason it is there: the
-/// end frame belongs to the next pass, and a closed interval would place two events one
-/// loop length apart in one window that the extension never checks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct LoopInterval {
-    start: PlanPosition,
-    end: PlanPosition,
-}
-
-impl LoopInterval {
-    /// A loop, or `None` where the interval is not positive.
-    ///
-    /// An interval carried by an activation is admitted off-thread, then refused at the
-    /// runtime offer under ADR-0055. The separate exclusive owner in ADR-0065 implements
-    /// sample-exact wraps; ordinary activation-based transport still refuses them.
-    ///
-    /// What **is** proved when the candidate is built is two bounds on the pass a wrap would
-    /// produce, answering to two records: ADR-0046 clause 4's event density against the
-    /// compiled share, and `SOUND-INV-017`'s producer range against the notes that pass holds
-    /// at once. The second is not clause 4 — a wrap "cannot fail for compiled **capacity**",
-    /// and capacity is the share — and it was missing while the first stood alone, so a loop
-    /// entered after one note opened could be recorded here and still over-emit at its first
-    /// real wrap.
-    ///
-    /// Checked at construction so that no later caller has to ask. An empty or inverted
-    /// loop is not a small loop: it has no periodic extension at all, so every downstream
-    /// rule about wraps would be reasoning about nothing.
-    pub const fn new(start: PlanPosition, end: PlanPosition) -> Option<Self> {
-        if end.as_u64() <= start.as_u64() {
-            return None;
-        }
-        Some(Self { start, end })
-    }
-
-    /// The loop's first frame.
-    pub const fn start(self) -> PlanPosition {
-        self.start
-    }
-
-    /// The loop's exclusive end.
-    pub const fn end(self) -> PlanPosition {
-        self.end
-    }
-
-    /// How long one pass is.
-    ///
-    /// A [`FrameCount`](crate::time::FrameCount) rather than a `u64`: it is a duration in
-    /// frames, and the unit belongs in the type rather than in the caller's memory.
-    pub const fn length(self) -> crate::time::FrameCount {
-        crate::time::FrameCount::new(self.end.as_u64() - self.start.as_u64())
-    }
-}
-
 /// Why an activation was not accepted at the offer.
 ///
 /// Every variant leaves the stream running on the state in force. None of them is a fault:
@@ -198,20 +141,6 @@ pub enum ActivationRefused {
     /// as accepted is the failure this refuses; an independent review found it.
     #[error("the stream has faulted and is waiting to be re-prepared")]
     StreamFaulted,
-
-    /// Ordinary activation-based transport cannot play a loop.
-    ///
-    /// A loop interval can be checked off-thread for density and polyphony, but the current
-    /// scheduler has no sample-exact wrap mechanism. Accepting it would therefore record a
-    /// loop while continuing past its end. ADR-0065's separate exclusive loop owner
-    /// does not remove this scheduler's ADR-0055 guard.
-    #[error("ordinary activation cannot play the loop [{start}, {end})")]
-    LoopPlaybackUnsupported {
-        /// The loop's first frame.
-        start: PlanPosition,
-        /// Its exclusive end.
-        end: PlanPosition,
-    },
 
     /// A candidate is already waiting to be adopted.
     #[error("an activation is already pending")]
@@ -293,10 +222,6 @@ pub struct TransportActivation {
     /// ADR-0051 clause 1's catch-up batch: one row per prepared target, restoring the
     /// destination's control state before the new stream's own events at that sample.
     pub(crate) catch_up: Vec<crate::render::TimedEvent>,
-    /// The requested loop, inspected by the fail-closed offer boundary.
-    ///
-    /// ADR-0055 prevents a candidate carrying this value from being adopted.
-    pub(crate) loop_interval: Option<LoopInterval>,
     /// The producers whose sounding notes the boundary ends.
     pub(crate) producers: Vec<ProducerId>,
     /// Preallocated storage for the mass release's node reports.
@@ -378,14 +303,6 @@ impl TransportActivation {
         self.supersedes
     }
 
-    /// The requested loop, or `None` for a non-loop activation.
-    ///
-    /// ADR-0055 makes a candidate carrying `Some` fail at the offer, so such a candidate
-    /// never reaches adoption.
-    pub const fn loop_interval(&self) -> Option<LoopInterval> {
-        self.loop_interval
-    }
-
     /// Where it took effect, or `None` while it is still a candidate.
     ///
     /// Later than [`Self::requested`] when the candidate was finished after that time had
@@ -417,7 +334,6 @@ impl TransportActivation {
     /// Cold in-place override of a `SetParameter` row in this unadopted activation's
     /// catch-up batch. Used by live-parameter hosts so seeks and loop wraps preserve
     /// active live overrides on quantum 1 even when `catch_up` fills the `Session` share.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn override_catch_up(
         &mut self,
         slot: crate::plan::ParameterSlot,

@@ -33,7 +33,7 @@ fn producer_spans(producer_ranges: &[HeldNoteCount]) -> Vec<Range> {
 
 impl IdentityTable {
     /// Lower the ceiling before the first mint to exercise retirement paths.
-    #[cfg(all(test, feature = "simulated-ingress"))]
+    #[cfg(test)]
     pub(crate) fn set_generation_ceiling_for_test(&mut self, ceiling: u32) {
         assert_eq!(self.minted, 0, "set the test ceiling before minting");
         self.generation_ceiling = ceiling;
@@ -281,39 +281,5 @@ impl IdentityTable {
     /// tested by restating its own formula, which is not a test.
     pub const fn storage_bytes(&self) -> usize {
         self.slots.len() * size_of::<Slot>() + self.ranges.len() * size_of::<Range>()
-    }
-}
-
-#[cfg(feature = "simulated-ingress")]
-impl IdentityTable {
-    pub(crate) fn can_continue_plan(&self, from: crate::plan::PlanId, note_count: usize) -> bool {
-        self.group_policy.is_none()
-            && self.slots.iter().all(|slot| match slot {
-                Slot::Live { note, .. } => note.plan() == from && note.index() < note_count,
-                Slot::Free { .. } | Slot::Retired => true,
-            })
-    }
-
-    pub(crate) fn can_continue_notes(
-        &self,
-        bindings: &crate::plan::note_binding::NoteBindings,
-    ) -> bool {
-        self.group_policy.is_none()
-            && self.slots.iter().all(|slot| match slot {
-                Slot::Live { note, .. } => bindings.accepts_note(*note),
-                Slot::Free { .. } | Slot::Retired => true,
-            })
-    }
-
-    /// The caller preflights every actual slot against the immutable authored map.
-    pub(crate) fn continue_note_bindings(
-        &mut self,
-        bindings: &crate::plan::note_binding::NoteBindings,
-    ) {
-        for slot in &mut self.slots {
-            if let Slot::Live { note, .. } = slot {
-                bindings.apply_note(note);
-            }
-        }
     }
 }

@@ -471,5 +471,5 @@ mod tests;
 #[cfg(test)]
 pub(crate) use groups::tests::grouped_plan as grouped_plan_for_tests;
 
-#[cfg(all(test, feature = "simulated-ingress"))]
+#[cfg(test)]
 pub(crate) use groups::tests::grouped_live_plan;
