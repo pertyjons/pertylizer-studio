@@ -134,8 +134,8 @@ fn remove_pattern(
         let (views, feedback) = (views.clone(), feedback.clone());
         cx.defer(move |ui| {
             let result = crate::app::removal::pattern(&views.snapshot(), id)
-                .and_then(|ops| views.apply(ui, ops));
-            feedback.set(result.err().map_or_else(Message::default, Message::from))
+                .and_then(|ops| Ok(views.apply(ui, ops)?));
+            feedback.set(result.err().unwrap_or_default())
         })?;
         Ok(())
     };

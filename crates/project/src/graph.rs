@@ -209,7 +209,9 @@ impl GraphDefinition {
     pub(crate) fn walk<O: PersistentId>(&self, owner: O, walk: &mut DocumentWalk) {
         walk.owned(self.id, owner);
         for node in &self.nodes {
-            node.definition.walk(node.id, self.id, walk);
+            walk.within(node.id, |walk| {
+                node.definition.walk(node.id, self.id, walk);
+            });
             walk.register_dsp_node(node.id);
         }
         for edge in &self.edges {

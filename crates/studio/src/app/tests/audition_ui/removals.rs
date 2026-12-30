@@ -158,6 +158,14 @@ fn a_pattern_stays_until_no_clip_plays_it() -> TestResult {
     Driver::new(&mut lab.ui).settle()?;
     lab.click("patterns-remove-pattern")?;
     assert_eq!(lab.revision(), before.revision());
+    // A link leaves the clip selected, and the next edit is about that clip.
+    lab.click("link-2")?;
+    let objects = &lab.session.nav.objects;
+    assert_eq!(
+        objects.current(Workspace::Arrangement)?,
+        Some(Object::Placement(data.placements[1].id()))
+    );
+    assert_eq!(objects.jump.get()?, None, "the timeline went to the clip");
     let error = crate::app::removal::pattern(&before, pattern);
     let error = error.err().ok_or("refusal")?.to_string();
     assert_eq!(
@@ -165,7 +173,8 @@ fn a_pattern_stays_until_no_clip_plays_it() -> TestResult {
         "This pattern is used by clip on Saw at 001:01, clip on Sine at 001:01 · Change or remove that first"
     );
     for track in [first, second] {
-        let ops = crate::app::removal::track(&lab.snapshot(), track).map_err(app_error)?;
+        let ops =
+            crate::app::removal::track(&lab.snapshot(), track).map_err(|told| told.to_string())?;
         let views = lab.session.views();
         views.apply(&mut lab.ui, ops).map_err(app_error)?;
     }
@@ -228,8 +237,10 @@ fn an_instrument_goes_once_no_track_plays_it_and_comes_back_with_undo() -> TestR
     let shown = lab.session.nav.history.current().get()?.ok_or("shown")?;
     assert_eq!(shown.value(), &Editor::Preview(Workspace::Arrangement));
     assert_eq!(lab.session.nav.objects.track().get()?, Some(player.id()));
+    let button = (lab.ui.find_descendant(&lab.root, "remove-track")?).ok_or("button")?;
+    assert!(!Driver::new(&mut lab.ui).semantics(&button)?.disabled);
     show(&mut lab, Editor::Patch)?;
-    let ops = crate::app::removal::track(&before, player.id()).map_err(app_error)?;
+    let ops = crate::app::removal::track(&before, player.id()).map_err(|told| told.to_string())?;
     let views = lab.session.views();
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
 
@@ -262,7 +273,7 @@ fn an_instrument_goes_once_no_track_plays_it_and_comes_back_with_undo() -> TestR
     assert_eq!(lab.snapshot().document().data(), removed.document().data());
     // The last instrument can go as well. Its Studio has nothing to play.
     let rest = removed.document().data().tracks[0].id();
-    let ops = crate::app::removal::track(&lab.snapshot(), rest).map_err(app_error)?;
+    let ops = crate::app::removal::track(&lab.snapshot(), rest).map_err(|told| told.to_string())?;
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
     lab.click("remove-instrument")?;
     assert!(lab.snapshot().document().data().instruments.is_empty());
@@ -318,8 +329,8 @@ fn a_song_without_what_was_removed_is_saved_and_opened_again() -> TestResult {
     );
 
     let data = lab.snapshot().document().candidate();
-    let ops =
-        crate::app::removal::track(&lab.snapshot(), data.tracks[1].id()).map_err(app_error)?;
+    let ops = crate::app::removal::track(&lab.snapshot(), data.tracks[1].id())
+        .map_err(|told| told.to_string())?;
     let views = lab.session.views();
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
     show(&mut lab, Editor::Patch)?;
@@ -343,7 +354,8 @@ fn scripted() -> Checked<(Lab, InstrumentId)> {
     let instrument = &data.instruments[1];
     let id = instrument.id;
     let views = lab.session.views();
-    let ops = crate::app::removal::track(&start, data.tracks[1].id()).map_err(app_error)?;
+    let ops =
+        crate::app::removal::track(&start, data.tracks[1].id()).map_err(|told| told.to_string())?;
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
     let add = Op::AddNode {
         graph: GraphTarget::Existing(instrument.patch.graph.id),

@@ -9,6 +9,8 @@ pub(crate) struct DocumentWalk {
     note_graphs: BTreeSet<EntityIdentity>,
     /// The top-level part whose references follow.
     user: Option<EntityIdentity>,
+    /// The module of a graph whose references follow.
+    module: Option<EntityIdentity>,
 }
 enum ReferenceRole {
     Any,
@@ -19,6 +21,7 @@ enum ReferenceRole {
 }
 struct Reference {
     user: Option<EntityIdentity>,
+    module: Option<EntityIdentity>,
     target: EntityIdentity,
     owner: Option<EntityOwner>,
     role: ReferenceRole,
@@ -33,7 +36,18 @@ impl DocumentWalk {
             mod_grid_modules: BTreeSet::new(),
             note_graphs: BTreeSet::new(),
             user: None,
+            module: None,
         }
+    }
+    /// Notes that what `visit` refers to comes from one module.
+    pub(crate) fn within(
+        &mut self,
+        module: crate::identity::NodeId,
+        visit: impl FnOnce(&mut Self),
+    ) {
+        let outer = self.module.replace(EntityIdentity::of(module));
+        visit(self);
+        self.module = outer;
     }
     pub(crate) fn root<I: PersistentId>(&mut self, id: I) {
         self.user = Some(EntityIdentity::of(id));
@@ -48,6 +62,7 @@ impl DocumentWalk {
     pub(crate) fn reference<I: PersistentId>(&mut self, id: I, field: &'static str) {
         self.references.push(Reference {
             user: self.user,
+            module: self.module,
             target: EntityIdentity::of(id),
             owner: None,
             role: ReferenceRole::Any,
@@ -62,6 +77,7 @@ impl DocumentWalk {
     ) {
         self.references.push(Reference {
             user: self.user,
+            module: self.module,
             target: EntityIdentity::of(id),
             owner: Some(owner),
             role: ReferenceRole::Any,
@@ -80,6 +96,7 @@ impl DocumentWalk {
         }
         self.references.push(Reference {
             user: self.user,
+            module: self.module,
             target: EntityIdentity::of(node),
             owner: None,
             role: ReferenceRole::EditorGraphs(graphs),
@@ -96,6 +113,7 @@ impl DocumentWalk {
     ) {
         self.references.push(Reference {
             user: self.user,
+            module: self.module,
             target: EntityIdentity::of(graph),
             owner: Some(EntityOwner::Document),
             role: ReferenceRole::NoteGraph,
@@ -115,6 +133,7 @@ impl DocumentWalk {
     ) {
         self.references.push(Reference {
             user: self.user,
+            module: self.module,
             target: EntityIdentity::of(node),
             owner: None,
             role: ReferenceRole::ModGridModule,
@@ -128,6 +147,7 @@ impl DocumentWalk {
     ) {
         self.references.push(Reference {
             user: self.user,
+            module: self.module,
             target: EntityIdentity::of(node),
             owner: None,
             role: ReferenceRole::DspNode,
@@ -211,6 +231,9 @@ impl ProjectCandidate {
         }
         let uses = walk.references.iter().filter_map(|reference| {
             let by = reference.user.filter(|by| !inside.contains(by))?;
+            if reference.module.is_some_and(|from| inside.contains(&from)) {
+                return None;
+            }
             inside.contains(&reference.target).then_some(Use {
                 by,
                 field: reference.field,

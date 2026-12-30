@@ -101,12 +101,15 @@ impl From<&str> for Message {
     }
 }
 
-/// An edit can refuse with a message of its own, which keeps its level and links.
-impl std::error::Error for Message {}
-
 impl From<Error> for Message {
     fn from(error: Error) -> Self {
-        (error.downcast::<Self>()).map_or_else(Self::error, |message| *message)
+        Self::error(error)
+    }
+}
+
+impl From<pert_ui::RuntimeError> for Message {
+    fn from(error: pert_ui::RuntimeError) -> Self {
+        Self::error(error)
     }
 }
 

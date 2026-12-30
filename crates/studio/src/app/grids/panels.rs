@@ -114,10 +114,10 @@ impl Editors {
                     let snapshot = editors.owner.borrow().core.snapshot();
                     let data = snapshot.document().data();
                     let result = Grid::find(data, graph)
-                        .ok_or_else(|| Error::from("Grid removed"))
+                        .ok_or_else(|| Message::from("Grid removed"))
                         .and_then(|grid| crate::app::removal::grid_module(data, grid, node))
-                        .and_then(|edits| editors.commit(ui, view, edits, None));
-                    status.set(result.err().map_or_else(Message::default, Message::from))
+                        .and_then(|edits| Ok(editors.commit(ui, view, edits, None)?));
+                    status.set(result.err().unwrap_or_default())
                 })?;
                 Ok(())
             },

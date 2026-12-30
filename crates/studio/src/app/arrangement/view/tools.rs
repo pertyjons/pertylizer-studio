@@ -151,8 +151,8 @@ fn remove_track(
             let (views, feedback, page) = (views.clone(), feedback.clone(), page.clone());
             cx.defer(move |ui| {
                 let ops = crate::app::removal::track(&views.snapshot(), id);
-                if let Err(error) = ops.and_then(|ops| views.apply(ui, ops)) {
-                    return feedback.set(error.into());
+                if let Err(error) = ops.and_then(|ops| Ok(views.apply(ui, ops)?)) {
+                    return feedback.set(error);
                 }
                 // The page can have lost its only track.
                 let last = edit::tracks(&views.snapshot()).count().saturating_sub(1);

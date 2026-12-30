@@ -238,6 +238,22 @@ impl Navigation {
         ui: &mut Runtime,
         place: Place,
     ) -> Result<(), RuntimeError> {
+        let snapshot = self.objects.owner.borrow().core.snapshot();
+        let data = snapshot.document().data();
+        // A message can be older than the latest edit.
+        let held = match place {
+            Place::Track(id) => data.tracks.iter().any(|entry| entry.id() == id),
+            Place::Clip(id) => data.placements.iter().any(|entry| entry.id() == id),
+            Place::Instrument(id) => data.instruments.iter().any(|entry| entry.id == id),
+            Place::Return(id) => data.returns.iter().any(|entry| entry.id == id),
+            Place::ModGrid(id) => data.mod_grids.iter().any(|entry| entry.data().id == id),
+            Place::SampleMap(id) => data.sampling.maps().iter().any(|entry| entry.id() == id),
+        };
+        if !held {
+            return (self.status).set("The link leads to something that was removed".into());
+        }
+        // The Arrangement has no rows in another meter.
+        let rows = crate::app::arrangement::edit::regular_meter(&snapshot);
         let editor = match place {
             Place::Clip(id) => Editor::Object(Object::Placement(id)),
             Place::Return(id) => Editor::Object(Object::Return(id)),
@@ -245,14 +261,19 @@ impl Navigation {
                 Some(grid) => Editor::Object(grid),
                 None => return self.status.set("The Mod Grid was removed".into()),
             },
+            Place::Track(id) if !rows => Editor::Object(Object::Track(id)),
             Place::Track(_) => Editor::Preview(Workspace::Arrangement),
             Place::Instrument(_) => Editor::Patch,
             Place::SampleMap(_) => Editor::Preview(Workspace::Samples),
         };
         self.show(ui, editor, Visit::Open)?;
-        if let Place::Track(id) = place {
-            self.objects.choose_track(id)?;
-            return self.objects.reveal.set(Some(id));
+        match place {
+            Place::Track(id) if rows => {
+                self.objects.choose_track(id)?;
+                return self.objects.reveal.set(Some(id));
+            }
+            Place::Clip(id) if rows => return self.objects.jump.set(Some(id)),
+            _ => {}
         }
         let showing = self.on_place.borrow().clone();
         showing.map_or(Ok(()), |show| show(ui, place))

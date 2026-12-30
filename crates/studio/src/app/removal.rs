@@ -5,7 +5,6 @@
 use crate::{
     app::shell::bar_and_beat,
     components::status::{Message, Place},
-    document::Error,
     views::grid::Grid,
 };
 use perty_project::{
@@ -31,7 +30,7 @@ const LINKS: usize = 3;
 
 /// Removes a track with its clips and takes it out of the Mod Grids that run for it.
 /// The clips' patterns stay.
-pub(super) fn track(snapshot: &ProjectSnapshot, id: TrackId) -> Result<Vec<Op>, Error> {
+pub(super) fn track(snapshot: &ProjectSnapshot, id: TrackId) -> Result<Vec<Op>, Message> {
     let data = snapshot.document().data();
     let along = ["placement.track", "mod_grid.assigned_track"];
     unused(data, "track", id, &along)?;
@@ -58,7 +57,7 @@ pub(super) fn track(snapshot: &ProjectSnapshot, id: TrackId) -> Result<Vec<Op>, 
 }
 
 /// Removes a pattern that no clip plays. Its Note Grids stay.
-pub(super) fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<Op>, Error> {
+pub(super) fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<Op>, Message> {
     let data = snapshot.document().data();
     let pattern = (data.patterns.iter().find(|p| p.id == id)).ok_or("Pattern removed")?;
     unused(data, "pattern", id, &[])?;
@@ -79,10 +78,18 @@ pub(super) fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<O
 
 /// Removes an instrument that no track plays, with its saved module positions. A clip
 /// that moved to another instrument keeps no module of this one.
-pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Vec<Op>, Error> {
+pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Vec<Op>, Message> {
     let data = snapshot.document().data();
     let instance = (data.instruments.iter().find(|i| i.id == id)).ok_or("Instrument removed")?;
-    unused(data, "instrument", id, &["placement.node"])?;
+    // Clips of patterns let go of its modules below.
+    let clips: BTreeSet<_> = (data.placements.iter())
+        .filter(|clip| matches!(clip, Placement::Pattern(_)))
+        .map(|clip| EntityIdentity::of(clip.id()))
+        .collect();
+    let uses = data.uses(id).map_err(Message::error)?;
+    let others =
+        (uses.iter()).filter(|found| found.field != "placement.node" || !clips.contains(&found.by));
+    refuse(data, "instrument", others)?;
     let graphs = [instance.patch.graph.id, instance.channel.inserts.id];
     let layouts = data
         .editor
@@ -124,7 +131,7 @@ pub(super) fn module(
     order: &[NodeId],
     owner: impl PersistentId,
     node: NodeId,
-) -> Result<Vec<Op>, Error> {
+) -> Result<Vec<Op>, Message> {
     module_unused(data, owner, node)?;
     let mut ops: Vec<_> = (data.editor.layouts.iter())
         .filter(|layout| {
@@ -175,9 +182,9 @@ fn module_unused(
     data: &ProjectCandidate,
     owner: impl PersistentId,
     node: NodeId,
-) -> Result<(), Error> {
+) -> Result<(), Message> {
     let owner = EntityIdentity::of(owner);
-    let uses = data.uses(node)?;
+    let uses = data.uses(node).map_err(Message::error)?;
     refuse(
         data,
         "module",
@@ -190,9 +197,9 @@ fn module_unused(
             .any(|part| found.field.starts_with(part))
     };
     if uses.iter().any(within) {
-        return Err(Box::new(Message::warning(
-            "This module is used by a Mod Matrix or a Script beside it · Change that first",
-        )));
+        return Err(
+            "This module is used by a Mod Matrix or a Script beside it · Change that first".into(),
+        );
     }
     Ok(())
 }
@@ -203,7 +210,7 @@ pub(super) fn grid_module(
     data: &ProjectCandidate,
     grid: Grid<'_>,
     node: NodeId,
-) -> Result<Vec<Op>, Error> {
+) -> Result<Vec<Op>, Message> {
     let graph = grid.id();
     module_unused(data, graph, node)?;
     let mut edits: Vec<_> = match grid {
@@ -230,13 +237,13 @@ pub(super) fn grid_module(
 }
 
 /// Removes a sample that no sample map uses.
-pub(super) fn sample(snapshot: &ProjectSnapshot, id: SampleId) -> Result<Op, Error> {
+pub(super) fn sample(snapshot: &ProjectSnapshot, id: SampleId) -> Result<Op, Message> {
     unused(snapshot.document().data(), "sample", id, &[])?;
     Ok(Op::Delete(DeleteEntity::Sample(id)))
 }
 
 /// Removes a sample map that no Sampler plays. Its samples stay.
-pub(super) fn sample_map(snapshot: &ProjectSnapshot, id: SampleMapId) -> Result<Op, Error> {
+pub(super) fn sample_map(snapshot: &ProjectSnapshot, id: SampleMapId) -> Result<Op, Message> {
     unused(snapshot.document().data(), "sample map", id, &[])?;
     Ok(Op::Delete(DeleteEntity::SampleMap(id)))
 }
@@ -248,8 +255,8 @@ pub(super) fn unused(
     what: &str,
     id: impl PersistentId,
     along: &[&str],
-) -> Result<(), Error> {
-    let uses = data.uses(id)?;
+) -> Result<(), Message> {
+    let uses = data.uses(id).map_err(Message::error)?;
     refuse(
         data,
         what,
@@ -262,7 +269,7 @@ fn refuse<'a>(
     data: &ProjectCandidate,
     what: &str,
     uses: impl Iterator<Item = &'a Use>,
-) -> Result<(), Error> {
+) -> Result<(), Message> {
     let mut users: Vec<EntityIdentity> = Vec::new();
     for found in uses {
         if !users.contains(&found.by) {
@@ -281,11 +288,11 @@ fn refuse<'a>(
     }
     let more = users.len().saturating_sub(LINKS);
     let advice = "· Change or remove that first";
-    Err(Box::new(message.text(if more > 0 {
+    Err(message.text(if more > 0 {
         format!("and {more} more {advice}")
     } else {
         advice.to_owned()
-    })))
+    }))
 }
 
 /// What a part of the project is called in a message, and where a link to it goes.

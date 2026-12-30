@@ -1,5 +1,5 @@
 use super::{super::returns, *};
-use crate::components::status::{Message, Place};
+use crate::components::status::Place;
 use crate::song::Song;
 use perty_project::{authoring::operations::AtomicEdit, sampling::UnitValue};
 
@@ -76,7 +76,7 @@ fn removing_a_return_removes_every_send_to_it_and_nothing_else() -> Result<(), E
     let (gone, kept) = (bus_of(a)?, bus_of(b)?);
     song.apply(first.set_sends(vec![send(gone), send(kept)]))?;
     song.apply(b.set_sends(vec![send(gone)]))?;
-    let ops = returns::removal(&song.core.snapshot(), gone)?;
+    let ops = returns::removal(&song.core.snapshot(), gone).map_err(|told| told.to_string())?;
     assert_eq!(ops.len(), 3, "one track, one return and the return itself");
     song.apply_all(AtomicEdit::new(ops))?;
     let s = song.core.snapshot();
@@ -101,7 +101,7 @@ fn a_return_in_use_is_kept_and_says_why() -> Result<(), Error> {
         }),
     }))?;
     let error = returns::removal(&song.core.snapshot(), bus);
-    let message = Message::from(error.err().ok_or("removed")?);
+    let message = error.err().ok_or("removed")?;
     assert!(
         message.contains("This return is used by instrument"),
         "{message}"

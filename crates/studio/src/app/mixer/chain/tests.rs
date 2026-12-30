@@ -55,13 +55,13 @@ fn song(effect: Option<(&str, &str)>) -> Result<(Song, ChainId), Error> {
     Ok((song, ChainId::Return(bus)))
 }
 
-fn edit(
+fn edit<E: std::fmt::Display>(
     song: &mut Song,
     chain: ChainId,
-    make: impl FnOnce(&Chain<'_>) -> Result<Vec<Op>, Error>,
+    make: impl FnOnce(&Chain<'_>) -> Result<Vec<Op>, E>,
 ) -> Result<(), Error> {
     let s = song.core.snapshot();
-    let ops = make(&chain.read(&s)?)?;
+    let ops = make(&chain.read(&s)?).map_err(|told| told.to_string())?;
     song.apply_all(AtomicEdit::new(ops))
 }
 

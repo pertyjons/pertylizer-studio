@@ -195,7 +195,7 @@ impl SongTracker {
             } else {
                 name(copied.field, count.get())
             };
-            return self.say(&format!("Pasted {what}"));
+            return (self.message).set(Message::info(format!("Pasted {what}")));
         }
         Ok(())
     }

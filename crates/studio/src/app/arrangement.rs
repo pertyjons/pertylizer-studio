@@ -7,7 +7,7 @@ mod view;
 pub(super) use view::view;
 mod drag;
 mod drop;
-mod edit;
+pub(in crate::app) mod edit;
 use super::{
     Session, SongOwner,
     objects::{Browser, Object},
@@ -259,7 +259,11 @@ impl Component for Timeline {
         Ok(())
     }
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
-        if self.reveal_track.get()?.is_some() {
+        if let Some(track) = self.reveal_track.get()? {
+            // A link chose the track. The mini mixer only scrolls to it.
+            if self.chosen == Some(track) {
+                self.inspector.track(&self.browser, track)?;
+            }
             self.reveal_track.set(None)?;
         }
         if let Some(id) = self.browser.jump.get()? {

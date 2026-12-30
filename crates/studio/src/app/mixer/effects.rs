@@ -259,7 +259,7 @@ impl State {
                     icon: Icon,
                     help: String,
                     enabled: bool,
-                    make: fn(&Chain<'_>, NodeId) -> Result<Vec<Op>, Error>| {
+                    make: fn(&Chain<'_>, NodeId) -> Result<Vec<Op>, Message>| {
             let state = self.clone();
             toolbar::action(key, icon, help.clone(), help, enabled, move |cx| {
                 let state = state.clone();
@@ -277,14 +277,14 @@ impl State {
                 Icon::ChevronUp,
                 format!("Move {name} earlier"),
                 at > 0,
-                |chain, id| chain.shift(id, Direction::Up),
+                |chain, id| Ok(chain.shift(id, Direction::Up)?),
             ),
             edit(
                 "down",
                 Icon::ChevronDown,
                 format!("Move {name} later"),
                 at + 1 < count,
-                |chain, id| chain.shift(id, Direction::Down),
+                |chain, id| Ok(chain.shift(id, Direction::Down)?),
             ),
             edit(
                 "remove",
@@ -301,18 +301,18 @@ impl State {
     }
 
     /// Whether the edit was applied. A refusal shows in the status line.
-    fn edit(
+    fn edit<E: Into<Message>>(
         &self,
         ui: &mut Runtime,
-        make: impl FnOnce(&Chain<'_>) -> Result<Vec<Op>, Error>,
+        make: impl FnOnce(&Chain<'_>) -> Result<Vec<Op>, E>,
     ) -> Result<bool, RuntimeError> {
         let snapshot = self.views.snapshot();
         let result = (self.chain.read(&snapshot))
-            .and_then(|chain| make(&chain))
-            .and_then(|ops| self.views.apply(ui, ops));
+            .map_err(Message::from)
+            .and_then(|chain| make(&chain).map_err(Into::into))
+            .and_then(|ops| Ok(self.views.apply(ui, ops)?));
         let applied = result.is_ok();
-        self.message
-            .set(result.err().map_or_else(Message::default, Message::from))?;
+        self.message.set(result.err().unwrap_or_default())?;
         Ok(applied)
     }
 }

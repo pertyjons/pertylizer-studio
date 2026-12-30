@@ -53,7 +53,7 @@ pub(in crate::app) fn draft(
 }
 
 /// Everything that sends to the return stops doing so in the same undo step.
-pub(super) fn removal(snapshot: &ProjectSnapshot, id: BusId) -> Result<Vec<Op>, Error> {
+pub(super) fn removal(snapshot: &ProjectSnapshot, id: BusId) -> Result<Vec<Op>, Message> {
     let data = snapshot.document().data();
     bus(data, id)?;
     crate::app::removal::unused(data, "return", id, &["track.send", "bus.send"])?;
@@ -134,8 +134,8 @@ pub(super) fn removing(session: &Session) -> Result<Element, RuntimeError> {
                     StripId::Track(id) => crate::app::removal::track(&snapshot, id),
                     StripId::Return(id) => removal(&snapshot, id),
                 };
-                let result = ops.and_then(|ops| views.apply(ui, ops));
-                status.set(result.err().map_or_else(Message::default, Message::from))
+                let result = ops.and_then(|ops| Ok(views.apply(ui, ops)?));
+                status.set(result.err().unwrap_or_default())
             })?;
             Ok(())
         },

@@ -7,7 +7,7 @@ use pert_ui::Icon;
 #[derive(Clone)]
 pub(in crate::app) struct Browser {
     pub(in crate::app) jump: Signal<Option<PlacementId>>,
-    pub(super) owner: SongOwner,
+    pub(in crate::app) owner: SongOwner,
     revision: Signal<perty_project::authoring::revision::ProjectRevision>,
     selections: Vec<(Workspace, Signal<Option<Item>>)>,
     /// The track chosen by itself in the Arrangement. It gives way as soon as another

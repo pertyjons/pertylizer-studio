@@ -144,21 +144,19 @@ impl Palette {
         &self,
         ui: &mut Runtime,
         instrument: &str,
-    ) -> Result<(), Error> {
+    ) -> Result<(), Message> {
         let editor = (self.instruments.get(instrument)).ok_or("Select an instrument first")?;
         let owner = &editor.song;
         let old = owner.borrow().core.snapshot();
         let edits = crate::app::removal::instrument(&old, editor.id)?;
         if owner.borrow().script_differs(editor.id, &old)? {
-            return Err(Box::new(Message::warning(
-                "Apply or revert the text in the Script editor first",
-            )));
+            return Err("Apply or revert the text in the Script editor first".into());
         }
-        self.commit(ui, owner, &old, edits)
+        Ok(self.commit(ui, owner, &old, edits)?)
     }
 
     /// Removes the selected module from the instrument on the canvas.
-    pub(in crate::app) fn remove_module(&self, ui: &mut Runtime) -> Result<(), Error> {
+    pub(in crate::app) fn remove_module(&self, ui: &mut Runtime) -> Result<(), Message> {
         let selected = self.module()?;
         let node = selected.and_then(|key| crate::views::graph::selection_node(&key));
         let node = node.ok_or("Select a module first")?;
@@ -176,9 +174,7 @@ impl Palette {
             .ok_or("Module removed")?;
         let shown = self.editing.get()?.is_some_and(|shown| shown.node == node);
         if shown && owner.borrow().script_differs(editor.id, &old)? {
-            return Err(Box::new(Message::warning(
-                "Apply or revert the text in the Script editor first",
-            )));
+            return Err("Apply or revert the text in the Script editor first".into());
         }
         let edits =
             crate::app::removal::module(data, graph, &channel.insert_order, editor.id, node)?;

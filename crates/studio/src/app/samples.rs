@@ -109,6 +109,14 @@ impl Editor {
         self: &Rc<Self>,
         run: impl Fn(&Self, &ProjectSnapshot) -> Result<(), Error> + 'static,
     ) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
+        self.answer(move |editor, snapshot| Ok(run(editor, snapshot)?))
+    }
+
+    /// Like `run`, for an action that says itself how serious a refusal is.
+    fn answer(
+        self: &Rc<Self>,
+        run: impl Fn(&Self, &ProjectSnapshot) -> Result<(), Message> + 'static,
+    ) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
         let weak = Rc::downgrade(self);
         let run = Rc::new(run);
         move |cx| {
@@ -122,7 +130,7 @@ impl Editor {
                 let selection = editor.selection.get();
                 editor.status.set(Message::default())?;
                 if let Err(err) = run(&editor, &snapshot) {
-                    editor.status.set(err.into())?;
+                    editor.status.set(err)?;
                 }
                 // A pad selection still changes when its preview is refused.
                 if editor.selection.get() != selection
@@ -175,14 +183,14 @@ impl Editor {
                 state.sample.is_some(),
             )
         };
-        let remove = self.run(move |editor, snapshot| {
+        let remove = self.answer(move |editor, snapshot| {
             editor.check_draft()?;
             let op = match (mapping, state.map, state.sample) {
                 (true, Some(id), _) => removal::sample_map(snapshot, id)?,
                 (false, _, Some(id)) => removal::sample(snapshot, id)?,
                 _ => return Err("Select a sample or a sample map first".into()),
             };
-            editor.owner.borrow_mut().apply(op)
+            Ok(editor.owner.borrow_mut().apply(op)?)
         });
         toolbar::action(key, Icon::Delete, name, help, enabled, remove)
     }

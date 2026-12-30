@@ -497,3 +497,18 @@ fn each_joined_reference_refuses_missing_and_wrong_kind_identities_before_owner_
         }
     }
 }
+
+/// A Mod Matrix takes its own Scripts along, so what they look up in it does not keep it.
+#[test]
+fn what_a_module_refers_to_within_itself_does_not_keep_it() {
+    let (candidate, _) = full_fixture();
+    let nodes = &candidate.instruments[0].patch.graph.nodes;
+    let matrix = nodes
+        .iter()
+        .find(|node| matches!(node.definition, NodeDefinition::ModMatrix(_)))
+        .unwrap();
+    let uses = candidate.uses(matrix.id).unwrap();
+    let by = |field| uses.iter().any(|found| found.field == field);
+    assert!(by("script.binding.target"), "{uses:?}");
+    assert!(!by("mod_matrix.script.binding.target"), "{uses:?}");
+}

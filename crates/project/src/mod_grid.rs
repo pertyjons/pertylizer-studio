@@ -271,7 +271,9 @@ impl ModGridDefinition {
                 seed: _,
             } = &node.config
             {
-                definition.walk_in_mod_grid(node.id, data.id, walk);
+                walk.within(node.id, |walk| {
+                    definition.walk_in_mod_grid(node.id, data.id, walk);
+                });
             } else {
                 walk.owned(node.id, data.id);
             }

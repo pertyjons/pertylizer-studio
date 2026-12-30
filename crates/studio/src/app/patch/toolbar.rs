@@ -75,7 +75,7 @@ pub(in crate::app) fn remove_instrument(
                     return Ok(());
                 };
                 let result = palette.remove_instrument(ui, &key);
-                status.set(result.err().map_or_else(Message::default, Message::from))
+                status.set(result.err().unwrap_or_default())
             })?;
             Ok(())
         },
@@ -99,8 +99,7 @@ pub(super) fn remove_module(palette: &Rc<canvas::Palette>) -> Result<Element, Ru
                     return Ok(());
                 };
                 let result = palette.remove_module(ui);
-                (palette.action_status)
-                    .set(result.err().map_or_else(Message::default, Message::from))
+                (palette.action_status).set(result.err().unwrap_or_default())
             })?;
             Ok(())
         },

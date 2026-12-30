@@ -1161,9 +1161,9 @@ The Arrangement has no list of tracks, so its button is in the toolbar.
 | **Remove sample** above **Samples** | The sample | A zone in a sample map plays it |
 | **Remove sample map** above **Sample Maps** | The map and its zones. The samples stay. | An instrument has a Sampler that plays it |
 
-When something has to stay, the line below the editor names what uses it, with links to
-the first three. A link opens a track, a clip, an instrument, a return, a Mod Grid or a
-sample map. **Back** returns to where you were. To take an
+When something has to stay, the line below the editor names the first three
+things that use it. Tracks, clips, instruments, returns, Mod Grids and sample maps are
+links that open them. **Back** returns to the editor you came from. To take an
 instrument from a track instead, drag another instrument onto the track's name.
 
 ## Automate a parameter

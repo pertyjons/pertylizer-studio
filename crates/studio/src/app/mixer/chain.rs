@@ -5,6 +5,7 @@ use crate::{
         patch::canvas::creation::{factory, wet},
         removal,
     },
+    components::status::Message,
     document::Error,
 };
 use perty_project::{
@@ -133,7 +134,7 @@ impl<'a> Chain<'a> {
 
     /// Removes an effect with its cables and saved position. What names it from outside
     /// the chain stays and refuses the edit.
-    pub fn remove(&self, node: NodeId) -> Result<Vec<Op>, Error> {
+    pub fn remove(&self, node: NodeId) -> Result<Vec<Op>, Message> {
         self.position(node)?;
         let (data, graph, order) = (self.data, self.graph, self.order);
         match self.id {
