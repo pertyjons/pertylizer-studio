@@ -41,7 +41,6 @@ struct Record<O, R> {
     capture_bytes: JobBytes,
     result_bytes: JobBytes,
     payload_limit: JobBytes,
-    items: WorkCount,
     frames: WorkCount,
     outputs: Vec<PathBuf>,
     directories: Vec<PathBuf>,
@@ -99,9 +98,6 @@ impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
         }
         Err(JobError::Limit("registry identity attempts"))
     }
-    pub const fn instance_id(&self) -> JobRegistryInstanceId {
-        self.identity
-    }
     fn entry(&self, id: JobId) -> Result<&Entry<O, R>, JobError> {
         if id.registry != self.identity
             || id.ordinal.as_u64() == 0
@@ -121,15 +117,6 @@ impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
             input: Arc::clone(&r.capture),
             options: Arc::clone(&r.options),
         })
-    }
-    pub fn outputs(&self, id: JobId) -> Result<Vec<PathBuf>, JobError> {
-        Ok(self
-            .entry(id)?
-            .record
-            .lock()
-            .map_err(|_| JobError::Poisoned)?
-            .outputs
-            .clone())
     }
     pub fn status(&self, id: JobId) -> Result<JobObservation, JobError> {
         Ok(self

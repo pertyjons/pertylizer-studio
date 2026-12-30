@@ -36,9 +36,6 @@ impl PreparedDocumentSnapshot {
     pub(in super::super) fn encoded_length(&self) -> usize {
         self.content.encoded.len()
     }
-    pub fn assets(&self) -> &CanonicalAssets {
-        &self.content.assets
-    }
     pub fn candidate(&self) -> &ProjectDocument {
         &self.content.document
     }

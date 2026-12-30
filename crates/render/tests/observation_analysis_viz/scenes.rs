@@ -10,7 +10,6 @@ fn viz_scales_roundtrip_and_all_scene_builders_emit_finite_scenes() {
     let freq = LogFrequencyScale::audio_default();
     let n440 = freq.hz_to_norm(440.0);
     assert!((freq.norm_to_hz(n440) - 440.0).abs() < 0.05);
-    assert!(freq.format_readout(n440).contains("A4"));
 
     let db = DecibelScale::SPECTRUM;
     let n24 = db.db_to_norm(-24.0);

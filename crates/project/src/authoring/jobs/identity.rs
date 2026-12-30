@@ -22,11 +22,6 @@ count!(WorkCount);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
 pub struct JobRegistryInstanceId(pub(super) [u8; 16]);
-impl JobRegistryInstanceId {
-    pub const fn as_bytes(&self) -> &[u8; 16] {
-        &self.0
-    }
-}
 macro_rules! ordinal {
     ($name:ident) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,7 +66,6 @@ pub struct JobLimits {
     pub workers: JobCount,
     pub captured_bytes: JobBytes,
     pub result_bytes: JobBytes,
-    pub items_per_job: WorkCount,
     pub frames_per_job: WorkCount,
     pub artifacts_per_job: JobCount,
     pub path_bytes: JobBytes,
@@ -80,7 +74,6 @@ pub struct JobLimits {
 pub struct JobRequest<O> {
     pub options: O,
     pub result_reservation: JobBytes,
-    pub items: WorkCount,
     pub frames: WorkCount,
     pub outputs: Vec<PathBuf>,
 }

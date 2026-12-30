@@ -7,11 +7,10 @@ pub use velocity::MidiVelocityByte;
 mod render;
 mod result;
 use super::*;
+pub use options::NativeAudioOptions;
 #[cfg(test)]
 use options::NativeJobProbe;
-pub use options::{
-    NativeAudioOptions, NativeHostSettings, NativeJobRequest, ResultQualificationCount,
-};
+use options::{NativeHostSettings, NativeJobRequest, ResultQualificationCount};
 use render::{render_block, run_audio, start_exact};
 pub use result::NativeAudioResult;
 pub mod wav;
@@ -174,7 +173,6 @@ fn admit<P>(
                 host,
             },
             result_reservation: JobBytes::new(retained),
-            items: WorkCount::new(0),
             frames: WorkCount::new(frames),
             outputs: vec![destination],
         },

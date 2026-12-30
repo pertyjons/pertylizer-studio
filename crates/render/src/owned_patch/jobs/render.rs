@@ -62,7 +62,6 @@ pub(super) fn run_audio(
     let snapshot = capture.as_ref();
     context.progress(JobProgress {
         stage: JobStage::Preparation,
-        unit: WorkUnit::Frames,
         completed: WorkCount::new(0),
         total: Some(WorkCount::new(
             usize::try_from(options.shape.frames().as_u64())
@@ -113,7 +112,6 @@ pub(super) fn run_audio(
     let mut buffer = [0_f32; 512];
     context.progress(JobProgress {
         stage: JobStage::Rendering,
-        unit: WorkUnit::Frames,
         completed: WorkCount::new(0),
         total: Some(WorkCount::new(total)),
     })?;
@@ -129,7 +127,6 @@ pub(super) fn run_audio(
         completed += frames;
         context.progress(JobProgress {
             stage: JobStage::Rendering,
-            unit: WorkUnit::Frames,
             completed: WorkCount::new(completed),
             total: Some(WorkCount::new(total)),
         })?;

@@ -12,50 +12,6 @@ pub(super) fn all_fixture() -> (ProjectCandidate, CanonicalAssets) {
     add_note_grid_fixture(candidate, assets)
 }
 
-pub(super) fn all_roots(data: &ProjectCandidate) -> Vec<EntityIdentity> {
-    data.tunings
-        .iter()
-        .map(|t| EntityIdentity::of(t.id()))
-        .chain(
-            data.sampling
-                .samples()
-                .iter()
-                .map(|s| EntityIdentity::of(s.id())),
-        )
-        .chain(
-            data.sampling
-                .maps()
-                .iter()
-                .map(|m| EntityIdentity::of(m.id())),
-        )
-        .chain(data.patterns.iter().map(|p| EntityIdentity::of(p.id)))
-        .chain(data.note_graphs.iter().map(|g| EntityIdentity::of(g.id)))
-        .chain(
-            data.mod_grids
-                .iter()
-                .map(|g| EntityIdentity::of(g.data().id)),
-        )
-        .chain(
-            data.automation_clips
-                .iter()
-                .map(|c| EntityIdentity::of(c.id)),
-        )
-        .chain(data.placements.iter().map(|p| EntityIdentity::of(p.id())))
-        .chain(
-            data.transport
-                .sections
-                .iter()
-                .map(|s| EntityIdentity::of(s.id)),
-        )
-        .chain(data.instruments.iter().map(|i| EntityIdentity::of(i.id)))
-        .chain(data.tracks.iter().map(|t| EntityIdentity::of(t.id())))
-        .chain([EntityIdentity::of(data.master.id)])
-        .chain(data.returns.iter().map(|b| EntityIdentity::of(b.id)))
-        .chain(data.automation.iter().map(|l| EntityIdentity::of(l.id)))
-        .chain(data.editor.layouts.iter().map(|l| EntityIdentity::of(l.id)))
-        .collect()
-}
-
 fn pcm(values: &[f32]) -> CanonicalAsset {
     CanonicalAsset::from_pcm(
         PcmShape::new(

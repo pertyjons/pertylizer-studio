@@ -17,25 +17,16 @@ impl JobState {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WorkUnit {
-    Items,
-    Frames,
-    Bytes,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobStage {
     Preparation,
     Rendering,
-    Analysis,
-    Conversion,
     Finalization,
     Publication,
-    Cleanup,
 }
+/// Work is counted in frames.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobProgress {
     pub stage: JobStage,
-    pub unit: WorkUnit,
     pub completed: WorkCount,
     pub total: Option<WorkCount>,
 }
@@ -83,9 +74,6 @@ pub struct OutputDigest([u8; 32]);
 impl OutputDigest {
     pub const fn from_sha256(bytes: [u8; 32]) -> Self {
         Self(bytes)
-    }
-    pub const fn as_bytes(&self) -> &[u8; 32] {
-        &self.0
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,14 +128,6 @@ pub struct Resolution {
 pub struct ResultToken {
     pub(super) job: JobId,
     pub(super) resolution: ResolutionOrdinal,
-}
-impl ResultToken {
-    pub const fn job(self) -> JobId {
-        self.job
-    }
-    pub const fn resolution(self) -> ResolutionOrdinal {
-        self.resolution
-    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobDiagnosticCode {

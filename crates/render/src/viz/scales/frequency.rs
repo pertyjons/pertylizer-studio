@@ -100,27 +100,4 @@ impl LogFrequencyScale {
         }
         out
     }
-
-    /// Format a hover readout string including nearest musical pitch (e.g. `"440.0 Hz (A4)"`).
-    #[must_use]
-    #[allow(clippy::cast_possible_truncation)]
-    pub fn format_readout(self, norm: f32) -> String {
-        let hz = self.norm_to_hz(norm);
-        let freq_str = if hz >= 1_000.0 {
-            format!("{:.2} kHz", hz / 1_000.0)
-        } else {
-            format!("{hz:.1} Hz")
-        };
-        if (16.0..=16_000.0).contains(&hz) {
-            let midi = (69.0 + 12.0 * (hz / 440.0).log2()).round() as i32;
-            const NAMES: [&str; 12] = [
-                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-            ];
-            let pc = usize::try_from(midi.rem_euclid(12)).unwrap_or(0);
-            let oct = midi.div_euclid(12) - 1;
-            format!("{freq_str} ({}{oct})", NAMES[pc])
-        } else {
-            freq_str
-        }
-    }
 }

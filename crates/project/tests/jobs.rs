@@ -62,7 +62,6 @@ fn limits() -> JobLimits {
         workers: JobCount::new(1),
         captured_bytes: JobBytes::new(1_000_000),
         result_bytes: JobBytes::new(1_000_000),
-        items_per_job: WorkCount::new(8),
         frames_per_job: WorkCount::new(1000),
         artifacts_per_job: JobCount::new(4),
         path_bytes: JobBytes::new(1024),
@@ -111,7 +110,6 @@ fn make_request(
                 temp,
             },
             result_reservation: JobBytes::new(128),
-            items: WorkCount::new(1),
             frames: WorkCount::new(256),
             outputs,
         },
@@ -144,12 +142,11 @@ fn worker(ctx: Context) -> Result<Value, JobError> {
     if matches!(options.mode, Mode::ExecutionFailure) {
         ctx.progress(JobProgress {
             stage: JobStage::Rendering,
-            unit: WorkUnit::Frames,
             completed: WorkCount::new(0),
             total: Some(WorkCount::new(256)),
         })?;
         return Err(JobError::Execution {
-            stage: JobStage::Analysis,
+            stage: JobStage::Rendering,
             message: "analysis failed after rendering".into(),
         });
     }
@@ -160,8 +157,7 @@ fn worker(ctx: Context) -> Result<Value, JobError> {
         pause(&options)?;
         match options.mode {
             Mode::ProgressBoundary => ctx.progress(JobProgress {
-                stage: JobStage::Analysis,
-                unit: WorkUnit::Items,
+                stage: JobStage::Rendering,
                 completed: WorkCount::new(1),
                 total: Some(WorkCount::new(1)),
             })?,
@@ -688,7 +684,7 @@ fn typed_failure_stage_survives_different_last_progress_stage() {
     let observation = finish(&mut registry, id);
     assert_eq!(observation.state, JobState::Failed);
     assert_eq!(observation.progress.unwrap().stage, JobStage::Rendering);
-    assert_eq!(observation.diagnostics[0].stage, Some(JobStage::Analysis));
+    assert_eq!(observation.diagnostics[0].stage, Some(JobStage::Rendering));
     assert!(
         observation.diagnostics[0]
             .message
@@ -745,7 +741,6 @@ fn immediate(_: Context) -> Result<Value, JobError> {
 fn bad_progress(ctx: Context) -> Result<Value, JobError> {
     ctx.progress(JobProgress {
         stage: JobStage::Rendering,
-        unit: WorkUnit::Frames,
         completed: WorkCount::new(257),
         total: Some(WorkCount::new(257)),
     })?;

@@ -26,7 +26,6 @@ pub(super) fn publish(
 ) -> Result<WavArtifact, JobError> {
     context.progress(JobProgress {
         stage: JobStage::Finalization,
-        unit: WorkUnit::Frames,
         completed: WorkCount::new(0),
         total: Some(WorkCount::new(
             usize::try_from(shape.frames().as_u64()).map_err(sink_error)?,
@@ -82,7 +81,6 @@ pub(super) fn publish(
     context.output_details(output, digest, bytes)?;
     context.progress(JobProgress {
         stage: JobStage::Publication,
-        unit: WorkUnit::Frames,
         completed: WorkCount::new(0),
         total: None,
     })?;

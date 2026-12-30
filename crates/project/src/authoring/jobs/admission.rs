@@ -30,8 +30,7 @@ impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
         if self.entries.len() >= self.limits.records.get() || queued >= self.limits.queued.get() {
             return Err(JobError::Limit("records/queue"));
         }
-        if request.items > self.limits.items_per_job || request.frames > self.limits.frames_per_job
-        {
+        if request.frames > self.limits.frames_per_job {
             return Err(JobError::Limit("aggregate work"));
         }
         if request.outputs.len() > self.limits.artifacts_per_job.get() {
@@ -133,7 +132,6 @@ impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
             capture_bytes: JobBytes::new(bytes),
             result_bytes: JobBytes::new(result_bytes),
             payload_limit: request.result_reservation,
-            items: request.items,
             frames: request.frames,
             outputs,
             directories,

@@ -114,7 +114,6 @@ fn registry() -> NativeJobs {
             workers: JobCount::new(1),
             captured_bytes: JobBytes::new(4_000_000),
             result_bytes: JobBytes::new(4_000_000),
-            items_per_job: WorkCount::new(1),
             frames_per_job: WorkCount::new(32768),
             artifacts_per_job: JobCount::new(1),
             path_bytes: JobBytes::new(4096),

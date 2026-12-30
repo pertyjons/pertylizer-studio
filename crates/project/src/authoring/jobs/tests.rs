@@ -15,7 +15,6 @@ fn request() -> JobRequest<()> {
     JobRequest {
         options: (),
         result_reservation: JobBytes::new(1),
-        items: WorkCount::new(0),
         frames: WorkCount::new(0),
         outputs: Vec::new(),
     }
@@ -28,7 +27,6 @@ fn cancellation_after_worker_outcome_is_fixed_is_too_late_before_join() {
         workers: JobCount::new(1),
         captured_bytes: JobBytes::new(1024),
         result_bytes: JobBytes::new(1_000_000),
-        items_per_job: WorkCount::new(0),
         frames_per_job: WorkCount::new(0),
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
@@ -68,7 +66,6 @@ fn failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_r
         workers: JobCount::new(1),
         captured_bytes: JobBytes::new(1024),
         result_bytes: JobBytes::new(1_000_000),
-        items_per_job: WorkCount::new(0),
         frames_per_job: WorkCount::new(0),
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
@@ -135,7 +132,6 @@ fn only_actual_join_publishes_terminal_including_late_host_destructor_panic() {
         workers: JobCount::new(1),
         captured_bytes: JobBytes::new(1024),
         result_bytes: JobBytes::new(1_000_000),
-        items_per_job: WorkCount::new(0),
         frames_per_job: WorkCount::new(0),
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),

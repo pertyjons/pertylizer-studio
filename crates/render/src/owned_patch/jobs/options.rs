@@ -7,7 +7,7 @@ use perty_engine::{
 
 #[derive(Clone, Copy)]
 #[must_use]
-pub struct ResultQualificationCount(usize);
+pub(super) struct ResultQualificationCount(usize);
 
 impl ResultQualificationCount {
     pub const fn new(value: usize) -> Self {
@@ -19,7 +19,7 @@ impl ResultQualificationCount {
 }
 
 #[derive(Clone, Copy)]
-pub struct NativeHostSettings {
+pub(crate) struct NativeHostSettings {
     pub maximum_block_size: FrameCount,
     pub selection: SelectionLimits,
 }
@@ -135,7 +135,7 @@ impl NativeHostSettings {
     }
 }
 
-pub struct NativeJobRequest {
+pub(super) struct NativeJobRequest {
     pub shape: PcmShape,
     pub source_stop: SongTick,
     pub host: NativeHostSettings,

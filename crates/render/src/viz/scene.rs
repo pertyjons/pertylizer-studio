@@ -65,7 +65,6 @@ pub enum VizRole {
     DeltaTrace,
     PeakHold,
     FillPrimary,
-    FillSecondary,
     MeterNominal,
     MeterWarning,
     MeterClip,

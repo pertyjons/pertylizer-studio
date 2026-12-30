@@ -321,30 +321,6 @@ fn reusable_sources_share_explicit_contexts_and_survive_context_removal() {
     let restored = reopened(&document, assets.clone());
     assert_contexts(&restored);
     assert_eq!(sources(&restored), sources(&document));
-    let table = document.identity_table().unwrap();
-    for source in [
-        EntityIdentity::of(document.data().patterns[0].id),
-        EntityIdentity::of(document.data().automation_clips[0].id),
-    ] {
-        let closure = table.owned_closure([source]).unwrap();
-        for instrument in &document.data().instruments {
-            for forbidden in [
-                EntityIdentity::of(instrument.id),
-                EntityIdentity::of(instrument.patch.id),
-                EntityIdentity::of(instrument.channel.id),
-                EntityIdentity::of(instrument.patch.graph.nodes[0].id),
-            ] {
-                assert!(!closure.entities().any(|id| id == forbidden));
-            }
-        }
-        for track in &document.data().tracks {
-            assert!(
-                !closure
-                    .entities()
-                    .any(|id| id == EntityIdentity::of(track.id()))
-            );
-        }
-    }
     let mut detached = document.candidate();
     detached.instruments.clear();
     detached.tracks.clear();

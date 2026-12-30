@@ -115,31 +115,6 @@ pub struct ChordCandidate {
     pub quality: ChordQuality,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum ScaleMode {
-    Major,
-    NaturalMinor,
-}
-impl ScaleMode {
-    fn intervals(self) -> &'static [u8] {
-        match self {
-            Self::Major => &[0, 2, 4, 5, 7, 9, 11],
-            Self::NaturalMinor => &[0, 2, 3, 5, 7, 8, 10],
-        }
-    }
-}
-
-/// Equal-weight authored note membership; repeated notes each count once.
-/// Candidates rank by descending matched count, then tonic and mode. Ties remain
-/// visible and do not imply that one relative key was inferred as definitive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScaleCandidate {
-    pub tonic: PitchClass,
-    pub mode: ScaleMode,
-    pub matched: AuthoredNoteCount,
-    pub total: AuthoredNoteCount,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub struct PatternSymbolicAnalysis {
@@ -150,7 +125,6 @@ pub struct PatternSymbolicAnalysis {
     pitch_classes: Vec<PitchClass>,
     class_counts: [AuthoredNoteCount; 12],
     chords: Vec<ChordCandidate>,
-    scales: Vec<ScaleCandidate>,
 }
 impl PatternSymbolicAnalysis {
     pub const fn revision(&self) -> ProjectRevision {
@@ -174,9 +148,6 @@ impl PatternSymbolicAnalysis {
     }
     pub fn chord_candidates(&self) -> &[ChordCandidate] {
         &self.chords
-    }
-    pub fn scale_candidates(&self) -> &[ScaleCandidate] {
-        &self.scales
     }
 }
 
@@ -236,7 +207,7 @@ fn mask(root: PitchClass, intervals: &[u8]) -> u16 {
 }
 
 /// Analyze nominal authored pitch labels without acquiring runtime state.
-/// Empty patterns have no pitch range, chord candidates or scale candidates.
+/// Empty patterns have no pitch range and no chord candidates.
 pub fn analyze_pattern(
     snapshot: &ProjectSnapshot,
     pattern: PatternId,
@@ -258,7 +229,6 @@ pub fn analyze_pattern(
     let notes = AuthoredNoteCount::new(source.notes.len());
     let mut pitch_classes = Vec::new();
     let mut chords = Vec::new();
-    let mut scales = Vec::new();
     for root in 0_u8..12 {
         let tonic = PitchClass::try_from(root)?;
         if classes_mask & (1_u16 << root) != 0 {
@@ -275,31 +245,7 @@ pub fn analyze_pattern(
                 });
             }
         }
-        for mode in [ScaleMode::Major, ScaleMode::NaturalMinor] {
-            let scale = mask(tonic, mode.intervals());
-            let mut matched = 0_usize;
-            for (class, count) in counts.iter().enumerate() {
-                if scale & (1_u16 << class) != 0 {
-                    matched = matched
-                        .checked_add(count.get())
-                        .ok_or(SymbolicError::Arithmetic)?;
-                }
-            }
-            scales.push(ScaleCandidate {
-                tonic,
-                mode,
-                matched: AuthoredNoteCount::new(matched),
-                total: notes,
-            });
-        }
     }
-    scales.sort_by(|left, right| {
-        right
-            .matched
-            .cmp(&left.matched)
-            .then_with(|| left.tonic.get().cmp(&right.tonic.get()))
-            .then_with(|| left.mode.cmp(&right.mode))
-    });
     Ok(PatternSymbolicAnalysis {
         revision: snapshot.revision(),
         pattern,
@@ -310,7 +256,6 @@ pub fn analyze_pattern(
         pitch_classes,
         class_counts: counts,
         chords,
-        scales,
     })
 }
 

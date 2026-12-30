@@ -31,18 +31,6 @@ impl TimeScale {
         Ok(Self { start, end, unit })
     }
 
-    pub const fn start(self) -> f64 {
-        self.start
-    }
-
-    pub const fn end(self) -> f64 {
-        self.end
-    }
-
-    pub const fn unit(self) -> TimeUnit {
-        self.unit
-    }
-
     /// Map normalized `[0.0, 1.0]` back to domain time units.
     #[must_use]
     pub fn norm_to_time(self, norm: f32) -> f64 {

@@ -453,11 +453,8 @@ fn each_joined_reference_refuses_missing_and_wrong_kind_identities_before_owner_
     let mut references = vec![];
     identity_paths(&value, "", "", &mut BTreeMap::new(), &mut references);
     let census = before.document().identity_table().unwrap();
-    let closure = census
-        .owned_closure(full_fixture::all_roots(before.document().data()))
-        .unwrap();
-    let entities: BTreeMap<_, _> = closure
-        .entities()
+    let entities: BTreeMap<_, _> = census
+        .identities()
         .map(|entity| (entity.ordinal().to_string(), entity.kind()))
         .collect();
     for path in references {

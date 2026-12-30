@@ -35,7 +35,6 @@ impl Document {
                     workers: JobCount::new(1),
                     captured_bytes: JobBytes::new(512 << 20),
                     result_bytes: JobBytes::new(3 << 30),
-                    items_per_job: WorkCount::new(1),
                     frames_per_job: EXPORT_FRAMES,
                     artifacts_per_job: JobCount::new(1),
                     path_bytes: JobBytes::new(4096),

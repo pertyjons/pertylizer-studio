@@ -89,10 +89,4 @@ impl DecibelScale {
         }
         out
     }
-
-    /// Format a dB hover readout (e.g. `"-12.4 dB"`).
-    #[must_use]
-    pub fn format_readout(self, norm: f32) -> String {
-        format!("{:+.1} dB", self.norm_to_db(norm))
-    }
 }

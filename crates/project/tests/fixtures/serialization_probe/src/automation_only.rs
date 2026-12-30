@@ -12,7 +12,7 @@ use perty_project::{
     document::{
         AutomationTrack, DocumentError, ProjectCandidate, ProjectDocument, Track, TrackMetadata,
     },
-    identity::{AutomationLaneId, BusId, ChannelId, EntityKind, PersistentId},
+    identity::{AutomationLaneId, BusId, ChannelId, PersistentId},
     identity_table::{EntityIdentity, IdentityTableError},
     notes::ClipTick,
     patterns::ClipLength,
@@ -135,21 +135,7 @@ fn assert_no_audio_objects(document: &ProjectDocument) {
     assert!(data.patterns.is_empty());
     assert!(data.note_graphs.is_empty());
     let control = track(document);
-    let closure = document
-        .identity_table()
-        .unwrap()
-        .owned_closure([EntityIdentity::of(control.id)])
-        .unwrap();
-    let kinds: Vec<_> = closure.entities().map(|id| id.kind()).collect();
-    assert_eq!(kinds.len(), 3);
-    assert_eq!(kinds.iter().filter(|k| **k == EntityKind::Track).count(), 1);
-    assert_eq!(
-        kinds
-            .iter()
-            .filter(|k| **k == EntityKind::AutomationLane)
-            .count(),
-        2
-    );
+    assert_eq!(control.automation.len(), 2);
     let value = serde_json::to_value(&data.tracks[0]).unwrap();
     let fields: std::collections::BTreeSet<_> = value["automation"]
         .as_object()

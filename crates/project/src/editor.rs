@@ -311,10 +311,3 @@ pub struct NoteLaneIntent {
     pub note: crate::identity::NoteId,
     pub lane: VoiceLaneIndex,
 }
-
-impl GraphLayout {
-    /// An import fills exactly this graph surface, including when it has no nodes.
-    pub fn targets_graph(&self, graph: GraphId) -> bool {
-        self.scope.graph() == Some(graph)
-    }
-}

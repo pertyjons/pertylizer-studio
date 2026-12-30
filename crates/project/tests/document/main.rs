@@ -36,7 +36,6 @@ use serde_json::{Value, json};
 
 mod arpeggiator;
 use arpeggiator::*;
-mod closures;
 mod dependencies;
 mod exact_conformance;
 mod fixtures;

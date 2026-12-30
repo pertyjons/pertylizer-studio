@@ -111,39 +111,6 @@ pub struct IdentityTable {
     entries: BTreeMap<EntityOrdinal, EntityDeclaration>,
 }
 
-/// Derived ownership selection in one namespace, never publication authority.
-///
-/// This captures neither an Application revision nor external reference bindings.
-/// A copy service must retain its actual source snapshot and rewrite/validate the
-/// complete candidate separately. References do not enlarge this owned closure.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[must_use]
-pub struct OwnedEntityClosure {
-    namespace: ProjectNamespace,
-    roots: BTreeSet<EntityIdentity>,
-    entities: BTreeSet<EntityIdentity>,
-}
-
-impl OwnedEntityClosure {
-    pub const fn namespace(&self) -> ProjectNamespace {
-        self.namespace
-    }
-
-    /// Minimal selected root frontier, in stable ordinal/kind order.
-    pub fn roots(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
-        self.roots.iter().copied()
-    }
-
-    /// Every selected root and transitive owned descendant, exactly once.
-    pub fn entities(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
-        self.entities.iter().copied()
-    }
-
-    pub fn contains<I: PersistentId>(&self, id: I) -> bool {
-        self.entities.contains(&EntityIdentity::of(id))
-    }
-}
-
 impl IdentityTable {
     pub fn identities(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
         self.entries.values().map(|entry| entry.identity)
@@ -183,58 +150,6 @@ impl IdentityTable {
 
     pub const fn namespace(&self) -> ProjectNamespace {
         self.namespace
-    }
-
-    /// Analyze selected entities and all their owned descendants off audio.
-    /// Validate every selected kind/ordinal before returning any analysis.
-    /// Document ownership is not a shared entity: selecting one document root
-    /// does not select other document-owned entities. Declaration order has no
-    /// effect on the deterministic result. This does not allocate fresh IDs.
-    pub fn owned_closure(
-        &self,
-        selected: impl IntoIterator<Item = EntityIdentity>,
-    ) -> Result<OwnedEntityClosure, IdentityTableError> {
-        let selected: BTreeSet<_> = selected.into_iter().collect();
-        for identity in &selected {
-            self.find(*identity)?;
-        }
-        let mut children: BTreeMap<EntityIdentity, Vec<EntityIdentity>> = BTreeMap::new();
-        for declaration in self.entries.values() {
-            if let EntityOwner::Entity(owner) = declaration.owner {
-                children
-                    .entry(owner)
-                    .or_default()
-                    .push(declaration.identity);
-            }
-        }
-        // Traverse from each selection once in total, including overlapping
-        // selections. The table has already rejected cycles and missing owners.
-        let mut entities = BTreeSet::new();
-        let mut pending: Vec<_> = selected.iter().copied().collect();
-        while let Some(identity) = pending.pop() {
-            if entities.insert(identity)
-                && let Some(owned) = children.get(&identity)
-            {
-                pending.extend(owned.iter().copied());
-            }
-        }
-        // A selected descendant is not another attachment root if its direct
-        // owner is already in the closure. All intermediates are included above.
-        let roots = selected
-            .into_iter()
-            .filter(|identity| match self.entries.get(&identity.ordinal) {
-                Some(declaration) => match declaration.owner {
-                    EntityOwner::Document => true,
-                    EntityOwner::Entity(owner) => !entities.contains(&owner),
-                },
-                None => false, // Every selection was checked before traversal.
-            })
-            .collect();
-        Ok(OwnedEntityClosure {
-            namespace: self.namespace,
-            roots,
-            entities,
-        })
     }
 
     /// Resolve by both ordinal and declared kind, never by ordinal alone.

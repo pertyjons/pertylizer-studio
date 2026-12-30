@@ -165,14 +165,6 @@ fn child_nodes_have_real_owners_and_cannot_escape_into_graph_or_automation_roles
     for graph in graphs(doc.data()) {
         let (parent, matrix) = matrix(graph);
         assert_eq!(matrix.slots().len(), 16);
-        assert_eq!(
-            census
-                .owned_closure([EntityIdentity::of(parent.id)])
-                .unwrap()
-                .entities()
-                .count(),
-            33
-        );
         for slot in matrix.slots() {
             let child = slot.script.as_ref().unwrap();
             census

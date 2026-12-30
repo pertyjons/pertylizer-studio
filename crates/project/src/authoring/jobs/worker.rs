@@ -47,23 +47,12 @@ impl<O, R> WorkerContext<O, R> {
         ) {
             return Err(JobError::State);
         }
-        let limit = match value.unit {
-            WorkUnit::Frames => r.frames,
-            WorkUnit::Items => r.items,
-            WorkUnit::Bytes => {
-                if value.completed.get() != 0 || value.total.is_some() {
-                    return Err(JobError::Limit("byte progress is not admitted"));
-                }
-                WorkCount::new(0)
-            }
-        };
-        if value.completed > limit || value.total.is_some_and(|total| total > limit) {
+        if value.completed > r.frames || value.total.is_some_and(|total| total > r.frames) {
             return Err(JobError::Limit("admitted progress work"));
         }
         if r.observation.progress.as_ref().is_some_and(|old| {
             old.stage == value.stage
-                && (old.unit != value.unit
-                    || old.completed > value.completed
+                && (old.completed > value.completed
                     || (old.total.is_some() && old.total != value.total))
         }) {
             return Err(JobError::State);

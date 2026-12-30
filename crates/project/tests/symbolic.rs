@@ -15,8 +15,8 @@ use perty_project::{
         },
         revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
         symbolic::{
-            AuthoredNoteCount, ChordQuality, NoteSelection, ScaleMode, SymbolicError,
-            SymbolicLimits, analyze_pattern, propose_transpose,
+            AuthoredNoteCount, ChordQuality, NoteSelection, SymbolicError, SymbolicLimits,
+            analyze_pattern, propose_transpose,
         },
     },
     document::ProjectCandidate,
@@ -102,30 +102,6 @@ fn authored_collection_finds_inverted_major_triad_and_preserves_scale_ambiguity(
     assert_eq!(analysis.chord_candidates().len(), 1);
     assert_eq!(analysis.chord_candidates()[0].root, class(0));
     assert_eq!(analysis.chord_candidates()[0].quality, ChordQuality::Major);
-    let best = analysis.scale_candidates()[0].matched;
-    assert_eq!(best.get(), 4);
-    assert!(
-        analysis
-            .scale_candidates()
-            .iter()
-            .any(|scale| scale.tonic == class(0)
-                && scale.mode == ScaleMode::Major
-                && scale.matched == best)
-    );
-    assert!(
-        analysis
-            .scale_candidates()
-            .iter()
-            .any(|scale| scale.tonic == class(9)
-                && scale.mode == ScaleMode::NaturalMinor
-                && scale.matched == best)
-    );
-    assert!(
-        analysis
-            .scale_candidates()
-            .windows(2)
-            .all(|pair| pair[0].matched >= pair[1].matched)
-    );
     assert!(core.history().is_empty());
 }
 
@@ -149,7 +125,7 @@ fn ambiguous_sixth_and_seventh_collections_return_both_roots() {
 }
 
 #[test]
-fn empty_and_chromatic_collections_do_not_fabricate_a_unique_key_or_chord() {
+fn empty_and_chromatic_collections_do_not_fabricate_a_chord() {
     let core = core(&[]);
     let snapshot = core.read().snapshot().clone();
     let empty = analyze_pattern(
@@ -164,18 +140,10 @@ fn empty_and_chromatic_collections_do_not_fabricate_a_unique_key_or_chord() {
     assert!(empty.pitch_range().is_none());
     assert!(empty.pitch_classes().is_empty());
     assert!(empty.chord_candidates().is_empty());
-    assert!(empty.scale_candidates().is_empty());
     let core = self::core(&(60..72).collect::<Vec<_>>());
     let snapshot = core.read().snapshot().clone();
     let chromatic = analyze_pattern(&snapshot, pattern(&snapshot), limits()).unwrap();
     assert!(chromatic.chord_candidates().is_empty());
-    assert_eq!(chromatic.scale_candidates().len(), 24);
-    assert!(
-        chromatic
-            .scale_candidates()
-            .iter()
-            .all(|scale| scale.matched.get() == 7 && scale.total.get() == 12)
-    );
 }
 
 #[test]
@@ -200,12 +168,6 @@ fn analysis_is_independent_of_authored_order_and_never_uses_note_duration_as_wei
     .unwrap();
     assert_eq!(one.pitch_classes(), two.pitch_classes());
     assert_eq!(one.chord_candidates(), two.chord_candidates());
-    assert_eq!(one.scale_candidates(), two.scale_candidates());
-    assert!(
-        one.scale_candidates()
-            .iter()
-            .all(|scale| scale.total.get() == 3)
-    );
 }
 
 #[test]

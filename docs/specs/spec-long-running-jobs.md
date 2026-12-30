@@ -123,9 +123,9 @@ records later custody observations/actions without rewriting an uncertain past.
     File existence, a matching old digest or an old receipt does not establish
     that this invocation published. No uncertain result becomes Succeeded.
 11. **JOB-INV-011** — Progress is shared bounded lossy telemetry: explicit stage,
-    typed work unit, completed work and known/indeterminate total. Known completed
+    completed frames and known/indeterminate total. Known completed
     work never exceeds total or decreases within a stage; a stage change is
-    explicit. Separate item/frame/byte counters rather than mixing units. Check
+    explicit. Check
     all aggregate products and sums before work. Progress updates and cancellation
     checks occur between render calls, outside DSP callbacks.
 12. **JOB-INV-012** — A terminal typed envelope retains JobId, captured input
@@ -187,7 +187,7 @@ records later custody observations/actions without rewriting an uncertain past.
     any record, so no worker or custody is left when it quits. It leaves admission open and
     cancels nothing, because the window can stay open for another reason.
 19. **JOB-INV-019** — The host declares finite typed limits for retained records,
-    queued/running workers, capture/asset/preparation bytes, aggregate items/frames,
+    queued/running workers, capture/asset/preparation bytes, aggregate frames,
     diagnostics, result material and artifact/custody metadata before admission.
     Reserve a bounded failure-result path as well as success payload space.
     Exceeding a worker result bound yields Failed/ResourceLimit with complete
@@ -294,7 +294,7 @@ The callback receives prepared bounded engine data, not a registry or sink.
 | JOB-INV-018 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody`. Studio only asks whether it can quit and leaves admission open: `a_finished_export_makes_way_for_the_next_and_for_quitting` |
 | JOB-INV-019 | `result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry`, `exported_capture_options_and_result_keep_their_registry_byte_charges_until_released` |
 | JOB-INV-020 | `invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage`, `occupied_repeat_passes_match_explicit_requests_and_limit_refuses` |
-| JOB-INV-021 | Gap: only Studio's window starts jobs. |
+| JOB-INV-021 | Gap: Studio's window and `--render-wav` start jobs. No MCP job API exists. |
 
 ## Unresolved questions
 
