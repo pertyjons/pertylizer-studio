@@ -59,7 +59,7 @@ impl PreparedPatternLoopProgram {
         let voices = route.voices();
         let range = performance.key_range;
         let transpose = performance.transpose.as_semitones();
-        let (_, host, limits) = offline_export::audition_settings(rate)?;
+        let (_, host, limits) = offline_export::settings(rate)?;
         let host = host
             .with_stealing_release_headroom(voices)
             .map_err(preparation)?;

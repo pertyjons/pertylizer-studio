@@ -41,10 +41,7 @@ impl Controller {
         let mut reason = "Project changed".to_owned();
         if let Source::Arrangement { updates, .. } = &press.source {
             let same_instance = before.revision().instance() == snapshot.revision().instance();
-            if same_instance
-                && arrangement_refusal(snapshot.document().data()).is_none()
-                && super::super::arrangement::regular_meter(snapshot)
-            {
+            if same_instance && has_placed_pattern(snapshot.document().data()) {
                 let synced = self.state.arrangement_synced_ordinal.get()
                     == before.revision().ordinal().as_u64();
                 if synced
@@ -278,24 +275,8 @@ pub(super) fn sounds_the_same(before: &ProjectSnapshot, after: &ProjectSnapshot)
     &prior == data
 }
 
-pub(super) fn arrangement_refusal(
-    data: &perty_project::document::ProjectCandidate,
-) -> Option<&'static str> {
-    if data
-        .transport
-        .loop_region
-        .is_some_and(|region| region.enabled)
-    {
-        return Some("Arrangement playback does not support project loop regions");
-    }
-    if data
-        .placements
-        .iter()
-        .any(|entry| matches!(entry, perty_project::timeline::Placement::Automation(_)))
-    {
-        return Some("Arrangement playback does not support automation placements");
-    }
+pub(super) fn has_placed_pattern(data: &perty_project::document::ProjectCandidate) -> bool {
     data.placements
-        .is_empty()
-        .then_some("Place a pattern in Arrangement before playing")
+        .iter()
+        .any(|entry| matches!(entry, perty_project::timeline::Placement::Pattern(_)))
 }

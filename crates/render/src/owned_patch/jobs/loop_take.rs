@@ -50,7 +50,7 @@ pub fn prepare_capture_stream(
         .iter()
         .find(|i| i.id == instrument)
         .ok_or(BackendError::State("Missing recording instrument"))?;
-    let (_, host, limits) = offline_export::audition_settings(rate).map_err(failure)?;
+    let (_, host, limits) = offline_export::settings(rate).map_err(failure)?;
     let tempo = sources::tempo(snapshot, host, limits.clock).map_err(failure)?;
     let interval = MusicalInterval::new(
         engine_tick(arm.source.start()),

@@ -644,23 +644,26 @@ The tables above give the engine defaults. The native render jobs start from the
 values are provisional. They are built behaviour, not a selection under ADR-0054, and whether to accept them is an
 [open decision](#unresolved-questions).
 
-| Value | Preview: audition and pattern loop | Arrangement: playback, inspection, analysis and WAV export |
-|---|---|---|
-| `maximum_block_size` | 256 | 256 |
-| `channel_layout` | `Stereo` | `Stereo` |
-| `source` | `CapabilitySource::Offline` | `CapabilitySource::Offline` |
-| `session_event_share` | 128, the default | 1 024 |
-| `max_events_per_quantum` | 360, plus the release headroom | 1 256 |
-| `release_event_share`, `release_hold_capacity` | Raised by `with_stealing_release_headroom` to fit the instrument's voices | 40, the defaults |
-| `max_observation_taps` | 128, the default | 2 048 |
-| `buffer_scratch_bytes` | 16 MiB, the default | 64 MiB |
-| `sampler_selection_zones` | 256 | 256 |
-| `sampler_selection_work` | 100 000 000 | 100 000 000 |
-| `sampler_selection_prepared_bytes` | 16 MiB | 16 MiB |
-| `sampler_selection_scratch_bytes` | 128 MiB | 128 MiB |
+| Value | Everything that plays or is exported |
+|---|---|
+| `maximum_block_size` | 256 |
+| `channel_layout` | `Stereo` |
+| `source` | `CapabilitySource::Offline` |
+| `compiled_event_share` | 1 024 |
+| `session_event_share` | 1 024 |
+| `max_events_per_quantum` | 2 184 |
+| `max_observation_taps` | 2 048 |
+| `buffer_scratch_bytes` | 128 MiB |
+| `sampler_selection_zones` | 256 |
+| `sampler_selection_work` | 100 000 000 |
+| `sampler_selection_prepared_bytes` | 16 MiB |
+| `sampler_selection_scratch_bytes` | 128 MiB |
 
-The arrangement values exist because a complete song has more prepared targets and meter taps than one instrument. The
-scratch budget is larger because the event scratch grows with `max_events_per_quantum`.
+Audition and the pattern loop also raise `release_event_share`, `release_hold_capacity` and
+`max_events_per_quantum` with `with_stealing_release_headroom`, to fit the voices of the instrument.
+
+The values are larger than the defaults because a song can start and end many notes at once, and has many controls and
+meters. The scratch budget grows with `max_events_per_quantum`.
 
 ## Lifecycle and timing
 

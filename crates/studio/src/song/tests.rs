@@ -167,10 +167,14 @@ fn native_edits_reload_exactly_and_stale_or_invalid_writes_do_not_publish() -> R
         song.save_native(&path).is_err(),
         "earlier publisher overwrote new content"
     );
-    let unrelated = dir.path().join("existing.ptz.zip");
-    std::fs::write(&unrelated, b"existing file")?;
-    assert!(reopened.save_native(&unrelated).is_err());
-    assert_eq!(std::fs::read(unrelated)?, b"existing file");
+    // The save dialog has asked before it names an existing file.
+    let existing = dir.path().join("existing.ptz.zip");
+    std::fs::write(&existing, b"existing file")?;
+    assert!(matches!(
+        reopened.save_native(&existing)?,
+        SaveOutcome::Durable
+    ));
+    Song::open_native(&existing)?;
     Ok(())
 }
 

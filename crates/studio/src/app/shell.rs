@@ -12,6 +12,28 @@ use pert_ui::{
     EdgeMode, Icon, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup, ToolWindowLayout,
     Toolbar, prelude::*,
 };
+use perty_project::{automation::SongTick, transport::Meter};
+
+/// The bar and beat at `tick`. Each change of meter starts a new bar.
+fn bar_and_beat(transport: &perty_project::transport::Transport, tick: SongTick) -> String {
+    let beats = |meter: Meter, ticks: u64| {
+        let whole = 4 * SongTick::TICKS_PER_QUARTER;
+        ticks * u64::from(meter.denominator.as_u16()) / whole
+    };
+    let (mut bars, mut meter, mut from) = (0, transport.default_meter, 0);
+    for change in &transport.meter_changes {
+        if change.at > tick {
+            break;
+        }
+        let span = change.at.as_u64() - from;
+        let per_bar = u64::from(meter.numerator.as_u16()) * 4 * SongTick::TICKS_PER_QUARTER;
+        bars += (span * u64::from(meter.denominator.as_u16())).div_ceil(per_bar);
+        (meter, from) = (change.meter, change.at.as_u64());
+    }
+    let beat = beats(meter, tick.as_u64() - from);
+    let per_bar = u64::from(meter.numerator.as_u16());
+    format!("{:03}:{:02}", bars + beat / per_bar + 1, beat % per_bar + 1)
+}
 
 fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     let song = session.owner.borrow();
@@ -30,12 +52,10 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     let play = session.audition.clone();
     let stop = play.clone();
     let repeat = play.clone();
-    let position = play.position().map(|tick| {
-        let beat = tick.map_or(0, |tick| {
-            tick.as_u64() / perty_project::automation::SongTick::TICKS_PER_QUARTER
-        });
-        format!("{:03}:{:02}", beat / 4 + 1, beat % 4 + 1)
-    })?;
+    let meters = transport.clone();
+    let position = play
+        .position()
+        .map(move |tick| bar_and_beat(&meters, tick.unwrap_or(SongTick::new(0))))?;
     let audio = session.audition.clone();
     let panic = session.audition.clone();
     let readout =
@@ -320,3 +340,6 @@ pub(super) fn build(
         },
     ))
 }
+
+#[cfg(test)]
+mod tests;

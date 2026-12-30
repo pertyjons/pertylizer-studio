@@ -98,7 +98,7 @@ impl Audition {
         let requested = key
             .map(|note| mapped_key(note, range, transpose))
             .transpose()?;
-        let (_, host, limits) = offline_export::audition_settings(rate)?;
+        let (_, host, limits) = offline_export::settings(rate)?;
         let host = host
             .with_stealing_release_headroom(voices)
             .map_err(preparation)?;

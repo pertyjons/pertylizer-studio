@@ -89,15 +89,6 @@ fn selected_sources(
     options: &NativeJobRequest,
 ) -> std::result::Result<Vec<PlacementSourceRequest>, JobError> {
     let data = snapshot.document().data();
-    if data
-        .transport
-        .loop_region
-        .is_some_and(|region| region.enabled)
-    {
-        return Err(JobError::Preparation(
-            "offline transport loops are unsupported".into(),
-        ));
-    }
     let mut requests = Vec::new();
     for placement in &data.placements {
         let Placement::Pattern(placement) = placement else {

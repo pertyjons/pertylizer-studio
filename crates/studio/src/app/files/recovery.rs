@@ -162,12 +162,6 @@ impl Autosave {
                 }
                 Err(error) => return Err(crate::document::app_error(error)),
             };
-            if observed.recovery_blocked_by_offer {
-                return status.at(
-                    crate::console::Level::Warning,
-                    "Autosave paused. Resolve the recovery file in File → Recovery.".into(),
-                );
-            }
             if observed.recovery_allocation_failed {
                 return status
                     .error("Autosave unavailable. Retry allocation in File → Recovery.".into());

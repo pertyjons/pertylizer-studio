@@ -21,7 +21,7 @@ impl NativeProjectFiles {
     }
     pub(super) fn check_job_destination(&self, path: &SavePath) -> Result<(), NativeServiceError> {
         if let Some(leased) = self.job_output.upgrade()
-            && crate::io::native_project::same_job_destination(&leased, path)
+            && crate::io::native_project::same_destination(&leased, path)
                 .map_err(SaveError::Backend)?
         {
             return Err(NativeServiceError::JobOutputOwned);

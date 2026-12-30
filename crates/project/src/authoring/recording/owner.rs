@@ -180,7 +180,7 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     pub fn charged_bytes(&self) -> RecordingBytes {
         RecordingBytes::new(self.charged)
     }
-    /// Perform a bounded off-thread preview projection of a sealed, complete, quiescent take
+    /// Perform a bounded off-thread preview projection of a sealed, quiescent take
     /// (e.g., for pass selection and carry-out inspection).
     ///
     /// Calls `refresh` to verify current backend quality/quiescence (which may advance
@@ -208,7 +208,7 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         {
             return Err(RecordingError::Intent("successful capture is terminal"));
         }
-        if row.observation.state != CaptureState::Complete
+        if !row.observation.state.is_usable()
             || row.observation.saturated
             || !row.observation.sources_quiescent
         {

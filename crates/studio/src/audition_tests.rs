@@ -470,22 +470,16 @@ fn unavailable_filters_are_reported_without_disabling_notes() -> Result<(), Erro
 }
 
 #[test]
-fn excessive_address_count_is_refused_before_optional_controls() -> Result<(), Error> {
+fn an_instrument_with_very_many_controls_plays() -> Result<(), Error> {
     let mut project = extend_filter_chain(39)?;
     project["instruments"][0]["performance"]["max_voices"] = json!(2);
     let s = snapshot(project)?;
-    let reason = Audition::prepare(
+    let _plan = Audition::prepare(
         &s,
         InstrumentId::try_from(23)?,
         MidiNote::A4,
         DeviceSampleRate::DVD_QUALITY,
         CutoffControls::Available,
-    )
-    .err()
-    .ok_or("expected admission failure")?;
-    assert!(
-        reason.to_string().contains("session_event_share"),
-        "{reason}"
-    );
+    )?;
     Ok(())
 }

@@ -34,7 +34,7 @@ impl LoopClock {
         anchor: SongTick,
         window: PatternLoopWindow,
     ) -> Result<Self, JobError> {
-        let (_, host, limits) = offline_export::audition_settings(rate)?;
+        let (_, host, limits) = offline_export::settings(rate)?;
         let tempo = sources::tempo(snapshot, host, limits.clock).map_err(preparation)?;
         Self::from_tempo_map(tempo, rate, anchor, window)
     }

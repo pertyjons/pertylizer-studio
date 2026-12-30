@@ -114,7 +114,7 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
         if self.backend.has_active_capture() {
             return Err(RecordingError::ActiveCapture);
         }
-        if row.observation.state != CaptureState::Complete || row.observation.saturated {
+        if !row.observation.state.is_usable() || row.observation.saturated {
             return Err(RecordingError::Unresolved);
         }
         let take = row.take;
@@ -149,7 +149,7 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             let fault = if self.backend.has_active_capture() {
                 Some(RecordingError::ActiveCapture)
             } else if self.row(index)?.prepared_quality != Some(self.row(index)?.version)
-                || self.row(index)?.observation.state != CaptureState::Complete
+                || !self.row(index)?.observation.state.is_usable()
                 || self.row(index)?.observation.saturated
             {
                 Some(RecordingError::Unresolved)

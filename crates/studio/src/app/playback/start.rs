@@ -122,16 +122,10 @@ impl Controller {
     pub(in crate::app) fn play(&self) -> Result<(), RuntimeError> {
         self.state.finish_cancel(false)?;
         let snapshot = self.state.snapshot.borrow();
-        if let Some(message) = arrangement_refusal(snapshot.document().data()) {
-            return self
-                .state
-                .status
-                .announce(crate::console::Level::Error, message.into());
-        }
-        if !super::super::arrangement::regular_meter(&snapshot) {
+        if !has_placed_pattern(snapshot.document().data()) {
             return self.state.status.announce(
                 crate::console::Level::Error,
-                "Arrangement playback requires constant 4/4".into(),
+                "Place a pattern in Arrangement before playing".into(),
             );
         }
         let initial_revision = snapshot.revision();

@@ -96,16 +96,15 @@ fn options() -> SimpleFileOptions {
         .large_file(true)
 }
 
-/// Inspect only a ZIP's bounded project member before a V1 writer replaces it.
-/// This identifies the format without granting authority to open the document.
-pub fn inspect_project_kind<R: Read + Seek>(
+/// The publication of a native project, read without its audio.
+pub fn read_publication<R: Read + Seek>(
     reader: &mut R,
     limits: ArchiveLimits,
-) -> Result<EnvelopeKind, ArchiveError> {
+) -> Result<PublicationId, ArchiveError> {
     let directory = directory::read(reader, limits)?;
     let mut budget = FormatReadBudget::new(limits.format);
     let json = read_document(reader, &directory, "project.json", &mut budget)?;
-    Ok(dispatch_envelope(&json, limits.format)?)
+    Ok(DecodedEnvelope::decode(&json, limits.format)?.publication())
 }
 
 fn read_document<R: Read + Seek>(

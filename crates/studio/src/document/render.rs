@@ -12,6 +12,9 @@ use perty_project::{
 };
 use perty_render::owned_patch::jobs::{NativeJobs, admit_wav};
 
+/// Two hours at 48 kHz. The song is held in memory until it is written.
+const EXPORT_FRAMES: WorkCount = WorkCount::new(2 * 60 * 60 * 48_000);
+
 impl Document {
     pub fn render_wav(
         &self,
@@ -31,9 +34,9 @@ impl Document {
                     queued: JobCount::new(1),
                     workers: JobCount::new(1),
                     captured_bytes: JobBytes::new(512 << 20),
-                    result_bytes: JobBytes::new(256 << 20),
+                    result_bytes: JobBytes::new(3 << 30),
                     items_per_job: WorkCount::new(1),
-                    frames_per_job: WorkCount::new(24_000_000),
+                    frames_per_job: EXPORT_FRAMES,
                     artifacts_per_job: JobCount::new(1),
                     path_bytes: JobBytes::new(4096),
                 },
@@ -48,7 +51,15 @@ impl Document {
             &lease,
             rate,
             end,
-        )?;
+        )
+        .map_err(|error| -> Error {
+            match error {
+                JobError::Limit("aggregate work") => {
+                    "The song is too long to export. The longest is two hours at 48 kHz".into()
+                }
+                error => error.into(),
+            }
+        })?;
         self.workspace.render_output.replace(Some(lease));
         jobs.dispatch()?;
         Ok(id)

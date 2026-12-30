@@ -2,39 +2,6 @@ mod receive;
 use super::*;
 
 #[test]
-fn arrangement_refusals_precede_output_setup() -> Result<(), Box<dyn std::error::Error>> {
-    use perty_project::{
-        identity::{ClipId, PlacementId, TrackId},
-        timeline::{AutomationPlacement, LoopMode, Placement},
-        transport::TransportLoop,
-    };
-    let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;
-    let mut data = song.core.snapshot().document().data().clone();
-    data.placements = vec![Placement::Automation(AutomationPlacement {
-        id: PlacementId::try_from(1)?,
-        clip: ClipId::try_from(1)?,
-        track: TrackId::try_from(1)?,
-        start: SongTick::new(0),
-        length_override: None,
-        loop_mode: LoopMode::Clip,
-        node_bindings: vec![],
-    })];
-    let region = TransportLoop {
-        start: SongTick::new(0),
-        end: SongTick::new(960),
-        enabled: true,
-    };
-    data.transport.loop_region = Some(region);
-    assert!(arrangement_refusal(&data).is_some_and(|s| s.contains("loop regions")));
-    data.transport.loop_region = Some(TransportLoop {
-        enabled: false,
-        ..region
-    });
-    assert!(arrangement_refusal(&data).is_some_and(|s| s.contains("automation placements")));
-    Ok(())
-}
-
-#[test]
 fn retriggers_check_output_identity_and_count_only_new_underruns()
 -> Result<(), Box<dyn std::error::Error>> {
     let song = crate::song::Song::connection_lab().map_err(crate::document::app_error)?;

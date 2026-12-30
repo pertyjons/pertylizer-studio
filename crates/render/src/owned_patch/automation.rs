@@ -30,6 +30,10 @@ use segments::{
 use targets::{resolve_absolute_target, resolve_clip_lane};
 use values::{ValueMap, evaluate_curve, find_authored_node, node_parameter};
 
+/// Steps of automation curves written in one quantum. More curves than this take
+/// turns, so that they stay cheap to play.
+const RAMP_EVENTS_PER_QUANTUM: usize = 48;
+
 pub(super) fn automates_master_volume(snapshot: &ProjectSnapshot) -> bool {
     let data = snapshot.document().data();
     let master_id = data.master.id;
@@ -425,7 +429,7 @@ pub(super) fn collect_events(
     // by packing whole lanes (keeping channel fader + post-fader sends synchronized) into
     // quantum phase buckets and choosing a stride that preserves ramp interpolation.
     let share = usize::try_from(plan.compiled_event_share().get()).unwrap_or(1);
-    let budget_per_quantum = (share / 2).max(1);
+    let budget_per_quantum = (share / 2).clamp(1, RAMP_EVENTS_PER_QUANTUM);
     let mut cur_bucket = 0u64;
     let mut cur_load = 0usize;
     for lane in &mut lanes {

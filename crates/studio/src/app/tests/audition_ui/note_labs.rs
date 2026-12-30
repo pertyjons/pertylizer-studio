@@ -67,7 +67,7 @@ fn original_demos_report_unsupported_playback() -> TestResult {
     let mut lab = Lab::mount(Song::open_native(&path).map_err(app_error)?)?;
     let snap = lab.snapshot();
     lab.click("play")?;
-    lab.wait("does not support automation placements")?;
+    lab.wait("cannot be played yet · modulation target law")?;
     assert!(!lab.session.audition.playing_arrangement());
     assert_eq!(lab.snapshot().revision(), snap.revision());
     Ok(())

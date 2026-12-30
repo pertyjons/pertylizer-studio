@@ -17,8 +17,8 @@ use std::{
 
 pub use error::NativeFileError;
 pub use identity::open_regular;
+pub(crate) use identity::same_destination;
 use identity::verify_locked_file;
-pub(crate) use identity::{same_destination, same_job_destination};
 
 #[cfg(all(
     target_os = "linux",
@@ -85,9 +85,9 @@ impl NativeFileBackend {
             }
         };
         let outcome = match (self.require_witness, witness) {
-            (false, _) => atomic::write_with_directory_sync(path.as_path(), write_contents, sync)?,
-            (true, DestinationWitness::Other) => {
-                atomic::write_new_with_directory_sync(path.as_path(), write_contents, sync)?
+            // The caller confirmed that this other name may be replaced.
+            (false, _) | (true, DestinationWitness::Other) => {
+                atomic::write_with_directory_sync(path.as_path(), write_contents, sync)?
             }
             (true, DestinationWitness::Active(expected)) => {
                 let expected = expected.ok_or(NativeFileError::ChangedPublication)?;
@@ -95,9 +95,7 @@ impl NativeFileBackend {
                     Ok(mut lock) => {
                         lock.try_lock().map_err(io::Error::from)?;
                         verify_locked_file(&lock, path.as_path())?;
-                        let current = archive::decode(&mut lock, self.limits)?;
-                        if !matches!(current, DecodedArchive::Native { publication, .. } if publication == expected)
-                        {
+                        if archive::read_publication(&mut lock, self.limits)? != expected {
                             return Err(NativeFileError::ChangedPublication);
                         }
                         atomic::write_with_directory_sync(

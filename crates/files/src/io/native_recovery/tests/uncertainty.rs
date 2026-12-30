@@ -25,10 +25,9 @@ fn failed_archive_sync_cannot_advance_the_selected_head() {
     assert_eq!(store.observe(&claim).unwrap(), a);
     assert!(store.load(&claim, &a).is_ok());
     assert_eq!(archive_count(&store, &claim), 2);
-    // Collection itself must freshly synchronize the selected archive. A read
-    // after the failed capture does not permit deleting either closure.
-    assert!(store.collect(&claim, &a).is_err());
-    assert_eq!(archive_count(&store, &claim), 3);
+    store.collect(&claim, &a).unwrap();
+    assert!(store.load(&claim, &a).is_ok());
+    assert_eq!(archive_count(&store, &claim), 1);
 }
 #[test]
 fn uncertain_head_reports_both_cuts_and_restart_collection_republishes() {
@@ -81,17 +80,15 @@ fn uncertain_head_reports_both_cuts_and_restart_collection_republishes() {
         }
     };
     assert!(matches!(
-        reopened.collect(&claim, &selected),
-        Err(CollectionFailure::Unconfirmed(
-            RecoveryError::UncertainHead { .. }
-        ))
+        reopened.collect_after_restart(&claim, &selected),
+        Err(RecoveryError::UncertainHead { .. })
     ));
-    assert_eq!(archive_count(&reopened, &claim), 3);
+    assert_eq!(archive_count(&reopened, &claim), 2);
     reopened.sync_directory = |_, file| file.sync_all();
     let current = reopened.observe(&claim).unwrap();
-    let confirmed = reopened.collect(&claim, &current).unwrap();
+    reopened.collect_after_restart(&claim, &current).unwrap();
     assert_eq!(archive_count(&reopened, &claim), 1);
-    assert!(reopened.load(&claim, &confirmed).is_ok());
+    assert!(reopened.load(&claim, &current).is_ok());
 }
 
 #[test]
@@ -129,7 +126,7 @@ fn uncertain_discard_is_not_success_until_a_fresh_retirement_syncs() {
     store.sync_directory = |_, file| file.sync_all();
     let retired = store.retire_uncertain(&claim, &retried).unwrap();
     assert_eq!(archive_count(&store, &claim), 1);
-    let _confirmed = store.collect(&claim, &retired).unwrap();
+    store.collect(&claim, &retired).unwrap();
     assert_eq!(archive_count(&store, &claim), 0);
 }
 

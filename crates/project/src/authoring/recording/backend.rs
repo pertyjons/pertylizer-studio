@@ -7,8 +7,16 @@ use perty_core::MidiNote;
 pub enum CaptureState {
     ArmedOrActive,
     Complete,
+    /// Some input was lost. The notes that arrived are whole.
     Partial,
     Interrupted,
+}
+impl CaptureState {
+    /// Whether the take has ended with notes that can be applied.
+    #[must_use]
+    pub const fn is_usable(self) -> bool {
+        matches!(self, Self::Complete | Self::Partial)
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BackendObservation<Q> {

@@ -525,11 +525,11 @@ fn recording_owner_enforces_take_inv_005_preview_conflict_retry_replay_and_undo(
     );
     let attempt1 = owner.arm(arm.clone(), ()).unwrap();
 
-    // Partial take cannot preview or commit.
+    // A take that ended in an unknown way cannot preview or commit.
     owner
         .input(
             attempt1.capture(),
-            LoopFixtureInput::Finish(CaptureState::Partial),
+            LoopFixtureInput::Finish(CaptureState::Interrupted),
         )
         .unwrap();
     assert!(matches!(
@@ -537,11 +537,11 @@ fn recording_owner_enforces_take_inv_005_preview_conflict_retry_replay_and_undo(
         Err(RecordingError::Unresolved)
     ));
 
-    // Seal as Complete; preview works off-thread without mutating custody or history.
+    // Lost keys do not lock the take; preview works off-thread without mutating custody or history.
     owner
         .input(
             attempt1.capture(),
-            LoopFixtureInput::Finish(CaptureState::Complete),
+            LoopFixtureInput::Finish(CaptureState::Partial),
         )
         .unwrap();
     let preview_projection = owner.project_for_preview(attempt1.capture()).unwrap();

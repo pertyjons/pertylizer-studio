@@ -367,13 +367,9 @@ interrupted take is never automatically committed as replace; the user must
 explicitly select its retained material and replacement interval. Ordinary
 complete takes may commit under the mode already selected when arming.
 
-Recovery of an incomplete take is not built. The commit owner refuses every draft that
-carries a recovery selection, and it refuses a take that is not `Complete`. Studio offers
-only Discard for such a take. A take that a playback or device failure ends is today
-labelled `Complete` with the reason shown, so it can be applied, also as a replacement.
-IO-INV-004 and TAKE-INV-001 require `Interrupted`. The owner has two open decisions: whether to
-build recovery, and how to label and offer a take that a failure ended. If the label changes
-before recovery exists, such a take can only be discarded.
+A take that lost keys is `Partial` and can be applied like a `Complete` one. Studio says that
+keys were lost, and the user chooses. A take that a playback or device failure ends is
+labelled `Complete` with the reason shown. IO-INV-004 and TAKE-INV-001 name `Interrupted` for it.
 
 #### Recording Application commit consumer
 
@@ -600,7 +596,7 @@ The commit owner above keeps and applies the take.
 - **Full take.** A note that no longer fits ends the recording. The take is `Complete` up to
   there and says that it is full. ADR-0024 clause 8 asks for `Partial`; see below.
 - **Lost keys.** A key more than one second late, or one that maps to no position, ends the recording
-  as `Partial`. So does an overflow of the 128-event key queue. The accepted notes stay in the take.
+  as `Partial`. So does an overflow of the 128-event key queue. The accepted notes stay in the take and can be applied.
 - **Stop.** Disarm and Stop first take the keys that wait in the queue, and then close open notes at the audible position. The loop
   keeps playing after a disarm. Starting playback elsewhere in the loop is ignored while recording.
 - **Review.** The user chooses passes and whether to trim a carry-out note. A changed project is
@@ -635,7 +631,7 @@ A row names the tests that pin the rule and any gap.
 | TAKE-INV-002 | Production: `count_in_waits_for_a_loop_start_and_records_nothing_before_it`, `releasing_all_keys_ends_the_recorded_notes`, `pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retention`. Engine: `prearm_and_countin_keys_remain_uncaptured_and_releases_match_fifo`, `same_key_sources_channels_and_zero_velocity_releases_do_not_alias`, `sustain_does_not_delay_key_pairing_and_expression_remains_separate`. Gap: no test covers a second onset on a held key in the production recorder. |
 | TAKE-INV-003 | Production: `isolated_carry_in_and_gapped_selection_refuse`, `carry_out_refuses_by_default_and_trims_with_visible_synthetic_closure_when_opted_in`, `contiguous_multi_pass_joins_into_single_note_without_duplicate_attack`. Engine: `tracker_wrap_pairs_repeated_pitch_and_retains_pass_selection`, `nominal_carry_overflow_keeps_all_raw_and_closes_before_unadmitted_pass`, `pass_projection_preserves_occurrence_carry_and_replace_overdub_intent`. |
 | TAKE-INV-004 | Production: `ten_passes_keep_their_timing_at_every_rate_tempo_and_block`. Engine: `real_step_and_period_ramp_tables_match_exhaustive_oracle_at_every_frame`, `exhaustive_pass_refuses_interior_inversion_and_conversion_failure`, `nearest_ties_and_plateaus_choose_earliest_tick_in_interval`. Gap: physical compensation is not built. |
-| TAKE-INV-005 | `tracker_ten_pass_take_crosses_threads_commits_once_and_undoes`, `recording_owner_enforces_take_inv_005_preview_conflict_retry_replay_and_undo`, `lost_arm_commit_and_disposal_responses_are_recoverable_without_duplicate_effect`, `fault_at_final_source_fence_and_intervening_arm_both_prevent_publication`, `replace_mode_only_removes_notes_starting_inside_half_open_window`, `full_ledger_still_commits_existing_row_and_expired_generation_cannot_alias_reuse`. Gap: recovery of incomplete takes is not built. |
+| TAKE-INV-005 | `tracker_ten_pass_take_crosses_threads_commits_once_and_undoes`, `recording_owner_enforces_take_inv_005_preview_conflict_retry_replay_and_undo`, `lost_arm_commit_and_disposal_responses_are_recoverable_without_duplicate_effect`, `fault_at_final_source_fence_and_intervening_arm_both_prevent_publication`, `replace_mode_only_removes_notes_starting_inside_half_open_window`, `full_ledger_still_commits_existing_row_and_expired_generation_cannot_alias_reuse`. |
 | TAKE-INV-006 | Production: `a_full_take_ends_with_every_note_it_accepted`, `pattern_loop_live_recording_audible_tail_and_reserved_release_capacity`. Engine: `exhausted_ordinary_storage_preserves_data_and_all_finalization_reserves`, `aggregate_byte_limit_accounts_for_every_result_before_allocating`, `stalled_worker_pool_exhaustion_and_storage_exhaustion_retain_exact_prefixes`. Gaps: Studio records no audio, so no audio asset is ever finalized there. Replacing recorded audio, which ADR-0103 requires, is refused. |
 
 The engine's ordered capture lane is pinned by
@@ -873,7 +869,6 @@ and stay in memory.
 | Question | Blocking? | ADR or task |
 |---|---|---|
 | Physical mapping, compensation, arrival allowance and workload qualification | Before any claim of aligned placement | ADR-0022 |
-| Recovery of incomplete takes, and the label of a take that a failure ended | Such a take is discard-only when it is not `Complete`; the owner decides | TAKE-INV-001, TAKE-INV-005, IO-INV-004 |
 | `Complete` or `Partial` for a take that became full | The owner decides | TAKE-INV-006, ADR-0024 |
 | Keep the raw event log and the times of late keys | The owner decides | TAKE-INV-001, ADR-0024 |
 | Audio replacement | Before enabling it; current refusal remains | ADR-0103 |

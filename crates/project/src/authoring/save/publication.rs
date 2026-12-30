@@ -111,7 +111,7 @@ impl<B: SaveBackend> SaveHost<B> {
         } else {
             let witness = if !export && let Some(index) = prior {
                 DestinationWitness::Active(state.uncertain_destinations[index].1)
-            } else if !export && state.active.as_ref() == Some(&target) {
+            } else if replaces_active {
                 DestinationWitness::Active(state.saved_publication.or_else(|| {
                     (state.saved_marker_validity == SavedMarkerValidity::NoMarker)
                         .then_some(state.recovery_base_publication)
@@ -198,9 +198,6 @@ impl<B: SaveBackend> SaveHost<B> {
         index: usize,
         pending: PendingSave,
     ) -> HostResult<SavePublication<B::Error>, B> {
-        if self.offer.is_some() {
-            return Err(SaveError::RecoveryOfferPending);
-        }
         let mut cleanup = self.receipt()?;
         let owner = pending.id.session.ordinal;
         let row_index = self.ensure_session_recovery(owner)?;

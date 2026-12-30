@@ -83,8 +83,8 @@ impl CaptureBackend for LoopBackend {
         (): (),
         limits: RecordingLimits,
     ) -> Result<OwnedLoopNoteProjection, BackendError> {
-        if self.state != Some(LoopSourceProgress::State(CaptureState::Complete)) {
-            return Err(BackendError::State("Incomplete loop take"));
+        if !matches!(self.state, Some(LoopSourceProgress::State(state)) if state.is_usable()) {
+            return Err(BackendError::State("Unfinished loop take"));
         }
         self.source
             .as_mut()
@@ -266,7 +266,7 @@ impl NativeProjectFiles {
         if row.attempt != *attempt {
             return Err(RecordingError::Expired.into());
         }
-        if row.state != CaptureState::Complete {
+        if !row.state.is_usable() {
             return Err(RecordingError::Unresolved.into());
         }
         let reply = owner.commit(attempt, draft)?;

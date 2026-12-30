@@ -1,8 +1,7 @@
 //! Translate the filesystem cut into an exact capability for the save host.
 use super::RecoveryLines;
 use super::{
-    Association, CollectionFailure, Eligibility, LineClaim, ObservedHead, RecoveryError,
-    RecoveryStore, UncertainHead,
+    Association, Eligibility, LineClaim, ObservedHead, RecoveryError, RecoveryStore, UncertainHead,
 };
 use crate::io::native_project::NativeFileError;
 use crate::io::native_recovery_root::NativeRecoveryRoot;
@@ -142,14 +141,7 @@ impl RecoveryStore {
                 return Ok(());
             }
         }
-        // The lifetime claim spans both operations. Collection revalidates
-        // the exact selected head and republishes it before removing a file.
-        match self.collect(claim, head) {
-            Ok(_confirmed) => Ok(()),
-            Err(
-                CollectionFailure::Unconfirmed(source) | CollectionFailure::Cleanup { source, .. },
-            ) => Err(source.into()),
-        }
+        Ok(self.collect_after_restart(claim, head)?)
     }
 
     pub(crate) fn allocate(&self, seed: RecoveryLineSeed) -> Result<ClaimedLine, NativeFileError> {
@@ -233,22 +225,15 @@ impl RecoveryStore {
             Ok(head) => head,
             Err(error) => return uncertain_or_error(error),
         };
-        match self.collect(claim, &head) {
-            Ok(confirmed) => Ok(Mutation::Durable(HeadCapability::Observed(Box::new(
-                confirmed,
-            )))),
-            Err(CollectionFailure::Cleanup { confirmed, source }) => Ok(Mutation::CleanupPending {
-                head: HeadCapability::Observed(confirmed),
-                error: source.into(),
-            }),
-            Err(CollectionFailure::Unconfirmed(error @ RecoveryError::UncertainHead { .. })) => {
-                uncertain_or_error(error)
-            }
-            Err(CollectionFailure::Unconfirmed(error)) => Ok(Mutation::CleanupPending {
-                head: HeadCapability::Observed(Box::new(head)),
+        let cleanup = self.collect(claim, &head);
+        let head = HeadCapability::Observed(Box::new(head));
+        Ok(match cleanup {
+            Ok(()) => Mutation::Durable(head),
+            Err(error) => Mutation::CleanupPending {
+                head,
                 error: error.into(),
-            }),
-        }
+            },
+        })
     }
 
     pub(crate) fn read_capture(

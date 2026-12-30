@@ -169,7 +169,7 @@ fn failed_untitled_retirement_survives_close_and_a_new_document() {
 }
 
 #[test]
-fn unanswered_offer_blocks_overwrite_and_retirement_then_recovery_starts_dirty() {
+fn autosave_and_save_leave_an_unanswered_offer_which_then_recovers_dirty() {
     let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(32));
     let mut host = host();
     let data = application();
@@ -183,13 +183,10 @@ fn unanswered_offer_blocks_overwrite_and_retirement_then_recovery_starts_dirty()
     let a = application();
     let id = host.register_new(&a).unwrap();
     let _auto = request(&mut host, &id, &a, SaveIntent::Autosave);
-    assert!(matches!(
-        host.publish_next(&id).unwrap_err().cause,
-        SaveError::RecoveryOfferPending
-    ));
+    let _autosaved = publish(&mut host, &id);
     let _save = request(&mut host, &id, &a, SaveIntent::SaveAs(path("named")));
     let publication = publish(&mut host, &id);
-    assert!(publication.cleanup.is_empty());
+    assert_eq!(publication.cleanup.len(), 1);
     assert!(host.backend.files.contains_key(slot.as_path()));
     let SaveRecoveryOpen {
         session: recovered,
@@ -206,12 +203,6 @@ fn unanswered_offer_blocks_overwrite_and_retirement_then_recovery_starts_dirty()
     assert_eq!(
         host.observe(&recovered, &b).unwrap().dirty,
         DirtyState::Unsaved
-    );
-    assert!(
-        !host
-            .observe(&recovered, &b)
-            .unwrap()
-            .recovery_blocked_by_offer
     );
     let _save = request(
         &mut host,
@@ -514,7 +505,6 @@ fn discard_offer_reports_exact_removal_and_failed_discard_keeps_protection() {
             ..
         }
     ));
-    assert!(!host.observe(&id, &a).unwrap().recovery_blocked_by_offer);
     assert_eq!(
         host.recovery_inspections().collect::<Vec<_>>(),
         vec![offer.clone()]
@@ -525,7 +515,6 @@ fn discard_offer_reports_exact_removal_and_failed_discard_keeps_protection() {
         matches!(host.discard_offer(&offer).unwrap(), RecoveryCleanup::Removed(id) if id == offer)
     );
     assert!(!host.backend.files.contains_key(slot.as_path()));
-    assert!(!host.observe(&id, &a).unwrap().recovery_blocked_by_offer);
     assert!(matches!(
         host.retry_cleanup(&offer),
         Err(SaveError::ExpiredRecovery)
@@ -533,7 +522,7 @@ fn discard_offer_reports_exact_removal_and_failed_discard_keeps_protection() {
 }
 
 #[test]
-fn inspection_capacity_and_discard_never_take_another_offers_gate_or_session_line() {
+fn inspection_capacity_and_discard_never_take_another_offer_or_session_line() {
     let mut configured = limits();
     configured.recovery_slots = RecoverySlotCount::new(1);
     configured.recovery_inspections = RecoverySlotCount::new(2);
@@ -556,23 +545,12 @@ fn inspection_capacity_and_discard_never_take_another_offers_gate_or_session_lin
     host.backend.offered = Some(second.as_path().into());
     let ordinary = ordinary_offer(host.offer_recovery().unwrap());
     let _discarded = host.discard_offer(&inspection).unwrap();
-    assert!(
-        host.observe(&session, &application)
-            .unwrap()
-            .recovery_blocked_by_offer
-    );
     assert!(host.backend.files.contains_key(second.as_path()));
     let _discarded = host.discard_offer(&ordinary).unwrap();
-    assert!(
-        !host
-            .observe(&session, &application)
-            .unwrap()
-            .recovery_blocked_by_offer
-    );
 }
 
 #[test]
-fn uncertain_discard_releases_its_gate_but_retains_custody_and_exact_retry_capability() {
+fn uncertain_discard_retains_custody_and_exact_retry_capability() {
     let mut host = host();
     let application = application();
     let original = path("recovery/uncertain-discard");

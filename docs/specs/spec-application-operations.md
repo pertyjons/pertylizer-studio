@@ -364,7 +364,8 @@ retiring its own recovery head, and a cleanup failure does not reverse close.
 Pending cleanup stays under
 bounded root custody after close; clean-close cache snapshots release their RAM
 pins because successful persistence already transferred durable asset ownership
-to the backend. An unanswered offer blocks autosave until it is answered. Recovered sessions
+to the backend. An unanswered offer does not stop autosave, and neither does a
+damaged older copy. Recovered sessions
 have no saved marker and preserve their original path when supplied by the codec.
 Reopen advances the head incarnation and reports any superseded retirement.
 

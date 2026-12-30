@@ -74,8 +74,8 @@ impl NativeProjectFiles {
             NativeFileBackend::new(limits.archive, recovery_root),
         )
     }
-    /// New destinations must be absent. Replacing an active document requires
-    /// its last observed publication at that exact name.
+    /// Saving to the active file requires that no other program changed it since
+    /// this document last read or wrote it.
     pub fn guarded(
         limits: NativeFileLimits,
         recovery_root: NativeRecoveryRoot,

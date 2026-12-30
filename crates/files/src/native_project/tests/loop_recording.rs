@@ -241,7 +241,7 @@ fn failed_arm_and_partial_take_preserve_registration() {
         files.poll_loop(&id, attempt.capture()).unwrap().state(),
         CaptureState::Partial
     );
-    assert!(files.project_loop(&id, attempt.capture()).is_err());
+    assert!(files.project_loop(&id, attempt.capture()).is_ok());
     let receipt = files.retained_loop(&id).unwrap().unwrap();
     assert!(files.dispose_loop(&id, &receipt).is_err());
     if let Some(result) = &receipt.result {

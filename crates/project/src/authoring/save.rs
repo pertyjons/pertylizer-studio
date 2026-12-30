@@ -195,7 +195,6 @@ impl<B: SaveBackend> SaveHost<B> {
             saved_publication: state.saved_publication,
             recovery_base_publication: state.recovery_base_publication,
             dirty,
-            recovery_blocked_by_offer: self.offer.is_some(),
             recovery_allocation_failed: state.recovery_allocation_failed,
         })
     }

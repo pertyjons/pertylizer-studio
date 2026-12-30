@@ -1103,12 +1103,12 @@ Play streams the arrangement from bar 1 through the end of the last
 placement. Try [live Mixer edits](#mix-and-export) during playback.
 Studio compiles structural changes in the background and can keep playing
 the last valid arrangement if an update fails. With Audio off, the playhead
-runs at a simulated 48 kHz. Playback requires constant 4/4 and supports
-the same pattern sources as export. Loop song is local to this session.
-An enabled project loop region is unsupported. Stop the pattern loop or
+runs at a simulated 48 kHz. Playback supports the same songs as export. Loop
+song is local to this session, and a loop region saved in the project is
+ignored. Stop the pattern loop or
 release a held key first. Switching Audio, pressing Panic or opening another
-document stops playback. Edits that break playback requirements, such as
-enabling a project loop region, also stop playback.
+document stops playback. Removing the last pattern from the arrangement also
+stops playback.
 
 **Next pattern** changes the source for subsequent clicks. Placing a copy
 keeps the original as source until you click the copy. **Remove placement**

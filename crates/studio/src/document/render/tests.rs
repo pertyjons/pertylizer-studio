@@ -166,3 +166,50 @@ fn a_finished_export_makes_way_for_the_next_and_for_quitting() -> Result<(), Err
     assert_eq!(level, Level::Info, "{message}");
     Ok(())
 }
+
+/// Eight tracks change a seven-note chord at once: 112 notes start or end in one quantum.
+#[test]
+fn a_song_with_very_many_notes_at_once_exports() -> Result<(), Error> {
+    use perty_project::{
+        notes::{ClipTick, TickSpan},
+        timeline::Placement,
+    };
+    let mut data = crate::song::Song::open()?
+        .core
+        .snapshot()
+        .document()
+        .candidate();
+    let tracks: Vec<_> = data.tracks.iter().map(|track| track.id()).collect();
+    assert_eq!(tracks.len(), 8);
+    let pattern = &mut data.patterns[0];
+    for (index, note) in pattern.notes.iter_mut().enumerate() {
+        let (chord, voice) = (index / 7, index % 7);
+        note.start = ClipTick::new(chord as u64 * 960);
+        note.duration = Some(TickSpan::new(960));
+        note.pitch = perty_core::MidiNote::new(40 + 3 * voice as u8)?;
+    }
+    let pattern = pattern.id;
+    data.placements.truncate(tracks.len());
+    for (placement, track) in data.placements.iter_mut().zip(tracks) {
+        let Placement::Pattern(placed) = placement else {
+            return Err("pattern expected".into());
+        };
+        placed.pattern = pattern;
+        placed.track = track;
+        placed.start = SongTick::new(0);
+        placed.length_override = None;
+    }
+    let song =
+        crate::song::Song::from_document(crate::document::open_core(data, Default::default())?)?;
+    let directory = tempfile::tempdir()?;
+    let revision = song.core.snapshot().revision();
+    let _id = song.core.render_wav(
+        &directory.path().join("dense.wav"),
+        revision.expected(),
+        DeviceSampleRate::DVD_QUALITY,
+        SongTick::new(1920),
+    )?;
+    let (level, message) = settled(&song, revision)?;
+    assert_eq!(level, Level::Info, "{message}");
+    Ok(())
+}

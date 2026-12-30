@@ -200,8 +200,7 @@ impl State {
         let latest = self.snapshot.borrow().clone();
         let newest = Some(latest.revision().ordinal());
         if let Source::Arrangement { updates, .. } = &press.source
-            && arrangement_refusal(latest.document().data()).is_none()
-            && crate::app::arrangement::regular_meter(&latest)
+            && has_placed_pattern(latest.document().data())
         {
             if let Err(reason) = updates.push(latest) {
                 self.refused.set(newest);

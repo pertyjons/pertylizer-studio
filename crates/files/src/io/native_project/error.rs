@@ -47,6 +47,4 @@ pub enum NativeFileError {
     ImportRequired,
     #[error("native recovery is not enabled")]
     RecoveryUnavailable,
-    #[error("cannot establish whether file paths identify distinct destinations")]
-    AliasIdentityUnavailable,
 }

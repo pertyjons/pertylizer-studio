@@ -219,13 +219,6 @@ fn tracker_capture_requires_a_fence_and_explicit_disposal() -> Result<(), Error>
                     .contains("cannot represent sustain or expression"),
                 "{error}"
             );
-        } else {
-            assert!(matches!(
-                error,
-                perty_files::native_project::NativeServiceError::Recording(
-                    RecordingError::Unresolved
-                )
-            ));
         }
         assert_eq!(files.snapshot(&doc.id)?.revision(), arm.base.revision());
         assert!(files.close(&doc.id, CloseDisposition::Discard).is_err());

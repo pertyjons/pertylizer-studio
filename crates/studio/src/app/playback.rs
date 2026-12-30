@@ -21,7 +21,7 @@ mod stop;
 mod underrun;
 mod updates;
 pub(super) use capture::{Arm, Live, PASSES, handoff, parts};
-use changes::{arrangement_refusal, sounds_the_same};
+use changes::{has_placed_pattern, sounds_the_same};
 pub(super) use levels::MeterWindow;
 use load::Load;
 #[cfg(target_os = "linux")]

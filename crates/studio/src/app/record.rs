@@ -210,16 +210,17 @@ impl Recorder {
         let mut slot = self.take.borrow_mut();
         let take = slot.as_mut().ok_or("No take")?;
         let song = self.owner.borrow();
-        match song.core.poll_take(&take.attempt)? {
-            LoopSourceProgress::State(CaptureState::Complete) => {}
+        let lost = match song.core.poll_take(&take.attempt)? {
+            LoopSourceProgress::State(CaptureState::Complete) => false,
+            LoopSourceProgress::State(CaptureState::Partial) => true,
             LoopSourceProgress::State(_) => {
-                return Err("Some keys were lost, so the take cannot be applied".into());
+                return Err("The recording did not end as it should. Discard the take".into());
             }
             LoopSourceProgress::Failed(problem) => {
                 drop((song, slot));
                 return self.nothing(problem);
             }
-        }
+        };
         let projection = song.core.project_take(&take.attempt)?;
         let passes: Vec<PassRow> = projection
             .passes
@@ -247,6 +248,10 @@ impl Recorder {
         self.passes.set(passes)?;
         self.chosen.set(chosen)?;
         self.phase.set(Phase::Review)?;
+        if lost {
+            self.message
+                .set("Some keys were lost. The other notes can be applied".into())?;
+        }
         self.refresh()?;
         Ok(())
     }

@@ -191,6 +191,28 @@ fn a_take_is_recorded_reviewed_and_applied_as_one_step() -> TestResult {
 }
 
 #[test]
+fn a_take_that_lost_keys_can_be_applied() -> TestResult {
+    let mut lab = Lab::new(true)?;
+    let before = lab.notes();
+    lab.record()?;
+    lab.play(72, 1)?;
+    lab.play(76, 2)?;
+    // More keys at once than the queue holds end the take.
+    for _ in 0..=128 {
+        lab.key(79, true)?;
+    }
+    lab.until("review", |lab| lab.phase() == Phase::Review)?;
+    let message = lab.session.recorder.message.get()?;
+    assert!(message.contains("Some keys were lost"), "{message}");
+    lab.click("record-apply")?;
+    assert_eq!(lab.phase(), Phase::Ready);
+    assert!(lab.notes() >= before + 2);
+    lab.undo()?;
+    assert_eq!(lab.notes(), before);
+    Ok(())
+}
+
+#[test]
 fn a_take_survives_a_conflicting_edit() -> TestResult {
     let mut lab = Lab::new(true)?;
     lab.record()?;
