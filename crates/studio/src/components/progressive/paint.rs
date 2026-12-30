@@ -4,7 +4,7 @@ use super::*;
 impl ProgressiveKnob {
     pub(super) fn paint_dial(&self, p: &mut Painter) -> Result<(), DrawError> {
         let control = Self::dial(p.size())?;
-        let active_contrast = self.editable || self.read_only;
+        let active_contrast = self.focusable();
         let role = |role| {
             if active_contrast {
                 role

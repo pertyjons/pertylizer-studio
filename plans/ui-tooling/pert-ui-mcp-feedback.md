@@ -325,3 +325,25 @@ builds a specification for its travel and asks that. It reaches the same values 
 - `testing::TestError` goes through `?` into a boxed error that is `Send`. That removed about 180
   conversions to text from Studio's tests.
 - One small wish from 0.3.229 remains: let `ui_check` report what is cut off or shortened.
+
+### A dial loses the focus after one arrow key
+
+2026-12-30, at `b067e18a`. Open.
+
+- **Did (tried):** clicked the Frequency dial in Patch Editor with `ui_input`, then sent `ArrowUp`.
+- **Happened:** the value changed, and the focus moved to the canvas around the card. The next
+  `ArrowUp` did nothing. Real key presses in the same window keep the focus on the dial.
+- **Why:** a control whose `remote_parameter` proposal is `Pending` is `Unavailable` (`mode_of` in
+  `control_binding.rs`), so it is not focusable, and the runtime moves the focus to an ancestor.
+  Studio answers proposals through a mailbox. Usually that answer comes before the controls update.
+  `pert-ui-mcp` carries out its steps inside a mailbox handler, though, and a flush there delivers no
+  other mailbox, so the controls update first.
+- **Not only MCP (tested):** a `Knob` alone, with an authority that answers after the next flush,
+  loses the focus in the same way. That would meet every user of an authority that needs time.
+- **Wish:** let a control keep the focus while its own proposal is pending, and refuse edits until the
+  answer comes. It should not be reported as disabled then.
+- **Check:** focus a `Knob` on a `remote_parameter`, press an arrow key, flush, and answer the proposal.
+  The focus is on the knob before and after the answer, and a second arrow key changes the value again.
+
+Studio's own progressive dial had the same fault and now keeps the focus (tested). Until pert-ui's
+controls do, click the dial again before each key, or use `set_value`.

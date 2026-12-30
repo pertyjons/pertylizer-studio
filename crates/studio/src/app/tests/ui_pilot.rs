@@ -1,6 +1,7 @@
 //! Local Connection Lab checks. Only synthetic projects may enter this fixture.
 mod conformance;
 mod evidence;
+mod focus;
 mod input;
 mod inspection;
 mod layout;

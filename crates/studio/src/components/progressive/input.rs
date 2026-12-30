@@ -62,6 +62,9 @@ impl ProgressiveKnob {
                     self.finish(cx)?;
                 }
             }
+            // Until the answer comes, neither is for what lies behind.
+            PointerKind::Press(PointerButton::Primary) if self.waiting => cx.request_focus(),
+            PointerKind::Scroll(delta) if cx.focused() && self.waiting && delta.y() != 0.0 => {}
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
@@ -109,8 +112,10 @@ impl ProgressiveKnob {
                 reach(self, cx)?;
             }
             KeyTransition::Repeated if held => reach(self, cx)?,
-            // Another gesture goes on, and the key is not for what lies behind.
-            KeyTransition::Pressed | KeyTransition::Repeated if plain && self.active.is_some() => {}
+            // Another gesture goes on or waits for its answer, and the key is not for
+            // what lies behind.
+            KeyTransition::Pressed | KeyTransition::Repeated
+                if plain && (self.active.is_some() || self.waiting) => {}
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
