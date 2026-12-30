@@ -98,9 +98,8 @@ fn every_limit_a_plan_can_exceed_has_a_refusal_case() {
         covered, checked,
         "the refusal cases and the admission-checked set have diverged"
     );
-    // A field joins when a plan can state what its limit bounds. `internal_event_share`
-    // is not one: no plan declares a renderer-internal producer, so nothing can exceed it.
-    assert_eq!(checked.len(), 35, "the admission-checked set changed size");
+    // A field joins when a plan can state what its limit bounds.
+    assert_eq!(checked.len(), 34, "the admission-checked set changed size");
 }
 
 #[test]

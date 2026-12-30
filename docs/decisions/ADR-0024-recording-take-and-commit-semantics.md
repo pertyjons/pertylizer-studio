@@ -7,7 +7,7 @@
 | Phase | 0B/9/10B |
 | Created | 2026-09-11 |
 | Last reviewed | 2026-09-11 |
-| Related | ADR-0022, ADR-0023, ADR-0032, ADR-0035, ADR-0036, ADR-0038, ADR-0049, ADR-0050, ADR-0052, ADR-0054 |
+| Related | ADR-0022, ADR-0023, ADR-0032, ADR-0035, ADR-0036, ADR-0038, ADR-0049, ADR-0050, ADR-0052 |
 | Supersedes | — |
 | Superseded by | — |
 
@@ -404,8 +404,7 @@ to exceed the total admitted audio-frame or retained-asset storage budget.
 All custody is retained until commit/discard and final reference retirement.
 A capture may stop when a worker stalls arbitrarily long, but it cannot lose
 accepted data or borrow a result slot from telemetry. No live renderer event
-share is enlarged here: ADR-0054 still qualifies audition/transport producers
-separately before production enablement.
+share is enlarged here.
 
 Audio capture hands preallocated sample chunks to a worker together with their
 source rate, channel layout and timing continuity. The worker creates immutable

@@ -7,7 +7,7 @@
 | Phase | 9 |
 | Created | 2026-10-17 |
 | Last reviewed | 2026-10-17 |
-| Related | ADR-0041, ADR-0054, ADR-0057, ADR-0077, EVD-0026 |
+| Related | ADR-0041, ADR-0057, ADR-0077, EVD-0026 |
 | Supersedes | — |
 | Superseded by | — |
 

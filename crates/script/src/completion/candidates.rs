@@ -63,7 +63,7 @@ impl Candidates<'_> {
         }
         let fields: &[(&str, O)] = match dialect {
             Dialect::AudioStereo if !written(O::Mono) => &[("left", O::Left), ("right", O::Right)],
-            Dialect::Note | Dialect::NoteWithParams => &[
+            Dialect::Note => &[
                 ("pitch", O::Pitch),
                 ("vel", O::Vel),
                 ("dur", O::Dur),

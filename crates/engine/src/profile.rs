@@ -116,7 +116,7 @@ pub enum ProfileError {
         maximum: VoiceCount,
     },
 
-    /// The six producer shares do not fit the per-quantum cap.
+    /// The four producer shares do not fit the per-quantum cap.
     ///
     /// ADR-0046 clause 1. The shares partition `max_events_per_quantum`, and any
     /// difference between their sum and the cap is unusable slack rather than an
@@ -124,7 +124,7 @@ pub enum ProfileError {
     /// conforming producers jointly overfill a quantum that each of them fit.
     #[error("producer shares sum to {sum}, above max_events_per_quantum {cap}")]
     ProducerSharesExceedQuantumCap {
-        /// The checked sum of the six shares.
+        /// The checked sum of the four shares.
         sum: EventCount,
         /// The cap they must fit.
         cap: EventCount,
@@ -524,12 +524,12 @@ impl VoiceLimits {
     }
 }
 
-/// ADR-0046 clause 1's six disjoint producer shares, and the release-hold capacity.
+/// ADR-0046 clause 1's disjoint producer shares, and the release-hold capacity.
 ///
 /// The shares **partition** `max_events_per_quantum`: every renderer event is charged
 /// to exactly one of them, no producer borrows another's unused entitlement, and any
 /// difference between their sum and the cap is unusable safety slack rather than an
-/// unnamed seventh share. That is what makes the cap safe at the joint peak of every
+/// unnamed fifth share. That is what makes the cap safe at the joint peak of every
 /// class, which independently bounding each producer would not.
 ///
 /// **These are inputs, not derivations.** Construction checks the plan-independent
@@ -542,18 +542,13 @@ impl VoiceLimits {
 /// producer may reclaim it while the stream runs. That is why these are `EventCount`
 /// capacities rather than `EventCount::NONE` measurements.
 ///
-/// The values themselves are **not** evidenced. ADR-0046 fixes the relations and ADR-0054
-/// stages numeric selection: measure each first real authored or internal producer before
-/// downstream use, then reselect the complete partition before production live ingress —
-/// even if it fits inside the present cap.
+/// The values are chosen, not measured (ADR-0116).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ProducerShares {
     compiled_event_share: EventCount,
-    authored_runtime_event_share: EventCount,
     live_event_share: EventCount,
     session_event_share: EventCount,
-    internal_event_share: EventCount,
     release_event_share: EventCount,
     release_hold_capacity: EventCount,
 }
@@ -567,10 +562,8 @@ impl ProducerShares {
     /// values alone, so only that one lives here.
     pub fn new(
         compiled_event_share: EventCount,
-        authored_runtime_event_share: EventCount,
         live_event_share: EventCount,
         session_event_share: EventCount,
-        internal_event_share: EventCount,
         release_event_share: EventCount,
         release_hold_capacity: EventCount,
     ) -> Result<Self, ProfileError> {
@@ -578,16 +571,8 @@ impl ProducerShares {
             "compiled_event_share",
             u64::from(compiled_event_share.get()),
         )?;
-        nonzero(
-            "authored_runtime_event_share",
-            u64::from(authored_runtime_event_share.get()),
-        )?;
         nonzero("live_event_share", u64::from(live_event_share.get()))?;
         nonzero("session_event_share", u64::from(session_event_share.get()))?;
-        nonzero(
-            "internal_event_share",
-            u64::from(internal_event_share.get()),
-        )?;
         nonzero("release_event_share", u64::from(release_event_share.get()))?;
         nonzero(
             "release_hold_capacity",
@@ -603,16 +588,14 @@ impl ProducerShares {
 
         Ok(Self {
             compiled_event_share,
-            authored_runtime_event_share,
             live_event_share,
             session_event_share,
-            internal_event_share,
             release_event_share,
             release_hold_capacity,
         })
     }
 
-    /// The checked sum of the six shares, or `None` where it cannot be represented.
+    /// The checked sum of the four shares, or `None` where it cannot be represented.
     ///
     /// Keeps its unit rather than widening to a bare integer: this is a number of
     /// events, and a `u64` here would be one call away from being compared with frames
@@ -620,19 +603,10 @@ impl ProducerShares {
     /// obligations, not events in a quantum, so adding it would overstate the partition
     /// by exactly the holds a stream can carry.
     pub const fn share_sum(&self) -> Option<EventCount> {
-        let Some(sum) = self
-            .compiled_event_share
-            .checked_add(self.authored_runtime_event_share)
-        else {
-            return None;
-        };
-        let Some(sum) = sum.checked_add(self.live_event_share) else {
+        let Some(sum) = self.compiled_event_share.checked_add(self.live_event_share) else {
             return None;
         };
         let Some(sum) = sum.checked_add(self.session_event_share) else {
-            return None;
-        };
-        let Some(sum) = sum.checked_add(self.internal_event_share) else {
             return None;
         };
         sum.checked_add(self.release_event_share)
@@ -640,10 +614,8 @@ impl ProducerShares {
 
     accessors! {
         compiled_event_share: EventCount, "Compiled timeline and automation.";
-        authored_runtime_event_share: EventCount, "Authored runtime expansion.";
         live_event_share: EventCount, "Live ingress.";
         session_event_share: EventCount, "Session and transport.";
-        internal_event_share: EventCount, "Renderer-internal production.";
         release_event_share: EventCount, "Guaranteed releases.";
         release_hold_capacity: EventCount, "Outstanding non-compiled release obligations.";
     }
@@ -747,7 +719,7 @@ impl EventLimits {
         nonzero("forward_event_horizon", forward_event_horizon.as_u64())?;
 
         // ADR-0046 clause 1: the shares partition the cap. A sum above it would let
-        // six individually conforming producers jointly overfill one quantum, which is
+        // four individually conforming producers jointly overfill one quantum, which is
         // the joint peak the partition exists to make safe.
         let sum = shares
             .share_sum()
@@ -1121,34 +1093,22 @@ impl RenderLimits {
             block_floor
         };
 
-        // ADR-0046 clause 1's partition of `max_events_per_quantum`. **Every number here
-        // is provisional.** ADR-0054 measures each first real authored or internal producer
-        // before downstream use, then reselects the complete partition before production
-        // live ingress. These values satisfy every checked relation and sum to the cap
-        // exactly, so the default carries no unusable slack a later measurement would have
-        // to explain away.
-        //
-        // The session share was reselected by EVD-0021 (`P08-S004`): ADR-0051's catch-up
-        // charges one event per writable control per node, so the share is the plan's
-        // addressable-parameter count plus one, and a whole project's mixer reached 64 on
-        // the survey's largest fixture where the first provisional value was 24. The rule,
-        // stated before the survey: the next multiple of 32 at or above twice the high
-        // water, and the cap raised by the same amount so the other five shares keep their
-        // provisional values. Still provisional until Phase 9's complete reselection.
+        // ADR-0046 clause 1's partition of `max_events_per_quantum`. The numbers are
+        // chosen (ADR-0116) and sum to the cap exactly. The session share covers ADR-0051's
+        // catch-up, one event per addressable parameter plus one: twice the 64 a whole
+        // project's mixer reached.
         let shares = ProducerShares::new(
             EventCount::limit(96)?,
-            EventCount::limit(48)?,
             EventCount::limit(32)?,
             EventCount::limit(128)?,
-            EventCount::limit(16)?,
             EventCount::limit(40)?,
             EventCount::limit(40)?,
         )?;
 
-        // ADR-0046 clause 1: the window is the compiled floor **plus** authored-future
+        // ADR-0046 clause 1: the window is the compiled floor **plus**
         // headroom, using checked addition. Taking the larger of the two instead would
         // leave zero headroom exactly when the compiled product reached the headroom's
-        // own size. The 4,096 is a provisional memory choice, not evidence.
+        // own size. The 4,096 is a memory choice.
         // The two failures here are different causes and are reported as such. A block
         // needing more quanta than a `QuantumCount` can name fails
         // `max_quanta_per_callback`; a block whose *window* overflows an `EventCount`
@@ -1184,13 +1144,13 @@ impl RenderLimits {
                 FrameCount::new(128),
             )?,
             EventLimits::new(
-                // The six shares' sum: 256 before EVD-0021 raised the session share.
-                EventCount::limit(360)?,
+                // The sum of the four shares.
+                EventCount::limit(296)?,
                 EventCount::limit(128)?,
                 scheduled_window,
                 horizon,
                 QueueCapacities::new(
-                    // The largest depth the provisional live share admits, since ADR-0046
+                    // The largest depth the live share admits, since ADR-0046
                     // clause 3 makes the share cover the queue's whole depth. Taking the
                     // maximum is a choice and not a forced value: the relation is
                     // one-sided, so a larger share stays legal while a deeper queue alone
@@ -1304,10 +1264,8 @@ impl HostProfile {
         let new_hold = shares.release_hold_capacity.get().max(voice_range.get());
         let new_shares = ProducerShares::new(
             shares.compiled_event_share,
-            shares.authored_runtime_event_share,
             shares.live_event_share,
             shares.session_event_share,
-            shares.internal_event_share,
             EventCount::limit(needed)?,
             EventCount::limit(new_hold)?,
         )?;

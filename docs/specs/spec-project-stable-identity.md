@@ -62,7 +62,7 @@ contract.
 5. **PID-INV-005** — Carry the full namespace and local node ordinal as logical
    Sound Core identity, separate from compact execution slots, before canonical
    consumers run. Control/Audio seeding still includes project seed, stable node,
-   voice and script-state identity; Note follows ADR-0060 authored occurrence law.
+   voice and script-state identity.
    Reordering/recompile/Save As preserves seed inputs. Independent copies create
    new inputs and may sound different. Hashing complete inputs for a PRNG seed
    is allowed; compacting/truncating logical identity is not.

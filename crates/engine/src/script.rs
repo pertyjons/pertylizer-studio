@@ -308,22 +308,18 @@ pub(crate) enum ProgramInput {
     SampleRate,
     ControlRate,
     FirstSample,
-    NoteField(perty_script::NoteField),
 }
 
 /// Execution cadence and output shape, fixed by compilation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptDomain {
     Control,
-    Note,
     Audio(crate::quantities::ChannelLayout),
 }
 impl ScriptDomain {
     pub(crate) fn evaluation_rate(self, rate: crate::quantities::SampleRate) -> f32 {
         match self {
-            Self::Control | Self::Note => {
-                rate.as_f32() / f32::from(crate::time::QUANTUM_FRAMES as u16)
-            }
+            Self::Control => rate.as_f32() / f32::from(crate::time::QUANTUM_FRAMES as u16),
             Self::Audio(_) => rate.as_f32(),
         }
     }
@@ -387,22 +383,6 @@ impl ScriptIdentity {
         bindings: &[ScriptBinding],
     ) -> Result<ScriptProgram, Vec<perty_script::diag::Diagnostic>> {
         self.compile_domain(source, rate, bindings, ScriptDomain::Audio(layout))
-    }
-
-    /// Compile a stateless, one-input/one-output Note event transformation.
-    pub fn compile_note(
-        &mut self,
-        source: &str,
-        rate: crate::quantities::SampleRate,
-        bindings: &[ScriptBinding],
-    ) -> Result<ScriptProgram, Vec<perty_script::diag::Diagnostic>> {
-        if self.canonical_identity().is_some() {
-            return Err(vec![perty_script::diag::Diagnostic::error(
-                perty_script::span::Span::new(0, 0),
-                "canonical Note programs require the authored occurrence seed owner",
-            )]);
-        }
-        self.compile_domain(source, rate, bindings, ScriptDomain::Note)
     }
 
     fn compile_domain(
@@ -491,14 +471,10 @@ impl PreparedScriptSource {
         let options = CompileOptions {
             control_rate: domain.evaluation_rate(rate),
             control_ports: domain == ScriptDomain::Control,
-            note_event: domain == ScriptDomain::Note,
+            note_event: false,
             audio_rate: matches!(domain, ScriptDomain::Audio(_)),
         };
         let (compiled, ast, mut diagnostics) = match domain {
-            ScriptDomain::Note => perty_script::compile::compile_note_with_params_and_ast(
-                source,
-                options.control_rate,
-            ),
             ScriptDomain::Audio(_) => perty_script::compile::compile_rate_bound_audio_with_ast(
                 source,
                 options.control_rate,
@@ -510,7 +486,6 @@ impl PreparedScriptSource {
         };
         let slots = match domain {
             ScriptDomain::Audio(crate::quantities::ChannelLayout::Stereo) => OutputSlots::STEREO,
-            ScriptDomain::Note => OutputSlots::NOTE,
             ScriptDomain::Audio(crate::quantities::ChannelLayout::Mono) | ScriptDomain::Control => {
                 OutputSlots::ONE
             }
@@ -599,12 +574,6 @@ impl PreparedScriptSource {
             ast,
             mut diagnostics,
         } = self;
-        if domain == ScriptDomain::Note && identity.canonical_identity().is_some() {
-            return Err(vec![Diagnostic::error(
-                Span::new(0, 0),
-                "canonical Note programs require the authored occurrence seed owner",
-            )]);
-        }
         let mut staged = identity.clone();
         let mut parameters = Vec::new();
         for declaration in &compiled.params {
@@ -663,14 +632,14 @@ impl PreparedScriptSource {
                 ));
             }
         }
-        if matches!(domain, ScriptDomain::Control | ScriptDomain::Note)
+        if domain == ScriptDomain::Control
             && bindings
                 .iter()
                 .any(|binding| matches!(binding.source, ScriptSource::AudioSignal { .. }))
         {
             diagnostics.push(Diagnostic::error(
                 Span::new(0, 0),
-                "a Control or Note script cannot read per-sample audio",
+                "a Control script cannot read per-sample audio",
             ));
         }
         let mut inputs = Vec::new();
@@ -678,7 +647,7 @@ impl PreparedScriptSource {
         for input in &compiled.inputs {
             let span = source_span(&ast, input);
             let bound = match input {
-                SourceInput::NoteField(field) => Some(ProgramInput::NoteField(*field)),
+                SourceInput::NoteField(_) => None,
                 SourceInput::LocalParam(name) => parameters
                     .iter()
                     .position(|p| p.declaration.name == *name)
@@ -1060,8 +1029,6 @@ impl ScriptSeed {
 
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum ScriptFault {
-    #[error("a Note program requires its qualified authored source owner")]
-    NoteSourceRequired,
     #[error("script resource is missing")]
     Missing,
     #[error("script identity belongs to {actual}")]
@@ -1116,7 +1083,6 @@ impl ScriptProgram {
         let w = self.work;
         let evaluations = match self.domain {
             ScriptDomain::Control => evaluations,
-            ScriptDomain::Note => evaluations,
             ScriptDomain::Audio(_) => evaluations
                 .saturating_mul(crate::time::QUANTUM_FRAMES)
                 .saturating_mul(u32::from(rate.multiplier())),
@@ -1137,7 +1103,6 @@ impl ScriptProgram {
     pub(crate) fn descriptor(&self) -> crate::node::NodeDescriptor<'_> {
         use crate::node::metadata::DescriptorValues;
         let kernel = match self.domain {
-            ScriptDomain::Note => crate::node::kernels::NOTE_SCRIPT,
             ScriptDomain::Control => crate::node::kernels::SCRIPT,
             ScriptDomain::Audio(_) => crate::node::kernels::AUDIO_SCRIPT,
         };
@@ -1164,7 +1129,6 @@ impl ScriptProgram {
         if *emitted == 0 {
             *emitted = 1;
             let (domain, layout) = match self.domain {
-                ScriptDomain::Note => (SignalDomain::Event, ChannelLayout::Mono),
                 ScriptDomain::Control => (SignalDomain::Control, ChannelLayout::Mono),
                 ScriptDomain::Audio(layout) => (SignalDomain::Audio, layout),
             };
@@ -1230,7 +1194,6 @@ pub use cost::{AudioScriptCost, VmWorkUnits};
 /// Numeric source binding; names and graph lookup remain off the audio thread.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum PreparedInput {
-    NoteField(perty_script::NoteField),
     Local(crate::node::kernels::ControlIndex),
     Signal(ScriptSignalIndex),
     AudioSignal {
@@ -1251,10 +1214,6 @@ pub(crate) enum PreparedInput {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedScript {
     canonical_identity: Option<CanonicalScriptIdentity>,
-    pub(crate) domain: ScriptDomain,
-    pub(crate) node: NodeId,
-    pub(crate) seed: ScriptSeed,
-    pub(crate) initial_sources: [f32; perty_script::MAX_SOURCES],
     mono_output: bool,
     pub(crate) code: perty_script::CompiledScript,
     pub(crate) inputs: Vec<PreparedInput>,
@@ -1307,7 +1266,6 @@ impl ScriptProgram {
             };
             let prepared = match *input {
                 ProgramInput::Local(index) => PreparedInput::Local(index),
-                ProgramInput::NoteField(field) => PreparedInput::NoteField(field),
                 ProgramInput::FirstSample => PreparedInput::FirstSample,
                 ProgramInput::SampleRate => PreparedInput::Constant(
                     ParameterValue::new(self.rate.as_f32())
@@ -1368,29 +1326,8 @@ impl ScriptProgram {
             };
             inputs.push(prepared);
         }
-        let mut initial_sources = [0.0; perty_script::MAX_SOURCES];
-        for (input, value) in inputs.iter().zip(&mut initial_sources) {
-            *value = match *input {
-                PreparedInput::Local(index) => self
-                    .parameters
-                    .get(usize::from(index.as_u8()))
-                    .map_or(0.0, |parameter| {
-                        self.parameter_initial(parameter).value().as_f32()
-                    }),
-                PreparedInput::Constant(constant) => constant.as_f32(),
-                PreparedInput::Parameter { slot, .. } => plan
-                    .parameter_targets()
-                    .get(slot.index())
-                    .map_or(0.0, |target| target.base.as_f32()),
-                _ => 0.0,
-            };
-        }
         Ok(PreparedScript {
             canonical_identity: self.canonical_identity(),
-            domain: self.domain,
-            node: self.node(),
-            seed: self.seed().for_voice(ScriptVoiceId::ZERO),
-            initial_sources,
             mono_output: self.mono_output,
             code: self.code.clone(),
             inputs,
@@ -1443,23 +1380,6 @@ impl ScriptProgram {
         stream: crate::quantities::ChannelLayout,
     ) -> Result<(), crate::diagnostics::CompileError> {
         use crate::{ir::SignalDomain, validate::PortDirection};
-        if self.domain == ScriptDomain::Note
-            && !matches!(
-                ir.scope_of(self.node()),
-                Some(
-                    crate::ir::ExecutionScope::Global
-                        | crate::ir::ExecutionScope::InstrumentInstance
-                )
-            )
-        {
-            return Err(crate::diagnostics::CompileError::ScriptBinding {
-                node: self.node(),
-                span: perty_script::span::Span::new(0, 0),
-                reason: ScriptBindingFault::Scope {
-                    source_node: self.node(),
-                },
-            });
-        }
 
         for (index, (input, span)) in self.inputs.iter().zip(&self.spans).enumerate() {
             let ProgramInput::External(binding) = *input else {

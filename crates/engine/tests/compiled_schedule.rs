@@ -675,10 +675,8 @@ fn narrow_compiled_share() -> HostProfile {
     let one = EventCount::limit(1).expect("positive");
     let shares = ProducerShares::new(
         one,
-        defaults.events().shares().authored_runtime_event_share(),
         defaults.events().shares().live_event_share(),
         defaults.events().shares().session_event_share(),
-        defaults.events().shares().internal_event_share(),
         defaults.events().shares().release_event_share(),
         defaults.events().shares().release_hold_capacity(),
     )

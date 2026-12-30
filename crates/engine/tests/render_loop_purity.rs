@@ -45,7 +45,7 @@ use std::path::{Path, PathBuf};
 /// storage while the call runs, so an allocation there would be one the producing half
 /// never sees.
 /// `src/host/session/hot.rs` adds ordered transport at each new quantum boundary.
-const REGION: [&str; 55] = [
+const REGION: [&str; 54] = [
     "src/articulation/hot.rs",
     "src/stream/crossing/hot.rs",
     "src/time/timeline.rs",
@@ -96,7 +96,6 @@ const REGION: [&str; 55] = [
     "src/sample/selection/hot.rs",
     "src/plan/sampler_hot.rs",
     "src/script/hot.rs",
-    "src/authored/hot.rs",
     "src/tempo/hot.rs",
     "../script/src/eval.rs",
     "../script/src/bytecode.rs",
@@ -951,10 +950,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // Local fixed-storage eligibility and ordering closures, whose bodies are scanned.
         "eligible",
         "order",
-        // StreamControl field borrows, now owned exclusively by the authored render path.
+        // StreamControl field borrows, read by the live render path.
         "anchor",
         "minter_mut",
-        // PublicationArbiter reads a fixed six-entry ledger at a ProducerClass index.
+        // PublicationArbiter reads a fixed four-entry ledger at a ProducerClass index.
         "high_water",
         // StreamAnchor::locate is checked integer subtraction/addition over Copy newtypes.
         "locate",
@@ -1130,8 +1129,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "count_orphan_note_event",
         "count_oversized_callback",
         "count_publication_fault",
-        // DiagnosticsReport performs one saturating counter increment.
-        "count_authored_source_fault",
         // `PreparedRenderer::diagnostics` and `DiagnosticsReport::needs_reprepare` are
         // `const fn` field reads. The scheduler consults them before publishing so a dead
         // epoch is not faulted a second time, which is a read of state the loop already

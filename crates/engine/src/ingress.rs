@@ -575,21 +575,6 @@ pub enum IngressPrepareError {
         /// The producer that was asked for.
         producer: ProducerId,
     },
-    /// The producer's entitlement is already claimed by an authored runtime source.
-    ///
-    /// ADR-0046 clause 6 partitions hold entitlements so that "no producer borrows another's
-    /// unused holds", and an entitlement belongs to a producer rather than to a claimant.
-    /// Plan admission checks that a producer's authored sources fit its entitlement; it
-    /// cannot see the stores prepared afterwards, so this is where the second claim is
-    /// refused. Without it a plan could reserve four holds, admit an authored source against
-    /// all four, and then hand the same four to the live store — which an independent review
-    /// found reachable, because the authored link proved only that the index resolved and was
-    /// non-compiled.
-    #[error("note producer {producer} is claimed by an authored runtime source")]
-    AuthoredProducer {
-        /// The producer that was asked for.
-        producer: ProducerId,
-    },
     /// The store's depth cannot be represented on this machine.
     #[error("performance_ingress_capacity {capacity} does not fit an index")]
     CapacityUnrepresentable {
@@ -747,13 +732,6 @@ impl PerformanceIngress {
         };
         if plan.compiled_note_producer() == Some(producer) {
             return Err(IngressPrepareError::CompiledProducer { producer });
-        }
-        if plan
-            .authored_sources()
-            .iter()
-            .any(|source| source.producer == producer)
-        {
-            return Err(IngressPrepareError::AuthoredProducer { producer });
         }
         if let Some(compiled) = plan.compiled_note_producer() {
             return Err(IngressPrepareError::MixedProducerPlan { compiled });

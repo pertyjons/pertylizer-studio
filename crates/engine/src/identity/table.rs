@@ -3,7 +3,6 @@
 //! Off the audio thread. `HOST-INV-009` puts the atomic slot-hold-identity acquisition at
 //! the live boundary, and construction allocates — which is why the resolving half lives in
 //! `hot.rs`: the real-time purity region is file-granular and admits no mixed file.
-//! The exclusive authored source also uses bounded `mint_keyed` there.
 
 use super::{
     INDEX_SPACE, IdentityError, IdentityTable, LiveNotes, NoteIdentity, PRODUCER_SPACE, ProducerId,

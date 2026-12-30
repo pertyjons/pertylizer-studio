@@ -6,7 +6,7 @@
 | Phase            | 00A                                    |
 | Created          | 2026-08-13                             |
 | Last reviewed    | 2026-12-29                             |
-| Based on         | ADR-0021, ADR-0001, ADR-0032, ADR-0037, ADR-0038, ADR-0043, ADR-0046, ADR-0050, ADR-0053, ADR-0054, ADR-0027, ADR-0036, ADR-0104 |
+| Based on         | ADR-0021, ADR-0001, ADR-0032, ADR-0037, ADR-0038, ADR-0043, ADR-0046, ADR-0050, ADR-0053, ADR-0027, ADR-0036, ADR-0104, ADR-0116 |
 | Invariant prefix | HOST                                   |
 | Supersedes       | —                                      |
 | Superseded by    | —                                      |
@@ -68,8 +68,8 @@ refusing it with an attributable diagnostic.
 | [ADR-0032](../decisions/ADR-0032-sample-time-and-event-timestamps.md) | The time types, the forward event horizon for ingress provenance only, and rate, layout and capacity fixed for one stream epoch |
 | [ADR-0053](../decisions/ADR-0053-simulated-ingress-provenance.md) | A deterministic simulated producer has its own provenance, which the horizon binds and no live adapter may stamp |
 | [ADR-0043](../decisions/ADR-0043-event-deferral-and-late-clamp.md) | The late clamp. ADR-0046 supersedes its capacity deferral |
-| [ADR-0046](../decisions/ADR-0046-destination-quantum-admission.md) | One publication arbiter, six checked producer shares, end-to-end release holds, and no event moved for capacity |
-| [ADR-0054](../decisions/ADR-0054-staged-producer-capacity-calibration.md) | The event numbers are provisional until measured with real producers |
+| [ADR-0046](../decisions/ADR-0046-destination-quantum-admission.md) | One publication arbiter, checked producer shares, end-to-end release holds, and no event moved for capacity |
+| [ADR-0116](../decisions/ADR-0116-removal-of-the-engine-note-source.md) | Four event shares, and their numbers are the chosen values |
 | [ADR-0047](../decisions/ADR-0047-note-identity-in-the-event-contract.md) | A live note edge names an identity from its producer's range |
 | [ADR-0058](../decisions/ADR-0058-voice-allocation-and-stealing.md) | How a live note-on takes a voice, and how the old note's release is counted |
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md), [ADR-0051](../decisions/ADR-0051-locate-catch-up-gate-exception.md) | The single-slot activation exchange and the locate catch-up batch |
@@ -103,7 +103,7 @@ refusing it with an attributable diagnostic.
    A `RenderLimits` field is admitted on the first of these grounds that applies:
 
    1. a ledger entry owned by `HostProfile`;
-   2. an accepted ADR that creates it: ADR-0032 for `forward_event_horizon`, ADR-0046 for the six event shares and
+   2. an accepted ADR that creates it: ADR-0032 for `forward_event_horizon`, ADR-0046 for the event shares and
       `release_hold_capacity`, and ADR-0026 for the four
       sampler-selection fields;
    3. this closed list: `max_active_voices`, `max_scheduled_events_in_flight`, `max_mix_channels`, `max_buses`,
@@ -120,8 +120,8 @@ refusing it with an attributable diagnostic.
 7. **HOST-INV-007.** A plan that exceeds a render limit is refused with a `CompileError` that names the field, both
    amounts and the responsible object. Admission never truncates, clamps or drops to make a plan fit.
 
-   This binds the limits a plan can exceed. The report has **52** fields, and **35** of them are admission-checked. The
-   other **17** are:
+   This binds the limits a plan can exceed. The report has **50** fields, and **34** of them are admission-checked. The
+   other **16** are:
 
    - the three capabilities, which a plan is prepared against;
    - `accepted_sample_rates`, because no plan carries a rate. HOST-INV-016 refuses the profile instead;
@@ -131,8 +131,7 @@ refusing it with an attributable diagnostic.
      `max_concurrent_retiring_voices`;
    - `predicted_quantum_cost_ratio`, which only warns;
    - `max_events_per_quantum`, which cannot be exceeded without exceeding a share first;
-   - the live and release shares, which are enforced at publication;
-   - the internal share, which no plan can request.
+   - the live and release shares, which are enforced at publication.
 
    Script program counts come from the compiled program, so a caller cannot understate them.
 
@@ -165,7 +164,7 @@ refusing it with an attributable diagnostic.
 
    Engine egress is licensed by ADR-0038, not by this invariant. A full session or transport store takes
    HOST-INV-021's refusal, eviction is HOST-INV-019's, a session limit is HOST-INV-020's, and an overrun of a sealed
-   batch or the internal arena takes HOST-INV-021's terminal fault.
+   batch takes HOST-INV-021's terminal fault.
 10. **HOST-INV-010.** A `HostProfile` is never persisted in a project document, patch or bundle. A project rendered on
     one profile must load on another.
 11. **HOST-INV-011.** A budget whose meaning is a duration is evaluated in seconds at the prepared rate, not in frames.
@@ -210,8 +209,8 @@ refusing it with an attributable diagnostic.
     at its envelope `time`. A late event is clamped to the first boundary not yet rendered. Capacity never changes
     either position. The renderer does not defer, trim, drop or reorder an event to make a quantum fit.
 
-    **Six disjoint shares.** Every renderer event is charged once, to compiled timeline and automation, authored
-    runtime expansion, live ingress, session and transport, renderer-internal production, or guaranteed release. Shares
+    **Four disjoint shares.** Every renderer event is charged once, to compiled timeline and automation, live ingress,
+    session and transport, or guaranteed release. Shares
     are fixed for the epoch, and no source borrows another's unused capacity. A disabled producer leaves its share
     unused. A share sum below `max_events_per_quantum` leaves slack that nobody may use.
 
@@ -241,9 +240,6 @@ refusing it with an attributable diagnostic.
     **Plan admission** refuses unless:
 
     - the compiled events in every half-open window of `Q` frames, over all anchor phases, fit the compiled share;
-    - the aggregate authored destination envelope fits the authored share;
-    - the authored events retained for the future fit the part of `max_scheduled_events_in_flight` above the compiled
-      floor. A sparse compiled plan does not lend out its floor;
     - the largest session snapshot, including the catch-up batch of HOST-INV-022, fits the session share; and
     - the disjoint hold entitlements sum to at most `release_hold_capacity`.
 
@@ -257,19 +253,12 @@ refusing it with an attributable diagnostic.
     **Tempo maps are admitted off the audio thread.** A new tempo map is admitted with its plan, and a failure leaves the
     old pair active. A new sample rate requires a new profile and epoch.
 
-    **Authored runtime expansion is admitted by declared maxima.** Each source declares finite maxima for events per
-    quantum, retained future events and outstanding releases, over all legal placements, branches, loop states and
-    phases. The compiler sums them over every source that can be active at once, unless it proves two states mutually
-    exclusive. Expansion runs once into preallocated scratch and publishes the actual batch. An overflow after
-    admission is a producer defect, and expansion is never trimmed.
-
     **Live input may lose only a new event at its bounded boundary**, under HOST-INV-009. An accepted entry waits only
     for its destination, never for capacity.
 
     **Holds.** A live note-on always takes a hold. Another non-compiled note-on may omit it only when its release is
     already in the same indivisible batch. A release names an identity and redeems that identity's hold into the
-    release share. Panic and sustain lift are charged to the live share, a transport stop to the session share, and an
-    authored mass release to the authored share. Each is one bounded event that redeems all affected holds. Compiled
+    release share. Panic and sustain lift are charged to the live share, and a transport stop to the session share. Each is one bounded event that redeems all affected holds. Compiled
     releases use their plan entitlement and take no hold.
 
     **Session commands are not dropped.** A new non-critical command that does not fit is refused at its caller
@@ -288,8 +277,7 @@ refusing it with an attributable diagnostic.
     release builds.
 
     Every arbiter reports its highest occupancy per share and its highest external total. The external total is the
-    complete total, because no internal producer exists. The internal share is part of the profile, but no plan can
-    request any of it (ADR-0114).
+    complete total.
 22. **HOST-INV-022. The activation exchange is a non-dropping store, and the catch-up batch bounds it.** A stream moves
     to a new mapping through one activation, built off the audio thread and exchanged through a fixed single slot. An
     offer to an occupied slot is refused at the caller boundary, and the refusal says whether the slot holds a pending
@@ -449,18 +437,16 @@ retirement field must define its behaviour first.
 
 | Field | Type | Default | Basis | Replaces |
 |-------|------|---------|-------|----------|
-| `max_events_per_quantum` | `EventCount` | 360, provisional | The sum of the six shares | `LIMIT-0075` |
-| `compiled_event_share` | `EventCount` | 96, provisional | ADR-0046 | — |
-| `authored_runtime_event_share` | `EventCount` | 48, provisional | ADR-0046 | — |
-| `live_event_share` | `EventCount` | 32, provisional | ADR-0046 | — |
-| `session_event_share` | `EventCount` | 128, provisional | ADR-0046. Twice the measured high water of 64 (`pertylizer@3363410e:plans/v2/evidence/phase-08/EVD-0021-session-share-catch-up.md`) | — |
-| `internal_event_share` | `EventCount` | 16, provisional | ADR-0046 | — |
-| `release_event_share` | `EventCount` | 40, provisional | ADR-0046 | — |
-| `release_hold_capacity` | `EventCount` | 40, provisional | ADR-0046. Not a share and not part of the sum | — |
+| `max_events_per_quantum` | `EventCount` | 296 | The sum of the four shares | `LIMIT-0075` |
+| `compiled_event_share` | `EventCount` | 96 | ADR-0046 | — |
+| `live_event_share` | `EventCount` | 32 | ADR-0046 | — |
+| `session_event_share` | `EventCount` | 128 | ADR-0046. Twice the measured high water of 64 (`pertylizer@3363410e:plans/v2/evidence/phase-08/EVD-0021-session-share-catch-up.md`) | — |
+| `release_event_share` | `EventCount` | 40 | ADR-0046 | — |
+| `release_hold_capacity` | `EventCount` | 40 | ADR-0046. Not a share and not part of the sum | — |
 | `max_note_expansion_per_tick` | `EventCount` | 128 | Carried over. No shipped producer declares it | `LIMIT-0043` |
 | `max_scheduled_events_in_flight` | `EventCount` | `compiled_event_share * max_quanta_per_callback + 4 096` | Derived floor plus chosen headroom | — |
 | `forward_event_horizon` | `FrameCount` | `max(one second, maximum_block_size + Q)` | Chosen, with a derived floor | — |
-| `performance_ingress_capacity` | `EventCount` | 32, provisional | Chosen. The one live ingress store | — |
+| `performance_ingress_capacity` | `EventCount` | 32 | Chosen. The one live ingress store | — |
 | `command_queue_capacity` | `EventCount` | 16 384 | Carried over. Reported only, no consumer | `LIMIT-0012` |
 | `event_egress_capacity` | `EventCount` | 256 | Carried over. Reported only, no consumer | `LIMIT-0014` |
 
@@ -471,33 +457,9 @@ registry below, and egress must meet ADR-0038. Custodial results may not share t
 The preparation of event scratch allocates one quantum more than `max_quanta_per_callback`. The slack is charged to
 `buffer_scratch_bytes`. The sealed-batch store uses the exact extent.
 
-#### Staged producer calibration
-
-The event numbers are provisional under ADR-0054. The relations and refusals above hold whatever the numbers are. A
-number that merely fits is not qualified by that.
-
-- The first real producer of the authored-runtime and of the internal class must be measured, and its bound reselected
-  or explicitly kept, before a downstream consumer enables it.
-- ADR-0054 requires all six shares, the release holds, the total event capacity and every live ingress depth to be
-  measured together and reselected before a production live adapter is enabled.
-- That measurement declares its profile and workload first, runs the real producers at the same time, and records their
-  occupancy in the same quantum. It covers the reuse rate of the busiest note index, a reset with two rendered owners,
-  refusal one past each bound, and recovery from overload. A reader who did not make it reviews the conclusions.
-- A new live ingress store needs a ground under HOST-INV-005, a registry row and a defined overload rule before it may
-  run.
-- A missing measurement is not zero, and a synthetic charge is not evidence of a real producer.
-
-Studio's previews and loop recording already use live ingress from the computer keyboard with these provisional
-numbers. No selection has been made. Whether that counts as a production live adapter is an
-[open decision](#unresolved-questions). A key that does not fit is refused and reported, and it does not damage a take.
-
-#### Non-dropping authored source registry
-
-These stores grant no licence to drop.
-
-| Store | Checked relation | Overload |
-|---|---|---|
-| Note YAMS finite source | `SOUND-INV-030` and ADR-0060. For N raw inputs, N fits the identity range and the hold entitlement, and 2N fits the authored destination and future envelopes. At most 32 tempo segments | The whole source is refused before playback. A runtime violation ends the stream |
+The event numbers are the chosen values (ADR-0116). A new live ingress store needs a ground under HOST-INV-005, a
+registry row and a defined overload rule before it may run. A key that does not fit is refused and reported, and it
+does not damage a take.
 
 #### Renderer-ingress source-store registry
 
@@ -599,9 +561,8 @@ limit refuses on it. A separate warning, `AudioScriptWork`, compares the weighte
 
 ### Profiles Studio constructs
 
-The tables above give the engine defaults. The native render jobs start from them and change these values. All of the
-values are provisional. They are built behaviour, not a selection under ADR-0054, and whether to accept them is an
-[open decision](#unresolved-questions).
+The tables above give the engine defaults. The native render jobs start from them and change these values. These are
+the chosen values.
 
 | Value | Everything that plays or is exported |
 |---|---|
@@ -610,7 +571,7 @@ values are provisional. They are built behaviour, not a selection under ADR-0054
 | `source` | `CapabilitySource::Offline` |
 | `compiled_event_share` | 1 024 |
 | `session_event_share` | 1 024 |
-| `max_events_per_quantum` | 2 184 |
+| `max_events_per_quantum` | 2 120 |
 | `max_observation_taps` | 2 048 |
 | `buffer_scratch_bytes` | 128 MiB |
 | `sampler_selection_zones` | 256 |
@@ -656,7 +617,7 @@ meters. The scratch budget grows with `max_events_per_quantum`.
 | A session or transport command does not fit its store | Refused before it gets a timestamp. State is unchanged and no drop is counted | Caller result |
 | An activation is offered to an occupied slot | Refused, with the reason | Caller result and diagnostics report |
 | A caller-supplied span exceeds the event cap in one quantum | `RenderError` before state or output changes | Caller result |
-| A producer exceeds its share, a sealed batch, the scheduled store or the internal arena | HOST-INV-021's terminal fault | Diagnostics report |
+| A producer exceeds its share, a sealed batch or the scheduled store | HOST-INV-021's terminal fault | Diagnostics report |
 | A lossy ring is full | The oldest data is evicted and counted | The reader |
 | A callback exceeds `maximum_block_size` | Terminal fault: silence, invalid carries and `needs_reprepare` | Diagnostics report |
 
@@ -697,7 +658,7 @@ A gap means that no test covers that part of the rule.
 | HOST-INV-004 | `no_profile_field_carries_a_quantum`, and a compile-time assertion that `QUANTUM_FRAMES` fits `QuantumOffset`. Whether a default was reasoned from the number is a review check |
 | HOST-INV-005 | `every_field_is_admitted_by_exactly_one_rule` |
 | HOST-INV-006 | `each_refusal_names_its_field_both_amounts_and_the_responsible_object`, `a_memory_refusal_names_the_node_rather_than_the_plan` |
-| HOST-INV-007 | `every_limit_a_plan_can_exceed_has_a_refusal_case` requires the cases to equal the 38 checked fields |
+| HOST-INV-007 | `every_limit_a_plan_can_exceed_has_a_refusal_case` requires the cases to equal the 34 checked fields |
 | HOST-INV-008 | Gap: no test raises every profile field against a node's own bound |
 | HOST-INV-009 | `a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_named`, `the_live_boundary_s_drops_reach_the_structured_report_with_the_cause_kept`, `an_orphan_release_reaches_the_structured_report_and_not_the_drop_count`, `a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name`, `late_live_input_keeps_actual_time_and_refused_on_tombstones_do_not_release_another_note`. Gap: ADR-0047's never-minted counter |
 | HOST-INV-010 | `engine_depends_only_on_core_script_and_thiserror` keeps serialization out of the profile's crate. Gap: no test loads one project under two profiles |
@@ -712,8 +673,8 @@ A gap means that no test covers that part of the rule.
 | HOST-INV-019 | `a_saturated_reader_loses_the_oldest_frames_and_is_told_how_many`, `slow_consumer_counts_evicted_oldest_frames_and_retains_newest` |
 | HOST-INV-020 | `pattern_loop_live_recording_audible_tail_and_reserved_release_capacity`, `a_full_take_ends_with_every_note_it_accepted` |
 | HOST-INV-021, construction and ingress | `every_share_refuses_zero_under_its_own_name`, `the_share_sum_may_equal_the_cap_but_not_exceed_it`, `the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy`, `the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary`, `an_index_space_below_max_held_notes_is_refused_at_construction`, `no_stealing_ingress_refuses_a_release_share_below_its_queue_depth`, `stealing_ingress_reserves_release_share_for_deferred_indices` |
-| HOST-INV-021, plan admission | `an_over_full_window_is_found_wherever_it_sits`, `two_authored_sources_that_each_fit_are_refused_together`, `authored_retained_future_is_admitted_above_the_compiled_floor`. Gap: no named test replaces a tempo map and keeps the old pair on failure |
-| HOST-INV-021, runtime | `a_share_overrun_is_a_fault_even_while_the_quantum_total_has_room`, `a_renderer_internal_emission_may_not_enter_the_external_batch`, `a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated`, `both_high_water_marks_survive_a_quieter_pass` |
+| HOST-INV-021, plan admission | `an_over_full_window_is_found_wherever_it_sits`. Gap: no named test replaces a tempo map and keeps the old pair on failure |
+| HOST-INV-021, runtime | `a_share_overrun_is_a_fault_even_while_the_quantum_total_has_room`, `a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated`, `both_high_water_marks_survive_a_quieter_pass` |
 | HOST-INV-022 | `an_offer_is_refused_while_a_retired_activation_is_uncollected`, `the_retired_schedule_comes_back_rather_than_being_dropped`, `the_boundary_mass_release_is_charged_to_the_session_share`, `a_seek_restores_controller_and_automation_as_separate_layers`, `a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it`. `every_limit_a_plan_can_exceed_has_a_refusal_case` covers a batch above the session share |
 | HOST-INV-023 | `a_subscription_is_admitted_against_the_plans_taps_and_refused_by_name`, `observation_changes_no_sample_with_no_reader_one_reader_or_a_saturated_one`, `telemetry_is_bit_invariant_and_allocation_free_on_audio_thread`, `concurrent_live_subscribe_unsubscribe_and_reads_never_tear_or_leak`, `reordered_taps_keep_the_handle_and_never_mix_old_and_new_plan_frames`, `exhausted_store_ids_refuse_permanently_without_reissuing_a_foreign_handle_owner` |
 
@@ -727,8 +688,6 @@ Identity exhaustion is covered by `issue_arbiter_id_is_unique_under_concurrent_l
 | Question | Owner |
 |----------|-------|
 | Whether to build ADR-0047's never-minted counter or to amend ADR-0047 | ADR-0047 |
-| Whether the values in [*Profiles Studio constructs*](#profiles-studio-constructs) are accepted, and on what evidence | ADR-0054 |
-| Whether live keys in previews and loop recording needed the reselection that ADR-0054 requires before a production live adapter | ADR-0054 |
 | Whether to remove the fields without a consumer, or to let lowering declare the graph and expansion sizes | ADR-0021 |
 | Which stage-count limit a note rack should have, now that the 32-node limit does not reach it | ADR-0021 |
 | A threshold for the script-work aggregate | A measured cost per instruction |

@@ -965,10 +965,8 @@ mod live_ingress_endurance {
         let shares = events.shares();
         let new_shares = ProducerShares::new(
             shares.compiled_event_share(),
-            shares.authored_runtime_event_share(),
             EventCount::limit(live_share).unwrap(),
             shares.session_event_share(),
-            shares.internal_event_share(),
             EventCount::limit(release_share).unwrap(),
             EventCount::limit(release_share).unwrap(),
         )
@@ -1074,7 +1072,7 @@ mod live_ingress_endurance {
             ChannelLayout::Stereo,
         )
         .unwrap();
-        // Verify the provisional default queue depth & quantum cap documented in ADR-0054/P03-R002.
+        // Verify the default queue depth and quantum cap.
         assert_eq!(
             base_profile
                 .limits()
@@ -1085,10 +1083,10 @@ mod live_ingress_endurance {
         );
         assert_eq!(
             base_profile.limits().events().max_events_per_quantum(),
-            EventCount::measured(360)
+            EventCount::measured(296)
         );
 
-        // --- Part A: Exact single-quantum queue saturation boundary at provisional capacity = 32 ---
+        // --- Part A: Exact single-quantum queue saturation boundary at capacity = 32 ---
         {
             let plan = live_stealing_plan(base_profile, 8);
             let note_slot = plan.resolve_note(ENV_NODE).unwrap();
@@ -1184,7 +1182,7 @@ mod live_ingress_endurance {
         }
 
         // --- Part B: Sustained 256-quantum burst + continuous stealing + MPE/CC endurance ---
-        // Compare provisional default capacity = 32 (24 ordinary slots after 8 release holds)
+        // Compare default capacity = 32 (24 ordinary slots after 8 release holds)
         // against capacity = 64 (56 ordinary slots) under the exact same 256-quantum workload.
         let run_sustained_endurance = |prof: HostProfile| -> (u64, u64, u64, u64, u64, u64) {
             let plan = live_stealing_plan(prof, 8);
@@ -1406,7 +1404,7 @@ mod live_ingress_endurance {
         );
 
         // --- Part C: Queue capacity sensitivity calibration (32 vs 64 under 48-event burst) ---
-        // Demonstrates exact drop/refusal threshold behavior for ADR-0054 / P03-R002.
+        // Demonstrates exact drop/refusal threshold behavior.
         let run_48_event_burst = |queue_cap: u32,
                                   live_share: u32,
                                   release_share: u32|
@@ -1498,7 +1496,7 @@ mod live_ingress_endurance {
         assert_eq!(
             (acc_32, drop_32),
             (24, 24),
-            "provisional 32-entry queue with 8 reserved release holds accepts 24 ordinary events and fails closed on the remaining 24"
+            "the 32-entry queue with 8 reserved release holds accepts 24 ordinary events and fails closed on the remaining 24"
         );
         let (acc_64, drop_64) = run_48_event_burst(64, 64, 72);
         assert_eq!(

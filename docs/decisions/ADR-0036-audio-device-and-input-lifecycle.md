@@ -7,7 +7,7 @@
 | Phase | 0B/9 |
 | Created | 2026-09-11 |
 | Last reviewed | 2026-09-11 |
-| Related | ADR-0021, ADR-0022, ADR-0024, ADR-0032, ADR-0038, ADR-0054 |
+| Related | ADR-0021, ADR-0022, ADR-0024, ADR-0032, ADR-0038 |
 | Supersedes | — |
 | Superseded by | — |
 
@@ -221,8 +221,7 @@ or require blocking/allocation in the callback. Phase 9 must test:
   callback; recovery waits off-thread and retained data still has one owner.
 
 These are required future checks, not results. Physical timing acceptance still
-requires ADR-0022's retained platform/adapter evidence and ADR-0054's complete
-producer calibration before a production live adapter is enabled.
+requires ADR-0022's retained platform/adapter evidence before a production live adapter is enabled.
 
 ## Consequences and risks
 

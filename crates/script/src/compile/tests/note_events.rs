@@ -30,7 +30,7 @@ fn note_errors(src: &str) -> Vec<String> {
 fn eval_note(prog: &CompiledProgram, fill: impl Fn(&SourceInput) -> f32) -> NoteOutputs {
     let sources: Vec<f32> = prog.inputs.iter().map(fill).collect();
     let mut regs = RegisterFile::new(0, SEED);
-    prog.script.eval_note(&sources, &mut regs)
+    prog.script.eval_note_portable(&sources, &mut regs)
 }
 
 #[test]

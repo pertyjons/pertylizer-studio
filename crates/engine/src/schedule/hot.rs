@@ -43,33 +43,6 @@ fn boundary_quanta(clock: SampleTime, boundary: SampleTime) -> usize {
 }
 
 impl CompiledEventScheduler {
-    /// Only the exclusive authored owner calls this; preparation refused note payloads.
-    /// Any missed compiled write faults that owner's whole callback, as an authored miss does.
-    pub(crate) fn drain_authored_automation(
-        &mut self,
-        epoch: crate::time::StreamEpoch,
-        clock: SampleTime,
-        publication: &mut crate::publish::Publication<'_>,
-    ) -> Result<(), crate::authored::AuthoredFault> {
-        use crate::authored::AuthoredFault;
-        if self.epoch != epoch {
-            return Err(AuthoredFault::Publication);
-        }
-        while let Some(event) = self.events.get(self.next).copied() {
-            if event.envelope().time() < clock {
-                return Err(AuthoredFault::Late);
-            }
-            if !publication.reaches(event) {
-                break;
-            }
-            publication
-                .charge(ProducerClass::Compiled, event)
-                .map_err(|_| AuthoredFault::Publication)?;
-            self.next += 1;
-        }
-        Ok(())
-    }
-
     /// The placed event at `index`, displaced by the activation shift.
     ///
     /// ADR-0050 clause 1's uniform offset, applied where an event is read rather than by

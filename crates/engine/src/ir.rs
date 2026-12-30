@@ -211,7 +211,6 @@ pub enum IrNodeKind {
     /// A per-sample program with an explicitly shaped audio output.
     AudioScript { program: crate::script::ScriptRef },
     /// Captures previous-quantum sources for the authored Note event producer.
-    NoteScript { program: crate::script::ScriptRef },
     /// A controller held at quantum rate, available as a modulation source.
     Controller {
         /// Which controller the source represents.
@@ -1766,14 +1765,10 @@ pub struct PlanDeclarations {
     /// Events the plan is known to place in one quantum.
     ///
     /// **Compiled work, and admitted against `compiled_event_share`.** Statically knowable
-    /// events are the compiled producer's; ADR-0046 clause 5 admits data-dependent
-    /// expansion separately, against its own declared envelopes. When an authored runtime
-    /// source arrives, this field does not become the aggregate — an aggregate without
-    /// producer attribution could not be checked against any share.
+    /// events are the compiled producer's.
     ///
     /// Statically knowable only. Phase 1 and Phase 2 reject an over-full caller span
-    /// before mutation; Phase 3 admits data-dependent expansion against ADR-0046's
-    /// destination, future-storage, and release-hold envelopes.
+    /// before mutation.
     pub events_per_quantum: EventCount,
     /// Events one tick's note expansion may produce.
     pub note_expansion_per_tick: EventCount,
@@ -1790,48 +1785,6 @@ pub struct PlanDeclarations {
     /// Which voice a note-on takes when its producer holds every admitted index, and how
     /// that voice ends — ADR-0058. `None` is today's behaviour: the note-on is refused.
     pub stealing: StealingPolicy,
-    /// Every authored runtime source this plan admits, with its ADR-0046 clause 5 envelopes.
-    ///
-    /// Empty is ordinary and is what every plan in this phase declares: no authored producer
-    /// exists yet. The field is not speculation about one — it is what lets admission refuse
-    /// a plan that declares more than its share allows, which `HOST-INV-007` requires of the
-    /// `authored_runtime_event_share` row and which a share compared against itself can never
-    /// do.
-    pub authored_sources: Vec<AuthoredSourceDeclaration>,
-}
-
-/// One admitted authored runtime source's conservative envelopes.
-///
-/// ADR-0046 clause 5 admits data-dependent expansion against declarations rather than
-/// against what a source turns out to emit: a runtime producer cannot be trusted to stay
-/// inside a share it never stated. The three envelopes are the three ways such a source can
-/// outgrow the partition — too many events at one destination, too much retained future, or
-/// too many open release obligations — and each is checked separately because a source can
-/// fit one and exceed another.
-///
-/// **The `producer` link is what makes the holds checkable**, and its absence was a contract
-/// hole an independent review found in an earlier attempt at this type: without it nothing
-/// tied a source to the `note_producers` entry carrying its `ProducerId` and its hold
-/// entitlement, so the compiler could not verify that an authored note source had declared
-/// one at all.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct AuthoredSourceDeclaration {
-    /// The note producer this source expands through.
-    ///
-    /// It must name a declared **non-compiled** producer: ADR-0046 clause 6 gives compiled
-    /// releases plan entitlements and no hold, so an authored source routed through a
-    /// compiled producer would take holds against an entitlement of zero.
-    pub producer: crate::identity::ProducerId,
-    /// Most events it may place at any one destination quantum.
-    pub destination_occupancy: EventCount,
-    /// Most future events it may simultaneously retain.
-    pub retained_future: EventCount,
-    /// Most release obligations it may hold at once.
-    ///
-    /// Bounded by the named producer's own entitlement, which is where the disjointness
-    /// ADR-0046 clause 6 requires is enforced.
-    pub simultaneous_holds: EventCount,
 }
 
 impl Default for PlanDeclarations {
@@ -1854,10 +1807,6 @@ impl Default for PlanDeclarations {
             programs: Vec::new(),
             voices_per_instrument: VoiceCount::NONE,
             stealing: StealingPolicy::None,
-            // Empty for the same reason `note_producers` is: a plan that declares no
-            // authored or internal producer has none, and inventing one here would give
-            // admission an envelope to partition that the plan never asked for.
-            authored_sources: Vec::new(),
         }
     }
 }
@@ -2263,9 +2212,7 @@ impl GraphIr {
             if node.scope().is_voice()
                 && matches!(
                     node.kind(),
-                    IrNodeKind::Script { .. }
-                        | IrNodeKind::AudioScript { .. }
-                        | IrNodeKind::NoteScript { .. }
+                    IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. }
                 )
             {
                 count = count.saturating_add(1);
@@ -2312,9 +2259,7 @@ impl GraphIr {
 
     pub(crate) fn descriptor(&self, kind: IrNodeKind) -> Option<crate::node::NodeDescriptor<'_>> {
         match kind {
-            IrNodeKind::Script { program }
-            | IrNodeKind::AudioScript { program }
-            | IrNodeKind::NoteScript { program } => self
+            IrNodeKind::Script { program } | IrNodeKind::AudioScript { program } => self
                 .script_program(program)
                 .map(crate::script::ScriptProgram::descriptor),
             _ => crate::node::descriptor(kind),
@@ -2339,9 +2284,7 @@ impl GraphIr {
             .find(|control| control.parameter == parameter)?
             .description();
         let script_initial = match kind {
-            IrNodeKind::Script { program }
-            | IrNodeKind::AudioScript { program }
-            | IrNodeKind::NoteScript { program } => {
+            IrNodeKind::Script { program } | IrNodeKind::AudioScript { program } => {
                 let initial = declaration.default.as_parameter_value();
                 let original = self
                     .script_program(program)?
@@ -2375,9 +2318,7 @@ impl GraphIr {
     ) -> crate::node::metadata::DescriptorValues<'_, crate::validate::PortSpec> {
         if matches!(
             kind,
-            IrNodeKind::Script { .. }
-                | IrNodeKind::AudioScript { .. }
-                | IrNodeKind::NoteScript { .. }
+            IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. }
         ) {
             return self.descriptor(kind).map_or_else(
                 || crate::node::metadata::DescriptorValues::borrowed(&[]),
@@ -2692,9 +2633,7 @@ impl GraphIr {
         let history = self.nodes.iter().fold(0_u64, |total, node| {
             let processing = self.scope_rate(node.scope());
             let script_delay = match node.kind() {
-                IrNodeKind::Script { program }
-                | IrNodeKind::AudioScript { program }
-                | IrNodeKind::NoteScript { program } => self
+                IrNodeKind::Script { program } | IrNodeKind::AudioScript { program } => self
                     .script_program(program)
                     .map_or(0, crate::script::ScriptProgram::delay_history_bytes),
                 _ => 0,
@@ -3242,9 +3181,7 @@ impl GraphIr {
             | IrNodeKind::Limiter { .. }
             | IrNodeKind::Compressor { .. }
             | IrNodeKind::MidSide { .. } => 1.5,
-            IrNodeKind::Script { .. }
-            | IrNodeKind::AudioScript { .. }
-            | IrNodeKind::NoteScript { .. } => 0.35,
+            IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. } => 0.35,
             IrNodeKind::Noise { .. }
             | IrNodeKind::MechanicalNoise { .. }
             | IrNodeKind::Lfo { .. }
@@ -3369,7 +3306,6 @@ impl GraphIrBuilder {
             id,
             match program.domain() {
                 crate::script::ScriptDomain::Control => IrNodeKind::Script { program: reference },
-                crate::script::ScriptDomain::Note => IrNodeKind::NoteScript { program: reference },
                 crate::script::ScriptDomain::Audio(_) => {
                     IrNodeKind::AudioScript { program: reference }
                 }
@@ -3617,16 +3553,6 @@ impl GraphIrBuilder {
             self.declarations
                 .programs
                 .retain(|declared| declared.id() != program.work().id());
-            let instances = if program.domain() == crate::script::ScriptDomain::Note {
-                self.declarations
-                    .authored_sources
-                    .iter()
-                    .fold(0_u32, |total, source| {
-                        total.saturating_add(source.destination_occupancy.get() / 2)
-                    })
-            } else {
-                instances
-            };
             self.declarations
                 .programs
                 .push(program.work_for(instances, rate));
@@ -3667,9 +3593,8 @@ impl GraphIrBuilder {
             });
         }
         for node in &self.nodes {
-            if let IrNodeKind::Script { program }
-            | IrNodeKind::AudioScript { program }
-            | IrNodeKind::NoteScript { program } = node.kind()
+            if let IrNodeKind::Script { program } | IrNodeKind::AudioScript { program } =
+                node.kind()
                 && !self.scripts.get(program.index()).is_some_and(|program| {
                     program.node() == node.id()
                         && program
@@ -3684,9 +3609,6 @@ impl GraphIrBuilder {
                             ) | (
                                 IrNodeKind::AudioScript { .. },
                                 crate::script::ScriptDomain::Audio(_)
-                            ) | (
-                                IrNodeKind::NoteScript { .. },
-                                crate::script::ScriptDomain::Note
                             )
                         )
                 })

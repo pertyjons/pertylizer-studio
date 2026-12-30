@@ -144,7 +144,7 @@ impl Compiler {
     pub(super) fn register_param(&mut self, p: &ParamDecl) {
         let name = &p.name.name;
         // Dialect gate: knobs belong to the two script *modules*, not the Mod Matrix.
-        if !self.control_ports && !self.audio_rate && !self.note_params {
+        if !self.control_ports && !self.audio_rate {
             self.error(
                 p.name.span,
                 "`param` knobs are only available in a Script or AudioScript program",

@@ -42,12 +42,6 @@ fn fixture() -> GraphIr {
                 },
             },
         ],
-        authored_sources: vec![crate::ir::AuthoredSourceDeclaration {
-            producer: crate::identity::ProducerId::new(u16::from(false)),
-            destination_occupancy: EventCount::measured(1),
-            retained_future: EventCount::measured(1),
-            simultaneous_holds: EventCount::measured(1),
-        }],
         held_notes: HeldNoteCount::measured(5),
         ..PlanDeclarations::default()
     };
@@ -120,7 +114,6 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
                 layout,
                 &[],
             ),
-            _ => unreachable!(),
         }
         .unwrap();
         program.inputs = vec![
@@ -144,13 +137,9 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
                 read: ParameterRead::Base,
             }),
         ];
-        program.inputs.extend([
-            ProgramInput::Local(crate::node::kernels::ControlIndex::new(0)),
-            ProgramInput::NoteField(perty_script::NoteField::Pitch),
-            ProgramInput::NoteField(perty_script::NoteField::Vel),
-            ProgramInput::NoteField(perty_script::NoteField::Dur),
-            ProgramInput::NoteField(perty_script::NoteField::Tick),
-        ]);
+        program.inputs.extend([ProgramInput::Local(
+            crate::node::kernels::ControlIndex::new(0),
+        )]);
         program.spans = (0..u32::try_from(program.inputs.len()).unwrap())
             .map(|n| perty_script::span::Span::new(n, n + 1))
             .collect();

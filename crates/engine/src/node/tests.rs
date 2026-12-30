@@ -124,8 +124,7 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             | IrNodeKind::Phaser { .. }
             | IrNodeKind::Univibe { .. }
             | IrNodeKind::Flanger { .. }
-            | IrNodeKind::EnsembleChorus { .. }
-            | IrNodeKind::NoteScript { .. } => None,
+            | IrNodeKind::EnsembleChorus { .. } => None,
             IrNodeKind::TiltEq { .. }
             | IrNodeKind::Distortion { .. }
             | IrNodeKind::HardClipDistortion { .. }

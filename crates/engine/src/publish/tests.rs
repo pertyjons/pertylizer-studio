@@ -152,22 +152,6 @@ fn a_share_overrun_is_a_fault_even_while_the_quantum_total_has_room() {
 }
 
 #[test]
-fn a_renderer_internal_emission_may_not_enter_the_external_batch() {
-    // ADR-0046 clause 2: internal emissions live in a separate preallocated arena on the
-    // renderer side of the seal and "never reopen or mutate the external batch". The class
-    // exists because its share is part of the same partition, so the refusal has to be
-    // explicit rather than an omission a later caller could read as an oversight.
-    let host = profile(256);
-    let mut arbiter = PublicationArbiter::prepare(&host).expect("preparable");
-    let mut publication = arbiter.open(SampleTime::ZERO, 1).expect("window");
-    match publication.charge(ProducerClass::Internal, in_quantum(0)) {
-        Err(PublicationFault::InternalIntoExternalBatch) => {}
-        other => panic!("expected the internal class to be refused, got {other:?}"),
-    }
-    assert_eq!(publication.seal().len(), 0, "and nothing was stored");
-}
-
-#[test]
 fn every_publishable_class_is_charged_against_its_own_share_and_no_other() {
     // The partition, exercised class by class. Filling one class to its share must leave
     // every other class's entitlement untouched — that is what "disjoint" means, and a
@@ -176,10 +160,7 @@ fn every_publishable_class_is_charged_against_its_own_share_and_no_other() {
     let mut arbiter = PublicationArbiter::prepare(&host).expect("preparable");
     let mut publication = arbiter.open(SampleTime::ZERO, 1).expect("window");
 
-    let publishable: Vec<_> = ProducerClass::ALL
-        .into_iter()
-        .filter(|class| *class != ProducerClass::Internal)
-        .collect();
+    let publishable: Vec<_> = ProducerClass::ALL.into_iter().collect();
 
     for class in &publishable {
         let share = class.share_of(&host);
@@ -273,7 +254,7 @@ fn a_window_that_does_not_start_at_zero_places_events_by_offset() {
 #[test]
 fn both_high_water_marks_survive_a_quieter_pass() {
     // Clause 1's high-water requirement is about the *stream*, and a mark reset by every
-    // call could not answer what Phase 3 has to measure. The total is kept beside the six
+    // call could not answer what Phase 3 has to measure. The total is kept beside the
     // class marks because it is not derivable from them: their peaks can fall in different
     // quanta, so the sum overstates and the maximum understates.
     let host = profile(256);

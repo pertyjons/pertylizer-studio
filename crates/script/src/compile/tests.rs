@@ -157,7 +157,7 @@ fn host_const_prop_and_local_slot_reuse_are_bit_exact_with_unoptimized() {
     for src in programs {
         let opts = CompileOptions::default();
         let (opt, d_opt) = compile(src, &opts);
-        let (unopt, d_unopt) = compile_unoptimized(src, &opts, false);
+        let (unopt, d_unopt) = compile_unoptimized(src, &opts);
         assert_eq!(d_opt, d_unopt, "diagnostics diverged for `{src}`");
         let opt = opt.expect("opt compiled");
         let unopt = unopt.expect("unopt compiled");

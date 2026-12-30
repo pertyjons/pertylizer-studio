@@ -11,7 +11,7 @@
 //! Two properties, and neither is obtainable by bounding producers one at a time.
 //!
 //! **Every event is charged to exactly one share.** Clause 1 partitions
-//! `max_events_per_quantum` into six disjoint producer shares precisely so that the cap is
+//! `max_events_per_quantum` into four disjoint producer shares precisely so that the cap is
 //! safe at the *joint* peak of every class. A ledger that counted only the quantum total
 //! would admit a class overrunning its own entitlement while another class happened to be
 //! quiet, which turns a declared share into a soft limit.
@@ -23,9 +23,8 @@
 //!
 //! # What this module does not do
 //!
-//! It does not read ingress queues, evaluate scheduler work or drive the renderer. The
-//! renderer keeps its internal emissions in an arena of its own, as clause 2 asks. A detected
-//! fault is returned to the caller, and the renderer enacts clause 7's terminal response.
+//! It does not read ingress queues, evaluate scheduler work or drive the renderer. A
+//! detected fault is returned to the caller, and the renderer enacts clause 7's terminal response.
 
 use thiserror::Error;
 
@@ -67,27 +66,17 @@ impl std::fmt::Display for WindowRow {
 
 /// Which producer class an event is charged to.
 ///
-/// Exactly ADR-0046 clause 1's six, and the exhaustive match in [`Self::share_of`] is what
+/// Exactly ADR-0046 the shares of the profile, and the exhaustive match in [`Self::share_of`] is what
 /// keeps that true: a class added here without a share does not compile, and a share added
 /// to the profile without a class has no way to be spent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProducerClass {
     /// Compiled timeline and automation.
     Compiled,
-    /// Authored runtime expansion.
-    AuthoredRuntime,
     /// Live ingress.
     Live,
     /// Session and transport.
     Session,
-    /// Renderer-internal production.
-    ///
-    /// **Not publishable into the external batch.** ADR-0046 clause 2 gives internal
-    /// emissions a separate preallocated arena and ledger on the renderer side of the
-    /// seal, and says they "never reopen or mutate the external batch". The class exists
-    /// here because its share is part of the same partition, and
-    /// [`Publication::charge`] refuses it by name rather than silently accepting it.
-    Internal,
     /// Guaranteed releases.
     Release,
 }
@@ -100,24 +89,15 @@ impl std::fmt::Display for ProducerClass {
 
 impl ProducerClass {
     /// Every class, for a ledger that must cover all of them.
-    pub const ALL: [Self; 6] = [
-        Self::Compiled,
-        Self::AuthoredRuntime,
-        Self::Live,
-        Self::Session,
-        Self::Internal,
-        Self::Release,
-    ];
+    pub const ALL: [Self; 4] = [Self::Compiled, Self::Live, Self::Session, Self::Release];
 
     /// This class's index into a per-quantum ledger row.
     pub const fn index(self) -> usize {
         match self {
             Self::Compiled => 0,
-            Self::AuthoredRuntime => 1,
-            Self::Live => 2,
-            Self::Session => 3,
-            Self::Internal => 4,
-            Self::Release => 5,
+            Self::Live => 1,
+            Self::Session => 2,
+            Self::Release => 3,
         }
     }
 
@@ -126,10 +106,8 @@ impl ProducerClass {
         let shares = profile.limits().events().shares();
         match self {
             Self::Compiled => shares.compiled_event_share(),
-            Self::AuthoredRuntime => shares.authored_runtime_event_share(),
             Self::Live => shares.live_event_share(),
             Self::Session => shares.session_event_share(),
-            Self::Internal => shares.internal_event_share(),
             Self::Release => shares.release_event_share(),
         }
     }
@@ -142,10 +120,8 @@ impl ProducerClass {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Compiled => "compiled",
-            Self::AuthoredRuntime => "authored_runtime",
             Self::Live => "live",
             Self::Session => "session",
-            Self::Internal => "internal",
             Self::Release => "release",
         }
     }
@@ -197,10 +173,6 @@ pub enum PublicationFault {
         /// How many quanta the window holds.
         quanta: usize,
     },
-
-    /// A renderer-internal emission was offered to the external batch.
-    #[error("renderer-internal emissions may not enter the sealed external batch")]
-    InternalIntoExternalBatch,
 
     /// The window asked for more quanta than the prepared store covers.
     #[error("a window of {quanta} exceeds the prepared maximum of {prepared}")]
@@ -289,20 +261,15 @@ pub struct PublicationArbiter {
     /// One total per quantum of the open window, so the per-quantum peak is observable.
     totals: Vec<EventCount>,
     /// The high-water mark per class over the stream, never reset by [`Self::open`].
-    high_water: [EventCount; 6],
+    high_water: [EventCount; 4],
     /// The highest **external** total any one quantum reached over the stream.
     ///
-    /// Not reconstructible from the six class marks: those peaks can fall in different
+    /// Not reconstructible from the class marks: those peaks can fall in different
     /// quanta, so their sum overstates and their maximum understates.
-    ///
-    /// **External only, and named so rather than called the total.** `HOST-INV-021`'s
-    /// total ledger also counts the renderer-internal arena, which ADR-0046 clause 2 keeps
-    /// on the far side of the seal. Calling this the total would leave the internal
-    /// emissions out.
     high_water_external_total: EventCount,
     /// The first sample of the open window; its quantum is the window's first row.
     start: SampleTime,
-    shares: [EventCount; 6],
+    shares: [EventCount; 4],
     max_events_per_quantum: EventCount,
     max_quanta_per_callback: QuantumCount,
     open_quanta: usize,
@@ -361,7 +328,7 @@ impl PublicationArbiter {
             },
         )?;
 
-        let mut shares = [EventCount::NONE; 6];
+        let mut shares = [EventCount::NONE; 4];
         for class in ProducerClass::ALL {
             shares[class.index()] = class.share_of(profile);
         }
@@ -375,7 +342,7 @@ impl PublicationArbiter {
             len: 0,
             ledger: vec![EventCount::NONE; quanta * ProducerClass::ALL.len()],
             totals: vec![EventCount::NONE; quanta],
-            high_water: [EventCount::NONE; 6],
+            high_water: [EventCount::NONE; 4],
             high_water_external_total: EventCount::NONE,
             start: SampleTime::ZERO,
             shares,
@@ -415,13 +382,9 @@ impl PublicationArbiter {
 
     /// The highest **external** total any one quantum has reached over this stream.
     ///
-    /// Not derivable from the six class marks: their peaks can fall in different quanta, so
+    /// Not derivable from the class marks: their peaks can fall in different quanta, so
     /// the sum overstates and the maximum understates. That is why it is stored rather than
     /// computed.
-    ///
-    /// **It does not satisfy `HOST-INV-021`'s total ledger**, in part or in whole. That
-    /// ledger also counts the renderer-internal arena, which ADR-0046 clause 2 keeps on the
-    /// far side of the seal. This is the external half alone.
     pub const fn high_water_external_total(&self) -> EventCount {
         self.high_water_external_total
     }

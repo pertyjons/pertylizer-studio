@@ -357,58 +357,6 @@ pub enum CompileError {
         second: usize,
     },
 
-    /// An authored runtime source named a note producer the plan does not declare.
-    ///
-    /// ADR-0046 clause 5 admits an authored source against envelopes, and clause 6 gives its
-    /// note-ons holds from a producer entitlement. A source whose `ProducerId` resolves to
-    /// nothing has no entitlement to spend, so its declared holds would be checked against
-    /// an absent partition rather than a disjoint one.
-    #[error(
-        "authored source {index} names note producer {producer}, which the plan does not \
-         declare"
-    )]
-    AuthoredSourceProducerUnknown {
-        /// Position in the plan's authored-source list.
-        index: usize,
-        /// The producer it named.
-        producer: crate::identity::ProducerId,
-    },
-
-    /// An authored runtime source named the plan's compiled note producer.
-    ///
-    /// ADR-0046 clause 6: "Compiled releases use plan entitlements and need no hold." A
-    /// compiled producer therefore holds an entitlement of zero, so routing an authored
-    /// source through it would spend holds the partition never granted — the same
-    /// disjointness [`Self::CompiledProducerDeclaresHold`] keeps on the declaring side.
-    #[error("authored source {index} names compiled note producer {producer}, which holds none")]
-    AuthoredSourceProducerCompiled {
-        /// Position in the plan's authored-source list.
-        index: usize,
-        /// The compiled producer it named.
-        producer: crate::identity::ProducerId,
-    },
-
-    /// An authored runtime source declared more holds than its producer is entitled to.
-    ///
-    /// The producer's `simultaneous_holds` is its whole entitlement under ADR-0046 clause 6's
-    /// disjoint partition. A source claiming more would be spending another producer's unused
-    /// holds, which that clause forbids by name, and the overrun would surface as an
-    /// exhausted entitlement at runtime rather than as a plan that was never admissible.
-    #[error(
-        "authored source {index} declares {holds} holds against note producer {producer}'s \
-         entitlement of {entitlement}"
-    )]
-    AuthoredSourceHoldsAboveEntitlement {
-        /// Position in the plan's authored-source list.
-        index: usize,
-        /// The producer whose entitlement it names.
-        producer: crate::identity::ProducerId,
-        /// Holds the source declared.
-        holds: crate::quantities::EventCount,
-        /// The entitlement the producer declared.
-        entitlement: crate::quantities::EventCount,
-    },
-
     /// A plan asked for more than a render limit allows.
     ///
     /// Admission never truncates, clamps, or drops to make a plan fit: exceeding a
@@ -1199,7 +1147,6 @@ pub struct DiagnosticsReport {
     oversized_callback_faults: u64,
     clock_exhaustion_faults: u64,
     publication_faults: u64,
-    authored_source_faults: u64,
     displacement_faults: u64,
     late_activations: u64,
     refused_activations: u64,
@@ -1402,11 +1349,6 @@ impl DiagnosticsReport {
         self.clock_exhaustion_faults
     }
 
-    /// Terminal authored-source failures; the owning source retains their kind.
-    pub const fn authored_source_faults(&self) -> u64 {
-        self.authored_source_faults
-    }
-
     /// Publications the arbiter could not seal.
     ///
     /// ADR-0046 clause 7 requires the terminal response to increment an **attributable**
@@ -1497,10 +1439,6 @@ impl DiagnosticsReport {
 
     pub(crate) fn count_clock_exhaustion(&mut self) {
         self.clock_exhaustion_faults = self.clock_exhaustion_faults.saturating_add(1);
-    }
-
-    pub(crate) fn count_authored_source_fault(&mut self) {
-        self.authored_source_faults = self.authored_source_faults.saturating_add(1);
     }
 
     pub(crate) fn count_publication_fault(&mut self) {

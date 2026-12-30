@@ -10,7 +10,7 @@
 | Related | ADR-0001, ADR-0021, ADR-0032, ADR-0043, ADR-0046, ADR-0047, ADR-0115, `SPEC` sound-core render contract, `SPEC` host profile and render limits |
 | Supersedes | — |
 | Amends | ADR-0047 clause 7, for the transport-activation case only |
-| Superseded by | [ADR-0115](ADR-0115-removal-of-unused-engine-hosts.md) removes the loop interval of clause 3; [ADR-0051](ADR-0051-locate-catch-up-gate-exception.md) amends clauses 5, 7 and 8; [ADR-0060](ADR-0060-bounded-note-yams-source.md) adds an exclusive owner for the finite Note source |
+| Superseded by | [ADR-0115](ADR-0115-removal-of-unused-engine-hosts.md) removes the loop interval of clause 3; [ADR-0051](ADR-0051-locate-catch-up-gate-exception.md) amends clauses 5, 7 and 8 |
 
 ## Durable boundary
 

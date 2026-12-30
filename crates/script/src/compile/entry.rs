@@ -45,7 +45,8 @@ impl Default for CompileOptions {
 /// Compile YAMS source into a [`CompiledProgram`], or `None` plus diagnostics.
 #[must_use]
 pub fn compile(src: &str, opts: &CompileOptions) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
-    compile_with_note_params(src, opts, false)
+    let (compiled, _, diags) = compile_with_ast(src, opts);
+    (compiled, diags)
 }
 
 /// Compile an audio-rate YAMS program whose effective sample rate is already
@@ -65,7 +66,6 @@ pub fn compile_rate_bound_audio_with_ast(
     };
     let (program, diags) = parse(src);
     let mode = CompilerMode {
-        note_params: false,
         portable: false,
         fixed_audio_rate: true,
         optimize: true,
@@ -82,56 +82,8 @@ pub fn compile_with_ast(
     src: &str,
     opts: &CompileOptions,
 ) -> (Option<CompiledProgram>, Program, Vec<Diagnostic>) {
-    compile_with_note_params_and_ast(src, opts, false)
-}
-
-/// Compile a Note event module whose host supplies ordinary local parameter slots.
-/// Legacy Note transforms keep their no-knob grammar through [`compile`].
-#[must_use]
-pub fn compile_note_with_params(
-    src: &str,
-    control_rate: f32,
-) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
-    let opts = CompileOptions {
-        control_rate,
-        note_event: true,
-        ..CompileOptions::default()
-    };
-    compile_with_note_params(src, &opts, true)
-}
-
-/// Like [`compile_note_with_params`], returning the parsed [`Program`] AST
-/// alongside the compiled program to avoid re-parsing.
-#[must_use]
-pub fn compile_note_with_params_and_ast(
-    src: &str,
-    control_rate: f32,
-) -> (Option<CompiledProgram>, Program, Vec<Diagnostic>) {
-    let opts = CompileOptions {
-        control_rate,
-        note_event: true,
-        ..CompileOptions::default()
-    };
-    compile_with_note_params_and_ast(src, &opts, true)
-}
-
-fn compile_with_note_params(
-    src: &str,
-    opts: &CompileOptions,
-    note_params: bool,
-) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
-    let (compiled, _, diags) = compile_with_note_params_and_ast(src, opts, note_params);
-    (compiled, diags)
-}
-
-fn compile_with_note_params_and_ast(
-    src: &str,
-    opts: &CompileOptions,
-    note_params: bool,
-) -> (Option<CompiledProgram>, Program, Vec<Diagnostic>) {
     let (program, diags) = parse(src);
     let mode = CompilerMode {
-        note_params,
         portable: false,
         fixed_audio_rate: false,
         optimize: true,
@@ -144,11 +96,9 @@ fn compile_with_note_params_and_ast(
 pub(super) fn compile_unoptimized(
     src: &str,
     opts: &CompileOptions,
-    note_params: bool,
 ) -> (Option<CompiledProgram>, Vec<Diagnostic>) {
     let (program, diags) = parse(src);
     let mode = CompilerMode {
-        note_params,
         portable: false,
         fixed_audio_rate: false,
         optimize: false,
@@ -181,7 +131,6 @@ pub fn compile_note_portable(src: &str) -> (Option<PortableNoteProgram>, Vec<Dia
         ..CompileOptions::default()
     };
     let mode = CompilerMode {
-        note_params: false,
         portable: true,
         fixed_audio_rate: false,
         optimize: false,

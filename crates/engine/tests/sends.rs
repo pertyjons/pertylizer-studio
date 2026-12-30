@@ -505,10 +505,8 @@ fn roomy_profile() -> perty_engine::profile::HostProfile {
     let scale = |count: EventCount| EventCount::limit(count.get() * 8).expect("a capacity");
     let shares = ProducerShares::new(
         scale(shares.compiled_event_share()),
-        scale(shares.authored_runtime_event_share()),
         scale(shares.live_event_share()),
         scale(shares.session_event_share()),
-        scale(shares.internal_event_share()),
         scale(shares.release_event_share()),
         scale(shares.release_hold_capacity()),
     )

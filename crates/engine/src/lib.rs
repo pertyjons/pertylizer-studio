@@ -128,8 +128,6 @@ pub mod tuning;
 pub mod validate;
 pub mod voice;
 
-pub mod authored;
-
 #[cfg(test)]
 mod tests;
 

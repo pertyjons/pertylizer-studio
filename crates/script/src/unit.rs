@@ -122,7 +122,7 @@ pub enum AudioInputChannel {
 
 /// One incoming-note field a `note_event`-dialect script reads. The note-graph
 /// consumer fills the matching source register from the note event before
-/// [`crate::CompiledScript::eval_note`]; the mirror of the compiler's
+/// [`crate::CompiledScript::eval_note_portable`]; the mirror of the compiler's
 /// `note_field` resolution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NoteField {

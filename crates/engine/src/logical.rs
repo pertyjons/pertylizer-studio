@@ -121,7 +121,6 @@ impl<'graph> LogicalNodeMap<'graph> {
                     installed.kind(),
                     crate::ir::IrNodeKind::Script { .. }
                         | crate::ir::IrNodeKind::AudioScript { .. }
-                        | crate::ir::IrNodeKind::NoteScript { .. }
                 )
             {
                 return Err(LogicalNodeMapError::InstalledIdentity {
@@ -142,9 +141,7 @@ impl<'graph> LogicalNodeMap<'graph> {
                 let script = graph.node(*actual).is_some_and(|node| {
                     matches!(
                         node.kind(),
-                        IrNodeKind::Script { .. }
-                            | IrNodeKind::AudioScript { .. }
-                            | IrNodeKind::NoteScript { .. }
+                        IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. }
                     )
                 });
                 return Err(if script {
@@ -161,9 +158,8 @@ impl<'graph> LogicalNodeMap<'graph> {
                     }
                 });
             }
-            if let IrNodeKind::Script { program }
-            | IrNodeKind::AudioScript { program }
-            | IrNodeKind::NoteScript { program } = installed.kind()
+            if let IrNodeKind::Script { program } | IrNodeKind::AudioScript { program } =
+                installed.kind()
             {
                 let actual = graph
                     .script_program(program)

@@ -88,11 +88,11 @@ still describe the former repository.
 |---|---|
 | Q1 | The specification says that the headroom policy, which all playback and export use, keeps levels above full scale. In fact each voice is clipped at full scale when the Limiter of its Stereo Output is off, and limited when it is on. Following the specification changes how saved projects sound. |
 | Q2 | Keep or remove the mixed-producer route? **Answered 2026-12-29: removed**, see [ADR-0114](../docs/decisions/ADR-0114-removal-of-the-mixed-producer-route.md). |
-| Q3 | Voice continuation over a plan change (records 0083, 0085, 0087 and 0091) works in engine tests. Studio always cuts the voices. Connect it, keep it or remove it? |
-| Q4 | Core Note scripts and `AuthoredNoteStream` (ADR-0060) have no user. Note Grids are expanded before playback. Keep or remove? |
+| Q3 | Connect, keep or remove voice continuation over a plan change? **Answered 2026-12-30: removed**, see [ADR-0115](../docs/decisions/ADR-0115-removal-of-unused-engine-hosts.md). |
+| Q4 | Keep or remove the engine's own Note scripts? **Answered 2026-12-30: removed**, see [ADR-0116](../docs/decisions/ADR-0116-removal-of-the-engine-note-source.md). |
 | Q5 | Solo is an edit of the other tracks' mutes and is saved. The specification calls it runtime state. |
 | Q6 | A take that lost keys can only be discarded. ADR-0024 asks for a choice to keep the rest. |
-| Q7 | Playing keys over a loop shipped with provisional event capacities. ADR-0054 asks for a new selection first. |
+| Q7 | Playing keys over a loop shipped with provisional event capacities. **Answered 2026-12-30:** the values are the chosen ones, see [ADR-0116](../docs/decisions/ADR-0116-removal-of-the-engine-note-source.md). |
 | Q8 | Accept the built rules as records: ADR-0003 (event segmentation), ADR-0012 (the latest automation value wins) and ADR-0020 (seven crates)? Close ADR-0010 and ADR-0030? Record the one-quantum modulation cut, which ADR-0033 rules out? |
 | Q9 | The sampler plays a loop crossfade that ADR-0026 calls unread, and the exclusive loop accepts voice stealing that record 0065 refuses. Both need a recorded decision. |
 | Q10 | Should Scripts be able to read `beat`, `age`, `gate` and the other names in C9 during playback, and write `out2` to `out4`? The bundled projects "YAMS Script Demo" and "YAMS Script Lab" use them, so neither plays today. |

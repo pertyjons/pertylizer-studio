@@ -2,8 +2,6 @@
 //!
 //! Like the other `hot.rs` files, this one may not allocate, lock, perform I/O, log, or
 //! panic. It indexes storage the table already holds and writes nothing new.
-//!
-//! The exclusive authored source also mints here after taking ownership of both halves.
 
 use super::{
     IdentityError, IdentityTable, LiveNote, LiveNotes, NoteIdentity, OrphanCause, ProducerId,

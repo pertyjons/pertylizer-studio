@@ -271,68 +271,6 @@ fn incoming_external_note_ranges_refuse_before_native_build_or_credit_mutation()
 }
 
 #[test]
-fn incoming_note_script_without_an_authored_source_refuses_before_any_native_allocation() {
-    use crate::{
-        ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
-        schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer},
-        script::{ProjectSeed, ScriptIdentity, ScriptStateId},
-    };
-    let (mut control, mut audio) = playing();
-    let node = NodeId::new(10);
-    let program = ScriptIdentity::new(node, ScriptStateId::new(42), ProjectSeed::new(99))
-        .compile_note(
-            "out.pitch = note_pitch",
-            profile().capabilities().sample_rate(),
-            &[],
-        )
-        .unwrap();
-    let graph = GraphIr::builder()
-        .script(program, ExecutionScope::Global)
-        .node(
-            NodeId::new(1),
-            IrNodeKind::Constant {
-                level: crate::quantities::Amplitude::UNITY,
-            },
-            ExecutionScope::Global,
-        )
-        .node(NodeId::new(2), IrNodeKind::Output, ExecutionScope::Global)
-        .connect(
-            (NodeId::new(1), PortId::FIRST),
-            (NodeId::new(2), PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .build()
-        .unwrap();
-    let plan = std::sync::Arc::new(
-        compile(&graph, &RenderConfig::new(profile()))
-            .into_plan()
-            .unwrap(),
-    );
-    assert!(!crate::stream::StreamControl::has_external_note_ranges(
-        &plan
-    ));
-    let issuer = ExactNoteIssuer::new().unwrap();
-    let stream = AdmittedExactCompiledStream::admit(&plan, &issuer, &[]).unwrap();
-    let at = audio.clock();
-    let mut result = None;
-    assert_eq!(
-        crate::tests::render_allocation::count_allocs(|| result =
-            Some(control.prepare_running_exact_replacement(
-                std::sync::Arc::clone(&plan),
-                stream,
-                request(),
-                |_| Some(at)
-            ))),
-        0
-    );
-    assert!(
-        matches!(result.unwrap(), Err(PlanReplacementError::Prepare(HostError::Compile(crate::diagnostics::CompileError::Script { node: found, fault: crate::script::ScriptFault::NoteSourceRequired }))) if found == node)
-    );
-    assert!(!control.has_replacements());
-    assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.25));
-}
-
-#[test]
 fn exact_reset_limit_and_boundary_refusals_consume_no_credits() {
     use crate::schedule::exact::{AdmittedExactCompiledStream, ExactNoteIssuer};
     let (mut control, audio) = playing();
@@ -439,10 +377,8 @@ fn exact_reset_refuses_an_incoming_play_cost_above_the_session_share() {
     let shares = events.shares();
     let shares = ProducerShares::new(
         shares.compiled_event_share(),
-        shares.authored_runtime_event_share(),
         shares.live_event_share(),
         EventCount::limit(1).unwrap(),
-        shares.internal_event_share(),
         shares.release_event_share(),
         shares.release_hold_capacity(),
     )

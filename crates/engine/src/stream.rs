@@ -440,9 +440,7 @@ fn next_boundary(at: SampleTime) -> Option<SampleTime> {
 
 /// The off-thread half of one prepared stream.
 ///
-/// Ordinary split streams keep this off-thread. ADR-0060's exclusive authored owner
-/// takes both halves after preparation and uses this minter on its render thread;
-/// it exposes no concurrent control or activation interface.
+/// `LiveInputStream` is the one owner that also uses it on its render thread.
 #[derive(Debug)]
 #[must_use]
 pub struct StreamControl {
@@ -522,8 +520,7 @@ impl StreamControl {
         plan: CompiledPlan,
         anchor: StreamAnchor,
     ) -> Result<(Self, PreparedRenderer), CompileError> {
-        Self::check_compiled_source(&plan)?;
-        Self::open_authored(plan, anchor)
+        Self::open_in_epoch(plan, anchor, issue_epoch()?)
     }
 
     /// Open both halves over the caller's immutable admitted plan, without
@@ -532,30 +529,7 @@ impl StreamControl {
         plan: Arc<CompiledPlan>,
         anchor: StreamAnchor,
     ) -> Result<(Self, PreparedRenderer), CompileError> {
-        Self::check_compiled_source(&plan)?;
         Self::open_shared_in_epoch(plan, anchor, issue_epoch()?)
-    }
-
-    pub(crate) fn check_compiled_source(plan: &CompiledPlan) -> Result<(), CompileError> {
-        if let Some(program) = plan
-            .prepared_scripts()
-            .iter()
-            .find(|program| program.domain == crate::script::ScriptDomain::Note)
-        {
-            return Err(CompileError::Script {
-                node: program.node,
-                fault: crate::script::ScriptFault::NoteSourceRequired,
-            });
-        }
-        Ok(())
-    }
-
-    /// Exclusive authored owner takes both fresh halves; no concurrent control interface.
-    pub(crate) fn open_authored(
-        plan: CompiledPlan,
-        anchor: StreamAnchor,
-    ) -> Result<(Self, PreparedRenderer), CompileError> {
-        Self::open_in_epoch(plan, anchor, issue_epoch()?)
     }
 
     fn open_in_epoch(
@@ -1434,8 +1408,7 @@ impl StreamControl {
         self.live_notes_open
     }
 
-    /// The authoritative minter: off-thread for compiled/live producers, or exclusively
-    /// owned by ADR-0060's authored render path.
+    /// The authoritative minter.
     ///
     /// Crate-private because a producer outside this crate has no admitted range: the
     /// partition is the plan's, and reaching it from elsewhere would put occurrences outside

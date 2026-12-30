@@ -268,7 +268,7 @@ impl AdmittedCompiledStream {
     /// Three properties, each checked where it can be answered: ascending plan order, every
     /// slot belonging to `plan`, and the sliding-window bound above. The share is the
     /// **compiled producer's**, not `max_events_per_quantum`: ADR-0046 clause 1 partitions
-    /// the cap across six producers, and clause 3 makes a compiled runtime miss a producer
+    /// the cap across four producers, and clause 3 makes a compiled runtime miss a producer
     /// defect rather than a load condition, so a stream that would overrun its share has to
     /// be refused here — where a caller can still be told.
     pub fn admit(plan: &CompiledPlan, events: &[PlanEvent]) -> Result<Self, CompiledStreamError> {
@@ -758,7 +758,7 @@ impl CompiledEventScheduler {
     ) -> Result<Self, SchedulePrepareError> {
         let epoch = control.epoch();
         // The **compiled share**, not the per-quantum cap: ADR-0046 clause 1 partitions the
-        // cap across six producers, and this producer spends its own. Carried so the audio
+        // cap across four producers, and this producer spends its own. Carried so the audio
         // thread can bound one call's window without reaching for the profile.
         let max_events_per_quantum = control.plan().compiled_event_share();
 

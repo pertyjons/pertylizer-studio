@@ -214,7 +214,7 @@ counted_quantity!(TapCount, u32, "taps", "A number of observation taps.");
 impl EventCount {
     /// The sum, or `None` where it cannot be represented.
     ///
-    /// ADR-0046 clause 1 requires the producer-share sum to be checked. Six capacities
+    /// ADR-0046 clause 1 requires the producer-share sum to be checked. Four capacities
     /// can sum past what one can hold, and a wrapped sum would report a fitting
     /// partition for one that does not fit — the exact failure the partition exists to
     /// prevent.

@@ -173,7 +173,13 @@ fn docs_yams_examples_and_functions_are_current() {
             .iter()
             .any(|word| source.contains(word));
         let compiled = if note {
-            crate::compile::compile_note_with_params(source, 48_000.0 / 64.0)
+            crate::compile(
+                source,
+                &crate::CompileOptions {
+                    note_event: true,
+                    ..Default::default()
+                },
+            )
         } else {
             let compile = |audio_rate| {
                 let options = crate::CompileOptions {

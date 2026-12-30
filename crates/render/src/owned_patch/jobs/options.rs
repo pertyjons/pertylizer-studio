@@ -89,10 +89,8 @@ impl NativeHostSettings {
         .map_err(preparation)?;
         let shares = perty_engine::profile::ProducerShares::new(
             compiled_share,
-            shares_default.authored_runtime_event_share(),
             shares_default.live_event_share(),
             session_share,
-            shares_default.internal_event_share(),
             shares_default.release_event_share(),
             shares_default.release_hold_capacity(),
         )

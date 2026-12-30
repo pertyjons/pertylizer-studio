@@ -162,9 +162,7 @@ pub(crate) fn prepare(
             }
             if matches!(
                 node.kind(),
-                IrNodeKind::Script { .. }
-                    | IrNodeKind::AudioScript { .. }
-                    | IrNodeKind::NoteScript { .. }
+                IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. }
             ) {
                 continue;
             }
@@ -212,9 +210,7 @@ pub(crate) fn prepare(
                 .ok_or(Fault::ProjectGraph("part edge target"))?;
             if matches!(
                 to.kind(),
-                IrNodeKind::Script { .. }
-                    | IrNodeKind::AudioScript { .. }
-                    | IrNodeKind::NoteScript { .. }
+                IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. }
             ) {
                 continue;
             }

@@ -1,5 +1,5 @@
 use super::*;
-use Dialect::{AudioStereo as Audio, Control, ModMatrix, Note, NoteWithParams};
+use Dialect::{AudioStereo as Audio, Control, ModMatrix, Note};
 
 fn at(marked: &str, dialect: Dialect) -> Completion {
     let offset = marked.find('|').unwrap();
@@ -90,7 +90,6 @@ fn dialect_filters_inputs_functions_and_outputs() {
     assert_eq!(names("out = s|", Control)[..1], ["sr"]);
     assert_eq!(names("out.pitch = 60; out.|", Note), ["vel", "dur", "gate"]);
     assert!(names("pa|", Note).is_empty());
-    assert_eq!(names("pa|", NoteWithParams), ["param"]);
 }
 
 #[test]
@@ -129,7 +128,7 @@ fn suppress_comments_and_strings() {
 
 #[test]
 fn offered_calls_compile_in_each_dialect() {
-    for dialect in [ModMatrix, Control, Audio, Note, NoteWithParams] {
+    for dialect in [ModMatrix, Control, Audio, Note] {
         let options = crate::CompileOptions {
             audio_rate: dialect == Audio,
             control_ports: dialect == Control,
@@ -160,11 +159,7 @@ fn offered_calls_compile_in_each_dialect() {
                 ),
             };
             let source = format!("{header}{statement}{output} = {call}");
-            let (program, diagnostics) = if dialect == NoteWithParams {
-                crate::compile::compile_note_with_params(&source, options.control_rate)
-            } else {
-                crate::compile(&source, &options)
-            };
+            let (program, diagnostics) = crate::compile(&source, &options);
             assert!(program.is_some(), "{dialect:?} {source}: {diagnostics:?}");
         }
     }

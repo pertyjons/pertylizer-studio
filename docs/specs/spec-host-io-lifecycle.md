@@ -107,9 +107,9 @@ allocates, locks or logs. The worker is allowed to do all of these.
 Studio opens no audio input and no MIDI input.
 Keys from the user interface go through `LiveInputStream`.
 
-Preview keys and loop recording use provisional producer shares, and physical timing is
-not measured ([ADR-0022](../decisions/ADR-0022-hardware-time-mapping.md)). Studio claims
-neither capacity nor placement against hardware time.
+Physical timing is not measured
+([ADR-0022](../decisions/ADR-0022-hardware-time-mapping.md)). Studio claims no placement
+against hardware time.
 
 A take that a playback or device failure ends keeps every accepted note. It is `Complete`,
 or `Partial` when keys were lost, and the reason is shown.
@@ -167,7 +167,7 @@ Studio's arrangement playback uses it for every structural edit while playing. P
 uncollected command, no other candidate and no external producer declaration. A fresh pair, Q-frame
 scratch and admitted timeline exist before a future aligned boundary B is selected.
 The preparation event limit bounds cold timeline width, not producer density.
-Studio admits 131,072 events as a provisional limit, with no producer reselection.
+Studio admits at most 131,072 events.
 
 The successor is bootstrapped off-thread at B and the old anchor's position P through
 its own ordinary Play activation. Adoption and collection finish without rendering a

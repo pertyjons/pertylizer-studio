@@ -323,9 +323,6 @@ fn a_complete_publication_pass_allocates_nothing() {
             .open(SampleTime::ZERO, 2)
             .expect("a two-quantum window");
         for class in ProducerClass::ALL {
-            if class == ProducerClass::Internal {
-                continue;
-            }
             let share = class.share_of(&host).get();
             for quantum in 0..2 {
                 for _ in 0..share {

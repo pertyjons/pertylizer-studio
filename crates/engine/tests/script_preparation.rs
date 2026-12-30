@@ -106,7 +106,6 @@ fn direct_and_prepared_paths_preserve_complete_program_and_identity_across_rates
                         .unwrap(),
                     PreparedScriptSource::audio(&source, rate, layout).unwrap(),
                 ),
-                ScriptDomain::Note => unreachable!(),
             };
             let actual = prepared.bind(&mut split, &bindings).unwrap();
             assert_eq!(actual, expected);
@@ -241,7 +240,6 @@ fn prepared_control_and_audio_execute_the_same_bound_bytecode_with_asymmetric_st
             ScriptDomain::Audio(layout) => {
                 PreparedScriptSource::audio(source, common::rate(48_000.0), layout)
             }
-            ScriptDomain::Note => unreachable!(),
         }
         .unwrap();
         let bindings: Vec<_> = prepared

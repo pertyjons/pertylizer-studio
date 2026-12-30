@@ -10,8 +10,7 @@
 //!
 //! P07-S008 closes P06-R001 with per-voice Control and Audio randomness. The same
 //! seed is held across fresh compilation, partitions, offline and simulated live
-//! rendering; a different seed must change actual samples. Authored Note uses
-//! its exclusive finite-source tests in `authored::tests`.
+//! rendering; a different seed must change actual samples.
 
 mod common;
 use perty_engine::identity::ProducerId;

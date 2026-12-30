@@ -267,7 +267,7 @@ claiming physical timing. T5 completes the recording milestone.
 - `recording_load` measured the worker on the development machine: eight-note chords,
   capture, preview and metronome used 3 % of each 256-frame block at 48 kHz in the
   median and 7 % at most. This describes one machine and one patch. It does not
-  select the ADR-0054 shares or qualify hardware timing.
+  qualify hardware timing.
 - Listening to a Replace take before Apply is not offered, because the notes it
   removes would have to be silent.
 

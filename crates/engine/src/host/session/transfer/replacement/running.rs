@@ -282,7 +282,6 @@ impl SessionControl {
         {
             return Err(PlanReplacementError::NoteObligations);
         }
-        crate::stream::StreamControl::check_compiled_source(plan).map_err(HostError::from)?;
         let maximum = usize::try_from(request.maximum_timeline_events.get()).map_err(|_| {
             PlanReplacementError::RunningTimeline {
                 limit: request.maximum_timeline_events,

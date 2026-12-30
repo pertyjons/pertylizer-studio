@@ -8,10 +8,6 @@ license.workspace = true
 repository.workspace = true
 description = "Compiled real-time audio engine (Sound Core) for Pertylizer Studio"
 
-[[example]]
-name = "evd_0016_host_time"
-test = true
-
 [lints]
 workspace = true
 

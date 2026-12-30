@@ -171,7 +171,7 @@ const OUT_SLOTS: usize = 4;
 /// once an `out.<member>` statement has written it (`Op::StoreOut`), and
 /// `None` otherwise — a bare `out = expr` writes nothing here and leaves its
 /// value on the value stack, so `eval_block` falls back to duplicating the stack
-/// top to both unwritten audio channels, and `eval_note` reports unwritten note
+/// top to both unwritten audio channels, and `eval_note_portable` reports unwritten note
 /// fields as `None` (pass-through).
 #[derive(Debug, Clone, Copy, Default)]
 struct OutCapture {
@@ -179,7 +179,7 @@ struct OutCapture {
 }
 
 /// The four note-event outputs a `note_event`-dialect script may write, produced
-/// by [`CompiledScript::eval_note`]. Each field is `Some(v)` iff the script wrote
+/// by [`CompiledScript::eval_note_portable`]. Each field is `Some(v)` iff the script wrote
 /// that `out.<field>` statement, and `None` otherwise — an unwritten field means
 /// the note-graph consumer should pass the source note's value through unchanged.
 ///
@@ -361,34 +361,12 @@ impl CompiledScript {
         self.mono_output(&ws)
     }
 
-    /// Evaluate a `note_event`-dialect script once for one note event. `sources`
-    /// holds the note-field / `in1..in4` values indexed by source register (the
-    /// caller builds it from the compiled input list); `regs` is a caller-owned
-    /// [`RegisterFile`] (a `note_event` transform is stateless per event, so the
-    /// caller resets or discards it between events). Returns the four
-    /// [`NoteOutputs`]: `Some(v)` for each `out.<field>` the script wrote, `None`
-    /// for an unwritten (pass-through) field. Real-time safe.
-    #[must_use]
-    pub fn eval_note(&self, sources: &[f32], regs: &mut RegisterFile) -> NoteOutputs {
-        let mut ws = EvalWorkspace::new();
-        ws.prepare_for(self);
-        let mut out = OutCapture::default();
-        // A note_event script runs once per event with no per-block/per-sample
-        // time integration, so `dt` is 0 (time-based stateful ops simply hold).
-        // The transport position is available to the script via the `tick` field.
-        self.run::<false>(sources, regs, 0.0, &[], &mut ws, &mut out);
-        NoteOutputs {
-            pitch: out.slots[0],
-            vel: out.slots[1],
-            dur: out.slots[2],
-            gate: out.slots[3],
-        }
-    }
-
     /// Evaluate one native note event using pinned software transcendental math
     /// and explicit signed-zero extrema. Compile constants with the matching
-    /// portable frontend. Sources, register reset policy and output sanitization
-    /// follow [`Self::eval_note`]; existing evaluator methods retain Host math.
+    /// portable frontend. `sources`
+    /// holds the note-field and `in1..in4` values by source register. A note script keeps
+    /// nothing between events, so the caller resets or discards `regs`. A field that the
+    /// script does not write is `None`. Other evaluator methods retain Host math.
     /// This low-level entry requires nearest-even arithmetic and gradual
     /// underflow. The opaque `crate::PortableNoteProgram` checks the
     /// environment and selects this evaluator for its private compiled program.
@@ -410,8 +388,7 @@ impl CompiledScript {
 
     /// Evaluate a **control-ports**-dialect script (the `Script` module) for one
     /// control block, capturing up to four outputs `out1..out4`
-    /// (`RegOp::StoreOut`). The control-rate twin of [`eval_note`](Self::eval_note):
-    /// `sources` holds the voice-resolved block constants plus the `in1..in4` port
+    /// (`RegOp::StoreOut`). `sources` holds the voice-resolved block constants plus the `in1..in4` port
     /// values indexed by source register, `regs` is this voice's persistent state.
     ///
     /// Slot `i` is `Some(v)` when the program wrote `out{i+1}`; an unwritten higher

@@ -287,17 +287,6 @@ fn rebind_preserves_parameter_reservations_and_failures_preserve_the_identity() 
         .is_err()
     );
     assert_eq!(id, before);
-    let note_source = "out.pitch = note_pitch";
-    let mut experimental =
-        ScriptIdentity::new(IR_SCRIPT, ScriptStateId::new(1), ProjectSeed::new(SEED));
-    assert!(experimental.compile_note(note_source, rate, &[]).is_ok());
-    let refusal = id.compile_note(note_source, rate, &[]).unwrap_err();
-    assert_eq!(refusal.len(), 1);
-    assert_eq!(
-        refusal[0].message,
-        "canonical Note programs require the authored occurrence seed owner"
-    );
-    assert_eq!(id, before);
     id = id.with_ir_node(NodeId::new(u32::MAX));
     let reordered = id
         .compile_control("param b = 0.3\nparam c = 0.4\nout = b + c", rate, &[])

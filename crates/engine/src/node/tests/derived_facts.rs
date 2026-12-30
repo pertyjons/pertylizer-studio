@@ -124,9 +124,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
         // is prepared against an IR holding one sample and a one-zone map naming it.
         let ir = if matches!(
             kind,
-            IrNodeKind::Script { .. }
-                | IrNodeKind::AudioScript { .. }
-                | IrNodeKind::NoteScript { .. }
+            IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. }
         ) {
             let mut identity = crate::script::ScriptIdentity::new(
                 NodeId::new(0),
@@ -136,9 +134,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             let program = match kind {
                 IrNodeKind::AudioScript { .. } => {
                     identity.compile_audio("out = 1", rate, ChannelLayout::Mono, &[])
-                }
-                IrNodeKind::NoteScript { .. } => {
-                    identity.compile_note("out.pitch = note_pitch", rate, &[])
                 }
                 _ => identity.compile_control("out = 1", rate, &[]),
             }
@@ -170,9 +165,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             (kind, &prepared),
             (IrNodeKind::Silence, PreparedNode::Silence)
                 | (
-                    IrNodeKind::Script { .. }
-                        | IrNodeKind::AudioScript { .. }
-                        | IrNodeKind::NoteScript { .. },
+                    IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. },
                     PreparedNode::Script { .. }
                 )
                 | (IrNodeKind::Constant { .. }, PreparedNode::Constant { .. })
@@ -491,7 +484,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::NoteSampler { .. }
             | IrNodeKind::Script { .. }
             | IrNodeKind::AudioScript { .. }
-            | IrNodeKind::NoteScript { .. }
             | IrNodeKind::Lfo { .. }
             | IrNodeKind::TransientShaper { .. }
             | IrNodeKind::CrossoverSplitter { .. }

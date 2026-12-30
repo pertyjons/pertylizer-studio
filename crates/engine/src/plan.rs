@@ -1572,16 +1572,6 @@ pub struct CompiledPlan {
     note_producer_holds: Vec<EventCount>,
     voice_group_grants: Vec<crate::ir::VoiceGroupGrant>,
     grouped_voice_policy: bool,
-    /// Admitted authored source declarations, retaining their authored order and envelopes.
-    ///
-    /// ADR-0046 clause 6 makes hold entitlements disjoint across admitted non-compiled
-    /// producers, and an entitlement is per producer rather than per claimant. Admission
-    /// checks that a producer's authored sources fit its entitlement, but admission cannot
-    /// see the renderer-ingress stores prepared later — so without this list the live store
-    /// could claim the same producer and spend the same holds a second time. An independent
-    /// review found exactly that: the authored link proved the index resolved and was
-    /// non-compiled, which is not the same as proving it was *unclaimed*.
-    authored_sources: Vec<crate::ir::AuthoredSourceDeclaration>,
     compiled_note_producer: Option<crate::identity::ProducerId>,
     forward_event_horizon: FrameCount,
     path_latencies: crate::latency::PathLatencies,
@@ -1831,14 +1821,6 @@ impl CompiledPlan {
         )?;
         bytes = bytes.checked_add(
             u64::try_from(
-                self.authored_sources
-                    .capacity()
-                    .checked_mul(size_of::<crate::ir::AuthoredSourceDeclaration>())?,
-            )
-            .ok()?,
-        )?;
-        bytes = bytes.checked_add(
-            u64::try_from(
                 self.instance_groups
                     .capacity()
                     .checked_mul(size_of::<NodeSlot>())?,
@@ -1939,7 +1921,6 @@ impl CompiledPlan {
         note_producer_holds: Vec<EventCount>,
         voice_group_grants: Vec<crate::ir::VoiceGroupGrant>,
         grouped_voice_policy: bool,
-        authored_sources: Vec<crate::ir::AuthoredSourceDeclaration>,
         compiled_note_producer: Option<crate::identity::ProducerId>,
         forward_event_horizon: FrameCount,
         path_latencies: crate::latency::PathLatencies,
@@ -1990,7 +1971,6 @@ impl CompiledPlan {
             note_producer_holds,
             voice_group_grants,
             grouped_voice_policy,
-            authored_sources,
             compiled_note_producer,
             forward_event_horizon,
             path_latencies,
@@ -2829,7 +2809,7 @@ impl CompiledPlan {
     ///
     /// Copied in at admission, like every other capacity the renderer's side needs, because
     /// `HOST-INV-001` keeps the profile away from the audio thread. It is not
-    /// [`Self::max_events_per_quantum`]: ADR-0046 clause 1 partitions that cap across six
+    /// [`Self::max_events_per_quantum`]: ADR-0046 clause 1 partitions that cap across four
     /// producers, and the compiled class spends only its own share. Validating a schedule
     /// against the cap would admit a plan that faults at publication, which clause 3 forbids
     /// — a compiled runtime miss is a producer defect, so it has to be impossible for an
@@ -2854,15 +2834,6 @@ impl CompiledPlan {
     /// clause 4 established, so it needs no hold.
     pub fn note_producer_holds(&self) -> &[EventCount] {
         &self.note_producer_holds
-    }
-
-    /// Admitted authored source declarations, retaining their authored order and envelopes.
-    ///
-    /// A renderer-ingress store may not prepare against one of these: the authored source
-    /// already holds that producer's entitlement, and clause 6 forbids two claimants sharing
-    /// it. See the field for what an earlier revision let through.
-    pub fn authored_sources(&self) -> &[crate::ir::AuthoredSourceDeclaration] {
-        &self.authored_sources
     }
 
     /// Which producer owns the plan's compiled note events, if it has any.

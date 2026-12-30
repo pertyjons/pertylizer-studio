@@ -14,7 +14,7 @@ fn eval_note_captures_written_fields_only() {
     ];
     let script = make_script(code.to_vec(), vec![12.0], 1, 0);
     let mut regs = RegisterFile::new(0, SEED);
-    let outs = script.eval_note(&[60.0], &mut regs);
+    let outs = script.eval_note_portable(&[60.0], &mut regs);
     assert_eq!(outs.pitch, Some(72.0));
     assert_eq!(outs.vel, None);
     assert_eq!(outs.dur, None);
@@ -36,7 +36,7 @@ fn eval_note_writes_every_slot_independently() {
     ];
     let script = make_script(code.to_vec(), vec![64.0, 0.5, 120.0, 0.9], 0, 0);
     let mut regs = RegisterFile::new(0, SEED);
-    let outs = script.eval_note(&[], &mut regs);
+    let outs = script.eval_note_portable(&[], &mut regs);
     assert_eq!(outs.pitch, Some(64.0));
     assert_eq!(outs.vel, Some(0.5));
     assert_eq!(outs.dur, Some(120.0));
@@ -49,7 +49,7 @@ fn eval_note_sanitizes_nan_to_zero_on_store() {
     let code = [Op::PushConst(0), Op::StoreOut(1)];
     let script = make_script(code.to_vec(), vec![f32::NAN], 0, 0);
     let mut regs = RegisterFile::new(0, SEED);
-    let outs = script.eval_note(&[], &mut regs);
+    let outs = script.eval_note_portable(&[], &mut regs);
     assert_eq!(outs.vel, Some(0.0));
     assert_eq!(outs.pitch, None);
 }

@@ -84,7 +84,6 @@ fn rate_bound_audio_lag_matches_generic_audio_bit_for_bit_across_oversampling() 
                 control_rate: rate,
                 ..CompileOptions::default()
             },
-            false,
         );
         assert!(dl2.is_empty(), "{dl2:?}");
         let unopt_local = unopt_local.unwrap();

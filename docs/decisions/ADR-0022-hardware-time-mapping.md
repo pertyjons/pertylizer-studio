@@ -416,8 +416,8 @@ Three constraints hold in the meantime, so that the deferral cannot be used as p
 
 - **Risk: the remaining platform methods or replacement mapping arrive without
   executable controls**, turning an exit gate into an unverifiable assertion.
-  Control: the analyzer self-test executes in the fast documentation gate, and
-  the simulator executes in the evidence gate and CI; macOS and Windows are
+  Control: the simulator with its executable controls is in the git
+  history (`crates/engine/examples` before 2026-12-30) and returns with the work; macOS and Windows are
   rejected until their freshness methods are reviewed, and the record names
   retained platform and adapter artifacts as preconditions.
 - **Risk: a mapping accumulates by accident** — a GUI meter reads `output_latency`, then a recording path does, and the
@@ -431,7 +431,7 @@ Three constraints hold in the meantime, so that the deferral cannot be used as p
 
 | Task                                                                        | Phase | Status      |
 |-----------------------------------------------------------------------------|-------|-------------|
-| Build the simulated-host harness (timestamps, drift, block sizes, disconnects) | 9   | Implemented early with executable controls in Active EVD-0016 |
+| Build the simulated-host harness (timestamps, drift, block sizes, disconnects) | 9   | Was built, then removed from the tree on 2026-12-30; kept in the git history |
 | Measure per-callback host timestamps on Linux, macOS, and Windows            | 9     | Revision-bound Linux direct-PCM data retained; F4 and F7 Not supported in separate runs. macOS/Windows missing |
 | Bridge each hardware-timestamped adapter's connection clock                  | 9     | Not started; requires a physical MIDI endpoint on a selected qualification host |
 | Measure each untimestamped adapter's arrival-time uncertainty                | 9     | Not started |
