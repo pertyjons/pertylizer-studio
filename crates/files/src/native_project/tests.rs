@@ -92,6 +92,3 @@ fn edit_pitch(service: &mut NativeProjectFiles, id: &NativeDocumentId) -> Expect
     assert_eq!(result.effect(), OperationEffect::Complete);
     expected
 }
-
-#[cfg(any(unix, windows))]
-mod loop_recording;

@@ -117,7 +117,6 @@ impl PatternLoopPlayback {
             params,
             param_warning,
             version: None,
-            active_overrides: BTreeMap::new(),
             active_recording: None,
             sealed_recording: None,
             next_recording_source_gen: 1,

@@ -7,7 +7,6 @@ mod editing;
 mod error;
 mod open;
 mod packages;
-mod recording;
 mod recovery;
 mod saving;
 use crate::io::native_project::NativeFileBackend;
@@ -30,8 +29,6 @@ use perty_project::{
         save::*,
     },
 };
-use recording::Mounted;
-pub use recording::{LoopPublication, RetainedLoop};
 pub use saving::native_destination;
 use std::{collections::TryReserveError, convert::Infallible, sync::Arc};
 
@@ -50,7 +47,7 @@ pub struct NativeDocumentId(SaveSessionId);
 
 struct ColdDocument {
     id: NativeDocumentId,
-    application: Mounted,
+    application: ApplicationService<Infallible>,
 }
 
 /// Keep one instance for the application lifetime. All file authority and
@@ -184,7 +181,6 @@ impl NativeProjectFiles {
         let document = self.documents[index]
             .as_ref()
             .ok_or(NativeServiceError::ClosedDocument)?;
-        document.application.check_close()?;
         let closed = self.root.close(&id.0, &document.application, disposition)?;
         let _closed_document = self.documents[index].take();
         Ok(closed)

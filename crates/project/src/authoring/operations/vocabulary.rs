@@ -75,7 +75,6 @@ pub enum ParameterBaseValue {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProjectOperation {
     Grid(GridEdit),
-    InsertRecordedSampler(Box<InsertRecordedSampler>),
     CommitNotes(NoteCommit),
     LocalGraph(LocalGraphEdit),
     BindInstrument {
@@ -208,9 +207,6 @@ pub enum ProjectOperation {
 #[must_use]
 pub struct AtomicEdit(pub(super) Vec<ProjectOperation>);
 impl AtomicEdit {
-    pub(in crate::authoring) fn operations(&self) -> &[ProjectOperation] {
-        &self.0
-    }
     pub fn new(operations: Vec<ProjectOperation>) -> Self {
         Self(operations)
     }

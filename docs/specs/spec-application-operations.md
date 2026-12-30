@@ -5,7 +5,7 @@
 | Status | Current |
 | Created | 2026-10-21 |
 | Last reviewed | 2026-12-29 |
-| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0103, ADR-0112, ADR-0113 |
+| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0112, ADR-0113 |
 | Invariant prefix | APP |
 | Supersedes | — |
 | Superseded by | — |
@@ -17,7 +17,7 @@ Canonical mutation preconditions, revision identity, atomic publication, truthfu
 ## Non-goals
 
 No concrete per-tool wire schema, general retry deduplication, durable history encoding or shared streaming-job
-implementation. Recording-specific retry custody is defined in TAKE, not inferred for ordinary operations.
+implementation.
 Shared jobs are governed by ADR-0028 and the JOB specification.
 
 ## Terminology and accepted decisions
@@ -27,8 +27,7 @@ snapshot in that lifetime. OperationId identifies one admitted operation indepen
 sequence numbers.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
-contract. [ADR-0103](../decisions/ADR-0103-recording-commit-custody-and-retries.md)
-selects the recording-specific prepared-publication consumer below.
+contract.
 
 ## Invariants
 
@@ -134,27 +133,16 @@ without writing back a second document revision. Source text may remain valid
 editing-only content when syntax, resource limits or bindings prevent compilation.
 External adapters observe one revision stream.
 
-## Recording-specific prepared publication
+## Prepared publication
 
-The [TAKE commit consumer](spec-recording-takes-and-commit.md#recording-application-commit-consumer)
-uses these same ordinary candidate, result, revision and history rules. It adds
-recording-specific custody and replay; ordinary APP requests remain non-idempotent.
 Preparation admits one OperationId and stages all canonical effects without
-publication. A prepared capability is non-cloneable and bound to its actual owner
+publication. A prepared operation is non-cloneable and bound to its actual owner
 and exact expected base. Final reservation rechecks both and holds exclusive
 publication authority; dropping it publishes nothing. Stale/foreign preparation
 cannot allocate committed IDs, append history or overwrite a later revision.
-A refused/no-op prepared outcome remains an actual None result.
-
-All fallible canonical work, complete result/history storage and resource checks
-precede the recording source/quality reservation. The held canonical reservation
-then publishes solely by infallible ownership movement. Runtime scheduling and
-notification follow that publication and retain their separately fallible
-outcomes. The recording owner stores the historical result before responding;
-losing a response cannot cause another ordinary execution. TAKE owns bounded
-attempt/result/quality acknowledgements and lifetime-close refusal, including
-the rule that only acknowledged known-no-effect results permit a fresh attempt.
-No runtime SampleTime, epoch or retry ledger enters native project content.
+All fallible canonical work precedes the reservation, which then publishes solely by
+infallible ownership movement. A recorded take is applied the same way, as one ordinary
+edit ([recording specification](spec-recording-takes-and-commit.md)).
 
 ## Project seed and node slots
 
@@ -303,9 +291,7 @@ receipts use their own admitted origin and never rewrite retained original
 transaction attribution. Both origins use the same runtime publication path.
 
 Gesture origin is fixed at begin and survives updates and stale/epoch refusals.
-Recording captures origin at accepted arm and carries it through delayed
-preparation, explicit successor attempts and immutable historical replay. Its
-later commit caller cannot reclassify the request. Current offline job workers
+Current offline job workers
 publish no canonical Application mutation; future mutating consumers must capture
 origin when accepting work rather than infer it from worker/join context.
 

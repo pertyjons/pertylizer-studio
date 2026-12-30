@@ -56,12 +56,10 @@ is bounded and independent of Step Record. The device-free worker uses a
 simulated drain. Physical input alignment remains unqualified. Pattern preview
 refused advanced note fields until the [T6–T7 delivery](#t6t7-delivery).
 
-Core `preview_overdub` layers selected complete passes through the same
-`preview_loop_commit` projection used for commit. Replace cannot use an additive
-layer. The exact capture rehearsal and recording owner tests exercise serial
-capture, conflict, retry, replay and undo. The [mounted file service](../../crates/files/src/native_project/recording.rs)
-now retains a single recording owner through edits, saves, conflicts and
-retries. Closing or staging replacement requires explicit take disposal.
+A chosen take is heard through `set_take_overlay`, with the notes that
+`preview_loop_commit` also gives to the edit. Replace cannot use an additive
+layer. The recorder in Studio keeps the one take until it is applied or
+discarded, and the document stays open until then (ADR-0117).
 Saving writes only the committed project.
 
 On 2026-12-25 the live worker began placing keys played over a loop. The device
@@ -207,11 +205,8 @@ ADR-0022. Verify software timing separately from device and MIDI measurements.
 **Done** in software. Physical timing is not verified.
 
 Follow the [recording contract](../../docs/specs/spec-recording-takes-and-commit.md)
-and [existing note commit path](../../crates/project/src/authoring/recording/notes.rs).
-Use the [loop commit path](../../crates/project/src/authoring/recording/loop_notes.rs)
-for pass selection, explicit carry-out trimming and atomic pattern commit. Never rewrite the armed source
-or quantization to simulate a retry. Verify TAKE-INV-005 revision, identity, retry and
-undo guarantees on the actual commit path before shipping. Keep the following
+and the [loop commit path](../../crates/project/src/authoring/recording/loop_notes.rs)
+for pass selection, explicit carry-out trimming and atomic pattern commit. Keep the following
 workflow conditional on those prerequisites.
 
 1. Arm a stable target, input source, base revision, interval, tempo and

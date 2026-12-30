@@ -162,7 +162,6 @@ impl ServiceGrants {
             ProjectOperation::ImportPcmSample(_)
             | ProjectOperation::SetSampleDefaults { .. }
             | ProjectOperation::EditSampleMap { .. }
-            | ProjectOperation::InsertRecordedSampler(_)
             | ProjectOperation::Delete(DeleteEntity::Sample(_)) => {
                 Err(ServiceError::UnsupportedOperation(
                     "asset transfer and sample asset mutation are disabled under MCP-INV-003",

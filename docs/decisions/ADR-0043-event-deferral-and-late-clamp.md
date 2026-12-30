@@ -97,7 +97,7 @@ question:
   keep what preserving keeps for free. On **recording**, it would quantize a played performance
   forward by however many quanta the engine was overloaded, which [ADR-0021](ADR-0021-host-profile-and-admission-policy.md)
   part 2 forbids outright as an authored-data change **if a recorded note's placement derives from the stamp** — and
-  that premise is *not* settled: the host-profile specification leaves what a recorded event is to `ADR-0024`, and
+  that premise is *not* settled: the host-profile specification leaves what a recorded event is to record 0024, and
   ADR-0032 clause 7 says only that placement resolves to musical time. So the recording argument is a **conditional**
   reason against rewriting the stamp, not a settled one, and this record does not lean on it. What is settled is
   ADR-0032 clause 23's stated harm — that moving an event off its declared sample "would make the sample position a
@@ -241,7 +241,7 @@ prefer it.
 
 - **For.** It preserves the observables the evidence names: displacement is reportable and the sample offset survives.
   It would also keep a recorded take from being quantized forward **if** a take's placement derives from the stamp —
-  the same premise `ADR-0024` has not settled, so it is not counted for B any more than it is counted against C.
+  the same premise record 0024 has not settled, so it is not counted for B any more than it is counted against C.
   `+Q` rather than a boundary keeps the spacing between two deferred events rather than collapsing every deferred
   event in a quantum onto offset 0, which moving to the *boundary* would do. It composes: a second deferral is
   another `+Q`.
@@ -299,7 +299,7 @@ stays literally true.
   `Compiled` asserts an exactness the value no longer has, and `Hardware` and `Arrival` stop describing where their
   timestamp originated.
   **The recording objection is conditional and is not counted against C here**: a recorded performance would be
-  silently quantized forward under overload *if* a take's placement derives from the stamp, and `ADR-0024` has not
+  silently quantized forward under overload *if* a take's placement derives from the stamp, and record 0024 has not
   decided that it does.
 - **What would make it wrong.** It is already wrong against accepted text unless **ADR-0032 clause 18 is superseded**
   — by a successor, never by amending that accepted record, which `decisions/README.md` forbids — either widening what
@@ -485,7 +485,7 @@ provenance promise** — clause 17 fixes the envelope's shape and does not make 
 the exactness a compiled position carries by construction. It does **not** lose displacement reporting outright — a
 deferred-store field could carry it — but it is the only option that has to pay extra state for what the others get
 free. Note that its recording argument is
-**conditional** on `ADR-0024`, which has not decided what a recorded event is, so this record does not count that
+**conditional** on record 0024, which has not decided what a recorded event is, so this record does not count that
 against C. Separately, the *clamp* preserves the stamp in shipped code today, so choosing a rewriting clamp means
 changing working code **under any of the four options**, not only under A and C — the clamp is selected independently
 of the deferral question, and `render/hot.rs` does not care which option it is paired with. It does **not** mean reaching a contract that reports less: an
@@ -615,7 +615,7 @@ evidence incapable of supporting the claim. Editorial detail does not block.
    additional entry prerequisite. Its arbiter presents sealed admitted batches for the imminent call and must preserve
    the same guarantee. The obligation is tracked in `NOW.md` (`pertylizer@3363410e:plans/v2/NOW.md#later-owned-work`) and Phase 3's
    exit gate (`pertylizer@3363410e:plans/v2/master-plan.md#phase-3-sample-accurate-scheduler-and-block-partition-invariance`).
-5. **The recording argument stays conditional on `ADR-0024`**, which has not decided what a recorded event is. The
+5. **The recording argument stays conditional on record 0024**, which has not decided what a recorded event is. The
    selection preserves the stamp, so the question does not arise for it — but it is recorded rather than dropped,
    because a future rewriting proposal would inherit it.
 

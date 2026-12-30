@@ -43,10 +43,6 @@ pub(super) fn apply_operation(
         ..
     } = state;
     match operation {
-        ProjectOperation::InsertRecordedSampler(request) => {
-            audio_import::apply(candidate, base, batch, *request, state)?;
-            Ok(None)
-        }
         ProjectOperation::CommitNotes(commit) => {
             note_commit::apply(candidate, base, batch, commit, created, touched)?;
             Ok(None)

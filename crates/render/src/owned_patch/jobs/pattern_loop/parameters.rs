@@ -34,7 +34,6 @@ impl PatternLoopPlayback {
                 .map_err(rendering)?;
         }
         self.version = Some(version);
-        self.active_overrides.insert(target.clone(), param_value);
         Ok(version)
     }
 

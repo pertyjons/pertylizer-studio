@@ -7,7 +7,7 @@
 | Phase | 9 |
 | Created | 2026-12-30 |
 | Last reviewed | 2026-12-30 |
-| Related | ADR-0009, ADR-0024, ADR-0032, ADR-0046, ADR-0047, ADR-0048, ADR-0050, ADR-0061, ADR-0063, ADR-0064, ADR-0082, ADR-0114 |
+| Related | ADR-0009, ADR-0032, ADR-0046, ADR-0047, ADR-0048, ADR-0050, ADR-0061, ADR-0063, ADR-0064, ADR-0082, ADR-0114 |
 | Supersedes | Records 0055, 0062, 0065–0074, 0083, 0085, 0087 and 0091 |
 | Superseded by | — |
 

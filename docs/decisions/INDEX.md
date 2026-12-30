@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0116`.
+Next free identifier: `ADR-0118`.
 
 ## Status vocabulary
 
@@ -73,7 +73,6 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0021 | Host profile and admission policy | Accepted | 0A/1 | [ADR](ADR-0021-host-profile-and-admission-policy.md) | Limits are preparation inputs, and excess is refused before render; ADR-0038 replaces three clauses |
 | ADR-0022 | Hardware time mapping and latency ownership | Deferred | 0A/9 | [ADR](ADR-0022-hardware-time-mapping.md) | Until this is accepted, only already mapped `SampleTime` is consumed; physical mapping and latency ownership gate Phase 9 exit |
 | ADR-0023 | Same-sample event ordering | Accepted | 3 | [ADR](ADR-0023-same-sample-event-ordering.md) | Same-sample order is the declared drain order of producers in one publication pass, and a renderer-internal emission applies after every external event at that position; ranking by capacity class is refuted; the gate-ownership law missing from ADR-0051 bounds what may be built on this; `SOUND-INV-020` |
-| ADR-0024 | Recording take and commit semantics | Accepted | 0B/9/10B | [ADR](ADR-0024-recording-take-and-commit-semantics.md) | Capture, take and commit semantics; TAKE owns capture and commit, HOST owns budgets; runtime loop, hardware and project consumers retain later gates |
 | ADR-0025 | Tuning representation and ownership | Accepted | 0B/4/6/10A | [ADR](ADR-0025-tuning-representation-and-ownership.md) | Events name a key before tuning, and each pitched node resolves it through the prepared tuning of the plan; a per-note bend is an offset in cents applied after resolution; ADR-0059 completes velocity |
 | ADR-0026 | Minimum SampleMap and SampleZone model | Accepted | 6/10A/10D | [ADR](ADR-0026-minimum-sample-map-and-zone-model.md) | Zone and sample-map model with a declared sampler trigger; later amendments add first-match selection, reverse and PingPong; `SOUND-INV-026` |
 | ADR-0027 | Observation and analyzer ownership | Accepted | 0B/5/9/10E | [ADR](ADR-0027-observation-and-analyzer-ownership.md) | Analyzer nodes store authored intent only, and observation uses declared taps with bounded lossy subscriptions; Phase 9 verifies the live subscription contract, and any OSC consumer works under it; `SOUND-INV-022`, `HOST-INV-023` |
@@ -118,7 +117,6 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0089 | Threaded application observers and backend retirement | Accepted | 9 | [ADR](ADR-0089-threaded-application-observers.md) | Bounded owning observation lane and cold CPAL processor retirement; physical quiescence remains unqualified. The former application is not in this repository |
 | ADR-0101 | Phase 0B migration scope and consumer gates | Accepted | 0B/10A/10D/10E/11/12 | ADR (`pertylizer@3363410e:plans/v2/decisions/ADR-0101-phase-00b-migration-scope.md`) | Approved 22/4/49 catalog, named simplifications, retained OSC/contracts and Linux priority |
 | ADR-0102 | Best-effort V1 project import | Accepted | 10A/10D/12 | ADR (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`) | User-selected one-way conversion with explicit losses; native V2 semantics and safety remain authoritative |
-| ADR-0103 | Recording commit custody and bounded retries | Accepted | 10B | [ADR](ADR-0103-recording-commit-custody-and-retries.md) | Exact attempt/result acknowledgements, final publication cut, Arm-loss enumeration and explicit close/disposal |
 | ADR-0104 | V2 catalogue rewrite and V1 crate independence | Accepted | 10D/11/12 | [ADR](ADR-0104-v2-catalogue-and-crate-independence.md) | Full V2 rewrite; no V1 crates in V2 normal or build closures, with V1 oracles allowed in tests only; serialization-free core, with YAMS text kept in the script crate; amends `SOUND-INV-013` and ADR-0040 |
 | ADR-0105 | Envelope segment curve shaping and time scale | Accepted | 10D/11/12 | [ADR](ADR-0105-envelope-curves-and-time-scale.md) | Curve shaping and `time_scale` for envelope segments; amends ADR-0042 clause 1 |
 | ADR-0106 | Instrument oversampling in Sound Core | Accepted | 10D/11/12 | [ADR](ADR-0106-instrument-oversampling.md) | Per-instrument rate boundary and conversion filters, with qualification under P08-R001; extends ADR-0041 |
@@ -132,6 +130,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0114 | Removal of the mixed-producer route | Accepted | 9 | [ADR](ADR-0114-removal-of-the-mixed-producer-route.md) | One stream has compiled or live notes, never both; retires records 0075, 0076, 0078, 0079, 0081, 0088, 0090 and 0092–0100 |
 | ADR-0115 | Removal of unused engine hosts, recorders and voice continuation | Accepted | 9 | [ADR](ADR-0115-removal-of-unused-engine-hosts.md) | The simulated host, engine recorder, loop owner, live plan swap and voice continuation are gone; an edit while playing always resets |
 | ADR-0116 | Removal of the engine's Note source; four event shares | Accepted | 9 | [ADR](ADR-0116-removal-of-the-engine-note-source.md) | Note scripts run in Note Grids before playback, not in the engine; the event partition has four shares, and its numbers are the chosen values |
+| ADR-0117 | One take in memory, applied as an ordinary edit | Accepted | 9 | [ADR](ADR-0117-one-take-and-an-ordinary-edit.md) | Studio records keys over a loop only; the recorder keeps one take and applies it as one ordinary edit; the retry ledger and audio takes are gone |
 
 ### Reversible decisions
 

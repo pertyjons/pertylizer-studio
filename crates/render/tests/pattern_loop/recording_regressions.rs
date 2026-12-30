@@ -7,9 +7,8 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
  {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
-        RecordedNoteCount, RecordedPassCount, RecordedPassId, RecordingBytes, RecordingLimits,
-        RecordingQuantization, SourceInterval,
+        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
+        RecordedPassId, RecordingQuantization, SourceInterval,
     };
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
@@ -17,23 +16,12 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     let base_snap = service.read().snapshot().clone();
     let mut pcm = vec![0.0_f32; 256 * 2];
 
-    let make_limits = |notes: usize| RecordingLimits {
-        rows: CaptureRowCount::new(4),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(notes),
-        projection_bytes: RecordingBytes::new(1 << 20),
-        receipt_bytes: RecordingBytes::new(65_536),
-        pinned_bytes: RecordingBytes::new(1 << 24),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    };
+    let make_limits = |notes: usize| RecordedNoteCount::new(notes);
     let make_arm = |passes: usize| LoopNoteArmContext {
         base: base_snap.clone(),
         pattern: pattern_id,
         source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
-        destination: NoteDestination {
-            origin: ClipTick::new(0),
-            evidence: MappingEvidence::ExplicitPatternOrigin,
-        },
+        destination: ClipTick::new(0),
         mode: NoteCommitMode::Overdub,
         quantization: RecordingQuantization::Off,
         max_passes: RecordedPassCount::try_new(passes).unwrap(),
@@ -45,7 +33,7 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
     p_b5.arm_recording(LoopRecordConfig {
         arm: make_arm(1),
-        limits: make_limits(16),
+        max_notes: make_limits(16),
         lateness_allowance: FrameCount::new(8_192),
         monitor_input: true,
         count_in_frames: FrameCount::ZERO,
@@ -91,7 +79,7 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     let b6_limits = make_limits(4);
     p_b6.arm_recording(LoopRecordConfig {
         arm: make_arm(4),
-        limits: b6_limits,
+        max_notes: b6_limits,
         lateness_allowance: FrameCount::new(8_192),
         monitor_input: false,
         count_in_frames: FrameCount::ZERO,
@@ -176,7 +164,7 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
     p_b7.arm_recording(LoopRecordConfig {
         arm: make_arm(3),
-        limits: make_limits(32),
+        max_notes: make_limits(32),
         lateness_allowance: FrameCount::new(16_000),
         monitor_input: true,
         count_in_frames: FrameCount::ZERO,
@@ -324,7 +312,7 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     p_wrap
         .arm_recording(LoopRecordConfig {
             arm: make_arm(3),
-            limits: make_limits(16),
+            max_notes: make_limits(16),
             lateness_allowance: FrameCount::new(8_192),
             monitor_input: false,
             count_in_frames: FrameCount::ZERO,
@@ -374,7 +362,7 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     p_round_disarm
         .arm_recording(LoopRecordConfig {
             arm: make_arm(3),
-            limits: make_limits(16),
+            max_notes: make_limits(16),
             lateness_allowance: FrameCount::new(8_192),
             monitor_input: false,
             count_in_frames: FrameCount::ZERO,
@@ -415,7 +403,7 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     p_round_fence
         .arm_recording(LoopRecordConfig {
             arm: make_arm(3),
-            limits: make_limits(16),
+            max_notes: make_limits(16),
             lateness_allowance: FrameCount::new(8_192),
             monitor_input: false,
             count_in_frames: FrameCount::ZERO,
@@ -468,8 +456,7 @@ fn armed(
     use perty_engine::time::FrameDelta;
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        LoopNoteArmContext, MappingEvidence, NoteDestination, RecordedPassCount,
-        RecordingQuantization, SourceInterval,
+        LoopNoteArmContext, RecordedPassCount, RecordingQuantization, SourceInterval,
     };
 
     let (service, pattern, instrument) = open_subtractive_service(120.0, 960);
@@ -494,15 +481,12 @@ fn armed(
                 base,
                 pattern,
                 source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
-                destination: NoteDestination {
-                    origin: ClipTick::new(0),
-                    evidence: MappingEvidence::ExplicitPatternOrigin,
-                },
+                destination: ClipTick::new(0),
                 mode: NoteCommitMode::Overdub,
                 quantization: RecordingQuantization::Off,
                 max_passes: RecordedPassCount::try_new(passes).unwrap(),
             },
-            limits: limits(),
+            max_notes: limits(),
             lateness_allowance: FrameCount::new(100),
             monitor_input: true,
             count_in_frames: FrameCount::new(count_in),
@@ -937,17 +921,7 @@ fn an_event_before_the_last_one_of_its_key_is_refused() {
     }
 }
 
-fn limits() -> perty_project::authoring::recording::RecordingLimits {
-    use perty_project::authoring::recording::{
-        CaptureRowCount, RecordedNoteCount, RecordingBytes, RecordingLimits,
-    };
-    RecordingLimits {
-        rows: CaptureRowCount::new(4),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(16),
-        projection_bytes: RecordingBytes::new(1 << 20),
-        receipt_bytes: RecordingBytes::new(65_536),
-        pinned_bytes: RecordingBytes::new(1 << 24),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    }
+fn limits() -> perty_project::authoring::recording::RecordedNoteCount {
+    use perty_project::authoring::recording::RecordedNoteCount;
+    RecordedNoteCount::new(16)
 }

@@ -85,46 +85,6 @@ impl PatternLoopPlayback {
         }
     }
 
-    /// Audition selected passes from a completed take using the same joins, trims
-    /// and onset quantization as commit. Keep the caller's raw projection intact.
-    /// Replace needs muting of authored notes and cannot use an additive overlay.
-    pub fn preview_overdub(
-        &mut self,
-        id: OverlayTakeId,
-        draft: &LoopCommitDraft,
-        projection: &OwnedLoopNoteProjection,
-        limits: RecordingLimits,
-    ) -> Result<(LoopCommitPreview, OverlayUpdateReport), JobError> {
-        if draft.base.revision() != self.snapshot.revision() || draft.pattern != self.pattern {
-            return Err(preparation("Take target or base revision changed"));
-        }
-        if draft.mode != NoteCommitMode::Overdub || draft.recovery.is_some() {
-            return Err(preparation(
-                "Layered monitoring requires a complete overdub",
-            ));
-        }
-        let preview = preview_loop_commit(draft, projection, limits).map_err(preparation)?;
-        if preview.window.start() < self.clock.window().start()
-            || preview.window.end() > self.clock.window().end()
-        {
-            return Err(preparation(
-                "Take destination extends beyond playback window",
-            ));
-        }
-        let notes = preview
-            .inserted_notes
-            .iter()
-            .map(|note| OverlayNote {
-                start: note.draft.start,
-                duration: note.draft.duration,
-                pitch: note.draft.pitch,
-                velocity: note.draft.velocity,
-            })
-            .collect();
-        let report = self.set_take_overlay(id, notes)?;
-        Ok((preview, report))
-    }
-
     /// Install or update a temporary take overlay layer (for live layered monitoring of
     /// selected recorded passes before commit). Transactional on error.
     pub fn set_take_overlay(

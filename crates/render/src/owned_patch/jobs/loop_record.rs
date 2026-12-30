@@ -37,9 +37,9 @@ use perty_project::{
     authoring::{
         jobs::JobError,
         recording::{
-            LoopNoteArmContext, LoopSegmentEnding, NativeFrameError, OwnedLoopNoteProjection,
-            ProjectedLoopSegment, RecordedOccurrence, RecordedOccurrenceOrdinal, RecordedPassId,
-            RecordedSourceGeneration, RecordingLimits, RecordingQuantization,
+            LoopNoteArmContext, LoopSegmentEnding, OwnedLoopNoteProjection, ProjectedLoopSegment,
+            RecordedNoteCount, RecordedOccurrence, RecordedOccurrenceOrdinal, RecordedPassId,
+            RecordedSourceGeneration, RecordingQuantization,
         },
     },
     automation::SongTick,
@@ -53,7 +53,7 @@ use std::num::NonZeroU64;
 #[must_use]
 pub struct LoopRecordConfig {
     pub arm: LoopNoteArmContext,
-    pub limits: RecordingLimits,
+    pub max_notes: RecordedNoteCount,
     /// Maximum accepted age behind the active frontier (audible frontier once device
     /// consumption is reported, otherwise producer frontier) for concurrent delayed inputs.
     pub lateness_allowance: FrameCount,
@@ -75,12 +75,12 @@ pub(crate) struct ActiveLoopRecorder {
     next_event_serial: u64,
     sources: BTreeMap<RecordingSourceId, BoundSource>,
     events: Vec<RawCapturedEvent>,
-    /// Hard ceiling on raw events (`<= projection_notes * 2`); `NoteOn` reserves its own
+    /// Hard ceiling on raw events (`<= max_notes * 2`); `NoteOn` reserves its own
     /// `NoteOff` slot so capacity exhaustion can never orphan an already-captured note.
     max_raw_events: usize,
     /// Completed segment count plus worst-case remaining-pass segment reservations for every
-    /// currently held note, strictly bounded by `projection_notes` so a sealed take can never
-    /// fail `SealedLoopTake::project(limits)` due to multi-pass held-note expansion.
+    /// currently held note, strictly bounded by `max_notes` so a sealed take can never
+    /// fail `SealedLoopTake::project(max_notes)` due to multi-pass held-note expansion.
     completed_segments: usize,
     reserved_held_segments: usize,
     unsupported_events_refused: u64,
@@ -140,9 +140,9 @@ impl ActiveLoopRecorder {
         };
         let captured_pass_count = usize::from(base_loop_pass.is_some());
 
-        // Strictly honor `projection_notes`: at most 2 raw events (NoteOn + reserved NoteOff)
+        // Strictly honor `max_notes`: at most 2 raw events (NoteOn + reserved NoteOff)
         // per note, preallocated at arm time so capture never allocates unexpectedly.
-        let note_budget = config.limits.projection_notes.get();
+        let note_budget = config.max_notes.get();
         let max_raw_events = note_budget
             .checked_mul(2)
             .ok_or(JobError::Limit("recording event budget overflow"))?;

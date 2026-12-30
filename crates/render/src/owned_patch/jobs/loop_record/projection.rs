@@ -12,7 +12,6 @@ struct ActiveNote {
     start_pass_offset: usize,
     seg_start_tick: SongTick,
     seg_attack: bool,
-    onset_error: NativeFrameError,
 }
 
 struct ProjectedTakeParts {
@@ -260,8 +259,6 @@ impl ActiveLoopRecorder {
                                 end: end_tick,
                                 pitch: note.pitch,
                                 velocity: note.velocity,
-                                onset_error: note.onset_error,
-                                release_error: ev.frame_error,
                                 attack: note.seg_attack,
                                 continues: false,
                                 ending: LoopSegmentEnding::KeyRelease,
@@ -286,8 +283,6 @@ impl ActiveLoopRecorder {
                                 end: end_tick,
                                 pitch: prev.pitch,
                                 velocity: prev.velocity,
-                                onset_error: prev.onset_error,
-                                release_error: ev.frame_error,
                                 attack: prev.seg_attack,
                                 continues: false,
                                 ending: LoopSegmentEnding::SyntheticClosure {
@@ -306,7 +301,6 @@ impl ActiveLoopRecorder {
                                 start_pass_offset: pass_offset,
                                 seg_start_tick: event_tick,
                                 seg_attack: true,
-                                onset_error: ev.frame_error,
                             },
                         );
                     }
@@ -341,8 +335,6 @@ impl ActiveLoopRecorder {
                         end: fence_end,
                         pitch: note.pitch,
                         velocity: note.velocity,
-                        onset_error: note.onset_error,
-                        release_error: NativeFrameError::new(0),
                         attack: note.seg_attack,
                         continues: false,
                         ending: LoopSegmentEnding::SyntheticClosure {
@@ -367,8 +359,6 @@ impl ActiveLoopRecorder {
                         end: source_end,
                         pitch: note.pitch,
                         velocity: note.velocity,
-                        onset_error: note.onset_error,
-                        release_error: NativeFrameError::new(0),
                         attack: note.seg_attack,
                         continues: true,
                         ending: LoopSegmentEnding::LoopContinuation,
@@ -383,7 +373,6 @@ impl ActiveLoopRecorder {
                             start_pass_offset: note.start_pass_offset,
                             seg_start_tick: source_start,
                             seg_attack: false,
-                            onset_error: NativeFrameError::new(0),
                         },
                     );
                 }
@@ -403,8 +392,6 @@ impl ActiveLoopRecorder {
                         end: end_tick,
                         pitch: note.pitch,
                         velocity: note.velocity,
-                        onset_error: note.onset_error,
-                        release_error: NativeFrameError::new(0),
                         attack: note.seg_attack,
                         continues: false,
                         ending: LoopSegmentEnding::SyntheticClosure {

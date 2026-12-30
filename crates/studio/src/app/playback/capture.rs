@@ -1,7 +1,7 @@
-//! Records the keys played over a loop, from the worker to the document.
+//! Records the keys played over a loop, from the worker to the recorder.
 //!
 //! Core owns capture, pass boundaries and note lengths. This only decides when
-//! recording starts and ends, and hands the finished take to the document.
+//! recording starts and ends, and hands the finished take to the recorder.
 use super::sequence::PASSES_USED;
 use super::take::Part;
 use crate::app::phrase::Tone;
@@ -12,10 +12,8 @@ use perty_project::{
         jobs::JobError,
         operations::NoteCommitMode,
         recording::{
-            BackendError, CaptureState, LoopNoteArmContext, LoopSourceProgress, MappingEvidence,
-            NativeLoopSource, NoteDestination, OwnedLoopNoteProjection, ProjectedLoopSegment,
-            RecordedPassCount, RecordedPassId, RecordingBytes, RecordingLimits,
-            RecordingQuantization, SourceInterval,
+            LoopNoteArmContext, OwnedLoopNoteProjection, ProjectedLoopSegment, RecordedNoteCount,
+            RecordedPassCount, RecordedPassId, RecordingQuantization, SourceInterval,
         },
         revision::ProjectSnapshot,
     },
@@ -36,45 +34,34 @@ use std::{
 /// Passes one take can hold. Recording ends by itself after the last one.
 pub(in crate::app) const PASSES: usize = 32;
 
-/// Bytes a finished take can occupy. Core bounds its notes, see `recording_limits`.
-const TAKE_BYTES: RecordingBytes = RecordingBytes::new(4 << 20);
+/// The most note segments one take can hold. A key held from the first pass reserves
+/// one in every later pass, so this covers full chords.
+pub(in crate::app) const TAKE_NOTES: RecordedNoteCount = RecordedNoteCount::new(2048);
 
 type Shared = Arc<Mutex<Option<Finished>>>;
 
-struct Finished {
-    state: CaptureState,
-    projection: OwnedLoopNoteProjection,
+/// A take that has ended.
+#[derive(Clone)]
+pub(in crate::app) struct Finished {
+    /// Some keys were lost. The notes that arrived are whole.
+    pub lost: bool,
+    pub projection: OwnedLoopNoteProjection,
 }
 
-/// The document's end. It sees nothing until the worker has let go.
-struct Source(Shared);
+/// The recorder's end. It sees nothing until the worker has let go.
+pub(in crate::app) struct TakeSource(Shared);
 
-impl NativeLoopSource for Source {
-    fn prepare(&mut self, _: &LoopNoteArmContext) -> Result<(), BackendError> {
-        Ok(())
-    }
-    fn activate(&mut self) -> Result<(), BackendError> {
-        Ok(())
-    }
-    fn reserved_bytes(&self) -> RecordingBytes {
-        TAKE_BYTES
-    }
-    fn poll(&mut self) -> Result<LoopSourceProgress, BackendError> {
+impl TakeSource {
+    /// The take, once it has ended.
+    pub fn finished(&mut self) -> Result<Option<&Finished>, &'static str> {
         let Some(slot) = Arc::get_mut(&mut self.0) else {
-            return Ok(LoopSourceProgress::State(CaptureState::ArmedOrActive));
+            return Ok(None);
         };
-        Ok(match slot.get_mut() {
-            Ok(Some(finished)) => LoopSourceProgress::State(finished.state),
-            Ok(None) => LoopSourceProgress::Failed("Recording ended without a take"),
-            Err(_) => LoopSourceProgress::Failed("Recording failed"),
-        })
-    }
-    fn project(&mut self, _: RecordingLimits) -> Result<OwnedLoopNoteProjection, BackendError> {
-        Arc::get_mut(&mut self.0)
-            .and_then(|slot| slot.get_mut().ok())
-            .and_then(|finished| finished.as_ref())
-            .map(|finished| finished.projection.clone())
-            .ok_or(BackendError::State("Recording has not ended"))
+        match slot.get_mut() {
+            Ok(Some(finished)) => Ok(Some(finished)),
+            Ok(None) => Err("Recording ended without a take"),
+            Err(_) => Err("Recording failed"),
+        }
     }
 }
 
@@ -85,17 +72,15 @@ pub(in crate::app) struct Handoff {
     reason: String,
 }
 
-pub(in crate::app) fn handoff(
-    done: pert_ui::UiSender<String>,
-) -> (Box<dyn NativeLoopSource>, Handoff) {
+pub(in crate::app) fn handoff(done: pert_ui::UiSender<String>) -> (TakeSource, Handoff) {
     let shared = Shared::default();
-    let source = Source(shared.clone());
+    let source = TakeSource(shared.clone());
     let handoff = Handoff {
         shared: Some(shared),
         done,
         reason: String::new(),
     };
-    (Box::new(source), handoff)
+    (source, handoff)
 }
 
 impl Handoff {
@@ -103,14 +88,14 @@ impl Handoff {
         self.reason = reason.to_string();
     }
 
-    fn finish(mut self, take: &SealedLoopTake, state: CaptureState, limits: RecordingLimits) {
-        match take.project(limits) {
+    fn finish(mut self, take: &SealedLoopTake, lost: bool, max_notes: RecordedNoteCount) {
+        match take.project(max_notes) {
             Ok(projection) => {
                 if let Some(shared) = &self.shared {
                     *shared
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                        Some(Finished { state, projection });
+                        Some(Finished { lost, projection });
                 }
             }
             Err(error) => self.reason = error.to_string(),
@@ -120,7 +105,7 @@ impl Handoff {
 
 impl Drop for Handoff {
     fn drop(&mut self) {
-        // The document can only read the take once this end is gone.
+        // The recorder can only read the take once this end is gone.
         drop(self.shared.take());
         match self.done.send(std::mem::take(&mut self.reason)) {
             // Only one take exists at a time, so its single message always fits.
@@ -132,14 +117,14 @@ impl Drop for Handoff {
 /// A request to record, waiting for the loop to sound.
 pub(in crate::app) struct Arm {
     pub count_in: bool,
-    pub limits: RecordingLimits,
+    pub max_notes: RecordedNoteCount,
     pub handoff: Handoff,
 }
 
 /// Recording on the worker.
 pub(super) struct Active {
     source: RecordingSourceId,
-    limits: RecordingLimits,
+    max_notes: RecordedNoteCount,
     /// The first loop frame that is recorded.
     origin: FrameCount,
     beat: FrameCount,
@@ -173,7 +158,7 @@ impl Active {
         match Self::prepare(&arm, plan, base, pattern, held_keys) {
             Ok((source, origin, beat)) => Some(Self {
                 source,
-                limits: arm.limits,
+                max_notes: arm.max_notes,
                 origin,
                 beat,
                 gap: false,
@@ -214,23 +199,20 @@ impl Active {
         let lateness_allowance = FrameCount::new(u64::from(clock.rate().as_u32()));
         let song =
             |tick: ClipTick| SongTick::new(clock.anchor().as_u64().saturating_add(tick.as_u64()));
-        // The document keeps the armed mode and grid. Capture itself is never snapped.
+        // The recorder keeps the armed mode and grid. Capture itself is never snapped.
         let context = LoopNoteArmContext {
             base: base.clone(),
             pattern,
             source: SourceInterval::new(song(window.start()), song(window.end()))
                 .map_err(|e| refused(&e))?,
-            destination: NoteDestination {
-                origin: window.start(),
-                evidence: MappingEvidence::ExplicitPatternOrigin,
-            },
+            destination: window.start(),
             mode: NoteCommitMode::Overdub,
             quantization: RecordingQuantization::Off,
             max_passes: RecordedPassCount::try_new(PASSES).map_err(|e| refused(&e))?,
         };
         plan.arm_recording(LoopRecordConfig {
             arm: context,
-            limits: arm.limits,
+            max_notes: arm.max_notes,
             lateness_allowance,
             monitor_input: true,
             count_in_frames: lead,
@@ -312,12 +294,7 @@ impl Active {
             self.handoff.refuse("Recording ended without a take");
             return Ok(());
         };
-        let state = if self.gap {
-            CaptureState::Partial
-        } else {
-            CaptureState::Complete
-        };
-        self.handoff.finish(&take, state, self.limits);
+        self.handoff.finish(&take, self.gap, self.max_notes);
         Ok(())
     }
 

@@ -1,19 +1,6 @@
-//! Serial recording/application custody under ADR-0103. Runtime-only, no wire schema.
-mod audio;
-pub use audio::*;
-mod backend;
-mod context;
+//! Turns the passes of a recorded loop take into one ordinary note edit.
+//! A take lives in memory only, and whoever records it keeps it.
 mod loop_notes;
-pub use loop_notes::*;
-mod mixed;
-mod notes;
-pub use context::RecordingContext;
-pub use mixed::*;
-mod owner;
 mod types;
-pub use backend::*;
-pub use owner::*;
+pub use loop_notes::*;
 pub use types::*;
-
-#[cfg(test)]
-mod test_support;

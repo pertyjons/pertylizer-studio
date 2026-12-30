@@ -531,5 +531,5 @@ un-timestampable and un-reusable.
 - `Q` is raised above `QuantumOffset::MAX` by a superseding ADR-0037, which clause 4 turns into a build failure.
 - Measurement shows the per-event epoch field to be a material cost in the event queue, and a drain-at-preparation
   protocol is demonstrated race-free against a producer that is mid-stamp. Clause 17 would then shrink.
-- A V2 feature requires a persisted engine-epoch timestamp — recording takes under ADR-0024 are the plausible case —
+- A V2 feature requires a persisted engine-epoch timestamp — recording takes under record 0024 are the plausible case —
   which would revisit clause 7 rather than quietly weaken it.

@@ -9,10 +9,9 @@ use super::*;
 fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_cleanly() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        CaptureRowCount, CarryOutPolicy, LoopNoteArmContext, LoopPassSelection, LoopSegmentEnding,
-        MappingEvidence, NoteDestination, RecordedNoteCount, RecordedPassCount, RecordedPassId,
-        RecordingBytes, RecordingLimits, RecordingQuantization, SourceInterval,
-        preview_loop_commit,
+        CarryOutPolicy, LoopNoteArmContext, LoopPassSelection, LoopSegmentEnding,
+        RecordedNoteCount, RecordedPassCount, RecordedPassId, RecordingQuantization,
+        SourceInterval, preview_loop_commit,
     };
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
@@ -23,23 +22,12 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
     let pass_frames = player.clock().loop_frames().as_u64();
     assert_eq!(pass_frames, 24_000);
 
-    let limits = RecordingLimits {
-        rows: CaptureRowCount::new(4),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(256),
-        projection_bytes: RecordingBytes::new(1 << 20),
-        receipt_bytes: RecordingBytes::new(65_536),
-        pinned_bytes: RecordingBytes::new(1 << 24),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    };
+    let max_notes = RecordedNoteCount::new(256);
     let arm = LoopNoteArmContext {
         base: base_snap.clone(),
         pattern: pattern_id,
         source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
-        destination: NoteDestination {
-            origin: ClipTick::new(0),
-            evidence: MappingEvidence::ExplicitPatternOrigin,
-        },
+        destination: ClipTick::new(0),
         mode: NoteCommitMode::Overdub,
         quantization: RecordingQuantization::Off,
         max_passes: RecordedPassCount::try_new(4).unwrap(),
@@ -47,7 +35,7 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
     player
         .arm_recording(LoopRecordConfig {
             arm: arm.clone(),
-            limits,
+            max_notes,
             lateness_allowance: FrameCount::new(4096),
             monitor_input: true,
             count_in_frames: FrameCount::ZERO,
@@ -232,7 +220,7 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
     assert_eq!(sealed.passes().len(), 3);
 
     // Project into canonical OwnedLoopNoteProjection and verify every segment invariant:
-    let projection = sealed.project(limits).unwrap();
+    let projection = sealed.project(max_notes).unwrap();
     let pass1 = RecordedPassId::try_new(1).unwrap();
     let pass2 = RecordedPassId::try_new(2).unwrap();
     let pass3 = RecordedPassId::try_new(3).unwrap();
@@ -283,26 +271,20 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
         }
     );
 
-    // Feed directly into preview_loop_commit AND PatternLoopPlayback::preview_overdub!
+    // Feed directly into preview_loop_commit.
     let draft = arm.draft(
         LoopPassSelection::try_new(vec![pass1, pass2, pass3]).unwrap(),
         CarryOutPolicy::Refuse,
     );
     // The take has a pedal and refused data, which notes cannot express.
     assert!(projection.controllers);
-    assert!(preview_loop_commit(&draft, &projection, limits).is_err());
+    assert!(preview_loop_commit(&draft, &projection).is_err());
     let projection = perty_project::authoring::recording::OwnedLoopNoteProjection {
         controllers: false,
         ..projection
     };
-    let commit_preview = preview_loop_commit(&draft, &projection, limits).unwrap();
+    let commit_preview = preview_loop_commit(&draft, &projection).unwrap();
     assert_eq!(commit_preview.inserted_notes.len(), 3);
-
-    let overlay_id = OverlayTakeId::try_new(42).unwrap();
-    let (overdub_preview, _) = player
-        .preview_overdub(overlay_id, &draft, &projection, limits)
-        .unwrap();
-    assert_eq!(overdub_preview.inserted_notes.len(), 3);
 
     player.interrupt().unwrap();
 }
@@ -311,8 +293,7 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
 fn pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retention() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
-        RecordedNoteCount, RecordedPassCount, RecordingBytes, RecordingLimits,
+        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
         RecordingQuantization, SourceInterval,
     };
 
@@ -338,23 +319,12 @@ fn pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retenti
     let mut player =
         PatternLoopPlayback::prepare_pattern(&restricted_snap, pattern_id, instrument_id, rate)
             .unwrap();
-    let limits = RecordingLimits {
-        rows: CaptureRowCount::new(4),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(64),
-        projection_bytes: RecordingBytes::new(1 << 20),
-        receipt_bytes: RecordingBytes::new(65_536),
-        pinned_bytes: RecordingBytes::new(1 << 24),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    };
+    let max_notes = RecordedNoteCount::new(64);
     let arm = LoopNoteArmContext {
         base: restricted_snap.clone(),
         pattern: pattern_id,
         source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
-        destination: NoteDestination {
-            origin: ClipTick::new(0),
-            evidence: MappingEvidence::ExplicitPatternOrigin,
-        },
+        destination: ClipTick::new(0),
         mode: NoteCommitMode::Overdub,
         quantization: RecordingQuantization::Off,
         max_passes: RecordedPassCount::try_new(2).unwrap(),
@@ -364,7 +334,7 @@ fn pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retenti
     player
         .arm_recording(LoopRecordConfig {
             arm,
-            limits,
+            max_notes,
             lateness_allowance: FrameCount::new(4096),
             monitor_input: true,
             count_in_frames: FrameCount::new(1024),

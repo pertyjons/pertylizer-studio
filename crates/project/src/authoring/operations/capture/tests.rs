@@ -437,7 +437,7 @@ fn failed_and_abandoned_rollbacks_preserve_a_real_redo_suffix() {
     let dropped = core
         .prepare_rollback(before.revision().expected(), &original)
         .unwrap();
-    assert!(dropped.changes_document());
+    assert!(dropped.change.is_some());
     drop(dropped);
     assert_eq!(history_identity(&core), history);
     let prepared = core
@@ -470,7 +470,7 @@ fn full_history_refuses_changed_rollback_during_preparation_and_still_allows_noo
     let refused = core
         .prepare_rollback(before.revision().expected(), &original)
         .unwrap();
-    assert!(!refused.changes_document());
+    assert!(refused.change.is_none());
     let result = core.finish_preparation(refused).unwrap();
     assert_eq!(result.diagnostics()[0].code, DiagnosticCode::ResourceLimit);
     assert_eq!(

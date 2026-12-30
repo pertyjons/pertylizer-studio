@@ -20,7 +20,7 @@ mod state;
 mod stop;
 mod underrun;
 mod updates;
-pub(super) use capture::{Arm, Live, PASSES, handoff, parts};
+pub(super) use capture::{Arm, Live, PASSES, TAKE_NOTES, TakeSource, handoff, parts};
 use changes::{has_placed_pattern, sounds_the_same};
 pub(super) use levels::MeterWindow;
 use load::Load;

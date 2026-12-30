@@ -38,7 +38,6 @@ impl RecordedPassCount {
 }
 
 /// Validated non-empty, duplicate-free set of pass IDs chosen for commit or preview.
-/// Stored as an exact-length boxed slice so retained pin accounting never exceeds `len`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub struct LoopPassSelection {
@@ -80,13 +79,6 @@ impl LoopPassSelection {
     pub fn contains(&self, pass: RecordedPassId) -> bool {
         self.passes.contains(&pass)
     }
-
-    pub(in super::super) fn retained_bytes(&self) -> Option<u64> {
-        self.passes
-            .len()
-            .checked_mul(size_of::<RecordedPassId>())
-            .and_then(|bytes| u64::try_from(bytes).ok())
-    }
 }
 
 /// Explicit policy for a selected note that carries out past the last contiguous selected pass.
@@ -120,8 +112,6 @@ pub struct ProjectedLoopSegment {
     pub end: SongTick,
     pub pitch: MidiNote,
     pub velocity: NoteVelocity,
-    pub onset_error: NativeFrameError,
-    pub release_error: NativeFrameError,
     /// `true` when the physical onset occurred in this pass; `false` for a carry-in.
     pub attack: bool,
     /// `true` when the physical occurrence continues past this pass's end into the next pass.

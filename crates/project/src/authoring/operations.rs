@@ -12,12 +12,7 @@ pub use asset_collection::{
     AssetCollectionEntry, AssetCollectionError, AssetCollectionLimits, AssetCollectionOutcome,
     AssetCollectionPlan, AssetCollectionReport, AssetCollectionStatus,
 };
-mod audio_import;
 mod audit;
-pub use audio_import::{
-    InsertRecordedSampler, RecordedAudioDraft, RecordedAudioMaterialError, RecordedAudioTrigger,
-    RecordedSampleDraft, RecordedSamplerDraft, RecordedSamplerInsertionError,
-};
 mod editing;
 mod grids;
 pub use grids::GridEdit;
@@ -250,40 +245,8 @@ impl ApplicationCore {
                 "atomic edit exceeds the operation-count limit",
             ));
         }
-        let material_bytes = if let [ProjectOperation::InsertRecordedSampler(request)] =
-            edit.0.as_slice()
-        {
-            let required = request.insertion_preparation_bytes().map_err(|error| {
-                EditError::RecordedMaterial(error).at(DiagnosticPath::Candidate)
-            })?;
-            if required.as_u64() > self.limits.preparation_bytes.as_u64() {
-                return Err(diagnostic(
-                    DiagnosticCode::ResourceLimit,
-                    DiagnosticPath::Candidate,
-                    "recorded audio input and native material exceed the preparation-byte limit",
-                ));
-            }
-            // incoming_bytes already charges the one PCM payload below. Keep
-            // its header and other input/material storage in the extra charge.
-            required
-                .as_u64()
-                .checked_sub(
-                    u64::try_from(request.pcm().asset().bytes().len()).map_err(|_| {
-                        EditError::Invalid("recorded PCM length overflow")
-                            .at(DiagnosticPath::Candidate)
-                    })?,
-                )
-                .ok_or_else(|| {
-                    EditError::Invalid("invalid recorded material accounting")
-                        .at(DiagnosticPath::Candidate)
-                })?
-        } else {
-            0
-        };
         let mut candidate = before.document().candidate();
         let mut state = OperationState::new(self.owner.admitted_assets().clone());
-        state.additional_preparation_bytes = material_bytes;
-        let sole_operation = edit.0.len() == 1;
         let operations = match edit.0.as_slice() {
             [ProjectOperation::ForkInstrument(request)] => {
                 candidate = fork::prepare(&self.owner, &before, request, self.limits, &mut state)?;
@@ -299,12 +262,6 @@ impl ApplicationCore {
                 return Err(
                     EditError::Invalid("song reset must be the first atomic operation").at(path),
                 );
-            }
-            if !sole_operation && matches!(operation, ProjectOperation::InsertRecordedSampler(_)) {
-                return Err(EditError::Invalid(
-                    "recorded sampler insertion must be the sole atomic operation",
-                )
-                .at(path));
             }
             let new_track = apply_operation(
                 &mut candidate,

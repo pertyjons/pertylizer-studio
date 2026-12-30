@@ -80,8 +80,6 @@ impl EditedEntity {
 
 #[derive(Debug, Error)]
 pub(super) enum EditError {
-    #[error(transparent)]
-    RecordedMaterial(#[from] RecordedAudioMaterialError),
     #[error("cannot allocate a fresh domain identity: {0}")]
     Allocation(#[from] AllocationError),
     #[error("requested target kind, role or owner is unavailable: {0:?}")]
@@ -100,14 +98,6 @@ pub(super) enum EditError {
 impl EditError {
     pub(super) fn at(self, path: DiagnosticPath) -> OperationDiagnostic {
         let (code, path) = match &self {
-            Self::RecordedMaterial(error) => (
-                match error {
-                    RecordedAudioMaterialError::Definition(_)
-                    | RecordedAudioMaterialError::Encoding(_) => DiagnosticCode::InvalidOperation,
-                    _ => DiagnosticCode::ResourceLimit,
-                },
-                path,
-            ),
             Self::Allocation(AllocationError::Exhausted | AllocationError::AbortedBatch) => {
                 (DiagnosticCode::CounterExhausted, path)
             }

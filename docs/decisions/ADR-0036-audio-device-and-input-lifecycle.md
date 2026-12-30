@@ -7,7 +7,7 @@
 | Phase | 0B/9 |
 | Created | 2026-09-11 |
 | Last reviewed | 2026-09-11 |
-| Related | ADR-0021, ADR-0022, ADR-0024, ADR-0032, ADR-0038 |
+| Related | ADR-0021, ADR-0022, ADR-0032, ADR-0038 |
 | Supersedes | — |
 | Superseded by | — |
 
@@ -15,12 +15,12 @@
 
 This choice binds host resource ownership, the real-time boundary, recording
 failure semantics and the user's experience of device loss. The user selected
-this decision first, followed by ADR-0024, as preparation for Phase 9. Both are
+this decision first, followed by record 0024, as preparation for Phase 9. Both are
 entry decisions in the master plan (`pertylizer@3363410e:plans/v2/master-plan.md#phase-9-live-integration-and-immutable-plan-swapping`).
 
-The user accepted this lifecycle together with ADR-0024 on 2026-09-11.
+The user accepted this lifecycle together with record 0024 on 2026-09-11.
 Production-adapter enablement still has the gates below.
-ADR-0022 still owns clock mapping and latency compensation; ADR-0024 owns the
+ADR-0022 still owns clock mapping and latency compensation; record 0024 owns the
 recording result at an interruption. The coupled interruption boundary is
 accepted together. Plan crossfades, live-note migration and general transport
 activation remain with ADR-0009, ADR-0010 and ADR-0050's open live obligations.
@@ -157,7 +157,7 @@ identity refuses selection; equal names are not proof of the same device.
 ### Device loss and recovery defaults
 
 Unexpected input or output loss stops transport, finalizes any active recording
-as interrupted under ADR-0024, and disables monitoring. Keep the selected device
+as interrupted under record 0024, and disables monitoring. Keep the selected device
 request and expose which connection failed. After detecting loss, callbacks
 that still run produce silence; do not replay stale input or advance musical
 playback to catch up with elapsed wall time.
@@ -187,7 +187,7 @@ Monitoring and recording have separate loss policies. Monitoring may discard a
 documented portion of stale input to restore its admitted latency window; the
 affected range and counters are observable. It must not make a hidden backlog
 grow. Recording cannot inherit that eviction: once capture accepts data, retain
-it on ADR-0024's custodial path. Capture exhaustion or an input discontinuity
+it on record 0024's custodial path. Capture exhaustion or an input discontinuity
 ends an interrupted/partial take rather than reporting complete audio with an
 unmarked hole. Worker or GUI backpressure never blocks an input callback.
 
@@ -239,7 +239,7 @@ and write their current specifications. The current contract is
 [spec-host-io-lifecycle.md](../specs/spec-host-io-lifecycle.md), registered with prefix `IO`.
 The [host profile](../specs/spec-host-profile-and-render-limits.md) incorporates
 the recording units, reservation rules and lifecycle link in the same change.
-Together ADR-0024 and ADR-0036 discharge Phase 9's entry-decision requirement.
+Together record 0024 and ADR-0036 discharge Phase 9's entry-decision requirement.
 
 ADR-0022 still gates production mapping/latency and the capture allowance;
 ADR-0052 still gates real loop-boundary production. Phase 10A/10B/10D still own
@@ -270,11 +270,11 @@ acceptance. Optional implementation detail does not.
 ### Policy-completion review
 
 The 2026-09-11 follow-up makes the state machine per connection generation and
-closes the interrupted-take reference against ADR-0024's fenced sealing policy.
+closes the interrupted-take reference against record 0024's fenced sealing policy.
 A fresh Claude Sonnet reader reviewed the complete coupled revision with
 read-only tools, MCP and delegation disabled, and found no lifecycle defects.
 The recording-side findings and their successful focused reread are recorded
-in ADR-0024's policy-completion review. This review does not accept either
+in record 0024's policy-completion review. This review does not accept either
 proposal or qualify a hardware integration.
 
 ### Acceptance review

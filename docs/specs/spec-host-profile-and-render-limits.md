@@ -39,7 +39,7 @@ It fixes:
   [ADR-0022](../decisions/ADR-0022-hardware-time-mapping.md) owns them and is deferred.
 - **Job bounds.** [ADR-0028](../decisions/ADR-0028-long-running-job-contract.md) and the
   [job contract](spec-long-running-jobs.md) own render tail, output size, pre-roll and quality presets.
-- **What a tap (ADR-0027), a send (ADR-0034) or a take (ADR-0024) means.** This specification carries capacities only.
+- **What a tap (ADR-0027), a send (ADR-0034) or a take (ADR-0117) means.** This specification carries capacities only.
   The [Sound Core render contract](spec-sound-core-render-contract.md) owns the meaning of a channel layout.
 
 ## Terminology

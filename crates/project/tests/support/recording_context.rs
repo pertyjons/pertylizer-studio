@@ -1,12 +1,8 @@
 //! Shared canonical document and budgets for recording witnesses.
 #[path = "note_rack_fixture.rs"]
 mod canonical;
-use perty_project::{
-    authoring::{
-        application::ApplicationService, copy::*, operations::*, recording::*, revision::*,
-    },
-    automation::SongTick,
-    notes::ClipTick,
+use perty_project::authoring::{
+    application::ApplicationService, copy::*, operations::*, revision::*,
 };
 
 pub fn service<P>(history: usize) -> ApplicationService<P> {
@@ -33,28 +29,4 @@ pub fn service<P>(history: usize) -> ApplicationService<P> {
         )
         .unwrap(),
     )
-}
-pub fn limits() -> RecordingLimits {
-    RecordingLimits {
-        rows: CaptureRowCount::new(2),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(64),
-        projection_bytes: RecordingBytes::new(16384),
-        receipt_bytes: RecordingBytes::new(32768),
-        pinned_bytes: RecordingBytes::new(1_000_000),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    }
-}
-pub fn context(base: ProjectSnapshot, mode: NoteCommitMode) -> ArmContext {
-    ArmContext {
-        pattern: base.document().data().patterns[0].id,
-        base,
-        source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
-        destination: NoteDestination {
-            origin: ClipTick::new(0),
-            evidence: MappingEvidence::ExplicitPatternOrigin,
-        },
-        mode,
-        quantization: RecordingQuantization::Off,
-    }
 }

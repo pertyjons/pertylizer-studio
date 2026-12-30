@@ -91,7 +91,7 @@ still describe the former repository.
 | Q3 | Connect, keep or remove voice continuation over a plan change? **Answered 2026-12-30: removed**, see [ADR-0115](../docs/decisions/ADR-0115-removal-of-unused-engine-hosts.md). |
 | Q4 | Keep or remove the engine's own Note scripts? **Answered 2026-12-30: removed**, see [ADR-0116](../docs/decisions/ADR-0116-removal-of-the-engine-note-source.md). |
 | Q5 | Solo is an edit of the other tracks' mutes and is saved. The specification calls it runtime state. |
-| Q6 | A take that lost keys can only be discarded. ADR-0024 asks for a choice to keep the rest. |
+| Q6 | A take that lost keys can only be discarded. record 0024 asks for a choice to keep the rest. |
 | Q7 | Playing keys over a loop shipped with provisional event capacities. **Answered 2026-12-30:** the values are the chosen ones, see [ADR-0116](../docs/decisions/ADR-0116-removal-of-the-engine-note-source.md). |
 | Q8 | Accept the built rules as records: ADR-0003 (event segmentation), ADR-0012 (the latest automation value wins) and ADR-0020 (seven crates)? Close ADR-0010 and ADR-0030? Record the one-quantum modulation cut, which ADR-0033 rules out? |
 | Q9 | The sampler plays a loop crossfade that ADR-0026 calls unread, and the exclusive loop accepts voice stealing that record 0065 refuses. Both need a recorded decision. |
@@ -99,12 +99,12 @@ still describe the former repository.
 | Q11 | `--mcp` edits projects without the grants and frame limits that the MCP specification requires of the bounded hosts. |
 | Q12 | `ui_activity` was added to the lab without the decision that ADR-0109 asks for. **Answered 2026-12-29: approved** as `studio_activity`, see [ADR-0110](../docs/decisions/ADR-0110-lab-ui-automation.md). |
 | Q13 | `host::pulse` implements the count-in of record 0072, but Studio has its own metronome and nothing uses the engine's. Keep or remove? |
-| Q14 | A take that becomes full is labelled `Complete`. ADR-0024 asks for `Partial`. |
+| Q14 | A take that becomes full is labelled `Complete`. record 0024 asks for `Partial`. |
 | Q15 | ADR-0013 makes the keyboard octave a saved preference. Studio forgets it when it closes. |
-| Q16 | The finished take keeps the notes of each pass, not the raw events or the times of late keys, which ADR-0024 asks for. |
+| Q16 | The finished take keeps the notes of each pass, not the raw events or the times of late keys, which record 0024 asks for. |
 | Q17 | A pattern loop starts a held note again after a seek or a structural edit. An arrangement seek leaves it silent until its next onset. Should both do the same? |
 | Q18 | **Apply** in the Record panel removes the whole take, also the passes that were not chosen. TAKE-INV-003 says that they are kept. |
-| Q19 | A take that ends because the audio device failed is labelled `Complete`, and the panel tells the reason. ADR-0024 separates an interrupted take. |
+| Q19 | A take that ends because the audio device failed is labelled `Complete`, and the panel tells the reason. record 0024 separates an interrupted take. |
 | Q20 | Analyze and `--audition` render outside the job registry. Must they become jobs? |
 
 ### Documents

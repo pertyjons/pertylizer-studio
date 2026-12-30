@@ -83,11 +83,6 @@ use perty_engine::{
 use perty_project::{
     authoring::{
         jobs::{JobError, JobStage},
-        operations::NoteCommitMode,
-        recording::{
-            LoopCommitDraft, LoopCommitPreview, OwnedLoopNoteProjection, RecordingLimits,
-            preview_loop_commit,
-        },
         revision::{ProjectRevision, ProjectSnapshot},
     },
     automation::SongTick,
@@ -144,7 +139,6 @@ pub struct PatternLoopPlayback {
     params: LiveParameterTable,
     param_warning: Option<String>,
     version: Option<UpdateVersion>,
-    active_overrides: BTreeMap<LiveParameterTarget, ParameterValue>,
     active_recording: Option<ActiveLoopRecorder>,
     sealed_recording: Option<SealedLoopTake>,
     next_recording_source_gen: u64,
