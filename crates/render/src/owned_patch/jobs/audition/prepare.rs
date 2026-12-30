@@ -24,18 +24,6 @@ pub(super) fn check_pitch(
     Ok(())
 }
 
-#[cfg(test)]
-pub(super) fn live_cutoff(
-    slot: perty_engine::plan::ParameterSlot,
-    rate: perty_engine::plan::ControlRate,
-    mut note_targets: impl Iterator<Item = perty_engine::plan::ParameterSlot>,
-    mut note_magnitudes: impl Iterator<Item = perty_engine::plan::ParameterSlot>,
-) -> bool {
-    rate == perty_engine::plan::ControlRate::Quantum
-        && !note_targets.any(|target| target == slot)
-        && !note_magnitudes.any(|target| target == slot)
-}
-
 impl Audition {
     /// Does not inspect track assignments or require patterns or placements.
     /// Each requested filter is resolved against this plan before the first note.

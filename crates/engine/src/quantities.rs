@@ -1166,18 +1166,6 @@ impl ChannelIndex {
     /// The first channel, which every layout has.
     pub const FIRST: Self = Self(0);
 
-    /// A channel of `layout`.
-    pub fn in_layout(index: usize, layout: ChannelLayout) -> Result<Self, QuantityError> {
-        let raw = u16::try_from(index)
-            .ok()
-            .filter(|_| index < layout.channels());
-        raw.map(Self).ok_or(QuantityError::OutOfRange {
-            quantity: "ChannelIndex",
-            value: index as u64,
-            maximum: layout.channels() as u64,
-        })
-    }
-
     /// The index.
     pub const fn get(self) -> usize {
         self.0 as usize

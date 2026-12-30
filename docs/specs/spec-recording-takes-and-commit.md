@@ -117,7 +117,7 @@ A row names the tests that pin the rule and any gap.
 
 | Rule | Tests and gaps |
 |---|---|
-| TAKE-INV-001 | `a_failure_with_lost_keys_keeps_a_partial_take`, `lost_keys_end_the_take_as_partial`, `keys_that_wait_at_the_stop_belong_to_the_take`, `pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_cleanly`. |
+| TAKE-INV-001 | `a_failure_with_lost_keys_keeps_a_partial_take`, `lost_keys_end_the_take_as_partial`, `keys_that_wait_at_the_stop_belong_to_the_take`, `pattern_loop_live_recording_concurrent_sources_wraps_and_commits_cleanly`. |
 | TAKE-INV-002 | `count_in_waits_for_a_loop_start_and_records_nothing_before_it`, `releasing_all_keys_ends_the_recorded_notes`, `pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retention`. Gap: no test covers a repeated key-down. |
 | TAKE-INV-003 | `isolated_carry_in_and_gapped_selection_refuse`, `carry_out_refuses_by_default_and_trims_when_opted_in`, `contiguous_multi_pass_joins_into_single_note_without_duplicate_attack`. |
 | TAKE-INV-004 | `ten_passes_keep_their_timing_at_every_rate_tempo_and_block`, `exhaustive_pass_refuses_interior_inversion_and_conversion_failure`, `nearest_ties_and_plateaus_choose_earliest_tick_in_interval`. |

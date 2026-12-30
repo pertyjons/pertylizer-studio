@@ -62,52 +62,10 @@ impl PatternLoopPlayback {
         Ok(id)
     }
 
-    /// Explicitly fence a bound recording source at engine time `at`.
-    ///
-    /// Releases any monitor voices currently held on `source` so no voice is stranded,
-    /// refuses subsequent events from `source` at `>= at` with `RefusedSourceFenced`, and
-    /// non-destructively seals the take once all bound sources are fenced while leaving
-    /// sequenced playback running undisturbed.
-    pub fn fence_recording_source(
-        &mut self,
-        source: RecordingSourceId,
-        at: SampleTime,
-    ) -> Result<bool, JobError> {
-        let outcome = {
-            let Some(recorder) = self.active_recording.as_mut() else {
-                return Err(preparation(
-                    "No active loop recording session to fence source",
-                ));
-            };
-            recorder.fence_source(source, at, &self.clock)?
-        };
-        for key in outcome.monitor_release_keys {
-            let _ = self.monitor_note_off(key);
-        }
-        if outcome.all_fenced {
-            let (sealed, remaining_keys) = {
-                let Some(recorder) = self.active_recording.as_mut() else {
-                    return Ok(true);
-                };
-                let sealed = recorder.seal(LoopRecordSealReason::AllSourcesFenced, &self.clock)?;
-                let keys = recorder.drain_all_monitored_keys();
-                (sealed, keys)
-            };
-            self.active_recording = None;
-            self.sealed_recording = Some(sealed);
-            for key in remaining_keys {
-                let _ = self.monitor_note_off(key);
-            }
-        }
-        Ok(outcome.all_fenced)
-    }
-
     /// Offer a timestamped live input event from `source` to the armed recording session.
     ///
     /// Raw capture always runs BEFORE live monitoring voice admission: a monitoring refusal
-    /// (voice limit, key range, or stream capacity) never erases captured input. Delayed
-    /// historical events (`at < fence.at`) on an already-fenced source are captured without
-    /// spawning new live monitor voices that could never be released after the fence.
+    /// (voice limit, key range, or stream capacity) never erases captured input.
     pub fn push_recording_input(
         &mut self,
         source: RecordingSourceId,
@@ -120,15 +78,9 @@ impl PatternLoopPlayback {
                     "No active loop recording session to receive input",
                 ));
             };
-            let already_fenced = recorder.is_source_fenced(source);
             let disp = recorder.push_input(source, at, event, &self.clock)?;
             let monitor = recorder.monitor_input()
-                && !already_fenced
-                && !matches!(
-                    disp,
-                    CaptureEventDisposition::RefusedUnknownSource
-                        | CaptureEventDisposition::RefusedSourceFenced
-                );
+                && !matches!(disp, CaptureEventDisposition::RefusedUnknownSource);
             (disp, monitor)
         };
         let monitor = if should_monitor {
@@ -146,7 +98,7 @@ impl PatternLoopPlayback {
                     let out = self.monitor_note_off(key);
                     // Both `Queued` and `StreamCapacity` decrement `active_monitor` (the latter
                     // enqueues into `pending_monitor_releases`), so decrement `monitored_held`
-                    // on both to prevent a later fence from releasing another source's voice.
+                    // on both to prevent a seal from releasing another source's voice.
                     if matches!(
                         out,
                         MonitorDispatchOutcome::Queued
@@ -213,7 +165,7 @@ impl PatternLoopPlayback {
         Ok(sealed)
     }
 
-    /// Borrow the most recently sealed take (from disarm, stop, panic, source fence, or pass limit).
+    /// Borrow the most recently sealed take (from disarm, stop, panic, or pass limit).
     pub fn sealed_recording(&self) -> Option<&SealedLoopTake> {
         self.sealed_recording.as_ref()
     }

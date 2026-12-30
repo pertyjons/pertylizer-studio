@@ -89,8 +89,6 @@ pub enum CaptureEventDisposition {
     CountInIgnored,
     /// Source was not bound to the active recording session.
     RefusedUnknownSource,
-    /// Source was already fenced at or before the event's timestamp.
-    RefusedSourceFenced,
     /// Event timestamp precedes the armed capture origin.
     RefusedBeforeWindow,
     /// Event timestamp falls behind the producer frontier by more than `lateness_allowance`.

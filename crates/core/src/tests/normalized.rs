@@ -59,9 +59,6 @@ fn normalized_and_bipolar_checked_saturating_and_conversions() {
     assert_eq!(NormalizedValue::saturating(0.5), NormalizedValue::CENTER);
 
     // NormalizedValue conversions & ordering
-    assert_eq!(NormalizedValue::MIN.to_bipolar(), BipolarValue::MIN);
-    assert_eq!(NormalizedValue::CENTER.to_bipolar(), BipolarValue::ZERO);
-    assert_eq!(NormalizedValue::MAX.to_bipolar(), BipolarValue::MAX);
     assert_eq!(NormalizedValue::MIN.invert(), NormalizedValue::MAX);
     assert_eq!(NormalizedValue::MAX.invert(), NormalizedValue::MIN);
     assert_eq!(
@@ -128,9 +125,6 @@ fn normalized_and_bipolar_checked_saturating_and_conversions() {
     );
 
     // BipolarValue conversions, Neg & ordering
-    assert_eq!(BipolarValue::MIN.to_normalized(), NormalizedValue::MIN);
-    assert_eq!(BipolarValue::ZERO.to_normalized(), NormalizedValue::CENTER);
-    assert_eq!(BipolarValue::MAX.to_normalized(), NormalizedValue::MAX);
     assert_eq!(-BipolarValue::MAX, BipolarValue::MIN);
     assert_eq!((-BipolarValue::ZERO).as_f32().to_bits(), NEG_ZERO_BITS);
     assert_eq!(

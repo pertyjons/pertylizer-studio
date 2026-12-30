@@ -117,9 +117,6 @@ impl SampleRate {
     /// DVD / standard digital audio rate (48 kHz).
     pub const DVD_QUALITY: Self = Self(48_000.0);
 
-    /// High-resolution audio rate (96 kHz).
-    pub const HIGH_RES: Self = Self(96_000.0);
-
     /// Engine-wide sample-rate ceiling (192 kHz, kept in sync with
     /// [`DeviceSampleRate::MAX_SUPPORTED`]).
     pub const MAX_SUPPORTED: Self = Self(192_000.0);

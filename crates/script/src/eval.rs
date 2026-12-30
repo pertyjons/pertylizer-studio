@@ -293,8 +293,7 @@ impl RegisterFile {
 ///
 /// Construct once before a block loop, call [`Self::prepare_for`] for the active
 /// [`CompiledScript`] to pre-load its scalar constants into the register file,
-/// and pass `&mut EvalWorkspace` to [`CompiledScript::eval_audio_sample`] or
-/// [`CompiledScript::eval_audio_sample_with_history`]. Call [`Self::prepare_for`]
+/// and pass `&mut EvalWorkspace` to [`CompiledScript::eval_audio_sample_with_history`]. Call [`Self::prepare_for`]
 /// again whenever reusing the workspace for a different script.
 pub struct EvalWorkspace {
     regs: [f32; MAX_REGISTERS],
@@ -426,23 +425,6 @@ impl CompiledScript {
             slots[0] = Some(self.mono_output(ws));
         }
         slots
-    }
-
-    /// Evaluate one audio-rate sample into `(left, right)` using a warm
-    /// [`EvalWorkspace`] and precomputed `dt`. When `mono_output` is true, an
-    /// unwritten right channel duplicates left; otherwise it stays `0.0`.
-    /// Real-time safe.
-    #[must_use]
-    #[inline]
-    pub fn eval_audio_sample(
-        &self,
-        sources: &[f32],
-        regs: &mut RegisterFile,
-        dt: f32,
-        mono_output: bool,
-        ws: &mut EvalWorkspace,
-    ) -> (f32, f32) {
-        self.eval_audio_sample_with_history(sources, regs, dt, mono_output, &mut [], ws)
     }
 
     /// Evaluate one audio-rate sample into `(left, right)` with a per-instance

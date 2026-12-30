@@ -84,14 +84,6 @@ impl NormalizedValue {
         self.0
     }
 
-    /// Map `[0.0, 1.0]` linearly onto `[-1.0, 1.0]` via `value * 2.0 - 1.0`.
-    ///
-    /// Infallible: `x * 2.0` is exact in IEEE-754 for `x in [0.0, 1.0]`, and
-    /// subtracting `1.0` stays within `[-1.0, 1.0]`.
-    pub fn to_bipolar(self) -> BipolarValue {
-        BipolarValue(self.0 * 2.0 - 1.0)
-    }
-
     /// Return the complement `1.0 - self` in `[0.0, 1.0]`.
     ///
     /// Infallible: `1.0 - x` stays within `[0.0, 1.0]` for every `x in [0.0, 1.0]`.
@@ -195,14 +187,6 @@ impl BipolarValue {
     /// Return the underlying value in `[-1.0, 1.0]`.
     pub const fn as_f32(self) -> f32 {
         self.0
-    }
-
-    /// Map `[-1.0, 1.0]` linearly onto `[0.0, 1.0]` via `(value + 1.0) * 0.5`.
-    ///
-    /// Infallible: `x + 1.0` stays in `[0.0, 2.0]` for `x in [-1.0, 1.0]`, and
-    /// multiplying by `0.5` is exact and stays within `[0.0, 1.0]`.
-    pub fn to_normalized(self) -> NormalizedValue {
-        NormalizedValue((self.0 + 1.0) * 0.5)
     }
 
     /// IEEE-754 total ordering (`-0.0 < +0.0`), suitable for deterministic sorting.

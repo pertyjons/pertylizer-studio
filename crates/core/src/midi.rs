@@ -145,11 +145,6 @@ impl MidiChannel {
         self.0
     }
 
-    /// Return the 0-based channel number (`0..=15`) for MIDI status bytes.
-    pub const fn as_zero_based(self) -> u8 {
-        self.0 - 1
-    }
-
     /// Return the 0-based channel index (`0..=15`) for indexing 16-channel arrays.
     pub const fn as_index(self) -> usize {
         (self.0 - 1) as usize
@@ -320,12 +315,6 @@ impl Velocity {
     /// Return the underlying normalized velocity in `[0.0, 1.0]`.
     pub const fn as_f32(self) -> f32 {
         self.0
-    }
-
-    /// Quantize to a 7-bit MIDI velocity byte (`0..=127`) by rounding `self * 127.0`.
-    pub fn to_midi_u7(self) -> u8 {
-        // self.0 is validated in [0.0, 1.0], so (self.0 * 127.0).round() is an integer in 0..=127.
-        (self.0 * 127.0).round() as u8
     }
 
     /// IEEE-754 total ordering (`-0.0 < +0.0`), suitable for deterministic sorting.

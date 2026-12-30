@@ -2,13 +2,16 @@ use crate::{
     document::{Error, open_core},
     song::Song,
 };
-use perty_core::{DeviceSampleRate, Hertz, MidiNote};
+use perty_core::{DeviceSampleRate, MidiNote};
+use perty_engine::host::live::UpdateVersion;
 use perty_project::{
     authoring::revision::ProjectSnapshot,
     identity::{InstrumentId, NodeId},
-    values::Frequency,
 };
-use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
+use perty_render::owned_patch::jobs::{
+    LiveParameterTarget, ParameterValue,
+    audition::{Audition, CutoffControls},
+};
 use serde_json::{Value, json};
 
 pub(crate) fn prepare(snapshot: &ProjectSnapshot) -> Result<Audition, Error> {
@@ -22,6 +25,11 @@ pub(crate) fn prepare(snapshot: &ProjectSnapshot) -> Result<Audition, Error> {
 }
 
 use crate::song::saw_project;
+
+fn set_cutoff(plan: &mut Audition, node: NodeId, hertz: f32) -> Result<UpdateVersion, Error> {
+    let target = LiveParameterTarget::filter_cutoff(node);
+    Ok(plan.set_parameter(&target, ParameterValue::new(hertz)?)?)
+}
 
 fn snapshot(project: Value) -> Result<ProjectSnapshot, Error> {
     Ok(open_core(serde_json::from_value(project)?, Default::default())?.snapshot())
@@ -68,10 +76,7 @@ fn unplaced_patch_changes_cutoff_and_rings_out() -> Result<(), Error> {
         let mut version = None;
         for (second, chunk) in pcm.chunks_mut(96_000).enumerate() {
             if second == 1 && edit {
-                version = Some(preview.set_cutoff(
-                    NodeId::try_from(43)?,
-                    Frequency::try_from(Hertz::new(800.)?)?,
-                )?);
+                version = Some(set_cutoff(&mut preview, NodeId::try_from(43)?, 800.)?);
             }
             if second == 2 {
                 preview.release()?;
@@ -81,7 +86,10 @@ fn unplaced_patch_changes_cutoff_and_rings_out() -> Result<(), Error> {
             }
         }
         assert!(preview.released());
-        assert_eq!(preview.applied_cutoff(NodeId::try_from(43)?), version);
+        assert_eq!(
+            preview.applied_parameter(&LiveParameterTarget::filter_cutoff(NodeId::try_from(43)?)),
+            version
+        );
         Ok(pcm)
     };
     let edited = render(true, 256)?;
@@ -317,14 +325,7 @@ fn refuses_a_wrong_cutoff_target_and_out_of_band_pitch() -> Result<(), Error> {
     pending_off.release()?;
     pending_off.interrupt()?;
     let mut preview = prepare_key(69, 43)?;
-    assert!(
-        preview
-            .set_cutoff(
-                NodeId::try_from(43)?,
-                Frequency::try_from(Hertz::new(24_000.)?)?
-            )
-            .is_err()
-    );
+    assert!(set_cutoff(&mut preview, NodeId::try_from(43)?, 24_000.).is_err());
     Ok(())
 }
 
@@ -398,14 +399,23 @@ fn separate_filters_confirm_their_own_latest_versions() -> Result<(), Error> {
     let a = NodeId::try_from(43)?;
     let b = NodeId::try_from(55)?;
     plan.press()?;
-    let first = plan.set_cutoff(a, Frequency::try_from(Hertz::new(700.)?)?)?;
-    let other = plan.set_cutoff(b, Frequency::try_from(Hertz::new(900.)?)?)?;
-    let latest = plan.set_cutoff(a, Frequency::try_from(Hertz::new(1200.)?)?)?;
+    let first = set_cutoff(&mut plan, a, 700.)?;
+    let other = set_cutoff(&mut plan, b, 900.)?;
+    let latest = set_cutoff(&mut plan, a, 1200.)?;
     assert!(first < other && other < latest);
-    assert_eq!(plan.applied_cutoff(a), None);
+    assert_eq!(
+        plan.applied_parameter(&LiveParameterTarget::filter_cutoff(a)),
+        None
+    );
     plan.render(&mut [0.; 480])?;
-    assert_eq!(plan.applied_cutoff(a), Some(latest));
-    assert_eq!(plan.applied_cutoff(b), Some(other));
+    assert_eq!(
+        plan.applied_parameter(&LiveParameterTarget::filter_cutoff(a)),
+        Some(latest)
+    );
+    assert_eq!(
+        plan.applied_parameter(&LiveParameterTarget::filter_cutoff(b)),
+        Some(other)
+    );
     plan.release()?;
     plan.render(&mut [0.; 480])?;
     assert!(plan.released());

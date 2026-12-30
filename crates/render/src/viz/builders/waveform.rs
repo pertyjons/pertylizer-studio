@@ -9,8 +9,6 @@ pub struct WaveformChannel(usize);
 impl WaveformChannel {
     /// Left or mono channel (`0`).
     pub const LEFT: Self = Self(0);
-    /// Right stereo channel (`1`).
-    pub const RIGHT: Self = Self(1);
 
     /// Construct a typed channel index.
     pub const fn new(channel: usize) -> Self {

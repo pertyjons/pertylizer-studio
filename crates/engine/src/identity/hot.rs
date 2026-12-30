@@ -513,20 +513,6 @@ impl IdentityTable {
             })
         })
     }
-
-    /// Whether every index in the producer's range is live: the condition under which a
-    /// note-on steals rather than mints (ADR-0058), asked before a hold is spent on it.
-    pub fn is_full(&self, producer: ProducerId) -> bool {
-        let Some(range) = self.ranges.get(usize::from(producer.as_u16())) else {
-            return false;
-        };
-        (0..range.len).all(|offset| {
-            matches!(
-                self.slots.get(range.start.saturating_add(offset) as usize),
-                Some(Slot::Live { .. })
-            )
-        })
-    }
 }
 
 impl LiveNotes {

@@ -29,10 +29,7 @@ use perty_project::{
     authoring::revision::ProjectSnapshot,
     identity::{InstrumentId, NodeId},
     sampling::KeyRange,
-    values::Frequency,
 };
-#[cfg(test)]
-use prepare::live_cutoff;
 use prepare::{check_pitch, mapped_key};
 use std::collections::VecDeque;
 

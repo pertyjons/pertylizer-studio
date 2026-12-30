@@ -122,9 +122,8 @@ nor fidelity to V1. Relevant regression tests include the following.
   They check field addresses, reset, invalid edits, history and native reload.
 - V1 import (`pertylizer@3363410e:crates/synth_v1_import/tests/project_note_graphs.rs`) checks all twelve
   kinds, terminal selection, control roles, descriptions and positions.
-- [Rack tests](../../crates/project/tests/note_rack.rs) verify that Chord then
+- [Rack tests](../../crates/project/tests/chord_selection.rs) verify that Chord then
   Quantize gives pitch 60, and reversing them gives 61 in the test fixture.
-  The first order survives saving, reloading and reordering node storage.
 - [Document tests](../../crates/project/tests/document/main.rs) cover layout ownership,
   explicit output, topology refusals, sequences, seeded gates, controls, Script,
   generator behavior, timing and nested note and pattern scopes.

@@ -55,12 +55,9 @@ impl ActiveLoopRecorder {
         event: CaptureSourceEvent,
         clock: &LoopClock,
     ) -> Result<CaptureEventDisposition, JobError> {
-        // 1. Validate source existence and fence BEFORE any mutation.
-        let Some(source) = self.sources.get(&source_id) else {
+        // 1. Validate source existence BEFORE any mutation.
+        if !self.sources.contains_key(&source_id) {
             return Ok(CaptureEventDisposition::RefusedUnknownSource);
-        };
-        if source.fence.is_some_and(|fence| at >= fence.at) {
-            return Ok(CaptureEventDisposition::RefusedSourceFenced);
         }
 
         // 2. Count-in: ignore for capture while keeping pre-existing held-key/pedal state clean.

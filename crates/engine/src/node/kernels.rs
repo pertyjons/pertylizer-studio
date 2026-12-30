@@ -3045,8 +3045,7 @@ pub struct NodeIo<'a> {
     ///
     /// A kernel reads one value per sample from here and never advances anything: the
     /// renderer advanced every slot before the schedule walk, so what a frame reads is the
-    /// segment's value at that frame, and its last frame reads exactly the target. Indexed
-    /// through [`ramp_of`], which is how a kernel with one such control names it.
+    /// segment's value at that frame, and its last frame reads exactly the target.
     pub ramps: &'a [f32],
     /// The signal this node keeps between quanta, at its output width — the history its
     /// kind declared (`SOUND-INV-033`), allocated once per scheduled step by the renderer
@@ -3060,27 +3059,6 @@ pub struct NodeIo<'a> {
     pub sampler_maps: crate::sample::prepared::SamplerMapResources<'a>,
     /// Prepared numeric script bindings and parameter layers.
     pub scripts: crate::script::ScriptResources<'a>,
-}
-
-/// The per-frame values of a node's `index`-th quantum-rate control, from its ramps.
-///
-/// A kernel reads `buffer.get(frame).or(buffer.last())`: exactly the frame's value inside a
-/// quantum, which is the only length the renderer ever asks for, and the segment's last
-/// value held for a run longer than one — a test harness's shape, never the loop's.
-///
-/// A free function over the slice rather than a method on [`NodeIo`], so a kernel can hold
-/// it across the loop that writes `io.out`: the two are disjoint fields, and a method would
-/// borrow the whole. Empty rather than a panic for an index the node has no buffer for,
-/// which a kernel then reads as silence: a declaration naming a control the renderer did
-/// not prepare a buffer for is a registry inconsistency, and the one thing the audio thread
-/// can do about it is not trap.
-#[must_use]
-pub fn ramp_of(ramps: &[f32], index: usize) -> &[f32] {
-    let quantum = crate::time::QUANTUM_FRAMES as usize;
-    let start = index.saturating_mul(quantum);
-    ramps
-        .get(start..start.saturating_add(quantum))
-        .unwrap_or(&[])
 }
 
 /// One control change at a resolved offset inside the quantum.

@@ -2,11 +2,11 @@
 use super::*;
 
 // ============================================================================
-// Slice 2: Concurrent live input capture, source fences, and loop recording
+// Slice 2: Concurrent live input capture and loop recording
 // ============================================================================
 
 #[test]
-fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_cleanly() {
+fn pattern_loop_live_recording_concurrent_sources_wraps_and_commits_cleanly() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
         CarryOutPolicy, LoopNoteArmContext, LoopPassSelection, RecordedNoteCount,
@@ -156,28 +156,6 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
         rel_at_wrap.capture,
         CaptureEventDisposition::Recorded { .. }
     ));
-
-    // Fence src_qwerty at frame 48,064: any later event on src_qwerty must be refused!
-    assert!(
-        !player
-            .fence_recording_source(src_qwerty, SampleTime::new(48_064))
-            .unwrap()
-    );
-    let fenced_attempt = player
-        .push_recording_input(
-            src_qwerty,
-            SampleTime::new(48_100),
-            CaptureSourceEvent::NoteOn {
-                key: MidiNote::new(67).unwrap(),
-                velocity: vel(0.9),
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        fenced_attempt.capture,
-        CaptureEventDisposition::RefusedSourceFenced
-    );
-    assert!(fenced_attempt.monitor.is_none());
 
     // Start a note on src_midi at EXACT pass 3 wrap boundary (frame 48,000) and leave it held
     // until disarm -> must belong to pass 3 (attack=true, start=0) and close synthetically!

@@ -1,14 +1,11 @@
 //! Chord bank/selection proposal: storage is separate from finite active work.
+#[path = "support/note_rack.rs"]
+mod note_rack;
 #[path = "support/note_rack_fixture.rs"]
 mod note_rack_fixture;
 
 use perty_project::{
-    authoring::{
-        note_rack::{NoteRackDraft, NoteRackStage},
-        revision::{
-            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
-        },
-    },
+    authoring::revision::{DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry},
     document::{DocumentError, ProjectCandidate, ProjectDocument},
     note_grid::*,
     note_sources::NoteSourceCount,
@@ -41,32 +38,15 @@ fn limits() -> NoteTransformLimits {
     }
 }
 fn open(config: NoteGridConfig) -> (OpenInstanceRegistry, DocumentRevisionOwner) {
-    let (candidate, assets) = note_rack_fixture::fixture();
+    let (mut candidate, assets) = note_rack_fixture::fixture();
+    note_rack::bind(&mut candidate, vec![config]);
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
-    let mut owner = registry
+    let owner = registry
         .open_with(candidate, assets, |bytes| {
             bytes.fill(1);
             Ok(())
         })
         .unwrap();
-    let before = owner.snapshot();
-    let pattern = before.document().data().patterns[0].id;
-    let draft = NoteRackDraft {
-        name: "Bank".into(),
-        description: "No discarded tail".into(),
-        color: None,
-        stages: vec![NoteRackStage {
-            description: "Selection".into(),
-            config,
-        }],
-    };
-    let prepared = owner
-        .prepare_pattern_note_rack(before.revision().expected(), pattern, draft, limits().graph)
-        .unwrap();
-    assert_eq!(
-        owner.commit(prepared).unwrap().effect(),
-        SnapshotEffect::Published
-    );
     (registry, owner)
 }
 fn prepare(document: &ProjectDocument) -> Result<PreparedNoteTransforms, NoteTransformError> {
@@ -323,4 +303,19 @@ fn strum_sorts_only_live_tones_and_keeps_original_bank_ordinals() {
         })
         .collect();
     assert_eq!(ordinals, vec![0, 2, 1]);
+}
+
+#[test]
+fn the_order_of_the_rack_decides_the_notes() {
+    let chord = config(&[1], json!({"prefix":1}), 0);
+    let quantize: NoteGridConfig =
+        serde_json::from_value(json!({"scale_quantize":{"root":0,"mask":1}})).unwrap();
+    for (configs, pitch) in [
+        (vec![chord.clone(), quantize.clone()], 60),
+        (vec![quantize, chord], 61),
+    ] {
+        let (mut candidate, assets) = note_rack_fixture::fixture();
+        note_rack::bind(&mut candidate, configs);
+        assert_eq!(pitches(&candidate.validate(&assets).unwrap()), [pitch]);
+    }
 }

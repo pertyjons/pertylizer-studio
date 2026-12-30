@@ -13,13 +13,6 @@ pub enum CutoffControls {
 }
 
 impl Audition {
-    /// Authored IDs only. Resolved slots stay private to their compiled plan.
-    pub fn cutoff_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
-        self.params
-            .targets()
-            .filter_map(LiveParameterTarget::cutoff_node)
-    }
-
     pub fn cutoff_warning(&self) -> Option<&str> {
         self.unavailable.as_deref()
     }
@@ -67,26 +60,5 @@ impl Audition {
             });
         }
         earliest
-    }
-
-    /// Publish at the next control quantum without recompiling the patch.
-    pub fn set_cutoff(
-        &mut self,
-        node: NodeId,
-        frequency: Frequency,
-    ) -> Result<UpdateVersion, JobError> {
-        let target = LiveParameterTarget::filter_cutoff(node);
-        if self.params.entry(&target).is_none() {
-            return Err(JobError::Execution {
-                stage: JobStage::Rendering,
-                message: format!("Live cutoff unavailable for filter {}", node.as_u64()),
-            });
-        }
-        let value = ParameterValue::new(frequency.as_hertz().as_f32()).map_err(rendering)?;
-        self.set_parameter(&target, value)
-    }
-
-    pub fn applied_cutoff(&self, node: NodeId) -> Option<UpdateVersion> {
-        self.applied_parameter(&LiveParameterTarget::filter_cutoff(node))
     }
 }

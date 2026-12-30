@@ -168,39 +168,6 @@ fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cuto
     let rate = DeviceSampleRate::DVD_QUALITY;
     let filter = NodeId::try_from(21).unwrap();
     let required = CutoffControls::Required(filter);
-    let plan = Audition::prepare(&snapshot, instrument, key, rate, required).unwrap();
-    let slot = plan
-        .params
-        .entry(&LiveParameterTarget::filter_cutoff(filter))
-        .unwrap()
-        .slots[0];
-    let accepts = |rate,
-                   note: Option<perty_engine::plan::ParameterSlot>,
-                   magnitude: Option<perty_engine::plan::ParameterSlot>| {
-        live_cutoff(slot, rate, note.into_iter(), magnitude.into_iter())
-    };
-    assert!(accepts(
-        perty_engine::plan::ControlRate::Quantum,
-        None,
-        None
-    ));
-    assert!(!accepts(
-        perty_engine::plan::ControlRate::Sample,
-        None,
-        None
-    ));
-    assert!(!accepts(
-        perty_engine::plan::ControlRate::Quantum,
-        Some(slot),
-        None
-    ));
-    assert!(!accepts(
-        perty_engine::plan::ControlRate::Quantum,
-        None,
-        Some(slot)
-    ));
-    plan.interrupt().unwrap();
-
     // Exhaust the parameter memory grant without changing note admission.
     let prepare = |controls| {
         Audition::prepare_with_control_budget(
@@ -214,7 +181,7 @@ fn unavailable_control_budget_preserves_optional_notes_but_refuses_required_cuto
     };
     assert!(prepare(required).is_err());
     let mut plan = prepare(CutoffControls::Available).unwrap();
-    assert_eq!(plan.cutoff_nodes().count(), 0);
+    assert_eq!(plan.live_targets().count(), 0);
     assert!(
         plan.cutoff_warning()
             .unwrap()

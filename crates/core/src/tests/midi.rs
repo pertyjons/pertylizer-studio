@@ -45,7 +45,6 @@ fn midi_identities_and_velocity_domains_and_errors() {
         let channel = MidiChannel::new(ch).expect("valid MIDI channel");
         assert_eq!(channel.as_u8(), ch);
         assert_eq!(u8::from(channel), ch);
-        assert_eq!(channel.as_zero_based(), ch - 1);
         assert_eq!(channel.as_index(), usize::from(ch - 1));
         assert_eq!(MidiChannel::from_zero_based(ch - 1), Ok(channel));
         assert_eq!(MidiChannel::try_from(ch), Ok(channel));
@@ -147,8 +146,6 @@ fn midi_identities_and_velocity_domains_and_errors() {
     assert_eq!(Velocity::saturating(-0.0).as_f32().to_bits(), NEG_ZERO_BITS);
     assert_eq!(Velocity::from_midi_u7(0), Ok(Velocity::SILENT));
     assert_eq!(Velocity::from_midi_u7(127), Ok(Velocity::FULL));
-    assert_eq!(Velocity::from_midi_u7(64).unwrap().to_midi_u7(), 64);
-    assert_eq!(Velocity::new(-0.0).unwrap().to_midi_u7(), 0);
     assert_eq!(
         Velocity::from_midi_u7(128),
         Err(UnitError::OutOfRangeU8 {

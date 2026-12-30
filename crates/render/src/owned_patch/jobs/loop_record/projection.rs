@@ -150,10 +150,6 @@ impl ActiveLoopRecorder {
         self.captured_pass_count > 1
             && frontier.pass() == final_pass
             && frontier.tick() == start
-            && !self.sources.values().any(|source| {
-                (source.fence.and_then(|fence| fence.pass_offset))
-                    .is_some_and(|pass| pass + 1 >= self.captured_pass_count)
-            })
             && !self
                 .events
                 .iter()
@@ -295,43 +291,7 @@ impl ActiveLoopRecorder {
                 }
             }
 
-            // First close any active notes whose source was fenced in or before `pass_offset`
-            // (honored in BOTH non-final passes, the final pass, and live_preview!).
-            let mut remaining_after_fence = BTreeMap::new();
-            for ((src, key), note) in active {
-                let fence_here = self
-                    .sources
-                    .get(&src)
-                    .and_then(|s| s.fence)
-                    .filter(|f| f.pass_offset.is_none_or(|fp| fp <= pass_offset));
-                if let Some(fence) = fence_here {
-                    // `fence.tick` belongs to `fence.pass_offset`; if a half-tick-rounded NoteOn
-                    // projected into a strictly later pass (`fp < pass_offset`), the fence landed
-                    // at the boundary entering this pass (`source_start`), never at `source_end`.
-                    let raw_fence_tick = if fence.pass_offset == Some(pass_offset) {
-                        fence.tick
-                    } else {
-                        source_start
-                    };
-                    let fence_end =
-                        clamp_nonempty_end(note.seg_start_tick, raw_fence_tick, source_end);
-                    segments.push(ProjectedLoopSegment {
-                        pass: pass_id,
-                        occurrence: note.occurrence,
-                        start: note.seg_start_tick,
-                        end: fence_end,
-                        pitch: note.pitch,
-                        velocity: note.velocity,
-                        attack: note.seg_attack,
-                        continues: false,
-                    });
-                } else {
-                    remaining_after_fence.insert((src, key), note);
-                }
-            }
-            active = remaining_after_fence;
-
-            // Carry unfenced active notes across non-final passes, or close them on final seal.
+            // Carry active notes across non-final passes, or close them on final seal.
             if pass_offset + 1 < pass_count {
                 let mut next_active = BTreeMap::new();
                 for ((src, key), note) in active {

@@ -30,10 +30,6 @@ fn seconds_and_milliseconds_domain_conversions_and_exact_zero() {
         Seconds::from(Milliseconds::new(250.0).unwrap()),
         Seconds::new(0.25).unwrap()
     );
-    assert_eq!(
-        Seconds::from_milliseconds(Milliseconds::new(500.0).unwrap()),
-        Seconds::new(0.5).unwrap()
-    );
 
     // Overflowing seconds -> milliseconds refuses instead of returning infinity.
     assert!(matches!(
@@ -105,14 +101,11 @@ fn seconds_and_milliseconds_domain_conversions_and_exact_zero() {
 #[test]
 fn bpm_enforces_f64_domain_and_adr0049_finite_period() {
     assert_eq!(Bpm::DEFAULT.as_f64(), 120.0);
-    assert_eq!(Bpm::DEFAULT.beat_period_seconds(), 0.5);
     assert_eq!(Bpm::try_from(120.0), Ok(Bpm::DEFAULT));
 
     for valid in [1e-300_f64, 20.0, 120.0, 300.0, f64::MAX] {
         let bpm = Bpm::new(valid).expect("valid bpm");
         assert_eq!(bpm.as_f64().to_bits(), valid.to_bits());
-        assert!(bpm.beat_period_seconds().is_finite());
-        assert!(bpm.beat_period_seconds() > 0.0);
     }
 
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {

@@ -201,6 +201,3 @@ pub mod recording;
 
 /// Canonical symbolic analysis and composition proposals below frontend DTOs.
 pub mod symbolic;
-
-/// Snapshot-qualified construction of canonical pattern processor-rack graphs.
-pub mod note_rack;

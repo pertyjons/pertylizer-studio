@@ -12,11 +12,9 @@ pub enum LoopRecordSealReason {
     Panic,
     /// Playback's audible frontier reached the end of the final admitted pass (`arm.max_passes`).
     MaxPassesReached,
-    /// All bound input sources were explicitly fenced.
-    AllSourcesFenced,
 }
 
-/// Currently held live note exposed in [`LiveTakePreview`] before key release, fence, or seal.
+/// Currently held live note exposed in [`LiveTakePreview`] before key release or seal.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct LiveHeldNote {
@@ -39,7 +37,7 @@ pub struct LiveTakePreview {
     pub capacity_exhausted: bool,
 }
 
-/// Immutable sealed multi-pass loop take retained after disarm, stop, panic, fence, or pass limit.
+/// Immutable sealed multi-pass loop take retained after disarm, stop, panic or pass limit.
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct SealedLoopTake {

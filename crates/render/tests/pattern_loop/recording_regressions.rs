@@ -3,8 +3,7 @@ use super::*;
 use perty_render::owned_patch::jobs::RecordingSourceId;
 
 #[test]
-fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_exact_wrap_fence_and_delayed_fenced_onset()
- {
+fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_and_exact_wrap() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
         LoopNoteArmContext, RecordedNoteCount, RecordedPassCount, RecordedPassId,
@@ -158,8 +157,7 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     assert_eq!(proj_b6.segments.len(), 4);
     p_b6.interrupt().unwrap();
 
-    // 3. B7 & B3: Exact-wrap fence (frame 24,000), rounded legato ordering (NoteOn @ 23,990
-    //    before NoteOff @ 23,995), and delayed historical NoteOn (`at < fence`) on fenced source.
+    // 3. B7: Rounded legato ordering (NoteOn @ 23,990 before NoteOff @ 23,995).
     let mut p_b7 =
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
     p_b7.arm_recording(LoopRecordConfig {
@@ -170,9 +168,6 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
         count_in_frames: FrameCount::ZERO,
     })
     .unwrap();
-    let src_fence = p_b7
-        .bind_recording_source(CaptureSourceInitialState::all_released())
-        .unwrap();
     let src_legato = p_b7
         .bind_recording_source(CaptureSourceInitialState::all_released())
         .unwrap();
@@ -180,43 +175,6 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     while p_b7.clock().rendered_frames().as_u64() < 26_000 {
         let _ = p_b7.render(&mut pcm).unwrap();
     }
-
-    // Held note on src_fence started in pass 1, fenced at EXACT pass 1->2 wrap (frame 24,000).
-    let _ = p_b7
-        .push_recording_input(
-            src_fence,
-            SampleTime::new(12_000),
-            CaptureSourceEvent::NoteOn {
-                key: MidiNote::new(60).unwrap(),
-                velocity: vel(0.8),
-            },
-        )
-        .unwrap();
-    assert!(
-        !p_b7
-            .fence_recording_source(src_fence, SampleTime::new(24_000))
-            .unwrap()
-    );
-    assert_eq!(p_b7.active_monitored_notes(), 0);
-
-    // B3: Delayed historical NoteOn (`at = 15,000 < fence = 24,000`) on already-fenced src_fence
-    //     is captured cleanly WITHOUT opening a new stranded monitor voice!
-    let hist = p_b7
-        .push_recording_input(
-            src_fence,
-            SampleTime::new(15_000),
-            CaptureSourceEvent::NoteOn {
-                key: MidiNote::new(62).unwrap(),
-                velocity: vel(0.8),
-            },
-        )
-        .unwrap();
-    assert!(matches!(
-        hist.capture,
-        CaptureEventDisposition::Recorded { .. }
-    ));
-    assert!(hist.monitor.is_none());
-    assert_eq!(p_b7.active_monitored_notes(), 0);
 
     // B7: Rounded NoteOn in pass 2 (frame 23,990 -> rounds to pass 2 tick 0) with smaller `at`
     //     than rounded NoteOff for pass-1 note (frame 23,995 -> rounds to pass 2 tick 0).
@@ -262,20 +220,6 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     let sealed_b7 = p_b7.disarm_recording().unwrap();
     let pass1 = RecordedPassId::try_new(1).unwrap();
     let pass2 = RecordedPassId::try_new(2).unwrap();
-
-    // Key 60 (fenced at exact wrap 24,000): ONLY 1 segment in pass 1 [480, 960), ZERO carry-in in pass 2!
-    let segs_60: Vec<_> = sealed_b7
-        .segments()
-        .iter()
-        .filter(|s| s.pitch == MidiNote::new(60).unwrap())
-        .collect();
-    assert_eq!(
-        segs_60.len(),
-        1,
-        "B7: exact-wrap fence must not fabricate pass-2 carry-in"
-    );
-    assert_eq!(segs_60[0].pass, pass1);
-    assert_eq!(segs_60[0].end, SongTick::new(960));
 
     // Key 64 (rounded NoteOff @ 23,995 after rounded NoteOn @ 23,990): ONLY 1 segment in pass 1!
     let segs_64: Vec<_> = sealed_b7
@@ -393,54 +337,9 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
         "B5: disarm while frontier is in pass 1 must close rounded pass-2 note at [0, 1)"
     );
 
-    // B7-b: half-tick-rounded NoteOn at frame 23,995 fenced at exact wrap 24,000 must close at
-    // [0, 1) (not a full-pass phantom [0, 960)).
-    let mut p_round_fence =
-        PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
-    p_round_fence
-        .arm_recording(LoopRecordConfig {
-            arm: make_arm(3),
-            max_notes: make_limits(16),
-            lateness_allowance: FrameCount::new(8_192),
-            monitor_input: false,
-            count_in_frames: FrameCount::ZERO,
-        })
-        .unwrap();
-    let src_rf = p_round_fence
-        .bind_recording_source(CaptureSourceInitialState::all_released())
-        .unwrap();
-    while p_round_fence.clock().rendered_frames().as_u64() < 24_064 {
-        let _ = p_round_fence.render(&mut pcm).unwrap();
-    }
-    let _ = p_round_fence
-        .push_recording_input(
-            src_rf,
-            SampleTime::new(23_995),
-            CaptureSourceEvent::NoteOn {
-                key: MidiNote::new(76).unwrap(),
-                velocity: vel(0.8),
-            },
-        )
-        .unwrap();
-    assert!(
-        p_round_fence
-            .fence_recording_source(src_rf, SampleTime::new(24_000))
-            .unwrap()
-    );
-    let sealed_rf = p_round_fence.take_sealed_recording().unwrap();
-    assert_eq!(sealed_rf.segments().len(), 1);
-    assert_eq!(sealed_rf.segments()[0].pass, pass2);
-    assert_eq!(sealed_rf.segments()[0].start, SongTick::new(0));
-    assert_eq!(
-        sealed_rf.segments()[0].end,
-        SongTick::new(1),
-        "B7-b: wrap fence over rounded pass-2 note must close at [0, 1), not [0, 960)"
-    );
-
     p_b7.interrupt().unwrap();
     p_wrap.interrupt().unwrap();
     p_round_disarm.interrupt().unwrap();
-    p_round_fence.interrupt().unwrap();
 }
 
 /// A take over a loop of 24,000 frames, armed after `rendered` and `consumed` frames.
@@ -577,26 +476,6 @@ fn a_count_in_ends_when_its_last_frame_is_heard() {
 }
 
 #[test]
-fn a_source_fenced_just_after_a_wrap_keeps_the_new_pass() {
-    let (mut player, source) = armed((24_064, 23_000), 0, 0, 2);
-    let _ = player.push_live_recording_input(source, press(60)).unwrap();
-    // The recorder has not observed the wrap when the fence arrives.
-    player
-        .clock_mut()
-        .record_consumed_frames(FrameCount::new(24_020))
-        .unwrap();
-    // Less than a tick after the wrap, and nearest to the first tick.
-    assert!(
-        player
-            .fence_recording_source(source, SampleTime::new(24_020))
-            .unwrap()
-    );
-    let sealed = player.take_sealed_recording().unwrap();
-    assert_eq!(sealed.passes().len(), 2);
-    assert_eq!(sealed.segments().len(), 2);
-}
-
-#[test]
 fn a_take_armed_before_the_first_frame_is_heard_ends_with_its_only_pass() {
     let (mut player, source) = armed((24_064, 100), -250, 0, 1);
     let mut pcm = vec![0.0_f32; 64 * 2];
@@ -629,10 +508,9 @@ fn a_take_begins_in_the_pass_where_its_count_in_ends() {
         .clock_mut()
         .record_consumed_frames(FrameCount::new(24_030))
         .unwrap();
-    let all = player
-        .fence_recording_source(first, SampleTime::new(24_030))
+    let _ = player
+        .push_recording_input(first, SampleTime::new(24_030), press(55))
         .unwrap();
-    assert!(!all);
     let delayed = player
         .push_recording_input(second, SampleTime::new(23_950), press(60))
         .unwrap();

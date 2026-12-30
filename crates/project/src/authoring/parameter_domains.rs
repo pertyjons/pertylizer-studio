@@ -183,11 +183,6 @@ pub struct ParameterDomain {
 }
 
 impl ParameterDomain {
-    /// Convert for presentation without imposing the control's preferred travel.
-    pub fn to_display(&self, native: f64) -> f64 {
-        native * self.display_units_per_native_unit
-    }
-
     pub fn to_native(&self, display: f64) -> f64 {
         display / self.display_units_per_native_unit
     }

@@ -347,17 +347,6 @@ impl ModMatrixGridSize {
         }
     }
 
-    /// Grid dimension (columns = rows).
-    #[must_use]
-    pub const fn grid_dimension(self) -> usize {
-        match self {
-            Self::Grid1x1 => 1,
-            Self::Grid2x2 => 2,
-            Self::Grid3x3 => 3,
-            Self::Grid4x4 => 4,
-        }
-    }
-
     /// Display name.
     #[must_use]
     pub const fn name(self) -> &'static str {

@@ -1,30 +1,29 @@
-//! Concurrent multi-source live loop recording, source fences, live take preview,
+//! Concurrent multi-source live loop recording, live take preview,
 //! and canonical [`OwnedLoopNoteProjection`] construction for [`super::pattern_loop::PatternLoopPlayback`].
 //!
 //! Satisfies Tracker T5 prerequisites (`TAKE-INV-001..005`):
 //! - Explicit arm intent (`LoopNoteArmContext`), unsnapped raw capture, bounded capacity
 //!   with reserved release slots, and rejection of unknown initial key/pedal state.
-//! - Multiple concurrent input sources with session-monotonic source generations and
-//!   explicit per-source fences (`fence_source`).
+//! - Multiple concurrent input sources with session-monotonic source generations.
 //! - Capture-before-monitoring isolation: a monitoring voice or key-range refusal never
-//!   erases captured input, and fencing/auto-sealing releases active monitor voices cleanly.
+//!   erases captured input, and auto-sealing releases active monitor voices cleanly.
 //! - Exact pass boundaries derived from [`LoopClock`]: events at exact wrap belong to the
 //!   new pass, releases at exact wrap or in the final half-tick rounding to wrap close the
 //!   prior pass cleanly without a phantom carry-in, and held keys continue across wraps with
 //!   stable [`RecordedOccurrence`] identity.
-//! - The sustain pedal does not lengthen a note; keys still held at disarm, fence, stop, or
+//! - The sustain pedal does not lengthen a note; keys still held at disarm, stop, or
 //!   panic end there.
 mod event;
-mod fence;
 mod input;
 mod projection;
+mod sources;
 mod take;
 pub use event::{
     CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, CapturedInputOutcome,
     RecordingSourceId,
 };
-use fence::BoundSource;
 use input::{RawCapturedEvent, RawEventKind};
+use sources::BoundSource;
 pub use take::{LiveHeldNote, LiveTakePreview, LoopRecordSealReason, SealedLoopTake};
 
 use super::{

@@ -47,14 +47,6 @@ impl Seconds {
         Ok(Self(seconds))
     }
 
-    /// Convert a [`Milliseconds`] duration to seconds using `1 s = 1000 ms`.
-    ///
-    /// Infallible: dividing a finite non-negative `f32` by `1000.0` stays finite
-    /// and non-negative.
-    pub fn from_milliseconds(ms: Milliseconds) -> Self {
-        ms.to_seconds()
-    }
-
     /// Return the underlying duration in seconds.
     pub const fn as_f32(self) -> f32 {
         self.0
@@ -233,13 +225,6 @@ impl Bpm {
     /// Return the underlying tempo in beats per minute.
     pub const fn as_f64(self) -> f64 {
         self.0
-    }
-
-    /// Return the duration of one beat in seconds (`60.0 / bpm`).
-    ///
-    /// Guaranteed finite and strictly positive by [`Self::new`].
-    pub fn beat_period_seconds(self) -> f64 {
-        60.0 / self.0
     }
 
     /// IEEE-754 total ordering, suitable for deterministic sorting.
