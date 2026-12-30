@@ -16,7 +16,7 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
     let rate = DeviceSampleRate::DVD_QUALITY; // 48 kHz -> 960 ticks (1 quarter @ 120 BPM) = 24,000 frames/pass (25 frames/tick)
-    let base_snap = service.read().snapshot().clone();
+    let base_snap = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
     let pass_frames = player.clock().loop_frames().as_u64();
@@ -299,7 +299,7 @@ fn pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retenti
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
     let rate = DeviceSampleRate::DVD_QUALITY;
-    let base_snap = service.read().snapshot().clone();
+    let base_snap = service.snapshot();
 
     // Restrict instrument key range to C4..C5 so an out-of-range key triggers monitor refusal
     // while proving raw capture still succeeds (capture-before-monitoring isolation).

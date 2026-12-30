@@ -28,24 +28,6 @@ impl DecibelScale {
         max_db: 24.0,
     };
 
-    /// Validate finite ordered `[min_db, max_db]` bounds.
-    pub fn new(min_db: f64, max_db: f64) -> Result<Self, VizError> {
-        if !min_db.is_finite() || !max_db.is_finite() || min_db >= max_db {
-            return Err(VizError::InvalidBounds {
-                field: "decibel_scale",
-            });
-        }
-        Ok(Self { min_db, max_db })
-    }
-
-    pub const fn min_db(self) -> f64 {
-        self.min_db
-    }
-
-    pub const fn max_db(self) -> f64 {
-        self.max_db
-    }
-
     /// Map dB value to normalized `[0.0, 1.0]` (`0.0` = `min_db`, `1.0` = `max_db`).
     #[must_use]
     pub fn db_to_norm(self, db: f64) -> f32 {

@@ -1,28 +1,15 @@
 //! Closing, and opening into retained capacity.
 use super::*;
 
-fn activate(application: &mut ApplicationService<()>) {
-    let ticket = application.begin_compilation().unwrap().unwrap();
-    let _finished = application.finish_compilation(ticket, Ok(())).unwrap();
-    let (_, token) = application.take_activation().unwrap().unwrap().into_parts();
-    application.confirm_activation(token).unwrap();
-}
-
 #[test]
-fn close_waits_for_playback_to_end_and_then_retires_the_recovery() {
+fn close_retires_the_recovery() {
     let mut host = host();
-    let mut a = application();
-    activate(&mut a);
+    let a = application();
     let id = host.register_new(&a).unwrap();
     let _auto = request(&mut host, &id, &a, SaveIntent::Autosave);
     let _written = publish(&mut host, &id);
-    assert!(matches!(
-        host.close(&id, &a, CloseDisposition::Discard),
-        Err(SaveError::RuntimeStillActive)
-    ));
     assert!(host.observe(&id, &a).is_ok());
     assert_eq!(host.backend.files.len(), 1);
-    a.observe_session_ended().unwrap();
     let _closed = host.close(&id, &a, CloseDisposition::Discard).unwrap();
     assert!(host.backend.files.is_empty());
     assert!(matches!(
@@ -40,34 +27,30 @@ fn native_and_recovery_loads_share_retained_instance_capacity_without_reusing_cl
     let slot = host.backend.historical_line(None).unwrap();
     host.backend.files.insert(
         slot.as_path().to_path_buf(),
-        serde_json::to_vec(source.read().snapshot().document()).unwrap(),
+        serde_json::to_vec(source.snapshot().document()).unwrap(),
     );
     host.backend.offered = Some(slot.as_path().to_path_buf());
     let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(2));
     let (first, native) = host
-        .open_saved::<()>(path("shared-mint"), &mut instances, application_limits())
+        .open_saved(path("shared-mint"), &mut instances, application_limits())
         .unwrap();
-    let first_revision = native.read().snapshot().revision();
+    let first_revision = native.snapshot().revision();
     assert_eq!(instances.registered_count().get(), 1);
     let _closed = host
         .close(&first, &native, CloseDisposition::Clean)
         .unwrap();
     let offer = ordinary_offer(host.offer_recovery().unwrap());
     let recovered = host
-        .open_recovered::<()>(&offer, &mut instances, application_limits())
+        .open_recovered(&offer, &mut instances, application_limits())
         .unwrap();
-    assert_ne!(
-        first_revision,
-        recovered.application.read().snapshot().revision()
-    );
+    assert_ne!(first_revision, recovered.application.snapshot().revision());
     assert_eq!(
-        native.read().snapshot().document(),
-        recovered.application.read().snapshot().document()
+        native.snapshot().document(),
+        recovered.application.snapshot().document()
     );
     assert_eq!(
         recovered
             .application
-            .read()
             .snapshot()
             .revision()
             .ordinal()
@@ -84,7 +67,7 @@ fn native_and_recovery_loads_share_retained_instance_capacity_without_reusing_cl
         )
         .unwrap();
     assert!(matches!(
-        host.open_saved::<()>(path("shared-mint"), &mut instances, application_limits()),
+        host.open_saved(path("shared-mint"), &mut instances, application_limits()),
         Err(SaveError::Open(RevisionError::Mint(
             InstanceMintError::Capacity
         )))
@@ -100,13 +83,12 @@ fn failed_decode_consumes_no_instance_and_failed_application_admission_retains_m
     let source = application();
     let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(2));
     assert!(matches!(
-        host.open_saved::<()>(path("invalid"), &mut instances, application_limits()),
+        host.open_saved(path("invalid"), &mut instances, application_limits()),
         Err(SaveError::Backend(TestError::Payload))
     ));
     assert_eq!(instances.registered_count().get(), 0);
     let mut invalid: ProjectCandidate =
-        serde_json::from_slice(&serde_json::to_vec(source.read().snapshot().document()).unwrap())
-            .unwrap();
+        serde_json::from_slice(&serde_json::to_vec(source.snapshot().document()).unwrap()).unwrap();
     invalid.default_tuning = crate::identity::TuningId::try_from(999_999).unwrap();
     assert!(LoadedProject::new(invalid.clone(), CanonicalAssets::default()).is_err());
     for payload in [b"{".to_vec(), serde_json::to_vec(&invalid).unwrap()] {
@@ -114,7 +96,7 @@ fn failed_decode_consumes_no_instance_and_failed_application_admission_retains_m
             .files
             .insert(path("invalid").as_path().to_path_buf(), payload);
         assert!(matches!(
-            host.open_saved::<()>(path("invalid"), &mut instances, application_limits()),
+            host.open_saved(path("invalid"), &mut instances, application_limits()),
             Err(SaveError::Backend(TestError::Payload))
         ));
         assert_eq!(instances.registered_count().get(), 0);
@@ -124,7 +106,7 @@ fn failed_decode_consumes_no_instance_and_failed_application_admission_retains_m
     let mut small = application_limits();
     small.document_bytes = DocumentByteCount::new(0);
     assert!(matches!(
-        host.open_saved::<()>(path("valid"), &mut instances, small),
+        host.open_saved(path("valid"), &mut instances, small),
         Err(SaveError::Application(
             OperationAdmissionError::InitialDocumentLimit
         ))
@@ -132,7 +114,7 @@ fn failed_decode_consumes_no_instance_and_failed_application_admission_retains_m
     assert_eq!(instances.registered_count().get(), 1);
     assert!(host.sessions.iter().all(|slot| slot.state.is_none()));
     let (session, opened) = host
-        .open_saved::<()>(path("valid"), &mut instances, application_limits())
+        .open_saved(path("valid"), &mut instances, application_limits())
         .unwrap();
     assert_eq!(instances.registered_count().get(), 2);
     assert_eq!(
@@ -160,7 +142,7 @@ fn uncertain_manual_replacement_retains_only_the_recovery_base_witness() {
             .insert(source.as_path().into(), original);
         let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(4));
         let (session, application) = host
-            .open_saved::<()>(source, &mut instances, application_limits())
+            .open_saved(source, &mut instances, application_limits())
             .unwrap();
         let loaded = host.observe(&session, &application).unwrap();
         assert_eq!(loaded.saved_publication, Some(original));

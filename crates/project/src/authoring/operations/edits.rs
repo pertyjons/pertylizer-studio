@@ -254,7 +254,7 @@ fn track_lanes(track: &Track) -> &[crate::automation::TrackAutomationLane] {
         Track::Automation(t) => &t.automation,
     }
 }
-pub(super) use probes::{changed, compile_impact, present};
+pub(super) use probes::{changed, present};
 
 pub(super) fn note_pitch(
     candidate: &mut ProjectCandidate,

@@ -68,7 +68,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0016 | Known-version unknown-field policy | Accepted | 0B/10D | [ADR](ADR-0016-strict-versioned-project-envelope.md) | One strict versioned ZIP format; the current version is 3, with its fields in FORMAT-INV-002 |
 | ADR-0017 | Asset identity and external references | Accepted | 0B/10D | [ADR](ADR-0017-canonical-embedded-assets.md) | SHA-256 canonical embedded assets; FORMAT contract |
 | ADR-0018 | Editor metadata persistence scope | Accepted | 0B/10A | [ADR](ADR-0018-editor-metadata-persistence.md) | Editor metadata scope and canvas-size disposition; STATE contract |
-| ADR-0019 | Remote mutation history semantics | Accepted | 10C | [ADR](ADR-0019-coherent-authored-history.md) | One shared history for local and external edits; origin is fixed at admission and kept through replay; attribution is not authorization; each external consumer still needs its own gate |
+| ADR-0019 | Remote mutation history semantics | Accepted | 10C | [ADR](ADR-0019-coherent-authored-history.md) | One shared history for all edits; amended: edits carry no origin |
 | ADR-0020 | Final crate boundaries and names | Proposed | After vertical slices | — | No record |
 | ADR-0021 | Host profile and admission policy | Accepted | 0A/1 | [ADR](ADR-0021-host-profile-and-admission-policy.md) | Limits are preparation inputs, and excess is refused before render; ADR-0038 replaces three clauses |
 | ADR-0022 | Hardware time mapping and latency ownership | Deferred | 0A/9 | [ADR](ADR-0022-hardware-time-mapping.md) | Until this is accepted, only already mapped `SampleTime` is consumed; physical mapping and latency ownership gate Phase 9 exit |

@@ -39,33 +39,6 @@ impl PartialEq for CanonicalAssetLease {
 impl Eq for CanonicalAssetLease {}
 
 impl CanonicalAssets {
-    pub(crate) fn entry_count(&self) -> usize {
-        self.assets.len()
-    }
-    pub(crate) fn contains(&self, id: AssetId) -> bool {
-        self.find(id).is_some()
-    }
-
-    /// Only the private store and opaque strong leases can own these Arcs. No
-    /// Weak asset capability is exposed: count one cannot gain an external clone.
-    pub(crate) fn exclusive_payload_bytes(
-        &self,
-        id: AssetId,
-    ) -> Result<Option<AssetPayloadBytes>, AssetError> {
-        let asset = self.find(id).ok_or(AssetError::Missing(id))?;
-        if Arc::strong_count(asset) != 1 || Arc::weak_count(asset) != 0 {
-            return Ok(None);
-        }
-        Ok(Some(asset.payload_bytes()?))
-    }
-
-    /// Private cold collection cut. Selection is internal and cannot bypass the
-    /// exclusivity check; it runs only for objects still exclusively held here.
-    pub(crate) fn release_exclusive_where(&mut self, mut selected: impl FnMut(AssetId) -> bool) {
-        self.assets
-            .retain_mut(|(id, asset)| Arc::get_mut(asset).is_none() || !selected(*id));
-    }
-
     pub(super) fn find(&self, id: AssetId) -> Option<&Arc<CanonicalAsset>> {
         self.assets
             .binary_search_by_key(&id, |(key, _)| *key)

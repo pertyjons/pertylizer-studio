@@ -7,11 +7,6 @@
 
 mod capture;
 pub use capture::{CanonicalCapture, CaptureError};
-mod asset_collection;
-pub use asset_collection::{
-    AssetCollectionEntry, AssetCollectionError, AssetCollectionLimits, AssetCollectionOutcome,
-    AssetCollectionPlan, AssetCollectionReport, AssetCollectionStatus,
-};
 mod audit;
 mod editing;
 mod grids;
@@ -27,9 +22,7 @@ pub use locals::{
 pub use note_commit::{
     NoteCommit, NoteCommitMode, NoteCommitWindow, NoteCommitWindowError, RecordedNoteDraft,
 };
-mod gesture;
 mod history;
-pub use gesture::{GestureDraft, GestureError, GestureUpdate, GestureUpdateStatus};
 mod preparation;
 pub use history::{
     HistoryControlError, HistoryDirection, HistoryPosition, HistoryStateId, HistoryTrimReport,
@@ -149,16 +142,7 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<OperationResult, OperationAdmissionError> {
-        self.execute_with_origin(expected, edit, OperationOrigin::Local)
-    }
-
-    pub fn execute_with_origin(
-        &mut self,
-        expected: ExpectedRevision,
-        edit: AtomicEdit,
-        origin: OperationOrigin,
-    ) -> Result<OperationResult, OperationAdmissionError> {
-        let prepared = self.prepare_with_origin(expected, edit, origin)?;
+        let prepared = self.prepare(expected, edit)?;
         self.finish_preparation(prepared)
     }
 
@@ -171,17 +155,7 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         edit: AtomicEdit,
     ) -> Result<PreparedOperation, OperationAdmissionError> {
-        self.prepare_with_origin(expected, edit, OperationOrigin::Local)
-    }
-
-    /// Fix trusted host attribution at admission, including refused/no-op work.
-    pub fn prepare_with_origin(
-        &mut self,
-        expected: ExpectedRevision,
-        edit: AtomicEdit,
-        origin: OperationOrigin,
-    ) -> Result<PreparedOperation, OperationAdmissionError> {
-        let (before, mut result) = self.admit_preparation(origin)?;
+        let (before, mut result) = self.admit_preparation()?;
         let change = match self.prepare_change(expected, edit, before.clone(), &mut result) {
             Ok(change) => change,
             Err(error) => {
@@ -199,7 +173,6 @@ impl ApplicationCore {
 
     fn admit_preparation(
         &mut self,
-        origin: OperationOrigin,
     ) -> Result<(ProjectSnapshot, OperationResult), OperationAdmissionError> {
         let ordinal = self
             .last_operation
@@ -214,14 +187,12 @@ impl ApplicationCore {
         };
         let result = OperationResult {
             id,
-            origin,
             base: before.revision(),
             result: before.revision(),
             effect: OperationEffect::None,
             diagnostics: vec![],
             created: vec![],
             affected: vec![],
-            compile_impact: CompileImpact::None,
         };
         Ok((before, result))
     }
@@ -308,15 +279,12 @@ impl ApplicationCore {
                 "candidate exceeds the retained-asset or logical preparation-byte limit",
             ));
         }
-        let old = before.document().data();
-        let new = prepared.candidate().data();
         let observed = audit::detect(
             before.document(),
             prepared.candidate(),
             &state.created,
             &state.touched,
         )?;
-        let changes = observed.changes;
         let affected = observed.affected;
         // Check the publication primitive's encoded effect as well as the typed
         // semantic diff. Disagreement is an internal refusal, never a false
@@ -339,31 +307,20 @@ impl ApplicationCore {
                 "retained history is full; no change was published",
             ));
         }
-        let mut compile_impact = changes
-            .iter()
-            .map(|entity| entity.compile_impact(old, new))
-            .max()
-            .unwrap_or(CompileImpact::None);
-        if !state.created.is_empty() {
-            compile_impact = CompileImpact::Plan;
-        }
         // Finish every history/result allocation and capture the exact future
         // snapshot before a final reservation can authorize publication.
         let after = prepared.publication_snapshot();
         let change = CommittedChange {
             operation: result.id,
-            origin: result.origin,
             before,
             after,
             affected: affected.clone(),
-            compile_impact,
         };
         self.check_history_storage(&change, history::HistoryMovement::Append)?;
         result.result = change.after.revision();
         result.effect = OperationEffect::Complete;
         result.created = state.created;
         result.affected = affected;
-        result.compile_impact = compile_impact;
         Ok(Some(preparation::PreparedChange {
             document: Box::new(prepared),
             history: Box::new(change),
@@ -383,6 +340,3 @@ fn asset_byte_length(assets: &crate::assets::CanonicalAssets) -> Option<Retained
         })
         .map(RetainedAssetByteCount::new)
 }
-
-#[cfg(test)]
-mod origin_tests;

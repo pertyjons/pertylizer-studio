@@ -122,7 +122,6 @@ fn assert_unchanged(core: &ApplicationCore, before: &ProjectSnapshot, result: &O
     assert_eq!(result.effect(), OperationEffect::None);
     assert!(result.created().is_empty());
     assert!(result.affected().is_empty());
-    assert_eq!(result.compile_impact(), CompileImpact::None);
 }
 
 // Compare the whole restored document, including references and editor intent.
@@ -236,7 +235,6 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
             .map(AffectedReference::Entity)
             .collect::<Vec<_>>()
     );
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert_eq!(core.history().len(), 1);
     let history = &core.history()[0];
     assert_eq!(history.operation(), result.id());
@@ -245,7 +243,6 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
     assert_eq!(history.before().document(), before.document());
     assert_eq!(history.after().document(), after.document());
     assert_eq!(history.affected(), result.affected());
-    assert_eq!(history.compile_impact(), result.compile_impact());
     assert_eq!(before.document().data().tracks.len(), 1);
     let NodeDefinition::Amplifier(config) =
         &before.document().data().master.effects.nodes[0].definition
@@ -263,7 +260,7 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
 }
 
 #[test]
-fn parameter_only_and_existing_track_placement_have_distinct_compile_impacts() {
+fn a_parameter_and_a_placement_each_report_only_what_they_change() {
     let (mut core, node, _) = core(limits());
     let before = core.snapshot();
     let changed = core
@@ -272,7 +269,6 @@ fn parameter_only_and_existing_track_placement_have_distinct_compile_impacts() {
             AtomicEdit::single(level(&before, node, 0.25)),
         )
         .unwrap();
-    assert_eq!(changed.compile_impact(), CompileImpact::Controls);
     assert_eq!(
         changed.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(node))]
@@ -289,13 +285,12 @@ fn parameter_only_and_existing_track_placement_have_distinct_compile_impacts() {
         )
         .unwrap();
     assert_eq!(placed.effect(), OperationEffect::Complete);
-    assert_eq!(placed.compile_impact(), CompileImpact::Plan);
     assert_eq!(placed.created().len(), 1);
     assert_eq!(core.history().len(), 2);
 }
 
 #[test]
-fn empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work() {
+fn empty_equal_and_net_zero_edits_need_no_history_capacity() {
     let (mut core, node, _) = core(ApplicationLimits {
         history_units: HistoryUnitCount::new(0),
         history_bytes: HistoryByteCount::new(1 << 30),
@@ -383,7 +378,6 @@ fn repeated_parameter_edits_report_only_final_changes_and_unique_affected_ids() 
         result.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(node))]
     );
-    assert_eq!(result.compile_impact(), CompileImpact::Controls);
     let after = core.snapshot();
     let NodeDefinition::Amplifier(config) =
         &after.document().data().master.effects.nodes[0].definition
@@ -664,7 +658,6 @@ fn parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph() 
         )
         .unwrap();
     assert_eq!(committed.effect(), OperationEffect::Complete);
-    assert_eq!(committed.compile_impact(), CompileImpact::Controls);
     assert_eq!(
         committed.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(oscillator))]

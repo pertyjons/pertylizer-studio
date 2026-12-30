@@ -47,7 +47,6 @@ fn connection_preview_and_real_admission_share_structural_ownership_and_revision
         .unwrap();
     assert_eq!(committed.effect(), OperationEffect::Complete);
     assert_eq!(committed.created().len(), 1);
-    assert_eq!(committed.compile_impact(), CompileImpact::Plan);
     let after = core.snapshot();
     let edge = &after.document().data().master.effects.edges[0];
     assert_eq!(edge.from, intent.from);
@@ -112,7 +111,6 @@ fn a_noop_graph_output_edit_does_not_hide_a_child_only_control_change() {
         result.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(first))]
     );
-    assert_eq!(result.compile_impact(), CompileImpact::Controls);
 }
 #[test]
 fn node_deletion_refuses_retained_references_and_explicit_compound_cleanup_is_atomic() {

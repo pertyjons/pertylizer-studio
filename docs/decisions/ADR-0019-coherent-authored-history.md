@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 10C |
 | Created | 2026-11-05 |
-| Last reviewed | 2026-11-05 |
+| Last reviewed | 2026-12-30 |
 | Related | APP, ADR-0015 |
 | Supersedes | — |
 | Superseded by | — |
@@ -98,3 +98,10 @@ is accepted by this record.
 Stopping rule: an invisible mutation, ambiguous undo ordering, authorization
 bypass or unfillable contract hole blocks acceptance. Optional implementation
 detail does not.
+
+## Amendment, 2026-12-30
+
+Edits no longer carry an origin. No frontend showed it, and the only host that made external
+edits is removed. The rule of one shared history stands: every edit, local or external, is one
+unit in the same undo sequence. The gesture drafts and the rollback to a capture that this
+record names are removed too, because no frontend used them.

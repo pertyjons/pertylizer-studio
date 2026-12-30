@@ -1,5 +1,6 @@
 //! Recovery policy, offers, mutations and cleanup.
 use super::*;
+use crate::authoring::operations::ApplicationCore;
 
 #[derive(Debug)]
 #[must_use]
@@ -35,9 +36,9 @@ pub struct RecoveryAllocationAbandonment {
 }
 
 #[must_use]
-pub struct SaveRecoveryOpen<P, E> {
+pub struct SaveRecoveryOpen<E> {
     pub session: SaveSessionId,
-    pub application: crate::authoring::application::ApplicationService<P>,
+    pub application: ApplicationCore,
     pub cleanup: Option<RecoveryCleanup<E>>,
 }
 

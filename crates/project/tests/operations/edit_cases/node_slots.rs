@@ -148,7 +148,6 @@ fn a_slot_its_lane_and_every_binding_are_one_edit() {
     };
     assert_eq!(s.bound(0), bound(Some(s.modules[0])));
     assert_eq!(s.bound(1), bound(None));
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert_eq!(
         result.created(),
         &[EntityIdentity::of(slot.id), EntityIdentity::of(lane.id)]

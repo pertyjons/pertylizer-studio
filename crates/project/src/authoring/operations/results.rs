@@ -1,27 +1,11 @@
-//! Operation origins, results, diagnostics and admission errors.
+//! Operation results, diagnostics and admission errors.
 use super::*;
-
-/// Trusted host attribution; this is neither identity nor authorization.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub enum OperationOrigin {
-    Local,
-    External,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationEffect {
     Complete,
     Partial,
     None,
-}
-/// Plan dominates Controls. These are preparation needs, never an activation
-/// receipt; the initial parameter set can be delivered as control updates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum CompileImpact {
-    None,
-    Controls,
-    Plan,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticSeverity {
@@ -72,19 +56,14 @@ pub struct OperationDiagnostic {
 #[must_use]
 pub struct OperationResult {
     pub(super) id: OperationId,
-    pub(super) origin: OperationOrigin,
     pub(super) base: ProjectRevision,
     pub(super) result: ProjectRevision,
     pub(super) effect: OperationEffect,
     pub(super) diagnostics: Vec<OperationDiagnostic>,
     pub(super) created: Vec<EntityIdentity>,
     pub(super) affected: Vec<AffectedReference>,
-    pub(super) compile_impact: CompileImpact,
 }
 impl OperationResult {
-    pub const fn origin(&self) -> OperationOrigin {
-        self.origin
-    }
     pub const fn id(&self) -> OperationId {
         self.id
     }
@@ -106,9 +85,6 @@ impl OperationResult {
     pub fn affected(&self) -> &[AffectedReference] {
         &self.affected
     }
-    pub const fn compile_impact(&self) -> CompileImpact {
-        self.compile_impact
-    }
 }
 
 /// One retained transaction in the provisional snapshot history. Captures share
@@ -117,16 +93,11 @@ impl OperationResult {
 #[must_use]
 pub struct CommittedChange {
     pub(super) operation: OperationId,
-    pub(super) origin: OperationOrigin,
     pub(super) before: ProjectSnapshot,
     pub(super) after: ProjectSnapshot,
     pub(super) affected: Vec<AffectedReference>,
-    pub(super) compile_impact: CompileImpact,
 }
 impl CommittedChange {
-    pub const fn origin(&self) -> OperationOrigin {
-        self.origin
-    }
     pub const fn operation(&self) -> OperationId {
         self.operation
     }
@@ -138,9 +109,6 @@ impl CommittedChange {
     }
     pub fn affected(&self) -> &[AffectedReference] {
         &self.affected
-    }
-    pub const fn compile_impact(&self) -> CompileImpact {
-        self.compile_impact
     }
 }
 

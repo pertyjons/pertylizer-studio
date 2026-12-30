@@ -56,18 +56,18 @@ impl<B: SaveBackend> SaveHost<B> {
         );
         Ok((index, ordinal))
     }
-    pub(super) fn prepare_registration<P>(
+    pub(super) fn prepare_registration(
         &mut self,
-        application: &ApplicationService<P>,
+        application: &ApplicationCore,
         active: Option<SavePath>,
         saved: bool,
     ) -> HostResult<(usize, SessionState), B> {
-        let read = application.read();
+        let snapshot = application.snapshot();
         if self
             .sessions
             .iter()
             .filter_map(|slot| slot.state.as_ref())
-            .any(|state| state.lifetime.matches(read.snapshot()))
+            .any(|state| state.lifetime.matches(&snapshot))
         {
             return Err(SaveError::AlreadyRegistered);
         }
@@ -78,10 +78,10 @@ impl<B: SaveBackend> SaveHost<B> {
                 root: Arc::clone(&self.root),
                 ordinal,
             },
-            lifetime: read.snapshot().lifetime(),
+            lifetime: snapshot.lifetime(),
             active,
             saved: if saved {
-                Some((application.history_state()?, read.snapshot().revision()))
+                Some((application.history_state()?, snapshot.revision()))
             } else {
                 None
             },
@@ -119,21 +119,18 @@ impl<B: SaveBackend> SaveHost<B> {
         Ok(id)
     }
     /// Attach an existing Application as unsaved; this does not perform a load.
-    pub fn register_new<P>(
-        &mut self,
-        application: &ApplicationService<P>,
-    ) -> HostResult<SaveSessionId, B> {
+    pub fn register_new(&mut self, application: &ApplicationCore) -> HostResult<SaveSessionId, B> {
         let (index, state) = self.prepare_registration(application, None, false)?;
         self.install_registration(index, state)
     }
     /// The trusted loader MUST read/validate this path synchronously. Holding the
     /// root borrow fences all other host reads, writes and binds through completion.
-    pub fn open_saved<P>(
+    pub fn open_saved(
         &mut self,
         path: SavePath,
         instances: &mut OpenInstanceRegistry,
         limits: ApplicationLimits,
-    ) -> HostResult<(SaveSessionId, ApplicationService<P>), B> {
+    ) -> HostResult<(SaveSessionId, ApplicationCore), B> {
         let _registration = self.preflight_registration(Some(&path))?;
         let loaded = self
             .backend
@@ -151,20 +148,18 @@ impl<B: SaveBackend> SaveHost<B> {
     /// trusted caller; the backend cannot choose a token. ProjectFileRoot shares
     /// this mint with its initial and imported opens; standalone trusted callers
     /// must retain that same application-wide ownership rule.
-    pub(super) fn open_loaded<P>(
+    pub(super) fn open_loaded(
         loaded: LoadedProject,
         instances: &mut OpenInstanceRegistry,
         limits: ApplicationLimits,
-    ) -> HostResult<ApplicationService<P>, B> {
+    ) -> HostResult<ApplicationCore, B> {
         let owner = instances.open_prepared(loaded.0, getrandom::fill)?;
-        Ok(ApplicationService::new(ApplicationCore::new(
-            owner, limits,
-        )?))
+        Ok(ApplicationCore::new(owner, limits)?)
     }
-    pub(super) fn check_close<P>(
+    pub(super) fn check_close(
         &self,
         index: usize,
-        application: &ApplicationService<P>,
+        application: &ApplicationCore,
         disposition: CloseDisposition,
     ) -> HostResult<(), B> {
         self.check_application(index, application)?;
@@ -219,16 +214,13 @@ impl<B: SaveBackend> SaveHost<B> {
             cleanup,
         }
     }
-    /// Close an idle document. A playing one first ends its runtime session.
-    pub fn close<P>(
+    /// Close a document. The host stops its playback first.
+    pub fn close(
         &mut self,
         id: &SaveSessionId,
-        application: &ApplicationService<P>,
+        application: &ApplicationCore,
         disposition: CloseDisposition,
     ) -> HostResult<SaveSessionClosure<B::Error>, B> {
-        if application.read().runtime().has_runtime_claims() {
-            return Err(SaveError::RuntimeStillActive);
-        }
         let index = self.session_index(id)?;
         self.check_close(index, application, disposition)?;
         let cleanup = self.receipt()?;

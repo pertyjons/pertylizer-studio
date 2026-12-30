@@ -20,7 +20,6 @@ fn the_seed_is_set_kept_when_equal_and_absent_again_after_undo() {
     };
     let result = set(&mut core, 7);
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert_eq!(result.affected(), &[AffectedReference::Seed]);
     assert!(result.created().is_empty());
     let after = core.snapshot();

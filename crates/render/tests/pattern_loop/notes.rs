@@ -5,7 +5,7 @@ use super::*;
 fn full_pattern_reader_preserves_rich_notes_zero_duration_implicit_duration_and_overhangs() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -51,11 +51,10 @@ fn full_pattern_reader_preserves_rich_notes_zero_duration_implicit_duration_and_
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let rich_snapshot = service.read().snapshot().clone();
+    let rich_snapshot = service.snapshot();
     let pat = &rich_snapshot.document().data().patterns[0];
     let n1_id = pat
         .notes
@@ -119,7 +118,7 @@ fn repeated_keys_and_wrap_preserve_exact_timing_for_gaps_below_at_and_above_quan
     let bpm = 187.5; // 16 frames per tick -> 4 ticks = 64 frames == QUANTUM_FRAMES
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(bpm, 256);
 
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -148,12 +147,11 @@ fn repeated_keys_and_wrap_preserve_exact_timing_for_gaps_below_at_and_above_quan
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
 
-    let snap = service.read().snapshot().clone();
+    let snap = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
     let sub_q: Vec<_> = player
@@ -188,7 +186,7 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
     let (mut service, pattern_id, instrument_id) = open_seeded_subtractive_service(120.0, 960, 7);
 
     // Create two Note Grids: one attached to the unplaced pattern, one unrelated.
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     let r = service
         .execute(
             rev,
@@ -198,14 +196,14 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
             ]),
         )
         .unwrap();
-    let created = r.operation().created();
+    let created = r.created();
     assert_eq!(created[0].kind(), EntityKind::Graph);
     assert_eq!(created[1].kind(), EntityKind::Graph);
     let grid_id = GraphId::try_from(created[0].ordinal().as_u64()).unwrap();
     let unrelated_grid_id = GraphId::try_from(created[1].ordinal().as_u64()).unwrap();
 
     // Populate `grid_id` with Euclidean(steps=4, pulses=2, step_length=240) -> Chord([0, 7]).
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     let r = service
         .execute(
             rev,
@@ -235,12 +233,12 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
             ]),
         )
         .unwrap();
-    assert_eq!(r.operation().created()[0].kind(), EntityKind::Node);
-    assert_eq!(r.operation().created()[1].kind(), EntityKind::Node);
-    let euclid_node = NodeId::try_from(r.operation().created()[0].ordinal().as_u64()).unwrap();
-    let chord_node = NodeId::try_from(r.operation().created()[1].ordinal().as_u64()).unwrap();
+    assert_eq!(r.created()[0].kind(), EntityKind::Node);
+    assert_eq!(r.created()[1].kind(), EntityKind::Node);
+    let euclid_node = NodeId::try_from(r.created()[0].ordinal().as_u64()).unwrap();
+    let chord_node = NodeId::try_from(r.created()[1].ordinal().as_u64()).unwrap();
 
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -269,12 +267,11 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
 
-    let snap0 = service.read().snapshot().clone();
+    let snap0 = service.snapshot();
     // Pattern has ZERO authored notes, yet Euclidean + Chord must generate real audio!
     assert!(snap0.document().data().patterns[0].notes.is_empty());
     let mut player =
@@ -314,11 +311,10 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
                 })),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap1 = service.read().snapshot().clone();
+    let snap1 = service.snapshot();
     assert_eq!(
         classify_pattern_update(&snap0, &snap1, pattern_id, instrument_id),
         PatternUpdateClassification::EditorOnly
@@ -349,11 +345,10 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
             })),
         )
         .unwrap();
-    assert_eq!(added.operation().created()[0].kind(), EntityKind::Node);
-    let richer_chord = NodeId::try_from(added.operation().created()[0].ordinal().as_u64()).unwrap();
-    let rev = service.read().snapshot().revision().expected();
+    assert_eq!(added.created()[0].kind(), EntityKind::Node);
+    let richer_chord = NodeId::try_from(added.created()[0].ordinal().as_u64()).unwrap();
+    let rev = service.snapshot().revision().expected();
     let old_edge = service
-        .read()
         .snapshot()
         .document()
         .data()
@@ -386,11 +381,10 @@ fn note_grid_euclidean_and_chord_play_and_hot_edit_without_clock_reset() {
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap2 = service.read().snapshot().clone();
+    let snap2 = service.snapshot();
     assert_eq!(
         classify_pattern_update(&snap1, &snap2, pattern_id, instrument_id),
         PatternUpdateClassification::PatternNotesChanged {
@@ -433,7 +427,7 @@ fn expression_shaping_and_pass_varying_probability_are_deterministic_across_wrap
     let (mut service, pattern_id, instrument_id) = open_seeded_subtractive_service(120.0, 480, 123);
 
     // Add a note with 50% probability + accent(1.6) + gate(0.5).
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -462,11 +456,10 @@ fn expression_shaping_and_pass_varying_probability_are_deterministic_across_wrap
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap = service.read().snapshot().clone();
+    let snap = service.snapshot();
 
     let mut player_a =
         PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
@@ -513,7 +506,7 @@ fn a_running_loop_takes_a_probability_in_a_project_without_a_seed() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
     // Base snapshot has `seed: None` and a plain note -> prepares and plays fine!
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -524,11 +517,10 @@ fn a_running_loop_takes_a_probability_in_a_project_without_a_seed() {
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap0 = service.read().snapshot().clone();
+    let snap0 = service.snapshot();
     assert!(snap0.document().data().seed.is_none());
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
@@ -560,11 +552,10 @@ fn a_running_loop_takes_a_probability_in_a_project_without_a_seed() {
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap1 = service.read().snapshot().clone();
+    let snap1 = service.snapshot();
     assert!(snap1.document().data().seed.is_none());
     let _update = player.apply_snapshot_update(&snap0, &snap1).unwrap();
     assert_eq!(player.snapshot_revision(), snap1.revision());

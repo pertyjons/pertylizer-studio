@@ -1,52 +1,5 @@
 use super::*;
 #[test]
-fn stale_gesture_owner_token_does_not_pin_trimmed_document_content() {
-    use crate::authoring::operations::{
-        AtomicEdit, GestureUpdateStatus, HistoryUnitCount, OperationEffect, OperationReservation,
-        ProjectOperation,
-    };
-    let mut core = crate::authoring::operations::tests::core();
-    let initial = core.snapshot();
-    let content = Arc::downgrade(&initial.content);
-    let pattern = &initial.document().data().patterns[0];
-    let edit = || {
-        AtomicEdit::single(ProjectOperation::SetNotePitch {
-            pattern: pattern.id,
-            note: pattern.note_order[0],
-            pitch: perty_core::MidiNote::new(62).unwrap(),
-        })
-    };
-    let mut draft = core.begin_gesture(initial.revision().expected()).unwrap();
-    assert_eq!(
-        core.execute(initial.revision().expected(), edit())
-            .unwrap()
-            .effect(),
-        OperationEffect::Complete
-    );
-    drop(initial);
-    let _trim = core.trim_history(HistoryUnitCount::new(1)).unwrap();
-    // The last prepared draft pins its original before snapshot until replaced.
-    assert!(content.upgrade().is_some());
-    let current = core.snapshot();
-    let pattern = &current.document().data().patterns[0];
-    let update = core
-        .update_gesture(
-            &mut draft,
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern: pattern.id,
-                note: pattern.note_order[0],
-                pitch: perty_core::MidiNote::new(63).unwrap(),
-            }),
-        )
-        .unwrap();
-    assert_eq!(update.status(), GestureUpdateStatus::Refused);
-    assert!(content.upgrade().is_none());
-    let OperationReservation::Ready(reserved) = core.reserve(draft.finish().unwrap()) else {
-        panic!("the latest draft is an admitted refusal")
-    };
-    assert_eq!(reserved.publish().effect(), OperationEffect::None);
-}
-#[test]
 fn token_encoding_is_exact_and_preconditions_are_not_registry_admission() {
     let registry = OpenInstanceRegistry::new(OpenInstanceCount::new(4));
     for value in [

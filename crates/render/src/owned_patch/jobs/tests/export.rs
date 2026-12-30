@@ -43,7 +43,7 @@ fn export_at_rate(rate: SourceSampleRate) {
     );
     data.sampling = SamplingData::new(vec![sample], data.sampling.maps().to_vec()).unwrap();
     let mut service = service_from_candidate(data, assets);
-    let snapshot = service.read().snapshot().clone();
+    let snapshot = service.snapshot();
     let canonical = snapshot
         .assets()
         .get(pcm, perty_project::assets::AssetEncoding::PcmF32LeV1)
@@ -130,7 +130,7 @@ fn export_at_rate(rate: SourceSampleRate) {
     let id = admit(
         &mut jobs,
         &service,
-        service.read().snapshot().revision().expected(),
+        service.snapshot().revision().expected(),
         settings(),
         destination.clone(),
     )

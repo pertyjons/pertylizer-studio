@@ -522,7 +522,6 @@ pub enum PreparedNode {
         dither: bool,
     },
 
-    /// An explicit quantum feedback boundary.
     /// Immutable VM code, identity seed and evaluation rate.
     Script {
         program: crate::script::ScriptSlot,

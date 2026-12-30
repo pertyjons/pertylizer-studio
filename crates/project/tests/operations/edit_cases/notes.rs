@@ -51,7 +51,6 @@ fn note_pitch_edits_require_exact_pattern_ownership_and_preserve_other_note_valu
         )
         .unwrap();
     assert_eq!(changed.effect(), OperationEffect::Complete);
-    assert_eq!(changed.compile_impact(), CompileImpact::Plan);
     assert_eq!(
         changed.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(note))]
@@ -95,7 +94,6 @@ fn note_replacement_pattern_shortening_and_explicit_editor_cleanup_preserve_auth
         )
         .unwrap();
     assert_eq!(editor.effect(), OperationEffect::Complete);
-    assert_eq!(editor.compile_impact(), CompileImpact::None);
     assert_eq!(editor.affected(), &[AffectedReference::ProjectEditor]);
     let snapshot = core.snapshot();
     let mut draft = note_factory(&snapshot.document().data().patterns[0].notes[0]);
@@ -233,7 +231,6 @@ fn placement_retiming_preserves_identity_and_refuses_overflow() {
     let result = core
         .execute(placed.revision().expected(), edit(3840))
         .unwrap();
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert!(result.created().is_empty());
     let moved = core.snapshot();
     let Placement::Pattern(q) = moved.document().data().placements.last().unwrap() else {

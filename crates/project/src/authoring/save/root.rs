@@ -119,10 +119,10 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
     }
 
     /// New untitled document with a root-selected namespace and no saved marker.
-    pub fn create_initial<P>(
+    pub fn create_initial(
         &mut self,
         application_limits: ApplicationLimits,
-    ) -> OpenResult<(SaveSessionId, ApplicationService<P>), B> {
+    ) -> OpenResult<(SaveSessionId, ApplicationCore), B> {
         let (session, application, ()) =
             self.create_unsaved_with(application_limits, |namespace| {
                 let root = prepare_fresh_project_root(namespace)?;
@@ -139,11 +139,11 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
     /// No incumbent is retired and no source path is registered. The exclusive
     /// borrow spans construction, validation and admission. An untitled
     /// session never inherits a publication ID from its source.
-    pub fn create_unsaved_with<P, T, E>(
+    pub fn create_unsaved_with<T, E>(
         &mut self,
         application_limits: ApplicationLimits,
         build: impl FnOnce(ProjectNamespace) -> Result<(LoadedProject, T), E>,
-    ) -> Result<(SaveSessionId, ApplicationService<P>, T), E>
+    ) -> Result<(SaveSessionId, ApplicationCore, T), E>
     where
         E: From<FileOpenError<B::Error>>,
     {
@@ -164,11 +164,11 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
     /// Open an already validated native document without a file association.
     /// Bundled examples retain their authored IDs and cannot confer a saved marker
     /// or manual publication witness. The open instance is always fresh.
-    pub fn open_detached<P>(
+    pub fn open_detached(
         &mut self,
         loaded: LoadedProject,
         application_limits: ApplicationLimits,
-    ) -> OpenResult<(SaveSessionId, ApplicationService<P>), B> {
+    ) -> OpenResult<(SaveSessionId, ApplicationCore), B> {
         let _registration = self.host.preflight_registration(None)?;
         let namespace = loaded.document().data().allocation.namespace();
         let row = self
@@ -193,11 +193,11 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
 
     /// Trusted synchronous read under file authority into a distinct lifetime.
     /// Equal persisted namespaces across native files are deliberately allowed.
-    pub fn open_native<P>(
+    pub fn open_native(
         &mut self,
         path: SavePath,
         application_limits: ApplicationLimits,
-    ) -> OpenResult<(SaveSessionId, ApplicationService<P>), B> {
+    ) -> OpenResult<(SaveSessionId, ApplicationCore), B> {
         // A live writer must first confirm the replacement. Rereading its
         // visible bytes cannot mint a clean marker, including through an alias.
         for state in self
@@ -227,7 +227,6 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
             self.host
                 .open_saved(path, &mut self.instances, application_limits)?;
         let namespace = application
-            .read()
             .snapshot()
             .document()
             .data()
@@ -242,19 +241,16 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
 
     /// Stage a cold successor for mounting. Its manual, recovery and export
     /// writes remain fenced until the identified incumbent is actually closed.
-    pub fn stage_cold_open<P>(
+    pub fn stage_cold_open(
         &mut self,
         incumbent: &SaveSessionId,
-        owner: &ApplicationService<P>,
+        owner: &ApplicationCore,
         intent: ColdOpenIntent,
         limits: ApplicationLimits,
-    ) -> OpenResult<SaveRecoveryOpen<P, B::Error>, B> {
+    ) -> OpenResult<SaveRecoveryOpen<B::Error>, B> {
         self.check_session(incumbent)?;
         let index = self.host.session_index(incumbent)?;
         self.host.check_application(index, owner)?;
-        if owner.read().runtime().has_runtime_claims() {
-            return Err(SaveError::RuntimeStillActive.into());
-        }
         self.host.check_published_session(incumbent)?;
         if self
             .host
@@ -287,26 +283,26 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
     pub fn offer_recovery(&mut self) -> OpenResult<RecoveryDiscovery, B> {
         Ok(self.host.offer_recovery()?)
     }
-    pub fn open_recovered<P>(
+    pub fn open_recovered(
         &mut self,
         offer: &RecoveryId,
         application_limits: ApplicationLimits,
-    ) -> OpenResult<SaveRecoveryOpen<P, B::Error>, B> {
+    ) -> OpenResult<SaveRecoveryOpen<B::Error>, B> {
         self.open_recovery_as(offer, application_limits, RecoveryOpenMode::Reconnect)
     }
-    pub fn open_recovery_unsaved<P>(
+    pub fn open_recovery_unsaved(
         &mut self,
         offer: &RecoveryId,
         application_limits: ApplicationLimits,
-    ) -> OpenResult<SaveRecoveryOpen<P, B::Error>, B> {
+    ) -> OpenResult<SaveRecoveryOpen<B::Error>, B> {
         self.open_recovery_as(offer, application_limits, RecoveryOpenMode::Unsaved)
     }
-    fn open_recovery_as<P>(
+    fn open_recovery_as(
         &mut self,
         offer: &RecoveryId,
         application_limits: ApplicationLimits,
         mode: RecoveryOpenMode,
-    ) -> OpenResult<SaveRecoveryOpen<P, B::Error>, B> {
+    ) -> OpenResult<SaveRecoveryOpen<B::Error>, B> {
         let _recovery = self.host.preflight_recovery_open(offer)?;
         let row = self
             .admitted
@@ -325,7 +321,6 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         };
         let namespace = opened
             .application
-            .read()
             .snapshot()
             .document()
             .data()
@@ -337,10 +332,10 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         });
         Ok(opened)
     }
-    pub fn request<P>(
+    pub fn request(
         &mut self,
         session: &SaveSessionId,
-        application: &ApplicationService<P>,
+        application: &ApplicationCore,
         expected: ExpectedRevision,
         intent: SaveIntent,
     ) -> OpenResult<SaveRequestId, B> {
@@ -383,10 +378,10 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         Ok(self.host.abandon_recovery_allocation(session)?)
     }
     /// Trusted cold close; a live recorder must first obtain its real Closed witness.
-    pub fn close<P>(
+    pub fn close(
         &mut self,
         session: &SaveSessionId,
-        application: &ApplicationService<P>,
+        application: &ApplicationCore,
         disposition: CloseDisposition,
     ) -> OpenResult<SaveSessionClosure<B::Error>, B> {
         self.host.session_index(session)?;

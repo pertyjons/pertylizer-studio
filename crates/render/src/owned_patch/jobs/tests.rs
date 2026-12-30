@@ -77,49 +77,42 @@ fn samples(path: &std::path::Path) -> Vec<f32> {
         .unwrap()
 }
 
-fn service() -> ApplicationService<()> {
+fn service() -> ApplicationCore {
     let (data, assets) = fixture();
     service_from_candidate(data, assets)
 }
 fn service_from_candidate(
     data: perty_project::document::ProjectCandidate,
     assets: perty_project::assets::CanonicalAssets,
-) -> ApplicationService<()> {
+) -> ApplicationCore {
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(data, assets)
         .unwrap();
-    ApplicationService::new(
-        ApplicationCore::new(
-            owner,
-            ApplicationLimits {
-                operations: OperationCount::new(8),
-                document_bytes: DocumentByteCount::new(1_000_000),
-                history_units: HistoryUnitCount::new(16),
-                history_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
-                restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(
-                    1 << 30,
-                ),
-                retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
-                preparation_bytes: PreparationByteCount::new(4_000_000),
-            },
-        )
-        .unwrap(),
+    ApplicationCore::new(
+        owner,
+        ApplicationLimits {
+            operations: OperationCount::new(8),
+            document_bytes: DocumentByteCount::new(1_000_000),
+            history_units: HistoryUnitCount::new(16),
+            history_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
+            restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
+            retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
+            preparation_bytes: PreparationByteCount::new(4_000_000),
+        },
     )
+    .unwrap()
 }
 fn registry() -> NativeJobs {
-    NativeJobs::new(
-        JobLimits {
-            records: JobCount::new(4),
-            queued: JobCount::new(4),
-            workers: JobCount::new(1),
-            captured_bytes: JobBytes::new(4_000_000),
-            result_bytes: JobBytes::new(4_000_000),
-            frames_per_job: WorkCount::new(32768),
-            artifacts_per_job: JobCount::new(1),
-            path_bytes: JobBytes::new(4096),
-        },
-        &[],
-    )
+    NativeJobs::new(JobLimits {
+        records: JobCount::new(4),
+        queued: JobCount::new(4),
+        workers: JobCount::new(1),
+        captured_bytes: JobBytes::new(4_000_000),
+        result_bytes: JobBytes::new(4_000_000),
+        frames_per_job: WorkCount::new(32768),
+        artifacts_per_job: JobCount::new(1),
+        path_bytes: JobBytes::new(4096),
+    })
     .unwrap()
 }
 fn options() -> NativeJobRequest {
@@ -165,8 +158,8 @@ fn finish(jobs: &mut NativeJobs, id: JobId) -> JobObservation {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
-fn silence(service: &mut ApplicationService<()>) {
-    let snapshot = service.read().snapshot().clone();
+fn silence(service: &mut ApplicationCore) {
+    let snapshot = service.snapshot();
     let edits = snapshot
         .document()
         .data()
@@ -184,5 +177,5 @@ fn silence(service: &mut ApplicationService<()>) {
     let result = service
         .execute(snapshot.revision().expected(), AtomicEdit::new(edits))
         .unwrap();
-    assert_eq!(result.operation().effect(), OperationEffect::Complete);
+    assert_eq!(result.effect(), OperationEffect::Complete);
 }

@@ -21,7 +21,6 @@ fn automation_creation_update_and_deletion_share_history_and_truthful_affected_r
         .unwrap();
     assert_eq!(created.effect(), OperationEffect::Complete);
     assert_eq!(created.created().len(), 1);
-    assert_eq!(created.compile_impact(), CompileImpact::Plan);
     let before = core.snapshot();
     let Track::Instrument(instrument_track) = &before.document().data().tracks[0] else {
         panic!()

@@ -124,7 +124,6 @@ fn instrument_pattern_notes_and_placement_factory_publish_one_complete_atomic_re
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
     assert_eq!(f.core.history().len(), 1);
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     let after = f.core.snapshot();
     let data = after.document().data();
     let created = data
@@ -340,7 +339,6 @@ fn local_node_outputs_connect_configure_and_publish_exact_configuration_atomical
         )
         .unwrap();
     assert_eq!(changed.effect(), OperationEffect::Complete);
-    assert_eq!(changed.compile_impact(), CompileImpact::None);
 }
 #[test]
 fn instrument_local_outputs_bind_existing_track_and_editor_focus_without_guessed_ids() {

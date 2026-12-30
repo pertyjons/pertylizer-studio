@@ -64,7 +64,6 @@ fn metadata_mix_and_master_volume_have_truthful_none_controls_and_noop_effects()
         )
         .unwrap();
     assert_eq!(label.effect(), OperationEffect::Complete);
-    assert_eq!(label.compile_impact(), CompileImpact::None);
     assert_eq!(
         label.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(track))]
@@ -92,7 +91,6 @@ fn metadata_mix_and_master_volume_have_truthful_none_controls_and_noop_effects()
         )
         .unwrap();
     assert_eq!(controls.effect(), OperationEffect::Complete);
-    assert_eq!(controls.compile_impact(), CompileImpact::Controls);
     let current = core.snapshot();
     let noop = core
         .execute(
@@ -124,7 +122,6 @@ fn instrument_deletion_refuses_editor_focus_until_explicit_clear() {
         )
         .unwrap();
     assert_eq!(focused.effect(), OperationEffect::Complete);
-    assert_eq!(focused.compile_impact(), CompileImpact::None);
     let snapshot = f.core.snapshot();
     let denied = f
         .core

@@ -23,14 +23,16 @@ pub use packages::{PackageFileError, PackageSelection};
 use perty_project::{
     archive::ArchiveLimits,
     authoring::{
-        application::{ApplicationReservation, ApplicationService},
-        operations::{ApplicationLimits, AtomicEdit, OperationAdmissionError, OperationResult},
+        operations::{
+            ApplicationCore, ApplicationLimits, AtomicEdit, OperationAdmissionError,
+            OperationReservation, OperationResult,
+        },
         revision::{ExpectedRevision, OpenInstanceCount, ProjectSnapshot},
         save::*,
     },
 };
 pub use saving::native_destination;
-use std::{collections::TryReserveError, convert::Infallible, sync::Arc};
+use std::{collections::TryReserveError, sync::Arc};
 
 #[derive(Debug, Clone, Copy)]
 pub struct NativeFileLimits {
@@ -47,7 +49,7 @@ pub struct NativeDocumentId(SaveSessionId);
 
 struct ColdDocument {
     id: NativeDocumentId,
-    application: ApplicationService<Infallible>,
+    application: ApplicationCore,
 }
 
 /// Keep one instance for the application lifetime. All file authority and
@@ -152,12 +154,12 @@ impl NativeProjectFiles {
     pub fn application(
         &self,
         id: &NativeDocumentId,
-    ) -> Result<&ApplicationService<Infallible>, NativeServiceError> {
+    ) -> Result<&ApplicationCore, NativeServiceError> {
         Ok(&self.document(id)?.application)
     }
 
     pub fn snapshot(&self, id: &NativeDocumentId) -> Result<ProjectSnapshot, NativeServiceError> {
-        Ok(self.document(id)?.application.read().snapshot().clone())
+        Ok(self.document(id)?.application.snapshot())
     }
     pub fn observe(&self, id: &NativeDocumentId) -> Result<SaveObservation, NativeServiceError> {
         let document = self.document(id)?;

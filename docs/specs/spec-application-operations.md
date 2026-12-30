@@ -4,7 +4,7 @@
 |---|---|
 | Status | Current |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-12-29 |
+| Last reviewed | 2026-12-30 |
 | Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0112, ADR-0113 |
 | Invariant prefix | APP |
 | Supersedes | — |
@@ -52,7 +52,7 @@ contract.
    changes none of the published state. Do not infer idempotence or retry safety.
 3. **APP-INV-003** — Every admitted mutation result has OperationId, actual base
    and result revisions, effect Complete/Partial/None, ordered diagnostics,
-   compile impact None/Controls/Plan, created references and a deterministic unique
+   created references and a deterministic unique
    affected-reference list. Lists are explicitly empty when empty. Item results
    exist only for an explicitly non-atomic bulk coordinator. Atomic operations
    yield Complete on actual change or None on failure/no-op, never Partial.
@@ -60,14 +60,13 @@ contract.
    history or IDs. A nonempty undo/redo history-position change is an actual
    Application change even if floor reconciliation preserves identical document
    bytes: it is Complete at a fresh revision, with empty affected/created lists
-   and None compile impact when no authored record changes. Affected references
-   and compile impact are derived from the actual restored records, not copied
+   when no authored record changes. Affected references
+   are derived from the actual restored records, not copied
    from the original receipt; restored identities are affected, not newly minted.
-   Plan dominates Controls; editor-only changes have None impact.
 4. **APP-INV-004** — A compound document operation validates its complete final
    candidate and commits one revision/history unit or nothing. Every payload
    schema must declare typed targets, expected ownership, validated values,
-   reference/asset/ID effects, compile-impact classification and history effect.
+   reference/asset/ID effects and history effect.
    Creation returns committed IDs; ordinary deletion refuses referenced targets;
    explicit typed cascades declare and validate affected content. References
    include editor focus, group membership and exposed ports. A typed deletion
@@ -75,19 +74,17 @@ contract.
    its history effect; ordinary deletion has no silent editor-reference exception.
    Connection preview/admission share rules for unchanged state. Each concrete
    operation has a typed payload in `ProjectOperation`, and tests of its admission,
-   rollback and history before a consumer uses it.
+   refusal and history before a consumer uses it.
    Session commands, performance events and jobs are separate operation classes.
-5. **APP-INV-005** — Runtime activation is a separately observed result tied to
-   document instance/revision and runtime session: pending, active, compile-failed,
-   admission-refused or session-ended. An enqueue/commit does not claim audible
-   activation. Failed compilation keeps authored content plus a visible failure
-   and that same document instance's last valid running plan.
+5. **APP-INV-005** — A committed edit does not claim to be audible. Studio compiles
+   the committed snapshot on its own. Failed compilation keeps the authored content
+   and shows the failure.
    Opening another project validates the complete content and assets first.
    Invalid input is refused and leaves the open project as it was. Valid content
    that cannot be played still opens for editing and saving; Play then reports
    why it cannot start. The new document is prepared beside the open one and
-   cannot save or export until the open one has closed. A document whose
-   playback has not ended refuses to close, so a new document never inherits
+   cannot save or export until the open one has closed. Studio ends the
+   playback of a document before it closes it, so a new document never inherits
    the old one's audio.
 6. **APP-INV-006** — Save captures a canonical revision and assets. Advance the
    shared saved-revision marker only after successful atomic persistence of that
@@ -106,14 +103,14 @@ contract.
 
 ## Types and ownership
 
-Application Core owns `OpenInstanceId`, `RevisionOrdinal`, `OperationId`, `OperationEffect`, `CompileImpact`,
+Application Core owns `OpenInstanceId`, `RevisionOrdinal`, `OperationId`, `OperationEffect`,
 `AffectedReference` and `OperationDiagnostic`. Canonical content uses Project Core newtypes. Token strings are
 boundary serialization, not primitive domain parameters. History records a committed change unit with
 base/result, affected identity closure and retained assets.
 
 ## Lifecycle and timing
 
-Validate/admit off audio, stage, publish once, then schedule control/compile work. Output diagnostics are
+Validate/admit off audio, stage and publish once. Output diagnostics are
 deterministic in validation traversal order. Session identity is checked separately from document identity.
 Undo/redo restores declared content/IDs as a new canonical revision without decreasing allocation high-water.
 Canonical Script name reservations are also non-decreasing allocation history:
@@ -164,8 +161,8 @@ the slot after the complete edit ([ADR-0113](../decisions/ADR-0113-node-slots-of
 StaleRevision, StalePreparation, ForeignInstance, InvalidOperation, ReferenceMissing,
 ReferenceInUse, ResourceLimit, CounterExhausted and InternalFailure return None
 after admission with the actual unchanged revision. StalePreparation means the
-history or admitted-asset preparation epoch changed, even when the canonical
-revision did not.
+history was trimmed after the preparation, even when the canonical
+revision did not change.
 ReferenceMissing means
 the requested typed, role- and owner-qualified target is unavailable, including an ordinal declared under
 another kind or an entity lacking the required role or owner. Use the requested typed target as its
@@ -178,7 +175,7 @@ by callers, so a declaration census failure is internal; user-supplied reference
 reference diagnostics. Patch replacement that would discard nodes or edges created earlier in
 its atomic edit refuses as InvalidOperation before the declaration census.
 Pre-admission syntax/auth failures use separate boundary diagnostics.
-Compiler/host failures remain explicit runtime observations. No success result may hide ignored I/O or
+No success result may hide ignored I/O or
 sends.
 
 ## Real-time and resource constraints
@@ -193,9 +190,9 @@ Bounded operation record retention must precede any future retry deduplication p
 |---|---|
 | APP-INV-001 | `a_reopened_identical_document_has_foreign_preconditions_and_separate_operation_ids`, `same_namespace_opens_have_distinct_instances_and_parsed_tokens_are_only_preconditions` |
 | APP-INV-002 | `invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids`, `stale_and_foreign_preconditions_report_actual_revision_without_publication` |
-| APP-INV-003 | `empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work`, `editor_history_reports_actual_effects_without_requesting_compilation` |
+| APP-INV-003 | `empty_equal_and_net_zero_edits_need_no_history_capacity`, `a_parameter_and_a_placement_each_report_only_what_they_change` |
 | APP-INV-004 | `connection_preview_and_real_admission_share_structural_ownership_and_revision_rules`, `instrument_deletion_refuses_editor_focus_until_explicit_clear`, `module_positions_share_one_instrument_layout_and_survive_undo`, `a_slot_its_lane_and_every_binding_are_one_edit`, `a_new_slot_refuses_missing_repeated_unknown_and_foreign_bindings`, `the_seed_is_set_kept_when_equal_and_absent_again_after_undo` |
-| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `a_demo_plays_without_a_script_that_cannot_run`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_waits_for_playback_to_end_and_then_retires_the_recovery` |
+| APP-INV-005 | `a_demo_plays_without_a_script_that_cannot_run`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_retires_the_recovery` |
 | APP-INV-006 | `saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file`, `export_copy_refuses_every_live_active_alias_and_changes_no_marker` |
 | APP-INV-007 | None. No non-atomic bulk operation exists. |
 
@@ -216,7 +213,7 @@ next transaction's after capture. Both use expected-revision admission and the
 ordinary prepared/reserved publication capability, mint an OperationId and
 publish a fresh canonical revision. They preserve allocation and Script-name
 floors, retain the original transaction records and derive affected references
-and compile impact from the actual restored content. Content restoration therefore need not reproduce old allocator
+from the actual restored content. Content restoration therefore need not reproduce old allocator
 metadata or old revision labels. Empty undo/redo is None after revision checks.
 
 A successful new edit discards the redo suffix only at publication. Refusal,
@@ -234,15 +231,6 @@ changes neither canonical state, position nor redo, and a full history refuses n
 edits rather than removing undo data. All fallible work precedes the final
 publication capability.
 
-An opaque Application gesture retains its original owner token, expected revision
-and preparation epoch. The token retains no document or asset content. Each update
-replaces one complete prepared atomic edit under
-the ordinary budgets; pointer-event count never accumulates stored edits. A
-failed latest update cannot publish an earlier valid value. Finishing yields an
-ordinary PreparedOperation, not a committed receipt or audible preview. Final
-reservation/publication and runtime scheduling remain the ordinary Application
-path. Drop, stale work, a latest no-op or refusal cannot truncate redo.
-
 History-state identity is an open-instance/committed-operation pair, with ordinal
 zero naming the initial history root. It is independent of cursor indices and
 fresh undo/redo revision labels, and is not by itself opaque owner provenance.
@@ -251,51 +239,20 @@ revision, identity floors, current state identity, redo and reserved array
 capacity. The base state identity survives trimming. Requests past the applied
 cursor and epoch exhaustion refuse without changes; zero trim is a no-op.
 Every actual trim advances a checked preparation epoch. Outstanding forward,
-undo/redo, no-op and gesture preparations from an older epoch are refused even
+undo/redo and no-op preparations from an older epoch are refused even
 when the canonical revision is unchanged. Foreign capabilities remain foreign
 and are returned unchanged before checking the epoch. This explicit metadata
-reclamation is non-undoable; it is not automatic eviction or orphan collection.
+reclamation is non-undoable; it is not automatic eviction. Audio that no
+project content uses stays admitted until the project closes.
 A host may apply its own trim policy. After each successful edit Studio trims to
 at most 32 applied steps, and to fewer when its history byte target requires it,
 always keeping one. It gives no notice of the removed steps. Whether that bound
 and silence are right is an open owner decision.
 
-Explicit cold orphan collection uses a sealed dry-run with opaque owner
-provenance, expected revision and preparation epoch. Its bounded sorted report
-classifies current/history references, pinned orphans and eligible registry
-entries without retaining document/asset pins of its own. The caller limits the
-number of entries, and the trusted host bounds outstanding plans and reports.
-
-Collection consumes the sealed plan, checks private ownership first, then checks
-revision and epoch. A foreign plan is returned unchanged; stale plans refuse
-without registry changes. Only explicitly reported candidates may be collected.
-Final exclusivity is checked again at removal with Arc::get_mut; other strong or
-weak handles defer release and asset-budget credit. Dropping a pin cannot enlarge
-an old plan's authorized candidates. An actual release advances the checked
-preparation epoch, including release of a zero-byte source asset; a no-op keeps
-it unchanged. The result reports only actually released IDs and payload bytes,
-not allocator overhead or RSS. Current document/revision, history-state identity,
-cursor and redo never change. This releases registry ownership, never asset files.
-Fully collected entries leave admission; a later reimport is fresh admission,
-with normal digest/byte/encoding checks against all still-retained entries.
-
 The save authority below owns saved markers. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
-accepts coherent local/external history. OperationOrigin is trusted host
-attribution (Local or External), never authorization or principal identity.
-The origin-aware prepare/execute, begin-gesture and history-preparation entry
-points bind it at admission; local convenience methods explicitly bind Local.
-Opaque preparations, receipts and retained original transactions expose readonly
-origin. Final reservation/publication accepts no replacement origin. Refused and
-no-op receipts preserve their admitted origin without adding history. Undo/redo
-receipts use their own admitted origin and never rewrite retained original
-transaction attribution. Both origins use the same runtime publication path.
+gives every edit one shared history, whoever made it.
 
-Gesture origin is fixed at begin and survives updates and stale/epoch refusals.
-Current offline job workers
-publish no canonical Application mutation; future mutating consumers must capture
-origin when accepting work rather than infer it from worker/join context.
-
-## Canonical capture and same-lifetime rollback
+## Canonical capture
 
 Application issues an opaque CanonicalCapture containing one immutable canonical
 ProjectSnapshot, its stable history-state identity and visible asset pins. A
@@ -304,22 +261,8 @@ history. It shares its memory with the project. Trusted hosts bound concurrent
 captures and any separately retained snapshot clones. Only Application constructs
 the capability; public revision fields do not confer source authority.
 
-Rollback accepts a capture from the same private open lifetime and an expected
-current revision. It uses ordinary operation admission, storage validation,
-reservation, epoch fencing and runtime publication. A successful restoration
-appends one undoable transaction, reconciles current allocation/Script-name floors
-and mints a fresh revision. It preserves restored entity identities, reports them
-as affected rather than created, and never adopts the source history identity.
-Rollback to the current history identity is a no-op after provenance and revision
-checks. Other rollbacks also preserve ordinary no-op semantics: identical content
-after floor reconciliation publishes no revision or history and preserves redo.
-An append checks available history capacity during preparation, before reservation.
-Failed/stale/foreign work cannot truncate redo or change canonical state.
-The capture survives explicit history trim; an already prepared rollback is
-fenced if reclamation advances its preparation epoch.
-
-Capture is the common source for save and recovery. It does not itself persist
-anything, update a saved marker or qualify a cross-reload identity rule.
+The capture survives explicit history trim. It is the common source for save and
+recovery. It does not itself persist anything or update a saved marker.
 
 ## Ordered save authority
 
@@ -359,5 +302,4 @@ The backend owns separate bounded buffers, errors and durable asset storage.
 The host limits the number of open documents, queued saves and recovery rows.
 Preflight failures precede file publication. Private-lifetime provenance refuses
 foreign or expired sessions independently of public namespace/revision fields.
-Closing refuses while the runtime session is active or a write is queued. The host
-ends playback on ApplicationService first.
+Closing refuses while a write is queued. The host ends playback first.

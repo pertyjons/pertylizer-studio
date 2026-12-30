@@ -31,7 +31,7 @@ fn cancellation_after_worker_outcome_is_fixed_is_too_late_before_join() {
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
     };
-    let mut registry = JobRegistry::<(), ()>::new(limits, &[]).unwrap();
+    let mut registry = JobRegistry::<(), ()>::new(limits).unwrap();
     let id = registry
         .admit(snapshot(), JobBytes::new(1), request(), work)
         .unwrap();
@@ -70,7 +70,7 @@ fn failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_r
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
     };
-    let mut registry = JobRegistry::<(), ()>::new(limits, &[]).unwrap();
+    let mut registry = JobRegistry::<(), ()>::new(limits).unwrap();
     let failed = registry
         .admit(snapshot(), JobBytes::new(1), request(), work)
         .unwrap();
@@ -136,7 +136,7 @@ fn only_actual_join_publishes_terminal_including_late_host_destructor_panic() {
         artifacts_per_job: JobCount::new(0),
         path_bytes: JobBytes::new(64),
     };
-    let mut registry = JobRegistry::<(), DropResult>::new(limits, &[]).unwrap();
+    let mut registry = JobRegistry::<(), DropResult>::new(limits).unwrap();
     let id = registry
         .admit(snapshot(), JobBytes::new(1), request(), late_destructor)
         .unwrap();

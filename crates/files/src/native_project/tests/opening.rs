@@ -125,16 +125,14 @@ fn untitled_builder_rejects_foreign_namespace_before_admitting_an_instance() {
     grants.instances = OpenInstanceCount::new(1);
     let mut files = NativeProjectFiles::new(grants, recovery_root(&dir)).unwrap();
     let count = files.root.registered_instance_count();
-    let result = files
-        .root
-        .create_unsaved_with::<Infallible, (), NativeServiceError>(
-            grants.application,
-            |namespace| {
+    let result =
+        files
+            .root
+            .create_unsaved_with::<(), NativeServiceError>(grants.application, |namespace| {
                 let (candidate, assets) = sample_fixture::fixture();
                 assert_ne!(candidate.allocation.namespace(), namespace);
                 Ok((LoadedProject::new(candidate, assets)?, ()))
-            },
-        );
+            });
     assert!(matches!(
         result,
         Err(NativeServiceError::Authority(

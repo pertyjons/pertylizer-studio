@@ -1,8 +1,6 @@
 use super::*;
-use crate::authoring::{
-    application::{ApplicationReservation, ApplicationService},
-    compilation::RuntimeDiagnostics,
-    operations::{AtomicEdit, OperationReservation, OperationResult, ProjectOperation},
+use crate::authoring::operations::{
+    AtomicEdit, OperationReservation, OperationResult, ProjectOperation,
 };
 
 mod grants;
@@ -30,17 +28,6 @@ fn travel(core: &mut ApplicationCore, direction: HistoryDirection) -> OperationR
     core.finish_preparation(prepared).unwrap()
 }
 
-fn install_service_plan(service: &mut ApplicationService<()>) {
-    let ticket = service.begin_compilation().unwrap().unwrap();
-    assert!(matches!(
-        service.finish_compilation(ticket, Ok(())).unwrap(),
-        crate::authoring::compilation::CompilationCompletion::Prepared
-    ));
-    let (_plan, token) = service.take_activation().unwrap().unwrap().into_parts();
-    service.confirm_activation(token).unwrap();
-    assert!(service.begin_compilation().unwrap().is_none());
-}
-
 #[test]
 fn round_trip_restores_whole_transactions_as_fresh_revisions() {
     let mut core = super::super::tests::core();
@@ -56,13 +43,11 @@ fn round_trip_restores_whole_transactions_as_fresh_revisions() {
     assert_eq!(core.history().len(), 1);
     let undone = travel(&mut core, HistoryDirection::Undo);
     assert_eq!(undone.effect(), OperationEffect::Complete);
-    assert_eq!(undone.compile_impact(), CompileImpact::Plan);
     assert_eq!(core.snapshot().document(), initial.document());
     assert!(undone.result_revision().ordinal() > changed.revision().ordinal());
     assert_eq!(core.history_position().get(), 0);
     let redone = travel(&mut core, HistoryDirection::Redo);
     assert_eq!(redone.effect(), OperationEffect::Complete);
-    assert_eq!(redone.compile_impact(), CompileImpact::Plan);
     assert_eq!(core.snapshot().document(), changed.document());
     assert!(redone.result_revision().ordinal() > undone.result_revision().ordinal());
     assert_eq!(core.history_position().get(), 1);
@@ -182,64 +167,6 @@ fn a_full_history_allows_restoration_and_branch_replacement() {
     );
     set_pitch(&mut core, 64);
     assert_eq!(core.history().len(), 1);
-}
-
-#[test]
-fn runtime_compile_failure_does_not_block_undo_or_rewrite_canonical_history() {
-    let mut core = super::super::tests::core();
-    let initial = core.snapshot();
-    set_pitch(&mut core, 62);
-    let mut service = ApplicationService::<()>::new(core);
-    install_service_plan(&mut service);
-    let audible = service.read().snapshot().revision();
-    let prepared = service
-        .prepare_history(
-            service.read().snapshot().revision().expected(),
-            HistoryDirection::Undo,
-        )
-        .unwrap();
-    let ApplicationReservation::Ready(reserved) = service.reserve(prepared) else {
-        panic!("undo refused");
-    };
-    let outcome = reserved.publish().schedule();
-    assert_eq!(outcome.operation().effect(), OperationEffect::Complete);
-    assert_eq!(outcome.operation().compile_impact(), CompileImpact::Plan);
-    let ticket = service.begin_compilation().unwrap().unwrap();
-    assert_eq!(
-        ticket.snapshot().revision(),
-        outcome.operation().result_revision()
-    );
-    assert_eq!(ticket.compile_impact(), CompileImpact::Plan);
-    let _completion = service
-        .finish_compilation(
-            ticket,
-            Err(
-                RuntimeDiagnostics::new(vec![crate::authoring::compilation::RuntimeDiagnostic {
-                    code: crate::authoring::compilation::RuntimeDiagnosticCode::CompilationFailed,
-                    message: "history compile test".into(),
-                }])
-                .unwrap(),
-            ),
-        )
-        .unwrap();
-    assert_eq!(service.read().snapshot().document(), initial.document());
-    assert_eq!(service.read().runtime().audible(), Some(audible));
-    assert_eq!(service.history_position().get(), 0);
-    assert_eq!(service.history().len(), 1);
-    let prepared = service
-        .prepare_history(
-            service.read().snapshot().revision().expected(),
-            HistoryDirection::Redo,
-        )
-        .unwrap();
-    let ApplicationReservation::Ready(reserved) = service.reserve(prepared) else {
-        panic!("redo refused");
-    };
-    assert_eq!(
-        reserved.publish().schedule().operation().effect(),
-        OperationEffect::Complete
-    );
-    assert_eq!(service.history_position().get(), 1);
 }
 
 #[test]
@@ -565,7 +492,6 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
     assert_eq!(position_only.effect(), OperationEffect::Complete);
     assert!(position_only.affected().is_empty());
     assert!(position_only.created().is_empty());
-    assert_eq!(position_only.compile_impact(), CompileImpact::None);
     assert_eq!(core.snapshot().document(), with_names.document());
     assert!(core.snapshot().revision().ordinal() > with_names.revision().ordinal());
     assert_eq!(core.history_position().get(), 2);
@@ -598,51 +524,4 @@ fn script_name_reservations_survive_undo_absence_and_identical_content_restorati
     );
     assert_eq!(core.snapshot().document(), with_names.document());
     assert_eq!(core.history_position().get(), 2);
-}
-
-#[test]
-fn editor_history_reports_actual_effects_without_requesting_compilation() {
-    use crate::{
-        authoring::operations::{AffectedReference, EditorEdit},
-        editor::EditorRowCount,
-    };
-    let core = super::super::tests::core();
-    let initial = core.snapshot();
-    let mut grid = initial.document().data().editor.row_grid;
-    grid.rows = EditorRowCount::try_from(32).unwrap();
-    let mut service = ApplicationService::<()>::new(core);
-    install_service_plan(&mut service);
-    let edited = service
-        .execute(
-            initial.revision().expected(),
-            AtomicEdit::single(ProjectOperation::Editor(EditorEdit::SetRowGrid(grid))),
-        )
-        .unwrap();
-    assert_eq!(edited.operation().effect(), OperationEffect::Complete);
-    assert_eq!(edited.operation().compile_impact(), CompileImpact::None);
-    assert!(service.begin_compilation().unwrap().is_none());
-    for direction in [HistoryDirection::Undo, HistoryDirection::Redo] {
-        let prepared = service
-            .prepare_history(service.read().snapshot().revision().expected(), direction)
-            .unwrap();
-        let ApplicationReservation::Ready(reserved) = service.reserve(prepared) else {
-            panic!("editor history refused");
-        };
-        let result = reserved.publish().schedule();
-        assert_eq!(result.operation().effect(), OperationEffect::Complete);
-        assert_eq!(result.operation().compile_impact(), CompileImpact::None);
-        assert_eq!(
-            result.operation().affected(),
-            &[AffectedReference::ProjectEditor]
-        );
-        assert!(service.begin_compilation().unwrap().is_none());
-        if direction == HistoryDirection::Undo {
-            assert_eq!(service.read().snapshot().document(), initial.document());
-        } else {
-            assert_eq!(
-                service.read().snapshot().document().data().editor.row_grid,
-                grid
-            );
-        }
-    }
 }

@@ -1,8 +1,8 @@
 //! Bounded snapshot history under ADR-0015; no persisted history encoding.
 use super::{
-    ApplicationCore, CommittedChange, CompileImpact, DiagnosticCode, DiagnosticPath,
-    OperationAdmissionError, OperationEffect, PreparedOperation, asset_byte_length, diagnostic,
-    preparation::PreparedChange, revision_diagnostic,
+    ApplicationCore, CommittedChange, DiagnosticCode, DiagnosticPath, OperationAdmissionError,
+    OperationEffect, PreparedOperation, asset_byte_length, diagnostic, preparation::PreparedChange,
+    revision_diagnostic,
 };
 use crate::authoring::revision::ExpectedRevision;
 
@@ -46,16 +46,7 @@ impl ApplicationCore {
         expected: ExpectedRevision,
         direction: HistoryDirection,
     ) -> Result<PreparedOperation, OperationAdmissionError> {
-        self.prepare_history_with_origin(expected, direction, super::OperationOrigin::Local)
-    }
-
-    pub fn prepare_history_with_origin(
-        &mut self,
-        expected: ExpectedRevision,
-        direction: HistoryDirection,
-        origin: super::OperationOrigin,
-    ) -> Result<PreparedOperation, OperationAdmissionError> {
-        let (before, mut result) = self.admit_preparation(origin)?;
+        let (before, mut result) = self.admit_preparation()?;
         let preparation = (|| {
             self.owner
                 .check_expected(expected)
@@ -87,7 +78,7 @@ impl ApplicationCore {
                 &before,
                 &mut result,
                 target,
-                HistoryMovement::Restore(HistoryPosition(destination)),
+                HistoryPosition(destination),
             )
         })();
         let change = match preparation {
@@ -104,19 +95,19 @@ impl ApplicationCore {
             change,
         })
     }
-    pub(super) fn prepare_restoration_change(
+    fn prepare_restoration_change(
         &self,
         expected: ExpectedRevision,
         before: &crate::authoring::revision::ProjectSnapshot,
         result: &mut super::OperationResult,
         target: &crate::authoring::revision::ProjectSnapshot,
-        movement: HistoryMovement,
+        position: HistoryPosition,
     ) -> Result<Option<PreparedChange>, super::OperationDiagnostic> {
-        let document = match movement {
-            HistoryMovement::Append => self.owner.prepare_capture_restore(expected, target),
-            HistoryMovement::Restore(_) => self.owner.prepare_history_restore(expected, target),
-        }
-        .map_err(revision_diagnostic)?;
+        let movement = HistoryMovement::Restore(position);
+        let document = self
+            .owner
+            .prepare_history_restore(expected, target)
+            .map_err(revision_diagnostic)?;
         // Reconciled identity floors can enlarge an older document. Apply
         // the ordinary logical document/preparation/owner-asset budgets.
         let preparation_bytes = u64::try_from(before.encoded_length())
@@ -134,42 +125,17 @@ impl ApplicationCore {
             ));
         }
         let after = document.publication_snapshot();
-        let (affected, compile_impact) =
-            restoration_effect(before.document(), document.candidate())?;
-        if matches!(movement, HistoryMovement::Append) {
-            use crate::authoring::revision::SnapshotEffect;
-            match (document.effect(), affected.is_empty()) {
-                (SnapshotEffect::Unchanged, true) => return Ok(None),
-                (SnapshotEffect::Published, false) => {}
-                _ => {
-                    return Err(diagnostic(
-                        DiagnosticCode::InternalFailure,
-                        DiagnosticPath::Candidate,
-                        "encoded and typed rollback effects disagree",
-                    ));
-                }
-            }
-            if self.history_position.get() >= self.limits.history_units.get() {
-                return Err(diagnostic(
-                    DiagnosticCode::ResourceLimit,
-                    DiagnosticPath::History,
-                    "retained history is full; no change was published",
-                ));
-            }
-        }
+        let affected = restoration_effect(before.document(), document.candidate())?;
         let history = Box::new(CommittedChange {
             operation: result.id,
-            origin: result.origin,
             before: before.clone(),
             after,
             affected: affected.clone(),
-            compile_impact,
         });
         self.check_history_storage(&history, movement)?;
         result.result = history.after.revision();
         result.effect = OperationEffect::Complete;
         result.affected = affected;
-        result.compile_impact = compile_impact;
         Ok(Some(PreparedChange {
             document: Box::new(document),
             history,
@@ -184,7 +150,7 @@ impl ApplicationCore {
 fn restoration_effect(
     old: &crate::document::ProjectDocument,
     new: &crate::document::ProjectDocument,
-) -> Result<(Vec<super::AffectedReference>, CompileImpact), super::OperationDiagnostic> {
+) -> Result<Vec<super::AffectedReference>, super::OperationDiagnostic> {
     use std::collections::BTreeSet;
     let census = super::audit::entities(old.data())
         .union(&super::audit::entities(new.data()))
@@ -192,8 +158,7 @@ fn restoration_effect(
         .collect::<BTreeSet<_>>();
     let changes = census
         .into_iter()
-        .filter(|entity| entity.changed(old.data(), new.data()))
-        .collect::<Vec<_>>();
+        .filter(|entity| entity.changed(old.data(), new.data()));
     let invalid = |_| {
         diagnostic(
             DiagnosticCode::InternalFailure,
@@ -212,7 +177,6 @@ fn restoration_effect(
         .identities()
         .collect::<BTreeSet<_>>();
     let mut affected = changes
-        .iter()
         .map(|entity| entity.reference())
         .collect::<BTreeSet<_>>();
     affected.extend(
@@ -221,12 +185,7 @@ fn restoration_effect(
             .copied()
             .map(super::AffectedReference::Entity),
     );
-    let compile_impact = changes
-        .iter()
-        .map(|entity| entity.compile_impact(old.data(), new.data()))
-        .max()
-        .unwrap_or(CompileImpact::None);
-    Ok((affected.into_iter().collect(), compile_impact))
+    Ok(affected.into_iter().collect())
 }
 
 #[cfg(test)]
@@ -296,8 +255,6 @@ impl HistoryStateId {
 pub(super) struct PreparationEpoch(u64);
 impl PreparationEpoch {
     pub(super) const ZERO: Self = Self(0);
-    #[cfg(test)]
-    pub(super) const EXHAUSTED: Self = Self(u64::MAX);
     pub(super) fn checked_next(self) -> Option<Self> {
         self.0.checked_add(1).map(Self)
     }

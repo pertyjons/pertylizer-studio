@@ -77,8 +77,6 @@ pub enum SaveError<E: std::error::Error + 'static> {
     },
     #[error("recovery incarnation is absent or superseded")]
     ExpiredRecovery,
-    #[error("replacement requires completed runtime retirement")]
-    RuntimeStillActive,
     #[error("the project this one replaces is still open")]
     ReplacementChanged,
 }

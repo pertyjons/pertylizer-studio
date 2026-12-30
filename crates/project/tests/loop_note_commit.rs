@@ -8,10 +8,9 @@ mod fixture;
 use perty_core::MidiNote;
 use perty_project::{
     authoring::{
-        application::ApplicationReservation,
         operations::{
             AtomicEdit, HistoryDirection, NoteCommitMode, NoteDraft, OperationEffect,
-            PatternTarget, ProjectOperation,
+            OperationReservation, PatternTarget, ProjectOperation,
         },
         recording::*,
     },
@@ -125,8 +124,8 @@ fn three_pass_projection() -> OwnedLoopNoteProjection {
 
 #[test]
 fn contiguous_multi_pass_joins_into_single_note_without_duplicate_attack() {
-    let service = fixture::service::<()>(8);
-    let snapshot = service.read().snapshot().clone();
+    let service = fixture::service(8);
+    let snapshot = service.snapshot();
     let arm = loop_arm_context(
         snapshot,
         NoteCommitMode::Overdub,
@@ -162,8 +161,8 @@ fn contiguous_multi_pass_joins_into_single_note_without_duplicate_attack() {
 
 #[test]
 fn isolated_carry_in_and_gapped_selection_refuse() {
-    let service = fixture::service::<()>(8);
-    let snapshot = service.read().snapshot().clone();
+    let service = fixture::service(8);
+    let snapshot = service.snapshot();
     let arm = loop_arm_context(
         snapshot,
         NoteCommitMode::Overdub,
@@ -196,8 +195,8 @@ fn isolated_carry_in_and_gapped_selection_refuse() {
 
 #[test]
 fn carry_out_refuses_by_default_and_trims_when_opted_in() {
-    let service = fixture::service::<()>(8);
-    let snapshot = service.read().snapshot().clone();
+    let service = fixture::service(8);
+    let snapshot = service.snapshot();
     let arm = loop_arm_context(
         snapshot,
         NoteCommitMode::Overdub,
@@ -230,8 +229,8 @@ fn carry_out_refuses_by_default_and_trims_when_opted_in() {
 
 #[test]
 fn quantization_snaps_joined_onset_earlier_on_tie_and_preserves_unrolled_duration() {
-    let service = fixture::service::<()>(8);
-    let snapshot = service.read().snapshot().clone();
+    let service = fixture::service(8);
+    let snapshot = service.snapshot();
     // Grid = 120 ticks. Midpoint between 600 and 720 is 660 -> must snap EARLIER to 600.
     let arm = loop_arm_context(
         snapshot,
@@ -250,8 +249,8 @@ fn quantization_snaps_joined_onset_earlier_on_tie_and_preserves_unrolled_duratio
 
 #[test]
 fn replace_mode_only_removes_notes_starting_inside_half_open_window() {
-    let mut service = fixture::service::<()>(8);
-    let snapshot = service.read().snapshot().clone();
+    let mut service = fixture::service(8);
+    let snapshot = service.snapshot();
     let pattern_id = snapshot.document().data().patterns[0].id;
     // Fixture already has a note at start=0. Add a note starting inside [240, 720) and one at 720.
     let edit = AtomicEdit::new(vec![
@@ -268,11 +267,10 @@ fn replace_mode_only_removes_notes_starting_inside_half_open_window() {
         service
             .execute(snapshot.revision().expected(), edit)
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let base = service.read().snapshot().clone();
+    let base = service.snapshot();
     let arm = LoopNoteArmContext {
         base: base.clone(),
         pattern: pattern_id,
@@ -315,8 +313,8 @@ fn replace_mode_only_removes_notes_starting_inside_half_open_window() {
 
 #[test]
 fn a_take_goes_into_a_changed_project_as_one_step() {
-    let mut service = fixture::service::<()>(16);
-    let armed = service.read().snapshot().clone();
+    let mut service = fixture::service(16);
+    let armed = service.snapshot();
     let pattern = armed.document().data().patterns[0].id;
     let arm = loop_arm_context(armed, NoteCommitMode::Overdub, RecordingQuantization::Off);
     let mut draft = arm.draft(
@@ -333,26 +331,26 @@ fn a_take_goes_into_a_changed_project_as_one_step() {
     let edited = service
         .execute(arm.base.revision().expected(), edit)
         .unwrap();
-    assert_eq!(edited.operation().effect(), OperationEffect::Complete);
-    draft.base = service.read().snapshot().clone();
+    assert_eq!(edited.effect(), OperationEffect::Complete);
+    draft.base = service.snapshot();
     let preview = preview_loop_commit(&draft, &three_pass_projection()).unwrap();
     assert_eq!(preview.inserted_notes.len(), 2);
     let applied = service
         .execute(draft.base.revision().expected(), preview.into_edit())
         .unwrap();
-    assert_eq!(applied.operation().effect(), OperationEffect::Complete);
-    let after = service.read().snapshot().clone();
+    assert_eq!(applied.effect(), OperationEffect::Complete);
+    let after = service.snapshot();
     assert_eq!(count(&after), count(&draft.base) + 2);
     let undo = service
         .prepare_history(after.revision().expected(), HistoryDirection::Undo)
         .unwrap();
-    let ApplicationReservation::Ready(undo) = service.reserve(undo) else {
+    let OperationReservation::Ready(undo) = service.reserve(undo) else {
         panic!("undo");
     };
-    let (undone, _) = undo.publish().into_parts();
+    let undone = undo.publish();
     assert_eq!(undone.effect(), OperationEffect::Complete);
     assert_eq!(
-        service.read().snapshot().document().data().patterns,
+        service.snapshot().document().data().patterns,
         draft.base.document().data().patterns
     );
 }

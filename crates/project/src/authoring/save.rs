@@ -10,7 +10,6 @@ mod publication;
 mod recovery;
 
 use super::{
-    application::ApplicationService,
     operations::{ApplicationCore, ApplicationLimits, CanonicalCapture, HistoryStateId},
     revision::{ExpectedRevision, OpenInstanceRegistry, ProjectRevision, SnapshotLifetime},
 };
@@ -153,24 +152,16 @@ impl<B: SaveBackend> SaveHost<B> {
             .and_then(|s| s.state.as_mut())
             .ok_or(SaveError::ExpiredSession)
     }
-    fn check_application<P>(
-        &self,
-        index: usize,
-        application: &ApplicationService<P>,
-    ) -> HostResult<(), B> {
-        if !self
-            .state(index)?
-            .lifetime
-            .matches(application.read().snapshot())
-        {
+    fn check_application(&self, index: usize, application: &ApplicationCore) -> HostResult<(), B> {
+        if !self.state(index)?.lifetime.matches(&application.snapshot()) {
             return Err(SaveError::ForeignApplication);
         }
         Ok(())
     }
-    pub fn observe<P>(
+    pub fn observe(
         &self,
         id: &SaveSessionId,
-        application: &ApplicationService<P>,
+        application: &ApplicationCore,
     ) -> HostResult<SaveObservation, B> {
         let index = self.session_index(id)?;
         self.check_application(index, application)?;
@@ -187,7 +178,7 @@ impl<B: SaveBackend> SaveHost<B> {
             Some(_) => DirtyState::Dirty,
         };
         Ok(SaveObservation {
-            observed_revision: application.read().snapshot().revision(),
+            observed_revision: application.snapshot().revision(),
             observed_state: current,
             saved_state: state.saved.map(|s| s.0),
             saved_revision: state.saved.map(|s| s.1),
@@ -201,10 +192,10 @@ impl<B: SaveBackend> SaveHost<B> {
     pub fn active_path(&self, id: &SaveSessionId) -> HostResult<Option<&SavePath>, B> {
         Ok(self.state(self.session_index(id)?)?.active.as_ref())
     }
-    pub fn request<P>(
+    pub fn request(
         &mut self,
         id: &SaveSessionId,
-        application: &ApplicationService<P>,
+        application: &ApplicationCore,
         expected: ExpectedRevision,
         intent: SaveIntent,
     ) -> HostResult<SaveRequestId, B> {

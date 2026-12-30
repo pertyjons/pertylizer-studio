@@ -3,7 +3,6 @@
 use super::*;
 
 pub(super) struct ObservedChanges {
-    pub changes: Vec<EditedEntity>,
     pub affected: Vec<AffectedReference>,
 }
 fn failure() -> OperationDiagnostic {
@@ -57,7 +56,6 @@ pub(super) fn detect(
             .map(AffectedReference::Entity),
     );
     Ok(ObservedChanges {
-        changes: changes.into_iter().collect(),
         affected: affected.into_iter().collect(),
     })
 }

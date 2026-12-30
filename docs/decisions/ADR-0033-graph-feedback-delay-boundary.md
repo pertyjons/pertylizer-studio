@@ -122,5 +122,6 @@ No record decided it.
 
 The `FeedbackDelay` node is removed. Only engine tests ever built one: no module, project or
 view could make a loop of cables. Every cycle of cables is refused, as clause 1 says for
-ordinary cables. Clauses 2 to 6 no longer apply. Whoever adds feedback between modules can
+ordinary cables. Clauses 2 to 6 no longer apply, and native IR
+authors can no longer declare a boundary as clause 7 says. Whoever adds feedback between modules can
 start from them.

@@ -16,13 +16,13 @@ fn root_keeps_one_mint_across_initial_native_and_recovered_lifetimes() {
     let recovery = backend.historical_line(None).unwrap();
     backend.files.insert(
         recovery.as_path().to_path_buf(),
-        serde_json::to_vec(data.read().snapshot().document()).unwrap(),
+        serde_json::to_vec(data.snapshot().document()).unwrap(),
     );
     backend.offered = Some(recovery.as_path().to_path_buf());
     let mut root = ProjectFileRoot::new(backend, limits(), OpenInstanceCount::new(3)).unwrap();
     let offer = ordinary_offer(root.offer_recovery().unwrap());
-    let (initial_id, initial) = root.create_initial::<()>(application_limits()).unwrap();
-    let initial_revision = initial.read().snapshot().revision();
+    let (initial_id, initial) = root.create_initial(application_limits()).unwrap();
+    let initial_revision = initial.snapshot().revision();
     assert_eq!(
         root.files().observe(&initial_id, &initial).unwrap().dirty,
         DirtyState::Unsaved
@@ -31,9 +31,9 @@ fn root_keeps_one_mint_across_initial_native_and_recovered_lifetimes() {
         .close(&initial_id, &initial, CloseDisposition::Discard)
         .unwrap();
     let (native_id, native) = root
-        .open_native::<()>(path("native"), application_limits())
+        .open_native(path("native"), application_limits())
         .unwrap();
-    assert_ne!(initial_revision, native.read().snapshot().revision());
+    assert_ne!(initial_revision, native.snapshot().revision());
     assert_eq!(
         root.files().observe(&native_id, &native).unwrap().dirty,
         DirtyState::Clean
@@ -41,12 +41,10 @@ fn root_keeps_one_mint_across_initial_native_and_recovered_lifetimes() {
     let _closed = root
         .close(&native_id, &native, CloseDisposition::Clean)
         .unwrap();
-    let recovered = root
-        .open_recovered::<()>(&offer, application_limits())
-        .unwrap();
+    let recovered = root.open_recovered(&offer, application_limits()).unwrap();
     assert_ne!(
-        native.read().snapshot().revision(),
-        recovered.application.read().snapshot().revision()
+        native.snapshot().revision(),
+        recovered.application.snapshot().revision()
     );
     assert_eq!(root.registered_instance_count().get(), 3);
     let _closed = root
@@ -57,7 +55,7 @@ fn root_keeps_one_mint_across_initial_native_and_recovered_lifetimes() {
         )
         .unwrap();
     assert!(matches!(
-        root.open_native::<()>(path("native"), application_limits()),
+        root.open_native(path("native"), application_limits()),
         Err(FileOpenError::File(SaveError::Open(
             crate::authoring::revision::RevisionError::Mint(
                 crate::authoring::revision::InstanceMintError::Capacity
@@ -70,31 +68,28 @@ fn root_keeps_one_mint_across_initial_native_and_recovered_lifetimes() {
 fn native_copies_may_share_a_namespace() {
     let mut root = root(4);
     let (_first, a) = root
-        .open_native::<()>(path("native-a"), application_limits())
+        .open_native(path("native-a"), application_limits())
         .unwrap();
     let (_second, b) = root
-        .open_native::<()>(path("native-b"), application_limits())
+        .open_native(path("native-b"), application_limits())
         .unwrap();
-    let namespace = a.read().snapshot().document().data().allocation.namespace();
+    let namespace = a.snapshot().document().data().allocation.namespace();
     assert_eq!(
         namespace,
-        b.read().snapshot().document().data().allocation.namespace()
+        b.snapshot().document().data().allocation.namespace()
     );
-    assert_ne!(
-        a.read().snapshot().revision(),
-        b.read().snapshot().revision()
-    );
+    assert_ne!(a.snapshot().revision(), b.snapshot().revision());
 }
 #[test]
 fn ordinary_initial_registration_refusals_preserve_instance_capacity_and_live_session_errors() {
     let mut root = root(8);
-    let (session, incumbent) = root.create_initial::<()>(application_limits()).unwrap();
+    let (session, incumbent) = root.create_initial(application_limits()).unwrap();
     for _ in 0..3 {
-        let _additional = root.create_initial::<()>(application_limits()).unwrap();
+        let _additional = root.create_initial(application_limits()).unwrap();
     }
     for _ in 0..8 {
         assert!(matches!(
-            root.create_initial::<()>(application_limits()),
+            root.create_initial(application_limits()),
             Err(FileOpenError::File(SaveError::Capacity))
         ));
     }
@@ -115,7 +110,7 @@ fn ordinary_initial_registration_refusals_preserve_instance_capacity_and_live_se
         root.close(&session, &incumbent, CloseDisposition::Discard),
         Err(FileOpenError::File(SaveError::ExpiredSession))
     ));
-    let _new = root.create_initial::<()>(application_limits()).unwrap();
+    let _new = root.create_initial(application_limits()).unwrap();
     assert_eq!(root.registered_instance_count().get(), 5);
 }
 
@@ -123,21 +118,21 @@ fn ordinary_initial_registration_refusals_preserve_instance_capacity_and_live_se
 fn root_reports_session_capacity_and_keeps_destination_ownership_visible_when_full() {
     let mut root = root(8);
     let _first = root
-        .open_native::<()>(path("native-a"), application_limits())
+        .open_native(path("native-a"), application_limits())
         .unwrap();
     let _second = root
-        .open_native::<()>(path("native-b"), application_limits())
+        .open_native(path("native-b"), application_limits())
         .unwrap();
-    let _third = root.create_initial::<()>(application_limits()).unwrap();
+    let _third = root.create_initial(application_limits()).unwrap();
     let _fourth = root
-        .open_native::<()>(path("native-c"), application_limits())
+        .open_native(path("native-c"), application_limits())
         .unwrap();
     assert!(matches!(
-        root.open_native::<()>(path("missing"), application_limits()),
+        root.open_native(path("missing"), application_limits()),
         Err(FileOpenError::File(SaveError::Capacity))
     ));
     assert!(matches!(
-        root.open_native::<()>(path("native-a"), application_limits()),
+        root.open_native(path("native-a"), application_limits()),
         Err(FileOpenError::File(SaveError::DestinationOwned))
     ));
     assert_eq!(root.registered_instance_count().get(), 4);
@@ -150,7 +145,7 @@ fn root_without_a_free_session_refuses_before_instance_minting() {
     let mut root =
         ProjectFileRoot::new(MemoryBackend::default(), small, OpenInstanceCount::new(1)).unwrap();
     assert!(matches!(
-        root.create_initial::<()>(application_limits()),
+        root.create_initial(application_limits()),
         Err(FileOpenError::File(SaveError::Capacity))
     ));
     assert_eq!(root.registered_instance_count().get(), 0);
@@ -163,15 +158,13 @@ fn recovered_and_new_untitled_documents_have_independent_lifetimes() {
     let slot = backend.historical_line(None).unwrap();
     backend.files.insert(
         slot.as_path().to_path_buf(),
-        serde_json::to_vec(data.read().snapshot().document()).unwrap(),
+        serde_json::to_vec(data.snapshot().document()).unwrap(),
     );
     backend.offered = Some(slot.as_path().to_path_buf());
     let mut root = ProjectFileRoot::new(backend, limits(), OpenInstanceCount::new(2)).unwrap();
     let offer = ordinary_offer(root.offer_recovery().unwrap());
-    let (session, incumbent) = root.create_initial::<()>(application_limits()).unwrap();
-    let recovered = root
-        .open_recovered::<()>(&offer, application_limits())
-        .unwrap();
+    let (session, incumbent) = root.create_initial(application_limits()).unwrap();
+    let recovered = root.open_recovered(&offer, application_limits()).unwrap();
     assert_eq!(root.registered_instance_count().get(), 2);
     assert_eq!(
         root.files()
@@ -200,12 +193,10 @@ fn explicit_unsaved_recovery_through_root_never_claims_the_associated_manual_pat
         .insert(slot.as_path().into(), Some(manual.as_path().into()));
     backend.offered = Some(slot.as_path().into());
     let mut root = ProjectFileRoot::new(backend, limits(), OpenInstanceCount::new(2)).unwrap();
-    let (manual_id, manual_app) = root
-        .open_native::<()>(manual, application_limits())
-        .unwrap();
+    let (manual_id, manual_app) = root.open_native(manual, application_limits()).unwrap();
     let offer = ordinary_offer(root.offer_recovery().unwrap());
     let recovered = root
-        .open_recovery_unsaved::<()>(&offer, application_limits())
+        .open_recovery_unsaved(&offer, application_limits())
         .unwrap();
     assert!(
         root.files()

@@ -49,7 +49,7 @@ fn replaced_without_durability_reports_new_bytes_without_advancing_markers_or_cl
             );
             assert_ne!(host.backend.files[target.as_path()], before);
             let loaded = host.backend.decode(target.as_path()).unwrap();
-            assert_eq!(loaded.document(), application.read().snapshot().document());
+            assert_eq!(loaded.document(), application.snapshot().document());
             assert_eq!(host.backend.retired, retired);
             for (file, bytes) in recovery {
                 if file != target.as_path() {
@@ -176,7 +176,7 @@ fn autosave_and_save_leave_an_unanswered_offer_which_then_recovers_dirty() {
     let slot = host.backend.historical_line(None).unwrap();
     host.backend.files.insert(
         slot.as_path().to_path_buf(),
-        serde_json::to_vec(data.read().snapshot().document()).unwrap(),
+        serde_json::to_vec(data.snapshot().document()).unwrap(),
     );
     host.backend.offered = Some(slot.as_path().to_path_buf());
     let offer = ordinary_offer(host.offer_recovery().unwrap());
@@ -193,7 +193,7 @@ fn autosave_and_save_leave_an_unanswered_offer_which_then_recovers_dirty() {
         application: b,
         cleanup,
     } = host
-        .open_recovered::<()>(&offer, &mut instances, application_limits())
+        .open_recovered(&offer, &mut instances, application_limits())
         .unwrap();
     assert!(cleanup.is_none());
     assert!(matches!(
@@ -265,114 +265,6 @@ fn normalization_and_discard_cleanup_report_actual_effects_without_changing_old_
 }
 
 #[test]
-fn recovery_queue_and_closed_failed_cleanup_keep_large_pcm_pinned_until_actual_retirement() {
-    use crate::{
-        assets::{
-            CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate,
-        },
-        authoring::operations::{
-            AssetCollectionEntryCount, AssetCollectionLimits, AssetCollectionOutcome,
-            AssetCollectionStatus, DeleteEntity, PcmSampleImport, SampleImportMetadata,
-        },
-        sampling::{SampleDefaults, SampleOrigin, SampleSource},
-    };
-    let template = crate::authoring::operations::tests::core().snapshot();
-    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
-        .open(template.document().candidate(), template.assets().clone())
-        .unwrap();
-    let mut a =
-        ApplicationService::<()>::new(ApplicationCore::new(owner, application_limits()).unwrap());
-    let pcm = CanonicalAsset::from_pcm(
-        PcmShape::new(
-            SourceSampleRate::try_from(perty_core::DeviceSampleRate::CD_QUALITY).unwrap(),
-            SourceChannelCount::try_from(1).unwrap(),
-            SourceFrameCount::try_from(262_144).unwrap(),
-        ),
-        &vec![0.25; 262_144],
-    )
-    .unwrap();
-    let imported = a
-        .execute(
-            a.read().snapshot().revision().expected(),
-            AtomicEdit::single(ProjectOperation::ImportPcmSample(
-                PcmSampleImport::new(
-                    pcm,
-                    None,
-                    SampleImportMetadata {
-                        name: "Queued PCM".into(),
-                        description: String::new(),
-                        defaults: SampleDefaults::new(None, None, None).unwrap(),
-                        source: SampleSource::new(SampleOrigin::Imported { path_hint: None }, None),
-                    },
-                    None,
-                )
-                .unwrap(),
-            )),
-        )
-        .unwrap();
-    assert_eq!(imported.operation().effect(), OperationEffect::Complete);
-    let mut host = host();
-    let session = host.register_new(&a).unwrap();
-    let _auto = request(&mut host, &session, &a, SaveIntent::Autosave);
-    let copy = request(
-        &mut host,
-        &session,
-        &a,
-        SaveIntent::ExportCopy(path("pcm-copy")),
-    );
-    let sample = a.read().snapshot().document().data().sampling.samples()[0].id();
-    assert_eq!(
-        a.execute(
-            a.read().snapshot().revision().expected(),
-            AtomicEdit::single(ProjectOperation::Delete(DeleteEntity::Sample(sample)))
-        )
-        .unwrap()
-        .operation()
-        .effect(),
-        OperationEffect::Complete
-    );
-    let _trimmed = a.trim_history(HistoryUnitCount::new(2)).unwrap();
-    let collection = AssetCollectionLimits {
-        entries: AssetCollectionEntryCount::new(8),
-    };
-    let check_pin = |a: &ApplicationService<()>| {
-        a.prepare_asset_collection(a.read().snapshot().revision().expected(), collection)
-            .unwrap()
-    };
-    assert_eq!(
-        check_pin(&a).entries()[0].status(),
-        AssetCollectionStatus::PinnedOrphan
-    );
-    let _published = publish(&mut host, &session);
-    assert_eq!(host.cancel(&copy).unwrap(), copy);
-    assert_eq!(
-        check_pin(&a).entries()[0].status(),
-        AssetCollectionStatus::PinnedOrphan
-    );
-    host.backend.fail_cleanup = true;
-    let closed = host.close(&session, &a, CloseDisposition::Discard).unwrap();
-    let RecoveryCleanup::Failed { id: cleanup, .. } = closed.cleanup.into_iter().next().unwrap()
-    else {
-        panic!("failed cleanup retained")
-    };
-    assert_eq!(
-        check_pin(&a).entries()[0].status(),
-        AssetCollectionStatus::PinnedOrphan
-    );
-    host.backend.fail_cleanup = false;
-    assert!(matches!(
-        host.retry_cleanup(&cleanup).unwrap(),
-        RecoveryCleanup::Removed(_)
-    ));
-    let plan = check_pin(&a);
-    assert_eq!(plan.entries()[0].status(), AssetCollectionStatus::Candidate);
-    let AssetCollectionOutcome::Collected(report) = a.collect_assets(plan) else {
-        panic!("exclusive release")
-    };
-    assert_eq!(report.released_bytes().as_u64(), 1_048_600);
-}
-
-#[test]
 fn unclaimed_prior_lines_are_untouched_by_save_as_and_discard() {
     let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(32));
     let mut host = host();
@@ -380,7 +272,7 @@ fn unclaimed_prior_lines_are_untouched_by_save_as_and_discard() {
     host.backend.seed(&path("old"), &seed);
     let old_slot = host.backend.historical_line(Some(&path("old"))).unwrap();
     let new_slot = host.backend.historical_line(Some(&path("new"))).unwrap();
-    let bytes = serde_json::to_vec(seed.read().snapshot().document()).unwrap();
+    let bytes = serde_json::to_vec(seed.snapshot().document()).unwrap();
     host.backend
         .files
         .insert(old_slot.as_path().to_path_buf(), bytes.clone());
@@ -388,7 +280,7 @@ fn unclaimed_prior_lines_are_untouched_by_save_as_and_discard() {
         .files
         .insert(new_slot.as_path().to_path_buf(), bytes.clone());
     let (id, a) = host
-        .open_saved::<()>(path("old"), &mut instances, application_limits())
+        .open_saved(path("old"), &mut instances, application_limits())
         .unwrap();
     let _save = request(&mut host, &id, &a, SaveIntent::SaveAs(path("new")));
     let result = publish(&mut host, &id);
@@ -400,7 +292,7 @@ fn unclaimed_prior_lines_are_untouched_by_save_as_and_discard() {
         .files
         .insert(new_slot.as_path().to_path_buf(), bytes);
     let (id, a) = host
-        .open_saved::<()>(path("new"), &mut instances, application_limits())
+        .open_saved(path("new"), &mut instances, application_limits())
         .unwrap();
     let closed = host.close(&id, &a, CloseDisposition::Discard).unwrap();
     assert!(closed.cleanup.is_empty());

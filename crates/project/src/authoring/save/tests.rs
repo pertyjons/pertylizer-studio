@@ -76,17 +76,17 @@ impl MemoryBackend {
             .cloned()
             .unwrap_or_else(|| path.to_path_buf())
     }
-    fn seed(&mut self, path: &SavePath, application: &ApplicationService<()>) {
+    fn seed(&mut self, path: &SavePath, application: &ApplicationCore) {
         self.assets.insert(
             path.as_path().into(),
-            application.read().snapshot().assets().clone(),
+            application.snapshot().assets().clone(),
         );
         self.last_head += 1;
         self.heads
             .insert(path.as_path().into(), TestHead(self.last_head));
         self.files.insert(
             path.as_path().to_path_buf(),
-            serde_json::to_vec(application.read().snapshot().document()).unwrap(),
+            serde_json::to_vec(application.snapshot().document()).unwrap(),
         );
     }
     fn decode(&self, path: &std::path::Path) -> Result<LoadedProject, TestError> {
@@ -361,14 +361,14 @@ fn application_limits() -> crate::authoring::operations::ApplicationLimits {
         preparation_bytes: PreparationByteCount::new(128 * 1024 * 1024),
     }
 }
-fn application() -> ApplicationService<()> {
-    ApplicationService::new(crate::authoring::operations::tests::core())
+fn application() -> ApplicationCore {
+    crate::authoring::operations::tests::core()
 }
 fn host() -> SaveHost<MemoryBackend> {
     SaveHost::new(MemoryBackend::default(), limits()).unwrap()
 }
-fn pitch(application: &mut ApplicationService<()>, value: u8) {
-    let snapshot = application.read().snapshot().clone();
+fn pitch(application: &mut ApplicationCore, value: u8) {
+    let snapshot = application.snapshot();
     let p = &snapshot.document().data().patterns[0];
     let result = application
         .execute(
@@ -380,35 +380,29 @@ fn pitch(application: &mut ApplicationService<()>, value: u8) {
             }),
         )
         .unwrap();
-    assert_eq!(result.operation().effect(), OperationEffect::Complete);
+    assert_eq!(result.effect(), OperationEffect::Complete);
 }
-fn travel(application: &mut ApplicationService<()>, direction: HistoryDirection) {
+fn travel(application: &mut ApplicationCore, direction: HistoryDirection) {
     let prepared = application
-        .prepare_history(
-            application.read().snapshot().revision().expected(),
-            direction,
-        )
+        .prepare_history(application.snapshot().revision().expected(), direction)
         .unwrap();
-    let super::super::application::ApplicationReservation::Ready(reserved) =
+    let super::super::operations::OperationReservation::Ready(reserved) =
         application.reserve(prepared)
     else {
         panic!("history ready")
     };
-    assert_eq!(
-        reserved.publish().schedule().operation().effect(),
-        OperationEffect::Complete
-    );
+    assert_eq!(reserved.publish().effect(), OperationEffect::Complete);
 }
 fn request(
     host: &mut SaveHost<MemoryBackend>,
     session: &SaveSessionId,
-    application: &ApplicationService<()>,
+    application: &ApplicationCore,
     intent: SaveIntent,
 ) -> SaveRequestId {
     host.request(
         session,
         application,
-        application.read().snapshot().revision().expected(),
+        application.snapshot().revision().expected(),
         intent,
     )
     .unwrap()
@@ -422,7 +416,7 @@ fn publish(
 fn initial_save(
     host: &mut SaveHost<MemoryBackend>,
     session: &SaveSessionId,
-    application: &ApplicationService<()>,
+    application: &ApplicationCore,
     target: &str,
 ) {
     let _id = request(host, session, application, SaveIntent::SaveAs(path(target)));

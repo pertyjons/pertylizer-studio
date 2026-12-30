@@ -4,8 +4,7 @@ use super::*;
 use crate::{document::Error, song::Song};
 use perty_project::{
     authoring::operations::{
-        AffectedReference, CompileImpact, DiagnosticPath, HistoryDirection, OperationEffect,
-        OperationPosition,
+        AffectedReference, DiagnosticPath, HistoryDirection, OperationEffect, OperationPosition,
     },
     format::{FormatReadLimits, PublicationId, encode_envelope},
     identity_table::EntityIdentity,
@@ -28,7 +27,7 @@ fn content(song: &Song) -> Checked<String> {
     )?)
 }
 
-fn outcome(song: &Song, node: NodeId) -> Checked<(Vec<AffectedReference>, CompileImpact)> {
+fn outcome(song: &Song, node: NodeId) -> Checked<Vec<AffectedReference>> {
     let result = song
         .core
         .last_operation
@@ -46,7 +45,7 @@ fn outcome(song: &Song, node: NodeId) -> Checked<(Vec<AffectedReference>, Compil
     assert_eq!(result.result_revision(), song.core.snapshot().revision());
     assert_eq!(checked(song.core.history_len())?, 1);
     assert_eq!(checked(song.core.history_position())?.get(), 1);
-    Ok((result.affected().to_vec(), result.compile_impact()))
+    Ok(result.affected().to_vec())
 }
 
 fn history(song: &mut Song, direction: HistoryDirection) -> TestResult {

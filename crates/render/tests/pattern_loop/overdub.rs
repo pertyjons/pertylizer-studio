@@ -5,7 +5,7 @@ use super::*;
 fn live_monitoring_stop_panic_and_atomic_overlay_commit_prevent_double_playback() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let snap0 = service.read().snapshot().clone();
+    let snap0 = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
 
@@ -73,11 +73,10 @@ fn live_monitoring_stop_panic_and_atomic_overlay_commit_prevent_double_playback(
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap1 = service.read().snapshot().clone();
+    let snap1 = service.snapshot();
     let commit_report = player
         .commit_overlay_revision(&snap0, &snap1, overlay_id)
         .unwrap();
@@ -141,7 +140,7 @@ fn completed_take_reaches_the_next_attack_only_before_the_render_frontier() {
     // At 48 kHz and 120 BPM the audible release is at tick 956 in pass zero.
     // The next onset is tick 4 in pass one, exactly 200 frames later.
     let (service, pattern, instrument) = open_subtractive_service(120., 960);
-    let snapshot = service.read().snapshot().clone();
+    let snapshot = service.snapshot();
     for depth in [128usize, 200, 256] {
         let mut player = PatternLoopPlayback::prepare_pattern(
             &snapshot,

@@ -6,10 +6,7 @@
 //! Normal close is nonblocking and retains NotReady custody. Drop is a misuse
 //! backstop: it cancels and joins off audio rather than detaching a live worker;
 //! hosts must retain a NotReady registry instead of dropping it on their UI.
-use super::{
-    application::ApplicationService,
-    revision::{ExpectedRevision, ProjectRevision, ProjectSnapshot},
-};
+use super::revision::{ExpectedRevision, ProjectRevision, ProjectSnapshot};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -66,37 +63,22 @@ pub struct JobRegistry<O: JobMaterial, R: JobMaterial> {
     entries: BTreeMap<JobId, Entry<O, R>>,
 }
 impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
-    /// The serialized host owns the single registry. `excluded` includes retained
-    /// registry identities; construction never creates a worker.
-    pub fn new(limits: JobLimits, excluded: &[JobRegistryInstanceId]) -> Result<Self, JobError> {
-        Self::new_with(limits, excluded, getrandom::fill)
-    }
-    /// Trusted entropy injection for deterministic host controls.
-    pub fn new_with(
-        limits: JobLimits,
-        excluded: &[JobRegistryInstanceId],
-        mut fill: impl FnMut(&mut [u8]) -> Result<(), getrandom::Error>,
-    ) -> Result<Self, JobError> {
+    /// The serialized host owns the single registry. Construction never creates a worker.
+    pub fn new(limits: JobLimits) -> Result<Self, JobError> {
         if limits.records.get() == 0 || limits.workers.get() == 0 {
             return Err(JobError::Limit("zero records/workers"));
         }
-        for _ in 0..8 {
-            let mut identity = [0; 16];
-            fill(&mut identity).map_err(|e| JobError::Preparation(e.to_string()))?;
-            let identity = JobRegistryInstanceId(identity);
-            if !excluded.contains(&identity) {
-                return Ok(Self {
-                    identity,
-                    next: None,
-                    limits,
-                    closing: false,
-                    captured: JobBytes::new(0),
-                    results: JobBytes::new(0),
-                    entries: BTreeMap::new(),
-                });
-            }
-        }
-        Err(JobError::Limit("registry identity attempts"))
+        let mut identity = [0; 16];
+        getrandom::fill(&mut identity).map_err(|e| JobError::Preparation(e.to_string()))?;
+        Ok(Self {
+            identity: JobRegistryInstanceId(identity),
+            next: None,
+            limits,
+            closing: false,
+            captured: JobBytes::new(0),
+            results: JobBytes::new(0),
+            entries: BTreeMap::new(),
+        })
     }
     fn entry(&self, id: JobId) -> Result<&Entry<O, R>, JobError> {
         if id.registry != self.identity

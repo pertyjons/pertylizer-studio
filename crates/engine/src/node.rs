@@ -1828,7 +1828,6 @@ pub enum NodeKindId {
     Latency,
     /// Stereo dynamics with a current-quantum sidechain input.
     Compressor,
-    /// Explicit shared feedback history.
     /// An amplifier driven by a control input.
     Amplifier,
     /// A low-pass filter.

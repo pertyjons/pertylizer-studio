@@ -14,7 +14,7 @@ fn a_job_runs_on_an_offline_host_and_not_on_a_fixture() {
 #[test]
 fn arrangement_preview_uses_the_captured_sampler_after_edits() {
     let mut service = service();
-    let snapshot = service.read().snapshot().clone();
+    let snapshot = service.snapshot();
     silence(&mut service);
     let preview = ArrangementPreview::prepare(&snapshot, DeviceSampleRate::CD_QUALITY, || false)
         .unwrap()
@@ -35,7 +35,7 @@ fn arrangement_preview_uses_the_captured_sampler_after_edits() {
 #[test]
 fn an_export_keeps_the_captured_audio_after_later_edits() {
     let mut service = service();
-    let snapshot = service.read().snapshot().clone();
+    let snapshot = service.snapshot();
     let output = Output::new();
     let mut jobs = registry();
     let id = admit(
@@ -47,7 +47,7 @@ fn an_export_keeps_the_captured_audio_after_later_edits() {
     )
     .unwrap();
     silence(&mut service);
-    let edited = service.read().snapshot().clone();
+    let edited = service.snapshot();
     assert_ne!(snapshot.revision(), edited.revision());
     jobs.dispatch().unwrap();
     let done = finish(&mut jobs, id);
@@ -95,8 +95,7 @@ fn an_export_keeps_the_captured_audio_after_later_edits() {
             .iter()
             .all(|sample| *sample == 0.0)
     );
-    assert_eq!(service.read().snapshot().revision(), edited.revision());
-    assert_eq!(service.read().runtime().audible(), None);
+    assert_eq!(service.snapshot().revision(), edited.revision());
     let token = retained.observation.token.unwrap();
     drop(retained);
     jobs.forget(token).unwrap();
@@ -106,7 +105,7 @@ fn an_export_keeps_the_captured_audio_after_later_edits() {
 #[test]
 fn queued_native_render_cancels_without_output_and_stale_start_refuses() {
     let mut service = service();
-    let expected = service.read().snapshot().revision().expected();
+    let expected = service.snapshot().revision().expected();
     let output = Output::new();
     let mut jobs = registry();
     let id = admit(&mut jobs, &service, expected, options(), output.wav()).unwrap();
@@ -125,17 +124,12 @@ fn queued_native_render_cancels_without_output_and_stale_start_refuses() {
 
 #[test]
 fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_a_file() {
-    use crate::tests::history_owner_conformance::{collect, large_pcm, remove_sample_references};
-    use perty_project::authoring::operations::AssetCollectionStatus;
-    let (mut data, mut assets) = fixture();
-    let pcm = large_pcm(&mut data, &mut assets);
-    let mut service = service_from_candidate(data, assets);
-    let original = service.read().snapshot().revision();
+    let mut service = service();
+    let original = service.snapshot().revision();
     let output = Output::new();
     let mut jobs = registry();
     let mut settings = options();
     settings.probe = NativeJobProbe::PauseAfterFirstBlock;
-    settings.limits.pcm = PreparedBytes::measured(1_000_000);
     let id = admit(
         &mut jobs,
         &service,
@@ -158,9 +152,8 @@ fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_a_f
     let running = jobs.status(id).unwrap();
     assert_eq!(running.state, JobState::Running);
     assert_eq!(running.progress.unwrap().completed, WorkCount::new(256));
-    remove_sample_references(&mut service);
-    collect(&mut service, pcm, AssetCollectionStatus::PinnedOrphan);
-    let edited = service.read().snapshot().revision();
+    silence(&mut service);
+    let edited = service.snapshot().revision();
     assert_ne!(edited, original);
     let captured = jobs.captured(id).unwrap();
     let source = captured.input.as_ref();
@@ -181,10 +174,8 @@ fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_a_f
     assert!(output.is_empty());
     assert_eq!(observation.input, original);
     assert!(jobs.result(id).unwrap().payload.is_none());
-    assert_eq!(service.read().snapshot().revision(), edited);
-    collect(&mut service, pcm, AssetCollectionStatus::PinnedOrphan);
+    assert_eq!(service.snapshot().revision(), edited);
     jobs.forget(observation.token.unwrap()).unwrap();
-    collect(&mut service, pcm, AssetCollectionStatus::Candidate);
 }
 
 #[test]
@@ -242,7 +233,7 @@ fn occupied_repeat_passes_match_explicit_requests_and_limit_refuses() {
 #[test]
 fn invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage() {
     let service = service();
-    let expected = service.read().snapshot().revision().expected();
+    let expected = service.snapshot().revision().expected();
     let output = Output::new();
     let mut jobs = registry();
     let mut short = options();

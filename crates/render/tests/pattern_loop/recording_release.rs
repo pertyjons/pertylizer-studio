@@ -12,7 +12,7 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
     let rate = DeviceSampleRate::DVD_QUALITY; // 24,000 frames/pass, 25 frames/tick
-    let base_snap = service.read().snapshot().clone();
+    let base_snap = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
 
@@ -164,7 +164,7 @@ fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     // Part A (B5): Audible-frontier auto-seal allows inputs in the final queue-delay tail!
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
     let rate = DeviceSampleRate::DVD_QUALITY; // 24,000 frames/pass
-    let base_snap = service.read().snapshot().clone();
+    let base_snap = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
 

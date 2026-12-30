@@ -28,19 +28,16 @@ impl Document {
         let lease = files.reserve_job_export(&self.id, path)?;
         let mut retained = self.workspace.renders.borrow_mut();
         if retained.is_none() {
-            *retained = Some(NativeJobs::new(
-                JobLimits {
-                    records: JobCount::new(1),
-                    queued: JobCount::new(1),
-                    workers: JobCount::new(1),
-                    captured_bytes: JobBytes::new(512 << 20),
-                    result_bytes: JobBytes::new(3 << 30),
-                    frames_per_job: EXPORT_FRAMES,
-                    artifacts_per_job: JobCount::new(1),
-                    path_bytes: JobBytes::new(4096),
-                },
-                &[],
-            )?);
+            *retained = Some(NativeJobs::new(JobLimits {
+                records: JobCount::new(1),
+                queued: JobCount::new(1),
+                workers: JobCount::new(1),
+                captured_bytes: JobBytes::new(512 << 20),
+                result_bytes: JobBytes::new(3 << 30),
+                frames_per_job: EXPORT_FRAMES,
+                artifacts_per_job: JobCount::new(1),
+                path_bytes: JobBytes::new(4096),
+            })?);
         }
         let jobs = retained.as_mut().ok_or("WAV job registry unavailable")?;
         let id = admit_wav(

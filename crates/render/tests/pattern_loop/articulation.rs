@@ -7,7 +7,7 @@ fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pit
 
     let render_single = |glide: Option<NoteGlide>, vibrato: Option<Vibrato>, chunk: usize| {
         let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 480);
-        let rev = service.read().snapshot().revision().expected();
+        let rev = service.snapshot().revision().expected();
         assert_eq!(
             service
                 .execute(
@@ -34,11 +34,10 @@ fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pit
                     }),
                 )
                 .unwrap()
-                .operation()
                 .effect(),
             OperationEffect::Complete
         );
-        let snap = service.read().snapshot().clone();
+        let snap = service.snapshot();
         let mut player =
             PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
         assert!(
@@ -116,22 +115,20 @@ fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pit
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)
         .unwrap();
-    let mut service: ApplicationService<()> = ApplicationService::new(
-        ApplicationCore::new(
-            owner,
-            ApplicationLimits {
-                operations: OperationCount::new(64),
-                document_bytes: DocumentByteCount::new(10_000_000),
-                history_units: HistoryUnitCount::new(64),
-                history_bytes: HistoryByteCount::new(1 << 28),
-                restoration_bytes: HistoryByteCount::new(1 << 28),
-                retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
-                preparation_bytes: PreparationByteCount::new(10_000_000),
-            },
-        )
-        .unwrap(),
-    );
-    let rev = service.read().snapshot().revision().expected();
+    let mut service: ApplicationCore = ApplicationCore::new(
+        owner,
+        ApplicationLimits {
+            operations: OperationCount::new(64),
+            document_bytes: DocumentByteCount::new(10_000_000),
+            history_units: HistoryUnitCount::new(64),
+            history_bytes: HistoryByteCount::new(1 << 28),
+            restoration_bytes: HistoryByteCount::new(1 << 28),
+            retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
+            preparation_bytes: PreparationByteCount::new(10_000_000),
+        },
+    )
+    .unwrap();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -166,11 +163,10 @@ fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pit
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap = service.read().snapshot().clone();
+    let snap = service.snapshot();
     let note_id = snap.document().data().patterns[0].notes[0].id;
     let player =
         PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
@@ -204,7 +200,7 @@ fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_m
 
     let render_two_notes = |second_start: u64, legato: bool, hold_monitor: bool| -> Vec<f32> {
         let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-        let rev = service.read().snapshot().revision().expected();
+        let rev = service.snapshot().revision().expected();
         assert_eq!(
             service
                 .execute(
@@ -231,11 +227,10 @@ fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_m
                     ]),
                 )
                 .unwrap()
-                .operation()
                 .effect(),
             OperationEffect::Complete
         );
-        let snap = service.read().snapshot().clone();
+        let snap = service.snapshot();
         let mut player =
             PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
         assert!(
@@ -303,7 +298,7 @@ fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_m
     // Releasing B at tick 240 (frame 6,000) must release the transferred voice cleanly instead
     // of letting it hang until tick 720 (frame 18,000).
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -330,11 +325,10 @@ fn pattern_loop_executes_abutting_and_overlapping_legato_without_stealing_live_m
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap = service.read().snapshot().clone();
+    let snap = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap, pattern_id, instrument_id, rate).unwrap();
     let mut pcm = vec![0.0f32; 20_000 * 2];

@@ -69,13 +69,6 @@ impl EditedEntity {
     pub(super) fn removed(&self, new: &ProjectCandidate) -> bool {
         !edits::present(*self, new)
     }
-    pub(super) fn compile_impact(
-        &self,
-        old: &ProjectCandidate,
-        new: &ProjectCandidate,
-    ) -> CompileImpact {
-        edits::compile_impact(*self, old, new)
-    }
 }
 
 #[derive(Debug, Error)]

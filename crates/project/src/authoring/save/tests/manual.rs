@@ -10,7 +10,7 @@ fn saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim
         host.observe(&session, &application).unwrap().dirty,
         DirtyState::Unsaved
     );
-    let original = application.read().snapshot().clone();
+    let original = application.snapshot();
     let id = request(
         &mut host,
         &session,
@@ -33,10 +33,7 @@ fn saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim
         DirtyState::Dirty
     );
     travel(&mut application, HistoryDirection::Undo);
-    assert_ne!(
-        application.read().snapshot().revision(),
-        original.revision()
-    );
+    assert_ne!(application.snapshot().revision(), original.revision());
     assert_eq!(
         host.observe(&session, &application).unwrap().dirty,
         DirtyState::Clean
@@ -218,7 +215,7 @@ fn export_copy_refuses_every_live_active_alias_and_changes_no_marker() {
     let seed = application();
     host.backend.seed(&path("b"), &seed);
     let (second, b) = host
-        .open_saved::<()>(path("b"), &mut instances, application_limits())
+        .open_saved(path("b"), &mut instances, application_limits())
         .unwrap();
     let _id = request(&mut host, &session, &a, SaveIntent::ExportCopy(path("b")));
     assert!(matches!(
@@ -258,7 +255,7 @@ fn queued_work_and_private_lifetimes_fence_close_reopen_cancel_and_foreign_handl
         Err(SaveError::PendingWrites)
     ));
     assert!(matches!(
-        host.open_saved::<()>(path("doc"), &mut instances, application_limits()),
+        host.open_saved(path("doc"), &mut instances, application_limits()),
         Err(SaveError::DestinationOwned)
     ));
     assert_eq!(host.cancel(&queued).unwrap(), queued);
@@ -266,7 +263,7 @@ fn queued_work_and_private_lifetimes_fence_close_reopen_cancel_and_foreign_handl
         .close(&id, &application, CloseDisposition::Clean)
         .unwrap();
     let (reopened, fresh) = host
-        .open_saved::<()>(path("doc"), &mut instances, application_limits())
+        .open_saved(path("doc"), &mut instances, application_limits())
         .unwrap();
     assert!(matches!(
         host.observe(&id, &application),
@@ -306,7 +303,7 @@ fn storage_queue_and_counter_admission_refuse_without_displacing_existing_reques
         host.request(
             &id,
             &a,
-            a.read().snapshot().revision().expected(),
+            a.snapshot().revision().expected(),
             SaveIntent::Save
         ),
         Err(SaveError::Capacity)
@@ -321,7 +318,7 @@ fn storage_queue_and_counter_admission_refuse_without_displacing_existing_reques
         host.request(
             &id,
             &a,
-            a.read().snapshot().revision().expected(),
+            a.snapshot().revision().expected(),
             SaveIntent::Save
         ),
         Err(SaveError::CounterExhausted)
@@ -342,16 +339,10 @@ fn clean_close_after_undo_keeps_unsaved_floor_metadata_out_of_the_persisted_file
     let session = host.register_new(&a).unwrap();
     initial_save(&mut host, &session, &a, "floor");
     let persisted = host.backend.files[path("floor").as_path()].clone();
-    let old_mark = a
-        .read()
-        .snapshot()
-        .document()
-        .data()
-        .allocation
-        .high_water();
+    let old_mark = a.snapshot().document().data().allocation.high_water();
     let created = a
         .execute(
-            a.read().snapshot().revision().expected(),
+            a.snapshot().revision().expected(),
             AtomicEdit::single(ProjectOperation::CreateTrack(CreateTrack::Instrument {
                 metadata: TrackMetadata {
                     name: "Unsaved allocation".into(),
@@ -368,17 +359,9 @@ fn clean_close_after_undo_keeps_unsaved_floor_metadata_out_of_the_persisted_file
             })),
         )
         .unwrap();
-    assert_eq!(created.operation().effect(), OperationEffect::Complete);
+    assert_eq!(created.effect(), OperationEffect::Complete);
     travel(&mut a, HistoryDirection::Undo);
-    assert!(
-        a.read()
-            .snapshot()
-            .document()
-            .data()
-            .allocation
-            .high_water()
-            > old_mark
-    );
+    assert!(a.snapshot().document().data().allocation.high_water() > old_mark);
     assert_eq!(host.observe(&session, &a).unwrap().dirty, DirtyState::Clean);
     let writes = host.backend.writes.len();
     let _closed = host.close(&session, &a, CloseDisposition::Clean).unwrap();
@@ -389,11 +372,10 @@ fn clean_close_after_undo_keeps_unsaved_floor_metadata_out_of_the_persisted_file
     );
     assert_eq!(host.backend.files[path("floor").as_path()], persisted);
     let (new_id, reloaded) = host
-        .open_saved::<()>(path("floor"), &mut instances, application_limits())
+        .open_saved(path("floor"), &mut instances, application_limits())
         .unwrap();
     assert_eq!(
         reloaded
-            .read()
             .snapshot()
             .document()
             .data()
@@ -429,7 +411,7 @@ fn stale_capture_request_preserves_the_accepted_queue_marker_and_sequence() {
     let mut host = host();
     let mut a = application();
     let id = host.register_new(&a).unwrap();
-    let stale = a.read().snapshot().revision().expected();
+    let stale = a.snapshot().revision().expected();
     let first = request(&mut host, &id, &a, SaveIntent::SaveAs(path("before-edit")));
     pitch(&mut a, 64);
     let before = host.observe(&id, &a).unwrap();

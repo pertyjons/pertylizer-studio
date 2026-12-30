@@ -7,7 +7,7 @@ fn loop_clock_ten_passes_zero_drift_at_44100_and_48000_across_tempos_and_block_s
         let rate = DeviceSampleRate::new(rate_hz).unwrap();
         for bpm in [93.0_f64, 120.0_f64, 137.5_f64] {
             let (service, pattern_id, instrument_id) = open_subtractive_service(bpm, 3840);
-            let snapshot = service.read().snapshot().clone();
+            let snapshot = service.snapshot();
             let mut player =
                 PatternLoopPlayback::prepare_pattern(&snapshot, pattern_id, instrument_id, rate)
                     .unwrap();
@@ -74,7 +74,7 @@ fn loop_clock_ten_passes_zero_drift_at_44100_and_48000_across_tempos_and_block_s
 fn audible_clock_tracks_consumed_frames_and_records_single_calibrated_offset() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let snapshot = service.read().snapshot().clone();
+    let snapshot = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snapshot, pattern_id, instrument_id, rate).unwrap();
 
@@ -145,7 +145,7 @@ fn stop_panic_and_resume_keep_stream_consumption_and_reject_stopped_input_mappin
     let rate = DeviceSampleRate::new(48_000).unwrap();
     // 120 BPM @ 48 kHz -> 25 frames per tick, 960 ticks = 24,000 frames.
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let snapshot = service.read().snapshot().clone();
+    let snapshot = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snapshot, pattern_id, instrument_id, rate).unwrap();
 
@@ -209,7 +209,7 @@ fn stop_panic_and_resume_keep_stream_consumption_and_reject_stopped_input_mappin
 fn seek_pruning_refuses_stale_input_timestamps_instead_of_mismapping() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let snapshot = service.read().snapshot().clone();
+    let snapshot = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snapshot, pattern_id, instrument_id, rate).unwrap();
 
@@ -264,7 +264,7 @@ fn loop_clock_custom_sub_window_and_anchor_respect_real_tempo_changes_and_rate_m
             shape: TempoShape::Step,
         }],
     );
-    let snap = service.read().snapshot().clone();
+    let snap = service.snapshot();
     let window = PatternLoopWindow::new(ClipTick::new(960), ClipTick::new(1920)).unwrap();
     let clock = LoopClock::prepare(&snap, rate, SongTick::new(960), window).unwrap();
 

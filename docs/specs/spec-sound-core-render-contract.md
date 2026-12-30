@@ -1829,9 +1829,7 @@ The instrument voice-sum exit implements the contract below (ADR-0106).
   instrument identity and requested rate.
 - Admit audio downsampling at the island exit. Refuse unsupported rate-crossing
   edges by identity, including audio entry, direct connections between islands of
-  different rates, and control or gate cables crossing the boundary. Keep explicit
-  feedback at base rate under the existing Decline policy. Refuse cycles crossing a
-  rate boundary and modulation sources whose dependencies traverse a converter.
+  different rates, and control or gate cables crossing the boundary. Refuse modulation sources whose dependencies traverse a converter.
 - Base-frame events at offset n take effect at island subframe factor × n with
   their existing ordering. Derive pitch and time-based DSP from the effective
   rate. Keep the existing quantum duration and modulation cadence in wall time.

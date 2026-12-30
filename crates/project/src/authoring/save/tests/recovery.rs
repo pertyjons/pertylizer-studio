@@ -89,7 +89,7 @@ fn recovered_counter_exhaustion_preserves_offer_and_refuses_before_instance_mint
     let mut host = host();
     let data = application();
     let slot = host.backend.historical_line(None).unwrap();
-    let bytes = serde_json::to_vec(data.read().snapshot().document()).unwrap();
+    let bytes = serde_json::to_vec(data.snapshot().document()).unwrap();
     host.backend
         .files
         .insert(slot.as_path().to_path_buf(), bytes.clone());
@@ -99,7 +99,7 @@ fn recovered_counter_exhaustion_preserves_offer_and_refuses_before_instance_mint
     let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
     for _ in 0..8 {
         assert!(matches!(
-            host.open_recovered::<()>(&offer, &mut instances, application_limits()),
+            host.open_recovered(&offer, &mut instances, application_limits()),
             Err(SaveError::CounterExhausted)
         ));
     }
@@ -128,7 +128,7 @@ fn disabled_recovery_preserves_manual_files_and_never_calls_recovery_backend() {
         host.request(
             &session,
             &application,
-            application.read().snapshot().revision().expected(),
+            application.snapshot().revision().expected(),
             SaveIntent::Autosave
         ),
         Err(SaveError::RecoveryUnavailable)
@@ -143,7 +143,7 @@ fn disabled_recovery_preserves_manual_files_and_never_calls_recovery_backend() {
             .request(
                 &session,
                 &application,
-                application.read().snapshot().revision().expected(),
+                application.snapshot().revision().expected(),
                 intent,
             )
             .unwrap();
@@ -184,7 +184,7 @@ fn disabled_recovery_policy_is_fixed_at_construction_and_allows_distinct_untitle
             host.request(
                 session,
                 application,
-                application.read().snapshot().revision().expected(),
+                application.snapshot().revision().expected(),
                 SaveIntent::Autosave
             ),
             Err(SaveError::RecoveryUnavailable)
@@ -218,7 +218,7 @@ fn recovered_capture_publication_never_becomes_manual_saved_authority() {
     host.backend.offered = Some(slot.as_path().into());
     let offer = ordinary_offer(host.offer_recovery().unwrap());
     let recovered = host
-        .open_recovered::<()>(&offer, &mut instances, application_limits())
+        .open_recovered(&offer, &mut instances, application_limits())
         .unwrap();
     let observed = host
         .observe(&recovered.session, &recovered.application)

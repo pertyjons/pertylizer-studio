@@ -1,5 +1,4 @@
 //! Actual authored patch -> captured source -> exact admission -> rendered audio.
-pub(crate) mod application;
 use super::*;
 use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
 use perty_core::DeviceSampleRate;

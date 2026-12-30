@@ -99,7 +99,7 @@ limits. Retained history snapshots obey the application history budgets.
 | Invariant | Tests |
 |---|---|
 | PID-INV-001 | `ordinal_uniqueness_is_global_across_kinds_and_owners`, `a_reference_cannot_reinterpret_another_kinds_ordinal`, `reference_resolution_is_independent_of_traversal_order` |
-| PID-INV-002 | `undo_keeps_allocation_floors_and_branch_creation_mints_fresh_ids`, `explicit_trim_preserves_current_identity_floors_revision_capacity_and_redo`, `clean_close_after_undo_keeps_unsaved_floor_metadata_out_of_the_persisted_file`, `rollback_preserves_floors_and_fresh_creation_cannot_reuse_an_abandoned_id` |
+| PID-INV-002 | `undo_keeps_allocation_floors_and_branch_creation_mints_fresh_ids`, `explicit_trim_preserves_current_identity_floors_revision_capacity_and_redo`, `clean_close_after_undo_keeps_unsaved_floor_metadata_out_of_the_persisted_file` |
 | PID-INV-003 | `same_namespace_opens_have_distinct_instances_and_parsed_tokens_are_only_preconditions`, `each_joined_reference_refuses_missing_and_wrong_kind_identities_before_owner_publication` |
 | PID-INV-004 | `same_namespace_opens_have_distinct_instances_and_parsed_tokens_are_only_preconditions`, `native_copies_may_share_a_namespace`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file` |
 | PID-INV-005 | `every_full_width_identity_component_and_project_seed_reaches_the_vm`, `full_identity_preserves_audio_under_ir_rebinding_recompile_and_partitioning`, `full_namespace_and_high_authored_ordinal_reach_the_lowered_graph_without_audio_changes` |

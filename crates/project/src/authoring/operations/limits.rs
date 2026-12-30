@@ -16,7 +16,6 @@ macro_rules! count {
         }
     };
 }
-count!(AssetCollectionEntryCount);
 count!(OperationCount);
 count!(HistoryUnitCount);
 count!(DocumentByteCount);
@@ -44,9 +43,8 @@ byte_count!(HistoryByteCount);
 
 /// Logical payload limits, not allocator/RSS or OS-OOM guarantees. Retained
 /// assets include all still-admitted payloads, including history-only assets.
-/// Explicit orphan collection credits payloads only after exclusive release. Preparation counts encoded before/candidate documents and
-/// incoming asset payload bytes; forks additionally count their source capture and
-/// intermediate copy document. History retains at most `history_units` transactions,
+/// Preparation counts encoded before/candidate documents and incoming asset
+/// payload bytes. History retains at most `history_units` transactions,
 /// and its estimated memory, like that of the current project, has its own limit.
 #[derive(Debug, Clone, Copy)]
 pub struct ApplicationLimits {

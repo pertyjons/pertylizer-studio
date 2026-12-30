@@ -5,7 +5,7 @@ use super::*;
 fn editor_only_set_note_lane_and_row_grid_do_not_reset_clock() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(128.0, 1920);
-    let rev0 = service.read().snapshot().revision().expected();
+    let rev0 = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -16,11 +16,10 @@ fn editor_only_set_note_lane_and_row_grid_do_not_reset_clock() {
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap_before = service.read().snapshot().clone();
+    let snap_before = service.snapshot();
     let note_id = snap_before.document().data().patterns[0].notes[0].id;
 
     let mut player =
@@ -54,11 +53,10 @@ fn editor_only_set_note_lane_and_row_grid_do_not_reset_clock() {
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap_after = service.read().snapshot().clone();
+    let snap_after = service.snapshot();
 
     assert_eq!(
         classify_pattern_update(&snap_before, &snap_after, pattern_id, instrument_id),
@@ -76,7 +74,7 @@ fn editor_only_set_note_lane_and_row_grid_do_not_reset_clock() {
 fn mid_pass_update_reports_reachable_vs_missed_deadline_and_plays_in_correct_pass() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let snap0 = service.read().snapshot().clone();
+    let snap0 = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
 
@@ -112,11 +110,10 @@ fn mid_pass_update_reports_reachable_vs_missed_deadline_and_plays_in_correct_pas
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap1 = service.read().snapshot().clone();
+    let snap1 = service.snapshot();
     let report = player.apply_snapshot_update(&snap0, &snap1).unwrap();
     assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
     assert_eq!(report.deadlines.len(), 2);
@@ -176,7 +173,7 @@ fn mid_pass_update_reports_reachable_vs_missed_deadline_and_plays_in_correct_pas
 fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_deadlines() {
     let rate = DeviceSampleRate::new(48_000).unwrap();
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
-    let snap0 = service.read().snapshot().clone();
+    let snap0 = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
 
@@ -192,11 +189,10 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap1 = service.read().snapshot().clone();
+    let snap1 = service.snapshot();
     let r1 = player.apply_snapshot_update(&snap0, &snap1).unwrap();
     assert_eq!(r1.outcome, PatternUpdateOutcome::AppliedMidPass);
     assert!(r1.deadlines.is_empty());
@@ -220,11 +216,10 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
                 })),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap2 = service.read().snapshot().clone();
+    let snap2 = service.snapshot();
     assert!(matches!(
         classify_pattern_update(&snap1, &snap2, pattern_id, instrument_id),
         PatternUpdateClassification::RequiresRecompile { reason } if reason.contains("master")
@@ -241,7 +236,7 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
 #[test]
 fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
     let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
-    let base = service.read().snapshot().clone();
+    let base = service.snapshot();
     let mut player = PatternLoopPlayback::prepare_pattern(
         &base,
         pattern,
@@ -263,7 +258,7 @@ fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
         )
         .unwrap();
     let report = player
-        .apply_sequencer_update(&base, service.read().snapshot())
+        .apply_sequencer_update(&base, &service.snapshot())
         .unwrap();
     assert!(matches!(
         report.outcome,
@@ -286,7 +281,7 @@ fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
 #[test]
 fn seek_chase_reserves_quota_before_later_edges() {
     let (service, pattern, instrument) = open_subtractive_service(120., 960);
-    let base = service.read().snapshot().clone();
+    let base = service.snapshot();
     let mut player = PatternLoopPlayback::prepare_pattern(
         &base,
         pattern,
@@ -324,7 +319,7 @@ fn seek_chase_reserves_quota_before_later_edges() {
 #[test]
 fn over_quota_seek_reports_excess_gates_and_keeps_playing() {
     let (service, pattern, instrument) = open_subtractive_service(120., 960);
-    let base = service.read().snapshot().clone();
+    let base = service.snapshot();
     let mut player = PatternLoopPlayback::prepare_pattern(
         &base,
         pattern,
@@ -356,15 +351,16 @@ fn over_quota_seek_reports_excess_gates_and_keeps_playing() {
 fn live_script_value_can_change_but_removing_it_requires_recompile() {
     use perty_project::{
         authoring::{
-            application::ApplicationReservation,
-            operations::{GraphTarget, HistoryDirection, NativeNodeFactory, NodeDraft},
+            operations::{
+                GraphTarget, HistoryDirection, NativeNodeFactory, NodeDraft, OperationReservation,
+            },
             parameter_fields::{ParameterOwner, nodes},
         },
         scripts::ScriptDomain,
         values::ParameterKey,
     };
     let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
-    let initial = service.read().snapshot().clone();
+    let initial = service.snapshot();
     let graph = initial.document().data().instruments[0].patch.graph.id;
     let add = ProjectOperation::AddNode {
         graph: GraphTarget::Existing(graph),
@@ -380,7 +376,7 @@ fn live_script_value_can_change_but_removing_it_requires_recompile() {
     let _added = service
         .execute(initial.revision().expected(), AtomicEdit::single(add))
         .unwrap();
-    let base = service.read().snapshot().clone();
+    let base = service.snapshot();
     let (_, node, owner) = nodes(base.document())
         .find(|(id, _, owner)| *id == graph && matches!(owner, ParameterOwner::Script { .. }))
         .unwrap();
@@ -395,19 +391,19 @@ fn live_script_value_can_change_but_removing_it_requires_recompile() {
     let _applied = service
         .execute(base.revision().expected(), AtomicEdit::single(edit))
         .unwrap();
-    let after = service.read().snapshot().clone();
+    let after = service.snapshot();
     let report = player.apply_sequencer_update(&base, &after).unwrap();
     assert_eq!(report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
     let undo = service
         .prepare_history(after.revision().expected(), HistoryDirection::Undo)
         .unwrap();
-    let ApplicationReservation::Ready(reserved) = service.reserve(undo) else {
+    let OperationReservation::Ready(reserved) = service.reserve(undo) else {
         panic!("undo unavailable")
     };
-    let (operation, _) = reserved.publish().into_parts();
+    let operation = reserved.publish();
     assert_eq!(operation.effect(), OperationEffect::Complete);
     let report = player
-        .apply_sequencer_update(&after, service.read().snapshot())
+        .apply_sequencer_update(&after, &service.snapshot())
         .unwrap();
     assert!(matches!(
         report.outcome,
@@ -422,7 +418,7 @@ fn hot_edit_after_loop_wrap_reports_only_newly_added_onsets_not_existing_notes()
     let (mut service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
 
     // Start with two existing notes on pass 0.
-    let rev = service.read().snapshot().revision().expected();
+    let rev = service.snapshot().revision().expected();
     assert_eq!(
         service
             .execute(
@@ -439,11 +435,10 @@ fn hot_edit_after_loop_wrap_reports_only_newly_added_onsets_not_existing_notes()
                 ]),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap0 = service.read().snapshot().clone();
+    let snap0 = service.snapshot();
     let mut player =
         PatternLoopPlayback::prepare_pattern(&snap0, pattern_id, instrument_id, rate).unwrap();
 
@@ -467,11 +462,10 @@ fn hot_edit_after_loop_wrap_reports_only_newly_added_onsets_not_existing_notes()
                 }),
             )
             .unwrap()
-            .operation()
             .effect(),
         OperationEffect::Complete
     );
-    let snap1 = service.read().snapshot().clone();
+    let snap1 = service.snapshot();
     let report = player.apply_snapshot_update(&snap0, &snap1).unwrap();
     assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
     // ONLY the 1 newly added note must appear in deadlines — NOT the 2 unchanged notes from pass 0!
@@ -503,12 +497,12 @@ fn a_new_project_seed_reaches_the_notes_and_not_a_running_script() {
         };
         let rate = DeviceSampleRate::DVD_QUALITY;
         let mut edit = |operations: Vec<ProjectOperation>| {
-            let revision = service.read().snapshot().revision().expected();
+            let revision = service.snapshot().revision().expected();
             let reply = service
                 .execute(revision, AtomicEdit::new(operations))
                 .unwrap();
-            assert_eq!(reply.operation().effect(), OperationEffect::Complete);
-            service.read().snapshot().clone()
+            assert_eq!(reply.effect(), OperationEffect::Complete);
+            service.snapshot()
         };
         let mut chance = note_draft(480, 240, 64, 0.85);
         chance.expression = Some(NoteExpression {
@@ -569,12 +563,12 @@ fn a_new_seed_alone_changes_the_draws_of_a_running_loop() {
     let (mut service, pattern, instrument) = open_seeded_subtractive_service(120.0, 960, 1);
     let rate = DeviceSampleRate::DVD_QUALITY;
     let mut edit = |operation| {
-        let revision = service.read().snapshot().revision().expected();
+        let revision = service.snapshot().revision().expected();
         let reply = service
             .execute(revision, AtomicEdit::single(operation))
             .unwrap();
-        assert_eq!(reply.operation().effect(), OperationEffect::Complete);
-        service.read().snapshot().clone()
+        assert_eq!(reply.effect(), OperationEffect::Complete);
+        service.snapshot()
     };
     let mut chance = note_draft(240, 240, 64, 0.85);
     chance.expression = Some(NoteExpression {
@@ -620,12 +614,12 @@ fn a_live_master_volume_does_not_stop_later_notes() {
     use perty_project::authoring::operations::RoutingEdit;
     let (mut service, pattern, instrument) = open_subtractive_service(120.0, 960);
     let mut edit = |operation| {
-        let revision = service.read().snapshot().revision().expected();
+        let revision = service.snapshot().revision().expected();
         let reply = service
             .execute(revision, AtomicEdit::single(operation))
             .unwrap();
-        assert_eq!(reply.operation().effect(), OperationEffect::Complete);
-        service.read().snapshot().clone()
+        assert_eq!(reply.effect(), OperationEffect::Complete);
+        service.snapshot()
     };
     let before = edit(ProjectOperation::AddNote {
         pattern: PatternTarget::Existing(pattern),
@@ -663,12 +657,12 @@ fn a_live_master_volume_does_not_stop_later_notes() {
 
 /// `service`'s project with one property of its instrument changed.
 fn with_property(
-    service: &mut ApplicationService<()>,
+    service: &mut ApplicationCore,
     instrument: InstrumentId,
     property: perty_project::authoring::operations::InstrumentProperty,
 ) -> perty_project::authoring::revision::ProjectSnapshot {
     use perty_project::authoring::operations::InstrumentEdit;
-    let revision = service.read().snapshot().revision().expected();
+    let revision = service.snapshot().revision().expected();
     let edit = InstrumentEdit::SetProperty {
         instrument,
         property,
@@ -679,7 +673,7 @@ fn with_property(
             AtomicEdit::single(ProjectOperation::Instrument(edit)),
         )
         .unwrap();
-    service.read().snapshot().clone()
+    service.snapshot()
 }
 
 /// The peak over the end of a pass, long after every key is up, and whether a note was
@@ -755,7 +749,7 @@ fn a_seek_into_a_note_sounds_once_whatever_stops_come_between() {
         Between::NoSeek,
     ] {
         let (service, pattern, instrument) = open_subtractive_service(120., 960);
-        let base = service.read().snapshot().clone();
+        let base = service.snapshot();
         let rate = DeviceSampleRate::DVD_QUALITY;
         let mut player =
             PatternLoopPlayback::prepare_pattern(&base, pattern, instrument, rate).unwrap();

@@ -19,19 +19,7 @@ fn partial_collection_preserves_collision_and_encoding_checks_for_pinned_entries
     .unwrap();
     assert_eq!(same_bytes_other_encoding.id(), id);
     assert_eq!(assets.insert(original).unwrap(), id);
-    let unrelated = assets
-        .insert(
-            CanonicalAsset::from_bytes(
-                AssetEncoding::SourceBytesV1,
-                b"orphan".to_vec().into_boxed_slice(),
-            )
-            .unwrap(),
-        )
-        .unwrap();
     let pin = assets.lease(id, AssetEncoding::PcmF32LeV1).unwrap();
-    assets.release_exclusive_where(|_| true);
-    assert!(!assets.contains(unrelated));
-    assert!(assets.contains(id));
     assert!(
         matches!(assets.insert(same_bytes_other_encoding), Err(AssetError::EncodingMismatch { id: found, .. }) if found == id)
     );
@@ -83,36 +71,6 @@ fn partial_collection_preserves_collision_and_encoding_checks_for_pinned_entries
         pin.asset().bytes()
     );
 }
-#[test]
-fn collection_requires_unique_strong_and_weak_ownership_at_the_removal_site() {
-    let mut assets = CanonicalAssets::default();
-    let id = assets
-        .insert(
-            CanonicalAsset::from_bytes(
-                AssetEncoding::SourceBytesV1,
-                b"exclusive".to_vec().into_boxed_slice(),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-    let weak = Arc::downgrade(assets.find(id).unwrap());
-    assert!(assets.exclusive_payload_bytes(id).unwrap().is_none());
-    let mut selected = false;
-    assets.release_exclusive_where(|_| {
-        selected = true;
-        true
-    });
-    assert!(!selected);
-    assert!(assets.contains(id));
-    drop(weak);
-    assets.release_exclusive_where(|_| {
-        selected = true;
-        true
-    });
-    assert!(selected);
-    assert!(!assets.contains(id));
-}
-
 #[test]
 fn lease_insertion_preserves_existing_ownership_on_collision_or_encoding_mismatch() {
     let original = CanonicalAsset::from_bytes(

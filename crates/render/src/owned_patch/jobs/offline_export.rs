@@ -14,20 +14,19 @@ use perty_project::{
 
 /// Render from project tick zero through the requested exclusive end. The
 /// destination is acquired by the registry and published only if still vacant.
-pub fn admit_wav<P>(
+pub fn admit_wav(
     jobs: &mut NativeJobs,
-    service: &ApplicationService<P>,
+    service: &ApplicationCore,
     expected: ExpectedRevision,
     destination: &perty_project::authoring::save::SavePath,
     rate: DeviceSampleRate,
     end: SongTick,
 ) -> std::result::Result<JobId, JobError> {
-    let read = service.read();
-    let snapshot = read.snapshot();
+    let snapshot = service.snapshot();
     if snapshot.revision().expected() != expected {
         return Err(JobError::Revision);
     }
-    let (_, request) = request(snapshot, rate, end)?;
+    let (_, request) = request(&snapshot, rate, end)?;
     admit(
         jobs,
         service,

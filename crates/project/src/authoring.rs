@@ -196,12 +196,6 @@ pub mod revision;
 /// Typed atomic application mutations over one privately owned document lifetime.
 pub mod operations;
 
-/// Cold revision tracking between canonical edits, compilation and host acknowledgements.
-pub mod compilation;
-
-/// Serialized canonical mutations plus separately observed runtime preparation.
-pub mod application;
-
 /// Bounded cold jobs with immutable captures and supervised worker custody.
 pub mod jobs;
 

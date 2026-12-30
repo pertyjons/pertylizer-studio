@@ -24,8 +24,8 @@ use perty_engine::{
 use perty_project::{
     assets::PcmShape,
     authoring::{
-        application::ApplicationService,
         jobs::*,
+        operations::ApplicationCore,
         revision::{ExpectedRevision, ProjectRevision},
     },
     automation::SongTick,
@@ -116,24 +116,23 @@ fn selected_sources(
     }
     Ok(requests)
 }
-fn admit<P>(
+fn admit(
     jobs: &mut NativeJobs,
-    service: &ApplicationService<P>,
+    service: &ApplicationCore,
     expected: ExpectedRevision,
     options: NativeJobRequest,
     destination: std::path::PathBuf,
 ) -> std::result::Result<JobId, JobError> {
     let frames = usize::try_from(options.shape.frames().as_u64())
         .map_err(|_| JobError::Limit("offline frame address"))?;
-    let current = service.read();
-    let snapshot = current.snapshot();
+    let snapshot = service.snapshot();
     if snapshot.revision().expected() != expected {
         return Err(JobError::Revision);
     }
     let host = options.host.prepare(options.shape)?;
     check_pcm_profile(host, &options.limits).map_err(preparation)?;
-    let _requests = selected_sources(snapshot, &options)?;
-    let map = sources::tempo(snapshot, host, options.limits.clock).map_err(preparation)?;
+    let _requests = selected_sources(&snapshot, &options)?;
+    let map = sources::tempo(&snapshot, host, options.limits.clock).map_err(preparation)?;
     let stop = map
         .position_of(perty_engine::tempo::MusicalTick::new(
             options.source_stop.as_u64(),

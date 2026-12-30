@@ -137,7 +137,6 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert!(result.created().is_empty());
     assert_eq!(f.core.history().len(), 1);
     let after = f.core.snapshot();
@@ -275,7 +274,6 @@ fn an_unchanged_instance_edit_does_not_claim_its_changed_child_channel() {
         result.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(f.channel))]
     );
-    assert_eq!(result.compile_impact(), CompileImpact::Controls);
 }
 #[test]
 fn invalid_effect_order_and_guessed_new_edge_targets_publish_nothing() {
@@ -345,7 +343,6 @@ fn unchanged_bus_control_does_not_claim_the_graphs_changed_effect_order() {
         result.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(graph))]
     );
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
 }
 
 #[test]
@@ -410,7 +407,6 @@ fn a_return_is_created_with_effects_renamed_and_deleted_only_without_senders() {
         })],
     );
     assert_eq!(created.effect(), OperationEffect::Complete);
-    assert_eq!(created.compile_impact(), CompileImpact::Plan);
     assert_eq!(created.created().len(), 4, "bus, graph and two effects");
     let snapshot = core.snapshot();
     let bus = &snapshot.document().data().returns[0];

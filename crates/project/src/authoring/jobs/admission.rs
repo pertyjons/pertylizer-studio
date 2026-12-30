@@ -1,15 +1,16 @@
 //! Admit jobs over captured project revisions.
 use super::*;
+use crate::authoring::operations::ApplicationCore;
 
 impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
-    pub fn admit_canonical<P>(
+    pub fn admit_canonical(
         &mut self,
-        service: &ApplicationService<P>,
+        service: &ApplicationCore,
         expected: ExpectedRevision,
         request: JobRequest<O>,
         task: JobWorker<O, R>,
     ) -> Result<JobId, JobError> {
-        let snapshot = service.read().snapshot().clone();
+        let snapshot = service.snapshot();
         if snapshot.revision().expected() != expected {
             return Err(JobError::Revision);
         }

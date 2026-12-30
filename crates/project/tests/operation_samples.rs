@@ -86,7 +86,6 @@ fn import_materializes_metadata_and_repeated_import_is_a_fresh_entity_with_share
         AtomicEdit::single(ProjectOperation::ImportPcmSample(import(0.25))),
     );
     assert_eq!(first.effect(), OperationEffect::Complete);
-    assert_eq!(first.compile_impact(), CompileImpact::Plan);
     assert_eq!(first.created().len(), 1);
     let snapshot = core.snapshot();
     let sample = &snapshot.document().data().sampling.samples()[0];

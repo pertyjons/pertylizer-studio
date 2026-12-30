@@ -27,36 +27,27 @@ fn instruments(snapshot: &ProjectSnapshot) -> Value {
 
 #[test]
 fn each_instrument_property_changes_only_its_own_field_and_can_be_undone() {
-    use CompileImpact::{None as Silent, Plan};
     use InstrumentProperty as P;
     let tuning = routed().core.snapshot().document().data().default_tuning;
     let cents = AuthoredCents::try_from(Cents::new(12.5).unwrap()).unwrap();
     let glide = GlideTime::try_from(Seconds::new(0.25).unwrap()).unwrap();
     let cases = [
-        (P::Name("Lead".into()), "/name", json!("Lead"), Silent),
-        (
-            P::Description("Solo".into()),
-            "/description",
-            json!("Solo"),
-            Silent,
-        ),
+        (P::Name("Lead".into()), "/name", json!("Lead")),
+        (P::Description("Solo".into()), "/description", json!("Solo")),
         (
             P::Category(InstrumentCategory::Lead),
             "/category",
             json!("lead"),
-            Silent,
         ),
         (
             P::Color(Some(ProjectColor::new([1, 2, 3, 255]))),
             "/color",
             json!([1, 2, 3, 255]),
-            Silent,
         ),
         (
             P::MidiChannel(MidiChannelSelection::Channel(MidiChannel::new(3).unwrap())),
             "/performance/midi_channel",
             json!({"channel": 3}),
-            Plan,
         ),
         (
             P::KeyRange(
@@ -64,82 +55,69 @@ fn each_instrument_property_changes_only_its_own_field_and_can_be_undone() {
             ),
             "/performance/key_range",
             json!({"low": 36, "high": 72}),
-            Plan,
         ),
         (
             P::Transpose(Transpose::try_from(Semitones::new(-12.0).unwrap()).unwrap()),
             "/performance/transpose",
             json!(-12.0),
-            Plan,
         ),
         (
             P::MaxVoices(VoiceLimit::try_from(6).unwrap()),
             "/performance/max_voices",
             json!(6),
-            Plan,
         ),
         (
             P::AllocationMode(AllocationMode::Unison),
             "/performance/allocation_mode",
             json!("unison"),
-            Plan,
         ),
         (
             P::StealingStrategy(StealingStrategy::SameNote),
             "/performance/stealing_strategy",
             json!("same_note"),
-            Plan,
         ),
         (
             P::Oversampling(Oversampling::Four),
             "/performance/oversampling",
             json!("four"),
-            Plan,
         ),
         (
             P::UnisonDetune(cents),
             "/performance/unison_detune",
             json!(12.5),
-            Plan,
         ),
         (
             P::UnisonSpread(unit(0.5)),
             "/performance/unison_spread",
             json!(0.5),
-            Plan,
         ),
         (
             P::VelocityAmpSensitivity(unit(0.25)),
             "/performance/velocity_amp_sensitivity",
             json!(0.25),
-            Plan,
         ),
         (
             P::VelocityFilterSensitivity(unit(0.75)),
             "/performance/velocity_filter_sensitivity",
             json!(0.75),
-            Plan,
         ),
         (
             P::Tuning(TuningSelection::Definition { tuning }),
             "/performance/tuning",
             json!({"kind": "definition", "tuning": tuning}),
-            Plan,
         ),
         (
             P::PreviewOctave(PreviewOctave::new(-1)),
             "/performance/preview_octave",
             json!(-1),
-            Plan,
         ),
         (
             P::GlideOverride(Some(glide)),
             "/performance/glide_override",
             json!(0.25),
-            Plan,
         ),
     ];
-    for (property, path, value, impact) in cases {
+    for (property, path, value) in cases {
         let mut f = routed();
         let before = f.core.snapshot();
         let mut expected = instruments(&before);
@@ -154,7 +132,6 @@ fn each_instrument_property_changes_only_its_own_field_and_can_be_undone() {
             )
             .unwrap();
         assert_eq!(result.effect(), OperationEffect::Complete, "{path}");
-        assert_eq!(result.compile_impact(), impact, "{path}");
         assert_eq!(
             result.affected(),
             &[AffectedReference::Entity(EntityIdentity::of(f.instrument))],
@@ -262,7 +239,6 @@ fn patch_metadata_requires_its_owner_and_never_needs_a_new_plan() {
     );
     let result = f.core.execute(before.revision().expected(), owned).unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.compile_impact(), CompileImpact::None);
     assert_eq!(
         result.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(f.patch))]
@@ -383,7 +359,6 @@ fn group_properties_change_presentation_only_and_require_their_layout() {
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.compile_impact(), CompileImpact::None);
     assert_eq!(
         result.affected(),
         &[AffectedReference::Entity(EntityIdentity::of(group))]
@@ -480,7 +455,6 @@ fn module_positions_share_one_instrument_layout_and_survive_undo() {
 
     let moved = run(&mut f.core, vec![place(patch, node, 99.0)]);
     assert_eq!(moved.effect(), OperationEffect::Complete);
-    assert_eq!(moved.compile_impact(), CompileImpact::None);
     assert!(moved.created().is_empty());
     assert_eq!(
         moved.affected(),

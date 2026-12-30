@@ -228,30 +228,30 @@ impl<B: SaveBackend> SaveHost<B> {
         }
         Ok((index, self.next_recovery()?, self.vacant_recovery()?))
     }
-    pub fn open_recovered<P>(
+    pub fn open_recovered(
         &mut self,
         offer: &RecoveryId,
         instances: &mut OpenInstanceRegistry,
         limits: ApplicationLimits,
-    ) -> HostResult<SaveRecoveryOpen<P, B::Error>, B> {
+    ) -> HostResult<SaveRecoveryOpen<B::Error>, B> {
         self.open_recovery_as(offer, instances, limits, RecoveryOpenMode::Reconnect)
     }
     /// Explicit inspection always opens a new unsaved, untitled document.
-    pub fn open_recovery_unsaved<P>(
+    pub fn open_recovery_unsaved(
         &mut self,
         offer: &RecoveryId,
         instances: &mut OpenInstanceRegistry,
         limits: ApplicationLimits,
-    ) -> HostResult<SaveRecoveryOpen<P, B::Error>, B> {
+    ) -> HostResult<SaveRecoveryOpen<B::Error>, B> {
         self.open_recovery_as(offer, instances, limits, RecoveryOpenMode::Unsaved)
     }
-    fn open_recovery_as<P>(
+    fn open_recovery_as(
         &mut self,
         offer: &RecoveryId,
         instances: &mut OpenInstanceRegistry,
         limits: ApplicationLimits,
         mode: RecoveryOpenMode,
-    ) -> HostResult<SaveRecoveryOpen<P, B::Error>, B> {
+    ) -> HostResult<SaveRecoveryOpen<B::Error>, B> {
         let (recovery_index, incarnation, destination) = self.preflight_recovery_open(offer)?;
         let row = self.recovery[recovery_index]
             .as_ref()

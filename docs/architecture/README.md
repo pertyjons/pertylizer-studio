@@ -8,8 +8,7 @@ explanatory, not normative: current implementation contracts live under
 Start with:
 
 - [Project Core](project-core.md) — canonical authored state and assets;
-- [Application Core](application-core.md) — operations, revisions, history, and
-  compilation coordination;
+- [Application Core](application-core.md) — operations, revisions, history and saving;
 - [Sound Core](sound-core.md) — compiled plans and bounded rendering.
 
 Current priorities are in [`plans/ROADMAP.md`](../../plans/ROADMAP.md).
@@ -21,7 +20,7 @@ GUI / MCP / CLI / importers
       Application Core
       /       |       \
      v        v        v
-Project Core  jobs   compile coordinator
+Project Core  jobs     compiler
      |                    |
      v                    v
 Project I/O          Sound Core plan

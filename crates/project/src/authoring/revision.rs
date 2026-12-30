@@ -99,12 +99,6 @@ impl DocumentRevisionOwner {
     pub(super) fn admitted_assets(&self) -> &CanonicalAssets {
         &self.admitted_assets
     }
-    pub(super) fn release_exclusive_assets(
-        &mut self,
-        selected: impl FnMut(crate::assets::AssetId) -> bool,
-    ) {
-        self.admitted_assets.release_exclusive_where(selected);
-    }
     #[cfg(test)]
     pub(super) fn exhaust_revision_for_test(&mut self) {
         self.current.revision.ordinal = RevisionOrdinal(u64::MAX);
@@ -182,23 +176,6 @@ impl DocumentRevisionOwner {
             admitted_assets,
         })
     }
-    /// Restore only a retained Application source from the same private lifetime.
-    /// Ordinary rollback preserves no-op semantics after floor reconciliation.
-    pub(super) fn prepare_capture_restore(
-        &self,
-        expected: ExpectedRevision,
-        snapshot: &ProjectSnapshot,
-    ) -> Result<PreparedDocumentSnapshot, RevisionError> {
-        if !self.current.shares_lifetime(snapshot) {
-            return Err(RevisionError::ForeignPreparation);
-        }
-        self.prepare(
-            expected,
-            snapshot.document().candidate(),
-            snapshot.assets().clone(),
-        )
-    }
-
     /// Moving a nonempty undo/redo position is a real Application change even
     /// when floor reconciliation leaves the canonical bytes unchanged.
     pub(super) fn prepare_history_restore(
@@ -206,7 +183,14 @@ impl DocumentRevisionOwner {
         expected: ExpectedRevision,
         snapshot: &ProjectSnapshot,
     ) -> Result<PreparedDocumentSnapshot, RevisionError> {
-        let mut prepared = self.prepare_capture_restore(expected, snapshot)?;
+        if !self.current.shares_lifetime(snapshot) {
+            return Err(RevisionError::ForeignPreparation);
+        }
+        let mut prepared = self.prepare(
+            expected,
+            snapshot.document().candidate(),
+            snapshot.assets().clone(),
+        )?;
         if prepared.next.is_none() {
             prepared.next = publication_ordinal(self.current.revision, true)?;
         }

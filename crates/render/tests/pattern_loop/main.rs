@@ -25,7 +25,6 @@ use perty_engine::{
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::{
-        application::ApplicationService,
         operations::{
             ApplicationCore, ApplicationLimits, AtomicEdit, DocumentByteCount, EditorEdit,
             GridEdit, HistoryByteCount, HistoryUnitCount, MusicalEdit, NoteDraft, OperationCount,
@@ -66,7 +65,7 @@ fn open_subtractive_service_with_changes(
     bpm: f64,
     pattern_ticks: u64,
     tempo_changes: Vec<TempoChange>,
-) -> (ApplicationService<()>, PatternId, InstrumentId) {
+) -> (ApplicationCore, PatternId, InstrumentId) {
     let source = include_bytes!("../../../../fixtures/native-projects/subtractive-voice.ptz.zip");
     let DecodedArchive::Native {
         document, assets, ..
@@ -87,28 +86,26 @@ fn open_subtractive_service_with_changes(
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)
         .unwrap();
-    let service = ApplicationService::new(
-        ApplicationCore::new(
-            owner,
-            ApplicationLimits {
-                operations: OperationCount::new(64),
-                document_bytes: DocumentByteCount::new(10_000_000),
-                history_units: HistoryUnitCount::new(64),
-                history_bytes: HistoryByteCount::new(1 << 28),
-                restoration_bytes: HistoryByteCount::new(1 << 28),
-                retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
-                preparation_bytes: PreparationByteCount::new(10_000_000),
-            },
-        )
-        .unwrap(),
-    );
+    let service = ApplicationCore::new(
+        owner,
+        ApplicationLimits {
+            operations: OperationCount::new(64),
+            document_bytes: DocumentByteCount::new(10_000_000),
+            history_units: HistoryUnitCount::new(64),
+            history_bytes: HistoryByteCount::new(1 << 28),
+            restoration_bytes: HistoryByteCount::new(1 << 28),
+            retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
+            preparation_bytes: PreparationByteCount::new(10_000_000),
+        },
+    )
+    .unwrap();
     (service, pattern_id, instrument_id)
 }
 
 fn open_subtractive_service(
     bpm: f64,
     pattern_ticks: u64,
-) -> (ApplicationService<()>, PatternId, InstrumentId) {
+) -> (ApplicationCore, PatternId, InstrumentId) {
     open_subtractive_service_with_changes(bpm, pattern_ticks, Vec::new())
 }
 
@@ -138,7 +135,7 @@ fn open_seeded_subtractive_service(
     bpm: f64,
     pattern_ticks: u64,
     seed: u64,
-) -> (ApplicationService<()>, PatternId, InstrumentId) {
+) -> (ApplicationCore, PatternId, InstrumentId) {
     let source = include_bytes!("../../../../fixtures/native-projects/subtractive-voice.ptz.zip");
     let DecodedArchive::Native {
         document, assets, ..
@@ -160,20 +157,18 @@ fn open_seeded_subtractive_service(
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)
         .unwrap();
-    let service = ApplicationService::new(
-        ApplicationCore::new(
-            owner,
-            ApplicationLimits {
-                operations: OperationCount::new(64),
-                document_bytes: DocumentByteCount::new(10_000_000),
-                history_units: HistoryUnitCount::new(64),
-                history_bytes: HistoryByteCount::new(1 << 28),
-                restoration_bytes: HistoryByteCount::new(1 << 28),
-                retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
-                preparation_bytes: PreparationByteCount::new(10_000_000),
-            },
-        )
-        .unwrap(),
-    );
+    let service = ApplicationCore::new(
+        owner,
+        ApplicationLimits {
+            operations: OperationCount::new(64),
+            document_bytes: DocumentByteCount::new(10_000_000),
+            history_units: HistoryUnitCount::new(64),
+            history_bytes: HistoryByteCount::new(1 << 28),
+            restoration_bytes: HistoryByteCount::new(1 << 28),
+            retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
+            preparation_bytes: PreparationByteCount::new(10_000_000),
+        },
+    )
+    .unwrap();
     (service, pattern_id, instrument_id)
 }

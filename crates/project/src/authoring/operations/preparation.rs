@@ -1,8 +1,8 @@
 //! Cold candidate ownership and the final exclusive canonical publication cut.
 use super::{
-    ApplicationCore, CommittedChange, CompileImpact, DiagnosticCode, DiagnosticPath,
-    OperationDiagnostic, OperationEffect, OperationId, OperationResult, ProjectSnapshot,
-    diagnostic, revision_diagnostic,
+    ApplicationCore, CommittedChange, DiagnosticCode, DiagnosticPath, OperationDiagnostic,
+    OperationEffect, OperationId, OperationResult, ProjectSnapshot, diagnostic,
+    revision_diagnostic,
 };
 use crate::authoring::revision::{PreparedDocumentSnapshot, ReservedDocumentSnapshot};
 
@@ -21,9 +21,6 @@ pub struct PreparedOperation {
 impl PreparedOperation {
     pub const fn id(&self) -> OperationId {
         self.result.id
-    }
-    pub const fn origin(&self) -> super::OperationOrigin {
-        self.result.origin
     }
     pub fn source(&self) -> &ProjectSnapshot {
         &self.before
@@ -59,7 +56,6 @@ pub struct ReservedOperation<'a> {
     history: &'a mut Vec<CommittedChange>,
     history_position: &'a mut super::HistoryPosition,
     result: OperationResult,
-    before: ProjectSnapshot,
 }
 impl ReservedOperation<'_> {
     /// Result to be published by this exclusive reservation. Dropping the
@@ -70,12 +66,8 @@ impl ReservedOperation<'_> {
 
     /// Infallible canonical ownership movement. No validation, allocation, token
     /// minting, user callback or result construction is performed here.
-    pub fn publish(self) -> OperationResult {
-        self.publish_captured().0
-    }
-
-    pub(in crate::authoring) fn publish_captured(mut self) -> (OperationResult, ProjectSnapshot) {
-        let snapshot = if let Some((document, mut change, movement)) = self.publication {
+    pub fn publish(mut self) -> OperationResult {
+        if let Some((document, mut change, movement)) = self.publication {
             let publication = document.publish();
             change.after = publication.snapshot().clone();
             self.result.result = change.after.revision();
@@ -89,28 +81,11 @@ impl ReservedOperation<'_> {
                     *self.history_position = position;
                 }
             }
-            publication.snapshot().clone()
-        } else {
-            self.before
-        };
-        (self.result, snapshot)
+        }
+        self.result
     }
 }
 impl ApplicationCore {
-    pub(in crate::authoring) fn prepare_refusal(
-        &mut self,
-        error: OperationDiagnostic,
-        origin: super::OperationOrigin,
-    ) -> Result<PreparedOperation, super::OperationAdmissionError> {
-        let (before, mut result) = self.admit_preparation(origin)?;
-        result.diagnostics.push(error);
-        Ok(PreparedOperation {
-            epoch: self.preparation_epoch,
-            before,
-            result,
-            change: None,
-        })
-    }
     /// Recheck private owner/base and storage before giving out a publication
     /// capability. No new OperationId is minted on stale or foreign submission.
     pub fn reserve(&mut self, prepared: PreparedOperation) -> OperationReservation<'_> {
@@ -184,7 +159,6 @@ impl ApplicationCore {
             history: &mut self.history,
             history_position: &mut self.history_position,
             result,
-            before,
         })
     }
 
@@ -209,7 +183,6 @@ fn refuse(result: &mut OperationResult, current: ProjectSnapshot, error: Operati
     result.effect = OperationEffect::None;
     result.created = Vec::new();
     result.affected = Vec::new();
-    result.compile_impact = CompileImpact::None;
     result.diagnostics.clear();
     result.diagnostics.push(error);
 }

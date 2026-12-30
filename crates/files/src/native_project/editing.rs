@@ -2,8 +2,7 @@
 use super::*;
 
 impl NativeProjectFiles {
-    /// Publish an atomic authored edit. Runtime scheduling is deliberately
-    /// deferred: this cold owner cannot construct or activate any program.
+    /// Publish an atomic authored edit.
     pub fn edit(
         &mut self,
         id: &NativeDocumentId,
@@ -52,7 +51,7 @@ impl NativeProjectFiles {
     pub(super) fn application_mut(
         &mut self,
         id: &NativeDocumentId,
-    ) -> Result<&mut ApplicationService<Infallible>, NativeServiceError> {
+    ) -> Result<&mut ApplicationCore, NativeServiceError> {
         let index = self.index(id)?;
         Ok(&mut self.documents[index]
             .as_mut()
@@ -61,11 +60,11 @@ impl NativeProjectFiles {
     }
 
     fn publish_edit(
-        reservation: ApplicationReservation<'_, Infallible>,
+        reservation: OperationReservation<'_>,
         require_complete: bool,
     ) -> Result<OperationResult, NativeServiceError> {
         Ok(match reservation {
-            ApplicationReservation::Ready(reserved) => {
+            OperationReservation::Ready(reserved) => {
                 let proposal = reserved.proposed_result();
                 if require_complete
                     && (!proposal.diagnostics().is_empty()
@@ -76,13 +75,10 @@ impl NativeProjectFiles {
                         proposal.diagnostics().to_vec(),
                     ));
                 }
-                let (operation, scheduling) = reserved.publish().into_parts();
-                // Preserve authored impact while deferring work; no runtime exists.
-                let _deferred_scheduling = scheduling;
-                operation
+                reserved.publish()
             }
-            ApplicationReservation::Refused(result) => result.into_parts().0,
-            ApplicationReservation::Foreign(_) => return Err(NativeServiceError::ClosedDocument),
+            OperationReservation::Refused(result) => result,
+            OperationReservation::Foreign(_) => return Err(NativeServiceError::ClosedDocument),
         })
     }
 }

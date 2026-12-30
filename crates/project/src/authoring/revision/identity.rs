@@ -82,14 +82,6 @@ impl ProjectRevision {
     pub const fn ordinal(self) -> RevisionOrdinal {
         self.ordinal
     }
-    /// Rebuild an observed label from an ordinal captured in this same lifetime.
-    /// This creates no snapshot or mutation authority.
-    pub(in super::super) const fn with_ordinal(self, ordinal: RevisionOrdinal) -> Self {
-        Self {
-            instance: self.instance,
-            ordinal,
-        }
-    }
     pub const fn expected(self) -> ExpectedRevision {
         ExpectedRevision(self)
     }

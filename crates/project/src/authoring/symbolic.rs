@@ -1,24 +1,17 @@
-//! Pure analysis and composition of captured authored MIDI note labels.
+//! Pure analysis of captured authored MIDI note labels.
 //!
 //! These results describe a pattern's authored note collection, including hidden
 //! onsets beyond its current repeat length. They do not run Note Grid processors,
 //! apply placement transforms, infer sounding simultaneity or reinterpret a tuning
-//! as twelve-tone equal temperament. Scale fit is a ranked count, not a key or
-//! confidence certificate. No frontend DTO or audio-engine state enters this seam.
-
-use std::collections::{BTreeMap, BTreeSet};
+//! as twelve-tone equal temperament.  No frontend DTO or audio-engine state enters this seam.
 
 use perty_core::MidiNote;
 use thiserror::Error;
 
-use super::{
-    application::{ApplicationOperationResult, ApplicationService},
-    operations::{AtomicEdit, OperationAdmissionError, OperationOrigin, ProjectOperation},
-    revision::{ExpectedRevision, ProjectRevision, ProjectSnapshot},
-};
+use super::revision::{ProjectRevision, ProjectSnapshot};
 use crate::{
-    identity::{NoteId, PatternId},
-    note_grid::{ChromaticInterval, NoteGridDataError, PitchClass},
+    identity::PatternId,
+    note_grid::{NoteGridDataError, PitchClass},
     patterns::Pattern,
 };
 
@@ -35,7 +28,7 @@ impl AuthoredNoteCount {
     }
 }
 
-/// Bounds input traversal and proposal size; scale/chord catalogs are finite.
+/// Bounds input traversal; the chord catalog is finite.
 #[derive(Debug, Clone, Copy)]
 pub struct SymbolicLimits {
     pub notes: AuthoredNoteCount,
@@ -155,20 +148,10 @@ impl PatternSymbolicAnalysis {
 pub enum SymbolicError {
     #[error("pattern {0} is absent from the captured document")]
     PatternMissing(PatternId),
-    #[error("note {note} is absent from pattern {pattern}")]
-    NoteMissing { pattern: PatternId, note: NoteId },
-    #[error("selection repeats note {0}")]
-    DuplicateSelection(NoteId),
     #[error("authored note work needs {required:?}, limit is {available:?}")]
     NoteLimit {
         required: AuthoredNoteCount,
         available: AuthoredNoteCount,
-    },
-    #[error("note {note}: shifting pitch {pitch:?} by {interval:?} exceeds MIDI's exact range")]
-    PitchRange {
-        note: NoteId,
-        pitch: MidiNote,
-        interval: ChromaticInterval,
     },
     #[error("derived symbolic arithmetic cannot be represented")]
     Arithmetic,
@@ -256,135 +239,5 @@ pub fn analyze_pattern(
         pitch_classes,
         class_counts: counts,
         chords,
-    })
-}
-
-/// A selection uses stable IDs owned by the named captured pattern.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NoteSelection {
-    All,
-    Explicit(Vec<NoteId>),
-}
-
-/// Immutable proposal retains the source snapshot, the exact expected revision
-/// and typed edits. Executing it uses the ordinary transaction boundary; a stale
-/// proposal cannot silently overwrite a newer document revision.
-#[derive(Debug)]
-#[must_use]
-pub struct TransposeProposal {
-    source: ProjectSnapshot,
-    pattern: PatternId,
-    interval: ChromaticInterval,
-    operations: Vec<ProjectOperation>,
-}
-impl TransposeProposal {
-    pub fn source(&self) -> &ProjectSnapshot {
-        &self.source
-    }
-    pub const fn pattern(&self) -> PatternId {
-        self.pattern
-    }
-    pub const fn interval(&self) -> ChromaticInterval {
-        self.interval
-    }
-    pub fn expected_revision(&self) -> ExpectedRevision {
-        self.source.revision().expected()
-    }
-    pub fn operations(&self) -> &[ProjectOperation] {
-        &self.operations
-    }
-    pub fn into_request(self) -> (ExpectedRevision, AtomicEdit) {
-        (
-            self.source.revision().expected(),
-            AtomicEdit::new(self.operations),
-        )
-    }
-    /// Commit through the shared service, including compile scheduling.
-    pub fn apply<P>(
-        self,
-        application: &mut ApplicationService<P>,
-    ) -> Result<ApplicationOperationResult, OperationAdmissionError> {
-        self.apply_with_origin(application, OperationOrigin::Local)
-    }
-    /// The host supplies the origin captured when it accepted the proposal request.
-    pub fn apply_with_origin<P>(
-        self,
-        application: &mut ApplicationService<P>,
-        origin: OperationOrigin,
-    ) -> Result<ApplicationOperationResult, OperationAdmissionError> {
-        let (expected, edit) = self.into_request();
-        application.execute_with_origin(expected, edit, origin)
-    }
-}
-
-/// Propose an exact integer-semitone transpose of selected `Note.pitch` fields.
-/// Any selected out-of-range note refuses the entire proposal before publication.
-/// Zero and empty selections yield an ordinary no-op edit. All other note fields,
-/// including explicit glide origins and graph configuration, and authored note
-/// order are retained. This is a base-pitch edit, not a rendered-performance shift.
-pub fn propose_transpose(
-    snapshot: ProjectSnapshot,
-    pattern: PatternId,
-    selection: NoteSelection,
-    interval: ChromaticInterval,
-    limits: SymbolicLimits,
-) -> Result<TransposeProposal, SymbolicError> {
-    let source = captured_pattern(&snapshot, pattern, limits)?;
-    let notes: BTreeMap<_, _> = source.notes.iter().map(|note| (note.id, note)).collect();
-    let selected = match selection {
-        NoteSelection::All => None,
-        NoteSelection::Explicit(ids) => {
-            if ids.len() > limits.notes.get() {
-                return Err(SymbolicError::NoteLimit {
-                    required: AuthoredNoteCount::new(ids.len()),
-                    available: limits.notes,
-                });
-            }
-            let mut selected = BTreeSet::new();
-            for id in ids {
-                if !selected.insert(id) {
-                    return Err(SymbolicError::DuplicateSelection(id));
-                }
-                if !notes.contains_key(&id) {
-                    return Err(SymbolicError::NoteMissing { pattern, note: id });
-                }
-            }
-            Some(selected)
-        }
-    };
-    let mut operations = Vec::new();
-    for id in &source.note_order {
-        if selected
-            .as_ref()
-            .is_some_and(|selection| !selection.contains(id))
-        {
-            continue;
-        }
-        let note = notes
-            .get(id)
-            .ok_or(SymbolicError::NoteMissing { pattern, note: *id })?;
-        let shifted = i16::from(note.pitch.as_u8()) + i16::from(interval.get());
-        if !(0..=127).contains(&shifted) {
-            return Err(SymbolicError::PitchRange {
-                note: *id,
-                pitch: note.pitch,
-                interval,
-            });
-        }
-        let pitch = MidiNote::new(u8::try_from(shifted).map_err(|_| SymbolicError::Arithmetic)?)
-            .map_err(|_| SymbolicError::Arithmetic)?;
-        if pitch != note.pitch {
-            operations.push(ProjectOperation::SetNotePitch {
-                pattern,
-                note: *id,
-                pitch,
-            });
-        }
-    }
-    Ok(TransposeProposal {
-        source: snapshot,
-        pattern,
-        interval,
-        operations,
     })
 }

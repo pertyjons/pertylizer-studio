@@ -3,7 +3,6 @@
 mod fixture;
 use perty_project::{
     authoring::{
-        application::ApplicationService,
         jobs::*,
         operations::*,
         revision::{OpenInstanceCount, OpenInstanceRegistry},
@@ -67,28 +66,24 @@ fn limits() -> JobLimits {
         path_bytes: JobBytes::new(1024),
     }
 }
-fn service() -> ApplicationService<()> {
+fn service() -> ApplicationCore {
     let (data, assets) = fixture::fixture();
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(data, assets)
         .unwrap();
-    ApplicationService::new(
-        ApplicationCore::new(
-            owner,
-            ApplicationLimits {
-                operations: OperationCount::new(8),
-                document_bytes: DocumentByteCount::new(1_000_000),
-                history_units: HistoryUnitCount::new(16),
-                history_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
-                restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(
-                    1 << 30,
-                ),
-                retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
-                preparation_bytes: PreparationByteCount::new(4_000_000),
-            },
-        )
-        .unwrap(),
+    ApplicationCore::new(
+        owner,
+        ApplicationLimits {
+            operations: OperationCount::new(8),
+            document_bytes: DocumentByteCount::new(1_000_000),
+            history_units: HistoryUnitCount::new(16),
+            history_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
+            restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
+            retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
+            preparation_bytes: PreparationByteCount::new(4_000_000),
+        },
     )
+    .unwrap()
 }
 type Registry = JobRegistry<Options, Value>;
 type Context = WorkerContext<Options, Value>;
@@ -146,7 +141,7 @@ fn worker(ctx: Context) -> Result<Value, JobError> {
             total: Some(WorkCount::new(256)),
         })?;
         return Err(JobError::Execution {
-            stage: JobStage::Rendering,
+            stage: JobStage::Finalization,
             message: "analysis failed after rendering".into(),
         });
     }
@@ -266,8 +261,8 @@ impl Drop for Directory {
 #[test]
 fn real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release() {
     let mut service = service();
-    let original = service.read().snapshot().clone();
-    let mut jobs = Registry::new(limits(), &[]).unwrap();
+    let original = service.snapshot();
+    let mut jobs = Registry::new(limits()).unwrap();
     let (request, rx, gate) = make_request(Mode::Capture, None, None);
     let id = jobs
         .admit_canonical(&service, original.revision().expected(), request, worker)
@@ -288,8 +283,8 @@ fn real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_
             })),
         )
         .unwrap();
-    assert_eq!(result.operation().effect(), OperationEffect::Complete);
-    let edited = service.read().snapshot().clone();
+    assert_eq!(result.effect(), OperationEffect::Complete);
+    let edited = service.snapshot();
     let (second, second_started, second_gate) = make_request(Mode::Capture, None, None);
     let second_id = jobs
         .admit_canonical(&service, edited.revision().expected(), second, worker)
@@ -310,11 +305,8 @@ fn real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_
             })),
         )
         .unwrap();
-    assert_eq!(
-        newer_operation.operation().effect(),
-        OperationEffect::Complete
-    );
-    let newest = service.read().snapshot().clone();
+    assert_eq!(newer_operation.effect(), OperationEffect::Complete);
+    let newest = service.snapshot();
     release(&gate);
     let observed = finish(&mut jobs, id);
     assert_eq!(observed.input, original.revision());
@@ -332,7 +324,7 @@ fn real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_
         jobs.result(second_id).unwrap().payload.unwrap().0,
         edited.document().data().tracks.len()
     );
-    assert_eq!(service.read().snapshot().revision(), newest.revision());
+    assert_eq!(service.snapshot().revision(), newest.revision());
     assert_eq!(service.history().len(), 2);
     assert!(matches!(jobs.close().unwrap(), CloseResult::NotReady(_)));
     jobs.forget(observed.token.unwrap()).unwrap();
@@ -349,12 +341,12 @@ fn exported_capture_options_and_result_keep_their_registry_byte_charges_until_re
     let service = service();
     let mut bound = limits();
     bound.records = JobCount::new(1);
-    let mut jobs = Registry::new(bound, &[]).unwrap();
+    let mut jobs = Registry::new(bound).unwrap();
     let (request, rx, gate) = make_request(Mode::Capture, None, None);
     let id = jobs
         .admit_canonical(
             &service,
-            service.read().snapshot().revision().expected(),
+            service.snapshot().revision().expected(),
             request,
             worker,
         )
@@ -379,7 +371,7 @@ fn exported_capture_options_and_result_keep_their_registry_byte_charges_until_re
     let _next = jobs
         .admit_canonical(
             &service,
-            service.read().snapshot().revision().expected(),
+            service.snapshot().revision().expected(),
             request,
             worker,
         )
@@ -405,11 +397,11 @@ fn cancellation_at_each_worker_boundary_stays_cancelled_and_cleans_real_temporar
             files.then(|| temp.clone()),
         );
         let service = service();
-        let mut jobs = Registry::new(limits(), &[]).unwrap();
+        let mut jobs = Registry::new(limits()).unwrap();
         let id = jobs
             .admit_canonical(
                 &service,
-                service.read().snapshot().revision().expected(),
+                service.snapshot().revision().expected(),
                 request,
                 worker,
             )
@@ -445,12 +437,12 @@ fn worker_uses_admitted_paths_when_requested_output_parent_is_a_symlink() {
     let output = alias.join("out.wav");
     let temp = alias.join("out.tmp");
     let service = service();
-    let mut jobs = Registry::new(limits(), &[]).unwrap();
+    let mut jobs = Registry::new(limits()).unwrap();
     let (request, rx, gate) = make_request(Mode::BeforePublication, Some(output), Some(temp));
     let id = jobs
         .admit_canonical(
             &service,
-            service.read().snapshot().revision().expected(),
+            service.snapshot().revision().expected(),
             request,
             worker,
         )
@@ -476,7 +468,7 @@ fn actual_publication_barriers_order_cancel_and_hold_destination_lease_through_r
         let temp = dir.0.join("owned.tmp");
         std::fs::write(&output, b"previous").unwrap();
         let service = service();
-        let mut jobs = Registry::new(limits(), &[]).unwrap();
+        let mut jobs = Registry::new(limits()).unwrap();
         let (request, rx, gate) = make_request(
             if after {
                 Mode::AfterPublication
@@ -489,7 +481,7 @@ fn actual_publication_barriers_order_cancel_and_hold_destination_lease_through_r
         let id = jobs
             .admit_canonical(
                 &service,
-                service.read().snapshot().revision().expected(),
+                service.snapshot().revision().expected(),
                 request,
                 worker,
             )
@@ -527,7 +519,7 @@ fn actual_publication_barriers_order_cancel_and_hold_destination_lease_through_r
         assert!(matches!(
             jobs.admit_canonical(
                 &service,
-                service.read().snapshot().revision().expected(),
+                service.snapshot().revision().expected(),
                 another,
                 worker
             ),
@@ -538,7 +530,7 @@ fn actual_publication_barriers_order_cancel_and_hold_destination_lease_through_r
         let next = jobs
             .admit_canonical(
                 &service,
-                service.read().snapshot().revision().expected(),
+                service.snapshot().revision().expected(),
                 another,
                 worker,
             )
@@ -563,12 +555,12 @@ fn failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution()
         let temp = dir.0.join("owned.tmp");
         std::fs::write(&output, b"previous").unwrap();
         let service = service();
-        let mut jobs = Registry::new(limits(), &[]).unwrap();
+        let mut jobs = Registry::new(limits()).unwrap();
         let (request, _, _) = make_request(mode, Some(output.clone()), Some(temp.clone()));
         let id = jobs
             .admit_canonical(
                 &service,
-                service.read().snapshot().revision().expected(),
+                service.snapshot().revision().expected(),
                 request,
                 worker,
             )
@@ -618,8 +610,8 @@ fn failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution()
 #[test]
 fn finite_retention_and_nonblocking_close_keep_real_running_worker_custody() {
     let service = service();
-    let original = service.read().snapshot().clone();
-    let mut jobs = Registry::new(limits(), &[]).unwrap();
+    let original = service.snapshot();
+    let mut jobs = Registry::new(limits()).unwrap();
     let (one, started, gate) = make_request(Mode::Capture, None, None);
     let first = jobs
         .admit_canonical(&service, original.revision().expected(), one, worker)
@@ -663,19 +655,19 @@ fn finite_retention_and_nonblocking_close_keep_real_running_worker_custody() {
     jobs.forget(jobs.status(third).unwrap().token.unwrap())
         .unwrap();
     assert!(matches!(jobs.close().unwrap(), CloseResult::Ready));
-    assert_eq!(service.read().snapshot().revision(), original.revision());
+    assert_eq!(service.snapshot().revision(), original.revision());
     assert!(service.history().is_empty());
 }
 
 #[test]
 fn typed_failure_stage_survives_different_last_progress_stage() {
-    let mut registry = Registry::new(limits(), &[]).unwrap();
+    let mut registry = Registry::new(limits()).unwrap();
     let service = service();
     let (request, _, _) = make_request(Mode::ExecutionFailure, None, None);
     let id = registry
         .admit_canonical(
             &service,
-            service.read().snapshot().revision().expected(),
+            service.snapshot().revision().expected(),
             request,
             worker,
         )
@@ -684,7 +676,10 @@ fn typed_failure_stage_survives_different_last_progress_stage() {
     let observation = finish(&mut registry, id);
     assert_eq!(observation.state, JobState::Failed);
     assert_eq!(observation.progress.unwrap().stage, JobStage::Rendering);
-    assert_eq!(observation.diagnostics[0].stage, Some(JobStage::Rendering));
+    assert_eq!(
+        observation.diagnostics[0].stage,
+        Some(JobStage::Finalization)
+    );
     assert!(
         observation.diagnostics[0]
             .message
@@ -700,7 +695,7 @@ fn failed_directory_durability_keeps_known_replaced_artifact_and_failed_result()
     let temporary = directory.0.join("owned.tmp");
     std::fs::write(&output, b"previous").unwrap();
     let service = service();
-    let mut jobs = Registry::new(limits(), &[]).unwrap();
+    let mut jobs = Registry::new(limits()).unwrap();
     let (request, _, _) = make_request(
         Mode::FailedDurability,
         Some(output.clone()),
@@ -709,7 +704,7 @@ fn failed_directory_durability_keeps_known_replaced_artifact_and_failed_result()
     let id = jobs
         .admit_canonical(
             &service,
-            service.read().snapshot().revision().expected(),
+            service.snapshot().revision().expected(),
             request,
             worker,
         )
@@ -749,8 +744,8 @@ fn bad_progress(ctx: Context) -> Result<Value, JobError> {
 #[test]
 fn result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry() {
     let service = service();
-    let base = service.read().snapshot().revision();
-    let mut jobs = Registry::new(limits(), &[]).unwrap();
+    let base = service.snapshot().revision();
+    let mut jobs = Registry::new(limits()).unwrap();
     let (mut too_much, _, _) = make_request(Mode::Capture, None, None);
     too_much.frames = WorkCount::new(1001);
     assert!(matches!(

@@ -16,7 +16,6 @@ fn patch_replacement_preserves_owner_identities_and_refuses_dangling_references_
         .execute(before.revision().expected(), AtomicEdit::single(replace()))
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert_eq!(result.created().len(), 3); // two nodes and one edge; no phantom graph ID
     let after = f.core.snapshot();
     let current = &after.document().data().instruments[0];
@@ -141,7 +140,6 @@ fn song_replacement_publishes_new_arrangement_and_clears_old_bus_chains_as_one_r
         result.diagnostics()
     );
     assert_eq!(f.core.history().len(), 1);
-    assert_eq!(result.compile_impact(), CompileImpact::Plan);
     assert!(result.affected().contains(&AffectedReference::Song));
     let after = f.core.snapshot();
     let data = after.document().data();

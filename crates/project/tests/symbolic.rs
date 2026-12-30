@@ -1,4 +1,4 @@
-//! Canonical symbolic results and composition proposals through the real mutation boundary.
+//! Symbolic analysis of captured patterns.
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
@@ -7,22 +7,18 @@ use perty_project::{
     assets::CanonicalAssets,
     authoring::{
         AllocationAuthority,
-        application::ApplicationService,
         operations::{
-            AffectedReference, ApplicationCore, ApplicationLimits, AtomicEdit, DiagnosticCode,
-            DocumentByteCount, HistoryUnitCount, OperationCount, OperationEffect,
-            PreparationByteCount, ProjectOperation, RetainedAssetByteCount,
+            ApplicationCore, ApplicationLimits, DocumentByteCount, HistoryUnitCount,
+            OperationCount, PreparationByteCount, RetainedAssetByteCount,
         },
         revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
         symbolic::{
-            AuthoredNoteCount, ChordQuality, NoteSelection, SymbolicError, SymbolicLimits,
-            analyze_pattern, propose_transpose,
+            AuthoredNoteCount, ChordQuality, SymbolicError, SymbolicLimits, analyze_pattern,
         },
     },
     document::ProjectCandidate,
-    identity::{NoteId, PatternId},
-    identity_table::EntityIdentity,
-    note_grid::{ChromaticInterval, PitchClass},
+    identity::PatternId,
+    note_grid::PitchClass,
     notes::ClipTick,
 };
 
@@ -49,11 +45,11 @@ fn candidate(pitches: &[u8]) -> (ProjectCandidate, CanonicalAssets) {
     candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
     (candidate, assets)
 }
-fn open(candidate: ProjectCandidate, assets: CanonicalAssets) -> ApplicationService<()> {
+fn open(candidate: ProjectCandidate, assets: CanonicalAssets) -> ApplicationCore {
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
         .open(candidate, assets)
         .unwrap();
-    let core = ApplicationCore::new(
+    ApplicationCore::new(
         owner,
         ApplicationLimits {
             operations: OperationCount::new(64),
@@ -65,10 +61,9 @@ fn open(candidate: ProjectCandidate, assets: CanonicalAssets) -> ApplicationServ
             preparation_bytes: PreparationByteCount::new(4_000_000),
         },
     )
-    .unwrap();
-    ApplicationService::new(core)
+    .unwrap()
 }
-fn core(pitches: &[u8]) -> ApplicationService<()> {
+fn core(pitches: &[u8]) -> ApplicationCore {
     let (candidate, assets) = candidate(pitches);
     open(candidate, assets)
 }
@@ -85,7 +80,7 @@ fn authored_collection_finds_inverted_major_triad_and_preserves_scale_ambiguity(
     // Hidden authored onsets are retained and analyzed instead of silently clipped.
     data.patterns[0].notes[3].start = ClipTick::new(2000);
     let core = open(data, assets);
-    let snapshot = core.read().snapshot().clone();
+    let snapshot = core.snapshot();
     let analysis = analyze_pattern(&snapshot, pattern(&snapshot), limits()).unwrap();
     assert_eq!(analysis.revision(), snapshot.revision());
     assert_eq!(analysis.note_count().get(), 4);
@@ -108,7 +103,7 @@ fn authored_collection_finds_inverted_major_triad_and_preserves_scale_ambiguity(
 #[test]
 fn ambiguous_sixth_and_seventh_collections_return_both_roots() {
     let core = core(&[60, 64, 67, 69]);
-    let snapshot = core.read().snapshot().clone();
+    let snapshot = core.snapshot();
     let result = analyze_pattern(&snapshot, pattern(&snapshot), limits()).unwrap();
     assert!(
         result
@@ -127,7 +122,7 @@ fn ambiguous_sixth_and_seventh_collections_return_both_roots() {
 #[test]
 fn empty_and_chromatic_collections_do_not_fabricate_a_chord() {
     let core = core(&[]);
-    let snapshot = core.read().snapshot().clone();
+    let snapshot = core.snapshot();
     let empty = analyze_pattern(
         &snapshot,
         pattern(&snapshot),
@@ -141,7 +136,7 @@ fn empty_and_chromatic_collections_do_not_fabricate_a_chord() {
     assert!(empty.pitch_classes().is_empty());
     assert!(empty.chord_candidates().is_empty());
     let core = self::core(&(60..72).collect::<Vec<_>>());
-    let snapshot = core.read().snapshot().clone();
+    let snapshot = core.snapshot();
     let chromatic = analyze_pattern(&snapshot, pattern(&snapshot), limits()).unwrap();
     assert!(chromatic.chord_candidates().is_empty());
 }
@@ -154,268 +149,23 @@ fn analysis_is_independent_of_authored_order_and_never_uses_note_duration_as_wei
     data.patterns[0].notes.reverse();
     data.patterns[0].note_order.reverse();
     let second = open(data, assets);
-    let one = analyze_pattern(
-        &first.read().snapshot().clone(),
-        pattern(&first.read().snapshot().clone()),
-        limits(),
-    )
-    .unwrap();
-    let two = analyze_pattern(
-        &second.read().snapshot().clone(),
-        pattern(&second.read().snapshot().clone()),
-        limits(),
-    )
-    .unwrap();
+    let one = analyze_pattern(&first.snapshot(), pattern(&first.snapshot()), limits()).unwrap();
+    let two = analyze_pattern(&second.snapshot(), pattern(&second.snapshot()), limits()).unwrap();
     assert_eq!(one.pitch_classes(), two.pitch_classes());
     assert_eq!(one.chord_candidates(), two.chord_candidates());
 }
 
 #[test]
-fn transpose_proposal_commits_real_notes_as_one_revision_without_allocating_ids() {
-    let (mut data, assets) = candidate(&[60, 64, 67]);
-    data.patterns[0].notes[0].glide = Some(perty_project::notes::NoteGlide {
-        from: perty_project::notes::GlideFrom::Pitch(MidiNote::new(48).unwrap()),
-        time: perty_project::values::NoteTime::try_from(
-            perty_core::Milliseconds::new(250.0).unwrap(),
-        )
-        .unwrap(),
-        interpolation: perty_project::notes::GlideInterpolation::Continuous,
-    });
-    let mut core = open(data, assets);
-    let before = core.read().snapshot().clone();
-    let pattern = pattern(&before);
-    let proposal = propose_transpose(
-        before.clone(),
-        pattern,
-        NoteSelection::All,
-        ChromaticInterval::new(7),
-        limits(),
-    )
-    .unwrap();
-    assert_eq!(proposal.expected_revision(), before.revision().expected());
-    assert_eq!(proposal.operations().len(), 3);
-    assert_eq!(core.read().snapshot().clone().document(), before.document());
-    let result = proposal.apply(&mut core).unwrap();
-    let result = result.operation();
-    assert_eq!(result.effect(), OperationEffect::Complete);
-    assert!(result.diagnostics().is_empty());
-    assert!(result.created().is_empty());
-    let mut affected: Vec<_> = before.document().data().patterns[0]
-        .note_order
-        .iter()
-        .map(|id| EntityIdentity::of(*id))
-        .collect();
-    affected.sort();
-    assert_eq!(
-        result.affected(),
-        affected
-            .iter()
-            .copied()
-            .map(AffectedReference::Entity)
-            .collect::<Vec<_>>()
-    );
-    let after = core.read().snapshot().clone();
-    let mut expected = before.document().candidate();
-    for (note, pitch) in expected.patterns[0].notes.iter_mut().zip([67, 71, 74]) {
-        note.pitch = MidiNote::new(pitch).unwrap();
-    }
-    assert_eq!(
-        after.document(),
-        &expected.validate(before.assets()).unwrap()
-    );
-    assert_eq!(
-        after.revision().ordinal().as_u64(),
-        before.revision().ordinal().as_u64() + 1
-    );
-    assert_eq!(core.history().len(), 1);
-    assert_eq!(core.history()[0].before().document(), before.document());
-    assert_eq!(core.history()[0].after().document(), after.document());
-    let ticket = core.begin_compilation().unwrap().unwrap();
-    assert_eq!(ticket.snapshot().revision(), after.revision());
-    assert_eq!(ticket.snapshot().document(), after.document());
-}
-
-#[test]
-fn selected_transpose_uses_stable_ids_and_authored_order() {
-    let mut core = core(&[60, 64, 67]);
-    let before = core.read().snapshot().clone();
-    let ids = &before.document().data().patterns[0].note_order;
-    let proposal = propose_transpose(
-        before.clone(),
-        pattern(&before),
-        NoteSelection::Explicit(vec![ids[2], ids[0]]),
-        ChromaticInterval::new(-12),
-        limits(),
-    )
-    .unwrap();
-    assert!(
-        matches!(proposal.operations()[0], ProjectOperation::SetNotePitch { note, .. } if note == ids[0])
-    );
-    assert!(
-        matches!(proposal.operations()[1], ProjectOperation::SetNotePitch { note, .. } if note == ids[2])
-    );
-    let result = proposal.apply(&mut core).unwrap();
-    let result = result.operation();
-    assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(
-        core.read().snapshot().clone().document().data().patterns[0]
-            .notes
-            .iter()
-            .map(|note| note.pitch.as_u8())
-            .collect::<Vec<_>>(),
-        vec![48, 64, 55]
-    );
-    assert_eq!(
-        core.read().snapshot().clone().document().data().patterns[0].note_order,
-        *ids
-    );
-}
-
-#[test]
-fn transpose_refuses_range_overflow_missing_or_duplicate_ids_without_partial_effect() {
-    let core = core(&[60, 127]);
-    let before = core.read().snapshot().clone();
-    let pattern = pattern(&before);
-    assert!(matches!(
-        propose_transpose(
-            before.clone(),
-            pattern,
-            NoteSelection::All,
-            ChromaticInterval::new(1),
-            limits()
-        ),
-        Err(SymbolicError::PitchRange { .. })
-    ));
-    let id = before.document().data().patterns[0].note_order[0];
-    assert!(
-        matches!(propose_transpose(before.clone(), pattern, NoteSelection::Explicit(vec![id,id]),
-        ChromaticInterval::new(1), limits()), Err(SymbolicError::DuplicateSelection(note)) if note == id)
-    );
-    let missing = NoteId::try_from(999_999).unwrap();
-    assert!(
-        matches!(propose_transpose(before.clone(), pattern, NoteSelection::Explicit(vec![missing]),
-        ChromaticInterval::new(1), limits()), Err(SymbolicError::NoteMissing { note, .. }) if note == missing)
-    );
-    assert_eq!(core.read().snapshot().clone().document(), before.document());
-    assert_eq!(core.read().snapshot().clone().revision(), before.revision());
-    assert!(core.history().is_empty());
-    let low = self::core(&[0]);
-    assert!(matches!(
-        propose_transpose(
-            low.read().snapshot().clone(),
-            pattern,
-            NoteSelection::All,
-            ChromaticInterval::new(-1),
-            limits()
-        ),
-        Err(SymbolicError::PitchRange { .. })
-    ));
-}
-
-#[test]
-fn stale_and_foreign_proposals_report_real_conflicts_without_overwriting_newer_notes() {
-    let mut core = core(&[60, 64, 67]);
-    let before = core.read().snapshot().clone();
-    let pattern = pattern(&before);
-    let proposal = propose_transpose(
-        before.clone(),
-        pattern,
-        NoteSelection::All,
-        ChromaticInterval::new(12),
-        limits(),
-    )
-    .unwrap();
-    let changed = core
-        .execute(
-            before.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern,
-                note: before.document().data().patterns[0].note_order[0],
-                pitch: MidiNote::new(61).unwrap(),
-            }),
-        )
-        .unwrap();
-    assert_eq!(changed.operation().effect(), OperationEffect::Complete);
-    let current = core.read().snapshot().clone();
-    let stale = proposal.apply(&mut core).unwrap();
-    let stale = stale.operation();
-    assert_eq!(stale.effect(), OperationEffect::None);
-    assert_eq!(stale.diagnostics()[0].code, DiagnosticCode::StaleRevision);
-    assert_eq!(stale.base_revision(), current.revision());
-    assert_eq!(stale.result_revision(), current.revision());
-    assert_eq!(
-        core.read().snapshot().clone().document(),
-        current.document()
-    );
-    assert_eq!(core.history().len(), 1);
-    let mut foreign = self::core(&[60, 64, 67]);
-    let foreign_before = foreign.read().snapshot().clone();
-    let proposal = propose_transpose(
-        before,
-        pattern,
-        NoteSelection::All,
-        ChromaticInterval::new(7),
-        limits(),
-    )
-    .unwrap();
-    let refused = proposal.apply(&mut foreign).unwrap();
-    let refused = refused.operation();
-    assert_eq!(refused.effect(), OperationEffect::None);
-    assert_eq!(
-        refused.diagnostics()[0].code,
-        DiagnosticCode::ForeignInstance
-    );
-    assert_eq!(
-        foreign.read().snapshot().clone().document(),
-        foreign_before.document()
-    );
-    assert!(foreign.history().is_empty());
-}
-
-#[test]
-fn empty_and_zero_proposals_are_true_noops_and_analysis_limits_never_truncate() {
-    let mut core = core(&[60, 64, 67]);
-    let before = core.read().snapshot().clone();
-    let pattern = pattern(&before);
-    for (selection, interval) in [
-        (NoteSelection::All, 0),
-        (NoteSelection::Explicit(vec![]), 12),
-    ] {
-        let proposal = propose_transpose(
-            before.clone(),
-            pattern,
-            selection,
-            ChromaticInterval::new(interval),
-            limits(),
-        )
-        .unwrap();
-        assert!(proposal.operations().is_empty());
-        let result = proposal.apply(&mut core).unwrap();
-        let result = result.operation();
-        assert_eq!(result.effect(), OperationEffect::None);
-        assert!(result.diagnostics().is_empty());
-        assert_eq!(core.read().snapshot().clone().revision(), before.revision());
-        assert_eq!(core.read().snapshot().clone().document(), before.document());
-    }
-    assert!(core.history().is_empty());
+fn analysis_refuses_a_missing_pattern_and_too_many_notes() {
+    let snapshot = core(&[60, 64, 67]).snapshot();
     let small = SymbolicLimits {
         notes: AuthoredNoteCount::new(2),
     };
     assert!(
-        matches!(analyze_pattern(&before, pattern, small), Err(SymbolicError::NoteLimit { required, .. }) if required.get() == 3)
+        matches!(analyze_pattern(&snapshot, pattern(&snapshot), small), Err(SymbolicError::NoteLimit { required, .. }) if required.get() == 3)
     );
-    assert!(matches!(
-        propose_transpose(
-            before.clone(),
-            pattern,
-            NoteSelection::All,
-            ChromaticInterval::new(1),
-            small
-        ),
-        Err(SymbolicError::NoteLimit { .. })
-    ));
     let absent = PatternId::try_from(999_999).unwrap();
     assert!(
-        matches!(analyze_pattern(&before, absent, limits()), Err(SymbolicError::PatternMissing(id)) if id == absent)
+        matches!(analyze_pattern(&snapshot, absent, limits()), Err(SymbolicError::PatternMissing(id)) if id == absent)
     );
 }

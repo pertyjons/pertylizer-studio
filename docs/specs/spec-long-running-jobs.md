@@ -58,8 +58,7 @@ records later custody observations/actions without rewriting an uncertain past.
    application, across projects and adapters. Independent registries must not
    bypass that writer serialization. JobId is a distinct registry-instance token
    plus checked unsigned 64-bit ordinal beginning at one. The random 128-bit token
-   is collision-checked against retained registry identities, with at most eight
-   entropy attempts. Exhaustion refuses. Commit the next ordinal only
+   is drawn when the registry is made. Commit the next ordinal only
    on admission; identities are never reused. Neither document ID, collection
    position, output path, stream epoch nor OperationId substitutes for JobId.
    As built, Analyze renders and exports on its own threads, and the one-shot
