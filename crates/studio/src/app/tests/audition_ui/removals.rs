@@ -8,6 +8,7 @@ use crate::app::{
     preview::Workspace,
     workspace::{Editor, Visit},
 };
+use crate::components::status::Place;
 use perty_project::{
     authoring::operations::{EditorEdit, GraphTarget, GridEdit, NodeDraft, ProjectOperation as Op},
     document::Track,
@@ -161,10 +162,10 @@ fn a_pattern_stays_until_no_clip_plays_it() -> TestResult {
     let error = error.err().ok_or("refusal")?.to_string();
     assert_eq!(
         error,
-        "This pattern is used by clips on Saw, Sine. Remove those clips first."
+        "This pattern is used by clip on Saw at 001:01, clip on Sine at 001:01 · Change or remove that first"
     );
     for track in [first, second] {
-        let ops = crate::app::removal::track(&lab.snapshot(), track);
+        let ops = crate::app::removal::track(&lab.snapshot(), track).map_err(app_error)?;
         let views = lab.session.views();
         views.apply(&mut lab.ui, ops).map_err(app_error)?;
     }
@@ -213,17 +214,22 @@ fn an_instrument_goes_once_no_track_plays_it_and_comes_back_with_undo() -> TestR
     let before = lab.snapshot();
     lab.click("remove-instrument")?;
     assert_eq!(lab.revision(), before.revision(), "its track plays it");
-    assert!(
-        lab.session
-            .projection
-            .action_status
-            .get()?
-            .starts_with("This instrument is used by the tracks Sine.")
-    );
     let player = (data.tracks.iter())
         .find(|t| matches!(t, Track::Instrument(t) if t.instrument == Some(sine.id)))
         .ok_or("track")?;
-    let ops = crate::app::removal::track(&before, player.id());
+    let told = lab.session.projection.action_status.get()?;
+    assert_eq!(
+        told,
+        "This instrument is used by track Sine · Change or remove that first"
+    );
+    assert_eq!(told.places(), [Place::Track(player.id())]);
+    // The link shows the track, and Back leads to the instrument again.
+    lab.click("link-1")?;
+    let shown = lab.session.nav.history.current().get()?.ok_or("shown")?;
+    assert_eq!(shown.value(), &Editor::Preview(Workspace::Arrangement));
+    assert_eq!(lab.session.nav.objects.track().get()?, Some(player.id()));
+    show(&mut lab, Editor::Patch)?;
+    let ops = crate::app::removal::track(&before, player.id()).map_err(app_error)?;
     let views = lab.session.views();
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
 
@@ -256,7 +262,7 @@ fn an_instrument_goes_once_no_track_plays_it_and_comes_back_with_undo() -> TestR
     assert_eq!(lab.snapshot().document().data(), removed.document().data());
     // The last instrument can go as well. Its Studio has nothing to play.
     let rest = removed.document().data().tracks[0].id();
-    let ops = crate::app::removal::track(&lab.snapshot(), rest);
+    let ops = crate::app::removal::track(&lab.snapshot(), rest).map_err(app_error)?;
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
     lab.click("remove-instrument")?;
     assert!(lab.snapshot().document().data().instruments.is_empty());
@@ -289,12 +295,11 @@ fn a_song_without_what_was_removed_is_saved_and_opened_again() -> TestResult {
             .err()
             .ok_or("refusal")?
             .to_string()
-            .starts_with("This sample is used by the sample maps ")
+            .starts_with("This sample is used by sample map ")
     );
-    assert!(said(&lab, "sample-status")?.contains("Remove its zones or the maps first"));
-    let tabs = (lab.ui.find_descendant(&lab.root, "sample-tabs-wave")?).ok_or("tabs")?;
-    Driver::new(&mut lab.ui).click_item(&tabs, 1)?;
-    Driver::new(&mut lab.ui).settle()?;
+    assert!(said(&lab, "sample-status")?.contains("Change or remove that first"));
+    // The link opens the map, where its zones can be removed.
+    lab.click("link-1")?;
     assert!(crate::app::removal::sample_map(&kept, map).is_ok());
     lab.click("remove-sample-map")?;
     let sampling = &lab.snapshot().document().candidate().sampling;
@@ -313,7 +318,8 @@ fn a_song_without_what_was_removed_is_saved_and_opened_again() -> TestResult {
     );
 
     let data = lab.snapshot().document().candidate();
-    let ops = crate::app::removal::track(&lab.snapshot(), data.tracks[1].id());
+    let ops =
+        crate::app::removal::track(&lab.snapshot(), data.tracks[1].id()).map_err(app_error)?;
     let views = lab.session.views();
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
     show(&mut lab, Editor::Patch)?;
@@ -337,7 +343,7 @@ fn scripted() -> Checked<(Lab, InstrumentId)> {
     let instrument = &data.instruments[1];
     let id = instrument.id;
     let views = lab.session.views();
-    let ops = crate::app::removal::track(&start, data.tracks[1].id());
+    let ops = crate::app::removal::track(&start, data.tracks[1].id()).map_err(app_error)?;
     views.apply(&mut lab.ui, ops).map_err(app_error)?;
     let add = Op::AddNode {
         graph: GraphTarget::Existing(instrument.patch.graph.id),

@@ -4,6 +4,7 @@
 //! note can be there several times. It gets one value, or the whole edit is refused.
 use super::*;
 use crate::app::roll::selection as roll_selection;
+use crate::components::status::Message;
 use crate::document::Error;
 use articulation::Articulation;
 use copied::{At, Copied, Value, name};
@@ -56,10 +57,7 @@ impl SongTracker {
             }
             self.owner.borrow_mut().apply_all(AtomicEdit::new(ops))
         })();
-        let text = result
-            .err()
-            .map_or_else(String::new, |e: Error| e.to_string());
-        self.message.set(text)
+        self.message.set(Message::outcome(result))
     }
 
     /// Writes one value for each note.
@@ -129,11 +127,11 @@ impl SongTracker {
         });
         let text = match copied {
             Ok(copied) => {
-                let text = format!("Copied {}", copied.name());
+                let text = Message::info(format!("Copied {}", copied.name()));
                 self.settings.copied.replace(Some(copied));
                 text
             }
-            Err(error) => error.to_string(),
+            Err(error) => Message::error(error),
         };
         self.message.set(text)
     }
@@ -342,7 +340,7 @@ impl Entry for SongTracker {
             })
         })
     }
-    fn message(&self) -> &Signal<String> {
+    fn message(&self) -> &Signal<Message> {
         &self.message
     }
     fn stop_following(&self) -> Result<(), RuntimeError> {

@@ -1,6 +1,6 @@
 //! Mounts a document, its session and its views, and replaces an open document.
 use super::*;
-use crate::console::Level;
+use crate::{components::status::Place, console::Level};
 
 pub(crate) fn mount(ui: &mut Runtime) -> Result<WidgetId, RuntimeError> {
     let song = crate::song::Song::open().map_err(pert_ui::ApplicationError::from)?;
@@ -169,6 +169,17 @@ pub(super) fn mount_with_commands(
         opener,
         palette: pert_ui::CommandPaletteController::new(ui),
     });
+    // Links from a status line. The session owns the navigation, so it is not held here.
+    let canvases = Rc::downgrade(&session.projection);
+    let samples = Rc::downgrade(&session.samples);
+    let show_place: workspace::Showing = Rc::new(move |ui, place| match place {
+        Place::Instrument(id) => canvases
+            .upgrade()
+            .map_or(Ok(()), |c| c.choose_instrument(id)),
+        Place::SampleMap(id) => samples.upgrade().map_or(Ok(()), |s| s.show_map(ui, id)),
+        _ => Ok(()),
+    });
+    session.nav.on_place.replace(Some(show_place));
     let mut live = crate::views::module::Live::default();
     let view = crate::views::module::project_parameters(ui, &owner, &mut live)?;
     let parameters = pert_ui::Container::new(Retained::new(view, live).key("other-graphs"))

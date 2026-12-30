@@ -1,5 +1,6 @@
 //! A single preset list for toolbar and pointer insertion.
 use super::*;
+use crate::components::status::Message;
 use pert_ui::MenuItem;
 use perty_project::{
     authoring::presentation, graph::NodeDefinition, mod_grid::ModGridConfig as Mod,
@@ -9,7 +10,7 @@ impl Editors {
     pub(super) fn action(
         self: &Rc<Self>,
         view: Workspace,
-        status: &Signal<String>,
+        status: &Signal<Message>,
         edit: GridEdit,
         context: Option<GraphId>,
     ) -> impl FnMut(&mut pert_ui::component::EventContext) -> Result<(), RuntimeError> + use<> {
@@ -37,7 +38,7 @@ impl Editors {
                     editors.submit(ui, view, edit)
                 };
                 if let Err(error) = insert() {
-                    status.set(error.to_string())?
+                    status.set(Message::error(error))?
                 }
                 Ok(())
             })?;
@@ -49,7 +50,7 @@ impl Editors {
         self: &Rc<Self>,
         view: Workspace,
         grid: Grid<'_>,
-        status: &Signal<String>,
+        status: &Signal<Message>,
         context: bool,
     ) -> Result<Vec<MenuItem>, Error> {
         let graph = grid.id();

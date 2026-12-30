@@ -7,6 +7,8 @@ pub(crate) struct DocumentWalk {
     dsp_nodes: BTreeSet<EntityIdentity>,
     mod_grid_modules: BTreeSet<EntityIdentity>,
     note_graphs: BTreeSet<EntityIdentity>,
+    /// The top-level part whose references follow.
+    user: Option<EntityIdentity>,
 }
 enum ReferenceRole {
     Any,
@@ -16,6 +18,7 @@ enum ReferenceRole {
     NoteGraph,
 }
 struct Reference {
+    user: Option<EntityIdentity>,
     target: EntityIdentity,
     owner: Option<EntityOwner>,
     role: ReferenceRole,
@@ -29,9 +32,11 @@ impl DocumentWalk {
             dsp_nodes: BTreeSet::new(),
             mod_grid_modules: BTreeSet::new(),
             note_graphs: BTreeSet::new(),
+            user: None,
         }
     }
     pub(crate) fn root<I: PersistentId>(&mut self, id: I) {
+        self.user = Some(EntityIdentity::of(id));
         self.declarations.push(EntityDeclaration::root(id));
     }
     pub(crate) fn referenced_entities(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
@@ -42,6 +47,7 @@ impl DocumentWalk {
     }
     pub(crate) fn reference<I: PersistentId>(&mut self, id: I, field: &'static str) {
         self.references.push(Reference {
+            user: self.user,
             target: EntityIdentity::of(id),
             owner: None,
             role: ReferenceRole::Any,
@@ -55,6 +61,7 @@ impl DocumentWalk {
         field: &'static str,
     ) {
         self.references.push(Reference {
+            user: self.user,
             target: EntityIdentity::of(id),
             owner: Some(owner),
             role: ReferenceRole::Any,
@@ -72,6 +79,7 @@ impl DocumentWalk {
             return;
         }
         self.references.push(Reference {
+            user: self.user,
             target: EntityIdentity::of(node),
             owner: None,
             role: ReferenceRole::EditorGraphs(graphs),
@@ -87,6 +95,7 @@ impl DocumentWalk {
         field: &'static str,
     ) {
         self.references.push(Reference {
+            user: self.user,
             target: EntityIdentity::of(graph),
             owner: Some(EntityOwner::Document),
             role: ReferenceRole::NoteGraph,
@@ -105,6 +114,7 @@ impl DocumentWalk {
         field: &'static str,
     ) {
         self.references.push(Reference {
+            user: self.user,
             target: EntityIdentity::of(node),
             owner: None,
             role: ReferenceRole::ModGridModule,
@@ -117,6 +127,7 @@ impl DocumentWalk {
         field: &'static str,
     ) {
         self.references.push(Reference {
+            user: self.user,
             target: EntityIdentity::of(node),
             owner: None,
             role: ReferenceRole::DspNode,
@@ -176,7 +187,38 @@ impl DocumentWalk {
     }
 }
 
+/// A reference to a part of the project from another top-level part, such as a track,
+/// a clip, an instrument, a sample map or a Mod Grid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Use {
+    pub by: EntityIdentity,
+    /// The same name that a missing reference is reported with.
+    pub field: &'static str,
+}
+
 impl ProjectCandidate {
+    /// What refers to `id` or to anything inside it, in document order. What the part
+    /// refers to within itself does not count, and neither do saved editor layouts.
+    pub fn uses(&self, id: impl PersistentId) -> Result<Vec<Use>, DocumentError> {
+        let walk = self.walk()?;
+        let mut inside = BTreeSet::from([EntityIdentity::of(id)]);
+        // An owner is declared before what it owns.
+        for declaration in &walk.declarations {
+            if matches!(declaration.owner(), EntityOwner::Entity(owner) if inside.contains(&owner))
+            {
+                inside.insert(declaration.identity());
+            }
+        }
+        let uses = walk.references.iter().filter_map(|reference| {
+            let by = reference.user.filter(|by| !inside.contains(by))?;
+            inside.contains(&reference.target).then_some(Use {
+                by,
+                field: reference.field,
+            })
+        });
+        Ok(uses.collect())
+    }
+
     pub(super) fn walk(&self) -> Result<DocumentWalk, DocumentError> {
         let mut walk = DocumentWalk::new();
         walk.reference(self.default_tuning, "project.default_tuning");
@@ -186,6 +228,7 @@ impl ProjectCandidate {
         walk.declarations
             .extend(self.sampling.identity_declarations());
         for map in self.sampling.maps() {
+            walk.user = Some(EntityIdentity::of(map.id()));
             for zone in map.zones() {
                 walk.reference(zone.sample(), "sample_zone.sample");
             }
@@ -250,7 +293,11 @@ impl ProjectCandidate {
             placement.walk(&mut walk);
         }
         self.transport.walk(&mut walk);
+        let editor = walk.references.len();
         self.editor.walk(&mut walk, &self.instruments)?;
+        for reference in walk.references.iter_mut().skip(editor) {
+            reference.user = None;
+        }
         Ok(walk)
     }
 }

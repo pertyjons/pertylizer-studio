@@ -2,6 +2,7 @@
 mod rows;
 use super::super::properties::{Field, NoteValue};
 use super::*;
+use crate::components::status::Message;
 use crate::components::toolbar;
 use pert_ui::{
     CellEdit, ChangeOrigin, CollectionFilter, IntegerInput, ListSelection, NumberFormat,
@@ -32,7 +33,7 @@ struct List {
     owner: SongOwner,
     objects: crate::app::shell::objects::Browser,
     inspector: Inspector,
-    message: Signal<String>,
+    message: Signal<Message>,
 }
 
 impl List {
@@ -122,7 +123,7 @@ impl List {
         }
         Ok(input
             .on_rejection(move |_, error| {
-                report.set(error.map_or_else(String::new, |e| e.message().to_owned()))
+                report.set(error.map_or_else(Message::default, |e| Message::warning(e.message())))
             })
             .on_save(move |_, value| {
                 if value == initial {
@@ -186,11 +187,11 @@ impl List {
             rows.notes.sort_by(|a, b| compare(a, b, sort.as_ref()));
             rows.editable = Bar::grid(&snapshot, id).is_ok();
             if p.notes.is_empty() {
-                "No notes in this pattern".into()
+                Message::info("No notes in this pattern")
             } else if !rows.editable {
                 "Read only · unsupported piano roll".into()
             } else {
-                String::new()
+                Message::default()
             }
         } else {
             "Choose a pattern".into()
@@ -301,7 +302,7 @@ impl Inspector {
             owner: session.owner.clone(),
             objects: session.nav.objects.clone(),
             inspector: self.clone(),
-            message: ui.signal(String::new()),
+            message: ui.signal(Message::default()),
         };
         let (sorting, selecting, editing) = (controller.clone(), list.clone(), list.clone());
         let table = Table::new(&controller, pert_ui::MetricRole::ControlHeight)?
@@ -320,7 +321,7 @@ impl Inspector {
             (&list.message.read_only(), &controller.filter_counts()),
             |(message, counts)| {
                 if !message.is_empty() {
-                    return message.clone();
+                    return message.to_string();
                 }
                 let notes = if counts.total == 1 { "note" } else { "notes" };
                 let count = if counts.shown == counts.total {

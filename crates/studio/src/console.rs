@@ -2,6 +2,7 @@
 mod activity;
 mod gutter;
 use crate::components::panels::header_action;
+use crate::components::status::Message;
 #[cfg(target_os = "linux")]
 pub(crate) use activity::Entry;
 use activity::History;
@@ -49,7 +50,7 @@ impl Console {
 
     pub(crate) fn status(&self, ui: &Runtime, source: Source) -> Status {
         Status {
-            value: ui.signal(String::new()),
+            value: ui.signal(Message::default()),
             console: self.clone(),
             source,
             level: Level::Info,
@@ -119,7 +120,7 @@ impl Console {
 /// A footer message that also leaves a copy in the console.
 #[derive(Clone)]
 pub(crate) struct Status {
-    value: Signal<String>,
+    value: Signal<Message>,
     console: Console,
     source: Source,
     level: Level,
@@ -141,7 +142,10 @@ impl Status {
     }
 
     pub(crate) fn at(&self, level: Level, message: String) -> Result<(), RuntimeError> {
-        if self.value.set_changed(message.clone())? {
+        if self
+            .value
+            .set_changed(Message::at(level, message.clone()))?
+        {
             self.console.record(self.source, level, &message);
         }
         Ok(())
@@ -149,7 +153,7 @@ impl Status {
 
     /// Explicit actions still produce output when the footer already shows the result.
     pub(crate) fn announce(&self, level: Level, message: String) -> Result<(), RuntimeError> {
-        self.value.set(message.clone())?;
+        self.value.set(Message::at(level, message.clone()))?;
         self.console.record(self.source, level, &message);
         Ok(())
     }
@@ -157,19 +161,21 @@ impl Status {
     /// Moves a running message on without another console line. A message that has
     /// come since stays.
     pub(crate) fn advance(&self, shown: &str, next: String) -> Result<bool, RuntimeError> {
-        if self.value.get()? != shown {
+        let now = self.value.get()?;
+        let text = now.to_string();
+        if text != shown {
             return Ok(false);
         }
-        self.value.set_changed(next)?;
+        self.value.set_changed(Message::at(now.level(), next))?;
         Ok(true)
     }
 
-    pub(crate) fn binding(&self) -> ReadSignal<String> {
+    pub(crate) fn binding(&self) -> ReadSignal<Message> {
         self.value.read_only()
     }
 
     pub(crate) fn get(&self) -> Result<String, RuntimeError> {
-        self.value.get()
+        Ok(self.value.get()?.to_string())
     }
 }
 

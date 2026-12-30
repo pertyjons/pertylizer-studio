@@ -1,6 +1,7 @@
 //! A workspace-local visual draft. Only Apply writes to the source pattern.
 mod math;
 use super::*;
+use crate::components::status::Message;
 use crate::components::toolbar;
 use crate::document::Error;
 use math::{Settings, Tool};
@@ -30,7 +31,7 @@ pub(in crate::app) struct Transform {
     /// The selected notes are of several patterns, which cannot be transformed together.
     pub(super) several: Signal<bool>,
     pub(super) draft: Signal<Option<Rc<Draft>>>,
-    status: Signal<String>,
+    status: Signal<Message>,
 }
 
 impl Transform {
@@ -40,7 +41,7 @@ impl Transform {
             selection,
             several: ui.signal(false),
             draft: ui.signal(None),
-            status: ui.signal(String::new()),
+            status: ui.signal(Message::default()),
         }
     }
 
@@ -54,7 +55,7 @@ impl Transform {
 
     pub(in crate::app) fn cancel(&self) -> Result<(), RuntimeError> {
         self.draft.set(None)?;
-        self.status.set(String::new())
+        self.status.set(Message::default())
     }
 
     fn preview(&self, owner: &SongOwner, poly: bool, settings: Settings) -> Result<(), Error> {
@@ -63,10 +64,10 @@ impl Transform {
         let mut bar = Bar::grid(&snapshot, pattern)?;
         bar.poly |= poly;
         let changes = settings.changes(&bar, &ids)?;
-        self.status.set(format!(
+        self.status.set(Message::info(format!(
             "Preview · {} changed · Esc to cancel",
             changes.len()
-        ))?;
+        )))?;
         self.draft.set(Some(Rc::new(Draft {
             revision: snapshot.revision(),
             pattern,
@@ -259,7 +260,7 @@ impl Transform {
             if message.is_empty() {
                 hint.to_owned()
             } else {
-                message.clone()
+                message.to_string()
             }
         })?;
         body.push(
@@ -280,7 +281,7 @@ impl Transform {
             if let Err(e) = Settings::new(tool, grid.get()?, values)
                 .and_then(|settings| state.preview(&source, poly, settings))
             {
-                state.status.set(e.to_string())?;
+                state.status.set(Message::error(e))?;
             }
             Ok(())
         })
@@ -297,7 +298,7 @@ impl Transform {
             state.cancel()?;
             state
                 .status
-                .set(result.map_or_else(|e| e.to_string(), |()| "Applied".into()))
+                .set(result.map_or_else(Message::error, |()| Message::info("Applied")))
         })
         .enabled(active.clone());
         let state = self.clone();

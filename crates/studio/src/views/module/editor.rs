@@ -17,6 +17,7 @@ use super::{
     binding::{Bound, Control, Live, Scalar, Target},
     cell,
 };
+use crate::components::status::Message;
 use crate::{
     document::{Error, app_error},
     song,
@@ -168,8 +169,8 @@ impl Commit {
         expected: ExpectedRevision,
     ) -> Result<(), RuntimeError> {
         match Self::publish(at, fields, expected) {
-            Ok(()) => at.status.set(String::new()),
-            Err(error) => at.status.set(error.to_string()),
+            Ok(()) => at.status.set(Message::default()),
+            Err(error) => at.status.set(Message::error(error)),
         }
     }
 

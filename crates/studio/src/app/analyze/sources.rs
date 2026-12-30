@@ -1,6 +1,7 @@
 //! The signals that Analyze can listen to, as one tree.
 use super::*;
 use crate::components::panels;
+use crate::components::status::Message;
 use pert_ui::{
     ColorRole, IconGlyph, ListSelection, RichText, RowItem, SelectionMode, Tooltip, Tree,
     TreeController, TreeItems, TreeSource, component::*,
@@ -339,9 +340,9 @@ impl Editor {
                 return Ok(());
             };
             notice.set(if pick(target)? {
-                String::new()
+                Message::default()
             } else {
-                "Cannot switch source".into()
+                Message::error("Cannot switch source")
             })
         };
         let tree = self.sources.0.tree.clone();

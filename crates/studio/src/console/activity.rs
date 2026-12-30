@@ -3,7 +3,7 @@ use super::*;
 use pert_ui::{Choice, Grid, Select, Track, View};
 use std::time::Duration;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) enum Level {
     Info,
     Warning,

@@ -10,7 +10,7 @@ fn mixer_batch_keeps_latest_commit_across_unrelated_publication() -> Result<(), 
     let t = tracks(&s).next().ok_or("track")?;
     let strip = StripId::Track(t.id);
     let field = Field::Volume(strip, t.mix.volume);
-    let status = ui.signal(String::new());
+    let status = ui.signal(crate::components::status::Message::default());
     let binding = Binding::new(&mut ui, &owner, field, &status)?;
     let control = ui.mount_tree(volume(&binding))?;
     Driver::new(&mut ui).settle()?;

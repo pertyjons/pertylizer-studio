@@ -74,6 +74,14 @@ impl EntityDeclaration {
             owner: EntityOwner::Entity(EntityIdentity::of(owner)),
         }
     }
+
+    pub(crate) const fn identity(&self) -> EntityIdentity {
+        self.identity
+    }
+
+    pub(crate) const fn owner(&self) -> EntityOwner {
+        self.owner
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]

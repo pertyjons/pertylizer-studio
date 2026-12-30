@@ -1,5 +1,6 @@
 //! Inspector content derived from the same metadata and parameter order as the card.
 use super::spec::{ModuleSpec, ModuleType};
+use crate::components::status::Message;
 use crate::components::toolbar;
 use pert_ui::{Property, PropertyGrid, prelude::*};
 
@@ -156,7 +157,7 @@ impl ModuleSpec<'_> {
         &self,
         ui: &impl pert_ui::StateOwner,
         owner: &Rc<RefCell<Song>>,
-        status: &Signal<String>,
+        status: &Signal<Message>,
     ) -> Result<Option<Element>, Error> {
         let expected = owner.borrow().core.snapshot().revision().expected();
         let mut items = Vec::new();
@@ -196,7 +197,7 @@ impl ModuleSpec<'_> {
         ui: &impl pert_ui::StateOwner,
         modules: &Modules,
         owner: &Rc<RefCell<Song>>,
-        status: &Signal<String>,
+        status: &Signal<Message>,
         context: ModuleContext,
     ) -> Result<Element, Error> {
         let ModuleContext {

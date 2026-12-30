@@ -651,6 +651,10 @@ You can also select and copy messages directly in the bottom status bar.
 Click the text and press Ctrl/Cmd+A, then Ctrl/Cmd+C to copy the full
 message, including any part clipped by the window.
 
+An icon before the text tells what kind of message it is: information, a warning or
+an error. The lines below the editors have the same icons, before a hint as well.
+With several messages at once, the icon is that of the most serious one.
+
 Click the terminal icon beside Note history or choose **View → Dock console**.
 Console shares the right bottom panel with Note history. Keyboard can stay open.
 Project and file status, recovery notices, undo/redo outcomes and playback
@@ -1117,7 +1121,7 @@ removes the selected visible clip and keeps its pattern. Double-click a clip
 or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four bars at a time.
 **More tracks** cycles through bound tracks. **Add track** uses the active
 instrument. Click **M** to mute a track or click its level strip to set
-the track volume. Click a track name to select its clips. **Remove track** then
+the track volume. Click a track name to mark the track and select its clips. **Remove track** then
 removes that track. The timeline extends beyond the last placement.
 
 Drag a clip between bars or tracks. Shift-click to toggle group membership.
@@ -1157,7 +1161,9 @@ The Arrangement has no list of tracks, so its button is in the toolbar.
 | **Remove sample** above **Samples** | The sample | A zone in a sample map plays it |
 | **Remove sample map** above **Sample Maps** | The map and its zones. The samples stay. | An instrument has a Sampler that plays it |
 
-When something has to stay, the line below the editor tells why. To take an
+When something has to stay, the line below the editor names what uses it, with links to
+the first three. A link opens a track, a clip, an instrument, a return, a Mod Grid or a
+sample map. **Back** returns to where you were. To take an
 instrument from a track instead, drag another instrument onto the track's name.
 
 ## Automate a parameter

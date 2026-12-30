@@ -9,6 +9,7 @@ use super::{
     plan::{self, Plan, Section},
     routes::{self, Choices, Scope},
 };
+use crate::components::status::Message;
 use crate::components::toolbar;
 use crate::{
     components::ProgressiveKnob,
@@ -94,7 +95,7 @@ pub(in crate::views) fn panel(
     scope: Option<&Scope<'_>>,
     live: &mut Live,
 ) -> Result<ModulePanel, Error> {
-    let status = ui.signal(String::new());
+    let status = ui.signal(Message::default());
     // A history rebuild supplies new parameter bindings. Remount the inner
     // controls even when the tree retains its keyed rows. The "row" slot
     // keeps the workspace path independent of this local mount key.

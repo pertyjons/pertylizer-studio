@@ -39,7 +39,7 @@ impl Session {
         move |id| {
             palette.choose_instrument(id)?;
             status.set(if playing.get()? == Some(id) {
-                String::new()
+                crate::components::status::Message::default()
             } else {
                 "Another instrument is pinned. Unpin to play the selected one".into()
             })

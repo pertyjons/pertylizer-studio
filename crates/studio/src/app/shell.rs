@@ -7,6 +7,7 @@ pub(super) mod preferences;
 pub(super) mod views;
 pub(super) mod workspace;
 use super::{Session, commands::Commands, keyboard, patch::PATCH_HELP, workspace::Editor};
+use crate::components::status::{self, Message};
 use crate::components::toolbar;
 use pert_ui::{
     EdgeMode, Icon, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup, ToolWindowLayout,
@@ -19,7 +20,10 @@ use perty_project::{
 };
 
 /// The bar and beat at `tick`. Each change of meter starts a new bar.
-fn bar_and_beat(transport: &perty_project::transport::Transport, tick: SongTick) -> String {
+pub(super) fn bar_and_beat(
+    transport: &perty_project::transport::Transport,
+    tick: SongTick,
+) -> String {
     let beats = |meter: Meter, ticks: u64| {
         let whole = 4 * SongTick::TICKS_PER_QUARTER;
         ticks * u64::from(meter.denominator.as_u16()) / whole
@@ -65,7 +69,7 @@ fn tempo(session: &Session) -> Result<Element, RuntimeError> {
             let snapshot = owner.borrow().core.snapshot();
             let transport = &snapshot.document().data().transport;
             value.set(transport.start_tempo().as_f64())?;
-            status.set(format!("Tempo not changed · {error}"))
+            status.set(Message::error(format!("Tempo not changed · {error}")))
         });
     Ok(toolbar::explained(
         "bpm",
@@ -182,9 +186,9 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
 }
 
 pub(super) struct Messages {
-    pub(super) file_status: ReadSignal<String>,
-    pub(super) history_warning: ReadSignal<String>,
-    pub(super) recovery_status: ReadSignal<String>,
+    pub(super) file_status: ReadSignal<Message>,
+    pub(super) history_warning: ReadSignal<Message>,
+    pub(super) recovery_status: ReadSignal<Message>,
 }
 
 pub(super) fn build(
@@ -218,21 +222,15 @@ pub(super) fn build(
             &recovery_status,
         ),
         |(file, navigation, warning, window, recovery)| {
-            [warning, navigation, window, recovery, file]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(" · ")
+            Message::joined([warning, navigation, window, recovery, file])
         },
     )?;
     let status = ReadSignal::combine((&session.audition.status(), &status), |(preview, other)| {
-        if preview.is_empty() {
-            other.clone()
-        } else {
-            format!("{preview} · {other}")
-        }
+        Message::joined([preview, other])
     })?;
+    let mark = Dynamic::new(status.map(Message::level)?, |_, level| status::icon(*level))
+        .key("status-level");
+    let status = status.map(Message::to_string)?;
     let message = pert_ui::SelectableText::new(status.clone())
         .wrap(false)
         .key("status");
@@ -243,9 +241,14 @@ pub(super) fn build(
     let footer = pert_ui::Grid::new(
         [pert_ui::Track::weighted(1.)?, pert_ui::Track::CONTENT],
         [
-            pert_ui::Container::new(message)
-                .padding_x(pert_ui::MetricRole::ControlPaddingX)
-                .key("message"),
+            pert_ui::Container::new(
+                Row::new([mark, message.with_grow(1)])
+                    .gap(4)
+                    .align(pert_ui::Align::Center)
+                    .key("status-content"),
+            )
+            .padding_x(pert_ui::MetricRole::ControlPaddingX)
+            .key("message"),
             appearance::controls(ui, commands)?,
         ],
     )?;

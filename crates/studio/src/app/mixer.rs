@@ -8,6 +8,7 @@ pub(in crate::app) mod mini;
 mod panels;
 pub(in crate::app) mod returns;
 mod send;
+use crate::components::status::Message;
 use send::{Route, SendControl};
 pub(super) mod strips;
 use super::{Session, SongOwner, preview::Workspace, workspace::Editor};
@@ -61,7 +62,7 @@ pub(super) struct Mixer {
     send_revision: Signal<perty_project::authoring::revision::ProjectRevision>,
     strips: RefCell<BTreeMap<StripId, Strip>>,
     headers: Signal<Vec<Header>>,
-    status: Signal<String>,
+    status: Signal<Message>,
     solo: RefCell<Option<Solo>>,
     refresh: Mailbox<()>,
     queued: Rc<Cell<bool>>,
@@ -70,7 +71,7 @@ pub(super) struct Mixer {
 impl Mixer {
     pub fn new(ui: &mut Runtime, owner: &SongOwner) -> Result<Rc<Self>, Error> {
         let snapshot = owner.borrow().core.snapshot();
-        let status = ui.signal(String::new());
+        let status = ui.signal(Message::default());
         let master = Binding::new(
             ui,
             owner,
@@ -275,13 +276,13 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         |(error, headers)| {
             if error.is_empty() && headers.iter().any(|h| h.solo) {
                 "Solo changes project mutes. Click the lit S again to restore them before saving or exporting the full mix."
-                    .to_owned()
+                    .into()
             } else {
                 error.clone()
             }
         },
     )?;
-    let status = status::line("mix-status", &message, &hint)?;
+    let status = status::line("mix-status", &message, &hint, nav.places())?;
     let levels = session.audition.meters();
     let title_size = Size::new(136., 20.)?;
     let icons = session.nav.icons.clone();

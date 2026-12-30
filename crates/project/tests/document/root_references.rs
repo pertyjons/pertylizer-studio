@@ -243,6 +243,51 @@ fn every_populated_reference_field_participates_in_complete_root_validation() {
     }
 }
 
+/// A part can go exactly when nothing else uses it.
+#[test]
+fn a_part_is_in_use_as_long_as_the_document_needs_it() {
+    let (mut candidate, assets) = fixture();
+    candidate.editor.layouts.clear();
+    candidate.editor.note_lanes.clear();
+    candidate.editor.focused_instrument = None;
+    let mut seen = [0, 0];
+    macro_rules! agree {
+        ($list:ident, $id:expr) => {
+            for index in 0..candidate.$list.len() {
+                let id = $id(&candidate.$list[index]);
+                let uses = candidate.uses(id).unwrap();
+                assert!(uses.iter().all(|found| found.by != EntityIdentity::of(id)));
+                let mut without = candidate.clone();
+                drop(without.$list.remove(index));
+                let missing = matches!(
+                    without.validate(&assets),
+                    Err(DocumentError::Reference {
+                        error: IdentityTableError::Missing(_),
+                        ..
+                    })
+                );
+                assert_eq!(missing, !uses.is_empty(), "{id:?}: {uses:?}");
+                seen[usize::from(missing)] += 1;
+            }
+        };
+    }
+    agree!(instruments, |entry: &InstrumentInstance| entry.id);
+    agree!(tracks, |entry: &Track| entry.id());
+    agree!(returns, |entry: &ReturnBus| entry.id);
+    agree!(patterns, |entry: &Pattern| entry.id);
+    agree!(placements, |entry: &perty_project::timeline::Placement| {
+        entry.id()
+    });
+    agree!(
+        mod_grids,
+        |entry: &perty_project::mod_grid::ModGridDefinition| entry.data().id
+    );
+    agree!(note_graphs, |entry: &perty_project::note_grid::NoteGrid| {
+        entry.id
+    });
+    assert!(seen.iter().all(|count| *count > 0), "{seen:?}");
+}
+
 #[test]
 fn explicit_reference_absence_is_retained_without_inventing_an_owner() {
     let (mut candidate, assets) = fixture();

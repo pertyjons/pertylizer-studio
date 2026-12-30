@@ -1,4 +1,5 @@
 //! Retained rows for the Studio instrument and module browsers.
+use crate::components::status::Message;
 use pert_ui::{Label, RowItem, TextSource, TreeItems, component::*, prelude::*};
 
 use perty_project::identity::{EdgeId, NodeId};
@@ -118,7 +119,7 @@ pub(super) enum OutlineContent {
     },
     Control {
         label: String,
-        status: Signal<String>,
+        status: Signal<Message>,
         build: std::rc::Rc<dyn Fn(RowStyle) -> Element>,
     },
 }
@@ -237,10 +238,10 @@ impl Modules {
     }
 }
 
-pub(super) fn field_diagnostic(status: &Signal<String>) -> Result<Element, RuntimeError> {
+pub(super) fn field_diagnostic(status: &Signal<Message>) -> Result<Element, RuntimeError> {
     let refused = status.map(|text| !text.is_empty())?;
     Ok(
-        pert_ui::View::new(Label::new(status.read_only()).key("text"))
+        pert_ui::View::new(Label::new(status.map(Message::to_string)?).key("text"))
             .visible_signal(refused)
             .key("field-diagnostic"),
     )

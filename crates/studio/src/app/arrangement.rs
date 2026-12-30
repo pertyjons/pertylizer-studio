@@ -17,6 +17,7 @@ use super::{
     workspace::Editor,
 };
 use crate::components::interval::IntervalGrid;
+use crate::components::status::Message;
 pub(super) use drag::relocated;
 pub(crate) use edit::lab;
 #[cfg(test)]
@@ -130,7 +131,7 @@ struct Timeline {
     browser: Browser,
     selected: ReadSignal<Option<PlacementId>>,
     source: ReadSignal<Option<PatternId>>,
-    message: Signal<String>,
+    message: Signal<Message>,
     copy: ReadSignal<bool>,
     position: ReadSignal<Option<SongTick>>,
     playhead: Option<TickSpan>,
@@ -139,6 +140,8 @@ struct Timeline {
     clicks: pert_ui::ClickCounter,
 
     marked: BTreeSet<PlacementId>,
+    /// The track that the toolbar's bin removes. Its name is marked.
+    chosen: Option<TrackId>,
     /// The selected clips that other editors were told of, or told the timeline.
     shared: BTreeSet<PlacementId>,
     tip: pert_ui::DragTooltip,
@@ -176,7 +179,7 @@ impl Timeline {
                 match edit::place(&mut self.owner.borrow_mut(), slot, source, mode) {
                     Ok(id) => (id, None),
                     Err(e) => {
-                        self.message.set(e.to_string())?;
+                        self.message.set(Message::error(e))?;
                         return Ok(false);
                     }
                 }
@@ -208,7 +211,7 @@ impl Timeline {
             return Ok(false);
         }
         self.message.set(if copied {
-            "Independent copy placed. Click the new clip to edit its notes".into()
+            Message::info("Independent copy placed. Click the new clip to edit its notes")
         } else {
             self.missing(|clip| clip.id == id)
         })?;
@@ -216,9 +219,9 @@ impl Timeline {
     }
 
     /// What the chosen clips lack, so that the arrangement cannot play.
-    fn missing(&self, chosen: impl Fn(&PatternPlacement) -> bool) -> String {
+    fn missing(&self, chosen: impl Fn(&PatternPlacement) -> bool) -> Message {
         let snapshot = self.owner.borrow().core.snapshot();
-        super::curves::bindings::missing(&snapshot, chosen)
+        Message::warning(super::curves::bindings::missing(&snapshot, chosen))
     }
 }
 

@@ -8,6 +8,7 @@ pub(super) enum Edit<'a> {
 }
 
 use super::*;
+use crate::components::status::Message;
 
 /// The edits that save an instrument's module positions as the canvas shows
 /// them. `added` is a module that an earlier operation of the same edit adds.
@@ -107,7 +108,7 @@ impl Palette {
             Edit::Connect(_) => "connect",
             Edit::Monitor(_) => "signal_monitor",
         };
-        self.action_status.set(String::new())?;
+        self.action_status.set(Message::default())?;
         let editor = self
             .instruments
             .get(instrument)

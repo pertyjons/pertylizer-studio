@@ -46,6 +46,12 @@ impl Timeline {
                     continue;
                 };
                 let y = g.y(i);
+                if self.chosen == Some(row.id) {
+                    p.fill_rect(
+                        Rect::new(4., y, LEFT - 4., h - 1.)?,
+                        p.color(ColorRole::Selection),
+                    );
+                }
                 p.fill_rect(Rect::new(0., y, 4., h - 1.)?, row.color);
                 p.with_clip(
                     Rect::new(6., y, LEFT - 38., h)?,

@@ -164,7 +164,7 @@ fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
     let (song, node) = document("filter", &configuration("filter")?)?;
     let mut ui = crate::test_runtime();
     ui.set_viewport(Viewport::new(200., 60., 1.)?)?;
-    let status = ui.signal(String::new());
+    let status = ui.signal(crate::components::status::Message::default());
     let target = Target {
         owner: song.clone(),
         node: node.id,

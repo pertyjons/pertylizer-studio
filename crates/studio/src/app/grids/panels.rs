@@ -1,6 +1,7 @@
 //! Shared graph furniture and the selected module's live controls.
 use super::*;
 use crate::components::panels::{self, inspector};
+use crate::components::status::Message;
 use crate::views::graph::CanvasAction;
 use inspector::{Follow, Mode};
 use pert_ui::{Dynamic, ListSelection, ListSource, SelectionMode, ToolWindowController};
@@ -91,7 +92,7 @@ impl Editors {
         view: Workspace,
         graph: GraphId,
         state: &State,
-        status: &Signal<String>,
+        status: &Signal<Message>,
     ) -> Result<Element, RuntimeError> {
         let active = state.selection.active();
         let selected = active.map(Option::is_some)?;
@@ -111,12 +112,12 @@ impl Editors {
                 let status = status.clone();
                 cx.defer(move |ui| {
                     let snapshot = editors.owner.borrow().core.snapshot();
-                    let result = Grid::find(snapshot.document().data(), graph)
+                    let data = snapshot.document().data();
+                    let result = Grid::find(data, graph)
                         .ok_or_else(|| Error::from("Grid removed"))
-                        .map(|grid| crate::app::removal::grid_module(grid, node))
+                        .and_then(|grid| crate::app::removal::grid_module(data, grid, node))
                         .and_then(|edits| editors.commit(ui, view, edits, None));
-                    let refusal = |e| crate::app::removal::refusal("module", &e);
-                    status.set(result.err().map_or_else(String::new, refusal))
+                    status.set(result.err().map_or_else(Message::default, Message::from))
                 })?;
                 Ok(())
             },
@@ -128,7 +129,7 @@ impl Editors {
         ui: &mut Runtime,
         view: Workspace,
         grid: Option<Grid<'_>>,
-        status: Signal<String>,
+        status: Signal<Message>,
         state: &State,
     ) -> Result<Element, Error> {
         let navigation = ModuleNavigation {
@@ -203,7 +204,7 @@ impl Editors {
                 .map_err(Error::from)
                 .and_then(|edit| editors.submit(ui, view, edit));
             if let Err(error) = result {
-                message.set(error.to_string())?;
+                message.set(Message::error(error))?;
             }
             Ok(())
         });
@@ -211,8 +212,8 @@ impl Editors {
         memory.on_move(move |_| {
             if let Some(editors) = weak.upgrade() {
                 match editors.save(id) {
-                    Ok(()) => status.set(String::new())?,
-                    Err(error) => status.set(error.to_string())?,
+                    Ok(()) => status.set(Message::default())?,
+                    Err(error) => status.set(Message::error(error))?,
                 }
             }
             Ok(())

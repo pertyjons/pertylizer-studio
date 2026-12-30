@@ -1,5 +1,6 @@
 //! Grid-specific routes and metadata inside the shared module inspector.
 use super::*;
+use crate::components::status::Message;
 use crate::views::{module::ModuleSpec, outline::Modules};
 use pert_ui::{Property, PropertyGrid};
 use perty_project::identity::NodeId;
@@ -16,7 +17,7 @@ pub(super) fn module(
     modules: &Modules,
     nav: &ModuleNavigation,
     owner: &SongOwner,
-    status: &Signal<String>,
+    status: &Signal<Message>,
 ) -> Result<Element, Error> {
     let Selection { id, show_routing } = selection;
     let grid = grid.ok_or("Missing grid")?;

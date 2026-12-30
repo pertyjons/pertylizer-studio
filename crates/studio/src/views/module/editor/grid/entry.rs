@@ -1,5 +1,6 @@
 //! Exact editors compare the displayed field with the current document on every save.
 use super::*;
+use crate::components::status::Message;
 use perty_project::{
     mod_grid::{ModMidiChannelRequest, ModMidiChannelSelection as Channel},
     note_grid::{ChordPrefixCount, ChordSelection},
@@ -28,15 +29,14 @@ impl Draft {
         Commit::publish(target, &[(target.path.clone(), token)], target.revision())
     }
     pub(super) fn token(&self, token: String) -> Result<(), RuntimeError> {
-        self.target.status.set(match self.publish(token) {
-            Ok(()) => String::new(),
-            Err(error) => error.to_string(),
-        })
+        self.target
+            .status
+            .set(Message::outcome(self.publish(token)))
     }
     fn typed(&self, value: impl serde::Serialize) -> Result<(), RuntimeError> {
         match serde_json::to_string(&value) {
             Ok(token) => self.token(token),
-            Err(error) => self.target.status.set(error.to_string()),
+            Err(error) => self.target.status.set(Message::error(error)),
         }
     }
     pub(super) fn save(&self, value: Value) -> Result<(), RuntimeError> {

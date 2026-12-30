@@ -43,6 +43,7 @@ pub use instruments::*;
 mod tracks;
 pub use tracks::*;
 mod walk;
+pub use walk::Use;
 pub(crate) use walk::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

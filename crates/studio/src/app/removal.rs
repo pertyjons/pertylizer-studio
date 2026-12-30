@@ -1,9 +1,13 @@
 //! What goes together with something the user removes, and why it has to stay.
 //!
 //! The document refuses an edit that leaves a reference behind. These edits take along
-//! what belongs to the removed object, and name the ordinary uses that keep it.
-use super::mixer::chain::in_use;
-use crate::{document::Error, views::grid::Grid};
+//! what belongs to the removed object, and link to what keeps it.
+use crate::{
+    app::shell::bar_and_beat,
+    components::status::{Message, Place},
+    document::Error,
+    views::grid::Grid,
+};
 use perty_project::{
     authoring::{
         operations::{
@@ -11,23 +15,26 @@ use perty_project::{
         },
         revision::ProjectSnapshot,
     },
-    document::{ProjectCandidate, Track},
+    document::{ProjectCandidate, Track, Use},
     editor::EditorLayoutScope,
-    graph::{GraphDefinition, NodeDefinition},
-    identity::{InstrumentId, NodeId, PatternId, SampleId, SampleMapId, TrackId},
+    graph::GraphDefinition,
+    identity::{InstrumentId, NodeId, PatternId, PersistentId, SampleId, SampleMapId, TrackId},
+    identity_table::EntityIdentity,
     mod_grid::ModGridScope,
     note_grid::NoteGridOutput,
     timeline::Placement,
 };
 use std::collections::BTreeSet;
 
-/// How many names a message lists.
-const NAMES: usize = 3;
+/// How many links a message has.
+const LINKS: usize = 3;
 
 /// Removes a track with its clips and takes it out of the Mod Grids that run for it.
 /// The clips' patterns stay.
-pub(super) fn track(snapshot: &ProjectSnapshot, id: TrackId) -> Vec<Op> {
+pub(super) fn track(snapshot: &ProjectSnapshot, id: TrackId) -> Result<Vec<Op>, Error> {
     let data = snapshot.document().data();
+    let along = ["placement.track", "mod_grid.assigned_track"];
+    unused(data, "track", id, &along)?;
     let clips = data.placements.iter().filter(|clip| clip.track() == id);
     let mut ops: Vec<_> = clips
         .map(|clip| Op::Delete(DeleteEntity::Placement(clip.id())))
@@ -47,26 +54,14 @@ pub(super) fn track(snapshot: &ProjectSnapshot, id: TrackId) -> Vec<Op> {
         }));
     }
     ops.push(Op::Delete(DeleteEntity::Track(id)));
-    ops
+    Ok(ops)
 }
 
 /// Removes a pattern that no clip plays. Its Note Grids stay.
 pub(super) fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<Op>, Error> {
     let data = snapshot.document().data();
     let pattern = (data.patterns.iter().find(|p| p.id == id)).ok_or("Pattern removed")?;
-    let tracks: BTreeSet<_> = (data.placements.iter())
-        .filter_map(|clip| match clip {
-            Placement::Pattern(clip) if clip.pattern == id => Some(clip.track),
-            _ => None,
-        })
-        .collect();
-    let named = data.tracks.iter().filter(|t| tracks.contains(&t.id()));
-    unused(
-        "pattern",
-        "clips on",
-        named.map(track_name),
-        "Remove those clips first",
-    )?;
+    unused(data, "pattern", id, &[])?;
     let notes: BTreeSet<_> = pattern.notes.iter().map(|note| note.id).collect();
     let lanes = data.editor.note_lanes.iter();
     let mut ops: Vec<_> = lanes
@@ -87,14 +82,7 @@ pub(super) fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<O
 pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Vec<Op>, Error> {
     let data = snapshot.document().data();
     let instance = (data.instruments.iter().find(|i| i.id == id)).ok_or("Instrument removed")?;
-    let players = (data.tracks.iter())
-        .filter(|track| matches!(track, Track::Instrument(track) if track.instrument == Some(id)));
-    unused(
-        "instrument",
-        "the tracks",
-        players.map(track_name),
-        "Remove them or give them another instrument first",
-    )?;
+    unused(data, "instrument", id, &["placement.node"])?;
     let graphs = [instance.patch.graph.id, instance.channel.inserts.id];
     let layouts = data
         .editor
@@ -129,13 +117,15 @@ pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result
 }
 
 /// Removes a module with its cables and saved position. What names it from outside its
-/// graph stays and refuses the edit. `order` lists the effects of a chain.
+/// graph keeps it. `order` lists the effects of a chain. `owner` is the instrument or bus.
 pub(super) fn module(
     data: &ProjectCandidate,
     graph: &GraphDefinition,
     order: &[NodeId],
+    owner: impl PersistentId,
     node: NodeId,
-) -> Vec<Op> {
+) -> Result<Vec<Op>, Error> {
+    module_unused(data, owner, node)?;
     let mut ops: Vec<_> = (data.editor.layouts.iter())
         .filter(|layout| {
             layout.nodes.iter().any(|placed| placed.node == node)
@@ -177,13 +167,45 @@ pub(super) fn module(
         }));
     }
     ops.push(Op::Delete(DeleteEntity::Node { graph: id, node }));
-    ops
+    Ok(ops)
+}
+
+/// Refuses while anything but a cable of its own graph uses the module.
+fn module_unused(
+    data: &ProjectCandidate,
+    owner: impl PersistentId,
+    node: NodeId,
+) -> Result<(), Error> {
+    let owner = EntityIdentity::of(owner);
+    let uses = data.uses(node)?;
+    refuse(
+        data,
+        "module",
+        uses.iter().filter(|found| found.by != owner),
+    )?;
+    // Cables and the order of effects go along. What a module looks up by itself stays.
+    let within = |found: &Use| {
+        ["mod_matrix.", "script."]
+            .iter()
+            .any(|part| found.field.starts_with(part))
+    };
+    if uses.iter().any(within) {
+        return Err(Box::new(Message::warning(
+            "This module is used by a Mod Matrix or a Script beside it · Change that first",
+        )));
+    }
+    Ok(())
 }
 
 /// Removes a module of a Note Grid or Mod Grid with its cables. A Note Grid that ends
 /// in the module passes its notes on unchanged instead.
-pub(super) fn grid_module(grid: Grid<'_>, node: NodeId) -> Vec<Op> {
+pub(super) fn grid_module(
+    data: &ProjectCandidate,
+    grid: Grid<'_>,
+    node: NodeId,
+) -> Result<Vec<Op>, Error> {
     let graph = grid.id();
+    module_unused(data, graph, node)?;
     let mut edits: Vec<_> = match grid {
         Grid::Notes(notes) => (notes.edges.iter())
             .filter(|edge| edge.from == node || edge.to == node)
@@ -204,74 +226,140 @@ pub(super) fn grid_module(grid: Grid<'_>, node: NodeId) -> Vec<Op> {
         });
     }
     edits.push(GridEdit::Remove { graph, node });
-    edits.into_iter().map(Op::Grid).collect()
+    Ok(edits.into_iter().map(Op::Grid).collect())
 }
 
 /// Removes a sample that no sample map uses.
 pub(super) fn sample(snapshot: &ProjectSnapshot, id: SampleId) -> Result<Op, Error> {
-    let maps = snapshot.document().data().sampling.maps().iter();
-    let users = maps.filter(|map| map.zones().iter().any(|zone| zone.sample() == id));
-    unused(
-        "sample",
-        "the sample maps",
-        users.map(|map| map.name().to_owned()),
-        "Remove its zones or the maps first",
-    )?;
+    unused(snapshot.document().data(), "sample", id, &[])?;
     Ok(Op::Delete(DeleteEntity::Sample(id)))
 }
 
 /// Removes a sample map that no Sampler plays. Its samples stay.
 pub(super) fn sample_map(snapshot: &ProjectSnapshot, id: SampleMapId) -> Result<Op, Error> {
-    let instruments = snapshot.document().data().instruments.iter();
-    let users = instruments.filter(|instrument| {
-        let nodes = &instrument.patch.graph.nodes;
-        (nodes.iter().chain(&instrument.channel.inserts.nodes)).any(
-            |node| matches!(&node.definition, NodeDefinition::Sampler(sampler) if sampler.map == id),
-        )
-    });
-    unused(
-        "sample map",
-        "a Sampler in",
-        users.map(|instrument| instrument.name.clone()),
-        "Remove that instrument first",
-    )?;
+    unused(snapshot.document().data(), "sample map", id, &[])?;
     Ok(Op::Delete(DeleteEntity::SampleMap(id)))
 }
 
-/// Why the document kept something for a use that the edits above do not name.
-pub(super) fn refusal(what: &str, error: &Error) -> String {
-    if in_use(error) {
-        format!(
-            "This {what} is still used by automation, a Mod Grid or a sidechain. Remove that first."
-        )
-    } else {
-        error.to_string()
-    }
+/// Refuses while another part of the project uses the object. What the removal takes
+/// along does not count, and is given by the names of its references.
+pub(super) fn unused(
+    data: &ProjectCandidate,
+    what: &str,
+    id: impl PersistentId,
+    along: &[&str],
+) -> Result<(), Error> {
+    let uses = data.uses(id)?;
+    refuse(
+        data,
+        what,
+        uses.iter().filter(|found| !along.contains(&found.field)),
+    )
 }
 
-/// Refuses when anything uses the object, and names the first few.
-fn unused(
+/// Links to the first few users, if there are any.
+fn refuse<'a>(
+    data: &ProjectCandidate,
     what: &str,
-    where_: &str,
-    users: impl Iterator<Item = String>,
-    advice: &str,
+    uses: impl Iterator<Item = &'a Use>,
 ) -> Result<(), Error> {
-    let mut names: Vec<_> = users.collect();
-    if names.is_empty() {
+    let mut users: Vec<EntityIdentity> = Vec::new();
+    for found in uses {
+        if !users.contains(&found.by) {
+            users.push(found.by);
+        }
+    }
+    if users.is_empty() {
         return Ok(());
     }
-    let more = names.len().saturating_sub(NAMES);
-    names.truncate(NAMES);
-    let mut list = names.join(", ");
-    if more > 0 {
-        list.push_str(&format!(" and {more} more"));
+    let mut message = Message::warning(format!("This {what} is used by"));
+    for user in users.iter().take(LINKS) {
+        message = match place(data, *user) {
+            (name, Some(place)) => message.link(name, place),
+            (name, None) => message.text(name),
+        };
     }
-    Err(format!("This {what} is used by {where_} {list}. {advice}.").into())
+    let more = users.len().saturating_sub(LINKS);
+    let advice = "· Change or remove that first";
+    Err(Box::new(message.text(if more > 0 {
+        format!("and {more} more {advice}")
+    } else {
+        advice.to_owned()
+    })))
 }
 
-fn track_name(track: &Track) -> String {
-    match track {
-        Track::Instrument(track) => track.metadata.name.clone(),
-        Track::Automation(track) => track.metadata.name.clone(),
-    }
+/// What a part of the project is called in a message, and where a link to it goes.
+fn place(data: &ProjectCandidate, id: EntityIdentity) -> (String, Option<Place>) {
+    let track = |id| {
+        let track = data.tracks.iter().find(|track| track.id() == id);
+        track.map_or("a track", |track| match track {
+            Track::Instrument(track) => &track.metadata.name,
+            Track::Automation(track) => &track.metadata.name,
+        })
+    };
+    let tracks = (data.tracks.iter()).map(|entry| {
+        (
+            EntityIdentity::of(entry.id()),
+            format!("track {}", track(entry.id())),
+            { matches!(entry, Track::Instrument(_)).then_some(Place::Track(entry.id())) },
+        )
+    });
+    let clips = data.placements.iter().map(|entry| {
+        let at = |start| bar_and_beat(&data.transport, start);
+        let (name, place) = match entry {
+            Placement::Pattern(clip) => (
+                format!("clip on {} at {}", track(clip.track), at(clip.start)),
+                Some(Place::Clip(clip.id)),
+            ),
+            Placement::Automation(clip) => (
+                format!("automation on {} at {}", track(clip.track), at(clip.start)),
+                None,
+            ),
+        };
+        (EntityIdentity::of(entry.id()), name, place)
+    });
+    let instruments = data.instruments.iter().map(|entry| {
+        let name = format!("instrument {}", entry.name);
+        (
+            EntityIdentity::of(entry.id),
+            name,
+            Some(Place::Instrument(entry.id)),
+        )
+    });
+    let returns = data.returns.iter().map(|entry| {
+        let name = format!("return {}", entry.metadata.name);
+        (
+            EntityIdentity::of(entry.id),
+            name,
+            Some(Place::Return(entry.id)),
+        )
+    });
+    let grids = data.mod_grids.iter().map(|entry| {
+        let grid = entry.data();
+        let name = format!("Mod Grid {}", grid.name);
+        (
+            EntityIdentity::of(grid.id),
+            name,
+            Some(Place::ModGrid(grid.id)),
+        )
+    });
+    let maps = data.sampling.maps().iter().map(|entry| {
+        let name = format!("sample map {}", entry.name());
+        (
+            EntityIdentity::of(entry.id()),
+            name,
+            Some(Place::SampleMap(entry.id())),
+        )
+    });
+    let lanes = data.automation.iter().map(|entry| {
+        let name = "automation of the whole song".to_owned();
+        (EntityIdentity::of(entry.id), name, None)
+    });
+    (tracks.chain(clips).chain(instruments))
+        .chain(returns)
+        .chain(grids)
+        .chain(maps)
+        .chain(lanes)
+        .find(|(found, ..)| *found == id)
+        .map_or_else(|| (id.to_string(), None), |(_, name, place)| (name, place))
 }

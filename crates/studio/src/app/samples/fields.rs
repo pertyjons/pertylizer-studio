@@ -1,4 +1,5 @@
 use super::*;
+use crate::components::status::Message;
 
 pub(super) fn field(
     ui: &Runtime,
@@ -289,7 +290,7 @@ impl Editor {
                 let value = process::auto_gain(pcm, region.read()?)?;
                 target.set(value.as_gain().as_f32().to_string())?;
                 e.status
-                    .set("Gain calculated · Apply zone to save".to_owned())?;
+                    .set(Message::info("Gain calculated · Apply zone to save"))?;
                 Ok(())
             },
         ));

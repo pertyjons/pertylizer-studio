@@ -1,5 +1,6 @@
 //! Columns for the pattern's automation lanes, left of the voices.
 use super::*;
+use crate::components::status::Message;
 use crate::{
     app::{
         curves::{self, Cell, RowLane},
@@ -29,10 +30,10 @@ pub(super) struct Columns {
     /// Plus or minus moved a point last, so another minus is not a sign.
     pub stepping: bool,
     /// What the status line says about the cursor's lane.
-    pub told: Option<String>,
+    pub told: Option<Message>,
     /// How many lanes the columns were last placed for.
     pub placed: usize,
-    problem: Option<String>,
+    problem: Option<Message>,
 }
 
 impl Columns {
@@ -46,7 +47,9 @@ impl Columns {
         self.lanes = match RowLane::of(&bar.source, bar.id) {
             Ok(lanes) => lanes,
             Err(error) => {
-                self.problem = Some(format!("Automation cannot be shown. {error}"));
+                self.problem = Some(Message::error(format!(
+                    "Automation cannot be shown. {error}"
+                )));
                 Vec::new()
             }
         };
@@ -129,7 +132,7 @@ impl Roll {
             && let Some(told) = self.tracker.automation.told.take()
             && self.message.get()? == told
         {
-            self.message.set(String::new())?;
+            self.message.set(Message::default())?;
         }
         match self.tracker.automation.problem.take() {
             Some(problem) => self.message.set(problem),

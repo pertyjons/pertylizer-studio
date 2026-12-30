@@ -20,7 +20,7 @@ fn missing_preview_reports_the_window_title() -> TestResult {
         nav.history.current().get()?.ok_or("current")?.value(),
         &Editor::Patch
     );
-    nav.status.set(String::new())?;
+    nav.status.set(Default::default())?;
     let mut driver = Driver::new(&mut ui);
     driver.settle()?;
     driver.click(&root)?;

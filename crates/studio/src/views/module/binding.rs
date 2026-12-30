@@ -5,6 +5,7 @@ mod control;
 mod gesture;
 mod scalar;
 use super::field::{Curve, Field, Kind, Travel};
+use crate::components::status::Message;
 use crate::{
     document::{Error, app_error},
     song::{self, FieldSync, Song},
@@ -33,7 +34,7 @@ pub(super) struct Target {
     pub owner: Rc<RefCell<Song>>,
     pub node: NodeId,
     pub path: String,
-    pub status: Signal<String>,
+    pub status: Signal<Message>,
     pub mixer: Option<crate::views::outline::MixerLink>,
 }
 
@@ -52,9 +53,9 @@ impl Target {
             .borrow_mut()
             .write_module_field(expected, self.node, &self.path, token);
         match written {
-            Ok(_) => Ok(self.status.set(String::new())?),
+            Ok(_) => Ok(self.status.set(Message::default())?),
             Err(error) => {
-                self.status.set(error.to_string())?;
+                self.status.set(Message::error(&error))?;
                 Err(error)
             }
         }

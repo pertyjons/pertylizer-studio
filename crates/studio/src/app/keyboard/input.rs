@@ -4,6 +4,7 @@
 //! this module for the physical key layout and audition lifetime.
 use super::*;
 use crate::app::playback::KeyOwner;
+use crate::components::status::Message;
 use perty_project::notes::NoteVelocity;
 
 /// A physical key resolves at press time. Changing octave before release must
@@ -64,7 +65,7 @@ impl Gesture {
         &mut self,
         player: &Controller,
         target: &ReadSignal<Option<InstrumentId>>,
-        message: &Signal<String>,
+        message: &Signal<Message>,
         key: KeyCode,
         note: MidiNote,
         monitor: Option<NoteVelocity>,
@@ -89,7 +90,7 @@ impl Gesture {
         } else if !player.playing_arrangement() && player.held().is_none() {
             if let Some(instrument) = target.get()? {
                 if let Some(reason) = player.refusal(instrument, note) {
-                    message.set(reason)?;
+                    message.set(Message::warning(reason))?;
                 } else if player.press(instrument, note)? {
                     self.first = player.key_owner().map(|owner| (note, owner));
                 }

@@ -4,6 +4,7 @@ use crate::app::curves::{
     shape,
     targets::{Scale, digits, through},
 };
+use crate::components::status::Message;
 use pert_ui::{
     InlineDecimal, InlineInteger, InlineReadout, NumberFormat, NumberInputError, Signal,
 };
@@ -219,7 +220,7 @@ impl Curves {
                 Ok(next) => next,
                 Err(error) => {
                     field.set(initial)?;
-                    return curves.message.set(error.to_string());
+                    return curves.message.set(Message::error(error));
                 }
             };
             if curves.save(revision, |_| owner.update(&held, &points))? {

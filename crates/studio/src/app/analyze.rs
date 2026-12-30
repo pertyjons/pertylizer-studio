@@ -1,5 +1,6 @@
 //! Document-local observation. Only the analysis worker owns the telemetry reader.
 mod arming;
+use crate::components::status::Message;
 use arming::{Arming, Choice};
 mod capture;
 mod detail;
@@ -156,7 +157,7 @@ pub(super) struct Editor {
     actions: SyncSender<Action>,
     jobs: render::Jobs,
     pub(super) revision: Signal<Option<perty_project::authoring::revision::ProjectRevision>>,
-    message: Signal<String>,
+    message: Signal<Message>,
     _updates: Mailbox<()>,
 }
 
@@ -216,7 +217,7 @@ impl Editor {
             enabled: Arc::default(),
             thread: Arc::default(),
         };
-        let message = ui.signal(String::new());
+        let message = ui.signal(Message::default());
         let jobs = render::Jobs::new(ui, actions.clone(), message.clone())?;
         let worker = Worker {
             input: input.clone(),

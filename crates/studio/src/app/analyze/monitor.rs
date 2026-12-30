@@ -30,7 +30,9 @@ pub(in crate::app) fn cards(
             };
             let editor = &player.analyze;
             if !matches_source(&editor.frame.get()?, &target) && !(editor.picker())(target)? {
-                return destination.status.set("Cannot switch source".into());
+                return destination
+                    .status
+                    .set(Message::error("Cannot switch source"));
             }
             destination.show(
                 ui,
@@ -115,11 +117,11 @@ impl Editor {
             move |cx: &mut EventContext| {
                 if !open || !matches_source(&frame.get()?, &target) {
                     if !pick(target.clone())? {
-                        return notice.set("Cannot switch source".into());
+                        return notice.set(Message::error("Cannot switch source"));
                     }
-                    notice.set(
-                        "Monitor selected · play its instrument or restart transport".into(),
-                    )?;
+                    notice.set(Message::info(
+                        "Monitor selected · play its instrument or restart transport",
+                    ))?;
                 }
                 if open {
                     visit(cx)?;
@@ -140,9 +142,9 @@ impl Editor {
             notice.set(match tx.try_send(Action::Freeze(shown.0.clip.clone())) {
                 Ok(()) => {
                     cancel.cancel();
-                    "Monitor frozen".into()
+                    Message::info("Monitor frozen")
                 }
-                Err(_) => "Cannot freeze monitor".into(),
+                Err(_) => Message::error("Cannot freeze monitor"),
             })
         });
         Ok(Column::new([

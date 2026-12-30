@@ -1,5 +1,6 @@
 //! Numeric editing uses the same note checks and replacement operation as dragging.
 use super::*;
+use crate::components::status::Message;
 use crate::components::toolbar;
 use pert_ui::{Dynamic, InlineInteger, InlineReadout};
 use std::collections::BTreeMap;
@@ -83,7 +84,7 @@ pub(super) fn panel(
     selected: &ReadSignal<Option<PatternId>>,
     options: &controls::Options,
     song: &ReadSignal<bool>,
-    message: &Signal<String>,
+    message: &Signal<Message>,
     prefix: &str,
 ) -> Result<Element, RuntimeError> {
     let owner = session.owner.clone();
@@ -191,9 +192,9 @@ pub(super) fn panel(
                     })();
                     if let Err(error) = result {
                         signal.set(initial)?;
-                        message.set(error.to_string())
+                        message.set(Message::error(error))
                     } else {
-                        message.set(String::new())
+                        message.set(Message::default())
                     }
                 }),
                 help,

@@ -1,5 +1,6 @@
 //! Document-owned audition. Each accepted gesture has a unique shared allocation.
 //! Release and cancellation never need another slot in the command queue.
+use crate::components::status::Message;
 use perty_render::owned_patch::jobs::arrangement_playback::MixerLevels;
 pub(in crate::app) mod calibration;
 mod coordinator;
@@ -70,7 +71,7 @@ pub(super) struct Controller {
     coordinator: Rc<Coordinator>,
     stop_token: RefCell<Rc<()>>,
     state: Rc<State>,
-    summary: ReadSignal<String>,
+    summary: ReadSignal<Message>,
     requests: SyncSender<Request>,
     _reports: Mailbox<Report>,
     resets: Mailbox<()>,
@@ -175,11 +176,9 @@ impl Controller {
         let diagnostics = ReadSignal::combine(
             (&state.underrun, &state.previous),
             |(underrun, previous)| {
-                [underrun.as_str(), previous.as_str()]
-                    .into_iter()
-                    .filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" · ")
+                let [underrun, previous] =
+                    [underrun, previous].map(|text| Message::warning(text.as_str()));
+                Message::joined([&underrun, &previous])
             },
         )?;
         let summary = ReadSignal::combine(
@@ -192,18 +191,8 @@ impl Controller {
                 &diagnostics,
             ),
             |(status, live, heard, warning, rejection, diagnostics)| {
-                [
-                    status.as_str(),
-                    live.as_str(),
-                    heard.as_str(),
-                    warning.as_str(),
-                    rejection.as_str(),
-                    diagnostics.as_str(),
-                ]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ")
+                let [live, heard] = [live, heard].map(|text| Message::info(text.as_str()));
+                Message::joined([status, &live, &heard, warning, rejection, diagnostics])
             },
         )?;
         let receiver = state.clone();
@@ -266,7 +255,7 @@ impl Controller {
     pub(super) fn hold(&self) -> Signal<bool> {
         self.state.hold.clone()
     }
-    pub(super) fn status(&self) -> ReadSignal<String> {
+    pub(super) fn status(&self) -> ReadSignal<Message> {
         self.summary.clone()
     }
     pub(super) fn held(&self) -> Option<(InstrumentId, MidiNote)> {

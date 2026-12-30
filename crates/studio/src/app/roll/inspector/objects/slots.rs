@@ -1,6 +1,7 @@
 //! The modules that a clip gives the node slots of its pattern.
 use super::*;
 use crate::app::curves::bindings;
+use crate::components::status::Message;
 use perty_project::identity::NodeId;
 
 impl Form {
@@ -69,6 +70,7 @@ impl Form {
         chosen: impl Fn(&PatternPlacement) -> bool,
     ) -> Result<(), RuntimeError> {
         let snapshot = self.owner.borrow().core.snapshot();
-        self.message.set(bindings::missing(&snapshot, chosen))
+        self.message
+            .set(Message::warning(bindings::missing(&snapshot, chosen)))
     }
 }

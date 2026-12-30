@@ -19,6 +19,7 @@ mod tests;
 mod wave;
 
 use super::{SongOwner, playback, removal};
+use crate::components::status::Message;
 use crate::components::{status, toolbar};
 use crate::document::{Error, app_error};
 pub(super) use audio::Preview;
@@ -59,7 +60,7 @@ pub(super) struct Editor {
     cursors: std::cell::RefCell<std::collections::BTreeMap<SampleMapId, audition::Cursor>>,
     draft: std::cell::RefCell<Option<draft::Draft>>,
     selection: Cell<Selection>,
-    status: Signal<String>,
+    status: Signal<Message>,
 }
 
 /// What the selected sample or map adds to the toolbar.
@@ -90,7 +91,7 @@ impl Editor {
             cursors: Default::default(),
             draft: Default::default(),
             selection: Cell::default(),
-            status: ui.signal(String::new()),
+            status: ui.signal(Message::default()),
         })
     }
     pub(super) fn view(self: &Rc<Self>, ui: &Runtime) -> Result<Element, RuntimeError> {
@@ -119,9 +120,9 @@ impl Editor {
                 };
                 let snapshot = editor.owner.borrow().core.snapshot();
                 let selection = editor.selection.get();
-                editor.status.set(String::new())?;
+                editor.status.set(Message::default())?;
                 if let Err(err) = run(&editor, &snapshot) {
-                    editor.status.set(err.to_string())?;
+                    editor.status.set(err.into())?;
                 }
                 // A pad selection still changes when its preview is refused.
                 if editor.selection.get() != selection
@@ -176,13 +177,12 @@ impl Editor {
         };
         let remove = self.run(move |editor, snapshot| {
             editor.check_draft()?;
-            let (what, op) = match (mapping, state.map, state.sample) {
-                (true, Some(id), _) => ("sample map", removal::sample_map(snapshot, id)),
-                (false, _, Some(id)) => ("sample", removal::sample(snapshot, id)),
+            let op = match (mapping, state.map, state.sample) {
+                (true, Some(id), _) => removal::sample_map(snapshot, id)?,
+                (false, _, Some(id)) => removal::sample(snapshot, id)?,
                 _ => return Err("Select a sample or a sample map first".into()),
             };
-            op.and_then(|op| editor.owner.borrow_mut().apply(op))
-                .map_err(|error| removal::refusal(what, &error).into())
+            editor.owner.borrow_mut().apply(op)
         });
         toolbar::action(key, Icon::Delete, name, help, enabled, remove)
     }
@@ -281,6 +281,7 @@ impl Editor {
                 "sample-status",
                 &self.status.read_only(),
                 &hint,
+                self.nav.places(),
             )?)
             .key("samples-body"))
     }

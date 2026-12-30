@@ -1,6 +1,7 @@
 //! The canvas between its tool windows.
 use super::*;
 use crate::components::panels;
+use crate::components::status::Message;
 
 pub(super) fn editor(
     projection: &Rc<canvas::Palette>,
@@ -134,7 +135,7 @@ impl canvas::Palette {
             return Ok(());
         }
         self.roster.context.choose(active)?;
-        self.action_status.set(String::new())?;
+        self.action_status.set(Message::default())?;
         self.show_instrument(active)
     }
 

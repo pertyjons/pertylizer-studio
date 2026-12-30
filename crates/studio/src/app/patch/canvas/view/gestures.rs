@@ -1,5 +1,6 @@
 //! Modules moved and cables drawn on the canvas.
 use super::*;
+use crate::components::status::Message;
 
 impl Palette {
     /// Saves moved modules and connects drawn cables, on every instrument's canvas.
@@ -11,9 +12,9 @@ impl Palette {
                 let owner = owner.upgrade().ok_or(RuntimeError::Unmounted)?;
                 match owner.save_positions(&instrument_key) {
                     Ok(()) => Ok(()),
-                    Err(error) => owner
-                        .action_status
-                        .set(format!("Could not save module positions. {error}")),
+                    Err(error) => owner.action_status.set(Message::error(format!(
+                        "Could not save module positions. {error}"
+                    ))),
                 }
             });
             let owner = Rc::downgrade(self);
@@ -24,8 +25,8 @@ impl Palette {
                     owner.apply_action(ui, &instrument_key, Edit::Connect(cable), None)
                 });
                 owner.action_status.set(match result {
-                    Ok(()) => "Connected".to_owned(),
-                    Err(e) => e.to_string(),
+                    Ok(()) => Message::info("Connected"),
+                    Err(e) => Message::error(e),
                 })
             });
         }

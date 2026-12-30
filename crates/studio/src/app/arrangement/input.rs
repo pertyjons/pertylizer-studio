@@ -1,5 +1,6 @@
 //! Pointer and keyboard gestures on the timeline.
 use super::*;
+use crate::components::status::Message;
 
 impl Timeline {
     pub(super) fn pointer_gesture(
@@ -27,7 +28,7 @@ impl Timeline {
                     placements.iter().map(Placement::id).collect()
                 };
                 match self.commit_drag(&drag) {
-                    Err(error) => self.message.set(error.to_string())?,
+                    Err(error) => self.message.set(Message::error(error))?,
                     Ok(None) => {
                         self.message
                             .set(self.missing(|clip| self.marked.contains(&clip.id)))?;
@@ -109,8 +110,7 @@ impl Timeline {
                     mix,
                 });
                 let result = self.owner.borrow_mut().apply(op);
-                self.message
-                    .set(result.err().map_or_else(String::new, |e| e.to_string()))?;
+                self.message.set(Message::outcome(result))?;
             }
             return Ok(InputOutcome::Handled);
         }
@@ -273,8 +273,7 @@ impl Timeline {
                     if result.is_ok() {
                         self.marked.clear();
                     }
-                    self.message
-                        .set(result.err().map_or_else(String::new, |e| e.to_string()))?;
+                    self.message.set(Message::outcome(result))?;
                 }
                 return Ok(InputOutcome::Handled);
             }

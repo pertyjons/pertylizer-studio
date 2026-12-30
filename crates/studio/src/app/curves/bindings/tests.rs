@@ -382,7 +382,7 @@ fn an_old_module_binding_goes_with_its_instrument() -> Checked {
     lab.relocate(placed, 1)?;
     assert_eq!(lab.bound(placed)?, Some(lab.filter(0)?));
     let before = plays(&lab.song);
-    let ops = crate::app::removal::track(&lab.song.core.snapshot(), lab.tracks[0]);
+    let ops = crate::app::removal::track(&lab.song.core.snapshot(), lab.tracks[0])?;
     lab.song.apply_all(AtomicEdit::new(ops))?;
     let ops = crate::app::removal::instrument(&lab.song.core.snapshot(), old)?;
     lab.song.apply_all(AtomicEdit::new(ops))?;

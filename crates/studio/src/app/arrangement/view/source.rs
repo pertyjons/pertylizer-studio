@@ -1,5 +1,6 @@
 //! The source pattern and the selected clip's values.
 use super::*;
+use crate::components::status::Message;
 use crate::components::toolbar;
 use pert_ui::Icon;
 use perty_project::timeline::LoopMode;
@@ -61,11 +62,7 @@ pub(super) fn clip(session: &Session, shared: &Shared) -> Result<Vec<Element>, R
             let Some(id) = selected.get()? else {
                 return feedback.set("Select a clip first".into());
             };
-            feedback.set(
-                drag::adjust(&owner, id, action)
-                    .err()
-                    .map_or_else(String::new, |e| e.to_string()),
-            )
+            feedback.set(Message::outcome(drag::adjust(&owner, id, action)))
         }
     };
     let button = |action: &'static str, icon: pert_ui::IconSource, name, help| {
@@ -184,7 +181,7 @@ fn next_pattern(
                 return feedback.set("Source pattern removed".into());
             }
             next_inspector.pattern(next.id)?;
-            feedback.set(String::new())
+            feedback.set(Message::default())
         },
     )
 }

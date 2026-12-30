@@ -1,6 +1,7 @@
 //! Copies one column of a block of notes to other notes of the pattern.
 use super::*;
 use crate::app::roll::tracker::copied::{self, At, Copied, Value, name};
+use crate::components::status::Message;
 use perty_project::authoring::operations::NoteDraft;
 use std::collections::BTreeMap;
 
@@ -56,7 +57,7 @@ impl Roll {
         });
         let text = match Copied::of(t.field, t.corner(&cells), notes) {
             Ok(copied) => {
-                let text = format!("Copied {}", copied.name());
+                let text = Message::info(format!("Copied {}", copied.name()));
                 self.options.tracker.copied.replace(Some(copied));
                 text
             }
@@ -132,9 +133,9 @@ impl Roll {
         let t = &self.tracker;
         if copied.field != t.field {
             let name = copied.name();
-            return self
-                .message
-                .set(format!("{name} copied. Paste in that column"));
+            return self.message.set(Message::warning(format!(
+                "{name} copied. Paste in that column"
+            )));
         }
         let cells = t.cells(&self.edited());
         let block = t.origin.is_some() || cells.len() > 1;
@@ -174,7 +175,7 @@ impl Roll {
             Ok(ops)
         });
         let pattern = bar.id;
-        self.message.set(String::new())?;
+        self.message.set(Message::default())?;
         self.write(ops)?;
         if self.message.get()?.is_empty() {
             let what = if new.is_empty() {
@@ -183,7 +184,7 @@ impl Roll {
                 self.select_new(pattern, &before)?;
                 copied::notes(count)
             };
-            self.message.set(format!("Pasted {what}"))?;
+            self.message.set(Message::info(format!("Pasted {what}")))?;
         }
         Ok(())
     }

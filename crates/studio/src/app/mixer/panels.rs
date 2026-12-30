@@ -1,5 +1,6 @@
 //! The track list and the inspector around the strips. Both follow the selected strip.
 use super::*;
+use crate::components::status::Message;
 use crate::{
     app::{
         objects::Browser,
@@ -13,7 +14,7 @@ use pert_ui::{ToolWindow, component::*};
 pub(super) fn around(
     ui: &Runtime,
     session: &Session,
-    status: &Signal<String>,
+    status: &Signal<Message>,
     strips: Element,
 ) -> Result<Element, RuntimeError> {
     let inspector = Inspector::new(ui, ui.signal(false))?;
@@ -45,7 +46,7 @@ fn tracks_window(
     ui: &Runtime,
     session: &Session,
     inspector: &Inspector,
-    status: &Signal<String>,
+    status: &Signal<Message>,
 ) -> Result<ToolWindow, RuntimeError> {
     const KEY: &str = "track-browser";
     let nav = session.nav.clone();
@@ -106,12 +107,12 @@ fn row(s: &ProjectSnapshot, id: StripId) -> Result<(StripId, String, String, boo
     Ok((id, id.metadata(s)?.name.clone(), source, id.mix(s)?.mute))
 }
 
-fn select(objects: &Browser, status: &Signal<String>, id: StripId) -> Result<(), RuntimeError> {
+fn select(objects: &Browser, status: &Signal<Message>, id: StripId) -> Result<(), RuntimeError> {
     if objects.strip()?.get()? == Some(id) {
         return Ok(());
     }
     if objects.select(id.object())?.is_none() {
-        return status.set(format!("{} removed", id.object().label()));
+        return status.set(Message::warning(format!("{} removed", id.object().label())));
     }
     Ok(())
 }
@@ -191,7 +192,7 @@ impl Selecting {
     pub fn mini(
         child: Element,
         objects: &Browser,
-        status: &Signal<String>,
+        status: &Signal<Message>,
         id: StripId,
         reveal: &Signal<Option<TrackId>>,
     ) -> Self {
@@ -217,7 +218,7 @@ impl Selecting {
             }),
         }
     }
-    pub fn new(child: Element, objects: &Browser, status: &Signal<String>, id: StripId) -> Self {
+    pub fn new(child: Element, objects: &Browser, status: &Signal<Message>, id: StripId) -> Self {
         let (objects, status) = (objects.clone(), status.clone());
         Self {
             child: Some(child),

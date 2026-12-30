@@ -1,6 +1,7 @@
 //! Document-local inspection. A pin keeps an identity, never a copy of its values.
 use super::{canvas::Palette, context::Instruments};
 use crate::components::panels::inspector::{Mode, mode_menu, page, titled, window};
+use crate::components::status::Message;
 use crate::{document::Error, views::patch::PatchNames};
 use pert_ui::{Property, PropertyGrid, ToolWindow, prelude::*};
 use perty_project::{
@@ -133,9 +134,9 @@ fn description(
                     description: value.to_owned(),
                 });
             match saved {
-                Ok(()) => status.set(String::new()),
+                Ok(()) => status.set(Message::default()),
                 Err(error) => {
-                    status.set(error.to_string())?;
+                    status.set(Message::error(error))?;
                     field.set(held.clone())
                 }
             }

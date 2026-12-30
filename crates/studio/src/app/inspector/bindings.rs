@@ -1,5 +1,6 @@
 //! Controls over one instrument's settings. A control proposes a value, the
 //! project accepts or refuses it, and the control shows what the project holds.
+use crate::components::status::Message;
 use crate::{
     app::SongOwner,
     document::{Error, app_error},
@@ -22,7 +23,7 @@ pub(super) type Write<T> =
 pub(super) struct Edit {
     pub owner: SongOwner,
     pub id: InstrumentId,
-    pub status: Signal<String>,
+    pub status: Signal<Message>,
 }
 
 impl Edit {
@@ -52,11 +53,11 @@ impl Edit {
             .and_then(|operation| self.owner.borrow_mut().apply(operation?));
         match outcome {
             Ok(()) => {
-                self.status.set(String::new())?;
+                self.status.set(Message::default())?;
                 Ok(None)
             }
             Err(error) => {
-                self.status.set(error.to_string())?;
+                self.status.set(Message::error(error))?;
                 self.read(|_, instance| read(instance)).map(Some)
             }
         }

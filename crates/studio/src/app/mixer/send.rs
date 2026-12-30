@@ -1,6 +1,7 @@
 //! Send knobs stage a local value. A publication cancels the gesture even
 //! if the route still has the same value at the same address.
 use super::*;
+use crate::components::status::Message;
 use pert_ui::parameter::*;
 use perty_project::{authoring::revision::ProjectRevision, identity::BusId, sampling::UnitValue};
 
@@ -42,7 +43,7 @@ impl SendControl {
         owner: &SongOwner,
         route: Route,
         level: UnitValue,
-        status: &Signal<String>,
+        status: &Signal<Message>,
     ) -> Result<Self, Error> {
         let song = owner.borrow();
         let initial = song.core.snapshot().revision();
@@ -70,9 +71,9 @@ impl SendControl {
                     {
                         host.write_base(row.level.as_normalized().as_f32())?;
                     }
-                    return status.set(error.to_string());
+                    return status.set(Message::error(error));
                 }
-                status.set(String::new())
+                status.set(Message::default())
             })?
         };
         let sender = commit.sender();

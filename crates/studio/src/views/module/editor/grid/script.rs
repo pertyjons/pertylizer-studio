@@ -1,5 +1,6 @@
 //! Compile the saved note source with the same portable compiler used for playback.
 use super::*;
+use crate::components::status::Message;
 use crate::components::toolbar;
 
 pub(super) fn editor(
@@ -27,9 +28,9 @@ pub(super) fn editor(
                 Ok(()) => {
                     pending.saved.set(text.clone())?;
                     pending.base.set(text)?;
-                    at.status.set(String::new())
+                    at.status.set(Message::default())
                 }
-                Err(error) => at.status.set(error.to_string()),
+                Err(error) => at.status.set(Message::error(error)),
             }
         })
         .enabled(changes.clone()),
@@ -42,7 +43,7 @@ pub(super) fn editor(
         Button::new("Reload", move |_| {
             let values = match at.owner.borrow().module_values(at.node) {
                 Ok(values) => values,
-                Err(error) => return at.status.set(error.to_string()),
+                Err(error) => return at.status.set(Message::error(error)),
             };
             let Some(saved) = values.get(&at.path).and_then(Value::as_str) else {
                 return at.status.set("Note Script removed".into());
@@ -50,7 +51,7 @@ pub(super) fn editor(
             pending.saved.set(saved.to_owned())?;
             pending.base.set(saved.to_owned())?;
             pending.text.set(saved.to_owned())?;
-            at.status.set(String::new())
+            at.status.set(Message::default())
         }),
         "Discard the changes and read the project's source again",
     );

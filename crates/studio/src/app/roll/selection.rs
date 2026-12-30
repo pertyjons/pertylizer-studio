@@ -1,5 +1,6 @@
 //! Proposals hold stable note IDs until release. Validate the resulting bar as a whole.
 use super::*;
+use crate::components::status::Message;
 use perty_project::authoring::operations::{AtomicEdit, EditorEdit};
 
 /// Checks new notes against the pattern and each other.
@@ -49,8 +50,7 @@ impl Roll {
             return Ok(());
         }
         let result = self.owner.borrow_mut().apply_all(AtomicEdit::new(ops));
-        self.message
-            .set(result.err().map_or_else(String::new, |e| e.to_string()))
+        self.message.set(Message::outcome(result))
     }
 
     pub(super) fn translate(&self, bar: &Bar, ticks: i64, rows: i16) -> Result<(), RuntimeError> {
@@ -69,7 +69,7 @@ impl Roll {
             candidate.notes.push((note, tone));
             let draft = match bar.replacement(note, tone) {
                 Ok(draft) => draft,
-                Err(error) => return self.message.set(error.to_string()),
+                Err(error) => return self.message.set(Message::error(error)),
             };
             edits.push(Op::Musical(MusicalEdit::ReplaceNote {
                 pattern: PatternTarget::Existing(bar.id),
@@ -127,7 +127,7 @@ impl Roll {
         };
         match ops {
             Ok(ops) => self.batch(ops)?,
-            Err(error) => return self.message.set(error.to_string()),
+            Err(error) => return self.message.set(Message::error(error)),
         }
         if self.message.get()?.is_empty() {
             let snapshot = self.owner.borrow().core.snapshot();

@@ -6,6 +6,7 @@ use super::{
     targets::{Choice, Refusal, Section},
     *,
 };
+use crate::components::status::Message;
 use crate::{
     app::roll,
     components::{status, toolbar},
@@ -24,7 +25,7 @@ const HINT: &str = "Click to add a point · Drag to move it · Drag a hollow han
 /// What the view around the panel shares with it.
 pub(in crate::app) struct Host {
     pub subject: ReadSignal<Subject>,
-    pub message: Signal<String>,
+    pub message: Signal<Message>,
     /// The lane chosen last.
     pub lane: Signal<Option<AutomationLaneId>>,
     /// Scrolls along with the playhead, as the editor above.
@@ -80,9 +81,9 @@ pub(in crate::app) fn window(
         let curves = curves.clone();
         move |state| {
             let Some((_, subject, lane)) = *state else {
-                return String::new();
+                return Message::default();
             };
-            notice::notice(&curves.snapshot(), subject, lane)
+            Message::warning(notice::notice(&curves.snapshot(), subject, lane))
         }
     })?;
     let hint = state.map({
@@ -104,7 +105,12 @@ pub(in crate::app) fn window(
         .fixed()
         .top(header.key("automation-tools"))
         .center(Element::new("automation-curve", editor))
-        .bottom(status::line("automation-note", &warning, &hint)?)
+        .bottom(status::line(
+            "automation-note",
+            &warning,
+            &hint,
+            session.nav.places(),
+        )?)
         .key("automation");
     Ok(ToolWindow::new(KEY, "Automation", body)
         .edge(ToolEdge::Bottom)

@@ -1,5 +1,6 @@
 //! The Effects page: the chain of the shown strip and the controls of one effect in it.
-use super::chain::{Chain, ChainId, Direction, catalogue, refusal};
+use super::chain::{Chain, ChainId, Direction, catalogue};
+use crate::components::status::Message;
 use crate::{
     app::{Retained, roll::panels::source::BrowserRow, shell::views::Views},
     components::toolbar,
@@ -32,7 +33,7 @@ struct State {
     chain: ChainId,
     views: Views,
     icons: Rc<crate::icons::Icons>,
-    message: Signal<String>,
+    message: Signal<Message>,
     /// One for the whole life of the page, because the mounted picker keeps its first.
     picker: QuickPickController,
     selected: Cell<Selected>,
@@ -60,7 +61,7 @@ pub(in crate::app) fn page(
     views: &Views,
     icons: &Rc<crate::icons::Icons>,
     revision: ReadSignal<ProjectRevision>,
-    message: &Signal<String>,
+    message: &Signal<Message>,
     chain: ChainId,
 ) -> Element {
     let state = Rc::new(State {
@@ -310,11 +311,8 @@ impl State {
             .and_then(|chain| make(&chain))
             .and_then(|ops| self.views.apply(ui, ops));
         let applied = result.is_ok();
-        self.message.set(
-            result
-                .err()
-                .map_or_else(String::new, |error| refusal(&error)),
-        )?;
+        self.message
+            .set(result.err().map_or_else(Message::default, Message::from))?;
         Ok(applied)
     }
 }

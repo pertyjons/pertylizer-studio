@@ -1,5 +1,6 @@
 //! Keys that play and write notes. They write only inside the selected clip.
 use super::*;
+use crate::components::status::Message;
 use std::rc::Rc;
 
 const OUTSIDE: &str = "Keys only sound here. They write notes in the one selected clip";
@@ -117,7 +118,7 @@ impl SongTracker {
             return Ok(());
         }
         let result = self.write(&target, &held.tones);
-        let refused = result.err().map(|error| error.to_string());
+        let refused = result.err().map(Message::error);
         match refused {
             Some(reason) => self.message.set(reason),
             // Says which clip was written in, and how many share its pattern.

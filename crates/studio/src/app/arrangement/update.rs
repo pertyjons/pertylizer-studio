@@ -11,6 +11,7 @@ impl Timeline {
             cx.notifier().request();
             cx.request_layout();
         }
+        self.chosen = cx.read_paint(&self.browser.track())?;
         let start = cx.read(&self.start)?;
         self.playhead = cx
             .read_paint(&self.position)?

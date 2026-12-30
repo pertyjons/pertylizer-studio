@@ -1,5 +1,6 @@
 //! Loop suggestions stay in the fields until the user applies them.
 use super::*;
+use crate::components::status::Message;
 use fields::RangeFields;
 use perty_engine::sample::{LoopRegion, PlaybackRegion, SampleFrame as EngineFrame};
 
@@ -88,11 +89,11 @@ impl Editor {
             move |e, snap| {
                 let result = Search::Snap.find(source(snap, sample)?, range.read()?)?;
                 range.show(result)?;
-                e.status.set(format!(
+                e.status.set(Message::info(format!(
                     "Range snapped · {}–{}",
                     result.start().as_u64(),
                     result.end().as_u64()
-                ))?;
+                )))?;
                 Ok(())
             },
         )
@@ -139,11 +140,11 @@ impl Editor {
                 if let Some(toggle) = &enabled {
                     toggle.set(true)?;
                 }
-                e.status.set(format!(
+                e.status.set(Message::info(format!(
                     "Loop suggested · {}–{} · apply to save",
                     result.start().as_u64(),
                     result.end().as_u64()
-                ))?;
+                )))?;
                 Ok(())
             },
         ));

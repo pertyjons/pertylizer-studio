@@ -1,5 +1,6 @@
 //! Projects document changes onto the mounted canvas.
 use super::*;
+use crate::components::status::Message;
 
 impl Palette {
     /// Brings the instruments, their names and settings to the project's values.
@@ -85,7 +86,7 @@ impl Palette {
         owner: &Rc<RefCell<Song>>,
         old: &ProjectSnapshot,
     ) -> Result<(), Error> {
-        self.action_status.set(String::new())?;
+        self.action_status.set(Message::default())?;
         let new = owner.borrow().core.snapshot();
         let root = self.root.borrow().clone().ok_or("Studio is closed")?;
         for (key, editor) in &self.instruments {
@@ -149,7 +150,9 @@ impl Palette {
         let old = owner.borrow().core.snapshot();
         let edits = crate::app::removal::instrument(&old, editor.id)?;
         if owner.borrow().script_differs(editor.id, &old)? {
-            return Err("Apply or revert the text in the Script editor first".into());
+            return Err(Box::new(Message::warning(
+                "Apply or revert the text in the Script editor first",
+            )));
         }
         self.commit(ui, owner, &old, edits)
     }
@@ -173,9 +176,12 @@ impl Palette {
             .ok_or("Module removed")?;
         let shown = self.editing.get()?.is_some_and(|shown| shown.node == node);
         if shown && owner.borrow().script_differs(editor.id, &old)? {
-            return Err("Apply or revert the text in the Script editor first".into());
+            return Err(Box::new(Message::warning(
+                "Apply or revert the text in the Script editor first",
+            )));
         }
-        let edits = crate::app::removal::module(data, graph, &channel.insert_order, node);
+        let edits =
+            crate::app::removal::module(data, graph, &channel.insert_order, editor.id, node)?;
         self.commit(ui, owner, &old, edits)?;
         if shown {
             self.close_script(&owner.borrow())?;

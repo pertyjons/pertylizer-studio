@@ -1,6 +1,7 @@
 //! Keys and pointer over the song.
 use super::*;
 use crate::app::objects::Object;
+use crate::components::status::Message;
 use entry::Entry;
 
 impl SongTracker {
@@ -33,19 +34,23 @@ impl SongTracker {
             return Ok(());
         };
         let text = match self.clip(plan) {
-            None => "There is no clip here".to_owned(),
-            Some(clip) if let Some(problem) = plan.problem(clip) => {
-                format!("The notes of {} cannot be shown. {problem}", clip.label)
-            }
+            None => Message::info("There is no clip here"),
+            Some(clip) if let Some(problem) = plan.problem(clip) => Message::warning(format!(
+                "The notes of {} cannot be shown. {problem}",
+                clip.label
+            )),
             Some(clip) if self.is_armed(clip.id)? => {
                 let same = |other: &&Clip| other.pattern == clip.pattern;
                 let clips = plan.groups.iter().flat_map(|group| &group.clips);
                 match clips.filter(same).count() {
-                    0 | 1 => format!("{} · Selected clip", clip.label),
-                    many => format!("{} · Selected clip · {many} clips share it", clip.label),
+                    0 | 1 => Message::info(format!("{} · Selected clip", clip.label)),
+                    many => Message::info(format!(
+                        "{} · Selected clip · {many} clips share it",
+                        clip.label
+                    )),
                 }
             }
-            Some(clip) => format!("{} · Enter selects the clip", clip.label),
+            Some(clip) => Message::info(format!("{} · Enter selects the clip", clip.label)),
         };
         self.message.set(text)
     }
@@ -56,7 +61,7 @@ impl SongTracker {
             return Ok(());
         };
         let Some(clip) = self.clip(plan) else {
-            return self.message.set("There is no clip here".into());
+            return self.message.set(Message::info("There is no clip here"));
         };
         let objects = &self.nav.objects;
         if objects.select(Object::Placement(clip.id))?.is_none()
@@ -74,7 +79,7 @@ impl SongTracker {
         if missing.is_empty() {
             self.tell()
         } else {
-            self.message.set(missing)
+            self.message.set(Message::warning(missing))
         }
     }
 

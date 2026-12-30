@@ -1,5 +1,6 @@
 //! Project-level parameter browser. Cards and rows consume the same module spec.
 use super::*;
+use crate::components::status::Message;
 use crate::views::outline::Outline;
 use perty_project::authoring::parameter_fields::grid::GridSource;
 
@@ -29,7 +30,7 @@ pub(crate) fn project_parameters(
         graphs.insert(grid.id, format!("{} · note grid", grid.name));
     }
     let mut tree = Outline::default();
-    let status = ui.signal(String::new());
+    let status = ui.signal(Message::default());
     for (graph, name) in &graphs {
         tree.add("", &format!("graph-{}", graph.as_u64()), name.clone());
     }
@@ -95,7 +96,7 @@ pub(crate) fn project_parameters(
     }
     Ok(Column::new([
         pert_ui::Tree::new(&controller, MetricRole::ControlHeight)?.key("project-parameters-tree"),
-        Label::new(status.read_only())
+        Label::new(status.map(Message::to_string)?)
             .reserve_line(true)
             .key("field-status"),
     ])

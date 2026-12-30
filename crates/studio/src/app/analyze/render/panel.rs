@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::Session;
+use crate::components::status::Message;
 use crate::components::{panels, toolbar};
 use pert_ui::{Choice, ScrollArea, Select, TextField, component::EventContext};
 
@@ -77,7 +78,7 @@ impl Editor {
                     rate,
                 ) {
                     Ok(bars) => bars,
-                    Err(e) => return message.set(e.to_string()),
+                    Err(e) => return message.set(Message::error(e)),
                 };
                 let token = Arc::new(AtomicBool::new(false));
                 let snapshot = owner.borrow().core.snapshot();
@@ -88,7 +89,7 @@ impl Editor {
                     return message.set("Capture queue busy".into());
                 }
                 cancel.replace(token);
-                message.set("Rendering…".into())
+                message.set(Message::info("Rendering…"))
             }),
             "Render these bars of the arrangement and analyze them",
         ));
@@ -144,7 +145,7 @@ impl Editor {
                     player.analysis_rate(),
                 ) {
                     Ok(r) => r,
-                    Err(e) => return message.set(e.to_string()),
+                    Err(e) => return message.set(Message::error(e)),
                 };
                 let token = Arc::new(AtomicBool::new(false));
                 let snapshot = owner.borrow().core.snapshot();
@@ -155,7 +156,7 @@ impl Editor {
                     return message.set("Capture queue busy".into());
                 }
                 cancel.replace(token);
-                message.set("Rendering…".into())
+                message.set(Message::info("Rendering…"))
             }),
             "Render one note of this instrument and analyze it",
         ));
@@ -165,7 +166,7 @@ impl Editor {
             "cancel-render",
             Button::new("Cancel render", move |_| {
                 cancel.cancel();
-                message.set("Render cancelled".into())
+                message.set(Message::info("Render cancelled"))
             }),
             "Stop the render in progress",
         ));
@@ -195,11 +196,11 @@ impl Editor {
                         Ok(excerpt) => {
                             cancel.cancel();
                             notice.set(match actions.try_send(Action::Inspect(excerpt)) {
-                                Ok(()) => "Inspecting selected interval".into(),
+                                Ok(()) => Message::info("Inspecting selected interval"),
                                 Err(_) => "Analyzer busy".into(),
                             })
                         }
-                        Err(e) => notice.set(e.to_string()),
+                        Err(e) => notice.set(Message::error(e)),
                     }
                 }),
                 "Analyze only the part of B between Listen from and Until",
@@ -224,7 +225,7 @@ impl Editor {
                 &format!("listen-{name}"),
                 Button::new(format!("Play {name}"), move |_| {
                     let Some(clip) = play()? else {
-                        return message.set(format!("No {name} capture"));
+                        return message.set(Message::warning(format!("No {name} capture")));
                     };
                     let Some(player) = playback.upgrade() else {
                         return Ok(());
@@ -238,12 +239,12 @@ impl Editor {
                     let label = clip.label.clone();
                     let excerpt = match clip.excerpt(&start.get()?, &end.get()?) {
                         Ok(range) => range,
-                        Err(err) => return message.set(err.to_string()),
+                        Err(err) => return message.set(Message::error(err)),
                     };
                     message.set(if player.capture(excerpt)? {
-                        format!("Playing {name} · {label}")
+                        Message::info(format!("Playing {name} · {label}"))
                     } else {
-                        format!("Preview unavailable · {}", player.status().get()?)
+                        Message::error(format!("Preview unavailable · {}", player.status().get()?))
                     })
                 }),
                 format!("Play capture {name} between Listen from and Until"),
@@ -255,12 +256,12 @@ impl Editor {
                 &format!("export-{name}"),
                 Button::new(format!("Export {name}"), move |_: &mut EventContext| {
                     let Some(clip) = selected()? else {
-                        return message.set(format!("No {name} capture"));
+                        return message.set(Message::warning(format!("No {name} capture")));
                     };
                     if tx.try_send(Job::Export(clip, path.get()?.into())).is_err() {
                         return message.set("Export queue busy".into());
                     }
-                    message.set(format!("Exporting {name}…"))
+                    message.set(Message::info(format!("Exporting {name}…")))
                 }),
                 format!("Save capture {name} to the path above"),
             ));

@@ -1,4 +1,5 @@
 use super::*;
+use crate::components::status::Message;
 use patch::probes::Action;
 
 impl Palette {
@@ -45,8 +46,10 @@ impl Palette {
                         Action::Branch(source) => {
                             let result = owner.apply_action(ui, &key, Edit::Monitor(source), None);
                             owner.action_status.set(match result {
-                                Ok(()) => "Signal monitor added · choose Live to listen".into(),
-                                Err(error) => error.to_string(),
+                                Ok(()) => {
+                                    Message::info("Signal monitor added · choose Live to listen")
+                                }
+                                Err(error) => Message::error(error),
                             })
                         }
                         Action::Listen(target) => (owner.monitor.open)(ui, target),

@@ -2,6 +2,7 @@
 use super::roll::panels::source::{Item, Transfer};
 use super::*;
 use crate::app::curves::bindings;
+use crate::components::status::Message;
 use perty_project::{authoring::operations::AtomicEdit, identity::InstrumentId};
 
 // Even a forbidden drop must keep the timeline still under the pointer.
@@ -83,7 +84,7 @@ impl Timeline {
                 let id = match placed {
                     Ok(id) => id,
                     Err(error) => {
-                        self.message.set(error.to_string())?;
+                        self.message.set(Message::error(error))?;
                         return Ok(false);
                     }
                 };
@@ -100,17 +101,17 @@ impl Timeline {
                     bindings::instrumented(&self.owner.borrow().core.snapshot(), track, Some(id));
                 let applied = self.owner.borrow_mut().apply_all(AtomicEdit::new(ops));
                 if let Err(error) = applied {
-                    self.message.set(error.to_string())?;
+                    self.message.set(Message::error(error))?;
                     return Ok(false);
                 }
                 self.inspector.track(&self.browser, track)?;
                 let missing = self.missing(|clip| clip.track == track);
                 self.message.set(if missing.is_empty() {
-                    format!(
+                    Message::info(format!(
                         "Track {} now uses instrument {}",
                         track.as_u64(),
                         id.as_u64()
-                    )
+                    ))
                 } else {
                     missing
                 })?;

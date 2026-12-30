@@ -1,5 +1,6 @@
 //! Pointer and keyboard gestures on the note grid.
 use super::*;
+use crate::components::status::Message;
 
 impl Roll {
     pub(super) fn pointer_gesture(
@@ -140,7 +141,7 @@ impl Roll {
                     return Ok(InputOutcome::Handled);
                 }
                 cx.capture_pointer()?;
-                self.message.set(String::new())?;
+                self.message.set(Message::default())?;
                 if !original.is_some_and(|(id, _)| self.marked.contains(&id)) {
                     self.marked = original.map(|(id, _)| id).into_iter().collect();
                 }

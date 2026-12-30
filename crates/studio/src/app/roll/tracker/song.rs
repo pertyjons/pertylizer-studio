@@ -14,6 +14,7 @@ mod switch;
 use super::*;
 use crate::app::workspace::Navigation;
 use crate::components::plus_minus::PlusMinus;
+use crate::components::status::Message;
 use pert_ui::{Orientation, ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
 use perty_project::{
     authoring::operations::AtomicEdit,
@@ -56,7 +57,7 @@ pub(in crate::app::roll) struct SongTracker {
     revision: ReadSignal<ProjectRevision>,
     settings: Settings,
     follow: Signal<bool>,
-    message: Signal<String>,
+    message: Signal<Message>,
     nav: Navigation,
     inspector: inspector::Inspector,
     position: ReadSignal<Option<SongTick>>,
@@ -105,7 +106,7 @@ impl SongTracker {
         inspector: inspector::Inspector,
         settings: Settings,
         follow: Signal<bool>,
-        message: Signal<String>,
+        message: Signal<Message>,
     ) -> Result<Self, RuntimeError> {
         Ok(Self {
             owner: session.owner.clone(),

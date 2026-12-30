@@ -4,7 +4,7 @@ use pert_ui::{Icon, MetricRole, SelectableText, TextSelection, TextStyle, compon
 use std::cell::RefCell;
 
 impl Level {
-    fn marker(self) -> (Icon, ColorRole) {
+    pub(crate) fn marker(self) -> (Icon, ColorRole) {
         match self {
             Self::Error => (Icon::Error, ColorRole::Error),
             Self::Warning => (Icon::Warning, ColorRole::Warning),

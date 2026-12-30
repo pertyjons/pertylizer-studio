@@ -1,5 +1,6 @@
 //! One audition cursor per map. Editing a zone never retunes the cursor.
 use super::*;
+use crate::components::status::Message;
 use pert_ui::{Choice, InlineSelect};
 use perty_project::{graph::NodeDefinition, identity::InstrumentId, notes::NoteVelocity};
 use perty_render::owned_patch::jobs::{MidiVelocityByte, audition::Audition};
@@ -123,7 +124,7 @@ impl Cursor {
             e.listen(Preview::new(z.sample(), z.settings(), note))?;
             format!("Source · MIDI {} · Zone {}", note.as_u8(), z.id().as_u64())
         };
-        e.status.set(message)?;
+        e.status.set(Message::info(message))?;
         Ok(())
     }
 }
@@ -169,7 +170,7 @@ impl Editor {
         if selected != Target::Source && !options.iter().any(|(t, _)| *t == selected) {
             cursor.target.set(Target::Source)?;
             self.status
-                .set("Map binding removed · Source selected".into())?;
+                .set(Message::info("Map binding removed · Source selected"))?;
         }
         let hint = match options.len() {
             0 => "Source only · no instrument uses this map",

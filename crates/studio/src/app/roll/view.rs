@@ -1,5 +1,6 @@
 //! The pattern workspace and its editor surface.
 use super::*;
+use crate::components::status::Message;
 use crate::{
     app::curves::{self, Subject},
     components::{status, toolbar},
@@ -15,7 +16,7 @@ pub(super) const DOCKED_HEIGHT: f32 = TOP + 13. * 8.;
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let nav = &session.nav;
     let selected = nav.objects.pattern()?;
-    let message = ui.signal(String::new());
+    let message = ui.signal(Message::default());
     let owner = session.owner.clone();
     let navigation = nav.clone();
     let feedback = message.clone();
@@ -32,7 +33,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         let result =
             phrase::empty().and_then(|draft| owner.borrow_mut().apply(Op::CreatePattern(draft)));
         if let Err(e) = result {
-            return feedback.set(e.to_string());
+            return feedback.set(Message::error(e));
         }
         let after = owner.borrow().core.snapshot();
         let Some(p) = after.document().data().patterns.iter().find(|p| {
@@ -50,7 +51,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         }
         navigation.visit(Editor::Object(Object::Pattern(p.id)))?;
         next.pattern(p.id)?;
-        feedback.set(String::new())
+        feedback.set(Message::default())
     });
     let target = session.instruments.target();
     let names = session.instruments.names();
@@ -77,9 +78,11 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             match Bar::read(&owner.borrow().core.snapshot(), id) {
                 Ok(bar) => {
                     if audition.play_bar(instrument, bar)? {
-                        feedback.set(String::new())
+                        feedback.set(Message::default())
                     } else {
-                        feedback.set("Could not start loop. Check the preview status".into())
+                        feedback.set(Message::error(
+                            "Could not start loop. Check the preview status",
+                        ))
                     }
                 }
                 Err(reason) => feedback.set(reason.into()),
@@ -166,7 +169,12 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             inspector.details_open(ui)?,
             inspector.transform.clone(),
         ))
-        .bottom(status::line("roll-help", &message.read_only(), &hint)?)
+        .bottom(status::line(
+            "roll-help",
+            &message.read_only(),
+            &hint,
+            session.nav.places(),
+        )?)
         .key("roll"))
 }
 
@@ -174,7 +182,7 @@ pub(in crate::app) fn editor(
     ui: &Runtime,
     session: &Session,
     selected: ReadSignal<Option<PatternId>>,
-    message: Signal<String>,
+    message: Signal<Message>,
     key: &str,
     inspector: inspector::Inspector,
 ) -> Result<Element, RuntimeError> {
@@ -206,7 +214,7 @@ fn surface(
     ui: &Runtime,
     session: &Session,
     selected: ReadSignal<Option<PatternId>>,
-    message: Signal<String>,
+    message: Signal<Message>,
     key: &str,
     inspector: inspector::Inspector,
     bar: toolbar::Tools,

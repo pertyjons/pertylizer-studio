@@ -1,5 +1,6 @@
 //! Compact controls for Arrangement, using the same parameters as Mixer.
 use super::*;
+use crate::components::status::Message;
 
 use pert_ui::{ToolEdge, ToolWindow};
 use perty_project::identity::InstrumentId;
@@ -106,7 +107,7 @@ pub(in crate::app) fn window(
             .align(Align::Stretch)
             .key("mini-strips")
     });
-    let status = Label::new(session.mixer.status.read_only())
+    let status = Label::new(session.mixer.status.map(Message::to_string)?)
         .style(TextStyle::Caption)
         .overflow(pert_ui::TextOverflow::Wrap)
         .key("mini-status");
@@ -186,7 +187,7 @@ fn patch(
     nav: &crate::app::workspace::Navigation,
     projection: &Rc<crate::app::patch::canvas::Palette>,
     owner: &SongOwner,
-    status: &Signal<String>,
+    status: &Signal<Message>,
     track_id: TrackId,
     instrument: InstrumentId,
 ) -> Element {
@@ -201,7 +202,7 @@ fn patch(
         if !projection.open_instrument(instrument)? {
             return status.set("This instrument is unavailable in Patch Editor".into());
         }
-        status.set(String::new())?;
+        status.set(Message::default())?;
         open(cx)
     });
     toolbar::explained(

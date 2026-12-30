@@ -1,6 +1,7 @@
 //! Typed edits of the notes of one pattern.
 use super::*;
 use crate::app::roll::tracker::entry::{Command, Targets};
+use crate::components::status::Message;
 use perty_project::notes::Note;
 
 impl Entry for Roll {
@@ -39,7 +40,7 @@ impl Entry for Roll {
             |id| (self.bar.as_ref()).is_ok_and(|bar| bar.note(id).is_ok_and(|note| code.on(note)));
         self.edited().into_iter().all(has)
     }
-    fn message(&self) -> &Signal<String> {
+    fn message(&self) -> &Signal<Message> {
         &self.message
     }
     fn stop_following(&self) -> Result<(), RuntimeError> {
@@ -84,7 +85,7 @@ impl Roll {
     ) -> Result<(), RuntimeError> {
         match ops {
             Ok(ops) => self.batch(ops),
-            Err(error) => self.message.set(error.to_string()),
+            Err(error) => self.message.set(Message::error(error)),
         }
     }
 }

@@ -1,6 +1,7 @@
 //! The menu that copies, replaces and clears all the points of a lane.
 use super::*;
 use crate::app::curves::clipboard::{Copied, count};
+use crate::components::status::Message;
 
 impl Curves {
     pub(super) fn lane_actions(
@@ -18,7 +19,8 @@ impl Curves {
         let (copy, held) = (self.clone(), lane.clone());
         let copying = MenuItem::new("copy-points", "Copy all points", move |_| {
             copy.copied.set(Some(Copied::new(&held.points, stepped)))?;
-            copy.message.set(format!("Copied {}", count(&held.points)))
+            copy.message
+                .set(Message::info(format!("Copied {}", count(&held.points))))
         });
         let (paste, held) = (self.clone(), lane.clone());
         let pasting = MenuItem::new(
@@ -30,7 +32,7 @@ impl Curves {
                 };
                 match copied.fit(stepped, end) {
                     Ok(points) => paste.replace(revision, owner, &held, points, "Pasted"),
-                    Err(error) => paste.message.set(error.to_string()),
+                    Err(error) => paste.message.set(Message::error(error)),
                 }
             },
         );
@@ -77,6 +79,7 @@ impl Curves {
         } else {
             points
         };
-        self.message.set(format!("{verb} {}", count(told)))
+        self.message
+            .set(Message::info(format!("{verb} {}", count(told))))
     }
 }

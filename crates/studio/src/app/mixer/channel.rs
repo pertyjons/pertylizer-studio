@@ -1,5 +1,6 @@
 //! How a strip looks: its heading at the top and its fader at the bottom.
 use super::*;
+use crate::components::status::Message;
 
 pub(super) fn volume(binding: &Binding) -> Element {
     Fader::new(binding.parameter.clone())
@@ -118,8 +119,7 @@ pub(super) fn switches(owner: &SongOwner, bank: &Rc<Mixer>, h: &Header, prefix: 
                     Some(track) => bank.isolate(&owner, track),
                     None => mute(&owner, id),
                 };
-                bank.status
-                    .set(result.err().map_or_else(String::new, |e| e.to_string()))
+                bank.status.set(Message::outcome(result))
             })
             .glyph(letter)
             .key(format!("{prefix}{key}-{}", id.number())),

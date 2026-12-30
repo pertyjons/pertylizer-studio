@@ -9,6 +9,7 @@ pub(in crate::app) use notes::position;
 pub(in crate::app) use objects::modulators::grids;
 
 use super::*;
+use crate::components::status::Message;
 use crate::{
     app::{curves::Subject, mixer::strips::StripId},
     components::toolbar,
@@ -256,7 +257,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<String>,
+        message: &Signal<Message>,
     ) -> Result<ToolWindow, RuntimeError> {
         let objects = session.nav.objects.clone();
         let shown = ReadSignal::combine(
@@ -287,7 +288,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<String>,
+        message: &Signal<Message>,
     ) -> Result<ToolWindow, RuntimeError> {
         let shown = ReadSignal::combine(
             (
@@ -315,7 +316,7 @@ impl Inspector {
         &self,
         ui: &Runtime,
         session: &Session,
-        message: &Signal<String>,
+        message: &Signal<Message>,
         shown: ReadSignal<Option<Target>>,
         empty: &'static str,
         home: Workspace,
@@ -379,7 +380,7 @@ impl Inspector {
 struct Form {
     owner: SongOwner,
     revision: ProjectRevision,
-    message: Signal<String>,
+    message: Signal<Message>,
     inspector: Inspector,
     objects: crate::app::shell::objects::Browser,
 }
@@ -422,11 +423,11 @@ impl Form {
         };
         match result {
             Ok(()) => {
-                self.message.set(String::new())?;
+                self.message.set(Message::default())?;
                 Ok(true)
             }
             Err(error) => {
-                self.message.set(error.to_string())?;
+                self.message.set(Message::error(error))?;
                 Ok(false)
             }
         }

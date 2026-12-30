@@ -51,7 +51,7 @@ pub(super) fn build(
     };
     // The Script the Script editor shows, by instrument and node.
     let editing = ui.signal(None::<canvas::Editing>);
-    let action_status = ui.signal(String::new());
+    let action_status = ui.signal(status::Message::default());
 
     let default = data
         .instruments
@@ -143,7 +143,7 @@ pub(super) fn build(
         .fixed()
         .top(header)
         .center(editor.key("editor"))
-        .bottom(status::line("cable-status", &message, &hint)?);
+        .bottom(status::line("cable-status", &message, &hint, nav.places())?);
 
     Ok(Patch {
         revision,

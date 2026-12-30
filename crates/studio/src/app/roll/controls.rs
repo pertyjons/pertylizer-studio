@@ -1,6 +1,7 @@
 //! Shared pattern controls and time-aligned, noninteractive reference notes.
 use super::*;
 use crate::components::interval::FollowAnchor;
+use crate::components::status::Message;
 use crate::components::toolbar;
 use pert_ui::Icon;
 use perty_project::{
@@ -60,7 +61,7 @@ pub(super) fn tools(
     ui: &Runtime,
     session: &Session,
     selected: &ReadSignal<Option<PatternId>>,
-    message: &Signal<String>,
+    message: &Signal<Message>,
     prefix: &str,
     inspector: &inspector::Inspector,
     bar: toolbar::Tools,
@@ -193,7 +194,7 @@ pub(super) fn tools(
                         note_graph: p.note_graph,
                     },
                 }));
-            feedback.set(result.err().map_or_else(String::new, |e| e.to_string()))
+            feedback.set(Message::outcome(result))
         }));
     }
     let owner = session.owner.clone();

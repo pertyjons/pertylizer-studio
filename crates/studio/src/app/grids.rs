@@ -6,6 +6,7 @@ use super::{
     workspace::Navigation,
 };
 use crate::{
+    components::status::{Follow, Message},
     document::{Error, app_error},
     views::{
         graph::{CanvasAction, CanvasMemory, Origin},
@@ -76,7 +77,7 @@ impl Editors {
         let snapshot = self.owner.borrow().core.snapshot();
         let data = snapshot.document().data();
         let grid = self.selected(view)?.and_then(|id| Grid::find(data, id));
-        let status = ui.signal(String::new());
+        let status = ui.signal(Message::default());
         let state = if let Some(g) = grid {
             use std::collections::btree_map::Entry;
             match self.states.borrow_mut().entry(g.id()) {
@@ -95,7 +96,10 @@ impl Editors {
             ui,
             "Right-click to add a module · Drag between sockets to connect · Drag titles to move · Middle-drag to pan · Ctrl+wheel to zoom",
         );
-        let line = crate::components::status::line("grid-status", &status.read_only(), &hint)?;
+        let places = (self.nav.get().and_then(|nav| nav()))
+            .map_or_else(|| -> Follow { Rc::new(|_, _| Ok(())) }, |nav| nav.places());
+        let line =
+            crate::components::status::line("grid-status", &status.read_only(), &hint, places)?;
         Ok(RegionLayout::new()
             .fixed()
             .top(tools)

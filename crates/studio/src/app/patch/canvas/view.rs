@@ -1,5 +1,6 @@
 //! The canvas element and its context menu.
 use super::edit::Edit;
+use crate::components::status::Message;
 mod actions;
 mod gestures;
 mod pick;
@@ -38,8 +39,8 @@ impl Palette {
                             .and_then(|e| e.memory.menu_position.take());
                         let result = owner.apply_action(ui, &key, Edit::Command(&kind), position);
                         owner.action_status.set(match result {
-                            Ok(()) => format!("Added {label}"),
-                            Err(error) => error.to_string(),
+                            Ok(()) => Message::info(format!("Added {label}")),
+                            Err(error) => Message::error(error),
                         })
                     })?;
                     Ok(())

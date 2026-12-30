@@ -309,7 +309,7 @@ fn an_automated_effect_stays_and_says_why() -> Result<(), Error> {
         .err()
         .ok_or("removed")?;
     assert!(
-        refusal(&error).starts_with("This effect is still used by"),
+        (error.to_string()).starts_with("This module is used by automation of the whole song"),
         "{error}"
     );
     assert_eq!(

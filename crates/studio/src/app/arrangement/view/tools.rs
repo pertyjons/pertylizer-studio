@@ -1,5 +1,6 @@
 //! The Arrangement tab's own toolbar.
 use super::*;
+use crate::components::status::Message;
 use crate::components::{interval::Geometry, toolbar};
 use pert_ui::Icon;
 use std::{cell::Cell, rc::Rc};
@@ -62,7 +63,7 @@ fn scroll(session: &Session, shared: &Shared) -> [Element; 2] {
             tracking.set(false)?;
             let delta = if forward { 1 } else { -1 };
             at.set(at.get()?.saturating_add(delta))?;
-            feedback.set(String::new())
+            feedback.set(Message::default())
         })
     })
 }
@@ -110,16 +111,16 @@ fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError
             if let Err(e) =
                 edit::add_track(&snapshot, id).and_then(|op| owner.borrow_mut().apply(op))
             {
-                return feedback.set(e.to_string());
+                return feedback.set(Message::error(e));
             }
             let count = edit::tracks(&snapshot).count();
             page.set(count / usize::from(ROWS) * usize::from(ROWS))?;
             let data = snapshot.document().data();
             let name = data.instruments.iter().find(|i| i.id == id);
-            feedback.set(name.map_or_else(
+            feedback.set(Message::info(name.map_or_else(
                 || "Added track".to_owned(),
                 |i| format!("Added track for {}", i.name),
-            ))
+            )))
         },
     ))
 }
@@ -150,8 +151,8 @@ fn remove_track(
             let (views, feedback, page) = (views.clone(), feedback.clone(), page.clone());
             cx.defer(move |ui| {
                 let ops = crate::app::removal::track(&views.snapshot(), id);
-                if let Err(error) = views.apply(ui, ops) {
-                    return feedback.set(crate::app::removal::refusal("track", &error));
+                if let Err(error) = ops.and_then(|ops| views.apply(ui, ops)) {
+                    return feedback.set(error.into());
                 }
                 // The page can have lost its only track.
                 let last = edit::tracks(&views.snapshot()).count().saturating_sub(1);
@@ -159,7 +160,7 @@ fn remove_track(
                 if page.get()? > first {
                     page.set(first)?;
                 }
-                feedback.set("Track removed. Patterns retained".into())
+                feedback.set(Message::info("Track removed. Patterns retained"))
             })?;
             Ok(())
         },
@@ -196,8 +197,8 @@ fn remove_placement(
                 .borrow_mut()
                 .apply(Op::Delete(DeleteEntity::Placement(id)));
             feedback.set(match result {
-                Ok(()) => "Placement removed. Pattern retained".into(),
-                Err(e) => e.to_string(),
+                Ok(()) => Message::info("Placement removed. Pattern retained"),
+                Err(e) => Message::error(e),
             })
         },
     ))

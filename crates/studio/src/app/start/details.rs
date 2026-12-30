@@ -1,6 +1,7 @@
 //! The instrument chosen in the list and what the open project holds, or the recent
 //! project picked instead.
 use super::recent;
+use crate::components::status::Message;
 use crate::{
     app::{
         Session, SongOwner, files::recent::Summary, inspector::instrument::category_name,
@@ -80,13 +81,13 @@ fn find(data: &ProjectCandidate, id: InstrumentId) -> Option<&InstrumentInstance
 }
 
 /// The name of the open project, which a double click opens for editing.
-fn song_name(owner: &SongOwner, status: &Signal<String>, name: &str) -> Element {
+fn song_name(owner: &SongOwner, status: &Signal<Message>, name: &str) -> Element {
     let (owner, status) = (owner.clone(), status.clone());
     let field = InlineText::controlled(name, move |_, name| {
         let edit = ProjectOperation::SetSongName(name.trim().to_owned());
         match owner.borrow_mut().apply(edit) {
             Ok(()) => Ok(()),
-            Err(error) => status.set(format!("Name not changed · {error}")),
+            Err(error) => status.set(Message::error(format!("Name not changed · {error}"))),
         }
     })
     .style(TextStyle::Heading)

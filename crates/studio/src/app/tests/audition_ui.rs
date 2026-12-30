@@ -123,7 +123,7 @@ impl Lab {
         loop {
             Driver::new(&mut self.ui).settle()?;
             let status = self.session.audition.status().get()?;
-            if ready(&self.session, &status) {
+            if ready(&self.session, &status.to_string()) {
                 return Ok(());
             }
             if Instant::now() >= deadline {

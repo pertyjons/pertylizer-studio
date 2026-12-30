@@ -1,4 +1,5 @@
 use super::*;
+use crate::components::status::Message;
 use perty_core::DeviceSampleRate;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -150,7 +151,7 @@ impl Editor {
     ) -> Result<(), RuntimeError> {
         match source.resolve(&self.owner.borrow().core.snapshot()) {
             Ok(next) => self.navigate(cx, next),
-            Err(e) => self.status.set(e.to_string()),
+            Err(e) => self.status.set(Message::error(e)),
         }
     }
     pub(super) fn analyze(
@@ -176,7 +177,7 @@ impl Editor {
                 };
                 let source = match source() {
                     Ok(s) => s,
-                    Err(e) => return editor.status.set(e.to_string()),
+                    Err(e) => return editor.status.set(Message::error(e)),
                 };
                 let snapshot = editor.owner.borrow().core.snapshot();
                 if editor.playback.analyze.sample(snapshot, source)? {

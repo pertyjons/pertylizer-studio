@@ -1,4 +1,5 @@
 use super::{super::returns, *};
+use crate::components::status::{Message, Place};
 use crate::song::Song;
 use perty_project::{authoring::operations::AtomicEdit, sampling::UnitValue};
 
@@ -99,11 +100,13 @@ fn a_return_in_use_is_kept_and_says_why() -> Result<(), Error> {
             position: TapPosition::PreEffects,
         }),
     }))?;
-    let ops = returns::removal(&song.core.snapshot(), bus)?;
-    let error = (song.apply_all(AtomicEdit::new(ops)).err()).ok_or("removed")?;
+    let error = returns::removal(&song.core.snapshot(), bus);
+    let message = Message::from(error.err().ok_or("removed")?);
     assert!(
-        crate::app::removal::refusal("return", &error).starts_with("This return is still used by")
+        message.contains("This return is used by instrument"),
+        "{message}"
     );
+    assert_eq!(message.places(), [Place::Instrument(instrument)]);
     assert_eq!(all(&song.core.snapshot()).count(), 3);
     Ok(())
 }

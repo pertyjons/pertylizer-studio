@@ -2,11 +2,12 @@
 mod source;
 mod tools;
 use super::*;
+use crate::components::status::Message;
 use crate::{app::curves, components::status};
 
 /// What the tools and the timeline both change.
 struct Shared {
-    message: Signal<String>,
+    message: Signal<Message>,
     copy: Signal<bool>,
     start: Signal<i32>,
     offset: Signal<usize>,
@@ -18,11 +19,11 @@ struct Shared {
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
     let shared = Shared {
-        message: ui.signal(String::new()),
+        message: ui.signal(Message::default()),
         copy: ui.signal(false),
         start: ui.signal(0),
         offset: ui.signal(0),
-        reveal_track: ui.signal(None),
+        reveal_track: session.nav.objects.reveal.clone(),
         follow: ui.signal(false),
         patterns: inspector.follow_clips.clone(),
     };
@@ -100,6 +101,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
             "placement-status",
             &message.read_only(),
             &hint,
+            session.nav.places(),
         )?)
         .key("arrange"))
 }
@@ -156,6 +158,7 @@ fn timeline(
         clicks: pert_ui::ClickCounter::new(),
 
         marked: BTreeSet::new(),
+        chosen: None,
         shared: BTreeSet::new(),
         tip: pert_ui::DragTooltip::new(ui),
         drag: None,

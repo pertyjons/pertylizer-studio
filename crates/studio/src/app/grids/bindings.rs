@@ -1,5 +1,6 @@
 //! Reuse the pattern property edit so pattern and grid views share history.
 use super::*;
+use crate::components::status::Message;
 use pert_ui::{Menu, MenuItem};
 use perty_project::{
     authoring::operations::{MusicalEdit, PatternProperties, PatternTarget},
@@ -11,7 +12,7 @@ impl Editors {
         self: &Rc<Self>,
         ui: &impl pert_ui::StateOwner,
         graph: GraphId,
-        status: &Signal<String>,
+        status: &Signal<Message>,
     ) -> Result<Option<Element>, Error> {
         let snapshot = self.owner.borrow().core.snapshot();
         let mut items = Vec::new();
@@ -34,7 +35,7 @@ impl Editors {
                         if let Some(editors) = weak.upgrade()
                             && let Err(error) = editors.bind(ui, graph, id, bound)
                         {
-                            status.set(error.to_string())?;
+                            status.set(Message::error(error))?;
                         }
                         Ok(())
                     })?;

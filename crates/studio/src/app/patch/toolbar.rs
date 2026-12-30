@@ -1,6 +1,7 @@
 //! The Patch tab's own toolbar.
 use super::*;
 use crate::app::canvas_tools::view_tools;
+use crate::components::status::Message;
 use crate::components::toolbar;
 use pert_ui::component::EventContext;
 
@@ -40,8 +41,8 @@ pub(super) fn patch_toolbar(
         {
             let result = arrange.arrange(editor);
             arrange.action_status.set(match result {
-                Ok(()) => String::new(),
-                Err(error) => format!("Could not arrange modules. {error}"),
+                Ok(()) => Message::default(),
+                Err(error) => Message::error(format!("Could not arrange modules. {error}")),
             })?;
         }
         Ok(())
@@ -56,7 +57,7 @@ pub(super) fn patch_toolbar(
 /// Patch Editor shows, which the lists in the other views mark too.
 pub(in crate::app) fn remove_instrument(
     palette: &Rc<canvas::Palette>,
-    status: &Signal<String>,
+    status: &Signal<Message>,
     key: &str,
 ) -> Result<Element, RuntimeError> {
     let shown = palette.active.map(Option::is_some)?;
@@ -74,8 +75,7 @@ pub(in crate::app) fn remove_instrument(
                     return Ok(());
                 };
                 let result = palette.remove_instrument(ui, &key);
-                let refusal = |e| crate::app::removal::refusal("instrument", &e);
-                status.set(result.err().map_or_else(String::new, refusal))
+                status.set(result.err().map_or_else(Message::default, Message::from))
             })?;
             Ok(())
         },
@@ -99,8 +99,8 @@ pub(super) fn remove_module(palette: &Rc<canvas::Palette>) -> Result<Element, Ru
                     return Ok(());
                 };
                 let result = palette.remove_module(ui);
-                let refusal = |e| crate::app::removal::refusal("module", &e);
-                (palette.action_status).set(result.err().map_or_else(String::new, refusal))
+                (palette.action_status)
+                    .set(result.err().map_or_else(Message::default, Message::from))
             })?;
             Ok(())
         },

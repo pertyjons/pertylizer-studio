@@ -1,5 +1,6 @@
 //! The instrument selector and its pin, which the transport shows in every view.
 use super::Names;
+use crate::components::status::Message;
 use crate::{app::Session, components::toolbar};
 use pert_ui::{Choice, InlineSelect, InlineToggle, ToolGroup, prelude::*};
 use perty_project::identity::InstrumentId;
@@ -28,7 +29,7 @@ pub(in crate::app) fn group(ui: &Runtime, session: &Session) -> Result<ToolGroup
             {
                 palette.choose_instrument(*id)?;
             }
-            status.set(String::new())
+            status.set(Message::default())
         });
     let (pin, status) = (context.clone(), session.nav.status.clone());
     let pin = InlineToggle::new(
@@ -39,7 +40,7 @@ pub(in crate::app) fn group(ui: &Runtime, session: &Session) -> Result<ToolGroup
     .enabled(context.target().map(Option::is_some)?)
     .on_change(move |_, on| {
         pin.set_pinned(on)?;
-        status.set(String::new())
+        status.set(Message::default())
     });
     Ok(ToolGroup::new(
         "active-instrument-tools",

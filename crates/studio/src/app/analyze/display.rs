@@ -1,4 +1,5 @@
 use super::*;
+use crate::components::status::Message;
 use crate::components::{status, toolbar};
 use pert_ui::{RegionLayout, ToolWindow, component::*};
 struct Graph {
@@ -56,9 +57,9 @@ impl Editor {
                 enabled.store(true, Ordering::Release);
             }
             message.set(match tx.try_send(request) {
-                Ok(()) => String::new(),
+                Ok(()) => Message::default(),
                 Err(TrySendError::Full(_)) => "Analysis busy".into(),
-                Err(TrySendError::Disconnected(_)) => "Analysis unavailable".into(),
+                Err(TrySendError::Disconnected(_)) => Message::error("Analysis unavailable"),
             })
         }
     }
@@ -214,7 +215,7 @@ impl Editor {
                     true,
                     move |_| {
                         enabled.store(false, Ordering::Release);
-                        notice.set("New captures off · Live to resume".into())
+                        notice.set(Message::info("New captures off · Live to resume"))
                     },
                 ),
             ])
@@ -374,7 +375,12 @@ impl Editor {
                 .key("analysis-header"),
             )
             .center(layout.key("local-tools"))
-            .bottom(status::line("notice", &self.message.read_only(), &hint)?)
+            .bottom(status::line(
+                "notice",
+                &self.message.read_only(),
+                &hint,
+                session.nav.places(),
+            )?)
             .key("preview"))
     }
 }

@@ -5,7 +5,10 @@ use crate::app::{
     objects::{Browser, Object},
     preview::Workspace,
 };
-use crate::components::toolbar;
+use crate::components::{
+    status::{Follow, Message, Place},
+    toolbar,
+};
 use pert_ui::prelude::*;
 use perty_render::owned_patch::MixChannel;
 use std::{cell::RefCell, rc::Rc};
@@ -116,14 +119,17 @@ pub(in crate::app) struct Navigation {
     pub(in crate::app) objects: Browser,
     pub(in crate::app) grids: Rc<crate::app::grids::Editors>,
     pub(in crate::app) root: Rc<RefCell<Option<WidgetId>>>,
-    pub(in crate::app) status: Signal<String>,
-    pub(in crate::app) window_status: Signal<String>,
+    pub(in crate::app) status: Signal<Message>,
+    pub(in crate::app) window_status: Signal<Message>,
     pub(in crate::app) history: NavigationHistory<Editor>,
     shown: Rc<std::cell::Cell<Option<pert_ui::HistoryEntryId>>>,
     /// Runs each time Start is opened, also with Back and Forward.
     pub(in crate::app) on_start: Rc<RefCell<Option<Arrival>>>,
+    /// Shows an instrument or a sample map, which no view has as a project object.
+    pub(in crate::app) on_place: Rc<RefCell<Option<Showing>>>,
 }
 
+pub(in crate::app) type Showing = Rc<dyn Fn(&mut Runtime, Place) -> Result<(), RuntimeError>>;
 pub(in crate::app) type Arrival = Rc<dyn Fn() -> Result<(), RuntimeError>>;
 
 impl Navigation {
@@ -142,11 +148,12 @@ impl Navigation {
         );
         let defaults = crate::app::shell::layout::Defaults::new();
         let requests = ui.signal(Vec::new());
-        let status = ui.signal(String::new());
-        let window_status = ui.signal(String::new());
+        let status = ui.signal(Message::default());
+        let window_status = ui.signal(Message::default());
         let history = NavigationHistory::new(ui)?;
         let shown = Rc::default();
         let on_start = Rc::default();
+        let on_place = Rc::default();
         let around = move |grids| Self {
             grids,
             icons: icons.clone(),
@@ -159,6 +166,7 @@ impl Navigation {
             history: history.clone(),
             shown: Rc::clone(&shown),
             on_start: Rc::clone(&on_start),
+            on_place: Rc::clone(&on_place),
         };
         let nav = around(grids.clone());
         // The grids rebuild their toolbars themselves. They must not own the
@@ -213,6 +221,41 @@ impl Navigation {
             cx.defer(move |ui| nav.show(ui, editor, Visit::Open))?;
             Ok(())
         }
+    }
+
+    /// Where the links in a status line go.
+    pub(in crate::app) fn places(&self) -> Follow {
+        let nav = self.clone();
+        Rc::new(move |cx, place| {
+            let nav = nav.clone();
+            cx.defer(move |ui| nav.show_place(ui, place))?;
+            Ok(())
+        })
+    }
+
+    pub(in crate::app) fn show_place(
+        &self,
+        ui: &mut Runtime,
+        place: Place,
+    ) -> Result<(), RuntimeError> {
+        let editor = match place {
+            Place::Clip(id) => Editor::Object(Object::Placement(id)),
+            Place::Return(id) => Editor::Object(Object::Return(id)),
+            Place::ModGrid(id) => match self.objects.mod_grid(id) {
+                Some(grid) => Editor::Object(grid),
+                None => return self.status.set("The Mod Grid was removed".into()),
+            },
+            Place::Track(_) => Editor::Preview(Workspace::Arrangement),
+            Place::Instrument(_) => Editor::Patch,
+            Place::SampleMap(_) => Editor::Preview(Workspace::Samples),
+        };
+        self.show(ui, editor, Visit::Open)?;
+        if let Place::Track(id) = place {
+            self.objects.choose_track(id)?;
+            return self.objects.reveal.set(Some(id));
+        }
+        let showing = self.on_place.borrow().clone();
+        showing.map_or(Ok(()), |show| show(ui, place))
     }
 
     /// A toolbar button that opens another editor.
@@ -323,13 +366,13 @@ impl Navigation {
                 } else {
                     self.visit(editor)?;
                 }
-                self.window_status.set(String::new())?;
+                self.window_status.set(Message::default())?;
                 if let Editor::Object(object) = editor
                     && self.objects.select(object)?.is_none()
                 {
-                    return self.status.set(format!(
+                    return self.status.set(Message::warning(format!(
                         "{title} · The project object no longer exists. Choose another object."
-                    ));
+                    )));
                 }
                 if let Editor::Object(object) = editor
                     && matches!(object.workspace(), Workspace::Notes | Workspace::Modulation)
@@ -338,7 +381,7 @@ impl Navigation {
                         .refresh(ui, object.workspace())
                         .map_err(crate::document::app_error)?;
                 }
-                return self.status.set(String::new());
+                return self.status.set(Message::default());
             }
             Ok(false) => format!("Could not show {title}. Check its window."),
             Err(error) => format!("Could not show {title}. {error}"),
@@ -350,9 +393,9 @@ impl Navigation {
         {
             return self
                 .status
-                .set(format!("{message} Previous visit expired."));
+                .set(Message::error(format!("{message} Previous visit expired.")));
         }
-        self.status.set(message)
+        self.status.set(Message::error(message))
     }
 
     pub(in crate::app) fn navigator(&self, ui: &Runtime) -> Result<Element, RuntimeError> {

@@ -2,6 +2,7 @@
 pub(in crate::app) mod source;
 use super::*;
 use crate::components::panels;
+use crate::components::status::Message;
 use pert_ui::{Dynamic, EdgeMode, ToolEdge, ToolWindow, ToolWindowLayout};
 use perty_project::timeline::Placement;
 use source::{BrowserRow, Item, Transfer};
@@ -11,7 +12,7 @@ pub(in crate::app) fn layout(
     ui: &Runtime,
     session: &Session,
     inspector: &inspector::Inspector,
-    message: &Signal<String>,
+    message: &Signal<Message>,
     center: Element,
     editor: &Editor,
 ) -> Result<ToolWindowLayout, RuntimeError> {
@@ -120,7 +121,7 @@ pub(in crate::app) fn layout(
 /// The list's own button, which is in reach in both editors at any window size.
 fn remove_pattern(
     session: &Session,
-    message: &Signal<String>,
+    message: &Signal<Message>,
     prefix: &str,
 ) -> Result<Element, RuntimeError> {
     let selected = session.nav.objects.pattern()?;
@@ -134,8 +135,7 @@ fn remove_pattern(
         cx.defer(move |ui| {
             let result = crate::app::removal::pattern(&views.snapshot(), id)
                 .and_then(|ops| views.apply(ui, ops));
-            let refusal = |e| crate::app::removal::refusal("pattern", &e);
-            feedback.set(result.err().map_or_else(String::new, refusal))
+            feedback.set(result.err().map_or_else(Message::default, Message::from))
         })?;
         Ok(())
     };
@@ -152,7 +152,7 @@ fn remove_pattern(
 fn instruments(
     ui: &Runtime,
     session: &Session,
-    message: &Signal<String>,
+    message: &Signal<Message>,
     controller: &pert_ui::ToolWindowController,
     editor: &Editor,
 ) -> Result<ToolWindow, RuntimeError> {

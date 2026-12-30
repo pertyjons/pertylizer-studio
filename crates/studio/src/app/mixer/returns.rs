@@ -5,6 +5,7 @@ use super::{
     *,
 };
 use crate::app::{objects::Object, patch::canvas::creation::wet};
+use crate::components::status::Message;
 use pert_ui::{Icon, Menu, MenuItem};
 use perty_project::{
     authoring::operations::{DeleteEntity, NodeDraft, ReturnDraft},
@@ -53,7 +54,9 @@ pub(in crate::app) fn draft(
 
 /// Everything that sends to the return stops doing so in the same undo step.
 pub(super) fn removal(snapshot: &ProjectSnapshot, id: BusId) -> Result<Vec<Op>, Error> {
-    bus(snapshot.document().data(), id)?;
+    let data = snapshot.document().data();
+    bus(data, id)?;
+    crate::app::removal::unused(data, "return", id, &["track.send", "bus.send"])?;
     let mut ops = Vec::new();
     for strip in all(snapshot).filter(|strip| *strip != StripId::Return(id)) {
         let mut sends = strip.sends(snapshot)?;
@@ -93,10 +96,10 @@ pub(super) fn adding(ui: &Runtime, session: &Session) -> Result<Element, Runtime
                 match added {
                     Ok(Some(id)) => {
                         let _caption = objects.select(Object::Return(id))?;
-                        status.set(String::new())
+                        status.set(Message::default())
                     }
                     Ok(None) => status.set("Return removed".into()),
-                    Err(error) => status.set(error.to_string()),
+                    Err(error) => status.set(Message::error(error)),
                 }
             })?;
             Ok(())
@@ -127,13 +130,12 @@ pub(super) fn removing(session: &Session) -> Result<Element, RuntimeError> {
             let (views, status) = (views.clone(), status.clone());
             cx.defer(move |ui| {
                 let snapshot = views.snapshot();
-                let (what, ops) = match id {
-                    StripId::Track(id) => ("track", Ok(crate::app::removal::track(&snapshot, id))),
-                    StripId::Return(id) => ("return", removal(&snapshot, id)),
+                let ops = match id {
+                    StripId::Track(id) => crate::app::removal::track(&snapshot, id),
+                    StripId::Return(id) => removal(&snapshot, id),
                 };
                 let result = ops.and_then(|ops| views.apply(ui, ops));
-                let refusal = |e| crate::app::removal::refusal(what, &e);
-                status.set(result.err().map_or_else(String::new, refusal))
+                status.set(result.err().map_or_else(Message::default, Message::from))
             })?;
             Ok(())
         },

@@ -102,7 +102,9 @@ impl Editor {
             draft.looping.set(draft.initial)?;
             draft.stale = false;
         }
-        self.status.set("Zone fields restored".into())?;
+        self.status.set(crate::components::status::Message::info(
+            "Zone fields restored",
+        ))?;
         Ok(())
     }
 }

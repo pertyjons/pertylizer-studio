@@ -5,6 +5,7 @@ use crate::app::{
     curves::{self, Cell, RowLane},
     shell::workspace::Visit,
 };
+use crate::components::status::Message;
 
 /// Digits, a sign and a decimal point.
 const LONGEST: usize = 8;
@@ -44,7 +45,7 @@ impl Roll {
         }
         self.tracker.automation.told = None;
         self.tracker.digits.clear();
-        self.message.set(String::new())
+        self.message.set(Message::default())
     }
 
     pub(super) fn tell_lane(&mut self) -> Result<(), RuntimeError> {
@@ -59,11 +60,11 @@ impl Roll {
             }
             _ => String::new(),
         };
-        let text = format!(
+        let text = Message::info(format!(
             "{} · {} · Enter opens the curve{more}",
             lane.name,
             lane.help()
-        );
+        ));
         self.tracker.automation.told = Some(text.clone());
         self.message.set(text)
     }
@@ -196,7 +197,7 @@ impl Roll {
                     .set("Value too long. Use Backspace or Escape".into())?;
             } else {
                 typed.push(sign);
-                self.message.set(String::new())?;
+                self.message.set(Message::default())?;
             }
             return Ok(true);
         }
@@ -236,10 +237,10 @@ impl Roll {
         };
         match edit(lane, &self.tracker.lane_rows()) {
             Ok(op) => {
-                self.message.set(String::new())?;
+                self.message.set(Message::default())?;
                 self.batch(op.into_iter().collect())?;
             }
-            Err(error) => self.message.set(error.to_string())?,
+            Err(error) => self.message.set(Message::error(error))?,
         }
         Ok(self.message.get()?.is_empty())
     }
@@ -252,8 +253,11 @@ impl Roll {
         let count = rows.range.clone().count();
         let copied = lane.copy(&rows);
         self.options.tracker.copied_rows.replace(Some(copied));
-        self.message
-            .set(format!("Copied {} of {}", curves::rows(count), lane.name))
+        self.message.set(Message::info(format!(
+            "Copied {} of {}",
+            curves::rows(count),
+            lane.name
+        )))
     }
 
     fn paste_rows(&self) -> Result<(), RuntimeError> {
@@ -266,15 +270,15 @@ impl Roll {
         let block = self.tracker.origin.is_some();
         match lane.paste(&copied, &self.tracker.lane_rows(), block) {
             Ok((op, count)) => {
-                self.message.set(String::new())?;
+                self.message.set(Message::default())?;
                 self.batch(op.into_iter().collect())?;
                 if self.message.get()?.is_empty() {
                     let text = format!("Pasted {} in {}", curves::rows(count), lane.name);
-                    self.message.set(text)?;
+                    self.message.set(Message::info(text))?;
                 }
                 Ok(())
             }
-            Err(error) => self.message.set(error.to_string()),
+            Err(error) => self.message.set(Message::error(error)),
         }
     }
 

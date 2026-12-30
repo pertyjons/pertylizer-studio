@@ -1,5 +1,6 @@
 //! The project browser and its selection per workspace.
 use super::*;
+use crate::components::status::Message;
 use crate::{app::mixer::strips::StripId, components::toolbar};
 use pert_ui::Icon;
 
@@ -12,6 +13,8 @@ pub(in crate::app) struct Browser {
     /// The track chosen by itself in the Arrangement. It gives way as soon as another
     /// clip is selected, wherever that happens.
     track: Signal<Option<TrackId>>,
+    /// A track that the Arrangement scrolls to.
+    pub(in crate::app) reveal: Signal<Option<TrackId>>,
 }
 
 /// The selection of every view at one moment.
@@ -46,13 +49,14 @@ impl Browser {
             jump: ui.signal(None),
             selections,
             track: ui.signal(None),
+            reveal: ui.signal(None),
         }
     }
     // Retain only the signals. The document owns this callback and may be
     // mutably borrowed when it publishes a new immutable snapshot.
     pub(in crate::app) fn observer(
         &self,
-        status: Signal<String>,
+        status: Signal<Message>,
     ) -> crate::document::SnapshotObserver {
         let revision = self.revision.clone();
         let selections = self.selections.clone();
@@ -60,7 +64,7 @@ impl Browser {
         Box::new(move |snapshot| {
             let mut failure = revision.set(snapshot.revision()).err();
             // The last message describes an earlier edit.
-            if let Err(error) = status.set(String::new()) {
+            if let Err(error) = status.set(Message::default()) {
                 failure.get_or_insert(error);
             }
             let tracks = &snapshot.document().data().tracks;
@@ -103,10 +107,10 @@ impl Browser {
                 }
             }
             if !missing.is_empty()
-                && let Err(error) = status.set(format!(
+                && let Err(error) = status.set(Message::info(format!(
                     "Selection removed from the project · {}",
                     missing.join(", ")
-                ))
+                )))
             {
                 failure.get_or_insert(error);
             }
@@ -220,6 +224,11 @@ impl Browser {
     pub(super) fn items(&self, view: Workspace) -> Vec<Item> {
         inventory(self.owner.borrow().core.snapshot().document().data(), view)
     }
+    /// A Mod Grid as Mod Grid lists it.
+    pub(in crate::app) fn mod_grid(&self, id: GraphId) -> Option<Object> {
+        let mut items = self.items(Workspace::Modulation).into_iter();
+        items.find_map(|item| (item.target.grid() == Some(id)).then_some(item.target))
+    }
     pub(in crate::app) fn current(&self, view: Workspace) -> Result<Option<Object>, RuntimeError> {
         self.selection(view)
             .map_or(Ok(None), |s| Ok(s.get()?.map(|i| i.target)))
@@ -304,7 +313,7 @@ impl Navigation {
         let current = self.objects.current(view)?;
         let items = self.objects.items(view);
         let Some(edge) = (if forward { items.first() } else { items.last() }) else {
-            return self.status.set("No project objects in this editor.".into());
+            return (self.status).set(Message::info("No project objects in this editor."));
         };
         let next = items
             .iter()

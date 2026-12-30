@@ -3,6 +3,7 @@ use crate::app::{
     Session,
     workspace::{Editor, Visit},
 };
+use crate::components::status::Message;
 use crate::console::Level;
 use crate::document::Error;
 use pert_ui::{CommandId, CommandScope, KeyChord, MenuItem, prelude::*};
@@ -104,20 +105,16 @@ impl Commands {
             let id =
                 ui.register_command(name, CommandScope::Application, chords, move |ui, _| {
                     let session = active.borrow().upgrade().ok_or(RuntimeError::Unmounted)?;
-                    session.nav.status.set(String::new())?;
+                    session.nav.status.set(Message::default())?;
                     let (level, message) = match session.edit(ui, direction) {
                         Ok(None) => (Level::Info, format!("{name} completed")),
                         Ok(Some(warning)) => (Level::Warning, warning),
                         Err(error) => (Level::Error, format!("{name} failed: {error}")),
                     };
                     let notice = session.nav.status.get()?;
-                    let outcome = if notice.is_empty() {
-                        message
-                    } else {
-                        format!("{message} · {notice}")
-                    };
+                    let outcome = Message::joined([&Message::at(level, message), &notice]);
                     session.nav.status.set(outcome.clone())?;
-                    log.record(crate::console::Source::History, level, &outcome);
+                    log.record(crate::console::Source::History, level, &outcome.to_string());
                     Ok(())
                 })?;
             ui.set_command_icon(
@@ -284,9 +281,11 @@ impl Commands {
                                     pert_ui::CommandOutcome::Invoked,
                                 )) => {}
                                 pert_ui::CommandStatus::Finished(Err(error)) => {
-                                    session.nav.status.set(format!("{name} failed: {error}"))?
+                                    (session.nav.status)
+                                        .set(Message::error(format!("{name} failed: {error}")))?
                                 }
-                                _ => session.nav.status.set(format!("{name} unavailable"))?,
+                                _ => (session.nav.status)
+                                    .set(Message::warning(format!("{name} unavailable")))?,
                             }
                         }
                         Ok(())

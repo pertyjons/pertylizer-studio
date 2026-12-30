@@ -1,16 +1,15 @@
 //! The effects of a track's instrument, a return or the master, in the order the sound
 //! passes them.
 use crate::{
-    app::patch::canvas::creation::{factory, wet},
+    app::{
+        patch::canvas::creation::{factory, wet},
+        removal,
+    },
     document::Error,
 };
-use perty_files::native_project::NativeServiceError;
 use perty_project::{
     authoring::{
-        operations::{
-            DiagnosticCode, GraphEdit, GraphTarget, InstrumentGraph, NodeDraft,
-            ProjectOperation as Op,
-        },
+        operations::{GraphEdit, GraphTarget, InstrumentGraph, NodeDraft, ProjectOperation as Op},
         presentation::{Category, ModulePresentation, modules},
         revision::ProjectSnapshot,
     },
@@ -136,9 +135,13 @@ impl<'a> Chain<'a> {
     /// the chain stays and refuses the edit.
     pub fn remove(&self, node: NodeId) -> Result<Vec<Op>, Error> {
         self.position(node)?;
-        Ok(crate::app::removal::module(
-            self.data, self.graph, self.order, node,
-        ))
+        let (data, graph, order) = (self.data, self.graph, self.order);
+        match self.id {
+            ChainId::Channel(id) => removal::module(data, graph, order, id, node),
+            ChainId::Return(id) | ChainId::Master(id) => {
+                removal::module(data, graph, order, id, node)
+            }
+        }
     }
 
     fn position(&self, node: NodeId) -> Result<usize, Error> {
@@ -150,25 +153,6 @@ impl<'a> Chain<'a> {
             graph: self.graph.id,
             order,
         })
-    }
-}
-
-/// Whether an edit was refused because something still refers to what it removes.
-pub(in crate::app) fn in_use(error: &Error) -> bool {
-    matches!(
-        error.downcast_ref::<NativeServiceError>(),
-        Some(NativeServiceError::IncompleteEdit(diagnostics))
-            if diagnostics.iter().any(|d| d.code == DiagnosticCode::ReferenceInUse)
-    )
-}
-
-/// Why an effect stays.
-pub(super) fn refusal(error: &Error) -> String {
-    if in_use(error) {
-        "This effect is still used by automation, a Mod Grid or a clip. Remove that first."
-            .to_owned()
-    } else {
-        error.to_string()
     }
 }
 

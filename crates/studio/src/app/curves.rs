@@ -13,6 +13,7 @@ mod shape;
 mod targets;
 mod view;
 use super::{Session, SongOwner, objects::Browser, phrase::BAR};
+use crate::components::status::Message;
 use crate::{components::interval::FollowAnchor, document::Error};
 pub(super) use clipboard::Copied;
 use lane::{Knot, Lane, Owner, Target};
@@ -120,7 +121,7 @@ struct Curves {
     snap: Signal<TickSpan>,
     /// The points copied last, in any of the panels.
     copied: Signal<Option<Copied>>,
-    message: Signal<String>,
+    message: Signal<Message>,
     /// The parameters offered last. The renderer looks through the whole song for them.
     offered: Rc<RefCell<Option<Offered>>>,
 }
@@ -219,8 +220,7 @@ impl Curves {
             Err("Project changed. Try again".into())
         };
         let saved = result.is_ok();
-        self.message
-            .set(result.err().map_or_else(String::new, |e| e.to_string()))?;
+        self.message.set(Message::outcome(result))?;
         Ok(saved)
     }
 }

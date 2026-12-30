@@ -4,6 +4,7 @@ mod panel;
 #[cfg(test)]
 mod tests;
 use super::*;
+use crate::components::status::Message;
 use perty_core::{Hertz, MidiNote};
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
@@ -363,7 +364,7 @@ enum Job {
 }
 enum Done {
     Note(Arc<AtomicBool>, Result<Arc<Clip>, String>),
-    Export(String),
+    Export(Message),
 }
 #[derive(Clone, Default)]
 pub(super) struct Cancellation(std::rc::Rc<std::cell::RefCell<Option<Arc<AtomicBool>>>>);
@@ -393,7 +394,7 @@ impl Jobs {
     pub(super) fn new(
         ui: &Runtime,
         actions: SyncSender<Action>,
-        notice: Signal<String>,
+        notice: Signal<Message>,
     ) -> Result<Self, RuntimeError> {
         let delivery = ui.mailbox(Capacity::new(4)?, move |_, result| match result {
             Done::Note(token, result) => {
@@ -404,11 +405,11 @@ impl Jobs {
                     Ok(clip) => {
                         let label = clip.label.clone();
                         notice.set(match actions.try_send(Action::Load(clip, token)) {
-                            Ok(()) => format!("Rendered · {label}"),
-                            Err(_) => "Cannot display result · analysis busy".into(),
+                            Ok(()) => Message::info(format!("Rendered · {label}")),
+                            Err(_) => Message::error("Cannot display result · analysis busy"),
                         })
                     }
-                    Err(e) => notice.set(e),
+                    Err(e) => notice.set(Message::error(e)),
                 }
             }
             Done::Export(text) => notice.set(text),
@@ -466,8 +467,10 @@ impl Jobs {
                             Done::Note(token, result)
                         }
                         Job::Export(clip, path) => Done::Export(match clip.save(&path) {
-                            Ok(()) => format!("Saved {} · {}", clip.label, path.display()),
-                            Err(e) => format!("Export failed · {e}"),
+                            Ok(()) => {
+                                Message::info(format!("Saved {} · {}", clip.label, path.display()))
+                            }
+                            Err(e) => Message::error(format!("Export failed · {e}")),
                         }),
                     };
                     loop {
@@ -507,7 +510,7 @@ impl Editor {
             return Ok(false);
         }
         self.jobs.cancellation.replace(token);
-        self.message.set("Reading sample…".into())?;
+        self.message.set(Message::info("Reading sample…"))?;
         Ok(true)
     }
 }

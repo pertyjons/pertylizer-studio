@@ -1,5 +1,6 @@
 //! Project IDs own list selection independently of row order or duplicate names.
 use super::*;
+use crate::components::status::Message;
 pub(super) mod catalog;
 use crate::components::panels;
 use catalog::{Entry, Order};
@@ -94,30 +95,48 @@ impl Editor {
     ) -> Result<(), RuntimeError> {
         let weak = Rc::downgrade(self);
         cx.defer(move |ui| {
-            if let Some(editor) = weak.upgrade()
-                && editor.selection.get() != next
-            {
-                if let Err(err) = editor.check_draft() {
-                    editor.status.set(err.to_string())?;
-                    // Tabs retain a user selection through reconciliation. Reveal
-                    // the still-mounted plot explicitly when navigation is refused.
-                    editor.refresh(ui).map_err(app_error)?;
-                    if let Some(root) = editor.nav.root.borrow().as_ref()
-                        && let Some(plot) = ui.find_descendant(root, "zone-map")?
-                        && !ui.reveal(&plot)?.is_revealed()
-                    {
-                        editor.status.set(
-                            "Return to Sample Map Editor to apply or revert the zone".into(),
-                        )?;
-                    }
-                    return Ok(());
-                }
-                editor.selection.set(next);
-                editor.status.set(String::new())?;
-                editor.refresh(ui).map_err(app_error)?;
-            }
-            Ok(())
+            weak.upgrade()
+                .map_or(Ok(()), |editor| editor.go_to(ui, next))
         })?;
+        Ok(())
+    }
+
+    /// Opens a map in the map editor.
+    pub(in crate::app) fn show_map(
+        self: &Rc<Self>,
+        ui: &mut Runtime,
+        id: SampleMapId,
+    ) -> Result<(), RuntimeError> {
+        let next = Selection {
+            mapping: true,
+            sample: self.selection.get().sample,
+            map: Some(id),
+            zone: None,
+            empty_hit: false,
+        };
+        self.go_to(ui, next)
+    }
+
+    fn go_to(self: &Rc<Self>, ui: &mut Runtime, next: Selection) -> Result<(), RuntimeError> {
+        if self.selection.get() != next {
+            if let Err(err) = self.check_draft() {
+                self.status.set(Message::error(err))?;
+                // Tabs retain a user selection through reconciliation. Reveal
+                // the still-mounted plot explicitly when navigation is refused.
+                self.refresh(ui).map_err(app_error)?;
+                if let Some(root) = self.nav.root.borrow().as_ref()
+                    && let Some(plot) = ui.find_descendant(root, "zone-map")?
+                    && !ui.reveal(&plot)?.is_revealed()
+                {
+                    self.status
+                        .set("Return to Sample Map Editor to apply or revert the zone".into())?;
+                }
+                return Ok(());
+            }
+            self.selection.set(next);
+            self.status.set(Message::default())?;
+            self.refresh(ui).map_err(app_error)?;
+        }
         Ok(())
     }
 

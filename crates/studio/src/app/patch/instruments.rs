@@ -1,5 +1,6 @@
 //! Builds every instrument's canvas and settings.
 use super::*;
+use crate::components::status::Message;
 use perty_project::document::ProjectCandidate;
 
 /// What the instruments bring to the Patch view, in project order.
@@ -16,7 +17,7 @@ pub(super) fn mount(
     data: &ProjectCandidate,
     navigation: &outline::ModuleNavigation,
     editing: &Signal<Option<canvas::Editing>>,
-    action_status: &Signal<String>,
+    action_status: &Signal<Message>,
     monitor: &patch::MonitorCard,
 ) -> Result<Mounted, RuntimeError> {
     let mut mounted = Mounted::default();

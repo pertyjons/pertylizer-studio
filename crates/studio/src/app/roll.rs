@@ -6,6 +6,7 @@ mod input;
 mod paint;
 mod update;
 mod view;
+use crate::components::status::Message;
 use drag::Drag;
 use geometry::{hit, note_box, step, tone_at};
 pub(super) use view::{editor, view};
@@ -89,7 +90,7 @@ struct Roll {
     owner: SongOwner,
     selected: ReadSignal<Option<PatternId>>,
     revision: ReadSignal<ProjectRevision>,
-    message: Signal<String>,
+    message: Signal<Message>,
     grid: IntervalGrid,
     bar: Result<Bar, &'static str>,
     drag: Option<Drag>,
@@ -102,8 +103,7 @@ struct Roll {
 impl Roll {
     fn apply(&self, op: Op) -> Result<(), RuntimeError> {
         let result = self.owner.borrow_mut().apply(op);
-        self.message
-            .set(result.err().map_or_else(String::new, |e| e.to_string()))
+        self.message.set(Message::outcome(result))
     }
     fn show_tip(&mut self, cx: &EventContext, at: Option<Point>) -> Result<(), RuntimeError> {
         if let (Some(at), Ok(bar)) = (at, &self.bar) {
@@ -162,7 +162,7 @@ impl Roll {
                     note,
                     draft,
                 })),
-                Err(error) => self.message.set(error.to_string()),
+                Err(error) => self.message.set(Message::error(error)),
             },
             None => self.insert(&[tone], drag.pattern, drag.revision, None),
         }

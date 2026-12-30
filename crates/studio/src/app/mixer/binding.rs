@@ -1,5 +1,6 @@
 //! Preview gestures on the live renderer and publish one native edit on release.
 use super::*;
+use crate::components::status::Message;
 use crate::song::LiveGesture;
 use pert_ui::parameter::*;
 use perty_core::Gain;
@@ -109,7 +110,7 @@ impl Binding {
         ui: &mut Runtime,
         owner: &SongOwner,
         field: Field,
-        status: &Signal<String>,
+        status: &Signal<Message>,
     ) -> Result<Self, Error> {
         let song = owner.borrow();
         let snapshot = song.core.snapshot();
@@ -160,9 +161,9 @@ impl Binding {
                         },
                         Err(reason) => format!("{error} · Control unavailable: {reason}"),
                     };
-                    return status.set(message);
+                    return status.set(Message::error(message));
                 }
-                status.set(String::new())
+                status.set(Message::default())
             })?
         };
         let sender = commit.sender();

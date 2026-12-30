@@ -1,5 +1,6 @@
 //! Session-only panel preferences. Keep selection, zoom, drafts and project data out.
 use crate::app::shell::workspace::Navigation;
+use crate::components::status::Message;
 use crate::document::Error;
 use pert_ui::{
     PresentationReceipt, PresentationStatus, Workspace, WorkspacePath, WorkspaceSettings,
@@ -114,8 +115,10 @@ pub(in crate::app) fn menu(nav: &Navigation) -> Vec<MenuItem> {
                         .set("Return windows to the workspace before resetting panels.".into());
                 }
                 match nav.defaults.reset(ui, &root) {
-                    Ok(()) => nav.status.set("Panel layout reset.".into()),
-                    Err(error) => nav.status.set(format!("Layout reset failed. {error}")),
+                    Ok(()) => nav.status.set(Message::info("Panel layout reset.")),
+                    Err(error) => {
+                        (nav.status).set(Message::error(format!("Layout reset failed. {error}")))
+                    }
                 }
             })?;
             Ok(())
@@ -127,7 +130,7 @@ pub(in crate::app) type Requests = Signal<Vec<(Option<&'static str>, Presentatio
 pub(in crate::app) struct WindowFeedback {
     pub(in crate::app) children: Vec<Element>,
     pub(in crate::app) requests: Requests,
-    pub(in crate::app) status: Signal<String>,
+    pub(in crate::app) status: Signal<Message>,
 }
 fn workspace_windows(ui: &Runtime) -> impl Iterator<Item = pert_ui::NativeWindowId> {
     let primary = ui.primary_window();
@@ -202,8 +205,10 @@ impl Navigation {
             }
         }
         let message = match reason {
-            Some(error) => format!("Sent {sent} window requests. Could not send {failed}. {error}"),
-            None => format!("Requested return of {sent} windows."),
+            Some(error) => Message::error(format!(
+                "Sent {sent} window requests. Could not send {failed}. {error}"
+            )),
+            None => Message::info(format!("Requested return of {sent} windows.")),
         };
         self.window_status.set(message)
     }
@@ -252,11 +257,8 @@ impl Component for WindowFeedback {
         if !messages.is_empty() {
             self.status.update(|status| {
                 for message in messages {
-                    if !status.contains(&message) {
-                        if !status.is_empty() {
-                            status.push_str(" · ");
-                        }
-                        status.push_str(&message);
+                    if !status.to_string().contains(&message) {
+                        *status = Message::joined([&*status, &Message::warning(message)]);
                     }
                 }
             })?;
