@@ -2,23 +2,11 @@
 use crate::dsp::NoiseState;
 use crate::quantities::Gain;
 
-use super::VoiceNoiseSeed;
-
-/// Spectral colour or clocked generator selected by the patch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoiseColor {
-    White,
-    Pink,
-    Brown,
-    Blue,
-    Violet,
-    Lfsr,
-    Chip,
-}
+use super::{NoiseType, VoiceNoiseSeed};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NoiseSettings {
-    pub color: NoiseColor,
+    pub color: NoiseType,
     pub level: Gain,
     pub seed: VoiceNoiseSeed,
 }
@@ -63,15 +51,15 @@ impl ColorNoiseState {
 
     pub(crate) fn sample(
         &mut self,
-        color: NoiseColor,
+        color: NoiseType,
         rate: f32,
         brown_pole: f32,
         brown_gain: f32,
     ) -> f32 {
         let white = self.random.next_bipolar();
         match color {
-            NoiseColor::White => white,
-            NoiseColor::Pink | NoiseColor::Blue => {
+            NoiseType::White => white,
+            NoiseType::Pink | NoiseType::Blue => {
                 self.counter = self.counter.wrapping_add(1);
                 if let Some(band) = self.octaves.get_mut(self.counter.trailing_zeros() as usize) {
                     *band = self.random.next_bipolar();
@@ -83,23 +71,23 @@ impl ColorNoiseState {
                 let pink = sum / 9.0;
                 let difference = pink - self.previous;
                 self.previous = pink;
-                if color == NoiseColor::Pink {
+                if color == NoiseType::Pink {
                     pink
                 } else {
                     difference * 0.5
                 }
             }
-            NoiseColor::Brown => {
+            NoiseType::Brown => {
                 self.brown = (self.brown * brown_pole + white * brown_gain).clamp(-1.0, 1.0);
                 self.brown
             }
-            NoiseColor::Violet => {
+            NoiseType::Violet => {
                 let difference = white - self.previous;
                 self.previous = white;
                 difference * 0.5
             }
-            NoiseColor::Lfsr | NoiseColor::Chip => {
-                let chip = color == NoiseColor::Chip;
+            NoiseType::Lfsr | NoiseType::Chip => {
+                let chip = color == NoiseType::Chip;
                 self.clock += (if chip { 11_025.0 } else { 6_000.0 } / f64::from(rate)).min(1.0);
                 if self.clock >= 1.0 {
                     self.clock -= 1.0;

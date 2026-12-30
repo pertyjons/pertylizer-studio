@@ -9,7 +9,7 @@ use crate::{
     },
     values::PitchOffset,
 };
-use perty_core::Semitones;
+use perty_core::units::Semitones;
 pub(super) fn limits() -> NoteTransformLimits {
     NoteTransformLimits {
         graph: NoteGridAnalysisLimits {

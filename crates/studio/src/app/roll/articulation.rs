@@ -4,7 +4,7 @@ pub(in crate::app) mod glide;
 pub(in crate::app) mod ornament;
 use super::*;
 use crate::document::Error;
-use perty_core::{Gain, Hertz, Milliseconds, Semitones};
+use perty_core::units::{Gain, Hertz, Milliseconds, Semitones};
 use perty_project::{
     authoring::{operations::NoteDraft, revision::ProjectSnapshot},
     notes::{

@@ -17,7 +17,10 @@ mod recording;
 mod recording_regressions;
 mod recording_release;
 
-use perty_core::{DeviceSampleRate, MidiNote, Semitones};
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Semitones},
+};
 use perty_engine::{
     tempo::{Bpm, MusicalTick, TempoChange as EngineTempoChange, TempoMap},
     time::{FrameCount, FrameDelta, QUANTUM_FRAMES, SampleTime},

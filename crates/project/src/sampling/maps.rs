@@ -7,7 +7,6 @@ use super::*;
 pub struct SampleZoneSettings {
     keys: KeyRange,
     velocities: VelocityRange,
-    #[serde(with = "crate::units_serde::midi_note")]
     root_key: MidiNote,
     fine_tune: ZoneFineTune,
     pub(super) region: SampleRegion,
@@ -20,7 +19,6 @@ pub struct SampleZoneSettings {
 pub(super) struct ZoneSettingsFields {
     pub(super) keys: KeyRange,
     pub(super) velocities: VelocityRange,
-    #[serde(with = "crate::units_serde::midi_note")]
     pub(super) root_key: MidiNote,
     pub(super) fine_tune: ZoneFineTune,
     pub(super) region: SampleRegion,

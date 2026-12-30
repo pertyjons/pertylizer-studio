@@ -5,7 +5,7 @@ use perty_project::transport::TempoBpm;
 
 #[test]
 fn omitted_collapsed_and_effect_metadata_is_reported() {
-    use perty_core::MidiNote;
+    use perty_core::midi::MidiNote;
     use perty_project::{
         authoring::AllocationAuthority, graph::GraphNode, identity::NodeId, notes::TickSpan,
         sampling::KeyRange,

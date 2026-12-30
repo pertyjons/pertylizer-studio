@@ -37,7 +37,7 @@ pub enum NoteCommitMode {
 pub struct RecordedNoteDraft {
     pub start: ClipTick,
     pub duration: TickSpan,
-    pub pitch: perty_core::MidiNote,
+    pub pitch: perty_core::midi::MidiNote,
     pub velocity: NoteVelocity,
 }
 /// Replace removes only existing onsets in the half-open selection, retaining

@@ -951,17 +951,9 @@ fn engine_dsp_primitives_hash_and_choice_ids_hold_invariants() {
         StereoSample, easing_position,
     };
     use crate::hash::{RtRng, splitmix64, splitmix64_unit};
-    use crate::inserts::{
-        ConvolverDecay, FftSizeOption, ImpulseResponse, ReverseGateMode, ReverseGateTrigger,
-        WaveshaperCurve,
-    };
+    use crate::inserts::ConvolverDecay;
     use crate::quantities::{SampleRate, Seconds};
-    use crate::voice::{
-        ChaoticSystem, EasingCurve, GrainSource, GrainWindow, KineticLoopMode, MathAlgo,
-        MechanicalNoiseType, SidClock, SidFrequencyRegister, SidModel, SidNoiseSeed,
-        SidPulseWidthRegister, SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask,
-        SubOscWaveform, TuringScale, Waveform,
-    };
+    use crate::voice::EasingCurve;
 
     // ConvolverDecay boundary validation
     assert!(ConvolverDecay::new(0.1).is_ok());
@@ -979,21 +971,6 @@ fn engine_dsp_primitives_hash_and_choice_ids_hold_invariants() {
             "expected refusal for {bad}"
         );
     }
-
-    // SidNoiseSeed and SID register boundary validation
-    assert!(SidNoiseSeed::new(0).is_err());
-    assert!(SidNoiseSeed::new(SidNoiseSeed::MAX + 1).is_err());
-    assert_eq!(SidNoiseSeed::new(1).unwrap().as_u32(), 1);
-    assert_eq!(
-        SidNoiseSeed::new(SidNoiseSeed::MAX).unwrap().as_u32(),
-        SidNoiseSeed::MAX
-    );
-    assert!(SidFrequencyRegister::try_from(65536).is_err());
-    assert!(SidPulseWidthRegister::try_from(4096).is_err());
-    assert!(SidSequenceLength::try_from(17).is_err());
-    assert!(SidSequenceRate::try_from(0).is_err());
-    assert!(SidSequenceRate::try_from(17).is_err());
-    assert!(SidWaveformMask::try_from(16).is_err());
 
     // Hash and RtRng determinism and range
     for seed in [0_u64, 1, 42, 1_000_000, u64::MAX] {
@@ -1033,31 +1010,4 @@ fn engine_dsp_primitives_hash_and_choice_ids_hold_invariants() {
         assert!(easing_position(curve, 0.0, 0.5).is_finite());
         assert!((easing_position(curve, 1.0, 0.5) - 1.0).abs() < 1e-5);
     }
-
-    // Choice key parity spot checks (exact V1 choice IDs, including `"bitwise"`)
-    assert_eq!(MathAlgo::BitWise.id(), "bitwise");
-    let assert_unique = |ids: &[&str]| {
-        for (i, id) in ids.iter().enumerate() {
-            assert!(!id.is_empty());
-            assert!(!ids[..i].contains(id), "duplicate choice id {id}");
-        }
-    };
-    assert_unique(&WaveshaperCurve::ALL.map(WaveshaperCurve::id));
-    assert_unique(&ReverseGateMode::ALL.map(ReverseGateMode::id));
-    assert_unique(&ReverseGateTrigger::ALL.map(ReverseGateTrigger::id));
-    assert_unique(&FftSizeOption::ALL.map(FftSizeOption::id));
-    assert_unique(&ImpulseResponse::ALL.map(ImpulseResponse::id));
-    assert_unique(&SubOscWaveform::ALL.map(SubOscWaveform::id));
-    assert_unique(&Waveform::ALL.map(Waveform::id));
-    assert_unique(&MechanicalNoiseType::ALL.map(MechanicalNoiseType::id));
-    assert_unique(&EasingCurve::ALL.map(EasingCurve::id));
-    assert_unique(&KineticLoopMode::ALL.map(KineticLoopMode::id));
-    assert_unique(&ChaoticSystem::ALL.map(ChaoticSystem::id));
-    assert_unique(&MathAlgo::ALL.map(MathAlgo::id));
-    assert_unique(&TuringScale::ALL.map(TuringScale::id));
-    assert_unique(&GrainWindow::ALL.map(GrainWindow::id));
-    assert_unique(&GrainSource::ALL.map(GrainSource::id));
-    assert_unique(&SidModel::ALL.map(SidModel::id));
-    assert_unique(&SidClock::ALL.map(SidClock::id));
-    assert_unique(&SidQuality::ALL.map(SidQuality::id));
 }

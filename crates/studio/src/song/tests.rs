@@ -251,7 +251,7 @@ fn hosted_script_updates_its_declared_field_without_losing_siblings() -> Result<
         });
     }
     let matrix =
-        ModMatrixDefinition::new(perty_project::choices::ModMatrixGridSize::Grid1x1, slots)?;
+        ModMatrixDefinition::new(perty_core::modulation::ModMatrixGridSize::Grid1x1, slots)?;
     root.candidate.mod_grids.push(
         ModGridCandidate {
             version: ModGridVersion,

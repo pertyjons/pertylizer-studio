@@ -1,18 +1,18 @@
 //! Stage 8 (ADR-0104): derived MacroSource nodes and canonical hosted/standalone Script lowering.
 mod sockets;
 use super::*;
+use perty_core::modulation::MacroSource;
 use perty_engine::{
     controller::{ControllerKind, NoteSource},
     ir::{IrNodeKind, ParameterId, PortId, SignalDomain},
     quantities::{ChannelLayout, ParameterValue, SampleRate},
     script::{
-        CanonicalScriptIdentity, PreparedScriptSource, ProjectSeed, ScriptBinding, ScriptChannel,
+        CanonicalScriptIdentity, PreparedScriptSource, ScriptBinding, ScriptChannel,
         ScriptIdentity, ScriptParameterHistory, ScriptParameterName, ScriptProgram, ScriptSource,
         ScriptStateId,
     },
 };
 use perty_project::{
-    choices::MacroSource,
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     script_bindings::{
@@ -103,7 +103,6 @@ pub(super) fn compile_script(
         script_input_sums,
     } = context;
     let data = snapshot.document().data();
-    let seed = data.effective_seed();
     let ns = namespace(snapshot);
     let logical = checked(LogicalNodeIdentity::new(ns, script_id.as_u64()))?;
     let canonical = CanonicalScriptIdentity::new(logical, ScriptStateId::new(def.state().as_u64()))
@@ -129,7 +128,7 @@ pub(super) fn compile_script(
     let mut identity = ScriptIdentity::new_canonical_with_history(
         core_id,
         canonical,
-        ProjectSeed::new(seed.as_u64()),
+        data.effective_seed(),
         history,
     );
 

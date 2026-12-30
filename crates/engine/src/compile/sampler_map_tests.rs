@@ -4,8 +4,8 @@ use crate::{
     profile::{MemoryLimits, RenderLimits},
     quantities::{Amplitude, ChannelLayout, MidiNote, NormalizedValue, PreparedBytes, SampleRate},
     sample::{
-        PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SampleFrame, SampleMap,
-        SampleMapRef, SampleRef, SampleZone,
+        PlayDirection, PlaybackRegion, PreparedSample, SampleFrame, SampleMap, SampleMapRef,
+        SampleRef, SampleZone, SamplerPlayMode,
     },
     time::FrameCount,
     tuning::PreparedTuning,
@@ -42,7 +42,7 @@ pub(super) fn sampler(map: SampleMapRef) -> IrNodeKind {
         level: Amplitude::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
-        play_mode: PlayMode::Sustain,
+        play_mode: SamplerPlayMode::Sustain,
         direction: PlayDirection::Forward,
     }
 }

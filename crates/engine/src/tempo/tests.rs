@@ -368,7 +368,7 @@ fn the_conversion_uses_only_the_four_operations() {
         "clamp",
         "is_finite",
         // Slice, iterator, `Option` and newtype accessors, which move a value without
-        // computing one (`as_f64` resolves to `perty_core::Bpm::as_f64`, a const
+        // computing one (`as_f64` resolves to `perty_core::units::Bpm::as_f64`, a const
         // field read in `crates/core/src/time.rs`).
         "unwrap_or",
         "copied",
@@ -378,7 +378,7 @@ fn the_conversion_uses_only_the_four_operations() {
         "as_u64",
         "as_f64",
         // Pattern, constructor and conversion names the crude `name(` match also catches:
-        // `try_from` resolves to `perty_core::Bpm::try_from` in
+        // `try_from` resolves to `perty_core::units::Bpm::try_from` in
         // `crates/core/src/time.rs`, which checks `is_finite`, `<= 0.0`, and
         // `(60.0 / bpm).is_finite()` (four-operation arithmetic only).
         "Some",

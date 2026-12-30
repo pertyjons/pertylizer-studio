@@ -551,7 +551,7 @@ fn live_readout_moves_with_drag_and_disappears_on_escape() -> TestResult {
         assert!(bubble(&mut lab, key)?.is_some());
         lab.set(
             perty_project::authoring::operations::InstrumentProperty::Transpose(
-                perty_project::values::Transpose::try_from(perty_core::Semitones::new(1.)?)?,
+                perty_project::values::Transpose::try_from(perty_core::units::Semitones::new(1.)?)?,
             ),
         )?;
         let changed = lab.revision();

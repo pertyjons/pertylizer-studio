@@ -1,6 +1,6 @@
 //! Native codec, actual sampler waveforms and attributable editing-only refusals.
 use super::*;
-use perty_project::choices::{PlayDirection, SamplerPlayMode};
+use perty_core::sampler::{PlayDirection, SamplerPlayMode};
 use perty_project::{
     format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
     sampling::{SampleFrameLength, SampleLoop, UnitValue},

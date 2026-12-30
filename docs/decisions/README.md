@@ -5,7 +5,7 @@ The choices that shape Pertylizer Studio, and why they were made. What the progr
 
 Write a decision here when a choice is hard to change later or when a reader would ask why: the
 file format, a protocol, a new dependency, `unsafe`, or something the user has decided. A few
-sentences are enough. Take the next number, **0119**. If a decision changes, change the text;
+sentences are enough. Take the next number, **0120**. If a decision changes, change the text;
 git keeps the old one. Other choices need no entry.
 
 Until December 2026 each decision was a long document. They can be read with
@@ -29,6 +29,9 @@ and its older decisions are in `pertylizer@3363410e`.
   loss is counted. Results that somebody waits for may not.
 - **ADR-0040, ADR-0104 — Our own DSP.** The engine has its own code for all sound and depends on
   nothing from the former application. Its behaviour is described by its own tests.
+- **ADR-0119 — Shared values live in `perty-core`.** The project and the engine had their own copy of
+  each module choice, and render translated between them. Now a choice is written once, with its
+  saved name, its name on screen and its help. `perty-core` therefore uses `serde`.
 - **ADR-0033 — No circles of cables.** Feedback belongs inside a node, such as a delay. Modulation
   can go in a circle, because it may be read one quantum late.
 - **ADR-0080 — Mono only when asked.** Stereo becomes mono only through a node in the graph, so

@@ -4,7 +4,7 @@ mod fixture;
 
 use allocation_counter::{AllocationInfo, measure};
 use fixture::FixtureNoteCount;
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     assets::SourceFrameCount,
     authoring::{

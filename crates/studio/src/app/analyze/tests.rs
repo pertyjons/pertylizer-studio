@@ -39,7 +39,7 @@ fn observed_channel_keeps_audio_and_marks_overflow() -> Result<(), Error> {
         Audition::prepare(
             &snapshot,
             i.id,
-            perty_core::MidiNote::A4,
+            perty_core::midi::MidiNote::A4,
             rate,
             CutoffControls::Available,
         )
@@ -57,7 +57,7 @@ fn observed_channel_keeps_audio_and_marks_overflow() -> Result<(), Error> {
             &mut measured,
             rate,
             i.channel.id,
-            perty_core::MidiNote::A4,
+            perty_core::midi::MidiNote::A4,
             true,
             "Fixture".into(),
         )
@@ -201,7 +201,7 @@ fn freeze_keeps_the_view_while_another_note_arrives() -> Result<(), Error> {
         let mut plan = Audition::prepare(
             &snapshot,
             i.id,
-            perty_core::MidiNote::A4,
+            perty_core::midi::MidiNote::A4,
             rate,
             CutoffControls::Available,
         )?;
@@ -210,7 +210,7 @@ fn freeze_keeps_the_view_while_another_note_arrives() -> Result<(), Error> {
                 &mut plan,
                 rate,
                 i.channel.id,
-                perty_core::MidiNote::A4,
+                perty_core::midi::MidiNote::A4,
                 true,
                 name.into(),
             )
@@ -505,7 +505,7 @@ fn monitor_buttons_drive_the_shared_analyze_frame() -> Result<(), Error> {
     };
     click(&mut ui, "monitor-live")?;
     let rate = DeviceSampleRate::DVD_QUALITY;
-    let note = perty_core::MidiNote::A4;
+    let note = perty_core::midi::MidiNote::A4;
     let mut plan = Audition::prepare(
         &snapshot,
         instrument.id,

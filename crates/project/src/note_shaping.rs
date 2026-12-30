@@ -1,6 +1,6 @@
 //! Post-graph note-shape scalars, with input intent separate from effective data.
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 
 use crate::{
     document::ProjectDocument,

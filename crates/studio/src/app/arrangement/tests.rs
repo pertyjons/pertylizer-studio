@@ -25,7 +25,7 @@ fn a_clip_names_its_pattern_and_only_what_differs() -> Result<(), Error> {
 
     clip.shared = true;
     clip.placement.loop_mode = LoopMode::Repeat;
-    clip.placement.transpose = perty_core::Semitones::new(-2.)?.try_into()?;
+    clip.placement.transpose = perty_core::units::Semitones::new(-2.)?.try_into()?;
     clip.bar = None;
     assert_eq!(
         clip.label(),

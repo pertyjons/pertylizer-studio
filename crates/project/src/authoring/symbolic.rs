@@ -5,7 +5,7 @@
 //! apply placement transforms, infer sounding simultaneity or reinterpret a tuning
 //! as twelve-tone equal temperament.  No frontend DTO or audio-engine state enters this seam.
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use thiserror::Error;
 
 use super::revision::{ProjectRevision, ProjectSnapshot};

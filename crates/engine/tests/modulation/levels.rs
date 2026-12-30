@@ -8,8 +8,7 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
     use perty_engine::profile::HostProfile;
     use perty_engine::quantities::{Gain, MidiNote, PitchCents, SampleRate, Semitones, Velocity};
     use perty_engine::voice::{
-        OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings, OscillatorUnisonCount,
-        OscillatorWaveform, VoiceNoiseSeed,
+        AntiAliasMode, FmMode, OscillatorSettings, OscillatorUnisonCount, VoiceNoiseSeed, Waveform,
     };
 
     let prof = HostProfile::harness(
@@ -126,21 +125,21 @@ fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
                 SOURCE,
                 IrNodeKind::Oscillator {
                     settings: OscillatorSettings {
-                        waveform: OscillatorWaveform::Sine,
+                        waveform: Waveform::Sine,
                         frequency: hz(440.0),
                         detune: PitchCents::ZERO,
                         octave: Semitones::ZERO,
                         pulse_width: NormalizedValue::new(0.5).expect("pw"),
                         level: Gain::new(base_level).expect("gain"),
                         phase: NormalizedValue::ZERO,
-                        fm_mode: OscillatorFmMode::Exponential,
+                        fm_mode: FmMode::Exponential,
                         fm_amount: BipolarValue::ZERO,
                         unison_voices: OscillatorUnisonCount::ONE,
                         unison_detune: PitchCents::ZERO,
                         unison_spread: NormalizedValue::ZERO,
                         unison_phase_random: NormalizedValue::ZERO,
                         cross_mod_amount: NormalizedValue::ZERO,
-                        anti_alias: OscillatorAntiAlias::PolyBlep,
+                        anti_alias: AntiAliasMode::PolyBlep,
                         glide_time: Seconds::ZERO,
                         seed: VoiceNoiseSeed::from_identity(1),
                     },

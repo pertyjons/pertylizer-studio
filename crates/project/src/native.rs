@@ -4,15 +4,25 @@
 pub(crate) mod decimal;
 mod values;
 use crate::{
-    choices::{
-        ChaoticSystem, DelayMode, DistortionMode, EasingCurve, FftSizeOption, FilterMode,
-        FilterModel, GrainSource, GrainWindow, ImpulseResponse, KineticLoopMode, LfoWaveform,
-        MathAlgo, MechanicalNoiseType, NoiseType, Polarity, ReverseGateMode, ReverseGateTrigger,
-        SidClock, SidModel, SidQuality, SubOscOctave, SubOscWaveform, TuringScale, Waveform,
-        WaveshaperCurve, WavetableSelect,
-    },
     sampling::UnitValue,
     values::{AuthoredCents, BipolarAmount, Frequency, GlideTime, LinearGain, ModulationRate, Pan},
+};
+pub use perty_core::sid::{
+    SidFrequencyMask, SidFrequencyRegister, SidPulseWidthRegister, SidRegisterRange, SidSeed,
+    SidSequenceLength, SidSequenceRate, SidWaveformMask,
+};
+use perty_core::{
+    effects::{
+        DelayMode, DistortionMode, FftSizeOption, ImpulseResponse, ReverseGateMode,
+        ReverseGateTrigger, WaveshaperCurve,
+    },
+    filter::{FilterMode, FilterModel},
+    modulation::{EasingCurve, KineticLoopMode, LfoWaveform, Polarity, TuringScale},
+    oscillator::{
+        ChaoticSystem, GrainSource, GrainWindow, MathAlgo, MechanicalNoiseType, NoiseType,
+        SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
+    },
+    sid::{SidClock, SidModel, SidQuality},
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -25,12 +35,10 @@ pub use values::{
     FormantCutoff, GateSeed, GateTime, GrainBufferTime, GrainSize, KeyboardCenter, KineticDuration,
     LaCrossfadeTime, LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount,
     MsegSegmentSlot, Octaves, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold,
-    ReverseWindow, RingFrequency, SID_NOISE_SEED_MAX, ShiftFrequency, ShimmerPitch,
-    ShimmerPreDelay, SidFrequencyMask, SidFrequencyRegister, SidPulseWidthRegister,
-    SidRegisterRange, SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask,
-    SignedAmplitude, SweepFeedback, SweepRate, TiltCenterFrequency, TimeMultiplier, TrackerMaximum,
-    TrackerMinimum, TransientGain, TransientWindow, TuringLength, VibeFeedback, VibeRate,
-    VocoderWindow, VoiceFrequency, VoiceLevel,
+    ReverseWindow, RingFrequency, ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude,
+    SweepFeedback, SweepRate, TiltCenterFrequency, TimeMultiplier, TrackerMaximum, TrackerMinimum,
+    TransientGain, TransientWindow, TuringLength, VibeFeedback, VibeRate, VocoderWindow,
+    VoiceFrequency, VoiceLevel,
 };
 pub use values::{BbdSecondsToken, DriftHertzToken, FooglersFractionToken};
 

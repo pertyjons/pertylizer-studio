@@ -1,7 +1,7 @@
 //! Reproducible compiled-count, synthetic scaling, release throughput, and
 //! bit-exact PCM baseline harness for Core V2 real-time arrangement playback.
 
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::{
     node::kernels::PreparedNode,
     plan::{CompiledPlan, PlanOp},

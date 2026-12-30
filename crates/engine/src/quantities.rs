@@ -21,9 +21,11 @@
 //! `HostCapabilities`' two constructors are.
 
 pub use perty_core::{
-    Cents as PitchCents, Decibels, DeviceSampleRate, Gain, Hertz, MidiChannel, MidiNote,
-    Milliseconds, NormalizedValue, Ratio, SampleCount, SampleRate, Seconds, Semitones, UnitError,
-    Velocity,
+    midi::{MidiChannel, MidiNote, Velocity},
+    units::{
+        Cents as PitchCents, Decibels, DeviceSampleRate, Gain, Hertz, Milliseconds,
+        NormalizedValue, Ratio, SampleCount, SampleRate, Seconds, Semitones, UnitError,
+    },
 };
 use thiserror::Error;
 
@@ -411,7 +413,7 @@ impl SampleRateRange {
 
     /// The range this engine supports: 8 000 Hz to the engine ceiling.
     ///
-    /// The maximum is derived from `perty_core::DeviceSampleRate::MAX_SUPPORTED`
+    /// The maximum is derived from `perty_core::units::DeviceSampleRate::MAX_SUPPORTED`
     /// (192 kHz, matching the `LIMIT-0004` engine ceiling).
     pub const fn engine_supported() -> Self {
         const MINIMUM: SampleRate = match DeviceSampleRate::new(SampleRateRange::MINIMUM_RATE_HZ) {
@@ -995,7 +997,7 @@ impl std::fmt::Display for WritesPerNote {
 /// the frequency its key resolves to. Finite, and within ten octaves either way, so the
 /// semitone law's `2^(m/12)` it feeds is always finite.
 ///
-/// Separate from `perty_core::Cents`, which carries an unbounded finite interval; this
+/// Separate from `perty_core::units::Cents`, which carries an unbounded finite interval; this
 /// engine type enforces the `±12,000` cent rendering domain.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[must_use]

@@ -1,7 +1,7 @@
 //! The order of live edits, and what a step may change to be played live.
 use super::*;
 use crate::{document::Error, scripting::script_tests, song::Song};
-use perty_core::Gain;
+use perty_core::units::Gain;
 use perty_project::{
     authoring::{
         operations::{AtomicEdit, ProjectOperation as Op, RoutingEdit, TrackEdit},

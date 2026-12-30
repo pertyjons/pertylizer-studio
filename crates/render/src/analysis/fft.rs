@@ -1,7 +1,7 @@
 //! Pure-Rust radix-2 Cooley-Tukey FFT and calibrated windowing for off-thread analysis.
 
 use super::{DecibelFloor, DisplayGain, linear_to_db};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use std::f64::consts::TAU;
 
 /// Supported power-of-two FFT sizes for spectral and STFT analysis.

@@ -29,7 +29,10 @@ use pert_ui::{
     prelude::*,
 };
 use pert_ui_extras::SliderRange;
-use perty_core::{Cents, Gain, MidiChannel, MidiNote, Seconds, Semitones};
+use perty_core::{
+    midi::{MidiChannel, MidiNote},
+    units::{Cents, Gain, Seconds, Semitones},
+};
 use perty_project::{
     authoring::{
         instrument_ranges::{GLIDE, MAX_VOICES, PREVIEW_OCTAVE, TRANSPOSE, TRIM, UNISON_DETUNE},

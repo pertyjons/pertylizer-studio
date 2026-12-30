@@ -1,6 +1,6 @@
 //! Binary32 VM views and explicit note-output rounding/saturation laws.
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 
 use crate::{notes::TickSpan, occurrence::LocalNoteTick, sampling::UnitValue};
 

@@ -229,27 +229,27 @@ fn execution_aware_cost_model_distinguishes_unison_filter_drive_oversampling_and
     };
 
     let light_osc = crate::voice::OscillatorSettings {
-        waveform: crate::voice::OscillatorWaveform::Sawtooth,
+        waveform: crate::voice::Waveform::Sawtooth,
         frequency: Hertz::A4,
         detune: crate::quantities::PitchCents::ZERO,
         octave: crate::quantities::Semitones::ZERO,
         pulse_width: NormalizedValue::new(0.5).expect("valid"),
         level: crate::quantities::Gain::UNITY,
         phase: NormalizedValue::ZERO,
-        fm_mode: crate::voice::OscillatorFmMode::Exponential,
+        fm_mode: crate::voice::FmMode::Exponential,
         fm_amount: crate::controller::BipolarValue::MAX,
         unison_voices: crate::voice::OscillatorUnisonCount::ONE,
         unison_detune: crate::quantities::PitchCents::new(10.0).expect("valid"),
         unison_spread: NormalizedValue::new(0.5).expect("valid"),
         unison_phase_random: NormalizedValue::ZERO,
         cross_mod_amount: NormalizedValue::ZERO,
-        anti_alias: crate::voice::OscillatorAntiAlias::PolyBlep,
+        anti_alias: crate::voice::AntiAliasMode::PolyBlep,
         glide_time: Seconds::ZERO,
         seed: crate::voice::VoiceNoiseSeed::from_identity(1),
     };
 
     let mut heavy_osc = light_osc;
-    heavy_osc.anti_alias = crate::voice::OscillatorAntiAlias::MinBlep;
+    heavy_osc.anti_alias = crate::voice::AntiAliasMode::MinBlep;
     heavy_osc.unison_voices = crate::voice::OscillatorUnisonCount::new(5).expect("valid");
 
     let light_flt = crate::voice::MultimodeFilterSettings {

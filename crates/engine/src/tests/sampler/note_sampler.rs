@@ -173,7 +173,7 @@ fn singleton_direct_address_never_bypasses_key_or_velocity_selection() {
         vec![sample(vec![0.25; 8])],
         SampleMap::new(vec![selected_zone(SampleRef::new(0), 8)]),
         Authored {
-            play_mode: PlayMode::OneShot,
+            play_mode: SamplerPlayMode::OneShot,
             velocity_sensitivity: NormalizedValue::ZERO,
             ..PLAIN
         },
@@ -249,7 +249,7 @@ fn reverse_loop_uses_the_full_half_open_period_and_bounds_large_overshoot() {
             ]),
             Authored {
                 direction: PlayDirection::Reverse,
-                play_mode: PlayMode::Loop,
+                play_mode: SamplerPlayMode::Loop,
                 fine_tune: crate::quantities::Cents::new(cents).unwrap(),
                 pitch_tracking: crate::sample::PitchTracking::Fixed,
                 velocity_sensitivity: NormalizedValue::ZERO,
@@ -285,7 +285,7 @@ fn loop_offset_one_is_normalized_before_either_orientation_reads_a_crop_sentinel
             ]),
             Authored {
                 direction,
-                play_mode: PlayMode::Loop,
+                play_mode: SamplerPlayMode::Loop,
                 start_offset: NormalizedValue::FULL,
                 pitch_tracking: crate::sample::PitchTracking::Fixed,
                 velocity_sensitivity: NormalizedValue::ZERO,
@@ -349,7 +349,7 @@ fn zero_pitch_pauses_the_reverse_pre_loop_tail_without_a_forward_wrap() {
         ]),
         Authored {
             direction: PlayDirection::Reverse,
-            play_mode: PlayMode::Loop,
+            play_mode: SamplerPlayMode::Loop,
             velocity_sensitivity: NormalizedValue::ZERO,
             ..PLAIN
         },
@@ -386,7 +386,7 @@ fn zero_pitch_holds_far_side_loop_starts_in_both_directions() {
             Authored {
                 direction,
                 start_offset: NormalizedValue::new(offset).unwrap(),
-                play_mode: PlayMode::Loop,
+                play_mode: SamplerPlayMode::Loop,
                 velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
@@ -425,7 +425,7 @@ fn reflected_loops_preserve_fractional_overshoot_in_both_directions() {
             ]),
             Authored {
                 direction: PlayDirection::PingPong,
-                play_mode: PlayMode::Loop,
+                play_mode: SamplerPlayMode::Loop,
                 velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
@@ -457,7 +457,7 @@ fn reflected_loops_preserve_fractional_overshoot_in_both_directions() {
 #[test]
 fn loop_crop_tail_interpolates_adjacent_tail_frames_not_loop_start() {
     // Regression for A1.1 (ADR-0026 Phase 10B amendment): while reading fractional positions in
-    // the initial crop tail `[loop_end, end)` in `PlayMode::Loop`, linear interpolation must
+    // the initial crop tail `[loop_end, end)` in `SamplerPlayMode::Loop`, linear interpolation must
     // interpolate between `frames[index]` and `frames[index + 1]`, never `frames[loop_start]`.
     let frames: Vec<f32> = (0..32)
         .map(|i| if i == 8 { -100.0 } else { i as f32 })
@@ -471,7 +471,7 @@ fn loop_crop_tail_interpolates_adjacent_tail_frames_not_loop_start() {
         ]),
         Authored {
             direction: PlayDirection::Reverse,
-            play_mode: PlayMode::Loop,
+            play_mode: SamplerPlayMode::Loop,
             velocity_sensitivity: NormalizedValue::ZERO,
             fine_tune: crate::quantities::Cents::new(50.0).unwrap(),
             ..PLAIN

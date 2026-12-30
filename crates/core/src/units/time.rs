@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
-use crate::error::UnitError;
+use super::UnitError;
 
 /// A non-negative duration in seconds (`f32`, finite, `>= 0.0`).
 ///

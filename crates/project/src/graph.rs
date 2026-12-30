@@ -3,7 +3,10 @@
 //! This initial vocabulary is not the complete retained 10A catalog. No native
 //! project reader or canonical renderer is enabled by these data definitions.
 
-use crate::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
+use perty_core::{
+    oscillator::{AntiAliasMode, FmMode, Waveform},
+    sampler::{PlayDirection, SamplerPlayMode},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{

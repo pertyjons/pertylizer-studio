@@ -25,7 +25,7 @@ meet, and remove what nothing uses.
 
 | Directory | Package | Role |
 |---|---|---|
-| `crates/core` | `perty-core` | Units, counts and identities |
+| `crates/core` | `perty-core` | Values that several crates share, by area: units, MIDI, module choices |
 | `crates/script` | `perty-script` | YAMS script compiler, formatter and bytecode VM |
 | `crates/engine` | `perty-engine` | Compiled real-time audio engine |
 | `crates/project` | `perty-project` | Project document, operations, history and archive format |

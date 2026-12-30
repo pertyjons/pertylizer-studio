@@ -3,7 +3,7 @@
 use crate::plan::{CompiledPlan, ParameterSlot};
 use crate::quantities::{NormalizedValue, ParameterValue, QuantityError};
 
-pub use perty_core::{BipolarValue, MidiCcNumber};
+pub use perty_core::{midi::MidiCcNumber, units::BipolarValue};
 
 /// A controller source's semantic role; adapter-side MIDI routing belongs to Phase 9.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

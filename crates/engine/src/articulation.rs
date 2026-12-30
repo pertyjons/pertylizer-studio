@@ -13,6 +13,7 @@ use crate::{
     quantities::{Hertz, MidiNote, SampleRate, Seconds, Semitones},
     tuning::PreparedTuning,
 };
+pub use perty_core::notes::{GlideInterpolation, VibratoShape};
 use thiserror::Error;
 
 /// Maximum absolute per-note glide excursion in semitones (8 octaves).
@@ -73,17 +74,6 @@ pub enum GlideSource {
     Key(MidiNote),
 }
 
-/// Trajectory shape for an explicit per-note glide.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[must_use]
-pub enum GlideInterpolation {
-    /// Linear in musical pitch (exponential in frequency).
-    #[default]
-    Continuous,
-    /// Chromatic glissando quantized to whole semitones relative to target.
-    Stepped,
-}
-
 /// Validated per-note glide intent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
@@ -131,17 +121,6 @@ impl NoteGlideIntent {
     pub const fn interpolation(self) -> GlideInterpolation {
         self.interpolation
     }
-}
-
-/// Bipolar LFO waveform for per-note vibrato.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[must_use]
-pub enum VibratoShape {
-    #[default]
-    Sine,
-    Triangle,
-    Square,
-    Saw,
 }
 
 /// Validated per-note vibrato intent.

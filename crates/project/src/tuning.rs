@@ -8,7 +8,10 @@ pub use builtin::TuningPreset;
 mod interval_json;
 use std::{cmp::Ordering, num::NonZeroU32};
 
-use perty_core::{Cents, Hertz, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, Hertz},
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use thiserror::Error;
 
@@ -382,7 +385,6 @@ pub struct TuningDefinition {
     name: String,
     scale: ScaleDefinition,
     mapping: KeyboardMapping,
-    #[serde(with = "crate::units_serde::midi_note")]
     reference_key: MidiNote,
     reference_frequency: ReferenceFrequency,
     provenance: Option<TuningProvenance>,
@@ -395,7 +397,6 @@ struct TuningFields {
     name: String,
     scale: ScaleDefinition,
     mapping: KeyboardMapping,
-    #[serde(with = "crate::units_serde::midi_note")]
     reference_key: MidiNote,
     reference_frequency: ReferenceFrequency,
     #[serde(deserialize_with = "required_option")]

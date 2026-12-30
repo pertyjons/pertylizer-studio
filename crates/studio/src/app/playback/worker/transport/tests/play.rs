@@ -27,8 +27,8 @@ fn place(song: &mut Song, start: u64) -> TestResult {
     song.apply(ProjectOperation::PlaceClip(PlaceClip {
         source: ClipSource::Pattern {
             pattern: data.patterns[0].id,
-            transpose: perty_core::Semitones::ZERO.try_into()?,
-            gain: perty_core::Gain::UNITY.try_into()?,
+            transpose: perty_core::units::Semitones::ZERO.try_into()?,
+            gain: perty_core::units::Gain::UNITY.try_into()?,
         },
         track: TrackTarget::Existing(data.tracks[0].id()),
         start: SongTick::new(start),

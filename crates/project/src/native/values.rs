@@ -3,7 +3,7 @@ use crate::{
     sampling::UnitValue,
     values::{BipolarAmount, ValueError, parse_scalar, scalar, scalar_unit},
 };
-use perty_core::{
+use perty_core::units::{
     BipolarValue, Decibels, Gain, Hertz, Milliseconds, NormalizedValue, Ratio, Seconds, Semitones,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -575,55 +575,6 @@ checked_integer!(EuclideanRotation, u8, "u8", as_u8, |v: u8| v <= 31);
 checked_integer!(EuclideanPulses, u8, "u8", as_u8, |v: u8| v <= 32);
 checked_integer!(KeyboardCenter, u8, "u8", as_u8, |v: u8| v <= 127);
 
-/// Maximum valid state of the SID oscillator's 23-bit noise LFSR (`0x7F_FFFF`).
-pub const SID_NOISE_SEED_MAX: u32 = 0x7F_FFFF;
-
-checked_integer!(SidSeed, u32, "u32", as_u32, |v: u32| (1
-    ..=SID_NOISE_SEED_MAX)
-    .contains(&v));
-
-/// A register value outside the SID chip or driver table's domain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("SID register value outside its supported range")]
-pub struct SidRegisterRange;
-
-macro_rules! sid_register {
-    ($name:ident,$raw:ty,$wire:literal,$get:ident,$min:literal,$max:literal,$default:literal) => {
-        #[doc = concat!("Validated ", stringify!($name), " value.")]
-        #[must_use]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-        #[serde(try_from = $wire, into = $wire)]
-        pub struct $name($raw);
-        impl $name {
-            /// Power-on value used by a newly authored oscillator.
-            pub const DEFAULT: Self = Self($default);
-            pub const fn $get(self) -> $raw {
-                self.0
-            }
-        }
-        impl TryFrom<$raw> for $name {
-            type Error = SidRegisterRange;
-            fn try_from(value: $raw) -> Result<Self, Self::Error> {
-                if ($min..=$max).contains(&value) {
-                    Ok(Self(value))
-                } else {
-                    Err(SidRegisterRange)
-                }
-            }
-        }
-        impl From<$name> for $raw {
-            fn from(v: $name) -> Self {
-                v.0
-            }
-        }
-    };
-}
-sid_register!(SidFrequencyRegister, u32, "u32", as_u32, 0, 65535, 0);
-sid_register!(SidPulseWidthRegister, u32, "u32", as_u32, 0, 4095, 2048);
-sid_register!(SidSequenceLength, u8, "u8", as_u8, 0, 16, 0);
-sid_register!(SidSequenceRate, u8, "u8", as_u8, 1, 16, 1);
-sid_register!(SidWaveformMask, u8, "u8", as_u8, 0, 15, 0);
-sid_register!(SidFrequencyMask, u32, "u32", as_u32, 0, 65535, 0);
 checked_integer!(TuringLength, u8, "u8", as_u8, |v: u8| matches!(v, 8 | 16));
 // These are fixed parameter roles/counts, not globally allocated entity identities.
 checked_integer!(MsegSegmentSlot, u8, "u8", as_u8, |v: u8| v < 16);

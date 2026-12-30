@@ -1,7 +1,8 @@
 //! Resource-only host: native maps/assets, not a source-project playback wrapper.
 use super::{native_sampler_protocol::*, owned_patch_cases, sampler_core_bridge};
 mod pcm_reference;
-use perty_core::{Cents, Gain};
+use perty_core::sampler::{PlayDirection, SamplerPlayMode};
+use perty_core::units::{Cents, Gain};
 use perty_engine::{
     compile::{RenderConfig, compile},
     profile::HostProfile,
@@ -9,7 +10,6 @@ use perty_engine::{
     sample::PreparedSample,
     time::FrameCount,
 };
-use perty_project::choices::{PlayDirection, SamplerPlayMode};
 use perty_project::{
     assets::{
         AssetEncoding, CanonicalAsset, CanonicalAssets, PcmPreparationGeometry,

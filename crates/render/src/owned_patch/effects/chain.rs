@@ -62,7 +62,7 @@ impl PreparedChain {
         graph: &GraphDefinition,
         order: &[NodeId],
         scope: ExecutionScope,
-        ns: CoreNamespace,
+        ns: ProjectNamespace,
     ) -> Result<Self> {
         if !graph.edges.is_empty() || graph.output.is_some() {
             return Err(unsupported(graph.id, "effect graph topology"));

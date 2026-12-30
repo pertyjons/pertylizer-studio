@@ -137,7 +137,7 @@ fn a_song_with_very_many_notes_at_once_exports() -> Result<(), Error> {
         let (chord, voice) = (index / 7, index % 7);
         note.start = ClipTick::new(chord as u64 * 960);
         note.duration = Some(TickSpan::new(960));
-        note.pitch = perty_core::MidiNote::new(40 + 3 * voice as u8)?;
+        note.pitch = perty_core::midi::MidiNote::new(40 + 3 * voice as u8)?;
     }
     let pattern = pattern.id;
     data.placements.truncate(tracks.len());

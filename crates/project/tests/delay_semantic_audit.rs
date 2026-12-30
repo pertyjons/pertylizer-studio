@@ -2,7 +2,7 @@
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     authoring::AllocationAuthority,
     document::ProjectDocument,
@@ -159,7 +159,7 @@ fn native_document(case: &Case, config: NoteGridConfig) -> (ProjectDocument, Pla
     let note = &mut candidate.patterns[0].notes[0];
     assert_eq!(note.start.as_u64(), 0);
     assert_eq!(note.duration, Some(TickSpan::new(960)));
-    assert_eq!(note.pitch, perty_core::MidiNote::C4);
+    assert_eq!(note.pitch, perty_core::midi::MidiNote::C4);
     assert!(note.note_graph.is_none());
     assert!(!note.legato);
     assert!(note.expression.is_none() && note.ornament.is_none() && note.glide.is_none());
@@ -498,7 +498,8 @@ fn saved_pass_excludes_negative_grace_history_before_delay_without_erasing_raw_c
         spacing_curve: OrnamentSpacing::Even,
         dynamics: OrnamentDynamics::Flat,
         placement: OrnamentPlacement::LeadIn,
-        pitch_offset: PitchOffset::try_from(perty_core::Semitones::new(7.0).unwrap()).unwrap(),
+        pitch_offset: PitchOffset::try_from(perty_core::units::Semitones::new(7.0).unwrap())
+            .unwrap(),
         grace_gate: UnitValue::try_from(0.5).unwrap(),
     });
     let snapshot = capture(
@@ -530,7 +531,7 @@ fn saved_pass_excludes_negative_grace_history_before_delay_without_erasing_raw_c
     assert!(
         standalone.notes().iter().any(|note| {
             note.onset() == LocalNoteTick::new(5)
-                && note.pitch() == perty_core::MidiNote::new(67).unwrap()
+                && note.pitch() == perty_core::midi::MidiNote::new(67).unwrap()
         }),
         "signed standalone material keeps its explicitly different domain"
     );

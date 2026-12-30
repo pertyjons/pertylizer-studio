@@ -15,7 +15,10 @@ mod scenes;
 mod signal;
 mod waveform;
 
-use perty_core::{DeviceSampleRate, Gain, MidiNote, Seconds};
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Gain, Seconds},
+};
 use perty_engine::quantities::TapCount;
 use perty_project::archive::{self, ArchiveLimits, DecodedArchive};
 use perty_project::assets::CanonicalAssets;

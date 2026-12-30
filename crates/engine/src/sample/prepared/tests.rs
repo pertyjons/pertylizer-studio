@@ -5,7 +5,7 @@ use crate::{
         SAMPLER_TRIGGER, TimedControl,
     },
     quantities::{Amplitude, ChannelLayout, NormalizedValue, ParameterValue, SampleRate, Velocity},
-    sample::{PlayMode, PreparedSample, SampleFrame, SampleRef},
+    sample::{PreparedSample, SampleFrame, SampleRef, SamplerPlayMode},
     time::{QUANTUM_FRAMES, QuantumOffset, QuantumTimeline},
 };
 
@@ -34,7 +34,7 @@ fn prepared(map: SamplerMapSlot) -> PreparedNode {
         level: Amplitude::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
-        play_mode: PlayMode::OneShot,
+        play_mode: SamplerPlayMode::OneShot,
         glide: crate::voice::PreparedPitchGlide::SNAP,
     }
 }

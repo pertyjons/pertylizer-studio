@@ -19,7 +19,7 @@ use std::{
     sync::Arc,
 };
 
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use sha2::{Digest, Sha256};
 use thiserror::Error;

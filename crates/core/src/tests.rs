@@ -1,8 +1,9 @@
 use std::cmp::Ordering;
 
-use super::*;
+use crate::{midi::*, units::*};
 
 mod amplitude;
+mod choices;
 mod frequency;
 mod midi;
 mod normalized;

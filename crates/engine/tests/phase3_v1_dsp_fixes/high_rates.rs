@@ -4,7 +4,7 @@ use super::*;
 // ============================================================================
 // Falsifier 12 (A3.11, A3.15): High-sample-rate invariance (48 vs 96 vs 192 kHz)
 // and minor A3.15 defects (VocalTract, Convolver, Vocoder, ReverseGateReverb,
-// SpatialPanner, NoiseColor::Brown, MechanicalNoise, KineticModulator, RingMod, AmFormant)
+// SpatialPanner, NoiseType::Brown, MechanicalNoise, KineticModulator, RingMod, AmFormant)
 // ============================================================================
 #[test]
 fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
@@ -251,10 +251,10 @@ fn a3_15_high_sample_rate_invariance_and_minor_dsp_fixes() {
         "SpatialPanner 192 kHz head-shadow must be continuous across median plane ({s_zero} vs {s_below} vs {s_above})"
     );
 
-    // 5. NoiseColor::Brown maintains consistent RMS between 48 kHz and 192 kHz.
+    // 5. NoiseType::Brown maintains consistent RMS between 48 kHz and 192 kHz.
     let brown_rms = |rate: SampleRate| -> f64 {
         let settings = NoiseSettings {
-            color: NoiseColor::Brown,
+            color: NoiseType::Brown,
             level: gain(1.0),
             seed: VoiceNoiseSeed::new(42),
         };

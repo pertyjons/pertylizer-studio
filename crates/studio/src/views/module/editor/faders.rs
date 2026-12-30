@@ -3,7 +3,7 @@ use super::Fields;
 use crate::document::Error;
 use pert_ui::{Align, Dynamic, NumberFormat, NumberInputError, Parameter, TextStyle, prelude::*};
 use pert_ui_extras::{Fader, FaderOrigin};
-use perty_core::Gain;
+use perty_core::units::Gain;
 use perty_project::authoring::parameter_domains;
 
 pub(super) const HELP: &str = "Drag up or down. Levels are percentages. Marks show unity (100) and silence (0). An input below silence is inverted. Double-click to reset.";

@@ -1,5 +1,5 @@
 //! Grid notes retain authored details. A loop plays them, and recording needs plain notes.
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     authoring::{
         operations::{NoteDraft, PatternDraft},

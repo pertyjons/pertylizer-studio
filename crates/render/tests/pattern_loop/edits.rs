@@ -204,7 +204,7 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
                 AtomicEdit::single(ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
                     master: master_id,
                     volume: perty_project::values::LinearGain::try_from(
-                        perty_core::Gain::new(0.5).unwrap(),
+                        perty_core::units::Gain::new(0.5).unwrap(),
                     )
                     .unwrap(),
                 })),
@@ -622,7 +622,7 @@ fn a_live_master_volume_does_not_stop_later_notes() {
     let bus = before.document().data().master.id;
     let _volume = edit(ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
         master: bus,
-        volume: LinearGain::try_from(perty_core::Gain::new(0.5).unwrap()).unwrap(),
+        volume: LinearGain::try_from(perty_core::units::Gain::new(0.5).unwrap()).unwrap(),
     }));
     let after = edit(ProjectOperation::AddNote {
         pattern: PatternTarget::Existing(pattern),

@@ -42,7 +42,7 @@ fn cutoff_drag_reports_an_inaudible_value_and_recovers() -> TestResult {
     // The dial tops out at 20 kHz. Simulate a 32 kHz output at the UI boundary.
     lab.session
         .audition
-        .simulate_preview_rate(perty_core::DeviceSampleRate::new(32_000)?);
+        .simulate_preview_rate(perty_core::units::DeviceSampleRate::new(32_000)?);
     pointer(&mut lab.ui, end.offset(0., -800.)?, PointerKind::Move)?;
     lab.wait("At or above Nyquist")?;
     pointer(&mut lab.ui, end, PointerKind::Move)?;

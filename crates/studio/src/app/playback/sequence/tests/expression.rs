@@ -1,6 +1,6 @@
 //! Every expression and ornament is heard in the loop as it is in the arrangement.
 use super::*;
-use perty_core::{Gain, Milliseconds, Semitones};
+use perty_core::units::{Gain, Milliseconds, Semitones};
 use perty_project::{
     authoring::operations::{
         ClipSource, InstrumentEdit, InstrumentProperty, NoteDraft, PlaceClip, TrackTarget,
@@ -197,7 +197,7 @@ fn loop_pitch_expression_matches_the_arrangement() -> Result<(), Error> {
     let vibrato = expressive(plain()?, |e| {
         e.vibrato = Some(Vibrato {
             depth: Semitones::new(2.)?.try_into()?,
-            rate: perty_core::Hertz::new(5.)?.try_into()?,
+            rate: perty_core::units::Hertz::new(5.)?.try_into()?,
             delay: Milliseconds::new(0.)?.try_into()?,
             shape: VibratoShape::Square,
         });

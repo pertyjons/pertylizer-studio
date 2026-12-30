@@ -1,7 +1,8 @@
 //! Instrument-neutral authored notes. Editor lanes and occurrence identity are
 //! deliberately separate; saved Note Grid configuration remains unfinished.
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
+pub use perty_core::notes::{GlideInterpolation, VibratoShape};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -59,13 +60,7 @@ impl NoteVelocity {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum GlideFrom {
     Semitones(PitchOffset),
-    Pitch(#[serde(with = "crate::units_serde::midi_note")] MidiNote),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GlideInterpolation {
-    Continuous,
-    Stepped,
+    Pitch(MidiNote),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -73,14 +68,6 @@ pub struct NoteGlide {
     pub from: GlideFrom,
     pub time: NoteTime,
     pub interpolation: GlideInterpolation,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum VibratoShape {
-    Sine,
-    Triangle,
-    Square,
-    Saw,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -169,7 +156,6 @@ pub struct Note {
     pub start: ClipTick,
     #[serde(deserialize_with = "required_option")]
     pub duration: Option<TickSpan>,
-    #[serde(with = "crate::units_serde::midi_note")]
     pub pitch: MidiNote,
     pub velocity: NoteVelocity,
     pub legato: bool,

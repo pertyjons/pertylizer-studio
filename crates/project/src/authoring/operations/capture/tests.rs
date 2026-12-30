@@ -14,7 +14,7 @@ fn capture_checks_the_expected_revision_without_admitting_an_operation() {
     let pattern = &initial.document().data().patterns[0];
     let edit = AtomicEdit::single(crate::authoring::operations::tests::replace_pitch(
         pattern,
-        perty_core::MidiNote::new(62).unwrap(),
+        perty_core::midi::MidiNote::new(62).unwrap(),
     ));
     let result = core.execute(initial.revision().expected(), edit).unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);

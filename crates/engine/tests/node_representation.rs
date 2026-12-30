@@ -922,7 +922,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Noise => IrNodeKind::Noise {
                 settings: perty_engine::voice::NoiseSettings {
-                    color: perty_engine::voice::NoiseColor::Pink,
+                    color: perty_engine::voice::NoiseType::Pink,
                     seed: perty_engine::voice::VoiceNoiseSeed::new(1),
                     level: perty_engine::quantities::Gain::new(1.0).unwrap(),
                 },
@@ -948,7 +948,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Wavetable => IrNodeKind::Wavetable {
                 settings: perty_engine::voice::WavetableSettings {
-                    bank: perty_engine::voice::WaveBank::Basic,
+                    bank: perty_engine::voice::WavetableSelect::Basic,
                     position: perty_engine::quantities::NormalizedValue::ZERO,
                     detune: perty_engine::quantities::PitchCents::new(0.0).unwrap(),
                     octave: perty_engine::quantities::Semitones::new(0.0).unwrap(),
@@ -1168,7 +1168,7 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::SidOscillator => IrNodeKind::SidOscillator {
                 settings: perty_engine::voice::SidOscillatorSettings {
-                    noise_seed: perty_engine::voice::SidNoiseSeed::DEFAULT,
+                    noise_seed: perty_engine::voice::SidSeed::DEFAULT,
                     freq_reg: perty_engine::voice::SidFrequencyRegister::DEFAULT,
                     pw_reg: perty_engine::voice::SidPulseWidthRegister::DEFAULT,
                     seq_len: perty_engine::voice::SidSequenceLength::DEFAULT,
@@ -1195,21 +1195,21 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Oscillator => IrNodeKind::Oscillator {
                 settings: perty_engine::voice::OscillatorSettings {
-                    waveform: perty_engine::voice::OscillatorWaveform::Sawtooth,
+                    waveform: perty_engine::voice::Waveform::Sawtooth,
                     frequency: perty_engine::quantities::Hertz::A4,
                     detune: perty_engine::quantities::PitchCents::ZERO,
                     octave: perty_engine::quantities::Semitones::ZERO,
                     pulse_width: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
                     level: perty_engine::quantities::Gain::UNITY,
                     phase: perty_engine::quantities::NormalizedValue::ZERO,
-                    fm_mode: perty_engine::voice::OscillatorFmMode::Exponential,
+                    fm_mode: perty_engine::voice::FmMode::Exponential,
                     fm_amount: perty_engine::controller::BipolarValue::MAX,
                     unison_voices: perty_engine::voice::OscillatorUnisonCount::ONE,
                     unison_detune: perty_engine::quantities::PitchCents::new(10.0).unwrap(),
                     unison_spread: perty_engine::quantities::NormalizedValue::new(0.5).unwrap(),
                     unison_phase_random: perty_engine::quantities::NormalizedValue::ZERO,
                     cross_mod_amount: perty_engine::quantities::NormalizedValue::ZERO,
-                    anti_alias: perty_engine::voice::OscillatorAntiAlias::PolyBlep,
+                    anti_alias: perty_engine::voice::AntiAliasMode::PolyBlep,
                     glide_time: perty_engine::quantities::Seconds::ZERO,
                     seed: perty_engine::voice::VoiceNoiseSeed::from_identity(1),
                 },
@@ -1298,7 +1298,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 level: Amplitude::UNITY,
                 velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
                 start_offset: perty_engine::quantities::NormalizedValue::ZERO,
-                play_mode: perty_engine::sample::PlayMode::Sustain,
+                play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
                 direction: perty_engine::sample::PlayDirection::Forward,
             },
             NodeKindId::NoteSampler => IrNodeKind::NoteSampler {
@@ -1308,7 +1308,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 level: Amplitude::UNITY,
                 velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
                 start_offset: perty_engine::quantities::NormalizedValue::ZERO,
-                play_mode: perty_engine::sample::PlayMode::Sustain,
+                play_mode: perty_engine::sample::SamplerPlayMode::Sustain,
                 direction: perty_engine::sample::PlayDirection::Forward,
             },
             NodeKindId::Compressor => IrNodeKind::Compressor {

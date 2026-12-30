@@ -10,7 +10,14 @@ mod review;
 mod sampler;
 mod shared_tracks;
 
-use perty_core::{Cents, DeviceSampleRate, Gain, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, DeviceSampleRate, Gain},
+};
+use perty_core::{
+    modulation::{LfoWaveform, TuringScale},
+    sampler::{PlayDirection, SamplerPlayMode},
+};
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     assets::{
@@ -25,7 +32,6 @@ use perty_project::{
         AbsoluteTarget, AutomationCurve, AutomationPoint, CurveStrength, ProjectAutomationLane,
         SongTick, TargetOwner, TrackAutomationLane, TrackLaneTarget,
     },
-    choices::{LfoWaveform, PlayDirection, SamplerPlayMode, TuringScale},
     document::{
         AllocationMode, AudioTap, AudioTapOwner, AutomationTrack, ReturnBus, ReturnSend,
         StealingStrategy, TapPosition, Track, TrackMetadata, TrackPerformanceMix,
@@ -221,7 +227,7 @@ fn build_sampler_snapshot(
 
 /// Plays the arrangement and checks what it says that it plays without.
 fn plays_without(snapshot: &perty_project::authoring::revision::ProjectSnapshot, reason: &str) {
-    let rate = perty_core::DeviceSampleRate::DVD_QUALITY;
+    let rate = perty_core::units::DeviceSampleRate::DVD_QUALITY;
     let playback =
         perty_render::owned_patch::jobs::arrangement_playback::ArrangementPlayback::prepare(
             snapshot, rate,

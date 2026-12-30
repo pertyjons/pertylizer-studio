@@ -57,18 +57,18 @@ fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pit
     let dry = render_single(None, None, 256);
     let glide_rel = Some(NoteGlide {
         from: GlideFrom::Semitones(PitchOffset::try_from(Semitones::new(-12.0).unwrap()).unwrap()),
-        time: NoteTime::try_from(perty_core::Milliseconds::new(80.0).unwrap()).unwrap(),
+        time: NoteTime::try_from(perty_core::units::Milliseconds::new(80.0).unwrap()).unwrap(),
         interpolation: GlideInterpolation::Continuous,
     });
     let glide_pitch = Some(NoteGlide {
         from: GlideFrom::Pitch(MidiNote::new(57).unwrap()),
-        time: NoteTime::try_from(perty_core::Milliseconds::new(80.0).unwrap()).unwrap(),
+        time: NoteTime::try_from(perty_core::units::Milliseconds::new(80.0).unwrap()).unwrap(),
         interpolation: GlideInterpolation::Continuous,
     });
     let vibrato = Some(Vibrato {
         depth: PitchOffset::try_from(Semitones::new(1.5).unwrap()).unwrap(),
-        rate: ModulationRate::try_from(perty_core::Hertz::new(7.5).unwrap()).unwrap(),
-        delay: NoteTime::try_from(perty_core::Milliseconds::new(0.0).unwrap()).unwrap(),
+        rate: ModulationRate::try_from(perty_core::units::Hertz::new(7.5).unwrap()).unwrap(),
+        delay: NoteTime::try_from(perty_core::units::Milliseconds::new(0.0).unwrap()).unwrap(),
         shape: VibratoShape::Sine,
     });
 
@@ -143,8 +143,10 @@ fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pit
                         legato: false,
                         glide: Some(NoteGlide {
                             from: GlideFrom::Pitch(MidiNote::new(12).unwrap()),
-                            time: NoteTime::try_from(perty_core::Milliseconds::new(50.0).unwrap(),)
-                                .unwrap(),
+                            time: NoteTime::try_from(
+                                perty_core::units::Milliseconds::new(50.0).unwrap(),
+                            )
+                            .unwrap(),
                             interpolation: GlideInterpolation::Continuous,
                         }),
                         expression: None,

@@ -1,5 +1,5 @@
 //! Production conversion root: actual 12-TET, unpublished central allocation.
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     assets::CanonicalAssets,
     authoring::save::prepare_fresh_project_root,

@@ -6,7 +6,10 @@ use crate::{
     document::Error,
     song::Song,
 };
-use perty_core::{DeviceSampleRate, Hertz, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Hertz},
+};
 use perty_project::{
     authoring::{
         operations::{AtomicEdit, HistoryDirection, PatternTarget, ProjectOperation},

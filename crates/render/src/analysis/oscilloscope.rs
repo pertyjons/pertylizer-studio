@@ -1,7 +1,7 @@
 //! Triggered time-domain oscilloscope analyzer with sub-sample zero-crossing alignment.
 
 use super::{AnalysisError, DisplayGain, TriggerLevel, clean_sample};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 
 /// Edge trigger mode for locking periodic waveforms on screen.
 #[derive(Debug, Clone, Copy, PartialEq)]

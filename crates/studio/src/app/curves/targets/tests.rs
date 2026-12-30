@@ -2,7 +2,7 @@
 mod pattern;
 use super::*;
 use crate::song::Song;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::operations::{AtomicEdit, HistoryDirection},

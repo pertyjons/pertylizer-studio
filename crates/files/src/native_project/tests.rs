@@ -69,7 +69,7 @@ fn seed(path: &Path) {
 #[cfg(any(unix, windows))]
 fn replace_pitch(
     pattern: &perty_project::patterns::Pattern,
-    pitch: perty_core::MidiNote,
+    pitch: perty_core::midi::MidiNote,
 ) -> perty_project::authoring::operations::ProjectOperation {
     let id = pattern.note_order[0];
     let note = pattern.notes.iter().find(|note| note.id == id).unwrap();
@@ -95,7 +95,7 @@ fn edit_pitch(service: &mut NativeProjectFiles, id: &NativeDocumentId) -> Expect
             expected,
             AtomicEdit::single(replace_pitch(
                 pattern,
-                perty_core::MidiNote::new(61).unwrap(),
+                perty_core::midi::MidiNote::new(61).unwrap(),
             )),
         )
         .unwrap();

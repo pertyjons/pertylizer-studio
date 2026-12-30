@@ -1,4 +1,7 @@
-use perty_core::{Cents, Hertz, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, Hertz},
+};
 use perty_project::{
     identity::{AllocationState, KeyboardMappingId, TuningId},
     identity_table::{EntityIdentity, EntityOwner, IdentityTable, IdentityTableError},

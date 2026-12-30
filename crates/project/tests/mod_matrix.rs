@@ -1,4 +1,4 @@
-use perty_project::choices::{MacroSource, ModMatrixGridSize};
+use perty_core::modulation::{MacroSource, ModMatrixGridSize};
 use perty_project::{
     graph::NodeDefinition,
     identity::{NodeId, ScriptStateId},

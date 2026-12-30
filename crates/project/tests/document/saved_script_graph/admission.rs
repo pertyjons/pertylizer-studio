@@ -223,11 +223,11 @@ fn native_kind(document: &ProjectDocument, node: &GraphNode) -> Result<Option<Ir
             "retrigger-enabled LFO execution is unqualified",
         ));
     }
+    use perty_core::modulation::LfoWaveform as Saved;
     use perty_engine::ir::{LfoPolarity, LfoWaveform as Core};
     use perty_engine::quantities::{
         Hertz as EngineHertz, NormalizedValue as EngineNormalized, PhaseOffset,
     };
-    use perty_project::choices::LfoWaveform as Saved;
     let waveform = match lfo.waveform {
         Saved::Sine => Core::Sine,
         Saved::Triangle => Core::Triangle,
@@ -274,11 +274,7 @@ fn native_parameter(
     }
 }
 pub(super) fn logical(document: &ProjectDocument, node: NodeId) -> CoreLogical {
-    CoreLogical::new(
-        CoreNamespace::from_bytes(*document.data().allocation.namespace().as_bytes()),
-        node.as_u64(),
-    )
-    .unwrap()
+    CoreLogical::new(document.data().allocation.namespace(), node.as_u64()).unwrap()
 }
 fn node_fault(
     document: &ProjectDocument,
@@ -651,11 +647,9 @@ pub(super) fn prepare(
             "standalone audio graph output is not audio",
         ));
     }
-    let graph_owner = LogicalGraphIdentity::new(
-        CoreNamespace::from_bytes(*document.data().allocation.namespace().as_bytes()),
-        graph_id.as_u64(),
-    )
-    .unwrap();
+    let graph_owner =
+        LogicalGraphIdentity::new(document.data().allocation.namespace(), graph_id.as_u64())
+            .unwrap();
     let output_identity =
         DerivedNodeIdentity::new(DerivedNodeRole::GraphOutput { owner: graph_owner }).unwrap();
     let final_graph = final_builder

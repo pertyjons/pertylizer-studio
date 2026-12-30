@@ -12,7 +12,7 @@ use super::super::{
 };
 use super::{JobError, JobStage};
 use crate::owned_patch::send_chains;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 pub use perty_engine::quantities::ParameterValue;
 use perty_engine::{
     ir::{NodeId as CoreNode, ParameterId, parameters},

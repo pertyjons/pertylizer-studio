@@ -1,7 +1,7 @@
 //! Native wire identities for choices, including representative settings of
 //! normalized selectors. Other authored normalized values remain valid.
 use super::ParameterDomain;
-use crate::choices::*;
+use perty_core::{effects::*, filter::*, modulation::*, oscillator::*, sampler::*, sid::*};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -46,9 +46,6 @@ impl ParameterDomain {
             ($($ty:ident),+) => {
                 match self.authored_type {
                     $(stringify!($ty) => encoded(&$ty::ALL),)+
-                    "PlayDirection" => encoded(&[PlayDirection::Forward, PlayDirection::Reverse, PlayDirection::PingPong]),
-                    "SamplerPlayMode" => encoded(&[SamplerPlayMode::OneShot, SamplerPlayMode::Sustain, SamplerPlayMode::Loop]),
-                    "Polarity" => encoded(&[Polarity::Normal, Polarity::Inverted]),
                     "TuringLength" => encoded(&[8_u8, 16]),
                     "bool" => encoded(&[false, true]),
                     _ => self.normalized_choices(),
@@ -74,8 +71,11 @@ impl ParameterDomain {
             MechanicalNoiseType,
             ModMatrixGridSize,
             NoiseType,
+            PlayDirection,
+            Polarity,
             ReverseGateMode,
             ReverseGateTrigger,
+            SamplerPlayMode,
             SidClock,
             SidModel,
             SidQuality,
@@ -94,24 +94,6 @@ impl ParameterDomain {
             ($($ty:ident),+) => {
                 match self.authored_type {
                     $(stringify!($ty) => options(&$ty::ALL, |v| v.name(), |v| Some(v.description())),)+
-                    "PlayDirection" => options(
-                        &[PlayDirection::Forward, PlayDirection::Reverse, PlayDirection::PingPong],
-                        |v| match v {
-                            PlayDirection::Forward => "Forward",
-                            PlayDirection::Reverse => "Reverse",
-                            PlayDirection::PingPong => "Ping-pong",
-                        },
-                        |_| None,
-                    ),
-                    "SamplerPlayMode" => options(
-                        &[SamplerPlayMode::OneShot, SamplerPlayMode::Sustain, SamplerPlayMode::Loop],
-                        |v| match v {
-                            SamplerPlayMode::OneShot => "One-shot",
-                            SamplerPlayMode::Sustain => "Sustain",
-                            SamplerPlayMode::Loop => "Loop",
-                        },
-                        |_| None,
-                    ),
                     _ => Ok(self
                         .choices()?
                         .into_iter()
@@ -139,8 +121,11 @@ impl ParameterDomain {
             MechanicalNoiseType,
             ModMatrixGridSize,
             NoiseType,
+            PlayDirection,
+            Polarity,
             ReverseGateMode,
             ReverseGateTrigger,
+            SamplerPlayMode,
             SidClock,
             SidModel,
             SidQuality,

@@ -146,7 +146,7 @@ impl Files {
                         return self.status.error(format!("{} already exists. Export the WAV under a new name.", path.display()));
                     }
                     let song = self.owner.borrow();
-                    let result = perty_render::owned_patch::jobs::arrangement_end(&song.core.snapshot()).map_err(crate::document::Error::from).and_then(|end| song.core.render_wav(&path, expected, perty_core::DeviceSampleRate::DVD_QUALITY,end));
+                    let result = perty_render::owned_patch::jobs::arrangement_end(&song.core.snapshot()).map_err(crate::document::Error::from).and_then(|end| song.core.render_wav(&path, expected, perty_core::units::DeviceSampleRate::DVD_QUALITY,end));
                     match result {
                         Ok(_) => {
                             self.export.start()?;

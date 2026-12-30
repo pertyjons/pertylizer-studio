@@ -3,7 +3,7 @@
 //! These are authoring data, not a qualified routing compiler. In particular,
 //! Script text never resolves graph identity by a legacy module address.
 
-use crate::choices::{MacroSource, ModMatrixGridSize};
+use perty_core::modulation::{MacroSource, ModMatrixGridSize};
 use serde::{Deserialize, Serialize, de};
 use thiserror::Error;
 

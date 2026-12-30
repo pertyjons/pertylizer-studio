@@ -304,7 +304,7 @@ pub(in crate::app::analyze) fn spectral(
         .ok_or("No audio")?;
     let mut tuning = TunerConfig::default_for(rate);
     tuning.max_frequency =
-        perty_core::Hertz::new(tuning.max_frequency.as_f32().min(rate.as_f32() * 0.45))?;
+        perty_core::units::Hertz::new(tuning.max_frequency.as_f32().min(rate.as_f32() * 0.45))?;
     let mut tuner = TunerAnalyzer::new(tuning)?;
     tuner.push_mono(loudest);
     tuner.flush();

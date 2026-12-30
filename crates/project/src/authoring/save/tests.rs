@@ -375,7 +375,7 @@ fn pitch(application: &mut ApplicationCore, value: u8) {
             snapshot.revision().expected(),
             AtomicEdit::single(crate::authoring::operations::tests::replace_pitch(
                 p,
-                perty_core::MidiNote::new(value).unwrap(),
+                perty_core::midi::MidiNote::new(value).unwrap(),
             )),
         )
         .unwrap();

@@ -22,7 +22,7 @@ use pert_ui::{
     Button, ColorRole, Container, Dynamic, Group, Icon, Label, ReadSignal, Runtime, TextStyle,
     Tooltip, View, prelude::*,
 };
-use perty_project::choices::MacroSource;
+use perty_core::modulation::MacroSource;
 use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
 use perty_project::{
     authoring::parameter_domains::ChoiceOption,

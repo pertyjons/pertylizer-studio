@@ -1,7 +1,10 @@
 //! Shared native module examples and registered creation values.
 #[path = "native_configurations.rs"]
 pub mod native_configurations;
-use perty_project::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
+use perty_core::{
+    oscillator::{AntiAliasMode, FmMode, Waveform},
+    sampler::{PlayDirection, SamplerPlayMode},
+};
 use perty_project::graph::NodeDefinition;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

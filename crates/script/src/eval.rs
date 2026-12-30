@@ -13,7 +13,7 @@ use crate::bytecode::{
     finite_or_zero, portable_max, portable_min, safe_div,
 };
 use crate::hash::{splitmix64, splitmix64_unit};
-use perty_core::Hertz;
+use perty_core::units::Hertz;
 
 /// Per-evaluation context supplied by the engine.
 ///

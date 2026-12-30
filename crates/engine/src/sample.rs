@@ -27,6 +27,10 @@
 use crate::quantities::{
     Cents, ChannelLayout, Gain, MidiNote, QuantityError, SampleRate, Velocity,
 };
+pub use perty_core::{
+    midi::KeyRange,
+    sampler::{PlayDirection, SamplerPlayMode},
+};
 /// Plan-owned generic map storage and owner-checked voice cursors.
 pub mod prepared;
 /// FirstMatch selection preparation; the compiler separately admits host limits.
@@ -472,36 +476,6 @@ impl LoopRegion {
     }
 }
 
-/// The keys that select a zone, inclusive at both ends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct KeyRange {
-    low: MidiNote,
-    high: MidiNote,
-}
-
-impl KeyRange {
-    /// The whole keyboard.
-    pub const FULL: Self = Self {
-        low: MidiNote::MIN,
-        high: MidiNote::MAX,
-    };
-
-    /// A range. Refused when inverted.
-    pub const fn new(low: MidiNote, high: MidiNote) -> Result<Self, SampleError> {
-        if high.as_u8() < low.as_u8() {
-            return Err(SampleError::InvertedRange);
-        }
-        Ok(Self { low, high })
-    }
-
-    /// Whether a key selects this zone.
-    #[must_use]
-    pub const fn holds(self, key: MidiNote) -> bool {
-        key.as_u8() >= self.low.as_u8() && key.as_u8() <= self.high.as_u8()
-    }
-}
-
 /// The velocities that select a zone, inclusive at both ends.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
@@ -532,33 +506,9 @@ impl VelocityRange {
     }
 }
 
-/// How a zone plays once triggered — V1's three modes, ADR-0026.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PlayMode {
-    /// Plays the region out and ignores the off edge.
-    OneShot,
-    /// Plays once; the off edge starts a linear fade of [`SUSTAIN_FADE_FRAMES`] frames.
-    Sustain,
-    /// Repeats the loop while the trigger is held, then fades as `Sustain` does. A zone
-    /// declaring no loop is refused at admission under this mode rather than played as
-    /// `Sustain`.
-    Loop,
-}
-
 /// The frames V1's player fades over on the off edge in `Sustain` and `Loop` mode:
 /// "~10 ms at 48 kHz", hard-coded there and reproduced here.
 pub const SUSTAIN_FADE_FRAMES: u32 = 512;
-
-/// Playback direction over the selected crop and loop (ADR-0026).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PlayDirection {
-    /// From the region's start toward its end.
-    Forward,
-    /// From the region's end toward its start.
-    Reverse,
-    /// Forward intro followed by reflection between the loop’s included endpoints.
-    PingPong,
-}
 
 /// One zone of a sample map — ADR-0026.
 #[derive(Debug, Clone, Copy, PartialEq)]

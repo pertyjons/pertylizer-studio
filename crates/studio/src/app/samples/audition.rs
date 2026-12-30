@@ -75,7 +75,7 @@ impl Cursor {
         let velocity = MidiVelocityByte::from_note_velocity(NoteVelocity::new(strength.as_unit()))
             .ok_or("Velocity zero is silent in Instrument mode")?;
         let strength = SampleVelocity::new(UnitValue::try_from(
-            perty_core::Velocity::from_midi_u7(velocity.as_u8())?.as_f32(),
+            perty_core::midi::Velocity::from_midi_u7(velocity.as_u8())?.as_f32(),
         )?);
         Ok(Hit {
             pitch,

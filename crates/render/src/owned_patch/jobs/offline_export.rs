@@ -1,7 +1,7 @@
 //! The arrangement rendered to memory, for export and for preview.
 use super::render::Rendered;
 use super::*;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::{
     host::session::{SessionCommandCapacity, SessionLimits},
     schedule::exact::notes::ExactNoteEventCount,

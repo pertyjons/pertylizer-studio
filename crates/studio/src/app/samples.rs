@@ -27,7 +27,7 @@ use pert_ui::{
     Icon, RegionLayout, ScrollArea, TextField, ToolEdge, ToolWindow, component::EventContext,
     prelude::*,
 };
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     assets::{AssetEncoding, CanonicalAsset},
     authoring::{

@@ -11,7 +11,7 @@ use expression::switch_label;
 pub(in crate::app) use parse::position;
 pub(super) use parse::{length, parse_note, parse_position};
 use parse::{parse_glide_source, parse_note_time_ms, parse_vibrato_depth, parse_vibrato_rate};
-use perty_core::{Hertz, Milliseconds, Semitones};
+use perty_core::units::{Hertz, Milliseconds, Semitones};
 use perty_engine::articulation::{
     MAX_GLIDE_SECONDS, MAX_GLIDE_SEMITONES, MAX_VIBRATO_FADE_SECONDS, MAX_VIBRATO_RATE_HZ,
     MAX_VIBRATO_SEMITONES,

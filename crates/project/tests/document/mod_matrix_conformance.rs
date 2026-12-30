@@ -1,5 +1,5 @@
 use super::*;
-use perty_project::choices::{MacroSource, ModMatrixGridSize};
+use perty_core::modulation::{MacroSource, ModMatrixGridSize};
 use perty_project::{
     authoring::revision::{
         DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, RevisionError,
@@ -181,9 +181,7 @@ fn child_nodes_have_real_owners_and_cannot_escape_into_graph_or_automation_roles
                 .unwrap();
             assert_ne!(child.id(), parent.id);
             let core_node = perty_engine::logical::LogicalNodeIdentity::new(
-                perty_engine::logical::ProjectNamespace::from_bytes(
-                    *doc.data().allocation.namespace().as_bytes(),
-                ),
+                doc.data().allocation.namespace(),
                 child.id().ordinal().as_u64(),
             )
             .unwrap();

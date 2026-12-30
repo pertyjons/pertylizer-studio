@@ -3,8 +3,8 @@ use super::*;
 use perty_engine::{
     quantities::{SamplerSelectionWork, SamplerZoneCount},
     sample::{
-        PitchTracking, PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SampleFrame,
-        SampleMap, SampleMapRef, SampleRef, SampleZone,
+        PitchTracking, PlayDirection, PlaybackRegion, PreparedSample, SampleFrame, SampleMap,
+        SampleMapRef, SampleRef, SampleZone, SamplerPlayMode,
         selection::{SelectionLimits, SelectionRequirements},
     },
     tuning::PreparedTuning,
@@ -40,7 +40,7 @@ pub(super) fn cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProf
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
-                play_mode: PlayMode::Sustain,
+                play_mode: SamplerPlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },
             ExecutionScope::Voice,

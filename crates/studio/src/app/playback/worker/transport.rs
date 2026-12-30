@@ -23,7 +23,7 @@ use compiler::{CompiledCandidate, CompilerShutdown, compile_updates};
 use edits::Edits;
 use notifications::PendingNotifications;
 use pert_ui::{SendError, UiSender};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::{host::live::UpdateVersion, time::FrameCount};
 use perty_project::{authoring::revision::ProjectSnapshot, automation::SongTick};
 use perty_render::owned_patch::jobs::JobError;

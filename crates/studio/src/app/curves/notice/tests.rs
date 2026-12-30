@@ -1,6 +1,6 @@
 use super::*;
 use crate::song::Song;
-use perty_core::{Gain, Semitones};
+use perty_core::units::{Gain, Semitones};
 use perty_project::{
     authoring::operations::{
         AtomicEdit, AutomationEdit, AutomationLaneDraft, ClipSource, PlaceClip, TrackEdit,

@@ -1,5 +1,8 @@
 //! Authored sample-map growth and tuning references through the public root API.
-use perty_core::{DeviceSampleRate, Hertz, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Hertz},
+};
 use perty_project::{
     assets::{
         CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount, SourceFrameCount,

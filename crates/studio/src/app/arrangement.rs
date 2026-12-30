@@ -87,11 +87,11 @@ impl Clip {
             LoopMode::Repeat => label.push_str(" · repeat"),
         }
         let transpose = p.transpose.as_semitones();
-        if transpose != perty_core::Semitones::ZERO {
+        if transpose != perty_core::units::Semitones::ZERO {
             label.push_str(&format!(" · {:+} st", transpose.as_f32()));
         }
         let gain = p.gain.as_gain();
-        if gain != perty_core::Gain::UNITY {
+        if gain != perty_core::units::Gain::UNITY {
             label.push_str(&format!(" · {:.2}×", gain.as_f32()));
         }
         if self.bar.is_none() {

@@ -128,7 +128,7 @@ impl Plan {
             };
             let transpose = placed.transpose.as_semitones();
             let mut label = pattern.name.clone();
-            if transpose != perty_core::Semitones::ZERO {
+            if transpose != perty_core::units::Semitones::ZERO {
                 label.push_str(&format!(" {:+}", transpose.as_f32()));
             }
             sources.entry(placed.pattern).or_insert_with(|| {

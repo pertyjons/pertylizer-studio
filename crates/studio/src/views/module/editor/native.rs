@@ -9,7 +9,7 @@ use super::Slot;
 use crate::document::app_error;
 use pert_ui::RuntimeError;
 use pert_ui::component::UpdateContext;
-use perty_core::{Gain, Seconds};
+use perty_core::units::{Gain, Seconds};
 use perty_project::native::{AuthoredSeconds, CurveShape, SignedAmplitude, TimeMultiplier};
 use perty_project::sampling::{SamplingError, UnitValue};
 use perty_project::values::{LinearGain, ValueError};

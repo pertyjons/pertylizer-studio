@@ -17,7 +17,10 @@ fn script(source: &str) -> ScriptDefinition {
 #[test]
 fn edited_configuration_reports_the_native_creation_default() {
     let mut oscillator = super::super::presentation::oscillator_preset().unwrap();
-    oscillator.frequency = perty_core::Hertz::new(1234.).unwrap().try_into().unwrap();
+    oscillator.frequency = perty_core::units::Hertz::new(1234.)
+        .unwrap()
+        .try_into()
+        .unwrap();
     let fields = ParameterOwner::Native(&NodeDefinition::Oscillator(oscillator))
         .descriptors()
         .unwrap();

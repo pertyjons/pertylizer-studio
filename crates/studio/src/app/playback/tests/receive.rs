@@ -5,7 +5,7 @@ use super::*;
 use crate::{document::Error, song::Song};
 use live_edit::Phase;
 use pert_ui::parameter::{EditSource, EditToken, ParameterId, ParameterSpec, ParameterState};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     authoring::operations::{InstrumentEdit, InstrumentProperty, ProjectOperation},
     identity::NodeId,

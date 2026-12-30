@@ -63,7 +63,7 @@ pub(super) struct Feed {
     pub(super) status_target: Option<ObservationTarget>,
     selection: Option<Arc<ObservationTarget>>,
     timing: Arc<Timing>,
-    key: Option<(perty_core::MidiNote, ChannelId)>,
+    key: Option<(perty_core::midi::MidiNote, ChannelId)>,
     received: FrameCount,
     pub(super) capacity: FrameCount,
     pub(super) history: VecDeque<[f32; 2]>,
@@ -79,7 +79,7 @@ impl Input {
         plan: &mut Audition,
         rate: DeviceSampleRate,
         channel: ChannelId,
-        key: perty_core::MidiNote,
+        key: perty_core::midi::MidiNote,
         fresh: bool,
         label: String,
     ) -> Option<Clock> {

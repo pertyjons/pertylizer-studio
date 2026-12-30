@@ -8,7 +8,7 @@ use perty_engine::{
     logical::{
         DerivedNodeIdentity, DerivedNodeRole, LogicalGraphIdentity,
         LogicalNodeIdentity as CoreLogical, LogicalNodeMap, LogicalScriptBinding,
-        LogicalScriptSource, ProjectNamespace as CoreNamespace,
+        LogicalScriptSource,
     },
     node::InstalledParameterDescription,
     plan::CompiledPlan,
@@ -119,9 +119,7 @@ fn reloaded_whole_script_graph_uses_actual_bindings_at_two_rates_and_arbitrary_c
                 assert_eq!(plan.plan.prepared_scripts().len(), rows.len());
                 let expected_output = DerivedNodeIdentity::new(DerivedNodeRole::GraphOutput {
                     owner: LogicalGraphIdentity::new(
-                        CoreNamespace::from_bytes(
-                            *document.data().allocation.namespace().as_bytes(),
-                        ),
+                        document.data().allocation.namespace(),
                         f.graph.as_u64(),
                     )
                     .unwrap(),

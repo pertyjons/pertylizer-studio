@@ -1,20 +1,10 @@
 //! Native fixed-resolution wavetable banks with interpolation in phase and position.
-use super::PitchGlideState;
+use super::{PitchGlideState, WavetableSelect};
 use crate::quantities::{Gain, Hertz, NormalizedValue, PitchCents, Seconds, Semitones};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WaveBank {
-    Basic,
-    Harmonics,
-    Pwm,
-    Formant,
-    Digital,
-    Warm,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WavetableSettings {
-    pub bank: WaveBank,
+    pub bank: WavetableSelect,
     pub position: NormalizedValue,
     pub detune: PitchCents,
     pub octave: Semitones,

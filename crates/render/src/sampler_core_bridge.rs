@@ -15,12 +15,12 @@ use perty_engine::{
     },
     profile::HostProfile,
     quantities::{
-        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue,
-        PreparedBytes, Seconds, Velocity,
+        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, NormalizedValue, PreparedBytes,
+        Seconds, Velocity,
     },
     sample::{
-        KeyRange, LoopRegion, PitchTracking, PlayDirection, PlayMode, PlaybackRegion,
-        PreparedSample, SampleFrame, SampleMap, SampleMapRef, SampleRef, SampleZone, VelocityRange,
+        LoopRegion, PitchTracking, PlaybackRegion, PreparedSample, SampleFrame, SampleMap,
+        SampleMapRef, SampleRef, SampleZone, VelocityRange,
         selection::{SelectionLimits, SelectionRequirements},
     },
     tuning::PreparedTuning,
@@ -61,7 +61,7 @@ pub fn preparation_profile(host: HostProfile) -> Result<PcmPreparationProfile> {
         return Err(BridgeError::Unsupported("integer renderer rate"));
     }
     Ok(PcmPreparationProfile::linear_clamped_v1(
-        perty_core::DeviceSampleRate::new(rate)
+        perty_core::units::DeviceSampleRate::new(rate)
             .map_err(|_| BridgeError::Unsupported("integer renderer rate"))?,
     )?)
 }

@@ -102,7 +102,7 @@ fn preview_cancel_apply_and_undo_across_workspaces() -> TestResult {
         click(&mut lab, layout, "transform-apply")?;
         let mut expected = before.document().candidate();
         for n in &mut expected.patterns[0].notes {
-            n.pitch = perty_core::MidiNote::new(n.pitch.as_u8() + 2)?;
+            n.pitch = perty_core::midi::MidiNote::new(n.pitch.as_u8() + 2)?;
         }
         assert_eq!(lab.snapshot().document().data(), &expected);
         click(&mut lab, layout, "transform-preview")?;

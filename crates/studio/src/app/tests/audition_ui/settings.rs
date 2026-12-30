@@ -1,7 +1,7 @@
 //! Instrument settings in the Inspector, and module positions in the project.
 use super::*;
 use pert_ui::KeyChord;
-use perty_core::Semitones;
+use perty_core::units::Semitones;
 use perty_project::{
     authoring::operations::{InstrumentEdit, InstrumentProperty, ProjectOperation},
     document::{AllocationMode, InstrumentInstance},

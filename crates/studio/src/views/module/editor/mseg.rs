@@ -5,7 +5,7 @@ use super::native::{Native, Typed, differs, index};
 use super::{Commit, Fields, Slot, graph};
 use pert_ui::GeometryError;
 use pert_ui::component::*;
-use perty_core::Seconds;
+use perty_core::units::Seconds;
 use perty_project::authoring::revision::ExpectedRevision;
 use perty_project::native::{AuthoredSeconds, CurveShape, MsegActiveCount, MsegSegmentSlot};
 use perty_project::sampling::UnitValue;

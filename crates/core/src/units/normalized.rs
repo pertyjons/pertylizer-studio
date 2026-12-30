@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Neg;
 
-use crate::error::UnitError;
+use super::UnitError;
 
 /// A unit-interval value in `[0.0, 1.0]` (`f32`, finite).
 ///

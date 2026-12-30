@@ -4,8 +4,8 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Neg;
 
-use crate::error::UnitError;
-use crate::time::Seconds;
+use super::Seconds;
+use super::UnitError;
 
 /// A frequency in hertz (`f32`, finite, signed).
 ///

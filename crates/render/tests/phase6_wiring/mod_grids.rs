@@ -70,7 +70,7 @@ fn slice4_general_mod_grids() {
                 config: ModGridConfig::Module {
                     definition: Box::new(NodeDefinition::Lfo(LfoDefinition {
                         waveform: LfoWaveform::Sine,
-                        rate: ModulationRate::try_from(perty_core::Hertz::new(4.0).unwrap())
+                        rate: ModulationRate::try_from(perty_core::units::Hertz::new(4.0).unwrap())
                             .unwrap(),
                         depth: UnitValue::try_from(1.0).unwrap(),
                         phase: PhaseCycle::try_from(0.0_f32).unwrap(),
@@ -100,7 +100,7 @@ fn slice4_general_mod_grids() {
                 description: "ModWheel".into(),
                 config: ModGridConfig::MidiCc {
                     version: ModMidiCcVersion,
-                    cc: perty_core::MidiCcNumber::new(1).unwrap(),
+                    cc: perty_core::midi::MidiCcNumber::new(1).unwrap(),
                     channel: ModMidiChannelSelection::Omni {},
                 },
             },
@@ -362,7 +362,7 @@ fn observation_never_refuses_a_project() {
     let rate = DeviceSampleRate::DVD_QUALITY;
     let lfo = LfoDefinition {
         waveform: LfoWaveform::Sine,
-        rate: ModulationRate::try_from(perty_core::Hertz::new(4.0).unwrap()).unwrap(),
+        rate: ModulationRate::try_from(perty_core::units::Hertz::new(4.0).unwrap()).unwrap(),
         depth: UnitValue::try_from(1.0).unwrap(),
         phase: PhaseCycle::try_from(0.0_f32).unwrap(),
         tempo_sync: false,

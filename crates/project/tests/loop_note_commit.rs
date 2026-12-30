@@ -5,7 +5,7 @@
 #[path = "support/recording_context.rs"]
 mod fixture;
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     authoring::{
         operations::{

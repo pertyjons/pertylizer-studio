@@ -1,7 +1,7 @@
 use super::*;
 use crate::sample::selection::{SelectionLimits, SelectionRequirements};
 
-fn fixture(mode: PlayMode) -> (GraphIr, HostProfile) {
+fn fixture(mode: SamplerPlayMode) -> (GraphIr, HostProfile) {
     fixture_input(
         mode,
         NoteProducerDeclaration {
@@ -11,11 +11,14 @@ fn fixture(mode: PlayMode) -> (GraphIr, HostProfile) {
         },
     )
 }
-fn fixture_input(mode: PlayMode, producer: NoteProducerDeclaration) -> (GraphIr, HostProfile) {
+fn fixture_input(
+    mode: SamplerPlayMode,
+    producer: NoteProducerDeclaration,
+) -> (GraphIr, HostProfile) {
     fixture_with_stealing(mode, producer, StealingPolicy::None)
 }
 fn fixture_with_stealing(
-    mode: PlayMode,
+    mode: SamplerPlayMode,
     producer: NoteProducerDeclaration,
     stealing: StealingPolicy,
 ) -> (GraphIr, HostProfile) {
@@ -56,7 +59,7 @@ fn fixture_with_stealing(
         profile().with_sampler_selection(limits),
     )
 }
-fn plan(mode: PlayMode) -> CompiledPlan {
+fn plan(mode: SamplerPlayMode) -> CompiledPlan {
     let (ir, profile) = fixture(mode);
     compile(&ir, &RenderConfig::new(profile))
         .into_plan()
@@ -64,7 +67,7 @@ fn plan(mode: PlayMode) -> CompiledPlan {
 }
 #[test]
 fn explicit_first_match_changes_zone_at_its_own_frame_and_a_miss_cuts_the_old_tail() {
-    let plan = plan(PlayMode::Sustain);
+    let plan = plan(SamplerPlayMode::Sustain);
     let output = render(
         &plan,
         &[
@@ -84,13 +87,13 @@ fn explicit_first_match_changes_zone_at_its_own_frame_and_a_miss_cuts_the_old_ta
 }
 #[test]
 fn first_match_requires_explicit_profile_admission_and_rejects_scalar_on_from_public_slots() {
-    let (ir, _) = fixture(PlayMode::Sustain);
+    let (ir, _) = fixture(SamplerPlayMode::Sustain);
     assert!(
         compile(&ir, &RenderConfig::new(profile()))
             .into_plan()
             .is_err()
     );
-    let plan = plan(PlayMode::Sustain);
+    let plan = plan(SamplerPlayMode::Sustain);
     let trigger = plan
         .resolve_parameter(SAMPLER, crate::ir::parameters::SAMPLER_TRIGGER)
         .unwrap();
@@ -126,7 +129,7 @@ fn first_match_requires_explicit_profile_admission_and_rejects_scalar_on_from_pu
 #[test]
 fn an_exclusive_seek_cuts_a_one_shot_even_after_its_note_was_released() {
     use crate::stream::ActivationRequest;
-    let plan = plan(PlayMode::OneShot);
+    let plan = plan(SamplerPlayMode::OneShot);
     let events = note(&plan, 62, 0, Q);
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
     let (mut control, mut renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
@@ -151,7 +154,7 @@ fn an_exclusive_seek_cuts_a_one_shot_even_after_its_note_was_released() {
 #[test]
 fn live_raw_nonzero_writes_refuse_before_output_or_player_mutation() {
     use crate::render::{EventEnvelope, EventPayload, TimedEvent, TimedEvents};
-    let plan = plan(PlayMode::Sustain);
+    let plan = plan(SamplerPlayMode::Sustain);
     let trigger = plan
         .resolve_parameter(SAMPLER, crate::ir::parameters::SAMPLER_TRIGGER)
         .unwrap();
@@ -188,7 +191,7 @@ fn live_raw_nonzero_writes_refuse_before_output_or_player_mutation() {
 fn actual_live_ingress_selects_the_second_pcm_without_per_note_allocation() {
     use crate::{identity::ProducerId, ingress::PerformanceIngress};
     let (ir, host) = fixture_input(
-        PlayMode::Sustain,
+        SamplerPlayMode::Sustain,
         NoteProducerDeclaration {
             compiled: false,
             simultaneous_notes: HeldNoteCount::measured(1),
@@ -323,7 +326,7 @@ fn selected_roots_node_and_zone_fine_tuning_and_fixed_pitch_reach_the_actual_pla
 
 #[test]
 fn selected_map_budget_includes_resolved_zones_and_header_and_not_pcm_twice() {
-    let (ir, host) = fixture(PlayMode::Sustain);
+    let (ir, host) = fixture(SamplerPlayMode::Sustain);
     let outcome = compile(&ir, &RenderConfig::new(host));
     let reported = outcome
         .report()
@@ -432,8 +435,8 @@ fn foreign_or_unknown_timed_context_silences_remainder_and_keeps_prior_valid_sta
         sample::prepared::{SamplerContext, SamplerMapSlot},
         time::QuantumOffset,
     };
-    let plan = plan(PlayMode::OneShot);
-    let other = self::plan(PlayMode::OneShot);
+    let plan = plan(SamplerPlayMode::OneShot);
+    let other = self::plan(SamplerPlayMode::OneShot);
     let magnitude = plan
         .note_magnitudes()
         .iter()
@@ -509,7 +512,7 @@ fn foreign_or_unknown_timed_context_silences_remainder_and_keeps_prior_valid_sta
 #[test]
 fn polyphonic_selected_zones_release_and_miss_independently_at_their_own_frames() {
     let (ir, host) = fixture_input(
-        PlayMode::Sustain,
+        SamplerPlayMode::Sustain,
         NoteProducerDeclaration {
             compiled: true,
             simultaneous_notes: HeldNoteCount::measured(2),
@@ -546,7 +549,7 @@ fn polyphonic_selected_zones_release_and_miss_independently_at_their_own_frames(
 fn stealing_a_nonzero_selected_zone_resets_only_the_taken_player_and_old_release_cannot_end_its_successor()
  {
     let (ir, host) = fixture_with_stealing(
-        PlayMode::Sustain,
+        SamplerPlayMode::Sustain,
         NoteProducerDeclaration {
             compiled: true,
             simultaneous_notes: HeldNoteCount::measured(1),

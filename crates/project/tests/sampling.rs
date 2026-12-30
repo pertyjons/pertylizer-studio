@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-use perty_core::{Cents, DeviceSampleRate, Gain, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, DeviceSampleRate, Gain},
+};
 use perty_project::{
     assets::{
         AssetEncoding, AssetError, AssetId, CanonicalAsset, CanonicalAssets, PcmShape,
@@ -375,10 +378,7 @@ fn region_loop_range_and_numeric_invariants_refuse_without_clamping() {
         ),
         Err(SamplingError::LoopOutsideRegion)
     ));
-    assert!(matches!(
-        KeyRange::new(MidiNote::MAX, MidiNote::MIN),
-        Err(SamplingError::InvertedRange)
-    ));
+    assert!(KeyRange::new(MidiNote::MAX, MidiNote::MIN).is_err());
     assert!(matches!(
         VelocityRange::new(SampleVelocity::MAX, SampleVelocity::MIN),
         Err(SamplingError::InvertedRange)

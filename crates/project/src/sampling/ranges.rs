@@ -74,54 +74,6 @@ impl SampleLoop {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "KeyRangeFields")]
-#[must_use]
-pub struct KeyRange {
-    #[serde(with = "crate::units_serde::midi_note")]
-    low: MidiNote,
-    #[serde(with = "crate::units_serde::midi_note")]
-    high: MidiNote,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct KeyRangeFields {
-    #[serde(with = "crate::units_serde::midi_note")]
-    pub(super) low: MidiNote,
-    #[serde(with = "crate::units_serde::midi_note")]
-    pub(super) high: MidiNote,
-}
-
-impl TryFrom<KeyRangeFields> for KeyRange {
-    type Error = SamplingError;
-    fn try_from(value: KeyRangeFields) -> Result<Self, Self::Error> {
-        Self::new(value.low, value.high)
-    }
-}
-
-impl KeyRange {
-    pub const FULL: Self = Self {
-        low: MidiNote::MIN,
-        high: MidiNote::MAX,
-    };
-    pub fn new(low: MidiNote, high: MidiNote) -> Result<Self, SamplingError> {
-        if low > high {
-            return Err(SamplingError::InvertedRange);
-        }
-        Ok(Self { low, high })
-    }
-    pub const fn low(self) -> MidiNote {
-        self.low
-    }
-    pub const fn high(self) -> MidiNote {
-        self.high
-    }
-    pub fn holds(self, key: MidiNote) -> bool {
-        key >= self.low && key <= self.high
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "VelocityFields")]
 #[must_use]

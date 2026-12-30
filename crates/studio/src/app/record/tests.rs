@@ -1,7 +1,7 @@
 use super::*;
 use crate::{document::app_error, song::Song};
 use pert_ui::KeyCode;
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     authoring::operations::{HistoryDirection, MusicalEdit, PatternTarget, ProjectOperation as Op},
     notes::NoteVelocity,

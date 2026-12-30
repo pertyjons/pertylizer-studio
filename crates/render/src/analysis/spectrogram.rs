@@ -1,7 +1,7 @@
 //! Streaming STFT spectrogram / waterfall 2D history analyzer with incremental slice tracking.
 
 use super::{AnalysisError, DecibelFloor, FftPlan, FftSize, WindowFunction, clean_sample};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_SPECTROGRAM_ID: AtomicU64 = AtomicU64::new(1);

@@ -8,7 +8,7 @@ pub use ornament::{OrnamentError, OrnamentHit};
 
 use std::collections::BTreeSet;
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use thiserror::Error;
 
 use crate::{

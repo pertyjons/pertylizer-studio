@@ -23,7 +23,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .ok_or("Invalid instrument ID")?
                         .parse::<u64>()?,
                 )?,
-                perty_core::MidiNote::new(key.to_str().ok_or("Invalid MIDI key")?.parse()?)?,
+                perty_core::midi::MidiNote::new(key.to_str().ok_or("Invalid MIDI key")?.parse()?)?,
                 Path::new(output),
             )
             .map_err(|error| error.to_string())?;
@@ -32,7 +32,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
             render_file(
                 Path::new(project),
                 Path::new(output),
-                perty_core::DeviceSampleRate::new(
+                perty_core::units::DeviceSampleRate::new(
                     rate.to_str().ok_or("Invalid sample rate")?.parse()?,
                 )?,
                 perty_project::automation::SongTick::new(
@@ -228,7 +228,7 @@ fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, docume
 pub(crate) fn audition_file(
     project: &Path,
     instrument: perty_project::identity::InstrumentId,
-    key: perty_core::MidiNote,
+    key: perty_core::midi::MidiNote,
     output: &Path,
 ) -> Result<(), document::Error> {
     use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
@@ -238,7 +238,7 @@ pub(crate) fn audition_file(
         &snapshot,
         instrument,
         key,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
         CutoffControls::Disabled,
     )?;
     let voices = preview.voices();
@@ -259,7 +259,7 @@ pub(crate) fn audition_file(
 pub(crate) fn render_file(
     project: &Path,
     output: &Path,
-    rate: perty_core::DeviceSampleRate,
+    rate: perty_core::units::DeviceSampleRate,
     end_tick: perty_project::automation::SongTick,
 ) -> Result<(), document::Error> {
     let song = song::Song::open_native(project)?;

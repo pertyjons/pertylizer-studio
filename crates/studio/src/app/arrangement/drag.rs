@@ -41,7 +41,7 @@ pub(in crate::app) fn relocated(data: &ProjectCandidate, p: &PatternPlacement) -
 }
 
 pub(super) fn adjust(owner: &SongOwner, id: PlacementId, action: &str) -> Result<(), Error> {
-    use perty_core::{Gain, Semitones};
+    use perty_core::units::{Gain, Semitones};
     use perty_project::values::{LinearGain, Transpose};
     let snapshot = owner.borrow().core.snapshot();
     let mut p = snapshot

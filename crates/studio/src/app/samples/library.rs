@@ -1,5 +1,5 @@
 use super::*;
-use perty_core::{Cents, DeviceSampleRate, Gain};
+use perty_core::units::{Cents, DeviceSampleRate, Gain};
 use perty_project::format::ByteLength;
 use perty_project::{
     assets::PcmShape,

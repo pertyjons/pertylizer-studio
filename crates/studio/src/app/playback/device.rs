@@ -11,7 +11,7 @@ use lease::Lease;
 #[cfg(test)]
 use negotiate::candidates;
 use negotiate::negotiate;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::{quantities::EventCount, time::FrameCount};
 use perty_render::owned_patch::jobs::{JobError, JobStage};
 pub(super) use policy::RenderAheadPolicy;

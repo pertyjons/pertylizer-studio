@@ -5,7 +5,11 @@ use super::super::{
     phrase::{self, BAR, Bar, Tone},
 };
 use crate::{document::Error, song::Song};
-use perty_core::{Gain, MidiNote, Semitones};
+use perty_core::oscillator::Waveform;
+use perty_core::{
+    midi::MidiNote,
+    units::{Gain, Semitones},
+};
 use perty_project::{
     authoring::{
         operations::{
@@ -15,7 +19,6 @@ use perty_project::{
         revision::ProjectSnapshot,
     },
     automation::SongTick,
-    choices::Waveform,
     document::{InstrumentTrack, Track, TrackMetadata, TrackPerformanceMix},
     graph::NodeDefinition,
     identity::{InstrumentId, PatternId, PlacementId, TrackId},

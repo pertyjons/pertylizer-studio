@@ -30,7 +30,7 @@ fn prepared_sources_keep_hidden_notes_signed_graces_and_pending_intent() {
     note.legato = true;
     note.glide = Some(NoteGlide {
         from: GlideFrom::Pitch(MidiNote::A4),
-        time: NoteTime::try_from(perty_core::Milliseconds::new(30.0).unwrap()).unwrap(),
+        time: NoteTime::try_from(perty_core::units::Milliseconds::new(30.0).unwrap()).unwrap(),
         interpolation: GlideInterpolation::Continuous,
     });
     note.expression = Some(NoteExpression {
@@ -431,7 +431,8 @@ fn authored_hits_are_the_ones_that_playback_prepares() {
         })
     );
     let high = Ornament {
-        pitch_offset: PitchOffset::try_from(perty_core::Semitones::new(12.).unwrap()).unwrap(),
+        pitch_offset: PitchOffset::try_from(perty_core::units::Semitones::new(12.).unwrap())
+            .unwrap(),
         ..source_ornament()
     };
     assert!(hits(high.clone(), MidiNote::new(115).unwrap()).is_ok());

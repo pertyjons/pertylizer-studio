@@ -2,18 +2,21 @@
 
 pub(crate) mod glide;
 mod types;
-pub use crate::diagnostics::{
-    EnvelopeTimeScaleError, InvalidMsegSlot, OscillatorUnisonError, SidRegisterRange,
-};
+pub use crate::diagnostics::{EnvelopeTimeScaleError, InvalidMsegSlot, OscillatorUnisonError};
 pub use glide::{PitchGlideState, PreparedPitchGlide};
-pub use types::{
-    ChaoticSystem, EasingCurve, FilterMode, FilterModel, GrainSource, GrainWindow, KineticLoopMode,
-    MAX_OSCILLATOR_UNISON, MathAlgo, MechanicalNoiseType, OscillatorAntiAlias, OscillatorFmMode,
-    OscillatorUnisonCount, OscillatorWaveform, Polarity, SID_FREQ_REG_MAX, SID_PW_REG_MAX,
-    SID_SEQ_STEPS, SidClock, SidFrequencyMask, SidFrequencyRegister, SidModel, SidNoiseSeed,
-    SidPulseWidthRegister, SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask,
-    StepCount, SubOscOctave, SubOscWaveform, TuringScale, Waveform,
+pub use perty_core::{
+    filter::{FilterMode, FilterModel},
+    modulation::{EasingCurve, KineticLoopMode, Polarity, TuringScale},
+    oscillator::{
+        AntiAliasMode, ChaoticSystem, FmMode, GrainSource, GrainWindow, MathAlgo,
+        MechanicalNoiseType, NoiseType, SubOscOctave, SubOscWaveform, Waveform, WavetableSelect,
+    },
+    sid::{
+        SidClock, SidFrequencyMask, SidFrequencyRegister, SidModel, SidPulseWidthRegister,
+        SidQuality, SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask,
+    },
 };
+pub use types::{MAX_OSCILLATOR_UNISON, OscillatorUnisonCount, SID_SEQ_STEPS, StepCount};
 
 /// Authored BodyResonance settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1107,7 +1110,7 @@ pub use choir::ChoirState as FofState;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SidOscillatorSettings {
     /// Authored noise seed.
-    pub noise_seed: SidNoiseSeed,
+    pub noise_seed: SidSeed,
     /// Authored freq reg.
     pub freq_reg: SidFrequencyRegister,
     /// Authored pw reg.
@@ -1165,7 +1168,7 @@ pub use sid::SidOscillatorState;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OscillatorSettings {
     /// Oscillator waveform shape.
-    pub waveform: OscillatorWaveform,
+    pub waveform: Waveform,
     /// Authored frequency at the reference note (A4 = 440 Hz).
     pub frequency: crate::quantities::Hertz,
     /// Fine tuning detune in cents.
@@ -1180,7 +1183,7 @@ pub struct OscillatorSettings {
     /// Starting phase offset in turns `[0, 1]`.
     pub phase: crate::quantities::NormalizedValue,
     /// Frequency modulation law.
-    pub fm_mode: OscillatorFmMode,
+    pub fm_mode: FmMode,
     /// FM input attenuverter in `[-1, 1]`.
     pub fm_amount: crate::controller::BipolarValue,
     /// Intra-voice unison count (`1..=7`).
@@ -1194,7 +1197,7 @@ pub struct OscillatorSettings {
     /// Cross-modulation input depth in `[0, 1]`.
     pub cross_mod_amount: crate::quantities::NormalizedValue,
     /// Anti-aliasing algorithm.
-    pub anti_alias: OscillatorAntiAlias,
+    pub anti_alias: AntiAliasMode,
     /// Per-oscillator portamento time (refused when nonzero until Stage 7).
     pub glide_time: crate::quantities::Seconds,
     /// Deterministic seed derived from authored node identity.
@@ -1255,7 +1258,7 @@ pub(crate) fn grain_pitch_ratio(semitones: f32) -> f32 {
 }
 
 mod noise;
-pub use noise::{ColorNoiseState, NoiseColor, NoiseSettings};
+pub use noise::{ColorNoiseState, NoiseSettings};
 
 /// Eight signed channel gains followed by a master gain and optional limiter.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1267,7 +1270,7 @@ pub struct MixerSettings {
 }
 
 pub(crate) mod wavetable;
-pub use wavetable::{WaveBank, WavetableSettings, WavetableState};
+pub use wavetable::{WavetableSettings, WavetableState};
 
 pub(crate) mod mseg;
 pub use mseg::{MsegSegment, MsegSettings, MsegSlot, MsegState, PreparedMseg};

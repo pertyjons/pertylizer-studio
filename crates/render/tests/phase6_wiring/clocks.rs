@@ -26,7 +26,7 @@ fn slice5_tempo_changing_lfo_and_rhythm_clocks() {
         description: "Synced LFO".into(),
         definition: NodeDefinition::Lfo(LfoDefinition {
             waveform: LfoWaveform::Sine,
-            rate: ModulationRate::try_from(perty_core::Hertz::new(1.0).unwrap()).unwrap(),
+            rate: ModulationRate::try_from(perty_core::units::Hertz::new(1.0).unwrap()).unwrap(),
             depth: UnitValue::try_from(1.0).unwrap(),
             phase: PhaseCycle::try_from(0.0_f32).unwrap(),
             tempo_sync: true,

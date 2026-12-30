@@ -5,8 +5,7 @@ use super::*;
 pub use intent::{NativeIntent, VoiceFilter};
 use perty_engine::{
     articulation::{
-        GlideInterpolation as EngineGlideInterpolation, GlideSource as EngineGlideSource,
-        NoteArticulation, NoteGlideIntent, NoteVibratoIntent, VibratoShape as EngineVibratoShape,
+        GlideSource as EngineGlideSource, NoteArticulation, NoteGlideIntent, NoteVibratoIntent,
     },
     quantities::{Hertz, MidiNote, Seconds, Semitones, Velocity},
     schedule::exact::notes::{ExactNoteTarget, ProjectedNoteIntent, admit_projected_notes},
@@ -24,9 +23,9 @@ pub(super) use timing::tempo;
 use timing::{accumulate, note_timing_sites};
 #[allow(clippy::cast_possible_truncation)]
 pub(super) fn transpose_note(
-    note: perty_core::MidiNote,
-    semitones: perty_core::Semitones,
-) -> Option<perty_core::MidiNote> {
+    note: perty_core::midi::MidiNote,
+    semitones: perty_core::units::Semitones,
+) -> Option<perty_core::midi::MidiNote> {
     let offset = semitones.as_f32().round();
     // No key on the MIDI keyboard can survive a larger offset.
     if !(-127.0..=127.0).contains(&offset) {
@@ -35,7 +34,7 @@ pub(super) fn transpose_note(
     let shifted = i16::from(note.as_u8()) + offset as i16;
     u8::try_from(shifted)
         .ok()
-        .and_then(|raw| perty_core::MidiNote::new(raw).ok())
+        .and_then(|raw| perty_core::midi::MidiNote::new(raw).ok())
 }
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub(crate) enum ArticulationMappingError {
@@ -44,15 +43,15 @@ pub(crate) enum ArticulationMappingError {
     #[error("glide source pitch out of MIDI range after instrument transpose")]
     InstrumentGlidePitchOutOfRange,
     #[error(transparent)]
-    Quantity(#[from] perty_core::UnitError),
+    Quantity(#[from] perty_core::units::UnitError),
     #[error(transparent)]
     Articulation(#[from] perty_engine::articulation::ArticulationError),
 }
 
 pub(crate) fn build_note_articulation(
     note: &perty_project::note_intervals::PreparedNoteInterval,
-    placement_transpose: Option<perty_core::Semitones>,
-    instrument_transpose: perty_core::Semitones,
+    placement_transpose: Option<perty_core::units::Semitones>,
+    instrument_transpose: perty_core::units::Semitones,
 ) -> std::result::Result<NoteArticulation, ArticulationMappingError> {
     let glide = if let Some(authored) = note.glide() {
         let from = match authored.from {
@@ -71,13 +70,11 @@ pub(crate) fn build_note_articulation(
             }
         };
         let duration = Seconds::new(authored.time.as_milliseconds().as_f32() / 1000.0)?;
-        let interpolation = match authored.interpolation {
-            perty_project::notes::GlideInterpolation::Continuous => {
-                EngineGlideInterpolation::Continuous
-            }
-            perty_project::notes::GlideInterpolation::Stepped => EngineGlideInterpolation::Stepped,
-        };
-        Some(NoteGlideIntent::new(from, duration, interpolation)?)
+        Some(NoteGlideIntent::new(
+            from,
+            duration,
+            authored.interpolation,
+        )?)
     } else {
         None
     };
@@ -86,13 +83,12 @@ pub(crate) fn build_note_articulation(
         let depth = Semitones::new(authored.depth.as_semitones().as_f32())?;
         let rate = Hertz::new(authored.rate.as_hertz().as_f32())?;
         let fade_in = Seconds::new(authored.delay.as_milliseconds().as_f32() / 1000.0)?;
-        let shape = match authored.shape {
-            perty_project::notes::VibratoShape::Sine => EngineVibratoShape::Sine,
-            perty_project::notes::VibratoShape::Triangle => EngineVibratoShape::Triangle,
-            perty_project::notes::VibratoShape::Square => EngineVibratoShape::Square,
-            perty_project::notes::VibratoShape::Saw => EngineVibratoShape::Saw,
-        };
-        Some(NoteVibratoIntent::new(depth, rate, fade_in, shape)?)
+        Some(NoteVibratoIntent::new(
+            depth,
+            rate,
+            fade_in,
+            authored.shape,
+        )?)
     } else {
         None
     };

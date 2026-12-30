@@ -2,7 +2,7 @@
 #[path = "note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use perty_core::{DeviceSampleRate, MidiNote};
+use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use perty_project::{
     assets::{CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate},
     authoring::{
@@ -99,7 +99,7 @@ pub fn open(notes: FixtureNoteCount, frames: Option<SourceFrameCount>) -> Applic
 /// The first note of the pattern at another pitch.
 fn replace_pitch(
     pattern: &perty_project::patterns::Pattern,
-    pitch: perty_core::MidiNote,
+    pitch: perty_core::midi::MidiNote,
 ) -> perty_project::authoring::operations::ProjectOperation {
     let id = pattern.note_order[0];
     let note = pattern.notes.iter().find(|note| note.id == id).unwrap();

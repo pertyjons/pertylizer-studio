@@ -21,7 +21,7 @@ pub(super) mod tests;
 use capture::Feed;
 pub(super) use capture::{Clock, Replacement};
 use pert_ui::{Capacity, Mailbox, SendError, UiSender, prelude::*};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::quantities::TapCount;
 use perty_engine::time::FrameCount;
 use perty_render::{
@@ -79,7 +79,7 @@ struct SourceId {
         perty_engine::observe::ObservationGeneration,
     )>,
     target: ObservationTarget,
-    key: Option<perty_core::MidiNote>,
+    key: Option<perty_core::midi::MidiNote>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {

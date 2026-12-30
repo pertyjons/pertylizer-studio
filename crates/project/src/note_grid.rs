@@ -11,7 +11,7 @@ pub use analysis::{
 };
 pub use delay::{DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteDelayVersionError};
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -252,7 +252,6 @@ pub enum NoteGridConfig {
         pulses: EuclideanPulseCount,
         rotation: EuclideanRotation,
         step_length: TickSpan,
-        #[serde(with = "crate::units_serde::midi_note")]
         pitch: MidiNote,
         velocity: NoteVelocity,
     },

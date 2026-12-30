@@ -170,7 +170,7 @@ fn audible_nodes(
 pub(in super::super) fn routes(
     graph: &GraphDefinition,
     active: &mut BTreeSet<NodeId>,
-    ns: CoreNamespace,
+    ns: ProjectNamespace,
     limits: &NativeLimits,
     extra_edges: EdgeCount,
     broken: &mut BrokenRows,
@@ -218,7 +218,7 @@ fn route(
     graph: &GraphDefinition,
     audible: &BTreeSet<NodeId>,
     broken: &BrokenRows,
-    ns: CoreNamespace,
+    ns: ProjectNamespace,
     matrix: NodeId,
     slot: &ModMatrixSlot,
 ) -> Result<Option<Route>> {

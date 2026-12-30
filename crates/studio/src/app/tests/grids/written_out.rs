@@ -1,7 +1,7 @@
 //! Each Note Grid module against the same notes written out without a graph.
 //! Studio's streaming renderer must produce identical samples for both.
 use crate::song::{Song, saw_project};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_render::owned_patch::jobs::{ArrangementPlayback, PatternLoopPlayback};
 use serde_json::{Value, json};
 

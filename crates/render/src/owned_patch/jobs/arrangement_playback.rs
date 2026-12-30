@@ -18,7 +18,7 @@ use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterV
 use super::observation::ObservationMap;
 use super::{JobError, JobStage, grid_refusal, offline_export, preparation, selected_sources};
 use crate::owned_patch::{MixPolicy, NativeProgram, compile, missing, sources};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::{
     host::{
         live::{LiveInputError, UpdateStatus, UpdateVersion},

@@ -6,13 +6,17 @@
 use std::cmp::Ordering;
 use std::fmt;
 
-use crate::error::UnitError;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::units::UnitError;
 
 /// A MIDI note / key number in `0..=127`.
 ///
 /// Identifies a keyboard position without assuming twelve-tone equal
 /// temperament or any reference pitch (ADR-0025).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
 #[must_use]
 pub struct MidiNote(u8);
 
@@ -93,7 +97,8 @@ impl fmt::Display for MidiNote {
 }
 
 /// A 1-based MIDI channel number in `1..=16`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
 #[must_use]
 pub struct MidiChannel(u8);
 
@@ -172,7 +177,8 @@ impl fmt::Display for MidiChannel {
 }
 
 /// A standard 7-bit MIDI continuous-controller number in `0..=127`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
 #[must_use]
 pub struct MidiCcNumber(u8);
 
@@ -335,5 +341,66 @@ impl TryFrom<f32> for Velocity {
 impl fmt::Display for Velocity {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
+    }
+}
+
+/// A key range that ends below its first key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("a key range must not end below its first key")]
+pub struct InvertedKeyRange;
+
+/// A range of keys. Both ends belong to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "KeyRangeFields")]
+#[must_use]
+pub struct KeyRange {
+    low: MidiNote,
+    high: MidiNote,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeyRangeFields {
+    low: MidiNote,
+    high: MidiNote,
+}
+
+impl TryFrom<KeyRangeFields> for KeyRange {
+    type Error = InvertedKeyRange;
+
+    fn try_from(value: KeyRangeFields) -> Result<Self, Self::Error> {
+        Self::new(value.low, value.high)
+    }
+}
+
+impl KeyRange {
+    /// Every key.
+    pub const FULL: Self = Self {
+        low: MidiNote::MIN,
+        high: MidiNote::MAX,
+    };
+
+    /// The keys from `low` to `high`.
+    pub const fn new(low: MidiNote, high: MidiNote) -> Result<Self, InvertedKeyRange> {
+        if high.0 < low.0 {
+            return Err(InvertedKeyRange);
+        }
+        Ok(Self { low, high })
+    }
+
+    /// The first key.
+    pub const fn low(self) -> MidiNote {
+        self.low
+    }
+
+    /// The last key.
+    pub const fn high(self) -> MidiNote {
+        self.high
+    }
+
+    /// Whether the range has this key.
+    #[must_use]
+    pub const fn holds(self, key: MidiNote) -> bool {
+        key.0 >= self.low.0 && key.0 <= self.high.0
     }
 }

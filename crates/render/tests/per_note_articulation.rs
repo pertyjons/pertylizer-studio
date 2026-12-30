@@ -1,4 +1,8 @@
-use perty_core::{DeviceSampleRate, Gain, Hertz, MidiNote, Milliseconds, Seconds, Semitones};
+use perty_core::oscillator::Waveform;
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Gain, Hertz, Milliseconds, Seconds, Semitones},
+};
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::{
@@ -6,7 +10,6 @@ use perty_project::{
         revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
     },
     automation::SongTick,
-    choices::Waveform,
     graph::NodeDefinition,
     native::AuthoredSeconds,
     notes::{
@@ -127,7 +130,7 @@ fn build_snapshot(
             NodeDefinition::Oscillator(osc) => {
                 osc.waveform = Waveform::Sine;
                 osc.detune =
-                    perty_project::values::AuthoredCents::try_from(perty_core::Cents::ZERO)
+                    perty_project::values::AuthoredCents::try_from(perty_core::units::Cents::ZERO)
                         .unwrap();
                 osc.octave = Transpose::try_from(Semitones::ZERO).unwrap();
                 osc.glide_time = GlideTime::try_from(Seconds::ZERO).unwrap();

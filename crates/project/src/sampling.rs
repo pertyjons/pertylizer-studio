@@ -8,7 +8,10 @@ pub use portability::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use perty_core::{Cents, Gain, MidiNote, NormalizedValue};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, Gain, NormalizedValue},
+};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use thiserror::Error;
 
@@ -17,6 +20,8 @@ use crate::{
     identity::{AllocationState, EntityOrdinal, PersistentId, SampleId, SampleMapId, SampleZoneId},
     identity_table::{EntityDeclaration, IdentityTable, IdentityTableError},
 };
+
+pub use perty_core::midi::KeyRange;
 
 mod maps;
 pub use maps::*;

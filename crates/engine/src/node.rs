@@ -1553,7 +1553,7 @@ fn prepare_sampler(
                 },
             });
         }
-        if play_mode == crate::sample::PlayMode::Loop && zone.loop_region().is_none() {
+        if play_mode == crate::sample::SamplerPlayMode::Loop && zone.loop_region().is_none() {
             return Err(CompileError::NodeNotPreparable {
                 node,
                 fault: PreparationFault::LoopWithoutRegion,
@@ -7397,7 +7397,7 @@ const fn sampler_declaration(
             crate::quantities::Amplitude,
             NormalizedValue,
             NormalizedValue,
-            crate::sample::PlayMode,
+            crate::sample::SamplerPlayMode,
             crate::sample::PlayDirection,
             crate::sample::PitchTracking,
             crate::voice::PreparedPitchGlide,

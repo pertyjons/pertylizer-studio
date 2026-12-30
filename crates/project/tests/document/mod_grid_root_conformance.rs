@@ -127,7 +127,7 @@ pub(super) fn enrich(
             midi,
             ModGridConfig::MidiCc {
                 version: ModMidiCcVersion,
-                cc: perty_core::MidiCcNumber::new(127).unwrap(),
+                cc: perty_core::midi::MidiCcNumber::new(127).unwrap(),
                 channel: ModMidiChannelSelection::ChannelRequest(ModMidiChannelRequest::new(255)),
             },
         ),

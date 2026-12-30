@@ -120,7 +120,7 @@ fn rejects_non_live_and_mixed_compound_edits_while_accepting_live_fields()
 #[test]
 fn batch_confirms_both_filters_and_acknowledges_by_revision() -> Result<(), crate::document::Error>
 {
-    use perty_core::{DeviceSampleRate, MidiNote};
+    use perty_core::{midi::MidiNote, units::DeviceSampleRate};
     use perty_render::owned_patch::jobs::audition::CutoffControls;
     let mut song = crate::song::Song::of(serde_json::from_value(
         crate::audition_tests::two_filters()?,
@@ -249,7 +249,7 @@ fn rejects_added_pcm_assets() -> Result<(), crate::document::Error> {
     let mut song = crate::song::Song::connection_lab()?;
     let before = song.core.snapshot();
     let shape = PcmShape::new(
-        SourceSampleRate::try_from(perty_core::DeviceSampleRate::DVD_QUALITY)?,
+        SourceSampleRate::try_from(perty_core::units::DeviceSampleRate::DVD_QUALITY)?,
         SourceChannelCount::try_from(1)?,
         SourceFrameCount::try_from(8)?,
     );
@@ -302,9 +302,11 @@ fn submit_arrangement_ignores_out_of_band_restore_and_clears_override()
                 source: perty_project::authoring::operations::ClipSource::Pattern {
                     pattern,
                     transpose: perty_project::values::Transpose::try_from(
-                        perty_core::Semitones::ZERO,
+                        perty_core::units::Semitones::ZERO,
                     )?,
-                    gain: perty_project::values::LinearGain::try_from(perty_core::Gain::UNITY)?,
+                    gain: perty_project::values::LinearGain::try_from(
+                        perty_core::units::Gain::UNITY,
+                    )?,
                 },
                 track: perty_project::authoring::operations::TrackTarget::Existing(track),
                 start: perty_project::automation::SongTick::new(0),
@@ -316,7 +318,7 @@ fn submit_arrangement_ignores_out_of_band_restore_and_clears_override()
     )?;
     let snap = song.core.snapshot();
     let mut playback =
-        ArrangementPlayback::prepare(&snap, perty_core::DeviceSampleRate::DVD_QUALITY)?;
+        ArrangementPlayback::prepare(&snap, perty_core::units::DeviceSampleRate::DVD_QUALITY)?;
     let lane = Lane::default();
     let target = LiveParameterTarget::filter_cutoff(filter);
     let mut overrides = BTreeMap::new();

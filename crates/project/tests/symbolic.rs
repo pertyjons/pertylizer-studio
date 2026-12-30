@@ -2,7 +2,7 @@
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     assets::CanonicalAssets,
     authoring::{

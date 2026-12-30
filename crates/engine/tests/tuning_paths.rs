@@ -28,8 +28,8 @@ use perty_engine::quantities::{
 };
 use perty_engine::render::AudioBlockMut;
 use perty_engine::sample::{
-    PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SUSTAIN_FADE_FRAMES, SampleFrame,
-    SampleMap, SampleMapRef, SampleRef, SampleZone,
+    PlayDirection, PlaybackRegion, PreparedSample, SUSTAIN_FADE_FRAMES, SampleFrame, SampleMap,
+    SampleMapRef, SampleRef, SampleZone, SamplerPlayMode,
 };
 use perty_engine::schedule::{
     AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent,
@@ -536,7 +536,7 @@ fn sampler_voice() -> CompiledPlan {
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
-                play_mode: PlayMode::Sustain,
+                play_mode: SamplerPlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },
             ExecutionScope::Voice,

@@ -11,7 +11,7 @@ fn pitch(core: &ApplicationCore, value: u8) -> AtomicEdit {
     let pattern = &snapshot.document().data().patterns[0];
     AtomicEdit::single(crate::authoring::operations::tests::replace_pitch(
         pattern,
-        perty_core::MidiNote::new(value).unwrap(),
+        perty_core::midi::MidiNote::new(value).unwrap(),
     ))
 }
 fn set_pitch(core: &mut ApplicationCore, value: u8) {
@@ -266,7 +266,7 @@ fn history_publication_needs_no_allocation_and_pins_original_assets() {
     };
     let pcm = CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(perty_core::DeviceSampleRate::CD_QUALITY).unwrap(),
+            SourceSampleRate::try_from(perty_core::units::DeviceSampleRate::CD_QUALITY).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(65_536).unwrap(),
         ),

@@ -1,0 +1,94 @@
+//! Choices of the effects.
+
+use crate::choice::choice;
+
+choice! {
+    /// Delay modes.
+    DelayMode {
+        #[default]
+        Mono = "Mono", "Single delay line summed to both channels.";
+        Stereo = "Stereo", "Independent left and right delay times for a wide image.";
+        PingPong = "Ping-Pong", "Echoes bounce alternately between left and right.";
+    }
+}
+
+choice! {
+    /// Distortion types.
+    DistortionMode {
+        #[default]
+        SoftClip = "Soft Clip", "Smooth tanh-style saturation — warm, gentle overdrive.";
+        HardClip = "Hard Clip", "Abrupt clipping at the ceiling — harsh, buzzy edge.";
+        Tube = "Tube", "Asymmetric tube-style saturation — warm, even-harmonic grit.";
+        Foldback = "Foldback", "Folds peaks back on themselves — aggressive, ring-mod-like timbres.";
+        Bitcrush = "Bitcrush", "Reduces bit depth — quantized, lo-fi digital distortion.";
+        /// Algorithm source: <https://github.com/bdejong/musicdsp/blob/master/source/Effects/104-variable-hardness-clipping-function.rst>
+        VariableClip = "Variable", "Arctan clipping with continuously adjustable hardness — soft to hard via Drive.";
+    }
+}
+
+choice! {
+    /// Waveshaper curves.
+    WaveshaperCurve {
+        #[default]
+        SoftClip = "Soft Clip", "Smooth saturation — adds warm harmonics without harsh edges.";
+        Asymmetric = "Asymmetric", "Different shaping for the positive and negative halves — even harmonics, tube-like.";
+        Fold = "Fold", "Wavefolding — reflects peaks back for complex, bright harmonics.";
+        Chebyshev = "Chebyshev", "Chebyshev polynomial — generates a specific harmonic series.";
+        SineFold = "Sine Fold", "Sine-based folding — smooth, metallic folded timbres.";
+        Quantize = "Quantize", "Steps the signal into discrete levels — bitcrush-style digital grit.";
+    }
+}
+
+choice! {
+    /// Impulse response type (mathematically generated).
+    ImpulseResponse {
+        #[default]
+        Plate = "Plate", "Plate reverb — dense, bright, smooth tail with no early reflections.";
+        Room = "Room", "Small-room ambience — short, natural reflections.";
+        Spring = "Spring", "Spring reverb — boingy, resonant, vintage character.";
+        Hall = "Hall", "Concert-hall reverb — long, lush, spacious decay.";
+    }
+}
+
+choice! {
+    /// Playback mode for reverse/gate reverb.
+    ReverseGateMode {
+        #[default]
+        Reverse = "Reverse", "Plays the reverb tail backwards — swelling, sucked-in reverse reverb.";
+        Gate = "Gate", "Cuts the reverb tail abruptly — the classic gated-reverb snare effect.";
+        Stutter = "Stutter", "Re-triggers the captured tail in slices — rhythmic stutter.";
+    }
+}
+
+choice! {
+    /// Trigger mode for reverse/gate reverb.
+    ReverseGateTrigger {
+        #[default]
+        Periodic = "Periodic", "Re-captures the buffer at a fixed time interval.";
+        Threshold = "Threshold", "Re-captures when the input level crosses a threshold.";
+    }
+}
+
+choice! {
+    /// FFT size option for phase vocoder.
+    FftSizeOption {
+        Fft512 = "512", "512-sample FFT — low latency and CPU, coarser frequency resolution.";
+        #[default]
+        Fft1024 = "1024", "1024-sample FFT — a balance of latency and quality.";
+        Fft2048 = "2048", "2048-sample FFT — finer frequency resolution, higher latency.";
+        Fft4096 = "4096", "4096-sample FFT — the finest resolution, highest latency and CPU.";
+    }
+}
+
+impl FftSizeOption {
+    /// The window in samples.
+    #[must_use]
+    pub const fn size(self) -> usize {
+        match self {
+            Self::Fft512 => 512,
+            Self::Fft1024 => 1024,
+            Self::Fft2048 => 2048,
+            Self::Fft4096 => 4096,
+        }
+    }
+}

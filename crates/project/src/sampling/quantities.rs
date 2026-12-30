@@ -172,7 +172,7 @@ fn classify_unit_decimal(text: &str) -> Result<UnitDecimal, SamplingError> {
 /// Velocity magnitude, distinct from arbitrary normalized authoring controls.
 ///
 /// ```compile_fail
-/// use perty_core::MidiNote;
+/// use perty_core::midi::MidiNote;
 /// use perty_project::{identity::SampleMapId, sampling::{SampleMap, UnitValue, ZoneSelection}};
 /// let map = SampleMap::new(SampleMapId::try_from(1).unwrap(), String::new(), ZoneSelection::FirstMatch, vec![]).unwrap();
 /// map.select_zone(MidiNote::C4, UnitValue::MAX);

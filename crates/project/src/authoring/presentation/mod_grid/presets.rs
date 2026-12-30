@@ -28,7 +28,7 @@ fn transport() -> Mod {
 fn midi() -> Mod {
     Mod::MidiCc {
         version: ModMidiCcVersion,
-        cc: perty_core::MidiCcNumber::MOD_WHEEL,
+        cc: perty_core::midi::MidiCcNumber::MOD_WHEEL,
         channel: ModMidiChannelSelection::Omni {},
     }
 }

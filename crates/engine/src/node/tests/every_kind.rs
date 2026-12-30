@@ -68,7 +68,7 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
             level: Amplitude::UNITY,
             velocity_sensitivity: NormalizedValue::FULL,
             start_offset: NormalizedValue::ZERO,
-            play_mode: crate::sample::PlayMode::Sustain,
+            play_mode: crate::sample::SamplerPlayMode::Sustain,
             direction: crate::sample::PlayDirection::Forward,
         },
         IrNodeKind::NoteSampler {
@@ -78,7 +78,7 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
             level: Amplitude::UNITY,
             velocity_sensitivity: NormalizedValue::FULL,
             start_offset: NormalizedValue::ZERO,
-            play_mode: crate::sample::PlayMode::Sustain,
+            play_mode: crate::sample::SamplerPlayMode::Sustain,
             direction: crate::sample::PlayDirection::Forward,
         },
         IrNodeKind::VelocityScaler {
@@ -388,7 +388,7 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Noise {
             settings: crate::voice::NoiseSettings {
-                color: crate::voice::NoiseColor::Pink,
+                color: crate::voice::NoiseType::Pink,
                 seed: crate::voice::VoiceNoiseSeed::new(1),
                 level: crate::quantities::Gain::new(1.0).unwrap(),
             },
@@ -414,7 +414,7 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Wavetable {
             settings: crate::voice::WavetableSettings {
-                bank: crate::voice::WaveBank::Basic,
+                bank: crate::voice::WavetableSelect::Basic,
                 position: crate::quantities::NormalizedValue::ZERO,
                 detune: crate::quantities::PitchCents::new(0.0).unwrap(),
                 octave: crate::quantities::Semitones::new(0.0).unwrap(),
@@ -634,7 +634,7 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::SidOscillator {
             settings: crate::voice::SidOscillatorSettings {
-                noise_seed: crate::voice::SidNoiseSeed::DEFAULT,
+                noise_seed: crate::voice::SidSeed::DEFAULT,
                 freq_reg: crate::voice::SidFrequencyRegister::DEFAULT,
                 pw_reg: crate::voice::SidPulseWidthRegister::DEFAULT,
                 seq_len: crate::voice::SidSequenceLength::DEFAULT,
@@ -661,21 +661,21 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
         },
         IrNodeKind::Oscillator {
             settings: crate::voice::OscillatorSettings {
-                waveform: crate::voice::OscillatorWaveform::Sawtooth,
+                waveform: crate::voice::Waveform::Sawtooth,
                 frequency: crate::quantities::Hertz::A4,
                 detune: crate::quantities::PitchCents::ZERO,
                 octave: crate::quantities::Semitones::ZERO,
                 pulse_width: crate::quantities::NormalizedValue::new(0.5).unwrap(),
                 level: crate::quantities::Gain::UNITY,
                 phase: crate::quantities::NormalizedValue::ZERO,
-                fm_mode: crate::voice::OscillatorFmMode::Exponential,
+                fm_mode: crate::voice::FmMode::Exponential,
                 fm_amount: crate::controller::BipolarValue::MAX,
                 unison_voices: crate::voice::OscillatorUnisonCount::ONE,
                 unison_detune: crate::quantities::PitchCents::new(10.0).unwrap(),
                 unison_spread: crate::quantities::NormalizedValue::new(0.5).unwrap(),
                 unison_phase_random: crate::quantities::NormalizedValue::ZERO,
                 cross_mod_amount: crate::quantities::NormalizedValue::ZERO,
-                anti_alias: crate::voice::OscillatorAntiAlias::PolyBlep,
+                anti_alias: crate::voice::AntiAliasMode::PolyBlep,
                 glide_time: crate::quantities::Seconds::ZERO,
                 seed: crate::voice::VoiceNoiseSeed::from_identity(1),
             },

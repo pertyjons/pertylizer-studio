@@ -141,7 +141,7 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
                     description: "CC74 ch2".into(),
                     config: ModGridConfig::MidiCc {
                         version: ModMidiCcVersion,
-                        cc: perty_core::MidiCcNumber::new(74).unwrap(),
+                        cc: perty_core::midi::MidiCcNumber::new(74).unwrap(),
                         channel: ModMidiChannelSelection::ChannelRequest(
                             perty_project::mod_grid::ModMidiChannelRequest::new(2),
                         ),

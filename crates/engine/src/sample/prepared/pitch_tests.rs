@@ -5,7 +5,7 @@ use crate::{
         SAMPLER_TRIGGER, TimedControl,
     },
     quantities::{Amplitude, Cents, ChannelLayout, NormalizedValue, ParameterValue, SampleRate},
-    sample::{PlayMode, PreparedSample, SampleFrame, SampleRef},
+    sample::{PreparedSample, SampleFrame, SampleRef, SamplerPlayMode},
     time::{QUANTUM_FRAMES, QuantumOffset, QuantumTimeline},
     tuning::PreparedTuning,
 };
@@ -49,7 +49,7 @@ fn fixture() -> PitchFixture {
         level: Amplitude::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
-        play_mode: PlayMode::OneShot,
+        play_mode: SamplerPlayMode::OneShot,
         glide: crate::voice::PreparedPitchGlide::SNAP,
     };
     let pcm = [

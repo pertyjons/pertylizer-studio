@@ -11,7 +11,7 @@ use super::*;
 use options::{NativeHostSettings, RenderRequest};
 use render::render;
 pub mod wav;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::{
     host::session::transfer::{SessionAudio, SessionControl, SessionTransferLimits},
     render::AudioBlockMut,

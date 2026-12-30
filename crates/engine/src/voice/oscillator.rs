@@ -6,8 +6,8 @@
 //! lock-free, I/O-free, and panic-free on the audio thread.
 
 use super::{
-    MAX_OSCILLATOR_UNISON, OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings,
-    OscillatorUnisonCount, OscillatorWaveform, PitchGlideState, PreparedPitchGlide,
+    AntiAliasMode, FmMode, MAX_OSCILLATOR_UNISON, OscillatorSettings, OscillatorUnisonCount,
+    PitchGlideState, PreparedPitchGlide, Waveform,
 };
 use crate::dsp::{Phase, StereoBalance};
 use crate::dsp_math;
@@ -571,13 +571,13 @@ impl PreparedOscillator {
         let p = p_phase.as_f32();
 
         match self.settings.waveform {
-            OscillatorWaveform::Sine => (p * std::f32::consts::TAU).sin(),
-            OscillatorWaveform::Triangle => {
+            Waveform::Sine => (p * std::f32::consts::TAU).sin(),
+            Waveform::Triangle => {
                 // `Phase::triangle()` is `4p - 1` on `[0, 0.5)` and `3 - 4p` on `[0.5, 1)`:
                 // its slope breaks are at trough `p = 0` (`delta_m = +8`) and peak `p = 0.5`
                 // (`delta_m = -8`). Apply PolyBLAMP at those exact corners unless `Raw`.
                 let mut tri = p_phase.triangle();
-                if self.settings.anti_alias != OscillatorAntiAlias::Raw {
+                if self.settings.anti_alias != AntiAliasMode::Raw {
                     let dist_trough = if p > 0.5 { p - 1.0 } else { p };
                     let dist_peak = p - 0.5;
                     tri += poly_blamp(dist_trough, dt) * 8.0;
@@ -585,50 +585,50 @@ impl PreparedOscillator {
                 }
                 tri
             }
-            OscillatorWaveform::Sawtooth => {
+            Waveform::Sawtooth => {
                 let mut saw = p_phase.sawtooth();
                 match self.settings.anti_alias {
-                    OscillatorAntiAlias::PolyBlep => saw -= poly_blep(p, dt),
-                    OscillatorAntiAlias::MinBlep => {
+                    AntiAliasMode::PolyBlep => saw -= poly_blep(p, dt),
+                    AntiAliasMode::MinBlep => {
                         saw -= 2.0 * minblep_residual(p, dt) + 2.0 * MINBLEP_DC_OFFSET * dt;
                     }
-                    OscillatorAntiAlias::Raw => {}
+                    AntiAliasMode::Raw => {}
                 }
                 saw
             }
-            OscillatorWaveform::Square => {
+            Waveform::Square => {
                 let mut sq = if p < 0.5 { 1.0 } else { -1.0 };
                 let p_half = p_phase.advance(0.5).as_f32();
                 match self.settings.anti_alias {
-                    OscillatorAntiAlias::PolyBlep => {
+                    AntiAliasMode::PolyBlep => {
                         sq += poly_blep(p, dt);
                         sq -= poly_blep(p_half, dt);
                     }
-                    OscillatorAntiAlias::MinBlep => {
+                    AntiAliasMode::MinBlep => {
                         sq += 2.0 * minblep_residual(p, dt);
                         sq -= 2.0 * minblep_residual(p_half, dt);
                     }
-                    OscillatorAntiAlias::Raw => {}
+                    AntiAliasMode::Raw => {}
                 }
                 sq
             }
-            OscillatorWaveform::Pulse => {
+            Waveform::Pulse => {
                 let mut pulse = if p < effective_pw { 1.0 } else { -1.0 };
                 let p_fall = p_phase.advance(1.0 - effective_pw).as_f32();
                 match self.settings.anti_alias {
-                    OscillatorAntiAlias::PolyBlep => {
+                    AntiAliasMode::PolyBlep => {
                         pulse += poly_blep(p, dt);
                         pulse -= poly_blep(p_fall, dt);
                     }
-                    OscillatorAntiAlias::MinBlep => {
+                    AntiAliasMode::MinBlep => {
                         pulse += 2.0 * minblep_residual(p, dt);
                         pulse -= 2.0 * minblep_residual(p_fall, dt);
                     }
-                    OscillatorAntiAlias::Raw => {}
+                    AntiAliasMode::Raw => {}
                 }
                 pulse
             }
-            OscillatorWaveform::DsfSaw => {
+            Waveform::DsfSaw => {
                 let denom = (2.0 * freq_hz).max(f32::EPSILON);
                 let num_harmonics =
                     (self.rate.as_f32() / denom).floor().clamp(1.0, 100_000.0) as u32;
@@ -772,8 +772,8 @@ impl OscillatorState {
         };
 
         let freq_hz = match settings.fm_mode {
-            OscillatorFmMode::Exponential => dsp_math::apply_fm_hz(base_hz, total_fm),
-            OscillatorFmMode::Linear => {
+            FmMode::Exponential => dsp_math::apply_fm_hz(base_hz, total_fm),
+            FmMode::Linear => {
                 let linear_hz = base_hz + total_fm * base_hz * 4.0;
                 if linear_hz.is_finite() {
                     linear_hz.clamp(1.0, 100_000.0)
@@ -862,8 +862,8 @@ impl OscillatorState {
         let glided_pitch = self.glide.current_hz(self.pitch, prepared.glide);
         let base_hz = (glided_pitch.as_f32() * prepared.pitch_scale).clamp(0.01, 100_000.0);
         let freq_hz = match settings.fm_mode {
-            OscillatorFmMode::Exponential => base_hz,
-            OscillatorFmMode::Linear => base_hz.clamp(1.0, 100_000.0),
+            FmMode::Exponential => base_hz,
+            FmMode::Linear => base_hz.clamp(1.0, 100_000.0),
         };
         let effective_pw = settings.pulse_width.as_f32().clamp(0.01, 0.99);
         let rate_hz = prepared.rate.as_f32();

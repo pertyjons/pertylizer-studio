@@ -58,7 +58,7 @@ pub(in crate::views::module) fn control(
                 .is_some_and(|(_, target)| target.cutoff_node().is_some())
             {
                 |value| {
-                    perty_core::Hertz::new(*value)
+                    perty_core::units::Hertz::new(*value)
                         .ok()
                         .and_then(|hz| perty_project::values::Frequency::try_from(hz).ok())
                         .and_then(|freq| {

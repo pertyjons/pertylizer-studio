@@ -153,7 +153,7 @@ fn full_width_namespace_ids_origins_and_emission_coordinates_enter_the_draw() {
     let mut variants = vec![];
     for byte in 0..16 {
         let mut changed = base.clone();
-        let mut bytes = *changed.namespace.as_bytes();
+        let mut bytes = changed.namespace.as_bytes();
         bytes[byte] ^= 0x80;
         changed.namespace = ProjectNamespace::from_bytes(bytes);
         variants.push(changed);

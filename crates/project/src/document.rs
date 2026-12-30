@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use perty_core::MidiChannel;
+use perty_core::midi::MidiChannel;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 

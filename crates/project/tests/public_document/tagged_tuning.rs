@@ -1,5 +1,5 @@
 //! Tagged tuning values in the canonical JSON and the envelope.
-use perty_core::{Cents, Seconds};
+use perty_core::units::{Cents, Seconds};
 use perty_project::{
     document::ProjectDocument,
     format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},

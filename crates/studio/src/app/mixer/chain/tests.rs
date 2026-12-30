@@ -1,6 +1,6 @@
 use super::*;
 use crate::{app::mixer::returns, song::Song};
-use perty_core::{DeviceSampleRate, Gain, Semitones};
+use perty_core::units::{DeviceSampleRate, Gain, Semitones};
 use perty_project::authoring::operations::EditorEdit;
 use perty_project::{
     authoring::{

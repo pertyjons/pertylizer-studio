@@ -1,5 +1,5 @@
 use super::*;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 
 #[test]
 fn wav_preview_uses_source_rate_and_selected_pitch() -> Result<(), Error> {

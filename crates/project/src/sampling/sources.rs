@@ -7,7 +7,6 @@ use super::*;
 #[serde(try_from = "DefaultsFields")]
 #[must_use]
 pub struct SampleDefaults {
-    #[serde(with = "crate::units_serde::opt_midi_note")]
     root_key: Option<MidiNote>,
     crop: Option<SampleRegion>,
     loop_region: Option<SampleLoop>,
@@ -16,7 +15,7 @@ pub struct SampleDefaults {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct DefaultsFields {
-    #[serde(with = "crate::units_serde::opt_midi_note")]
+    #[serde(deserialize_with = "required_option")]
     pub(super) root_key: Option<MidiNote>,
     #[serde(deserialize_with = "required_option")]
     pub(super) crop: Option<SampleRegion>,

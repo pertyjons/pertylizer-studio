@@ -9,7 +9,7 @@ use crate::{
 /// The first note of the pattern at another pitch.
 pub(in crate::authoring) fn replace_pitch(
     pattern: &crate::patterns::Pattern,
-    pitch: perty_core::MidiNote,
+    pitch: perty_core::midi::MidiNote,
 ) -> crate::authoring::operations::ProjectOperation {
     let id = pattern.note_order[0];
     let note = pattern.notes.iter().find(|note| note.id == id).unwrap();

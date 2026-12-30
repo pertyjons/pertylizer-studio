@@ -12,7 +12,7 @@ use crate::{
     sampling::UnitValue,
     values::ValueError,
 };
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 
 /// One new configuration per type in palette order. Resolve each type with
 /// [super::module] rather than using palette position as an identity.

@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Neg;
 
-use crate::error::UnitError;
+use super::UnitError;
 
 /// A linear gain multiplier (`f32`, finite, signed).
 ///

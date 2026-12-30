@@ -4,7 +4,7 @@ use crate::{
     song::Song,
     views::module::grid_choices::{Choice, Row, taps, targets},
 };
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     document::Track,

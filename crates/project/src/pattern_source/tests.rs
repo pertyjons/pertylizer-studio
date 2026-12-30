@@ -19,7 +19,10 @@ use crate::{
     sampling::UnitValue,
     values::{LinearGain, PitchOffset, ProjectSeed},
 };
-use perty_core::{Gain, MidiNote, Semitones};
+use perty_core::{
+    midi::MidiNote,
+    units::{Gain, Semitones},
+};
 
 fn test_limits() -> (NoteTransformLimits, NoteClockSegmentCount) {
     (

@@ -18,7 +18,6 @@ pub mod archive;
 pub mod assets;
 pub mod authoring;
 pub mod automation;
-pub mod choices;
 pub mod document;
 pub mod editor;
 pub mod format;
@@ -54,7 +53,6 @@ pub mod scripts;
 pub mod timeline;
 pub mod transport;
 pub mod tuning;
-pub(crate) mod units_serde;
 pub mod values;
 pub mod voice_signals;
 

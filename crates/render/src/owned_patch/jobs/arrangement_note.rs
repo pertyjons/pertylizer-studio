@@ -4,7 +4,10 @@
 //! whole project. This renders a copy of the project where every placed track is silent
 //! except for the note. The song starts with the note, and so do the Mod Grids.
 use super::*;
-use perty_core::{Gain, Hertz, MidiNote, Semitones};
+use perty_core::{
+    midi::MidiNote,
+    units::{Gain, Hertz, Semitones},
+};
 use perty_engine::{
     tempo::{MusicalTick, TempoMap},
     time::QUANTUM_FRAMES,

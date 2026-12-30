@@ -50,7 +50,7 @@ fn only_bindable_targets_are_proposed() -> Result<(), Error> {
 /// Connecting the fixture directly keeps this independent of Script socket UI.
 #[test]
 fn filter_proposal_reads_physical_hertz_in_an_active_script() -> Result<(), Error> {
-    use perty_core::{DeviceSampleRate, MidiNote};
+    use perty_core::{midi::MidiNote, units::DeviceSampleRate};
     use perty_project::{
         authoring::operations::{
             GraphEdit, GraphTarget, NativeNodeFactory, NodeDraft, ProjectOperation,

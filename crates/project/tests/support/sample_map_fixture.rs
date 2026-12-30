@@ -1,5 +1,8 @@
 //! Canonical one-zone map and real sampler node for the native GUI witness.
-use perty_core::{Cents, DeviceSampleRate, Gain, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, DeviceSampleRate, Gain},
+};
 use perty_project::{
     assets::{
         CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount, SourceFrameCount,

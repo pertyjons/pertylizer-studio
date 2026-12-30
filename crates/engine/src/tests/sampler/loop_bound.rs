@@ -20,7 +20,7 @@ fn fixture(loop_start: u32, loop_end: u32, cents: f32) -> CompiledPlan {
             zone(SampleRef::new(0), Some(looping)).tuned_by(Cents::new(cents).unwrap()),
         ]),
         Authored {
-            play_mode: PlayMode::Loop,
+            play_mode: SamplerPlayMode::Loop,
             ..PLAIN
         },
     ))

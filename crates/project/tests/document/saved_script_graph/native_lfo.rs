@@ -94,7 +94,7 @@ fn saved_layer_selection_survives_actual_automation_with_previous_quantum_timing
 fn lfo_definition() -> perty_project::native::LfoDefinition {
     use perty_project::native::{AuthoredBeatDivision, PhaseCycle};
     perty_project::native::LfoDefinition {
-        waveform: perty_project::choices::LfoWaveform::Square,
+        waveform: perty_core::modulation::LfoWaveform::Square,
         rate: ModulationRate::try_from(Hertz::new(375.0).unwrap()).unwrap(),
         depth: UnitValue::try_from(0.25).unwrap(),
         phase: PhaseCycle::try_from(0.125).unwrap(),
@@ -163,7 +163,7 @@ fn lfo_fixture(
 }
 #[test]
 fn saved_native_lfo_shapes_phase_depth_and_rate_survive_reload_address_order_and_callbacks() {
-    use perty_project::choices::LfoWaveform as Shape;
+    use perty_core::modulation::LfoWaveform as Shape;
     for shape in [Shape::Sine, Shape::Triangle, Shape::Sawtooth, Shape::Square] {
         let mut lfo = lfo_definition();
         lfo.waveform = shape;
@@ -378,7 +378,7 @@ fn saved_native_invalid_keys_ports_and_domains_keep_exact_reasons_owners_and_act
 #[test]
 fn saved_native_zero_rate_freezes_the_authored_phase_without_v1_minimum_substitution() {
     let mut lfo = lfo_definition();
-    lfo.waveform = perty_project::choices::LfoWaveform::Sawtooth;
+    lfo.waveform = perty_core::modulation::LfoWaveform::Sawtooth;
     lfo.rate = ModulationRate::try_from(Hertz::new(0.0).unwrap()).unwrap();
     let (f, (native, sink)) = lfo_fixture(
         lfo,
@@ -409,7 +409,7 @@ fn saved_native_zero_rate_freezes_the_authored_phase_without_v1_minimum_substitu
 }
 #[test]
 fn saved_native_lfo_unqualified_modes_refuse_with_native_owner_even_when_unused() {
-    use perty_project::choices::LfoWaveform as Shape;
+    use perty_core::modulation::LfoWaveform as Shape;
     for mode in 0..4 {
         let mut lfo = lfo_definition();
         let reason = match mode {

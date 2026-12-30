@@ -112,9 +112,9 @@ fn script_bindings_replace_the_table_and_must_name_nodes_of_the_scripts_graph() 
 
 #[test]
 fn set_script_bindings_validates_target_ports_and_parameter_keys() {
+    use perty_core::modulation::ModMatrixGridSize;
     use perty_project::{
         authoring::presentation,
-        choices::ModMatrixGridSize,
         mod_matrix::ModulationParameterLayer,
         script_bindings::{
             ScriptAudioChannel, ScriptAudioLayout, ScriptBinding, ScriptBindingTable,
@@ -364,7 +364,7 @@ fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph(
                     presentation::filter::creation_preset().unwrap(),
                 )),
                 add(NativeNodeFactory::ModMatrix(
-                    perty_project::choices::ModMatrixGridSize::Grid2x2,
+                    perty_core::modulation::ModMatrixGridSize::Grid2x2,
                 )),
             ]),
         )
@@ -382,7 +382,7 @@ fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph(
     };
     assert_eq!(
         definition.grid_size(),
-        perty_project::choices::ModMatrixGridSize::Grid2x2
+        perty_core::modulation::ModMatrixGridSize::Grid2x2
     );
     for (index, slot) in definition.slots().iter().enumerate() {
         assert_eq!(usize::from(slot.position.as_u8()), index);

@@ -5,8 +5,8 @@ use crate::{
     profile::HostProfile,
     quantities::{Amplitude, NormalizedValue},
     sample::{
-        PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SampleFrame, SampleMap,
-        SampleMapRef, SampleRef, SampleZone,
+        PlayDirection, PlaybackRegion, PreparedSample, SampleFrame, SampleMap, SampleMapRef,
+        SampleRef, SampleZone, SamplerPlayMode,
     },
 };
 fn profile() -> HostProfile {
@@ -41,7 +41,7 @@ fn sampler_plan() -> CompiledPlan {
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
-                play_mode: PlayMode::Sustain,
+                play_mode: SamplerPlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },
             ExecutionScope::Global,

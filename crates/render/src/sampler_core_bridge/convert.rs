@@ -25,8 +25,8 @@ pub fn prepare_tuning(tuning: &TuningDefinition) -> Result<PreparedTuning> {
     for (raw, slot) in frequencies.iter_mut().enumerate() {
         let hz = derived
             .frequency_at(
-                perty_core::MidiNote::new(u8::try_from(raw).unwrap_or(127))
-                    .unwrap_or(perty_core::MidiNote::MAX),
+                perty_core::midi::MidiNote::new(u8::try_from(raw).unwrap_or(127))
+                    .unwrap_or(perty_core::midi::MidiNote::MAX),
             )
             .as_f32();
         *slot = checked(perty_engine::quantities::Hertz::new(hz), "authored tuning")?;

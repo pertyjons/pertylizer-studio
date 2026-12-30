@@ -1,6 +1,6 @@
 //! Fixed-point SID waveform generator and two-stage half-band decimator.
 use super::{
-    PitchGlideState, SID_FREQ_REG_MAX, SID_SEQ_STEPS, SidModel, SidOscillatorSettings,
+    PitchGlideState, SID_SEQ_STEPS, SidFrequencyRegister, SidModel, SidOscillatorSettings,
     SidPulseWidthRegister, SidQuality,
 };
 use crate::quantities::{Hertz, SampleRate};
@@ -198,7 +198,7 @@ impl Chip<'_> {
         let reg = (f64::from(freq.as_f32()) * f64::from(1u32 << 24)
             / self.settings.clock.clock_hz())
         .round();
-        (reg.max(0.0) as u32).min(SID_FREQ_REG_MAX)
+        (reg.max(0.0) as u32).min(SidFrequencyRegister::MAX.as_u32())
     }
 
     /// The frequency register the DSP runs from: the live played-note register

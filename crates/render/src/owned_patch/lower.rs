@@ -179,9 +179,9 @@ fn simple_kind_with_transport(
             IrNodeKind::Envelope {
                 attack: checked(Seconds::new(env.attack.as_seconds().as_f32()))?,
                 decay: checked(Seconds::new(env.decay.as_seconds().as_f32()))?,
-                sustain: unit(env.sustain.as_normalized().as_f32())?,
+                sustain: env.sustain.as_normalized(),
                 release: checked(Seconds::new(env.release.as_seconds().as_f32()))?,
-                velocity_sensitivity: unit(env.velocity_sensitivity.as_normalized().as_f32())?,
+                velocity_sensitivity: env.velocity_sensitivity.as_normalized(),
                 shaping,
             }
         }
@@ -195,7 +195,7 @@ fn simple_kind_with_transport(
 }
 
 fn track_mix(
-    ns: CoreNamespace,
+    ns: ProjectNamespace,
     track: &InstrumentTrack,
 ) -> Result<(DerivedNodeIdentity, IrNodeKind)> {
     let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;

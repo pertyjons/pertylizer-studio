@@ -1,5 +1,5 @@
 use super::*;
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{notes::NoteVelocity, sampling::UnitValue};
 
 type TestResult = Result<(), crate::document::Error>;

@@ -1,6 +1,6 @@
 use super::*;
 use crate::components::status::Message;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy, PartialEq)]

@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::ops::Neg;
 
-use crate::error::UnitError;
+use super::UnitError;
 
 /// A pitch interval in cents (`f32`, finite, signed).
 ///

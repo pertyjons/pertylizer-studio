@@ -3,7 +3,7 @@ use super::*;
 use crate::components::status::Message;
 use crate::song::LiveGesture;
 use pert_ui::parameter::*;
-use perty_core::Gain;
+use perty_core::units::Gain;
 use perty_project::{
     authoring::operations::RoutingEdit,
     identity::BusId,

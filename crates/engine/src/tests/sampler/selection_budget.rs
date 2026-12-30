@@ -22,7 +22,7 @@ fn graph() -> (GraphIr, SelectionRequirements) {
         level: Amplitude::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
-        play_mode: PlayMode::Sustain,
+        play_mode: SamplerPlayMode::Sustain,
         direction: PlayDirection::Forward,
     };
     let mut builder = GraphIr::builder();

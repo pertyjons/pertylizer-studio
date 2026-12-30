@@ -151,7 +151,7 @@ impl Gate {
         if !streaming {
             return;
         }
-        let gain = perty_core::Gain::new(0.125).unwrap_or(perty_core::Gain::SILENT);
+        let gain = perty_core::units::Gain::new(0.125).unwrap_or(perty_core::units::Gain::SILENT);
         for stereo in samples.as_chunks_mut::<2>().0 {
             let frame = pop();
             let Some(frame) = frame else {

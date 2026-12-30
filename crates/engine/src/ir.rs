@@ -11,6 +11,7 @@
 //! prepared/mutable state separation are Phase 2's, and nothing here should
 //! anticipate them.
 
+pub use perty_core::modulation::LfoWaveform;
 use std::collections::BTreeMap;
 mod resources;
 pub(crate) mod unison;
@@ -26,7 +27,7 @@ use crate::quantities::{
     RecordCount, Resonance, SampleRate, ScriptWorkPerQuantum, Seconds, SlotCount, VoiceCount,
     WritesPerNote,
 };
-use crate::sample::{PlayDirection, PlayMode, PreparedSample, SampleMap, SampleMapRef};
+use crate::sample::{PlayDirection, PreparedSample, SampleMap, SampleMapRef, SamplerPlayMode};
 use crate::time::{FrameCount, PlanPosition};
 use crate::tuning::PreparedTuning;
 use thiserror::Error;
@@ -951,7 +952,7 @@ pub enum IrNodeKind {
         /// `start_offset`.
         start_offset: NormalizedValue,
         /// How it plays once triggered.
-        play_mode: PlayMode,
+        play_mode: SamplerPlayMode,
         /// Playback direction over the selected crop and loop.
         direction: PlayDirection,
     },
@@ -970,7 +971,7 @@ pub enum IrNodeKind {
         /// `start_offset`.
         start_offset: NormalizedValue,
         /// How it plays once triggered.
-        play_mode: PlayMode,
+        play_mode: SamplerPlayMode,
         /// Playback direction over the selected crop and loop.
         direction: PlayDirection,
     },
@@ -1073,48 +1074,6 @@ impl LfoTempoSync {
     /// Beats per LFO cycle (for example `BeatDivision::QUARTER` for one beat).
     pub const fn division(self) -> crate::quantities::BeatDivision {
         self.division
-    }
-}
-
-/// The shape an [`IrNodeKind::Lfo`] traces, V1's six by name.
-///
-/// The two random shapes (`SampleAndHold` and `SmoothRandom`) require an explicit
-/// `seed: Some(...)` on [`IrNodeKind::Lfo`]; omitting the seed fails closed at validation
-/// (`P06-R001`, ADR-0008).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum LfoWaveform {
-    /// `sin(2πp)`.
-    Sine,
-    /// Rising from `-1` at the period's start to `1` at its middle and back, V1's shape.
-    Triangle,
-    /// `2p − 1`: rising through the period and dropping at its end.
-    Sawtooth,
-    /// `1` through the first half, `-1` through the second.
-    Square,
-    /// A new deterministic random level in `[-1, 1)` at each period boundary (requires seed).
-    SampleAndHold,
-    /// A deterministic random target per period reached by C1 cosine interpolation (requires seed).
-    SmoothRandom,
-}
-
-impl LfoWaveform {
-    /// Whether the shape draws on a deterministic seeded random stream (ADR-0008).
-    #[must_use]
-    pub const fn needs_seed(self) -> bool {
-        matches!(self, Self::SampleAndHold | Self::SmoothRandom)
-    }
-}
-
-impl std::fmt::Display for LfoWaveform {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Sine => "sine",
-            Self::Triangle => "triangle",
-            Self::Sawtooth => "sawtooth",
-            Self::Square => "square",
-            Self::SampleAndHold => "sample-and-hold",
-            Self::SmoothRandom => "smooth random",
-        })
     }
 }
 
@@ -3089,12 +3048,12 @@ impl GraphIr {
             IrNodeKind::Oscillator { settings } => {
                 let lanes = f64::from(settings.unison_voices.as_u8());
                 let per_lane = match settings.waveform {
-                    crate::voice::OscillatorWaveform::DsfSaw => 0.95,
-                    crate::voice::OscillatorWaveform::Sine => 0.65,
+                    crate::voice::Waveform::DsfSaw => 0.95,
+                    crate::voice::Waveform::Sine => 0.65,
                     _ => match settings.anti_alias {
-                        crate::voice::OscillatorAntiAlias::MinBlep => 0.75,
-                        crate::voice::OscillatorAntiAlias::PolyBlep => 0.45,
-                        crate::voice::OscillatorAntiAlias::Raw => 0.30,
+                        crate::voice::AntiAliasMode::MinBlep => 0.75,
+                        crate::voice::AntiAliasMode::PolyBlep => 0.45,
+                        crate::voice::AntiAliasMode::Raw => 0.30,
                     },
                 };
                 0.25 + lanes * per_lane

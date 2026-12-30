@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU32;
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use thiserror::Error;
 
 use crate::{

@@ -1,4 +1,4 @@
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
@@ -40,7 +40,7 @@ fn production_compiler_prepares_the_bundled_song_at_two_rates_and_reports_empty_
 
 #[test]
 fn unplaced_instrument_admits_the_full_preview_budget_and_releases() {
-    use perty_core::MidiNote;
+    use perty_core::midi::MidiNote;
     use perty_project::document::StealingStrategy;
     use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
     let source = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
@@ -302,7 +302,7 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
     // Valid structural edit (change master trim & keep notes) with a seeded live override
     // must swap seamlessly across non-quantum 240-frame blocks.
     let mut edited = base_candidate;
-    edited.master.volume = LinearGain::try_from(perty_core::Gain::new(0.8)?)?;
+    edited.master.volume = LinearGain::try_from(perty_core::units::Gain::new(0.8)?)?;
     let edited_snap = registry.open(edited, assets)?.snapshot();
     let mut overrides = BTreeMap::new();
     overrides.insert(cutoff_target.clone(), ParameterValue::new(500.0)?);
@@ -386,7 +386,7 @@ fn a_new_tempo_keeps_the_beat_that_is_playing() -> Result<(), Box<dyn std::error
 #[test]
 fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
 -> Result<(), Box<dyn std::error::Error>> {
-    use perty_core::MidiNote;
+    use perty_core::midi::MidiNote;
     use perty_project::{document::StealingStrategy, graph::NodeDefinition};
     use perty_render::owned_patch::jobs::{
         LiveParameterTarget, ParameterValue,
@@ -516,7 +516,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     assert_eq!(live.applied_parameter(&master_target), Some(v1));
 
     let mut edited = document.clone().into_candidate();
-    edited.master.volume = LinearGain::try_from(perty_core::Gain::new(0.8)?)?;
+    edited.master.volume = LinearGain::try_from(perty_core::units::Gain::new(0.8)?)?;
     let edited_snapshot = registry.open(edited, assets.clone())?.snapshot();
 
     let mut seed_overrides = BTreeMap::new();
@@ -545,7 +545,7 @@ fn streaming_arrangement_preserves_seeks_intervening_edits_and_monotonic_version
     // 4. Intervening edit during a split mid-fade (32 frames into the 64-frame fade) also targets
     //    the successor cleanly and keeps versions monotonic.
     let mut edited2 = document.clone().into_candidate();
-    edited2.master.volume = LinearGain::try_from(perty_core::Gain::new(0.9)?)?;
+    edited2.master.volume = LinearGain::try_from(perty_core::units::Gain::new(0.9)?)?;
     let edited2_snapshot = registry.open(edited2, assets.clone())?.snapshot();
     // Advance until boundary has non-zero carry or zero carry; queue replacement.
     let _ = live.render(&mut [0.0f32; 32 * 2], true)?;

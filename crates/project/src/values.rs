@@ -1,10 +1,11 @@
 //! Checked authored values, independent of renderer admission and GUI ranges.
 
-use perty_core::{Cents, Gain, Hertz, Milliseconds, Seconds, Semitones};
+use perty_core::units::{Cents, Gain, Hertz, Milliseconds, Seconds, Semitones};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use thiserror::Error;
 
 use crate::sampling::UnitValue;
+pub use perty_core::identity::ProjectSeed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ValueError {
@@ -14,8 +15,6 @@ pub enum ValueError {
     Range,
     #[error("semantic key must be an ASCII identifier; case and leading underscores are preserved")]
     Key,
-    #[error("project seed must be a canonical unsigned decimal u64 string")]
-    Seed,
 }
 
 pub(crate) fn scalar<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
@@ -155,11 +154,11 @@ impl<'de> Deserialize<'de> for Pan {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
-pub struct BipolarAmount(perty_core::BipolarValue);
+pub struct BipolarAmount(perty_core::units::BipolarValue);
 impl BipolarAmount {
     /// No modulation.
-    pub const ZERO: Self = Self(perty_core::BipolarValue::CENTER);
-    pub const fn as_bipolar(self) -> perty_core::BipolarValue {
+    pub const ZERO: Self = Self(perty_core::units::BipolarValue::CENTER);
+    pub const fn as_bipolar(self) -> perty_core::units::BipolarValue {
         self.0
     }
 }
@@ -172,7 +171,7 @@ impl TryFrom<f32> for BipolarAmount {
     type Error = ValueError;
     fn try_from(value: f32) -> Result<Self, Self::Error> {
         let raw = checked_bipolar(value)?;
-        perty_core::BipolarValue::new(raw)
+        perty_core::units::BipolarValue::new(raw)
             .map(Self)
             .map_err(|_| ValueError::Range)
     }
@@ -224,42 +223,6 @@ macro_rules! key {
 }
 key!(PortKey);
 key!(ParameterKey);
-
-/// Optional project seed is persisted; Application instance/revision tokens are not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use]
-pub struct ProjectSeed(u64);
-impl ProjectSeed {
-    /// The seed of a project that names none. Any number serves, because the identity of
-    /// each note and node makes its draws differ.
-    pub const DEFAULT: Self = Self(1);
-
-    pub const fn new(value: u64) -> Self {
-        Self(value)
-    }
-    pub const fn as_u64(self) -> u64 {
-        self.0
-    }
-}
-impl Serialize for ProjectSeed {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(&self.0)
-    }
-}
-impl<'de> Deserialize<'de> for ProjectSeed {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        if text.is_empty()
-            || (text.len() > 1 && text.starts_with('0'))
-            || !text.bytes().all(|b| b.is_ascii_digit())
-        {
-            return Err(de::Error::custom(ValueError::Seed));
-        }
-        text.parse()
-            .map(Self)
-            .map_err(|_| de::Error::custom(ValueError::Seed))
-    }
-}
 
 /// Common RGBA authoring representation for formerly different V1 color shapes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

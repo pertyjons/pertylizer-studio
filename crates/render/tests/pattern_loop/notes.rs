@@ -444,7 +444,8 @@ fn expression_shaping_and_pass_varying_probability_are_deterministic_across_wrap
                         expression: Some(NoteExpression {
                             vibrato: None,
                             accent: Some(
-                                LinearGain::try_from(perty_core::Gain::new(1.6).unwrap()).unwrap(),
+                                LinearGain::try_from(perty_core::units::Gain::new(1.6).unwrap())
+                                    .unwrap(),
                             ),
                             gate: Some(UnitValue::try_from(0.5).unwrap()),
                             ghost: false,

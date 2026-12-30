@@ -1,5 +1,5 @@
 use super::*;
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_engine::plan::VoiceInstanceIndex;
 use perty_project::{
     authoring::operations::{

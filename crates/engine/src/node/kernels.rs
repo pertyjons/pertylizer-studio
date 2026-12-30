@@ -28,7 +28,7 @@ use crate::quantities::{
     Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, Gain, Hertz,
     NormalizedValue, ParameterValue, Resonance, SampleRate, Seconds, SegmentFrames, Velocity,
 };
-use crate::sample::{PlayMode, PreparedSample, SUSTAIN_FADE_FRAMES};
+use crate::sample::{PreparedSample, SUSTAIN_FADE_FRAMES, SamplerPlayMode};
 use crate::time::{PlanPosition, QuantumOffset};
 
 /// How many inputs one kernel may be handed.
@@ -646,7 +646,7 @@ pub enum PreparedNode {
         /// Where in the region a note starts, as a fraction of it.
         start_offset: NormalizedValue,
         /// How it plays once triggered.
-        play_mode: PlayMode,
+        play_mode: SamplerPlayMode,
         /// The authored playback orientation.
         direction: crate::sample::PlayDirection,
         /// Prepared scope pitch glide coefficient.
@@ -664,7 +664,7 @@ pub enum PreparedNode {
         /// Where in the region a note starts, as a fraction of it.
         start_offset: NormalizedValue,
         /// How it plays once triggered.
-        play_mode: PlayMode,
+        play_mode: SamplerPlayMode,
         /// The authored playback orientation.
         direction: crate::sample::PlayDirection,
         /// Prepared scope pitch glide coefficient.
@@ -7616,8 +7616,8 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                         );
                     } else if !raised && run.held && run.playback == Playback::Playing {
                         match play_mode {
-                            PlayMode::OneShot => {}
-                            PlayMode::Sustain | PlayMode::Loop => {
+                            SamplerPlayMode::OneShot => {}
+                            SamplerPlayMode::Sustain | SamplerPlayMode::Loop => {
                                 run.playback = Playback::Fading;
                                 run.fade_remaining = sustain_frames;
                             }
@@ -7672,8 +7672,9 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             ),
             None => (start, end),
         };
-        let looping =
-            matches!(play_mode, PlayMode::Loop) && loop_region.is_some() && loop_end > loop_start;
+        let looping = matches!(play_mode, SamplerPlayMode::Loop)
+            && loop_region.is_some()
+            && loop_end > loop_start;
         let reflecting = looping && *direction == crate::sample::PlayDirection::PingPong;
         let loop_len = loop_end.saturating_sub(loop_start);
         let crossfade = if looping && !reflecting {

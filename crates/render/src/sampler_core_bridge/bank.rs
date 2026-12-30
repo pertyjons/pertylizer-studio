@@ -142,19 +142,14 @@ impl SamplerResourceBank {
                 Cents::new(settings.fine_tune().as_cents().as_f32()),
                 "zone fine tuning outside Core domain",
             )?;
-            let key =
-                |note: perty_core::MidiNote| checked(MidiNote::new(note.as_u8()), "key range");
             let velocity = |value: perty_project::sampling::SampleVelocity| {
                 checked(
                     Velocity::new(value.as_unit().as_normalized().as_f32()),
                     "velocity range",
                 )
             };
-            let mut zone = SampleZone::new(sample, key(settings.root_key())?, playback)
-                .selected_by_keys(checked(
-                    KeyRange::new(key(settings.keys().low())?, key(settings.keys().high())?),
-                    "key range",
-                )?)
+            let mut zone = SampleZone::new(sample, settings.root_key(), playback)
+                .selected_by_keys(settings.keys())
                 .selected_by_velocities(checked(
                     VelocityRange::new(
                         velocity(settings.velocities().low())?,
@@ -178,13 +173,9 @@ impl SamplerResourceBank {
                     "loop region",
                 )?;
                 if looping.crossfade().as_u64() != 0 {
-                    if matches!(
-                        node.play_mode,
-                        perty_project::choices::SamplerPlayMode::Loop
-                    ) && matches!(
-                        node.direction,
-                        perty_project::choices::PlayDirection::PingPong
-                    ) {
+                    if matches!(node.play_mode, perty_core::sampler::SamplerPlayMode::Loop)
+                        && matches!(node.direction, perty_core::sampler::PlayDirection::PingPong)
+                    {
                         return Err(BridgeError::Unsupported("loop crossfade law"));
                     }
                     let projected_crossfade = geometry.project_length(looping.crossfade())?;
@@ -252,16 +243,6 @@ impl SamplerResourceBank {
             };
             decoded.push(sample);
         }
-        let play_mode = match node.play_mode {
-            perty_project::choices::SamplerPlayMode::OneShot => PlayMode::OneShot,
-            perty_project::choices::SamplerPlayMode::Sustain => PlayMode::Sustain,
-            perty_project::choices::SamplerPlayMode::Loop => PlayMode::Loop,
-        };
-        let direction = match node.direction {
-            perty_project::choices::PlayDirection::Forward => PlayDirection::Forward,
-            perty_project::choices::PlayDirection::Reverse => PlayDirection::Reverse,
-            perty_project::choices::PlayDirection::PingPong => PlayDirection::PingPong,
-        };
         let kind = IrNodeKind::Sampler {
             map: SampleMapRef::new(0),
             pitch_tracking: if node.pitch_tracking {
@@ -279,8 +260,8 @@ impl SamplerResourceBank {
                 NormalizedValue::new(node.start_offset.as_normalized().as_f32()),
                 "start offset",
             )?,
-            play_mode,
-            direction,
+            play_mode: node.play_mode,
+            direction: node.direction,
         };
         // Nothing below can fail, so a refused sampler leaves the bank unchanged.
         self.samples.extend(decoded);

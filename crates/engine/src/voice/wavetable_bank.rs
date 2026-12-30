@@ -1,6 +1,6 @@
-use super::{LENGTH, SAMPLES, WAVES, WaveBank};
+use super::{LENGTH, SAMPLES, WAVES, WavetableSelect};
 
-pub(crate) fn prepare(bank: WaveBank, samples: &mut [f32]) -> bool {
+pub(crate) fn prepare(bank: WavetableSelect, samples: &mut [f32]) -> bool {
     if samples.len() != SAMPLES {
         return false;
     }
@@ -11,7 +11,7 @@ pub(crate) fn prepare(bank: WaveBank, samples: &mut [f32]) -> bool {
             let angle = std::f32::consts::TAU * phase;
             let sine = angle.sin();
             *sample = match bank {
-                WaveBank::Basic => match wave {
+                WavetableSelect::Basic => match wave {
                     0 => sine,
                     1 => 1.0 - 4.0 * (phase - 0.5).abs(),
                     2 => 2.0 * phase - 1.0,
@@ -30,14 +30,14 @@ pub(crate) fn prepare(bank: WaveBank, samples: &mut [f32]) -> bool {
                         }
                     }
                 },
-                WaveBank::Pwm => {
+                WavetableSelect::Pwm => {
                     if phase < 0.5 - 0.45 * position {
                         1.0
                     } else {
                         -1.0
                     }
                 }
-                WaveBank::Harmonics => {
+                WavetableSelect::Harmonics => {
                     let count = [1, 4, 8, 16, 32][wave];
                     let mut sum = 0.0;
                     for partial in 1..=count {
@@ -45,15 +45,15 @@ pub(crate) fn prepare(bank: WaveBank, samples: &mut [f32]) -> bool {
                     }
                     sum
                 }
-                WaveBank::Formant => {
+                WavetableSelect::Formant => {
                     let (first, second) =
                         [(4.0, 7.0), (3.0, 10.0), (2.0, 13.0), (3.0, 5.0), (2.0, 4.0)][wave];
                     0.4 * sine + 0.35 * (first * angle).sin() + 0.25 * (second * angle).sin()
                 }
-                WaveBank::Digital => {
+                WavetableSelect::Digital => {
                     (angle + (angle * (2.0 + wave as f32)).sin() * (1.0 + position)).sin()
                 }
-                WaveBank::Warm => {
+                WavetableSelect::Warm => {
                     (sine + position * (2.0 * angle).sin() * 0.35 + (3.0 * angle).sin() * 0.15)
                         .tanh()
                 }

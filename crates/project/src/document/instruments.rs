@@ -35,7 +35,7 @@ pub enum InstrumentCategory {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum MidiChannelSelection {
     Omni {},
-    Channel(#[serde(with = "crate::units_serde::midi_channel")] MidiChannel),
+    Channel(MidiChannel),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

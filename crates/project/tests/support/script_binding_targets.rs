@@ -1,7 +1,7 @@
 //! Binding reference qualification against actual validated Project documents.
 
 use super::*;
-use perty_project::choices::ModMatrixGridSize;
+use perty_core::modulation::ModMatrixGridSize;
 use perty_project::{
     mod_matrix::{
         ControlScriptNode, ModMatrixDefinition, ModMatrixPosition, ModMatrixSlot,

@@ -1,7 +1,7 @@
 //! Strict reference-free authoring shapes, distinct from renderer capability.
 #[path = "support/native_configurations.rs"]
 mod configurations;
-use perty_core::{Decibels, Gain, Milliseconds, Ratio, Seconds};
+use perty_core::units::{Decibels, Gain, Milliseconds, Ratio, Seconds};
 use perty_project::{graph::NodeDefinition, native::*, values::ValueError};
 use serde_json::{Value, json};
 fn tagged(kind: &str, body: Value) -> String {

@@ -9,7 +9,7 @@ pub(super) use history::Recent;
 pub(super) use input::{Gesture, pitch};
 use pert_ui::component::*;
 use pert_ui::{Icon, ToolEdge, ToolWindow, ToolWindowController, ToolWindowMode, prelude::*};
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::identity::InstrumentId;
 use std::cell::RefCell;
 use std::rc::Rc;

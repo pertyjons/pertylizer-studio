@@ -6,7 +6,7 @@ mod strips;
 use super::*;
 use crate::components::toolbar;
 use clips::check_space;
-use perty_core::{Gain, Semitones};
+use perty_core::units::{Gain, Semitones};
 use perty_project::{
     authoring::operations::PatternProperties,
     automation::SongTick,

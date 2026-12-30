@@ -94,10 +94,10 @@ pub(crate) enum SourcePcmCheck {
     },
 }
 impl ProbeHost {
-    pub(crate) fn rate(self) -> perty_core::DeviceSampleRate {
+    pub(crate) fn rate(self) -> perty_core::units::DeviceSampleRate {
         match self {
-            Self::Mono44100 => perty_core::DeviceSampleRate::CD_QUALITY,
-            Self::Mono48000 => perty_core::DeviceSampleRate::DVD_QUALITY,
+            Self::Mono44100 => perty_core::units::DeviceSampleRate::CD_QUALITY,
+            Self::Mono48000 => perty_core::units::DeviceSampleRate::DVD_QUALITY,
         }
     }
 }
@@ -153,7 +153,7 @@ mod source_rate {
         deserializer: D,
     ) -> Result<SourceSampleRate, D::Error> {
         let raw = u32::deserialize(deserializer)?;
-        let rate = perty_core::DeviceSampleRate::new(raw).map_err(D::Error::custom)?;
+        let rate = perty_core::units::DeviceSampleRate::new(raw).map_err(D::Error::custom)?;
         SourceSampleRate::try_from(rate).map_err(D::Error::custom)
     }
 }
@@ -193,7 +193,8 @@ mod tests {
         use perty_project::assets::{
             CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount,
         };
-        let rate = SourceSampleRate::try_from(perty_core::DeviceSampleRate::DVD_QUALITY).unwrap();
+        let rate =
+            SourceSampleRate::try_from(perty_core::units::DeviceSampleRate::DVD_QUALITY).unwrap();
         let shape = PcmShape::new(
             rate,
             SourceChannelCount::try_from(1).unwrap(),

@@ -792,7 +792,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // unmodulated slot holds. Read once, when a slot is prepared, and it neither
         // allocates, locks nor panics.
         "identity",
-        // `perty_core::Velocity::saturating` (in `crates/core/src/midi.rs`) is
+        // `perty_core::midi::Velocity::saturating` (in `crates/core/src/midi.rs`) is
         // the documented policy holding a parameter-written velocity inside `[0, 1]`, which
         // is the destination's domain — `SOUND-INV-021` puts the *refusing* constructor on
         // the note payload, and the parameter path has only this one. Its body performs
@@ -1102,6 +1102,13 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "is_negative",
         "difference",
         "checked_add",
+        // Of the shared choices and registers in `perty_core`: a match that returns a constant,
+        // or one multiplication, a rounding and a saturating conversion of a `Copy` value.
+        "divisor",
+        "clock_hz",
+        "frame_rate_hz",
+        "as_normalized",
+        "from_normalized",
         "checked_advance_quantum",
         "quantum_index",
         // SampleFrame::as_u32 is a const Copy field read, preserving its checked
@@ -1110,7 +1117,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "as_u64",
         "as_i64",
         "as_f32",
-        // `perty_core::Bpm::as_f64` is a `const fn` Copy field read in `tempo/hot.rs`.
+        // `perty_core::units::Bpm::as_f64` is a `const fn` Copy field read in `tempo/hot.rs`.
         "as_f64",
         "as_usize",
         "as_slice",

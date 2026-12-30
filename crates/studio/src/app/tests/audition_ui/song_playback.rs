@@ -389,7 +389,7 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
     lab.wait("Hz preview")?;
     lab.session
         .audition
-        .simulate_preview_rate(perty_core::DeviceSampleRate::new(32_000)?);
+        .simulate_preview_rate(perty_core::units::DeviceSampleRate::new(32_000)?);
     let cutoff_high = cutoff_mid.offset(0., -800.)?;
     pointer(&mut lab.ui, cutoff_high, PointerKind::Move)?;
     lab.wait("At or above Nyquist")?;
@@ -412,7 +412,7 @@ fn live_parameters_and_drag_preview_work_in_pattern_loop_and_arrangement() -> Te
     // valid baseline instead of leaving the abandoned preview audible.
     lab.session
         .audition
-        .simulate_preview_rate(perty_core::DeviceSampleRate::DVD_QUALITY);
+        .simulate_preview_rate(perty_core::units::DeviceSampleRate::DVD_QUALITY);
     {
         let mut song = lab.session.owner.borrow_mut();
         let revision = song.core.snapshot().revision();

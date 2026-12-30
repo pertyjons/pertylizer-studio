@@ -14,8 +14,14 @@ mod strict_json;
 mod tagged_tuning;
 mod tests {
     use super::{canonical_fixture, native_configurations};
-    use perty_core::{Cents, DeviceSampleRate, Gain, MidiNote};
-    use perty_project::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
+    use perty_core::{
+        midi::MidiNote,
+        units::{Cents, DeviceSampleRate, Gain},
+    };
+    use perty_core::{
+        oscillator::{AntiAliasMode, FmMode, Waveform},
+        sampler::{PlayDirection, SamplerPlayMode},
+    };
     use perty_project::{
         assets::{
             CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount, SourceFrameCount,

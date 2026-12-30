@@ -100,7 +100,7 @@ fn instrument_pattern_notes_and_placement_factory_publish_one_complete_atomic_re
                 ProjectOperation::PlaceClip(PlaceClip {
                     source: ClipSource::LocalPattern {
                         pattern: OperationPosition::new(1),
-                        transpose: Transpose::try_from(perty_core::Semitones::ZERO).unwrap(),
+                        transpose: Transpose::try_from(perty_core::units::Semitones::ZERO).unwrap(),
                         gain: LinearGain::try_from(Gain::UNITY).unwrap(),
                     },
                     track: TrackTarget::CreatedBy(OperationPosition::new(0)),

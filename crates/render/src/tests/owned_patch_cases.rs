@@ -1,9 +1,9 @@
 //! Actual authored patch -> captured source -> exact admission -> rendered audio.
 use super::*;
 use owned_patch::{MixPolicy, NativeLimits, SourcePassCount};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::{
-    logical::{DerivedNodeRole, LogicalNodeIdentity, ProjectNamespace as CoreNamespace},
+    logical::{DerivedNodeRole, LogicalNodeIdentity, ProjectNamespace},
     quantities::{EdgeCount, NodeCount, SamplerSelectionWork, SamplerZoneCount},
     sample::selection::SelectionLimits,
     schedule::exact::notes::{ExactNoteBuildLimits, ExactNoteEventCount},
@@ -322,9 +322,7 @@ fn actual_owned_nodes_edges_and_source_reach_audio_with_full_identity_and_no_cal
             lowered.logical_identity(),
             Some(
                 LogicalNodeIdentity::new(
-                    CoreNamespace::from_bytes(
-                        *snapshot.document().data().allocation.namespace().as_bytes()
-                    ),
+                    snapshot.document().data().allocation.namespace(),
                     node.id.as_u64()
                 )
                 .unwrap()
@@ -551,7 +549,7 @@ fn combined_source_limits_refuse_two_individually_admissible_passes_and_duplicat
 
 #[test]
 fn actual_map_growth_uses_a_nonzero_zone_and_respects_the_unchanged_host_selector_cap() {
-    use perty_core::Gain;
+    use perty_core::units::Gain;
     use perty_project::sampling::{ZoneGain, ZoneSelection};
     let (mut data, assets) = fixture();
     let original = capture(data.clone(), assets.clone());
@@ -828,7 +826,7 @@ fn full_namespace_and_high_authored_ordinal_reach_the_lowered_graph_without_audi
         snapshot.assets().clone(),
     );
     let changed = compile(&changed, MixPolicy::FloatHeadroom);
-    let identity = LogicalNodeIdentity::new(CoreNamespace::from_bytes([77; 16]), high).unwrap();
+    let identity = LogicalNodeIdentity::new(ProjectNamespace::from_bytes([77; 16]), high).unwrap();
     assert!(
         changed
             .lowered_nodes()
@@ -839,7 +837,7 @@ fn full_namespace_and_high_authored_ordinal_reach_the_lowered_graph_without_audi
         changed
             .derived()
             .keys()
-            .all(|identity| identity.namespace() == CoreNamespace::from_bytes([77; 16]))
+            .all(|identity| identity.namespace() == ProjectNamespace::from_bytes([77; 16]))
     );
     assert_eq!(render(&changed, 256), render(&original, 256));
     assert!(
@@ -1234,9 +1232,10 @@ fn native_five_node_voice_candidate() -> (
     let flt = mint::<perty_project::identity::NodeId>(&mut batch);
     let out = mint::<perty_project::identity::NodeId>(&mut batch);
     let mut osc_def = perty_project::authoring::presentation::oscillator_preset().unwrap();
-    osc_def.waveform = perty_project::choices::Waveform::Sine;
+    osc_def.waveform = perty_core::oscillator::Waveform::Sine;
     osc_def.level =
-        perty_project::values::LinearGain::try_from(perty_core::Gain::new(0.5).unwrap()).unwrap();
+        perty_project::values::LinearGain::try_from(perty_core::units::Gain::new(0.5).unwrap())
+            .unwrap();
     osc_def.unison_phase_random = perty_project::sampling::UnitValue::try_from(0.0_f32).unwrap();
     let osc_node = GraphNode {
         id: osc,
@@ -1276,7 +1275,7 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
         {"id": lfo, "description": "", "definition": {"lfo": {"waveform": "Sine", "rate": 10.0, "depth": 0.8, "phase": 0.25, "tempo_sync": false, "sync_division": 1.0, "retrigger": false}}}
     )).unwrap();
     let mut slots = perty_project::mod_matrix::ModMatrixDefinition::empty(
-        perty_project::choices::ModMatrixGridSize::Grid1x1,
+        perty_core::modulation::ModMatrixGridSize::Grid1x1,
     )
     .slots()
     .to_vec();
@@ -1297,7 +1296,7 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
         description: String::new(),
         definition: NodeDefinition::ModMatrix(Box::new(
             perty_project::mod_matrix::ModMatrixDefinition::new(
-                perty_project::choices::ModMatrixGridSize::Grid1x1,
+                perty_core::modulation::ModMatrixGridSize::Grid1x1,
                 slots,
             )
             .unwrap(),
@@ -1573,7 +1572,7 @@ fn editor_zone_append_preserves_owned_voice_model_and_renders_new_key_or_velocit
             // Velocity case retains both existing sensitivity stages: twice the
             // velocity gives four times the gain, then the zone's eighth gives half.
             ZoneGain::try_from(
-                perty_core::Gain::new(match axis {
+                perty_core::units::Gain::new(match axis {
                     Axis::Key => 0.5,
                     Axis::Velocity => 0.125,
                 })

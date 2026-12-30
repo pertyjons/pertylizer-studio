@@ -7,21 +7,9 @@ use crate::{
 pub mod history;
 pub use history::{ScriptHistoryError, ScriptParameterHistory, ScriptParameterName};
 
+pub use perty_core::identity::ProjectSeed;
 use std::collections::BTreeMap;
 use thiserror::Error;
-
-/// Authored project seed; no implicit seed is selected by a compiler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[must_use]
-pub struct ProjectSeed(u64);
-impl ProjectSeed {
-    pub const fn new(value: u64) -> Self {
-        Self(value)
-    }
-    pub const fn as_u64(self) -> u64 {
-        self.0
-    }
-}
 
 /// Identity of one script's state, independent of its source or compiled layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -65,7 +53,7 @@ impl CanonicalScriptIdentity {
     fn seed(self, project: ProjectSeed) -> ScriptSeed {
         use crate::hash::splitmix64;
         let mut seed = splitmix64(project.as_u64() ^ 0x5049_4453_4352_0001);
-        let [high, low] = self.node.namespace().words();
+        let [high, low] = self.node.namespace().as_words();
         for word in [high, low, self.node.ordinal(), self.state.as_u64()] {
             seed = splitmix64(seed ^ word);
         }

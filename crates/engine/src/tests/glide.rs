@@ -30,8 +30,8 @@ use crate::quantities::{
 };
 use crate::render::AudioBlockMut;
 use crate::sample::{
-    LoopRegion, PitchTracking, PlayDirection, PlayMode, PlaybackRegion, PreparedSample,
-    SampleFrame, SampleMap, SampleMapRef, SampleRef, SampleZone,
+    LoopRegion, PitchTracking, PlayDirection, PlaybackRegion, PreparedSample, SampleFrame,
+    SampleMap, SampleMapRef, SampleRef, SampleZone, SamplerPlayMode,
 };
 use crate::schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent};
 use crate::stream::StreamControl;
@@ -41,14 +41,13 @@ use crate::time::{
 };
 use crate::tuning::PreparedTuning;
 use crate::voice::{
-    AdditiveOscSettings, AmFormantSettings, EnvelopeShaping, FofSettings, FractalOscSettings,
-    GrainSource, GrainWindow, GranularOscSettings, MathAlgo, MathOscillatorSettings,
-    OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings, OscillatorUnisonCount,
-    OscillatorWaveform, PadSynthSettings, PitchGlideState, PreparedPitchGlide, RingModSettings,
-    SidClock, SidFrequencyMask, SidFrequencyRegister, SidModel, SidNoiseSeed,
-    SidOscillatorSettings, SidPulseWidthRegister, SidQuality, SidSequenceLength, SidSequenceRate,
-    SidWaveformMask, SubOscOctave, SubOscWaveform, SubOscillatorSettings, VocalTractSettings,
-    VoiceNoiseSeed, VoiceSynthSettings, Waveform,
+    AdditiveOscSettings, AmFormantSettings, AntiAliasMode, EnvelopeShaping, FmMode, FofSettings,
+    FractalOscSettings, GrainSource, GrainWindow, GranularOscSettings, MathAlgo,
+    MathOscillatorSettings, OscillatorSettings, OscillatorUnisonCount, PadSynthSettings,
+    PitchGlideState, PreparedPitchGlide, RingModSettings, SidClock, SidFrequencyMask,
+    SidFrequencyRegister, SidModel, SidOscillatorSettings, SidPulseWidthRegister, SidQuality,
+    SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask, SubOscOctave, SubOscWaveform,
+    SubOscillatorSettings, VocalTractSettings, VoiceNoiseSeed, VoiceSynthSettings, Waveform,
 };
 
 const GEN: NodeId = NodeId::new(1);
@@ -213,21 +212,21 @@ fn render_two_notes(
 
 fn default_osc(glide_time: Seconds) -> OscillatorSettings {
     OscillatorSettings {
-        waveform: OscillatorWaveform::Sawtooth,
+        waveform: Waveform::Sawtooth,
         frequency: Hertz::A4,
         detune: PitchCents::ZERO,
         octave: Semitones::ZERO,
         pulse_width: NormalizedValue::new(0.5).unwrap(),
         level: Gain::UNITY,
         phase: NormalizedValue::ZERO,
-        fm_mode: OscillatorFmMode::Exponential,
+        fm_mode: FmMode::Exponential,
         fm_amount: BipolarValue::ZERO,
         unison_voices: OscillatorUnisonCount::ONE,
         unison_detune: PitchCents::ZERO,
         unison_spread: NormalizedValue::ZERO,
         unison_phase_random: NormalizedValue::ZERO,
         cross_mod_amount: NormalizedValue::ZERO,
-        anti_alias: OscillatorAntiAlias::PolyBlep,
+        anti_alias: AntiAliasMode::PolyBlep,
         glide_time,
         seed: VoiceNoiseSeed::from_identity(1),
     }
@@ -295,7 +294,7 @@ fn default_math(glide_time: Seconds) -> MathOscillatorSettings {
 
 fn default_sid(glide_time: Seconds) -> SidOscillatorSettings {
     SidOscillatorSettings {
-        noise_seed: SidNoiseSeed::DEFAULT,
+        noise_seed: SidSeed::DEFAULT,
         triangle: false,
         sawtooth: true,
         pulse: false,
@@ -432,7 +431,7 @@ fn all_oscillator_kinds_glide_and_are_partition_invariant() {
     let glide_on = Seconds::new(0.1).unwrap();
     let wavetable = |glide_time| IrNodeKind::Wavetable {
         settings: crate::voice::WavetableSettings {
-            bank: crate::voice::WaveBank::Basic,
+            bank: crate::voice::WavetableSelect::Basic,
             position: NormalizedValue::ZERO,
             detune: PitchCents::new(0.0).unwrap(),
             octave: Semitones::new(0.0).unwrap(),
@@ -753,7 +752,7 @@ fn non_oscillator_pitched_voice_nodes_inherit_scope_glide() {
                     level: Amplitude::UNITY,
                     velocity_sensitivity: NormalizedValue::ZERO,
                     start_offset: NormalizedValue::ZERO,
-                    play_mode: PlayMode::Loop,
+                    play_mode: SamplerPlayMode::Loop,
                     direction: PlayDirection::Forward,
                     pitch_tracking: PitchTracking::Follow,
                     fine_tune: Cents::ZERO,
@@ -837,7 +836,7 @@ fn non_oscillator_pitched_voice_nodes_inherit_scope_glide() {
                     level: Amplitude::UNITY,
                     velocity_sensitivity: NormalizedValue::ZERO,
                     start_offset: NormalizedValue::ZERO,
-                    play_mode: PlayMode::Loop,
+                    play_mode: SamplerPlayMode::Loop,
                     direction: PlayDirection::Forward,
                     pitch_tracking: PitchTracking::Follow,
                     fine_tune: Cents::ZERO,

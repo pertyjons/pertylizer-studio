@@ -40,9 +40,8 @@ use perty_engine::{
     time::{FrameCount, PlanPosition, SampleTime, StreamAnchor},
     tuning::PreparedTuning,
     voice::{
-        EnvelopeShaping, FilterMode, FilterModel, MultimodeFilterSettings, OscillatorAntiAlias,
-        OscillatorFmMode, OscillatorSettings, OscillatorUnisonCount, OscillatorWaveform,
-        VoiceNoiseSeed,
+        AntiAliasMode, EnvelopeShaping, FilterMode, FilterModel, FmMode, MultimodeFilterSettings,
+        OscillatorSettings, OscillatorUnisonCount, VoiceNoiseSeed, Waveform,
     },
 };
 
@@ -74,7 +73,7 @@ fn harness_profile() -> HostProfile {
     .unwrap()
 }
 
-fn default_osc(waveform: OscillatorWaveform) -> OscillatorSettings {
+fn default_osc(waveform: Waveform) -> OscillatorSettings {
     OscillatorSettings {
         waveform,
         frequency: Hertz::A4,
@@ -83,14 +82,14 @@ fn default_osc(waveform: OscillatorWaveform) -> OscillatorSettings {
         pulse_width: NormalizedValue::new(0.5).unwrap(),
         level: Gain::UNITY,
         phase: NormalizedValue::ZERO,
-        fm_mode: OscillatorFmMode::Exponential,
+        fm_mode: FmMode::Exponential,
         fm_amount: BipolarValue::ZERO,
         unison_voices: OscillatorUnisonCount::ONE,
         unison_detune: PitchCents::ZERO,
         unison_spread: NormalizedValue::ZERO,
         unison_phase_random: NormalizedValue::ZERO,
         cross_mod_amount: NormalizedValue::ZERO,
-        anti_alias: OscillatorAntiAlias::PolyBlep,
+        anti_alias: AntiAliasMode::PolyBlep,
         glide_time: Seconds::ZERO,
         seed: VoiceNoiseSeed::from_identity(1),
     }
@@ -126,9 +125,9 @@ fn build_osc_env_plan(
     let out = NodeId::new(5);
 
     let waveform = if with_filter {
-        OscillatorWaveform::Sawtooth
+        Waveform::Sawtooth
     } else {
-        OscillatorWaveform::Sine
+        Waveform::Sine
     };
     let mut builder = GraphIr::builder()
         .node(
@@ -957,7 +956,7 @@ fn polyphonic_legato_never_matches_across_distinct_note_targets() {
         .node(
             osc_a,
             IrNodeKind::Oscillator {
-                settings: default_osc(OscillatorWaveform::Sine),
+                settings: default_osc(Waveform::Sine),
             },
             ExecutionScope::Voice,
         )
@@ -977,7 +976,7 @@ fn polyphonic_legato_never_matches_across_distinct_note_targets() {
         .node(
             osc_b,
             IrNodeKind::Oscillator {
-                settings: default_osc(OscillatorWaveform::Sine),
+                settings: default_osc(Waveform::Sine),
             },
             ExecutionScope::Voice,
         )

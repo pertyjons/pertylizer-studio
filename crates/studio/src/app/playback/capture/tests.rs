@@ -10,7 +10,7 @@ use crate::{
     document::Error,
     song::Song,
 };
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     authoring::{
         operations::HistoryDirection,

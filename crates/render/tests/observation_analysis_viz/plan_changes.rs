@@ -296,9 +296,9 @@ fn namespace_fences_remap_cloned_spectrogram_gets_fresh_id_flush_no_decay_and_fr
     // and includes `max_lag` so narrow high-frequency bands (4000..4100 Hz at 48 kHz) lock.
     let mut high_tuner = TunerAnalyzer::new(TunerConfig {
         sample_rate: sr,
-        min_frequency: perty_core::Hertz::new(100.0).unwrap(),
-        max_frequency: perty_core::Hertz::new(10_000.0).unwrap(),
-        reference_a4: perty_core::Hertz::new(220.0).unwrap(),
+        min_frequency: perty_core::units::Hertz::new(100.0).unwrap(),
+        max_frequency: perty_core::units::Hertz::new(10_000.0).unwrap(),
+        reference_a4: perty_core::units::Hertz::new(220.0).unwrap(),
         yin_threshold: 0.15,
         min_rms: 1e-3,
     })
@@ -312,9 +312,9 @@ fn namespace_fences_remap_cloned_spectrogram_gets_fresh_id_flush_no_decay_and_fr
 
     let mut narrow_tuner = TunerAnalyzer::new(TunerConfig {
         sample_rate: sr,
-        min_frequency: perty_core::Hertz::new(4000.0).unwrap(),
-        max_frequency: perty_core::Hertz::new(4100.0).unwrap(),
-        reference_a4: perty_core::Hertz::A4,
+        min_frequency: perty_core::units::Hertz::new(4000.0).unwrap(),
+        max_frequency: perty_core::units::Hertz::new(4100.0).unwrap(),
+        reference_a4: perty_core::units::Hertz::A4,
         yin_threshold: 0.15,
         min_rms: 1e-3,
     })

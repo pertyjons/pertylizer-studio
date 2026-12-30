@@ -263,7 +263,7 @@ fn differing_rate_material_upper_bound_refuses_before_any_allocation() {
     let selected = requests(&snapshot);
     let mut limits = limits();
     limits.pcm_profile = perty_project::assets::PcmPreparationProfile::linear_clamped_v1(
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
     )
     .unwrap();
     let input = ProjectBindings::prepare(&snapshot, &selected, &limits).unwrap();
@@ -445,7 +445,7 @@ fn grouped_instruments_keep_separate_stealing_policies() {
     let mut second = data.patterns[0].notes[0].clone();
     second.id = batch.allocate().unwrap();
     second.start = perty_project::notes::ClipTick::new(1);
-    second.pitch = perty_core::MidiNote::new(72).unwrap();
+    second.pitch = perty_core::midi::MidiNote::new(72).unwrap();
     data.patterns[0].note_order.push(second.id);
     data.patterns[0].notes.push(second);
     data.allocation = batch.candidate_snapshot(&authority).unwrap();

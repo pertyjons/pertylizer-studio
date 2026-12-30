@@ -113,7 +113,7 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
     let checkpoints = std::cell::Cell::new(0);
     let cancelled = perty_render::owned_patch::jobs::ArrangementPreview::prepare(
         &before,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
         || {
             checkpoints.set(checkpoints.get() + 1);
             checkpoints.get() == 4
@@ -122,7 +122,7 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
     assert!(cancelled.is_none());
     let preview = perty_render::owned_patch::jobs::ArrangementPreview::prepare(
         &before,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
         || false,
     )?
     .ok_or("cancelled preview")?;

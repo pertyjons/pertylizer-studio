@@ -1099,7 +1099,7 @@ fn a3_11_to_a3_15_core_dsp_fixes_hold() {
 
     // 4. SidOscillator pure triangle PolyBLAMP scale = 8.0 reduces corner aliasing.
     let sid_settings = SidOscillatorSettings {
-        noise_seed: SidNoiseSeed::try_from(1).unwrap(),
+        noise_seed: SidSeed::try_from(1).unwrap(),
         freq_reg: SidFrequencyRegister::try_from(4096).unwrap(),
         pw_reg: SidPulseWidthRegister::try_from(2048).unwrap(),
         seq_len: SidSequenceLength::try_from(0).unwrap(),

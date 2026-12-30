@@ -4,7 +4,7 @@ use super::{
     AnalysisError, DecibelFloor, DisplayGain, FftPlan, FftSize, SmoothingFactor, WindowFunction,
     clean_sample,
 };
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 
 /// Configuration for [`SpectrumAnalyzer`].
 #[derive(Debug, Clone, Copy, PartialEq)]

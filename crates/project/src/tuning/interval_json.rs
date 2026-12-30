@@ -1,6 +1,6 @@
 //! Preserve the tagged interval shape without Serde's untyped content buffer.
 use super::{ScaleCents, ScaleInterval};
-use perty_core::Cents;
+use perty_core::units::Cents;
 use serde::{
     Deserialize, Deserializer,
     de::{self, MapAccess, Visitor},

@@ -85,7 +85,7 @@ fn live_underruns_surface_during_arrangement_playback_and_reset_on_retrigger()
     controller.state.receive(Report {
         press: press.clone(),
         event: Event::ArrangementPrepared(
-            perty_core::DeviceSampleRate::DVD_QUALITY,
+            perty_core::units::DeviceSampleRate::DVD_QUALITY,
             BTreeSet::new(),
             None,
         ),

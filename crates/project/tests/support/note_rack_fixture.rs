@@ -1,5 +1,8 @@
 //! A small canonical root for the authoring operation, without engine/UI state.
-use perty_core::{Cents, Hertz, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, Hertz},
+};
 use perty_project::{
     assets::CanonicalAssets,
     authoring::{AllocationAuthority, AllocationBatch},

@@ -17,27 +17,27 @@ use crate::voice::oscillator::{
     dsf_sawtooth, minblep_residual,
 };
 use crate::voice::{
-    OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings, OscillatorState,
-    OscillatorUnisonCount, OscillatorWaveform, PreparedOscillator, VoiceNoiseSeed,
+    AntiAliasMode, FmMode, OscillatorSettings, OscillatorState, OscillatorUnisonCount,
+    PreparedOscillator, VoiceNoiseSeed, Waveform,
 };
 
 fn default_settings() -> OscillatorSettings {
     OscillatorSettings {
-        waveform: OscillatorWaveform::Sine,
+        waveform: Waveform::Sine,
         frequency: Hertz::A4,
         detune: PitchCents::ZERO,
         octave: Semitones::ZERO,
         pulse_width: NormalizedValue::new(0.5).unwrap(),
         level: Gain::UNITY,
         phase: NormalizedValue::ZERO,
-        fm_mode: OscillatorFmMode::Exponential,
+        fm_mode: FmMode::Exponential,
         fm_amount: BipolarValue::MAX,
         unison_voices: OscillatorUnisonCount::ONE,
         unison_detune: PitchCents::new(10.0).unwrap(),
         unison_spread: NormalizedValue::new(0.5).unwrap(),
         unison_phase_random: NormalizedValue::ZERO,
         cross_mod_amount: NormalizedValue::ZERO,
-        anti_alias: OscillatorAntiAlias::PolyBlep,
+        anti_alias: AntiAliasMode::PolyBlep,
         glide_time: Seconds::ZERO,
         seed: VoiceNoiseSeed::from_identity(1),
     }
@@ -182,14 +182,14 @@ fn compile_time_minblep_is_causal_minimum_phase_and_suppresses_sawtooth_aliasing
     // PolyBLEP and MinBLEP must substantially suppress aliasing energy relative to Raw,
     // and MinBLEP must suppress aliasing even more strongly than PolyBLEP.
     let mut raw_s = default_settings();
-    raw_s.waveform = OscillatorWaveform::Sawtooth;
+    raw_s.waveform = Waveform::Sawtooth;
     raw_s.frequency = Hertz::new(3317.0).unwrap();
-    raw_s.anti_alias = OscillatorAntiAlias::Raw;
+    raw_s.anti_alias = AntiAliasMode::Raw;
 
     let mut poly_s = raw_s;
-    poly_s.anti_alias = OscillatorAntiAlias::PolyBlep;
+    poly_s.anti_alias = AntiAliasMode::PolyBlep;
     let mut min_s = raw_s;
-    min_s.anti_alias = OscillatorAntiAlias::MinBlep;
+    min_s.anti_alias = AntiAliasMode::MinBlep;
 
     let raw_samples = render_mono(raw_s, 1024);
     let poly_samples = render_mono(poly_s, 1024);
@@ -237,12 +237,12 @@ fn compile_time_minblep_is_causal_minimum_phase_and_suppresses_sawtooth_aliasing
 fn triangle_polyblamp_rounds_corners_at_zero_and_half_without_distorting_linear_segments() {
     let rate = SampleRate::new(44_100.0).unwrap();
     let mut blamp_s = default_settings();
-    blamp_s.waveform = OscillatorWaveform::Triangle;
+    blamp_s.waveform = Waveform::Triangle;
     blamp_s.frequency = Hertz::new(2205.0).unwrap(); // dt = 0.05 exact
-    blamp_s.anti_alias = OscillatorAntiAlias::PolyBlep;
+    blamp_s.anti_alias = AntiAliasMode::PolyBlep;
 
     let mut raw_s = blamp_s;
-    raw_s.anti_alias = OscillatorAntiAlias::Raw;
+    raw_s.anti_alias = AntiAliasMode::Raw;
 
     let eval_at = |mut settings: OscillatorSettings, phase: f32| {
         settings.phase = NormalizedValue::new(phase).unwrap();
@@ -290,7 +290,7 @@ fn triangle_polyblamp_rounds_corners_at_zero_and_half_without_distorting_linear_
     let mut hf_raw = raw_s;
     hf_raw.frequency = Hertz::new(4127.0).unwrap();
     let mut hf_blamp = hf_raw;
-    hf_blamp.anti_alias = OscillatorAntiAlias::PolyBlep;
+    hf_blamp.anti_alias = AntiAliasMode::PolyBlep;
     let r_raw = alias_energy_ratio(&render_mono(hf_raw, 1024), 4127.0, 44_100.0);
     let r_blamp = alias_energy_ratio(&render_mono(hf_blamp, 1024), 4127.0, 44_100.0);
     assert!(
@@ -342,7 +342,7 @@ fn dsf_sawtooth_matches_direct_harmonic_sum_and_stays_band_limited() {
 
     // Spectral falsifier: DsfSaw has negligible aliasing energy even at high pitch.
     let mut dsf = default_settings();
-    dsf.waveform = OscillatorWaveform::DsfSaw;
+    dsf.waveform = Waveform::DsfSaw;
     dsf.frequency = Hertz::new(3317.0).unwrap();
     let dsf_ratio = alias_energy_ratio(&render_mono(dsf, 1024), 3317.0, 44_100.0);
     assert!(
@@ -354,10 +354,10 @@ fn dsf_sawtooth_matches_direct_harmonic_sum_and_stays_band_limited() {
 #[test]
 fn all_six_waveforms_are_distinct_and_finite() {
     let mut renders = Vec::new();
-    for waveform in OscillatorWaveform::ALL {
+    for waveform in Waveform::ALL {
         let mut s = default_settings();
         s.waveform = waveform;
-        if waveform == OscillatorWaveform::Pulse {
+        if waveform == Waveform::Pulse {
             s.pulse_width = NormalizedValue::new(0.25).unwrap();
         }
         let audio = render_mono(s, 512);
@@ -379,9 +379,9 @@ fn all_six_waveforms_are_distinct_and_finite() {
 #[test]
 fn pulse_width_changes_duty_cycle() {
     let mut narrow = default_settings();
-    narrow.waveform = OscillatorWaveform::Pulse;
+    narrow.waveform = Waveform::Pulse;
     narrow.pulse_width = NormalizedValue::new(0.1).unwrap();
-    narrow.anti_alias = OscillatorAntiAlias::Raw;
+    narrow.anti_alias = AntiAliasMode::Raw;
 
     let mut wide = narrow;
     wide.pulse_width = NormalizedValue::new(0.9).unwrap();
@@ -436,10 +436,10 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
 
     // Exponential vs linear FM.
     let mut exp_s = default_settings();
-    exp_s.fm_mode = OscillatorFmMode::Exponential;
+    exp_s.fm_mode = FmMode::Exponential;
     exp_s.fm_amount = BipolarValue::new(0.5).unwrap();
     let mut lin_s = exp_s;
-    lin_s.fm_mode = OscillatorFmMode::Linear;
+    lin_s.fm_mode = FmMode::Linear;
     let p_exp =
         PreparedOscillator::new(exp_s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let p_lin =
@@ -496,9 +496,9 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
 
     // Pulse width modulation (PWM): positive pwm input widens pulse duty cycle.
     let mut pulse_s = default_settings();
-    pulse_s.waveform = OscillatorWaveform::Pulse;
+    pulse_s.waveform = Waveform::Pulse;
     pulse_s.pulse_width = NormalizedValue::new(0.5).unwrap();
-    pulse_s.anti_alias = OscillatorAntiAlias::Raw;
+    pulse_s.anti_alias = AntiAliasMode::Raw;
     let p_pwm =
         PreparedOscillator::new(pulse_s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st_pwm_zero = OscillatorState::initial(pulse_s);
@@ -525,7 +525,7 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
 
     // Hard sync resets slave phase when master phase wraps.
     let mut slave = default_settings();
-    slave.waveform = OscillatorWaveform::Sawtooth;
+    slave.waveform = Waveform::Sawtooth;
     slave.frequency = Hertz::new(660.0).unwrap();
     let p_slave =
         PreparedOscillator::new(slave, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
@@ -561,7 +561,7 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
 fn unison_stereo_spread_and_seeded_phase_random_work_deterministically() {
     let rate = SampleRate::new(44_100.0).unwrap();
     let mut s = default_settings();
-    s.waveform = OscillatorWaveform::Sawtooth;
+    s.waveform = Waveform::Sawtooth;
     s.unison_voices = OscillatorUnisonCount::new(5).unwrap();
     s.unison_detune = PitchCents::new(25.0).unwrap();
     s.unison_spread = NormalizedValue::new(1.0).unwrap();
@@ -699,7 +699,7 @@ fn oscillator_preparation_refuses_invalid_settings_by_name() {
     // Non-finite summed FM / PM / PWM inputs in Linear FM mode must not latch NaN into Phase.
     let rate = SampleRate::new(44_100.0).unwrap();
     let mut lin_s = default_settings();
-    lin_s.fm_mode = OscillatorFmMode::Linear;
+    lin_s.fm_mode = FmMode::Linear;
     lin_s.fm_amount = BipolarValue::ZERO;
     let p_lin =
         PreparedOscillator::new(lin_s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
@@ -725,7 +725,7 @@ fn oscillator_preparation_refuses_invalid_settings_by_name() {
     // Finite-but-huge Linear FM must clamp cleanly on both positive and negative overflow
     // without latching NaN into Phase.
     let mut lin_full = default_settings();
-    lin_full.fm_mode = OscillatorFmMode::Linear;
+    lin_full.fm_mode = FmMode::Linear;
     lin_full.fm_amount = BipolarValue::new(1.0).unwrap();
     let p_lin_full =
         PreparedOscillator::new(lin_full, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
@@ -754,7 +754,7 @@ fn compiled_oscillator_routes_all_four_outputs_and_control_audio_mod_ports() {
     let slave = NodeId::new(2);
     let out = NodeId::new(3);
     let mut slave_settings = default_settings();
-    slave_settings.waveform = OscillatorWaveform::Sawtooth;
+    slave_settings.waveform = Waveform::Sawtooth;
     slave_settings.frequency = Hertz::new(660.0).unwrap();
     slave_settings.unison_voices = OscillatorUnisonCount::new(3).unwrap();
     slave_settings.unison_detune = PitchCents::new(25.0).unwrap();
@@ -820,7 +820,7 @@ fn compiled_oscillator_routes_all_four_outputs_and_control_audio_mod_ports() {
     // 2. Exercise audio-domain modulation input ports 5 (fm_audio), 6 (pm_audio),
     // 7 (pwm_audio), and 8 (cross_mod_audio) against their unpatched baselines.
     let mut carrier_settings = default_settings();
-    carrier_settings.waveform = OscillatorWaveform::Pulse;
+    carrier_settings.waveform = Waveform::Pulse;
     carrier_settings.cross_mod_amount = NormalizedValue::new(0.8).unwrap();
 
     let render_audio_mod = |target_port: Option<PortId>| {
@@ -928,11 +928,11 @@ fn static_block_and_phase_fast_paths_are_bit_identical_to_scalar_reference() {
     // 3. OscillatorState::render_static_block matches per-sample frame() bit-for-bit.
     let rate = SampleRate::new(48_000.0).unwrap();
     let levels = [0.73_f32; 64];
-    for waveform in OscillatorWaveform::ALL {
+    for waveform in Waveform::ALL {
         for anti_alias in [
-            OscillatorAntiAlias::Raw,
-            OscillatorAntiAlias::PolyBlep,
-            OscillatorAntiAlias::MinBlep,
+            AntiAliasMode::Raw,
+            AntiAliasMode::PolyBlep,
+            AntiAliasMode::MinBlep,
         ] {
             for unison in [1_u8, 5_u8] {
                 for phase_offset in [0.0_f32, 0.37_f32] {

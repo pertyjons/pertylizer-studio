@@ -51,7 +51,7 @@ pub(super) struct State {
     /// Set while the newest edit cannot play and `warning` says why.
     pub(super) refused: Cell<Option<RevisionOrdinal>>,
     pub(super) drafts: RefCell<BTreeMap<LiveParameterTarget, Draft>>,
-    pub(super) rate: Cell<perty_core::DeviceSampleRate>,
+    pub(super) rate: Cell<perty_core::units::DeviceSampleRate>,
     pub(super) available: RefCell<Option<BTreeSet<LiveParameterTarget>>>,
     pub(super) snapshot: RefCell<ProjectSnapshot>,
     pub(super) running_snapshot: RefCell<Option<ProjectSnapshot>>,
@@ -75,7 +75,7 @@ impl State {
     pub(super) fn apply_prepared_targets(
         &self,
         press: &Arc<Press>,
-        rate: perty_core::DeviceSampleRate,
+        rate: perty_core::units::DeviceSampleRate,
         targets: BTreeSet<LiveParameterTarget>,
     ) -> Result<(), RuntimeError> {
         self.rate.set(rate);

@@ -22,7 +22,9 @@
   allocating, locking or looking things up. The same code renders live and offline.
 - **Files** (`perty-files`) save and open projects and keep recovery copies.
 - **Studio** (`pertylizer-studio`) owns the window, the audio device and the settings.
-- `perty-core` has the shared units, and `perty-script` the script language.
+- `perty-core` has the values that several crates need: `units`, `midi`, `identity`, `notes`, and
+  the choices of the modules in `oscillator`, `filter`, `modulation`, `effects`, `sampler` and
+  `sid`. `perty-script` has the script language.
 
 What each part promises is in the [rules](../specs/README.md), and why in the
 [decisions](../decisions/README.md). Words are explained in the [glossary](glossary.md). What comes

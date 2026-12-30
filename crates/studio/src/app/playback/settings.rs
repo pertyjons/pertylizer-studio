@@ -1,5 +1,5 @@
 //! User output requests. A stored choice never claims a device is available.
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_engine::time::FrameCount;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

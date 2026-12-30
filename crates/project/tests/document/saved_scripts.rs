@@ -140,7 +140,7 @@ pub(super) fn prepare_saved_script_probe(
 ) -> Result<PreparedSavedScriptProbe<'_>, SavedScriptProbeError> {
     use perty_engine::{
         ir::ParameterId,
-        logical::{LogicalNodeIdentity as SoundNode, ProjectNamespace as SoundNamespace},
+        logical::LogicalNodeIdentity as SoundNode,
         script::{
             CanonicalScriptIdentity, ProjectSeed as SoundSeed, ScriptIdentity,
             ScriptParameterHistory as SoundHistory, ScriptParameterName,
@@ -149,10 +149,7 @@ pub(super) fn prepare_saved_script_probe(
     };
     let definition = saved_script_definition(document.data(), node);
     let seed = document.data().effective_seed();
-    let logical = SoundNode::new(
-        SoundNamespace::from_bytes(*document.data().allocation.namespace().as_bytes()),
-        node.as_u64(),
-    )?;
+    let logical = SoundNode::new(document.data().allocation.namespace(), node.as_u64())?;
     let canonical =
         CanonicalScriptIdentity::new(logical, SoundState::new(definition.state().as_u64()))?;
     let rows = definition

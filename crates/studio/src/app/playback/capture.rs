@@ -5,7 +5,7 @@
 use super::sequence::PASSES_USED;
 use super::take::Part;
 use crate::app::phrase::Tone;
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::{
     authoring::{

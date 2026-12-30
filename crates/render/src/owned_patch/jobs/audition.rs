@@ -12,7 +12,10 @@ use super::{
 };
 use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, missing, sources};
 pub use controls::CutoffControls;
-use perty_core::{DeviceSampleRate, MidiNote, Semitones};
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Semitones},
+};
 use perty_engine::{
     host::{
         ConnectionGeneration,
@@ -133,7 +136,7 @@ mod tests;
 
 impl Audition {
     /// Mapped key and tuned fundamental of the prepared manual preview.
-    pub const fn expected_pitch(&self) -> (MidiNote, perty_core::Hertz) {
+    pub const fn expected_pitch(&self) -> (MidiNote, perty_core::units::Hertz) {
         (self.key, self.tuning.frequency_of(self.key))
     }
 }

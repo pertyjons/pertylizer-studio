@@ -40,10 +40,13 @@ fn reached(package: &str) -> BTreeSet<String> {
 
 #[test]
 fn the_sound_crates_reach_only_what_they_are_allowed() {
-    // `thiserror` and its derive macro are the only outside help.
+    // Outside help is `thiserror`, and `serde` for the shared values that a project saves.
     let derive = [
         "proc-macro2",
         "quote",
+        "serde",
+        "serde_core",
+        "serde_derive",
         "syn",
         "thiserror",
         "thiserror-impl",

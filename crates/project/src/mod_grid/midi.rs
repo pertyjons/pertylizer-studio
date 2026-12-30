@@ -1,5 +1,5 @@
 //! Saved channel requests and the separately derived V1 cell selection.
-use perty_core::MidiChannel;
+use perty_core::midi::MidiChannel;
 use serde::{Deserialize, Serialize};
 
 use crate::document::MidiChannelSelection;

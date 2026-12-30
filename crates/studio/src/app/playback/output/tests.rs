@@ -82,7 +82,7 @@ fn mute_generation_change_or_fault_silences_the_entire_callback() {
 #[test]
 fn native_stereo_reaches_variable_buffers_and_stops_with_a_full_queue()
 -> Result<(), crate::document::Error> {
-    use perty_core::{DeviceSampleRate, MidiNote};
+    use perty_core::{midi::MidiNote, units::DeviceSampleRate};
     use perty_project::identity::InstrumentId;
     use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
 

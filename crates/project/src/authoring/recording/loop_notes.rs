@@ -13,7 +13,7 @@ use crate::{
     identity::{NoteId, PatternId},
     notes::{ClipTick, NoteVelocity, TickSpan},
 };
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod preview;

@@ -27,9 +27,8 @@ use crate::quantities::{
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::sample::{
-    KeyRange, LoopRegion, PlayDirection, PlayMode, PlaybackRegion, PreparedSample,
-    SUSTAIN_FADE_FRAMES, SampleFrame, SampleMap, SampleMapRef, SampleRef, SampleZone,
-    VelocityRange,
+    KeyRange, LoopRegion, PlayDirection, PlaybackRegion, PreparedSample, SUSTAIN_FADE_FRAMES,
+    SampleFrame, SampleMap, SampleMapRef, SampleRef, SampleZone, SamplerPlayMode, VelocityRange,
 };
 use crate::schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent};
 use crate::stream::StreamControl;
@@ -93,7 +92,7 @@ fn zone(sample: SampleRef, loop_region: Option<LoopRegion>) -> SampleZone {
 struct Authored {
     pitch_tracking: crate::sample::PitchTracking,
     fine_tune: crate::quantities::Cents,
-    play_mode: PlayMode,
+    play_mode: SamplerPlayMode,
     direction: PlayDirection,
     start_offset: NormalizedValue,
     velocity_sensitivity: NormalizedValue,
@@ -102,7 +101,7 @@ struct Authored {
 const PLAIN: Authored = Authored {
     pitch_tracking: crate::sample::PitchTracking::Follow,
     fine_tune: crate::quantities::Cents::ZERO,
-    play_mode: PlayMode::Sustain,
+    play_mode: SamplerPlayMode::Sustain,
     direction: PlayDirection::Forward,
     start_offset: NormalizedValue::ZERO,
     velocity_sensitivity: NormalizedValue::FULL,
@@ -488,7 +487,7 @@ fn one_shot_ignores_the_off_edge_and_plays_the_region_out() {
         vec![mono_sample()],
         SampleMap::new(vec![zone(SampleRef::new(0), None)]),
         Authored {
-            play_mode: PlayMode::OneShot,
+            play_mode: SamplerPlayMode::OneShot,
             ..PLAIN
         },
     ));
@@ -514,7 +513,7 @@ fn loop_mode_repeats_the_loop_while_held_and_fades_on_release_still_looping() {
         vec![mono_sample()],
         SampleMap::new(vec![zone(SampleRef::new(0), Some(loop_region))]),
         Authored {
-            play_mode: PlayMode::Loop,
+            play_mode: SamplerPlayMode::Loop,
             ..PLAIN
         },
     ));
@@ -934,7 +933,7 @@ fn a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction
                 level: Amplitude::UNITY,
                 velocity_sensitivity: NormalizedValue::FULL,
                 start_offset: NormalizedValue::ZERO,
-                play_mode: PlayMode::Sustain,
+                play_mode: SamplerPlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },
             ExecutionScope::Voice,
@@ -1071,7 +1070,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         level: Amplitude::UNITY,
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
-        play_mode: PlayMode::Sustain,
+        play_mode: SamplerPlayMode::Sustain,
         glide: crate::voice::PreparedPitchGlide::SNAP,
     };
     let mut state = NodeState::initial(&prepared);
@@ -1166,7 +1165,7 @@ fn a_sample_at_another_rate_and_loop_mode_without_a_loop_are_refused_by_name() {
         vec![mono_sample()],
         SampleMap::new(vec![zone(SampleRef::new(0), None)]),
         Authored {
-            play_mode: PlayMode::Loop,
+            play_mode: SamplerPlayMode::Loop,
             ..PLAIN
         },
     );

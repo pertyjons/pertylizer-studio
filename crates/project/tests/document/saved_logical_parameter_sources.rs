@@ -53,9 +53,7 @@ fn reloaded_root_and_child_parameter_bindings_resolve_actual_local_ids_and_saved
             ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, ParameterId, PortId,
             SignalDomain,
         },
-        logical::{
-            LogicalNodeIdentity as CoreLogical, LogicalNodeMap, ProjectNamespace as CoreNamespace,
-        },
+        logical::{LogicalNodeIdentity as CoreLogical, LogicalNodeMap},
         node::AMPLIFIER_CONTROL,
         quantities::{Amplitude, ChannelLayout},
     };
@@ -126,8 +124,7 @@ fn reloaded_root_and_child_parameter_bindings_resolve_actual_local_ids_and_saved
             .script(provider_program.clone(), ExecutionScope::Global)
             .build()
             .unwrap();
-        let namespace =
-            CoreNamespace::from_bytes(*document.data().allocation.namespace().as_bytes());
+        let namespace = document.data().allocation.namespace();
         let map = LogicalNodeMap::new(
             &source_graph,
             ChannelLayout::Mono,

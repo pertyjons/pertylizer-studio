@@ -2,7 +2,7 @@
 //! The export has the project as it was when it started.
 use super::*;
 use crate::console::Level;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
     automation::SongTick,

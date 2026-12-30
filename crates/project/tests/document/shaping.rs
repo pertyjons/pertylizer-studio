@@ -29,14 +29,14 @@ fn shaping_runs_after_script_and_preserves_vibrato_glide_identity_and_document()
     note.legato = false;
     note.glide = Some(NoteGlide {
         from: GlideFrom::Pitch(MidiNote::A4),
-        time: NoteTime::try_from(perty_core::Milliseconds::new(30.0).unwrap()).unwrap(),
+        time: NoteTime::try_from(perty_core::units::Milliseconds::new(30.0).unwrap()).unwrap(),
         interpolation: GlideInterpolation::Continuous,
     });
     note.expression = Some(NoteExpression {
         vibrato: Some(Vibrato {
             depth: PitchOffset::try_from(Semitones::new(1.0).unwrap()).unwrap(),
             rate: ModulationRate::try_from(Hertz::new(6.0).unwrap()).unwrap(),
-            delay: NoteTime::try_from(perty_core::Milliseconds::new(20.0).unwrap()).unwrap(),
+            delay: NoteTime::try_from(perty_core::units::Milliseconds::new(20.0).unwrap()).unwrap(),
             shape: VibratoShape::Sine,
         }),
         accent: Some(gain(2.0)),

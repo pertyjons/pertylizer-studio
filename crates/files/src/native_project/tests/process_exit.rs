@@ -69,7 +69,7 @@ fn guarded_manual_publication_survives_process_exit_before_and_after_replace() {
             let restored = restarted.preview_recovery(&offer).unwrap();
             assert_eq!(
                 restored.document().data().patterns[0].notes[0].pitch,
-                perty_core::MidiNote::new(61).unwrap()
+                perty_core::midi::MidiNote::new(61).unwrap()
             );
             if save_as || !replaced {
                 assert_eq!(fs::read(&source).unwrap(), old);
@@ -92,7 +92,7 @@ fn guarded_manual_publication_survives_process_exit_before_and_after_replace() {
                 );
                 assert_eq!(
                     document.data().patterns[0].notes[0].pitch,
-                    perty_core::MidiNote::new(61).unwrap()
+                    perty_core::midi::MidiNote::new(61).unwrap()
                 );
                 assert!(assets.iter().next().is_some());
             }

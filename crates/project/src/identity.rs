@@ -8,6 +8,8 @@ use std::{fmt, num::NonZeroU64, str::FromStr};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use thiserror::Error;
 
+pub use perty_core::identity::ProjectNamespace;
+
 /// A malformed external identity, never silently normalized.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IdentityEncodingError {
@@ -15,8 +17,6 @@ pub enum IdentityEncodingError {
     Ordinal,
     #[error("an allocation high-water mark must be a canonical decimal u64 string")]
     HighWater,
-    #[error("a project namespace must contain exactly 32 lowercase hexadecimal digits")]
-    Namespace,
 }
 
 fn decimal(value: &str, zero_allowed: bool) -> Option<u64> {
@@ -230,66 +230,6 @@ identity! {
     SectionId => Section,
     NoteId => Note,
     NodeBindingSlotId => NodeBindingSlot,
-}
-
-/// Namespace identity of a document, separate from an application open instance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[must_use]
-pub struct ProjectNamespace([u8; 16]);
-
-impl ProjectNamespace {
-    /// Explicit namespace bytes for decoding and deterministic fixtures.
-    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
-        Self(bytes)
-    }
-
-    pub const fn as_bytes(&self) -> &[u8; 16] {
-        &self.0
-    }
-}
-
-impl fmt::Display for ProjectNamespace {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for byte in self.0 {
-            write!(f, "{byte:02x}")?;
-        }
-        Ok(())
-    }
-}
-
-impl FromStr for ProjectNamespace {
-    type Err = IdentityEncodingError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        let bytes = value.as_bytes();
-        if bytes.len() != 32 {
-            return Err(IdentityEncodingError::Namespace);
-        }
-        let nibble = |byte| match byte {
-            b'0'..=b'9' => Ok(byte - b'0'),
-            b'a'..=b'f' => Ok(byte - b'a' + 10),
-            _ => Err(IdentityEncodingError::Namespace),
-        };
-        let mut result = [0; 16];
-        for (pair, destination) in bytes.as_chunks::<2>().0.iter().zip(&mut result) {
-            *destination = nibble(pair[0])? * 16 + nibble(pair[1])?;
-        }
-        Ok(Self(result))
-    }
-}
-
-impl Serialize for ProjectNamespace {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(self)
-    }
-}
-
-impl<'de> Deserialize<'de> for ProjectNamespace {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer)?
-            .parse()
-            .map_err(de::Error::custom)
-    }
 }
 
 /// Largest committed ordinal, including deleted entities and trimmed history.

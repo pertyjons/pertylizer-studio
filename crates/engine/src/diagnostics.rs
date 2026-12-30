@@ -20,11 +20,6 @@ use crate::quantities::ChannelLayout;
 use crate::report::{ResourceAmount, ResourceField};
 use crate::time::{FrameCount, TimeError};
 
-/// A register value outside the SID chip or driver table's domain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("SID register value outside its supported range")]
-pub struct SidRegisterRange;
-
 /// Invalid oscillator unison voice count (must be within `1..=7`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("oscillator unison voice count {value} must be within 1..=7")]
@@ -723,7 +718,7 @@ pub enum CompileError {
     },
 
     /// An LFO authors a random shape without an explicit [`crate::ir::LfoSeed`] (`P06-R001`).
-    #[error("{node} authors the {waveform} shape without an explicit seed")]
+    #[error("{node} authors the {} shape without an explicit seed", .waveform.name())]
     SeedlessRandomWaveform {
         /// The LFO.
         node: crate::ir::NodeId,

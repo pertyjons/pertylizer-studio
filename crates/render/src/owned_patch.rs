@@ -11,10 +11,7 @@ mod sockets;
 pub use cables::VoiceCables;
 mod voices;
 use super::sampler_core_bridge::{self, SamplerResourceBank};
-use convert::{
-    amplitude, bipolar, cents, db, gain, hz, midi_note, ms, namespace, norm, pan, ratio, sec, semi,
-    unit,
-};
+use convert::{amplitude, midi_note, namespace, pan, unit};
 pub use fault::{Disposition, Fault};
 use fault::{Part, checked, missing, note, unsupported};
 use limits::check_pcm_profile;
@@ -34,7 +31,7 @@ use perty_engine::{
     logical::{
         DerivedNodeIdentity, DerivedNodeRole, LogicalBusIdentity, LogicalChannelIdentity,
         LogicalGraphIdentity, LogicalInstrumentIdentity, LogicalNodeIdentity, LogicalPatchIdentity,
-        LogicalTrackIdentity, ProjectNamespace as CoreNamespace,
+        LogicalTrackIdentity,
     },
     plan::{CompiledPlan, NoteSlot},
     profile::HostProfile,

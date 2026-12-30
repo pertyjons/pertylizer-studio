@@ -101,7 +101,7 @@ impl std::fmt::Display for MusicalTick {
     }
 }
 
-pub use perty_core::Bpm;
+pub use perty_core::units::Bpm;
 
 /// One tempo change on the plan's timeline.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -157,7 +157,7 @@ impl TempoChange {
 pub enum TempoError {
     /// A tempo unit refused construction (non-finite, non-positive, or non-finite beat period).
     #[error(transparent)]
-    Unit(#[from] perty_core::UnitError),
+    Unit(#[from] perty_core::units::UnitError),
 
     /// Changes were not in ascending tick order, or repeated a tick.
     ///
@@ -315,7 +315,7 @@ impl TempoMap {
     /// `60.0 / period` is then clamped to `[min_bpm, max_bpm]` so a 1-ULP reciprocal rounding
     /// overshoot (for example `60.0 / (60.0 / bpm)` near `f64::MAX`) never exceeds the
     /// declared ramp endpoints. The resolved value is passed through [`Bpm::try_from`] with
-    /// an unreachable `segment.bpm` fallback because `perty_core::Bpm` exposes no
+    /// an unreachable `segment.bpm` fallback because `perty_core::units::Bpm` exposes no
     /// unchecked constructor.
     pub fn tempo_at(&self, tick: MusicalTick) -> Bpm {
         let segment = self.segment_for(tick);

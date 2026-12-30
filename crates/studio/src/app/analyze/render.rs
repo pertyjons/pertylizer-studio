@@ -5,7 +5,7 @@ mod panel;
 mod tests;
 use super::*;
 use crate::components::status::Message;
-use perty_core::{Hertz, MidiNote};
+use perty_core::{midi::MidiNote, units::Hertz};
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot},
     identity::InstrumentId,

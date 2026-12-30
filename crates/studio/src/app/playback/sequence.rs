@@ -1,7 +1,7 @@
 //! Cold preview worker only. The device callback continues to consume stereo frames.
 use super::super::phrase::Bar;
 use super::capture::{Active, Arm};
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::notes::{ClipTick, NoteVelocity};
 use perty_project::{

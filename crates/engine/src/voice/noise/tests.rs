@@ -27,16 +27,16 @@ fn noise_colours_are_repeatable_and_have_distinct_spectral_slopes() {
         difference / energy
     };
     let slopes = [
-        NoiseColor::Brown,
-        NoiseColor::Pink,
-        NoiseColor::White,
-        NoiseColor::Blue,
-        NoiseColor::Violet,
+        NoiseType::Brown,
+        NoiseType::Pink,
+        NoiseType::White,
+        NoiseType::Blue,
+        NoiseType::Violet,
     ]
     .map(roughness);
     assert!(
         slopes.windows(2).all(|pair| pair[0] < pair[1]),
         "{slopes:?}"
     );
-    assert_ne!(roughness(NoiseColor::Lfsr), roughness(NoiseColor::Chip));
+    assert_ne!(roughness(NoiseType::Lfsr), roughness(NoiseType::Chip));
 }

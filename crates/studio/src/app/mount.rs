@@ -191,7 +191,7 @@ pub(super) fn mount_with_commands(
     let tabs = workspace::tabs(ui, &session, patch.view, parameters)?;
     let (mut level, mut initial_status) = match perty_render::owned_patch::jobs::inspect_arrangement(
         &snapshot,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
     ) {
         Ok(Some(missing)) => (Level::Warning, missing),
         Ok(None) => (Level::Info, "Arrangement ready for WAV export".to_owned()),

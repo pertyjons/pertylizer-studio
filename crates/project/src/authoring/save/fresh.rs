@@ -13,7 +13,10 @@ use crate::{
     },
     values::{GlideTime, LinearGain, ValueError},
 };
-use perty_core::{Cents, Gain, Hertz, MidiNote, Seconds};
+use perty_core::{
+    midi::MidiNote,
+    units::{Cents, Gain, Hertz, Seconds},
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum FreshProjectRootError {

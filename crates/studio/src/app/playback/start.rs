@@ -4,7 +4,7 @@ use super::*;
 use perty_project::{notes::NoteVelocity, sampling::UnitValue};
 
 impl Controller {
-    pub(in crate::app) fn analysis_rate(&self) -> perty_core::DeviceSampleRate {
+    pub(in crate::app) fn analysis_rate(&self) -> perty_core::units::DeviceSampleRate {
         self.state.rate.get()
     }
     pub(in crate::app) fn capture(

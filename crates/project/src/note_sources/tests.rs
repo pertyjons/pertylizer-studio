@@ -2,7 +2,7 @@
 use super::*;
 use crate::canonical_test_fixture as fixture;
 use crate::{authoring::AllocationAuthority, notes::ClipTick, values::PitchOffset};
-use perty_core::Semitones;
+use perty_core::units::Semitones;
 fn setup() -> (
     crate::document::ProjectCandidate,
     crate::assets::CanonicalAssets,

@@ -180,7 +180,7 @@ fn switching_instruments_during_release_retires_the_old_plan() -> TestResult {
     assert!(
         lab.session
             .audition
-            .press(missing, perty_core::MidiNote::new(69)?)?
+            .press(missing, perty_core::midi::MidiNote::new(69)?)?
     );
     lab.session.audition.pointer_up()?;
     lab.wait("Cannot preview")?;

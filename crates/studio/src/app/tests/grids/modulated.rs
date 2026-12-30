@@ -1,7 +1,7 @@
 //! Each playable Mod Grid source and destination against the same song without
 //! modulation. The change that a grid makes is measured from both renderings.
 use crate::song::{Song, saw_project};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_render::owned_patch::jobs::{ArrangementPlayback, PatternLoopPlayback};
 use serde_json::{Value, json};
 

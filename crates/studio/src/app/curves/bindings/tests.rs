@@ -1,7 +1,7 @@
 //! Module lanes of patterns, and the bindings of clips that are placed and moved.
 use super::*;
 use crate::{app::arrangement, song::Song};
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     authoring::operations::HistoryDirection,
     automation::{AutomationCurve, SongTick},

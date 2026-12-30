@@ -148,7 +148,7 @@ pub(super) fn words(pcm: &CanonicalAsset, region: SampleRegion) -> Result<&[[u8;
         .ok_or_else(|| "Missing sample region".into())
 }
 
-fn normalization(input: &[[u8; 4]]) -> Result<perty_core::Gain, Error> {
+fn normalization(input: &[[u8; 4]]) -> Result<perty_core::units::Gain, Error> {
     let peak = input
         .iter()
         .map(|word| f32::from_le_bytes(*word).abs())
@@ -156,7 +156,7 @@ fn normalization(input: &[[u8; 4]]) -> Result<perty_core::Gain, Error> {
     if peak == 0. {
         return Err("Cannot normalize silence".into());
     }
-    Ok(perty_core::Gain::new(10_f32.powf(-1. / 20.) / peak)?)
+    Ok(perty_core::units::Gain::new(10_f32.powf(-1. / 20.) / peak)?)
 }
 
 pub(super) fn auto_gain(pcm: &CanonicalAsset, region: SampleRegion) -> Result<ZoneGain, Error> {

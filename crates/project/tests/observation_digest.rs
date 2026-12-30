@@ -3,7 +3,8 @@
 mod canonical_fixture;
 #[path = "support/native_configurations.rs"]
 mod native_configurations;
-use perty_core::Gain;
+use perty_core::oscillator::{AntiAliasMode, FmMode, Waveform};
+use perty_core::units::Gain;
 use perty_engine::{
     compile::{RenderConfig, compile},
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, PortId, SignalDomain},
@@ -17,7 +18,6 @@ use perty_engine::{
     stream::StreamControl,
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
 };
-use perty_project::choices::{AntiAliasMode, FmMode, Waveform};
 use perty_project::{
     assets::CanonicalAssets,
     authoring::{

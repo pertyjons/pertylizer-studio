@@ -6,7 +6,7 @@ use filters::{Biquad64, TruePeakDetector};
 use loudness::lufs_histogram_bin;
 
 use super::{AnalysisError, DecibelFloor, clean_sample, linear_to_db};
-use perty_core::{DeviceSampleRate, Seconds};
+use perty_core::units::{DeviceSampleRate, Seconds};
 use std::f64::consts::PI;
 
 /// Configuration for [`LevelMeterAnalyzer`].

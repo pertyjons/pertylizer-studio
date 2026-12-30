@@ -28,12 +28,12 @@ use perty_engine::time::{FrameCount, QuantumOffset, QuantumTimeline};
 use perty_engine::voice::{
     AmFormantSettings, BeatDetectorSettings, BodyResonanceSettings, EasingCurve, EuclideanSettings,
     FooglersSettings, FormantFilterSettings, KineticLoopMode, KineticModulatorSettings, MathAlgo,
-    MathOscillatorSettings, MechanicalNoiseSettings, MechanicalNoiseType, NoiseColor,
-    NoiseSettings, PadSynthSettings, PitchTrackerSettings, RingModSettings, SidClock,
-    SidFrequencyMask, SidFrequencyRegister, SidModel, SidNoiseSeed, SidOscillatorSettings,
-    SidPulseWidthRegister, SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask,
-    SpatialPannerSettings, StepCount, TuringMachineSettings, TuringScale, VocalTractSettings,
-    VoiceNoiseSeed, VoiceSynthSettings, Waveform,
+    MathOscillatorSettings, MechanicalNoiseSettings, MechanicalNoiseType, NoiseSettings, NoiseType,
+    PadSynthSettings, PitchTrackerSettings, RingModSettings, SidClock, SidFrequencyMask,
+    SidFrequencyRegister, SidModel, SidOscillatorSettings, SidPulseWidthRegister, SidQuality,
+    SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask, SpatialPannerSettings, StepCount,
+    TuringMachineSettings, TuringScale, VocalTractSettings, VoiceNoiseSeed, VoiceSynthSettings,
+    Waveform,
 };
 
 mod chaos;

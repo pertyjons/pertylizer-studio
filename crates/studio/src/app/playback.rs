@@ -47,7 +47,7 @@ use perty_project::{automation::SongTick, identity::PatternId, notes::ClipTick};
 pub(super) static DEVICE_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 use pert_ui::{Capacity, Mailbox, prelude::*};
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_engine::{quantities::VoiceCount, time::FrameCount};
 use perty_project::{
     authoring::revision::{ProjectRevision, ProjectSnapshot, RevisionOrdinal},
@@ -165,7 +165,7 @@ impl Controller {
             plan_warning: RefCell::default(),
             refused: Cell::new(None),
             drafts: RefCell::default(),
-            rate: Cell::new(perty_core::DeviceSampleRate::DVD_QUALITY),
+            rate: Cell::new(perty_core::units::DeviceSampleRate::DVD_QUALITY),
             available: RefCell::default(),
             snapshot: RefCell::new(snapshot),
             running_snapshot: RefCell::default(),
@@ -240,7 +240,7 @@ impl Controller {
     }
 
     #[cfg(test)]
-    pub(super) fn simulate_preview_rate(&self, rate: perty_core::DeviceSampleRate) {
+    pub(super) fn simulate_preview_rate(&self, rate: perty_core::units::DeviceSampleRate) {
         self.state.rate.set(rate);
     }
 

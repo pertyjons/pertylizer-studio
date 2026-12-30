@@ -1,6 +1,9 @@
 //! Instrument settings, patch credit and module group presentation edits.
 use super::*;
-use perty_core::{Cents, MidiChannel, MidiNote, Seconds, Semitones};
+use perty_core::{
+    midi::{MidiChannel, MidiNote},
+    units::{Cents, Seconds, Semitones},
+};
 use perty_project::{
     document::{
         AllocationMode, InstrumentCategory, MidiChannelSelection, Oversampling, StealingStrategy,

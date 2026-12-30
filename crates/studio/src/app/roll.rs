@@ -29,7 +29,7 @@ use super::{
 };
 use crate::components::interval::{Geometry, IntervalGrid, Zone};
 use pert_ui::{RegionLayout, component::*, prelude::*};
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::{
     authoring::{
         operations::{DeleteEntity, MusicalEdit, PatternTarget, ProjectOperation as Op},

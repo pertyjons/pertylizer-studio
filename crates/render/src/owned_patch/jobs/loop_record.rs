@@ -31,7 +31,7 @@ use super::{
     pattern_loop::{LoopClock, LoopPassIndex, MonitorDispatchOutcome},
     preparation,
 };
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::{
     authoring::recording::{

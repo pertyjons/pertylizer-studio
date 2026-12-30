@@ -6,8 +6,14 @@ mod native_configurations;
 
 #[path = "../support/script_binding_targets.rs"]
 mod script_binding_targets;
-use perty_core::{Cents, DeviceSampleRate, Gain, Hertz, MidiChannel, MidiNote, Seconds, Semitones};
-use perty_project::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
+use perty_core::{
+    midi::{MidiChannel, MidiNote},
+    units::{Cents, DeviceSampleRate, Gain, Hertz, Seconds, Semitones},
+};
+use perty_core::{
+    oscillator::{AntiAliasMode, FmMode, Waveform},
+    sampler::{PlayDirection, SamplerPlayMode},
+};
 use perty_project::{
     assets::{
         CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount, SourceFrameCount,

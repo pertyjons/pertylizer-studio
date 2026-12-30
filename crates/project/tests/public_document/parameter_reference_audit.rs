@@ -1,5 +1,5 @@
 //! Constructive conformance for typed owner-local parameter references.
-use perty_project::choices::ModMatrixGridSize;
+use perty_core::modulation::ModMatrixGridSize;
 use perty_project::{
     authoring::{AllocationAuthority, AllocationBatch},
     automation::{

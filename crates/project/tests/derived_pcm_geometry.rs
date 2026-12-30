@@ -1,5 +1,5 @@
 //! Exact source-phase membership, independent of floating-point interpolation.
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     assets::{
         CanonicalAsset, DerivedPcmFrame, DerivedPcmRegion, PcmPreparationError,

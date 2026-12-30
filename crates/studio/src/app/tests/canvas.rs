@@ -226,7 +226,7 @@ fn choose_create_edit_and_connect_on_the_rendered_fixture() -> TestResult {
     let control = driver.exposed_part(&wave, "control")?;
     let options = driver.exposed_part(&wave, "options")?;
     driver.click(&control)?;
-    use perty_project::choices::LfoWaveform;
+    use perty_core::modulation::LfoWaveform;
     for highlighted in [LfoWaveform::Sine, LfoWaveform::Triangle] {
         if highlighted == LfoWaveform::Triangle {
             driver.key(KeyCode::ArrowDown)?;
@@ -597,7 +597,7 @@ fn add_analysis_modules(owner: &SongOwner) -> TestResult {
 
 #[test]
 fn analysis_modules_follow_the_signal_path_and_preserve_audio() -> TestResult {
-    use perty_core::{DeviceSampleRate, MidiNote};
+    use perty_core::{midi::MidiNote, units::DeviceSampleRate};
     use perty_project::{
         authoring::operations::{GraphEdit, ProjectOperation},
         graph::{GraphEndpoint, NodeDefinition},
@@ -684,7 +684,7 @@ fn parallel_monitor(on_cable: bool) -> TestResult {
     if on_cable {
         let prior = song.core.snapshot();
         let mut data = prior.document().candidate();
-        let note = perty_core::MidiNote::C4;
+        let note = perty_core::midi::MidiNote::C4;
         data.instruments[0].performance.key_range =
             perty_project::sampling::KeyRange::new(note, note)?;
         song.core = crate::document::open_core(data, prior.assets().clone())

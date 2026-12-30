@@ -6,10 +6,14 @@ rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Shared unit, identity, and count vocabulary for Pertylizer Studio"
+description = "Values shared by the crates of Pertylizer Studio"
 
 [lints]
 workspace = true
 
 [dependencies]
+serde = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

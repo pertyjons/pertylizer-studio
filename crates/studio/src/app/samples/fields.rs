@@ -307,10 +307,10 @@ impl Editor {
                     VelocityRange::new(velocity(&soft)?, velocity(&loud)?)
                         .map_err(|_| "The low velocity is above the high velocity")?,
                     key(&root)?,
-                    ZoneFineTune::try_from(perty_core::Cents::new(tune.get()?.parse()?)?)?,
+                    ZoneFineTune::try_from(perty_core::units::Cents::new(tune.get()?.parse()?)?)?,
                     region,
                     looping.get()?.then(|| bounds.read(region)).transpose()?,
-                    ZoneGain::try_from(perty_core::Gain::new(gain.get()?.parse()?)?)?,
+                    ZoneGain::try_from(perty_core::units::Gain::new(gain.get()?.parse()?)?)?,
                 )?;
                 e.commit_zone(
                     snap,

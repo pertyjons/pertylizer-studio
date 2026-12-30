@@ -21,7 +21,7 @@ fn note_pitch_edits_require_exact_pattern_ownership_and_preserve_other_note_valu
     let pattern = before.document().data().patterns[0].id;
     let note = before.document().data().patterns[0].notes[0].id;
     let mut draft = note_factory(&before.document().data().patterns[0].notes[0]);
-    draft.pitch = perty_core::MidiNote::new(72_u8).unwrap();
+    draft.pitch = perty_core::midi::MidiNote::new(72_u8).unwrap();
     let replace = |pattern| {
         ProjectOperation::Musical(MusicalEdit::ReplaceNote {
             pattern: PatternTarget::Existing(pattern),
@@ -94,7 +94,7 @@ fn note_replacement_pattern_shortening_and_explicit_editor_cleanup_preserve_auth
     let snapshot = core.snapshot();
     let mut draft = note_factory(&snapshot.document().data().patterns[0].notes[0]);
     draft.start = perty_project::notes::ClipTick::new(4000);
-    draft.pitch = perty_core::MidiNote::new(79_u8).unwrap();
+    draft.pitch = perty_core::midi::MidiNote::new(79_u8).unwrap();
     let edited = core
         .execute(
             snapshot.revision().expected(),

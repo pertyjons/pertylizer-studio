@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use thiserror::Error;
 
 use crate::{

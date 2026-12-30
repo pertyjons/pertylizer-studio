@@ -1,7 +1,10 @@
 //! YIN fundamental pitch and harmonic tuner analyzer (Hz, MIDI note, cents deviation).
 
 use super::{AnalysisError, clean_sample};
-use perty_core::{DeviceSampleRate, Hertz, MidiNote};
+use perty_core::{
+    midi::MidiNote,
+    units::{DeviceSampleRate, Hertz},
+};
 
 /// Configuration for [`TunerAnalyzer`].
 #[derive(Debug, Clone, Copy, PartialEq)]

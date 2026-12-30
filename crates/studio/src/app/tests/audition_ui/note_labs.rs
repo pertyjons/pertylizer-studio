@@ -70,7 +70,7 @@ fn a_demo_plays_without_a_script_that_cannot_run() -> TestResult {
     lab.wait("Arrangement")?;
     let missing = perty_render::owned_patch::jobs::inspect_arrangement(
         &snap,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
     )?;
     let missing = missing.ok_or("everything plays")?;
     assert!(

@@ -1,6 +1,6 @@
 //! Source-rate preview on the existing cold playback worker.
 use super::*;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_render::owned_patch::jobs::JobError;
 
 pub(in crate::app) struct Preview {

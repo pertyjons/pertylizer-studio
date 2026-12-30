@@ -13,7 +13,7 @@ fn sink_error(error: impl std::fmt::Display) -> JobError {
 /// Ends with [`JobError::Cancelled`] when `keep_going` answers no.
 pub fn write<W: Write + Seek>(
     sink: W,
-    rate: perty_core::DeviceSampleRate,
+    rate: perty_core::units::DeviceSampleRate,
     frames: &[[f32; 2]],
     keep_going: impl Fn() -> bool,
 ) -> Result<(), JobError> {

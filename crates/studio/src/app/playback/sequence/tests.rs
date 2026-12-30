@@ -7,7 +7,7 @@ use crate::{
     document::Error,
     song::Song,
 };
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_project::{
     authoring::operations::{MusicalEdit, PatternTarget, ProjectOperation as Op},
     notes::{ClipTick, TickSpan},
@@ -466,7 +466,7 @@ fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
         &snapshot,
         data.patterns[0].id,
         data.instruments[0].id,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
     )?;
     let _ = plan.render(&mut [0.; 512])?;
     let mut cursor = Cursor::new(&snapshot);

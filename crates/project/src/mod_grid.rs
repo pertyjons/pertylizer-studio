@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use perty_core::MidiCcNumber;
+use perty_core::midi::MidiCcNumber;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use thiserror::Error;
 
@@ -135,7 +135,6 @@ pub enum ModGridConfig {
     },
     MidiCc {
         version: ModMidiCcVersion,
-        #[serde(with = "crate::units_serde::midi_cc")]
         cc: MidiCcNumber,
         channel: ModMidiChannelSelection,
     },

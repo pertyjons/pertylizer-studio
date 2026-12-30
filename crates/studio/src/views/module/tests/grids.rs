@@ -56,7 +56,7 @@ fn song() -> Result<Song, Error> {
         },
         ModGridConfig::MidiCc {
             version: ModMidiCcVersion,
-            cc: perty_core::MidiCcNumber::MOD_WHEEL,
+            cc: perty_core::midi::MidiCcNumber::MOD_WHEEL,
             channel: ModMidiChannelSelection::Omni {},
         },
         ModGridConfig::AudioTap {

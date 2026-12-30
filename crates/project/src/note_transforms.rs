@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use thiserror::Error;
 
 use crate::{

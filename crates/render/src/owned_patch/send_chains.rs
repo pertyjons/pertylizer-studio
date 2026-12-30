@@ -34,14 +34,18 @@ pub(super) fn copies(data: &ProjectCandidate, owner: &TargetOwner) -> usize {
     instrument.map_or(0, |id| tracks(data, id).count())
 }
 
-fn trim(ns: CoreNamespace, track: &InstrumentTrack) -> Result<DerivedNodeIdentity> {
+fn trim(ns: ProjectNamespace, track: &InstrumentTrack) -> Result<DerivedNodeIdentity> {
     let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;
     checked(DerivedNodeIdentity::new(DerivedNodeRole::TrackSendTrim {
         owner,
     }))
 }
 
-fn insert(ns: CoreNamespace, track: &InstrumentTrack, node: NodeId) -> Result<DerivedNodeIdentity> {
+fn insert(
+    ns: ProjectNamespace,
+    track: &InstrumentTrack,
+    node: NodeId,
+) -> Result<DerivedNodeIdentity> {
     let owner = checked(LogicalTrackIdentity::new(ns, track.id.as_u64()))?;
     let insert = checked(LogicalNodeIdentity::new(ns, node.as_u64()))?;
     checked(DerivedNodeIdentity::new(DerivedNodeRole::TrackSendInsert {

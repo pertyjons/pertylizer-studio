@@ -3,7 +3,7 @@
 mod canonical_fixture;
 #[path = "support/sample_map_fixture.rs"]
 mod sampling_fixture;
-use perty_core::{DeviceSampleRate, MidiNote};
+use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use perty_project::{
     assets::{
         AssetEncoding, CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount,

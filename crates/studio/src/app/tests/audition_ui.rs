@@ -248,7 +248,7 @@ fn arranged_audio(lab: &Lab) -> Result<Vec<u8>, crate::document::Error> {
     crate::cli::render_file(
         &path,
         &output,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
         perty_project::automation::SongTick::new(4 * crate::app::phrase::BAR.as_u64()),
     )?;
     let bytes = std::fs::read(output)?;

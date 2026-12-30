@@ -2,7 +2,7 @@
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::authoring::{
     operations::{
         ApplicationCore, ApplicationLimits, AtomicEdit, CreateTrack, DiagnosticCode,
@@ -15,7 +15,7 @@ use perty_project::authoring::{
 /// The first note of the pattern at another pitch.
 fn replace_pitch(
     pattern: &perty_project::patterns::Pattern,
-    pitch: perty_core::MidiNote,
+    pitch: perty_core::midi::MidiNote,
 ) -> perty_project::authoring::operations::ProjectOperation {
     let id = pattern.note_order[0];
     let note = pattern.notes.iter().find(|note| note.id == id).unwrap();
@@ -323,7 +323,7 @@ fn stale_prepared_pcm_import_never_admits_assets_or_sample_entities() {
     };
     let pcm = CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(perty_core::DeviceSampleRate::CD_QUALITY).unwrap(),
+            SourceSampleRate::try_from(perty_core::units::DeviceSampleRate::CD_QUALITY).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(4).unwrap(),
         ),

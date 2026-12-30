@@ -857,10 +857,12 @@ fn a_pitch_that_a_glide_cannot_reach_is_refused_for_the_whole_paste() -> TestRes
         let song = arrangement::lab().map_err(app_error)?;
         let mut data = song.core.snapshot().document().candidate();
         let notes = &mut data.patterns[0].notes;
-        notes[0].pitch = perty_core::MidiNote::new(120)?;
+        notes[0].pitch = perty_core::midi::MidiNote::new(120)?;
         notes[2].glide = Some(perty_project::notes::NoteGlide {
-            from: perty_project::notes::GlideFrom::Pitch(perty_core::MidiNote::new(from)?),
-            time: perty_project::values::NoteTime::try_from(perty_core::Milliseconds::new(50.)?)?,
+            from: perty_project::notes::GlideFrom::Pitch(perty_core::midi::MidiNote::new(from)?),
+            time: perty_project::values::NoteTime::try_from(perty_core::units::Milliseconds::new(
+                50.,
+            )?)?,
             interpolation: perty_project::notes::GlideInterpolation::Continuous,
         });
         let mut lab = Lab::mount(Song::of(data).map_err(app_error)?)?;

@@ -1,6 +1,9 @@
 //! Shared authored cases, including values outside initial V1 execution subsets.
-use perty_project::choices::{
-    DelayMode, DistortionMode, FilterMode, FilterModel, LfoWaveform, NoiseType, WavetableSelect,
+use perty_core::{
+    effects::{DelayMode, DistortionMode},
+    filter::{FilterMode, FilterModel},
+    modulation::LfoWaveform,
+    oscillator::{NoiseType, WavetableSelect},
 };
 use serde_json::{Value, json};
 pub fn cases() -> Vec<(&'static str, Value)> {

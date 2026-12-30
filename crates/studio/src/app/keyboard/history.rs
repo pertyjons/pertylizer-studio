@@ -2,7 +2,7 @@
 use super::note_name;
 use crate::app::roll::inspector::position;
 use pert_ui::component::*;
-use perty_core::MidiNote;
+use perty_core::midi::MidiNote;
 use perty_project::notes::ClipTick;
 use perty_render::owned_patch::jobs::LoopPassIndex;
 

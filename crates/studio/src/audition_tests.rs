@@ -2,7 +2,7 @@ use crate::{
     document::{Error, open_core},
     song::Song,
 };
-use perty_core::{DeviceSampleRate, MidiNote};
+use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use perty_engine::host::live::UpdateVersion;
 use perty_project::{
     authoring::revision::ProjectSnapshot,

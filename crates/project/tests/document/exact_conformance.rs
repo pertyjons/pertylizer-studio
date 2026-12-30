@@ -257,7 +257,8 @@ fn project_note_target_conformance_refuses_unexecuted_legato_glide_and_vibrato_i
             1 => {
                 note.glide = Some(NoteGlide {
                     from: GlideFrom::Pitch(MidiNote::A4),
-                    time: NoteTime::try_from(perty_core::Milliseconds::new(10.0).unwrap()).unwrap(),
+                    time: NoteTime::try_from(perty_core::units::Milliseconds::new(10.0).unwrap())
+                        .unwrap(),
                     interpolation: GlideInterpolation::Continuous,
                 })
             }
@@ -266,8 +267,10 @@ fn project_note_target_conformance_refuses_unexecuted_legato_glide_and_vibrato_i
                     vibrato: Some(Vibrato {
                         depth: PitchOffset::try_from(Semitones::new(1.0).unwrap()).unwrap(),
                         rate: ModulationRate::try_from(Hertz::new(5.0).unwrap()).unwrap(),
-                        delay: NoteTime::try_from(perty_core::Milliseconds::new(0.0).unwrap())
-                            .unwrap(),
+                        delay: NoteTime::try_from(
+                            perty_core::units::Milliseconds::new(0.0).unwrap(),
+                        )
+                        .unwrap(),
                         shape: VibratoShape::Sine,
                     }),
                     accent: None,
@@ -296,7 +299,7 @@ fn project_note_target_conformance_refuses_unexecuted_legato_glide_and_vibrato_i
 fn full_project_node_identity_crosses_the_script_probe_boundary_without_compaction() {
     use perty_engine::{
         ir::NodeId as IrNode,
-        logical::{LogicalNodeIdentity as SoundNode, ProjectNamespace as SoundNamespace},
+        logical::LogicalNodeIdentity as SoundNode,
         script::{
             CanonicalScriptIdentity, ProjectSeed as SoundSeed, ScriptIdentity, ScriptStateId,
         },
@@ -309,11 +312,8 @@ fn full_project_node_identity_crosses_the_script_probe_boundary_without_compacti
         seed: ProjectSeed,
         compact: IrNode,
     ) -> Result<ScriptIdentity, &'static str> {
-        let node = SoundNode::new(
-            SoundNamespace::from_bytes(*source.namespace().as_bytes()),
-            source.node().as_u64(),
-        )
-        .map_err(|_| "InvalidNodeIdentity")?;
+        let node = SoundNode::new(source.namespace(), source.node().as_u64())
+            .map_err(|_| "InvalidNodeIdentity")?;
         let canonical = CanonicalScriptIdentity::new(node, ScriptStateId::new(u64::MAX))
             .map_err(|_| "InvalidStateSelector")?;
         Ok(ScriptIdentity::new_canonical(
@@ -331,7 +331,7 @@ fn full_project_node_identity_crosses_the_script_probe_boundary_without_compacti
     let full = id.canonical_identity().unwrap();
     assert_eq!(
         full.node().namespace().as_bytes(),
-        *source.namespace().as_bytes()
+        source.namespace().as_bytes()
     );
     assert_eq!(full.node().ordinal(), node.as_u64());
     let mut reordered = document.candidate();
@@ -369,7 +369,7 @@ fn full_project_node_identity_crosses_the_script_probe_boundary_without_compacti
     assert_eq!(compiled.node().ordinal(), u64::MAX);
     assert_eq!(
         compiled.node().namespace().as_bytes(),
-        *high.namespace().as_bytes()
+        high.namespace().as_bytes()
     );
     assert_eq!(compiled.state().as_u64(), u64::MAX);
     assert_eq!(document, original);

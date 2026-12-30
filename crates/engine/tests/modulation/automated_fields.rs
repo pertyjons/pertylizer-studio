@@ -5,10 +5,10 @@ use perty_engine::inserts::ReverbSettings;
 use perty_engine::ir::ParameterId;
 use perty_engine::quantities::{Gain, MidiNote, PitchCents, Semitones, Velocity};
 use perty_engine::voice::{
-    EnvelopeShaping, OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings,
-    OscillatorUnisonCount, OscillatorWaveform, SidClock, SidFrequencyMask, SidFrequencyRegister,
-    SidModel, SidNoiseSeed, SidOscillatorSettings, SidPulseWidthRegister, SidQuality,
-    SidSequenceLength, SidSequenceRate, SidWaveformMask, VoiceNoiseSeed,
+    AntiAliasMode, EnvelopeShaping, FmMode, OscillatorSettings, OscillatorUnisonCount, SidClock,
+    SidFrequencyMask, SidFrequencyRegister, SidModel, SidOscillatorSettings, SidPulseWidthRegister,
+    SidQuality, SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask, VoiceNoiseSeed,
+    Waveform,
 };
 
 fn part(value: f32) -> NormalizedValue {
@@ -18,21 +18,21 @@ fn part(value: f32) -> NormalizedValue {
 fn oscillator(cents: f32) -> IrNodeKind {
     IrNodeKind::Oscillator {
         settings: OscillatorSettings {
-            waveform: OscillatorWaveform::Sawtooth,
+            waveform: Waveform::Sawtooth,
             frequency: hz(440.0),
             detune: PitchCents::ZERO,
             octave: Semitones::ZERO,
             pulse_width: part(0.5),
             level: Gain::UNITY,
             phase: NormalizedValue::ZERO,
-            fm_mode: OscillatorFmMode::Exponential,
+            fm_mode: FmMode::Exponential,
             fm_amount: BipolarValue::ZERO,
             unison_voices: OscillatorUnisonCount::try_from(3).expect("voices"),
             unison_detune: PitchCents::new(cents).expect("cents"),
             unison_spread: NormalizedValue::ZERO,
             unison_phase_random: NormalizedValue::ZERO,
             cross_mod_amount: NormalizedValue::ZERO,
-            anti_alias: OscillatorAntiAlias::PolyBlep,
+            anti_alias: AntiAliasMode::PolyBlep,
             glide_time: Seconds::ZERO,
             seed: VoiceNoiseSeed::from_identity(1),
         },
@@ -42,7 +42,7 @@ fn oscillator(cents: f32) -> IrNodeKind {
 fn sid(width: u32) -> IrNodeKind {
     IrNodeKind::SidOscillator {
         settings: SidOscillatorSettings {
-            noise_seed: SidNoiseSeed::DEFAULT,
+            noise_seed: SidSeed::DEFAULT,
             freq_reg: SidFrequencyRegister::try_from(7493).expect("frequency"),
             pw_reg: SidPulseWidthRegister::try_from(width).expect("width"),
             seq_len: SidSequenceLength::DEFAULT,

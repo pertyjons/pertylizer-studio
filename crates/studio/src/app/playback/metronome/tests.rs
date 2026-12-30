@@ -1,5 +1,5 @@
 use super::*;
-use perty_core::DeviceSampleRate;
+use perty_core::units::DeviceSampleRate;
 use perty_render::owned_patch::jobs::PatternLoopPlayback;
 
 #[test]

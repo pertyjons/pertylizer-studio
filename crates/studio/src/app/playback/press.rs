@@ -125,7 +125,7 @@ pub(super) enum Event {
     Recording(capture::Live),
     Underrun(UnderrunReport),
     ArrangementPrepared(
-        perty_core::DeviceSampleRate,
+        perty_core::units::DeviceSampleRate,
         BTreeSet<LiveParameterTarget>,
         Option<String>,
     ),
@@ -145,11 +145,11 @@ pub(super) enum Event {
     BarRefused(ProjectRevision, String, Option<String>),
     Applied,
     Prepared(
-        perty_core::DeviceSampleRate,
+        perty_core::units::DeviceSampleRate,
         BTreeSet<LiveParameterTarget>,
         Option<String>,
     ),
-    Rendering(VoiceCount, Option<perty_core::DeviceSampleRate>),
+    Rendering(VoiceCount, Option<perty_core::units::DeviceSampleRate>),
     Silent,
     Finished,
     TailLimit,

@@ -81,7 +81,7 @@ pub(super) fn preflight(
     if !Audition::probe_observation(
         &snapshot,
         instrument.id,
-        perty_core::DeviceSampleRate::DVD_QUALITY,
+        perty_core::units::DeviceSampleRate::DVD_QUALITY,
         &ObservationTarget::VoiceObserverNode {
             node,
             instance: perty_engine::plan::VoiceInstanceIndex::FIRST,
