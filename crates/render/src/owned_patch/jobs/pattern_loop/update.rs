@@ -32,11 +32,6 @@ impl PatternLoopPlayback {
         after: &ProjectSnapshot,
         instrument_updates: InstrumentUpdates,
     ) -> Result<PatternUpdateReport, JobError> {
-        if self.pending_replacement.is_some() {
-            return Err(preparation(
-                "Cannot apply snapshot update while structural replacement is in flight",
-            ));
-        }
         if before.revision() != self.snapshot.revision() {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
@@ -63,7 +58,7 @@ impl PatternLoopPlayback {
                 diagnostics: self.diagnostics.clone(),
             }),
             PatternUpdateClassification::PatternNotesChanged { length_changed } => {
-                if length_changed && self.tracks_full_pattern {
+                if length_changed {
                     return Ok(PatternUpdateReport {
                         outcome: PatternUpdateOutcome::RequiresRecompile {
                             reason: "playing pattern loop length changed",
@@ -137,11 +132,6 @@ impl PatternLoopPlayback {
         id: OverlayTakeId,
         notes: Vec<OverlayNote>,
     ) -> Result<OverlayUpdateReport, JobError> {
-        if self.pending_replacement.is_some() {
-            return Err(preparation(
-                "Cannot update take overlay while structural replacement is in flight",
-            ));
-        }
         let mut candidate_overlays = self.overlays.clone();
         candidate_overlays.insert(id, notes);
         let producer = self.clock.producer_position()?;
@@ -168,11 +158,6 @@ impl PatternLoopPlayback {
 
     /// Remove a temporary take overlay layer without stopping playback. Transactional on error.
     pub fn clear_take_overlay(&mut self, id: OverlayTakeId) -> Result<(), JobError> {
-        if self.pending_replacement.is_some() {
-            return Err(preparation(
-                "Cannot clear take overlay while structural replacement is in flight",
-            ));
-        }
         if !self.overlays.contains_key(&id) {
             return Ok(());
         }
@@ -201,11 +186,6 @@ impl PatternLoopPlayback {
         after: &ProjectSnapshot,
         removed_overlay: OverlayTakeId,
     ) -> Result<PatternUpdateReport, JobError> {
-        if self.pending_replacement.is_some() {
-            return Err(preparation(
-                "Cannot commit overlay revision while structural replacement is in flight",
-            ));
-        }
         if before.revision() != self.snapshot.revision() {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
@@ -244,7 +224,7 @@ impl PatternLoopPlayback {
                 })
             }
             PatternUpdateClassification::PatternNotesChanged { length_changed } => {
-                if length_changed && self.tracks_full_pattern {
+                if length_changed {
                     return Ok(PatternUpdateReport {
                         outcome: PatternUpdateOutcome::RequiresRecompile {
                             reason: "playing pattern loop length changed",

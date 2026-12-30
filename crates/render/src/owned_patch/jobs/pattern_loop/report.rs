@@ -205,8 +205,6 @@ pub struct PatternLoopProgress {
     pub event_diagnostics: Vec<LoopEventDiagnostic>,
     /// Non-fatal schedule diagnostics generated during pass-boundary re-preparation.
     pub pass_diagnostics: Vec<PatternPlaybackDiagnostic>,
-    /// Reports when a queued structural live replacement finished installing.
-    pub replacement: Option<ReplacementStatus>,
 }
 
 pub(super) fn monitor_refusal_from_diag(diag: PatternPlaybackDiagnostic) -> MonitorRefusalReason {

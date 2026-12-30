@@ -10,11 +10,6 @@ impl PatternLoopPlayback {
         velocity: NoteVelocity,
     ) -> MonitorDispatchOutcome {
         let rate = self.clock.rate();
-        if let Some(pending) = self.pending_replacement.as_mut()
-            && pending.fading
-        {
-            return pending.monitor_note_on(key, velocity, rate);
-        }
         let mapped =
             match mapped_key_for_note(key, self.range, self.transpose, &self.tuning, rate, None) {
                 Ok(mapped) => mapped,
@@ -43,11 +38,6 @@ impl PatternLoopPlayback {
     /// Release a live monitored key press independently of sequenced pattern gates.
     pub fn monitor_note_off(&mut self, key: MidiNote) -> MonitorDispatchOutcome {
         let rate = self.clock.rate();
-        if let Some(pending) = self.pending_replacement.as_mut()
-            && pending.fading
-        {
-            return pending.monitor_note_off(key, rate);
-        }
         let mapped =
             match mapped_key_for_note(key, self.range, self.transpose, &self.tuning, rate, None) {
                 Ok(mapped) => mapped,

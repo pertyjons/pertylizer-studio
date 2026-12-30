@@ -738,49 +738,28 @@ fn a_crowded_loop_plays_on_when_one_voice_takes_every_note() {
 }
 
 #[test]
-fn a_seek_into_a_note_sounds_once_whatever_stops_and_edits_come_between() {
-    use perty_project::authoring::operations::InstrumentProperty;
+fn a_seek_into_a_note_sounds_once_whatever_stops_come_between() {
     #[derive(Debug, Clone, Copy, PartialEq)]
     enum Between {
         Nothing,
         SecondStop,
         Panic,
-        StopInFade(usize),
-        /// The stop and the start come without a block between them.
-        PauseInFade(usize),
-        /// One frame is rendered between the seek and the edit.
-        FrameBeforeEdit,
-        StopAfterFade,
+        StopLater,
         NoSeek,
     }
     for between in [
         Between::Nothing,
         Between::SecondStop,
         Between::Panic,
-        Between::StopInFade(20),
-        Between::StopInFade(30),
-        Between::StopInFade(64),
-        Between::PauseInFade(30),
-        Between::FrameBeforeEdit,
-        Between::StopAfterFade,
+        Between::StopLater,
         Between::NoSeek,
     ] {
-        let playing = !matches!(
-            between,
-            Between::Nothing | Between::SecondStop | Between::Panic | Between::NoSeek
-        );
-        let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
-        let mut base = service.read().snapshot().clone();
-        if matches!(between, Between::PauseInFade(_)) {
-            // A new Unison note ends the old ones, so the order of the notes is heard.
-            let mode = perty_project::document::AllocationMode::Unison;
-            let property = InstrumentProperty::AllocationMode(mode);
-            base = with_property(&mut service, instrument, property);
-        }
+        let (service, pattern, instrument) = open_subtractive_service(120., 960);
+        let base = service.read().snapshot().clone();
         let rate = DeviceSampleRate::DVD_QUALITY;
         let mut player =
             PatternLoopPlayback::prepare_pattern(&base, pattern, instrument, rate).unwrap();
-        // The second note starts 25 frames after the position of the seek, in the fade.
+        // The second note starts 25 frames after the position of the seek.
         let note = |start| OverlayNote {
             start: ClipTick::new(start),
             duration: TickSpan::new(800),
@@ -791,50 +770,24 @@ fn a_seek_into_a_note_sounds_once_whatever_stops_and_edits_come_between() {
             .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), vec![note(0), note(101)])
             .unwrap();
         let mut pcm = [0.; 1024];
-        if between != Between::FrameBeforeEdit {
-            let _progress = player.render(&mut pcm).unwrap();
-        }
-        if !playing {
+        let _progress = player.render(&mut pcm).unwrap();
+        if between != Between::StopLater {
             player.stop_playback().unwrap();
         }
         if between != Between::NoSeek {
             player.seek(ClipTick::new(100)).unwrap();
         }
-        if between == Between::FrameBeforeEdit {
-            let _progress = player.render(&mut pcm[..2]).unwrap();
-        }
-        let up = Transpose::try_from(Semitones::new(12.0).unwrap()).unwrap();
-        let next = with_property(&mut service, instrument, InstrumentProperty::Transpose(up));
-        player
-            .replace_running(&next, &std::collections::BTreeMap::new())
-            .unwrap();
         match between {
             Between::NoSeek => {}
             Between::Nothing => {
                 let _progress = player.render(&mut pcm).unwrap();
-                assert!(!player.is_replacing());
             }
             Between::SecondStop => player.stop_playback().unwrap(),
             Between::Panic => player.panic().unwrap(),
-            Between::PauseInFade(frames) => {
-                let _progress = player.render(&mut pcm[..frames * 2]).unwrap();
-                player.stop_playback().unwrap();
-            }
-            Between::FrameBeforeEdit => {
-                let _progress = player.render(&mut pcm[..128]).unwrap();
-                assert!(!player.is_replacing());
-                player.stop_playback().unwrap();
-            }
-            Between::StopInFade(_) | Between::StopAfterFade => {
-                let frames = match between {
-                    Between::StopInFade(frames) => frames,
-                    _ => 512,
-                };
-                let _progress = player.render(&mut pcm[..frames * 2]).unwrap();
-                assert_eq!(player.is_replacing(), frames < 64);
+            Between::StopLater => {
+                let _progress = player.render(&mut pcm).unwrap();
                 player.stop_playback().unwrap();
                 let _progress = player.render(&mut pcm).unwrap();
-                assert!(!player.is_replacing());
             }
         }
         player.resume_playback().unwrap();
@@ -844,7 +797,7 @@ fn a_seek_into_a_note_sounds_once_whatever_stops_and_edits_come_between() {
         }
         // A stop ends notes that have sounded, and going on does not start them again.
         let expected = match between {
-            Between::StopAfterFade => 0,
+            Between::StopLater => 0,
             // The second note starts later, after the pause.
             Between::NoSeek => 1,
             _ => 2,
@@ -867,7 +820,7 @@ fn a_loop_sounds_the_same_in_blocks_of_every_size() {
         authoring::operations::InstrumentProperty,
         document::AllocationMode::{self, Legato, Mono, Polyphonic},
     };
-    let play = |mode: AllocationMode, edited: bool, odd_blocks: bool| {
+    let play = |mode: AllocationMode, odd_blocks: bool| {
         let (mut service, pattern, instrument) = open_subtractive_service(120., 959);
         let property = InstrumentProperty::AllocationMode(mode);
         let base = with_property(&mut service, instrument, property);
@@ -893,14 +846,6 @@ fn a_loop_sounds_the_same_in_blocks_of_every_size() {
         let _report = player
             .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), notes)
             .unwrap();
-        if edited {
-            // The notes at the start of the first pass then start in the fade.
-            let up = Transpose::try_from(Semitones::new(12.0).unwrap()).unwrap();
-            let next = with_property(&mut service, instrument, InstrumentProperty::Transpose(up));
-            player
-                .replace_running(&next, &std::collections::BTreeMap::new())
-                .unwrap();
-        }
         let mut pcm = Vec::new();
         let mut size = 0;
         while pcm.len() < 60_000 * 2 {
@@ -920,12 +865,10 @@ fn a_loop_sounds_the_same_in_blocks_of_every_size() {
         pcm
     };
     for mode in [Polyphonic, Mono, Legato] {
-        for edited in [false, true] {
-            let (whole, odd) = (play(mode, edited, false), play(mode, edited, true));
-            assert!(peak_abs(&whole) > 0.01, "{mode:?}");
-            let first = whole.iter().zip(&odd).position(|(a, b)| a != b);
-            assert_eq!(first, None, "{mode:?}, edited: {edited}");
-        }
+        let (whole, odd) = (play(mode, false), play(mode, true));
+        assert!(peak_abs(&whole) > 0.01, "{mode:?}");
+        let first = whole.iter().zip(&odd).position(|(a, b)| a != b);
+        assert_eq!(first, None, "{mode:?}");
     }
 }
 
@@ -948,41 +891,30 @@ fn a_stop_takes_back_the_notes_that_have_not_been_heard() {
         let _report = player
             .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), vec![note])
             .unwrap();
-        let up = Transpose::try_from(Semitones::new(12.0).unwrap()).unwrap();
-        let next = with_property(&mut service, instrument, InstrumentProperty::Transpose(up));
-        (player, next)
+        player
     };
     let prepare = |start| prepare_as(start, 800, AllocationMode::Unison);
     let mut pcm = [0.; 1024];
 
-    // The first quantum is silent, so the note of the seek is not heard before the stop,
-    // neither in the running loop nor in the one that is fading in.
-    for edited in [false, true] {
-        let (mut player, next) = prepare(0);
-        player.seek(ClipTick::new(100)).unwrap();
-        if edited {
-            player
-                .replace_running(&next, &std::collections::BTreeMap::new())
-                .unwrap();
-        }
-        let frames = if edited { 30 } else { 64 };
-        let _progress = player.render(&mut pcm[..frames * 2]).unwrap();
-        player.stop_playback().unwrap();
-        for _ in 0..20 {
-            let progress = player.render(&mut pcm).unwrap();
-            assert!(progress.event_diagnostics.is_empty());
-            assert!(pcm.iter().all(|sample| *sample == 0.), "edited: {edited}");
-        }
-        player.resume_playback().unwrap();
-        let _progress = player.render(&mut pcm).unwrap();
-        let _progress = player.render(&mut pcm).unwrap();
-        assert_eq!(player.active_sequenced_notes(), 1);
-        assert!(peak_abs(&pcm) > 0.01);
+    // The first quantum is silent, so the note of the seek is not heard before the stop.
+    let mut player = prepare(0);
+    player.seek(ClipTick::new(100)).unwrap();
+    let _progress = player.render(&mut pcm[..128]).unwrap();
+    player.stop_playback().unwrap();
+    for _ in 0..20 {
+        let progress = player.render(&mut pcm).unwrap();
+        assert!(progress.event_diagnostics.is_empty());
+        assert!(pcm.iter().all(|sample| *sample == 0.));
     }
+    player.resume_playback().unwrap();
+    let _progress = player.render(&mut pcm).unwrap();
+    let _progress = player.render(&mut pcm).unwrap();
+    assert_eq!(player.active_sequenced_notes(), 1);
+    assert!(peak_abs(&pcm) > 0.01);
 
     // A take that is removed before its note has been played ends that note as well. The
     // note starts at frame 25.
-    let (mut player, _) = prepare(1);
+    let mut player = prepare(1);
     let _progress = player.render(&mut pcm[..60]).unwrap();
     let _report = player
         .set_take_overlay(OverlayTakeId::try_new(1).unwrap(), Vec::new())
@@ -996,7 +928,7 @@ fn a_stop_takes_back_the_notes_that_have_not_been_heard() {
     // A panic ends the sequenced note first. A Mono voice would else go back to it. That note
     // ends by itself in the second case at frame 500, in the quantum after the panic.
     for duration in [800, 20] {
-        let (mut player, _) = prepare_as(0, duration, AllocationMode::Mono);
+        let mut player = prepare_as(0, duration, AllocationMode::Mono);
         let _progress = player.render(&mut pcm[..512]).unwrap();
         let _outcome = player.monitor_note_on(MidiNote::new(67).unwrap(), vel(0.9));
         let _progress = player.render(&mut pcm[..512]).unwrap();
@@ -1013,7 +945,7 @@ fn a_stop_takes_back_the_notes_that_have_not_been_heard() {
     }
 
     // A removed take does not take the voice from a key either. Its note starts at frame 500.
-    let (mut player, _) = prepare(20);
+    let mut player = prepare(20);
     let _progress = player.render(&mut pcm).unwrap();
     player
         .clear_take_overlay(OverlayTakeId::try_new(1).unwrap())
@@ -1025,7 +957,7 @@ fn a_stop_takes_back_the_notes_that_have_not_been_heard() {
     assert!(peak_abs(&pcm) > 0.01);
 
     // The note starts at frame 525. It must not take the voice from a key pressed later.
-    let (mut player, _) = prepare(21);
+    let mut player = prepare(21);
     let _progress = player.render(&mut pcm).unwrap();
     let _progress = player.render(&mut pcm[..28]).unwrap();
     player.stop_playback().unwrap();

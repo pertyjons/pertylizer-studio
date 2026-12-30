@@ -16,7 +16,6 @@ mod overdub;
 mod recording;
 mod recording_regressions;
 mod recording_release;
-mod replacement;
 
 use perty_core::{DeviceSampleRate, MidiNote, Semitones};
 use perty_engine::{
@@ -53,18 +52,15 @@ use perty_project::{
     transport::{TempoBpm, TempoChange, TempoShape},
     values::{LinearGain, ModulationRate, NoteTime, PitchOffset, ProjectSeed, Transpose},
 };
-use perty_render::owned_patch::jobs::arrangement_playback::{ReplaceAttempt, ReplacementStatus};
-use perty_render::owned_patch::jobs::audition::CutoffControls;
 use perty_render::owned_patch::jobs::loop_record::{
     CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, LoopRecordConfig,
     LoopRecordSealReason,
 };
-use perty_render::owned_patch::jobs::observation::ObservationTarget;
 use perty_render::owned_patch::jobs::pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopPassIndex, LoopWrapCount, MonitorDispatchOutcome,
     MonitorRefusalReason, OverlayNote, OverlayTakeId, PatternLoopPlayback, PatternLoopWindow,
-    PatternPlaybackDiagnostic, PatternReplaceCompiledAttempt, PatternUpdateClassification,
-    PatternUpdateOutcome, PreparedPatternLoopProgram, RenderDeadlineCheck, classify_pattern_update,
+    PatternPlaybackDiagnostic, PatternUpdateClassification, PatternUpdateOutcome,
+    RenderDeadlineCheck, classify_pattern_update,
 };
 
 fn open_subtractive_service_with_changes(

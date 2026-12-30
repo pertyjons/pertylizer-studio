@@ -3,7 +3,7 @@ use super::*;
 
 impl LiveObservationHub {
     /// Reconcile subscribed targets after a structural live plan replacement
-    /// (`ArrangementPlayback::replace_running` or `PatternLoopPlayback::replace_running`).
+    /// (`ArrangementPlayback::replace_running`).
     ///
     /// Verifies that `new_map` and the underlying [`TelemetryConsumer`] both match `new_plan`
     /// before mutating any state. Surviving tap handles stay attached across the transport's

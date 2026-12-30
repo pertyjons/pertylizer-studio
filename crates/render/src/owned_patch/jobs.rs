@@ -264,9 +264,8 @@ pub use pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource,
     LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, MonitorDispatchOutcome,
     MonitorRefusalReason, OverlayNote, OverlayTakeId, OverlayUpdateReport, PatternLoopPlayback,
-    PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic,
-    PatternReplaceCompiledAttempt, PatternUpdateClassification, PatternUpdateOutcome,
-    PatternUpdateReport, PreparedPatternLoopProgram, RenderDeadlineCheck, classify_pattern_update,
+    PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic, PatternUpdateClassification,
+    PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck, classify_pattern_update,
     instrument_compiles_seed,
 };
 
