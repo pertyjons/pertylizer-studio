@@ -61,11 +61,7 @@ pub(super) fn detect(
 }
 
 pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
-    let mut all = BTreeSet::from([
-        EditedEntity::ProjectEditor,
-        EditedEntity::Song,
-        EditedEntity::Seed,
-    ]);
+    let mut all = BTreeSet::from([EditedEntity::ProjectEditor, EditedEntity::Seed]);
     for capture in data.dsp_graph_captures() {
         let graph = capture.graph();
         all.insert(EditedEntity::Graph(graph.id));
@@ -140,8 +136,8 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
 }
 
 // Strip only records covered by the census above, then compare the complete
-// typed root. Song name, seed and transport and editor intent have their own census
-// records. Grid graphs own topology and metadata. Nodes and cables have their own records.
+// typed root. The seed and editor intent have their own census records. No edit changes
+// the song name or the transport. Grid graphs own topology and metadata. Nodes and cables have their own records.
 // No serialization defines this comparison. Collection order and the uneditable
 // binding-slot records of automation clips are checked
 // separately before the covered collections are stripped.
@@ -184,9 +180,7 @@ fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
     }
     remainder.note_graphs.clone_from(&old.note_graphs);
     remainder.mod_grids.clone_from(&old.mod_grids);
-    remainder.metadata.name = old.metadata.name.clone();
     remainder.seed = old.seed;
-    remainder.transport = old.transport.clone();
     remainder.allocation = old.allocation.clone();
     remainder.sampling = old.sampling.clone();
     remainder.patterns = old.patterns.clone();

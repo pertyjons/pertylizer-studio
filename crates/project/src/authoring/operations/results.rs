@@ -28,7 +28,6 @@ pub enum DiagnosticCode {
 pub enum AffectedReference {
     Entity(EntityIdentity),
     ProjectEditor,
-    Song,
     /// The project seed, which notes, Note Grids and Scripts share.
     Seed,
 }

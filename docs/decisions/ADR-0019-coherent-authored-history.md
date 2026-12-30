@@ -101,7 +101,8 @@ detail does not.
 
 ## Amendment, 2026-12-30
 
-Edits no longer carry an origin. No frontend set or showed it. The rule of one shared history
+Edits no longer carry an origin. No frontend showed it, and only the
+removed MCP service set it. The rule of one shared history
 stands: every edit, local or over MCP, is one unit in the same undo sequence. The gesture
 drafts and the reclamation of unused assets that this record names are removed too, because no
 frontend used them.
