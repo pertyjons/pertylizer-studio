@@ -36,8 +36,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
 - **SOUND-INV-012 — Closed render entry.** Admission resolves the kernel, state, ports and
   controls of each node. A new node kind adds no control flow to the renderer.
 - **SOUND-INV-013 — Own DSP.** Every kernel lives in this crate. The crate reaches only
-  `perty-core`, `perty-script`, `libm`, `thiserror` and, through `perty-core`, `serde`. The test
-  `crate_boundary` checks this.
+  `perty-core`, `perty-script`, `libm`, `thiserror` and `serde`, which `perty-core` needs. The test
+  `crate_boundary` checks what is reached.
 - **SOUND-INV-014 — Layout conversion.** Mono to stereo is inserted by the compiler as a
   scheduled step. Stereo to mono is an error unless the graph has a `StereoToMono` node.
 - **SOUND-INV-015 — Test every layout.** A node kind is tested at each channel count that its

@@ -59,8 +59,8 @@ choice! {
     /// Used for inverting modulation, panning direction, etc.
     Polarity {
         #[default]
-        Normal = "Normal", "The signal as it is.";
-        Inverted = "Inverted", "The signal with its sign changed.";
+        Normal = "Normal", "Keeps the direction.";
+        Inverted = "Inverted", "Reverses the direction.";
     }
 }
 
