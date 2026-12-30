@@ -22,9 +22,6 @@ impl PreparedOperation {
     pub const fn id(&self) -> OperationId {
         self.result.id
     }
-    pub fn source(&self) -> &ProjectSnapshot {
-        &self.before
-    }
 }
 #[derive(Debug)]
 pub(super) struct PreparedChange {

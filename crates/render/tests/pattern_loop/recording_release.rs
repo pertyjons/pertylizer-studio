@@ -6,8 +6,8 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
 {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
-        RecordingQuantization, SourceInterval,
+        LoopNoteArmContext, RecordedNoteCount, RecordedPassCount, RecordingQuantization,
+        SourceInterval,
     };
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
@@ -130,7 +130,6 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
         .unwrap();
     assert_eq!(seg_60.start, SongTick::new(100));
     assert_eq!(seg_60.end, SongTick::new(300));
-    assert_eq!(seg_60.ending, LoopSegmentEnding::KeyRelease);
 
     let seg_64 = sealed
         .segments()
@@ -143,13 +142,6 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
         SongTick::new(480),
         "B7: fenced note in final pass must close at fence tick 480, not seal tick"
     );
-    assert_eq!(
-        seg_64.ending,
-        LoopSegmentEnding::SyntheticClosure {
-            key_held: true,
-            pedal_held: Some(false),
-        }
-    );
     player.interrupt().unwrap();
 }
 
@@ -157,8 +149,8 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
 fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
-        RecordingQuantization, SourceInterval,
+        LoopNoteArmContext, RecordedNoteCount, RecordedPassCount, RecordingQuantization,
+        SourceInterval,
     };
 
     // Part A (B5): Audible-frontier auto-seal allows inputs in the final queue-delay tail!
@@ -246,7 +238,6 @@ fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     assert_eq!(sealed.sealed_by(), LoopRecordSealReason::MaxPassesReached);
     assert_eq!(sealed.segments().len(), 1);
     assert_eq!(sealed.segments()[0].end, SongTick::new(960));
-    assert_eq!(sealed.segments()[0].ending, LoopSegmentEnding::KeyRelease);
 
     // Part B (B6): Capacity exhaustion reserves NoteOff slots so already-captured notes close cleanly!
     let tiny_limits = RecordedNoteCount::new(2);
@@ -299,7 +290,7 @@ fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
         overflow.capture,
         CaptureEventDisposition::RefusedCapacityExhausted
     );
-    // B6: Releases for the 2 already-captured notes MUST still succeed as KeyRelease!
+    // B6: Releases for the 2 already-captured notes MUST still succeed!
     for (frame, pitch) in [(4_000, 60), (5_000, 64)] {
         let off = player2
             .push_recording_input(
@@ -319,13 +310,17 @@ fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     assert!(sealed2.capacity_exhausted());
     let proj2 = sealed2.project(tiny_limits).unwrap();
     assert_eq!(proj2.segments.len(), 2);
-    assert!(
-        proj2
-            .segments
-            .iter()
-            .all(|s| s.ending == LoopSegmentEnding::KeyRelease),
-        "B6: earlier captured notes must project as exact KeyRelease, not SyntheticClosure"
-    );
+    for (segment, frame) in proj2.segments.iter().zip([4_000, 5_000]) {
+        let released = player2
+            .clock()
+            .map_input_timestamp(SampleTime::new(frame))
+            .unwrap();
+        assert_eq!(
+            segment.end.as_u64(),
+            released.tick().as_u64(),
+            "B6: earlier captured notes must end at their own release"
+        );
+    }
 
     player.interrupt().unwrap();
     player2.interrupt().unwrap();

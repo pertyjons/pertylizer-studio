@@ -214,7 +214,7 @@ impl<B: SaveBackend> SaveHost<B> {
             cleanup,
         }
     }
-    /// Close a document. The host stops its playback first.
+    /// Close a document that has no queued write.
     pub fn close(
         &mut self,
         id: &SaveSessionId,

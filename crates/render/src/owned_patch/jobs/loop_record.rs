@@ -12,8 +12,8 @@
 //!   new pass, releases at exact wrap or in the final half-tick rounding to wrap close the
 //!   prior pass cleanly without a phantom carry-in, and held keys continue across wraps with
 //!   stable [`RecordedOccurrence`] identity.
-//! - Physical key duration stays separate from sustain pedal observations; unclosed keys at
-//!   disarm, fence, stop, or panic emit explicit [`LoopSegmentEnding::SyntheticClosure`].
+//! - The sustain pedal does not lengthen a note; keys still held at disarm, fence, stop, or
+//!   panic end there.
 mod event;
 mod fence;
 mod input;
@@ -37,8 +37,8 @@ use perty_project::{
     authoring::{
         jobs::JobError,
         recording::{
-            LoopNoteArmContext, LoopSegmentEnding, OwnedLoopNoteProjection, ProjectedLoopSegment,
-            RecordedNoteCount, RecordedOccurrence, RecordedOccurrenceOrdinal, RecordedPassId,
+            LoopNoteArmContext, OwnedLoopNoteProjection, ProjectedLoopSegment, RecordedNoteCount,
+            RecordedOccurrence, RecordedOccurrenceOrdinal, RecordedPassId,
             RecordedSourceGeneration, RecordingQuantization,
         },
     },

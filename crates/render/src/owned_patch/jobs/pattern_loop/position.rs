@@ -119,8 +119,6 @@ impl LoopPosition {
 /// - `(projected_pass, tick)` identifies the nearest certified tick strictly inside
 ///   `[window.start, window.end)` (when a frame in the final half-tick of `capture_pass`
 ///   rounds to `window.end`, `projected_pass = capture_pass + 1` and `tick = window.start`).
-/// - `frame_error` is the exact signed distance from the captured frame to
-///   `(projected_pass, tick)`'s forward frame (`TAKE-INV-004`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct MappedInputPosition {
@@ -128,7 +126,6 @@ pub struct MappedInputPosition {
     pub(super) frame_in_pass: FrameCount,
     pub(super) projected_pass: LoopPassIndex,
     pub(super) tick: ClipTick,
-    pub(super) frame_error: FrameDelta,
     pub(super) applied_offset: FrameDelta,
 }
 
@@ -147,10 +144,6 @@ impl MappedInputPosition {
 
     pub const fn tick(self) -> ClipTick {
         self.tick
-    }
-
-    pub const fn frame_error(self) -> FrameDelta {
-        self.frame_error
     }
 
     pub const fn applied_offset(self) -> FrameDelta {

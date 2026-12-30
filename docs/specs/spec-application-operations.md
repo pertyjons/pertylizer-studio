@@ -83,9 +83,8 @@ contract.
    Invalid input is refused and leaves the open project as it was. Valid content
    that cannot be played still opens for editing and saving; Play then reports
    why it cannot start. The new document is prepared beside the open one and
-   cannot save or export until the open one has closed. Studio ends the
-   playback of a document before it closes it, so a new document never inherits
-   the old one's audio.
+   cannot save or export until the open one has closed. Studio
+   cancels the old playback when it replaces the document.
 6. **APP-INV-006** — Save captures a canonical revision and assets. Advance the
    shared saved-revision marker only after successful atomic persistence of that
    captured revision. Later edits stay dirty. Save As rebinds path only on success;
@@ -302,4 +301,4 @@ The backend owns separate bounded buffers, errors and durable asset storage.
 The host limits the number of open documents, queued saves and recovery rows.
 Preflight failures precede file publication. Private-lifetime provenance refuses
 foreign or expired sessions independently of public namespace/revision fields.
-Closing refuses while a write is queued. The host ends playback first.
+Closing refuses while a write is queued.

@@ -204,11 +204,6 @@ impl ActiveLoopRecorder {
             (ev.effective_pass(), wrap_rank, ev.at, ev.source, ev.serial)
         });
 
-        let mut sustain_state: BTreeMap<RecordingSourceId, bool> = self
-            .sources
-            .iter()
-            .map(|(&id, s)| (id, s.initial_sustain))
-            .collect();
         let mut pre_held: BTreeMap<RecordingSourceId, BTreeSet<MidiNote>> = self
             .sources
             .iter()
@@ -245,9 +240,8 @@ impl ActiveLoopRecorder {
                 };
 
                 match ev.kind {
-                    RawEventKind::SustainPedal { pressed } => {
-                        sustain_state.insert(ev.source, pressed);
-                    }
+                    // Notes do not sound longer for the pedal.
+                    RawEventKind::SustainPedal { .. } => {}
                     RawEventKind::NoteOff { key } => {
                         if let Some(note) = active.remove(&(ev.source, key)) {
                             let end_tick =
@@ -261,7 +255,6 @@ impl ActiveLoopRecorder {
                                 velocity: note.velocity,
                                 attack: note.seg_attack,
                                 continues: false,
-                                ending: LoopSegmentEnding::KeyRelease,
                             });
                         } else if let Some(held_set) = pre_held.get_mut(&ev.source) {
                             held_set.remove(&key);
@@ -275,7 +268,6 @@ impl ActiveLoopRecorder {
                         if let Some(prev) = active.remove(&(ev.source, key)) {
                             let end_tick =
                                 clamp_nonempty_end(prev.seg_start_tick, event_tick, source_end);
-                            let pedal = sustain_state.get(&ev.source).copied();
                             segments.push(ProjectedLoopSegment {
                                 pass: pass_id,
                                 occurrence: prev.occurrence,
@@ -285,10 +277,6 @@ impl ActiveLoopRecorder {
                                 velocity: prev.velocity,
                                 attack: prev.seg_attack,
                                 continues: false,
-                                ending: LoopSegmentEnding::SyntheticClosure {
-                                    key_held: true,
-                                    pedal_held: pedal,
-                                },
                             });
                         }
                         active.insert(
@@ -327,7 +315,6 @@ impl ActiveLoopRecorder {
                     };
                     let fence_end =
                         clamp_nonempty_end(note.seg_start_tick, raw_fence_tick, source_end);
-                    let pedal = sustain_state.get(&src).copied();
                     segments.push(ProjectedLoopSegment {
                         pass: pass_id,
                         occurrence: note.occurrence,
@@ -337,10 +324,6 @@ impl ActiveLoopRecorder {
                         velocity: note.velocity,
                         attack: note.seg_attack,
                         continues: false,
-                        ending: LoopSegmentEnding::SyntheticClosure {
-                            key_held: true,
-                            pedal_held: pedal,
-                        },
                     });
                 } else {
                     remaining_after_fence.insert((src, key), note);
@@ -361,7 +344,6 @@ impl ActiveLoopRecorder {
                         velocity: note.velocity,
                         attack: note.seg_attack,
                         continues: true,
-                        ending: LoopSegmentEnding::LoopContinuation,
                     });
                     next_active.insert(
                         (src, key),
@@ -381,10 +363,9 @@ impl ActiveLoopRecorder {
                 let close_target = seal_tick
                     .filter(|&t| t >= source_start && t <= source_end)
                     .unwrap_or(source_end);
-                for ((src, _), note) in std::mem::take(&mut active) {
+                for (_, note) in std::mem::take(&mut active) {
                     let end_tick =
                         clamp_nonempty_end(note.seg_start_tick, close_target, source_end);
-                    let pedal = sustain_state.get(&src).copied();
                     segments.push(ProjectedLoopSegment {
                         pass: pass_id,
                         occurrence: note.occurrence,
@@ -394,10 +375,6 @@ impl ActiveLoopRecorder {
                         velocity: note.velocity,
                         attack: note.seg_attack,
                         continues: false,
-                        ending: LoopSegmentEnding::SyntheticClosure {
-                            key_held: true,
-                            pedal_held: pedal,
-                        },
                     });
                 }
             }

@@ -9,9 +9,9 @@ use super::*;
 fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_cleanly() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        CarryOutPolicy, LoopNoteArmContext, LoopPassSelection, LoopSegmentEnding,
-        RecordedNoteCount, RecordedPassCount, RecordedPassId, RecordingQuantization,
-        SourceInterval, preview_loop_commit,
+        CarryOutPolicy, LoopNoteArmContext, LoopPassSelection, RecordedNoteCount,
+        RecordedPassCount, RecordedPassId, RecordingQuantization, SourceInterval,
+        preview_loop_commit,
     };
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
@@ -234,7 +234,6 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
     assert_eq!(seg_60.pass, pass1);
     assert_eq!(seg_60.start, SongTick::new(230));
     assert_eq!(seg_60.end, SongTick::new(480));
-    assert_eq!(seg_60.ending, LoopSegmentEnding::KeyRelease);
 
     // Key 64 (src_qwerty): carried from pass 1 [220, 960) LoopContinuation into pass 2 [0, 960)
     // KeyRelease (released at exact pass 2->3 wrap, so NO carry-in in pass 3!).
@@ -246,15 +245,13 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
     assert_eq!(segs_64.len(), 2);
     assert_eq!(segs_64[0].pass, pass1);
     assert!(segs_64[0].attack && segs_64[0].continues);
-    assert_eq!(segs_64[0].ending, LoopSegmentEnding::LoopContinuation);
     assert_eq!(segs_64[1].pass, pass2);
     assert!(!segs_64[1].attack && !segs_64[1].continues);
     assert_eq!(segs_64[1].start, SongTick::new(0));
     assert_eq!(segs_64[1].end, SongTick::new(960));
-    assert_eq!(segs_64[1].ending, LoopSegmentEnding::KeyRelease);
     assert_eq!(segs_64[0].occurrence, segs_64[1].occurrence);
 
-    // Key 67 (src_midi): attack at exact pass 3 wrap, held at disarm -> SyntheticClosure with pedal_held = Some(true).
+    // Key 67 (src_midi): attack at exact pass 3 wrap, held at disarm -> it ends there.
     let seg_67 = projection
         .segments
         .iter()
@@ -263,13 +260,6 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
     assert_eq!(seg_67.pass, pass3);
     assert!(seg_67.attack && !seg_67.continues);
     assert_eq!(seg_67.start, SongTick::new(0));
-    assert_eq!(
-        seg_67.ending,
-        LoopSegmentEnding::SyntheticClosure {
-            key_held: true,
-            pedal_held: Some(true),
-        }
-    );
 
     // Feed directly into preview_loop_commit.
     let draft = arm.draft(
@@ -293,8 +283,8 @@ fn pattern_loop_live_recording_concurrent_sources_fences_wraps_and_commits_clean
 fn pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retention() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
-        RecordingQuantization, SourceInterval,
+        LoopNoteArmContext, RecordedNoteCount, RecordedPassCount, RecordingQuantization,
+        SourceInterval,
     };
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
@@ -408,12 +398,5 @@ fn pattern_loop_live_recording_count_in_monitor_isolation_and_stop_panic_retenti
     assert_eq!(sealed.sealed_by(), LoopRecordSealReason::Panic);
     assert_eq!(sealed.segments().len(), 1);
     assert_eq!(sealed.segments()[0].pitch, MidiNote::new(48).unwrap());
-    assert_eq!(
-        sealed.segments()[0].ending,
-        LoopSegmentEnding::SyntheticClosure {
-            key_held: true,
-            pedal_held: Some(false),
-        }
-    );
     player.interrupt().unwrap();
 }

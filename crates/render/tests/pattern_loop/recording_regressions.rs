@@ -7,8 +7,8 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
  {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
-        RecordedPassId, RecordingQuantization, SourceInterval,
+        LoopNoteArmContext, RecordedNoteCount, RecordedPassCount, RecordedPassId,
+        RecordingQuantization, SourceInterval,
     };
 
     let (service, pattern_id, instrument_id) = open_subtractive_service(120.0, 960);
@@ -290,7 +290,6 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     );
     assert_eq!(segs_64[0].pass, pass1);
     assert_eq!(segs_64[0].end, SongTick::new(960));
-    assert_eq!(segs_64[0].ending, LoopSegmentEnding::KeyRelease);
 
     // Key 67 (rounded NoteOn @ 23,990): starts in pass 2 at tick 0.
     let seg_67 = sealed_b7
@@ -300,7 +299,6 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
         .unwrap();
     assert_eq!(seg_67.pass, pass2);
     assert_eq!(seg_67.start, SongTick::new(0));
-    assert_eq!(seg_67.ending, LoopSegmentEnding::KeyRelease);
 
     // 4. B7-a / B7-b / B5-residual:
     //    - Same-wrap-frame NoteOn + NoteOff pair (both at exact frame 24,000) closes cleanly in
@@ -353,7 +351,6 @@ fn pattern_loop_live_recording_reread_regressions_audible_seal_multipass_budget_
     assert_eq!(segs_72[0].pass, pass2);
     assert_eq!(segs_72[0].start, SongTick::new(0));
     assert_eq!(segs_72[0].end, SongTick::new(1));
-    assert_eq!(segs_72[0].ending, LoopSegmentEnding::KeyRelease);
 
     // B5 residual: half-tick-rounded NoteOn at frame 23,995 (rounds to pass 2 tick 0) disarmed
     // while frontier is still in pass 1 (frame 23,996) must close at [0, 1), NOT [0, 960).

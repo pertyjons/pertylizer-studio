@@ -74,7 +74,6 @@ fn prepare_and_abandon_never_publish_but_admission_consumes_its_operation_id() {
         .prepare(before.revision().expected(), edit(&before, 61))
         .unwrap();
     let admitted = prepared.id();
-    assert_eq!(prepared.source().document(), before.document());
     assert_eq!(core.snapshot().revision(), before.revision());
     assert_eq!(core.snapshot().document(), before.document());
     assert!(core.history().is_empty());
@@ -188,7 +187,6 @@ fn equal_public_revisions_never_authorize_foreign_preparations() {
         panic!("equal public revision bypassed private ownership");
     };
     assert_eq!(returned.id(), id);
-    assert_eq!(returned.source().revision(), before.revision());
     let OperationReservation::Ready(reserved) = original.reserve(returned) else {
         panic!("foreign submission destroyed the original valid capability");
     };

@@ -37,7 +37,6 @@ fn loop_clock_ten_passes_zero_drift_at_44100_and_48000_across_tempos_and_block_s
                     assert_eq!(mapped.projected_pass(), LoopPassIndex::new(pass));
                     assert_eq!(mapped.frame_in_pass(), FrameCount::new(ref_frame));
                     assert_eq!(mapped.tick(), ClipTick::new(tick));
-                    assert_eq!(mapped.frame_error(), FrameDelta::ZERO);
                     assert_eq!(mapped.applied_offset(), FrameDelta::ZERO);
                 }
             }
@@ -311,11 +310,10 @@ fn loop_clock_custom_sub_window_and_anchor_respect_real_tempo_changes_and_rate_m
     );
 
     // Final half-tick of pass 0 keeps `(capture_pass=0, frame_in_pass=17_999)` exact while
-    // wrapping `(projected_pass=1, tick=window.start)` with positive `frame_error`!
+    // wrapping `(projected_pass=1, tick=window.start)`.
     let near_end_mapped = clock.map_input_timestamp(SampleTime::new(17_999)).unwrap();
     assert_eq!(near_end_mapped.capture_pass(), LoopPassIndex::ZERO);
     assert_eq!(near_end_mapped.frame_in_pass(), FrameCount::new(17_999));
     assert_eq!(near_end_mapped.projected_pass(), LoopPassIndex::new(1));
     assert_eq!(near_end_mapped.tick(), ClipTick::new(960));
-    assert_eq!(near_end_mapped.frame_error(), FrameDelta::new(1));
 }

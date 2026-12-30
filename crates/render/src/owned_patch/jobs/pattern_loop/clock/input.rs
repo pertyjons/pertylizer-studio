@@ -93,7 +93,6 @@ impl LoopClock {
             frame_in_pass: located.frame_in_pass,
             projected_pass,
             tick,
-            frame_error: proj.error(),
             applied_offset: self.calibrated_offset,
         })
     }

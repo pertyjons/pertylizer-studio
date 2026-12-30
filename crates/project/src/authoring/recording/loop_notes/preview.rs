@@ -118,19 +118,10 @@ pub fn preview_loop_commit(
                 reason: "carry-in segment must begin at loop start",
             });
         }
-        if segment.continues {
-            if segment.ending != LoopSegmentEnding::LoopContinuation
-                || segment.end != draft.source.end()
-            {
-                return Err(RecordingError::Projection {
-                    occurrence: segment.occurrence,
-                    reason: "continuing segment must end at loop end with LoopContinuation",
-                });
-            }
-        } else if segment.ending == LoopSegmentEnding::LoopContinuation {
+        if segment.continues && segment.end != draft.source.end() {
             return Err(RecordingError::Projection {
                 occurrence: segment.occurrence,
-                reason: "non-continuing segment cannot declare LoopContinuation ending",
+                reason: "continuing segment must end at loop end",
             });
         }
         by_occurrence

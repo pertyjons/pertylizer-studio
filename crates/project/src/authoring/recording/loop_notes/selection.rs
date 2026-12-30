@@ -75,19 +75,8 @@ pub enum CarryOutPolicy {
     /// Refuse projection/commit when a selected note carries out into an unselected pass.
     #[default]
     Refuse,
-    /// Trim the note to the end of its last contiguous selected pass and record synthetic closure.
+    /// Trim the note to the end of its last contiguous selected pass.
     TrimToSelection,
-}
-
-/// Closure provenance of a projected loop segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoopSegmentEnding {
-    KeyRelease,
-    LoopContinuation,
-    SyntheticClosure {
-        key_held: bool,
-        pedal_held: Option<bool>,
-    },
 }
 
 /// One unsnapped pass-relative segment produced from a sealed loop capture.
@@ -104,7 +93,6 @@ pub struct ProjectedLoopSegment {
     pub attack: bool,
     /// `true` when the physical occurrence continues past this pass's end into the next pass.
     pub continues: bool,
-    pub ending: LoopSegmentEnding,
 }
 
 /// Owned, unsnapped loop projection across all captured passes.

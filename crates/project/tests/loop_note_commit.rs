@@ -82,7 +82,6 @@ fn three_pass_projection() -> OwnedLoopNoteProjection {
                 velocity: vel(0.8),
                 attack: true,
                 continues: true,
-                ending: LoopSegmentEnding::LoopContinuation,
             },
             ProjectedLoopSegment {
                 pass: pass(11),
@@ -93,7 +92,6 @@ fn three_pass_projection() -> OwnedLoopNoteProjection {
                 velocity: vel(0.8),
                 attack: false,
                 continues: true,
-                ending: LoopSegmentEnding::LoopContinuation,
             },
             ProjectedLoopSegment {
                 pass: pass(12),
@@ -104,7 +102,6 @@ fn three_pass_projection() -> OwnedLoopNoteProjection {
                 velocity: vel(0.8),
                 attack: false,
                 continues: false,
-                ending: LoopSegmentEnding::KeyRelease,
             },
             ProjectedLoopSegment {
                 pass: pass(11),
@@ -115,7 +112,6 @@ fn three_pass_projection() -> OwnedLoopNoteProjection {
                 velocity: vel(0.9),
                 attack: true,
                 continues: false,
-                ending: LoopSegmentEnding::KeyRelease,
             },
         ],
         controllers: false,
@@ -291,7 +287,6 @@ fn replace_mode_only_removes_notes_starting_inside_half_open_window() {
             velocity: vel(0.85),
             attack: true,
             continues: false,
-            ending: LoopSegmentEnding::KeyRelease,
         }],
         controllers: false,
     };
