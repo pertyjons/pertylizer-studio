@@ -13,7 +13,13 @@ fn reached(package: &str) -> BTreeSet<String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let output = Command::new(cargo)
         .args(["tree", "--locked", "--package", package])
-        .args(["--edges", "normal,build", "--target", "all"])
+        .args([
+            "--edges",
+            "normal,build",
+            "--target",
+            "all",
+            "--all-features",
+        ])
         .args(["--prefix", "none", "--format", "{p}", "--color", "never"])
         .current_dir(repo_root())
         .output()

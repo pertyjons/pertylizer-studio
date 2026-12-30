@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-case "${1:-}" in
+case "$*" in
   studio) scope=(-p pertylizer-studio) ;;
   full) scope=(--workspace) ;;
   *) echo 'Usage: scripts/gate.sh studio|full' >&2; exit 2 ;;
@@ -16,6 +16,7 @@ if [[ -n $misplaced ]]; then
     printf 'Move these unit tests to their own files:\n%s\n' "$misplaced" >&2
     exit 1
 fi
+python3 -B -m unittest -q scripts.test_check_docs
 python3 -B scripts/check_docs.py
 cargo fmt --all --check
 cargo clippy "${scope[@]}" --all-targets -- -D warnings

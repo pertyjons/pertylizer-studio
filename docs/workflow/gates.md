@@ -29,5 +29,5 @@ target only, and runs nothing on Windows.
   the engine or the renderer must not change the sound.
 - `python3 -B scripts/ui/check_visual.py` compares fresh pictures of Studio with
   `crates/studio/visual/*.png`.
-- `python3 -B scripts/ui/check_ui.py` runs the full test of the user interface and builds a
+- `python3 -B scripts/ui/check_ui.py` runs the chosen tests of the user interface and builds a
   local HTML report.
