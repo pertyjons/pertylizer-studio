@@ -14,7 +14,8 @@ use pert_ui::{
     ColorRole, LineCap, MetricRole, SemanticAction, StrokeStyle,
     component::*,
     parameter::{
-        AuthorityStatus, DeliveryStatus, EditOutcome, EditSession, Parameter, ParameterSpec,
+        AuthorityStatus, DeliveryStatus, EditOutcome, EditSession, EditToken, Parameter,
+        ParameterSpec,
     },
 };
 pub(crate) use scale::LogScale;
@@ -53,11 +54,17 @@ pub(crate) struct ProgressiveKnob {
     value: f32,
     editable: bool,
     read_only: bool,
+    /// A finished edit waits for the document's answer. It takes no other edit until
+    /// then, but keeps the focus.
+    waiting: bool,
     hovered: bool,
     active: Option<Active>,
     clicks: ClickCounter,
 
     refused: Option<String>,
+    /// The proposal whose refusal has been shown. Its answer stays readable, and
+    /// must not mark a later edit.
+    told: Option<EditToken>,
 }
 
 impl ProgressiveKnob {
@@ -68,11 +75,13 @@ impl ProgressiveKnob {
             value: 0.0,
             editable: false,
             read_only: false,
+            waiting: false,
             hovered: false,
             active: None,
             clicks: ClickCounter::new(),
 
             refused: None,
+            told: None,
         }
     }
 
@@ -83,6 +92,15 @@ impl ProgressiveKnob {
 
     fn begin(&mut self, cx: &mut EventContext, gesture: Gesture) -> Result<bool, RuntimeError> {
         if !self.editable || self.active.is_some() {
+            return Ok(false);
+        }
+        // An edit can have been sent since the last update.
+        if let Some(status) = self.parameter.authority_status()
+            && matches!(status.get()?, AuthorityStatus::Pending(_))
+        {
+            self.editable = false;
+            self.waiting = true;
+            self.clicks.reset();
             return Ok(false);
         }
         let snapshot = self.parameter.snapshot().get()?;
@@ -246,6 +264,7 @@ impl Component for ProgressiveKnob {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let snapshot = cx.read_paint(&self.parameter.snapshot())?;
         let spec = self.parameter.spec()?;
+        let was_editable = self.editable;
         let status = self
             .parameter
             .authority_status()
@@ -260,11 +279,19 @@ impl Component for ProgressiveKnob {
                 status,
                 None | Some(AuthorityStatus::Ready | AuthorityStatus::Resolved { .. })
             );
+        self.waiting =
+            available && spec.is_editable() && matches!(status, Some(AuthorityStatus::Pending(_)));
+        if was_editable && !self.editable {
+            // A click before an edit is not half of a double-click after it.
+            self.clicks.reset();
+        }
         if let Some(AuthorityStatus::Resolved {
+            request,
             outcome: EditOutcome::Rejected(reason),
-            ..
         }) = status
+            && self.told.as_ref() != Some(request.token())
         {
+            self.told = Some(request.token().clone());
             self.refused = Some(reason.to_string());
         }
         if let Some(active) = &self.active
@@ -315,13 +342,13 @@ impl Component for ProgressiveKnob {
                 .invalid(self.refused.is_some())
                 .enabled_actions(actions)
                 .read_only(self.read_only)
-                .disabled(!self.editable && !self.read_only),
+                .disabled(!self.focusable()),
         );
         details
     }
 
     fn focusable(&self) -> bool {
-        self.editable || self.read_only
+        self.editable || self.read_only || self.waiting
     }
 
     fn input_reset(&mut self) {

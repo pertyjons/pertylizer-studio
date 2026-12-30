@@ -444,3 +444,177 @@ fn a_drag_keeps_the_wheel_and_the_keys() -> Checked {
     assert_eq!(pair.left.get(), left + 1);
     Ok(())
 }
+
+/// A dial on its own, whose edits wait until the test answers them.
+struct Asked {
+    ui: Runtime,
+    dial: WidgetId,
+    parameter: Parameter<f32>,
+    host: pert_ui::parameter::RemoteHost<f32>,
+    /// The keys that the dial left to what lies behind it.
+    left: std::rc::Rc<std::cell::Cell<u32>>,
+    sent: std::rc::Rc<std::cell::RefCell<Option<pert_ui::parameter::RemoteCommit<f32>>>>,
+}
+
+impl Asked {
+    fn new() -> Checked<Self> {
+        let mut ui = crate::test_runtime();
+        ui.set_viewport(pert_ui::Viewport::new(120.0, 120.0, 1.0)?)?;
+        let spec = ParameterSpec::new("Rate", 0.0, f32::MAX, 1.0)?;
+        let id = pert_ui::parameter::ParameterId::new(1, 1, "rate")?;
+        let (parameter, host) = ui.remote_parameter(id, spec)?;
+        host.resynchronize(5.0)?;
+        let sent = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let slot = sent.clone();
+        host.on_submit(move |request| {
+            slot.replace(Some(request.clone()));
+            Ok(())
+        })?;
+        let knob = ProgressiveKnob::new(parameter.clone(), scale()?);
+        let left = std::rc::Rc::new(std::cell::Cell::new(0));
+        let behind = Behind {
+            controls: Some(Element::new("rate", knob)),
+            keys: left.clone(),
+        };
+        let root = ui.mount_tree(Element::new("behind", behind))?;
+        ui.flush(std::time::Duration::ZERO)?;
+        let dial = ui.children(&root)?[0].clone();
+        Ok(Self {
+            ui,
+            dial,
+            parameter,
+            host,
+            left,
+            sent,
+        })
+    }
+
+    fn driver(&mut self) -> pert_ui::testing::Driver<'_> {
+        pert_ui::testing::Driver::new(&mut self.ui)
+    }
+
+    fn key(&mut self, key: KeyCode) -> Checked {
+        self.driver().key(key)?;
+        self.driver().settle()?;
+        Ok(())
+    }
+
+    fn click(&mut self) -> Checked {
+        let dial = self.dial.clone();
+        self.driver().click(&dial)?;
+        self.driver().settle()?;
+        Ok(())
+    }
+
+    fn answer(&mut self, accept: bool) -> Checked {
+        use pert_ui::parameter::AuthorityResponse;
+        let request = self.sent.take().ok_or("Nothing was sent")?;
+        let answer = if accept {
+            AuthorityResponse::Accepted(*request.value())
+        } else {
+            AuthorityResponse::Rejected
+        };
+        self.host.respond(&request, answer)?;
+        self.driver().settle()?;
+        Ok(())
+    }
+
+    fn semantics(&mut self) -> Checked<Semantics> {
+        let dial = self.dial.clone();
+        Ok(self.driver().semantics(&dial)?)
+    }
+
+    fn value(&self) -> Checked<f32> {
+        Ok(self.parameter.snapshot().get()?.base)
+    }
+}
+
+/// The document's answer can take longer than the next update.
+#[test]
+fn a_dial_that_waits_for_an_answer_keeps_the_focus() -> Checked {
+    let mut asked = Asked::new()?;
+    asked.click()?;
+    for _ in 0..2 {
+        let before = asked.value()?;
+        asked.key(KeyCode::ArrowUp)?;
+        assert_eq!(asked.ui.focused(), Some(asked.dial.clone()));
+        let waiting = asked.semantics()?;
+        assert!(!waiting.disabled && waiting.actions.is_empty());
+        let request = asked.sent.borrow().clone();
+        // Another key changes nothing yet.
+        asked.key(KeyCode::ArrowUp)?;
+        assert_eq!(*asked.sent.borrow(), request);
+        asked.answer(true)?;
+        assert!(asked.value()? > before);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_click_before_an_edit_is_not_half_a_double_click_after_it() -> Checked {
+    let mut asked = Asked::new()?;
+    asked.click()?;
+    asked.key(KeyCode::Home)?;
+    asked.answer(true)?;
+    asked.click()?;
+    assert!(asked.sent.borrow().is_none());
+    assert_eq!(asked.value()?, 0.01);
+    Ok(())
+}
+
+#[test]
+fn an_old_refusal_does_not_mark_a_new_edit() -> Checked {
+    let mut asked = Asked::new()?;
+    asked.click()?;
+    asked.key(KeyCode::ArrowUp)?;
+    asked.answer(false)?;
+    assert!(asked.semantics()?.invalid);
+    assert_eq!(asked.value()?, 5.0);
+    asked.ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
+    asked.driver().settle()?;
+    assert!(!asked.semantics()?.invalid);
+    asked.ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
+    asked.driver().settle()?;
+    asked.answer(true)?;
+    assert!(!asked.semantics()?.invalid);
+    Ok(())
+}
+
+#[test]
+fn a_dial_that_waits_keeps_the_input_from_what_lies_behind() -> Checked {
+    let mut asked = Asked::new()?;
+    asked.click()?;
+    asked.key(KeyCode::ArrowUp)?;
+    let left = asked.left.get();
+    asked.ui.key_input(KeyCode::Home, KeyAction::Press)?;
+    assert_eq!(asked.left.get(), left);
+    asked.ui.key_input(KeyCode::Home, KeyAction::Release)?;
+    let at = Point::new(60.0, 60.0)?;
+    for kind in [PointerKind::Scroll(Point::new(0.0, 1.0)?), PRESS] {
+        let outcome = asked.ui.pointer_input(PointerEvent::new(at, kind))?;
+        assert_eq!(outcome, InputOutcome::Handled);
+    }
+    asked.ui.pointer_input(PointerEvent::new(at, RELEASE))?;
+    asked.driver().settle()?;
+    assert_eq!(asked.ui.focused(), Some(asked.dial.clone()));
+    asked.answer(true)
+}
+
+#[test]
+fn a_second_key_before_the_next_update_is_no_error() -> Checked {
+    let mut asked = Asked::new()?;
+    asked.click()?;
+    for action in [
+        KeyAction::Press,
+        KeyAction::Release,
+        KeyAction::Press,
+        KeyAction::Release,
+    ] {
+        asked.ui.key_input(KeyCode::ArrowUp, action)?;
+    }
+    asked.driver().settle()?;
+    asked.answer(true)?;
+    assert!(!asked.semantics()?.invalid);
+    assert!(asked.sent.borrow().is_none());
+    Ok(())
+}
