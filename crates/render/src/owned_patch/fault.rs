@@ -11,12 +11,12 @@ pub enum Fault {
     },
     #[error("native project IR assembly failed: {0}")]
     ProjectGraph(&'static str),
-    #[error("project prepared PCM payload upper bound requires {required:?}, limit {limit:?}")]
+    #[error("the samples need {} MiB, and a song can play {} MiB", required.get().div_ceil(1 << 20), limit.get() >> 20)]
     ProjectPcmUpperBound {
         required: PreparedBytes,
         limit: PreparedBytes,
     },
-    #[error("project decoded PCM requires {required:?}, limit {limit:?}")]
+    #[error("the samples need {} MiB, and a song can play {} MiB", required.get().div_ceil(1 << 20), limit.get() >> 20)]
     ProjectPcmLimit {
         required: PreparedBytes,
         limit: PreparedBytes,

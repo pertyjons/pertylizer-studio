@@ -2,6 +2,7 @@
 //! This is a conformance bridge, not the complete saved-performance lowerer.
 mod bank;
 mod convert;
+mod shared;
 pub use bank::{SamplerContent, SamplerResourceBank};
 pub use convert::prepare_tuning;
 use convert::{checked, derived_frame, derived_region};

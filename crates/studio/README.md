@@ -446,7 +446,7 @@ Choose a sample to open **Waveform** or a map to open **Sample Map Editor**.
 Switch between them with the center tabs. Click **Import** in the toolbar
 to open the panel and enter a local WAV file path, or choose the file with
 **File → Import WAV sample…** from any view, which then opens Samples. **Import WAV**
-accepts 16-bit or 24-bit PCM and 32-bit float WAV files up to 16 MiB. Each
+accepts 16-bit or 24-bit PCM and 32-bit float WAV files up to 256 MiB. Each
 import creates a project sample and a separate one-zone map. **Add test tone**
 creates a one-second A4 without a file. Neither action changes the instrument.
 

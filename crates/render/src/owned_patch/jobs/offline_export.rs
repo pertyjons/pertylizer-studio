@@ -120,7 +120,7 @@ pub(crate) fn settings(
             SamplerZoneCount::measured(256),
             SamplerSelectionWork::measured(100_000_000),
             PreparedBytes::measured(16 << 20),
-            PreparedBytes::measured(128 << 20),
+            PreparedBytes::measured(options::SAMPLE_BYTES),
         )
         .map_err(preparation)?,
     };

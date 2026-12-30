@@ -1,10 +1,10 @@
 use super::*;
 use perty_core::{Cents, DeviceSampleRate, Gain};
+use perty_project::format::ByteLength;
 use perty_project::{
     assets::PcmShape,
     authoring::operations::{OneZoneMapDraft, PcmSampleImport, SampleImportMetadata},
 };
-use std::io::Read;
 
 impl Editor {
     pub(super) fn import_controls(self: &Rc<Self>, ui: &Runtime) -> Vec<Element> {
@@ -119,8 +119,8 @@ pub(super) fn tone() -> Result<ProjectOperation, Error> {
 }
 
 pub(crate) fn wav(path: &std::path::Path) -> Result<ProjectOperation, Error> {
-    const LIMIT: usize = 16 * 1024 * 1024;
-    const MAX_PCM_SAMPLES: usize = LIMIT; // 4 * LIMIT bytes of f32
+    /// About 12 minutes of stereo float at 48 kHz.
+    const LIMIT: ByteLength = ByteLength::new(256 << 20);
     let name = path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -128,18 +128,15 @@ pub(crate) fn wav(path: &std::path::Path) -> Result<ProjectOperation, Error> {
     if !path.is_file() {
         return Err("Select a regular WAV file".into());
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(u64::try_from(LIMIT)? + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > LIMIT {
-        return Err("WAV exceeds 16 MiB".into());
+    let file = std::fs::File::open(path)?;
+    if ByteLength::new(file.metadata()?.len()) > LIMIT {
+        return Err("WAV exceeds 256 MiB".into());
     }
-    let reader = hound::WavReader::new(std::io::Cursor::new(&bytes))?;
+    let reader = hound::WavReader::new(std::io::BufReader::new(file))?;
     let spec = reader.spec();
     let sample_rate = DeviceSampleRate::new(spec.sample_rate)?.try_into()?;
     let channels = u32::from(spec.channels).try_into()?;
-    let samples = decode_wav_samples(reader, MAX_PCM_SAMPLES)?;
+    let samples = decode_wav_samples(reader)?;
     let channel_count = usize::from(spec.channels);
     if channel_count == 0 || samples.len() % channel_count != 0 {
         return Err("Incomplete WAV frame data".into());
@@ -155,9 +152,8 @@ pub(crate) fn wav(path: &std::path::Path) -> Result<ProjectOperation, Error> {
     )
 }
 
-fn decode_wav_samples(
-    mut reader: hound::WavReader<std::io::Cursor<&Vec<u8>>>,
-    max_samples: usize,
+fn decode_wav_samples<R: std::io::Read>(
+    mut reader: hound::WavReader<R>,
 ) -> Result<Vec<f32>, Error> {
     let spec = reader.spec();
     let mut samples = Vec::new();
@@ -168,9 +164,6 @@ fn decode_wav_samples(
                 if !value.is_finite() {
                     return Err("WAV contains non-finite float samples".into());
                 }
-                if samples.len() >= max_samples {
-                    return Err("Decoded WAV exceeds PCM budget".into());
-                }
                 samples.push(value);
             }
         }
@@ -178,9 +171,6 @@ fn decode_wav_samples(
             let scale = ((1_u64 << (bits - 1)) - 1) as f32;
             for sample in reader.samples::<i32>() {
                 let value = (sample? as f32 / scale).clamp(-1.0, 1.0);
-                if samples.len() >= max_samples {
-                    return Err("Decoded WAV exceeds PCM budget".into());
-                }
                 samples.push(value);
             }
         }

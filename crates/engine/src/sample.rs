@@ -32,7 +32,7 @@ pub mod prepared;
 /// FirstMatch selection preparation; the compiler separately admits host limits.
 pub mod selection;
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use thiserror::Error;
 
 /// Why a sample, a zone or a map could not be built.
@@ -188,11 +188,37 @@ impl PartialEq for PreparedSample {
             && self.rate == other.rate
             && self.digest == other.digest
             && self.frames.len() == other.frames.len()
-            && self
-                .frames
-                .iter()
-                .zip(other.frames.iter())
-                .all(|(a, b)| a.to_bits() == b.to_bits())
+            && (Arc::ptr_eq(&self.frames, &other.frames)
+                || self
+                    .frames
+                    .iter()
+                    .zip(other.frames.iter())
+                    .all(|(a, b)| a.to_bits() == b.to_bits()))
+    }
+}
+
+/// Finds a prepared sample again for as long as something else holds it.
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct WeakSample {
+    frames: Weak<[f32]>,
+    channels: ChannelLayout,
+    frame_count: SampleFrame,
+    rate: SampleRate,
+    digest: SampleDigest,
+}
+
+impl WeakSample {
+    /// The sample, unless nothing holds it any more.
+    #[must_use]
+    pub fn upgrade(&self) -> Option<PreparedSample> {
+        Some(PreparedSample {
+            frames: self.frames.upgrade()?,
+            channels: self.channels,
+            frame_count: self.frame_count,
+            rate: self.rate,
+            digest: self.digest,
+        })
     }
 }
 
@@ -239,6 +265,17 @@ impl PreparedSample {
             rate,
             digest: SampleDigest(hash),
         })
+    }
+
+    /// A reference that does not keep the sample alive.
+    pub fn downgrade(&self) -> WeakSample {
+        WeakSample {
+            frames: Arc::downgrade(&self.frames),
+            channels: self.channels,
+            frame_count: self.frame_count,
+            rate: self.rate,
+            digest: self.digest,
+        }
     }
 
     /// The interleaved frames.

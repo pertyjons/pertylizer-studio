@@ -572,6 +572,7 @@ the chosen values.
 | `session_event_share` | 1 024 |
 | `max_events_per_quantum` | 2 120 |
 | `max_observation_taps` | 2 048 |
+| `prepared_immutable_bytes` | 1 088 MiB: 1 GiB of samples and 64 MiB for the rest |
 | `buffer_scratch_bytes` | 128 MiB |
 | `sampler_selection_zones` | 256 |
 | `sampler_selection_work` | 100 000 000 |

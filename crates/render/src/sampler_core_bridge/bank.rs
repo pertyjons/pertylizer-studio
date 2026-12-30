@@ -33,6 +33,7 @@ pub struct SamplerResourceBank {
 
 impl SamplerResourceBank {
     pub fn new(capture: &ProjectSnapshot, limit: PreparedBytes) -> Self {
+        shared::forget_unused();
         Self {
             capture: capture.clone(),
             limit,
@@ -207,38 +208,48 @@ impl SamplerResourceBank {
             let shape = asset
                 .pcm_shape()
                 .ok_or(BridgeError::Unsupported("PCM shape"))?;
-            let frames = if shape.rate().as_device_rate() == geometry.profile().rate() {
-                let bytes = asset
-                    .bytes()
-                    .get(24..)
-                    .ok_or(BridgeError::Unsupported("PCM payload"))?;
-                let (samples, remainder) = bytes.as_chunks::<4>();
-                if !remainder.is_empty() {
-                    return Err(BridgeError::Unsupported("PCM scalar alignment"));
-                }
-                samples
-                    .iter()
-                    .map(|bytes| f32::from_le_bytes(*bytes))
-                    .collect()
-            } else {
-                let prepared =
-                    prepare_derived_pcm(&lease, geometry.source_region(), geometry.profile())?;
-                let (_source, actual_geometry, frames) = prepared.into_parts();
-                if actual_geometry != geometry {
-                    return Err(BridgeError::Unsupported("changed PCM geometry"));
-                }
-                frames
+            let key = BankPcmKey {
+                source: asset.id(),
+                geometry,
             };
-            let channels = if shape.channels().as_u32() == 1 {
-                ChannelLayout::Mono
+            let sample = if let Some(sample) = shared::find(key) {
+                sample
             } else {
-                ChannelLayout::Stereo
+                let frames = if shape.rate().as_device_rate() == geometry.profile().rate() {
+                    let bytes = asset
+                        .bytes()
+                        .get(24..)
+                        .ok_or(BridgeError::Unsupported("PCM payload"))?;
+                    let (samples, remainder) = bytes.as_chunks::<4>();
+                    if !remainder.is_empty() {
+                        return Err(BridgeError::Unsupported("PCM scalar alignment"));
+                    }
+                    samples
+                        .iter()
+                        .map(|bytes| f32::from_le_bytes(*bytes))
+                        .collect()
+                } else {
+                    let prepared =
+                        prepare_derived_pcm(&lease, geometry.source_region(), geometry.profile())?;
+                    let (_source, actual_geometry, frames) = prepared.into_parts();
+                    if actual_geometry != geometry {
+                        return Err(BridgeError::Unsupported("changed PCM geometry"));
+                    }
+                    frames
+                };
+                let channels = if shape.channels().as_u32() == 1 {
+                    ChannelLayout::Mono
+                } else {
+                    ChannelLayout::Stereo
+                };
+                let rate = host.capabilities().sample_rate();
+                let sample = checked(
+                    PreparedSample::prepare(frames, channels, rate),
+                    "prepared PCM",
+                )?;
+                shared::keep(key, &sample);
+                sample
             };
-            let rate = host.capabilities().sample_rate();
-            let sample = checked(
-                PreparedSample::prepare(frames, channels, rate),
-                "prepared PCM",
-            )?;
             decoded.push(sample);
         }
         let play_mode = match node.play_mode {
