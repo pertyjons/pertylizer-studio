@@ -14,7 +14,6 @@ impl LiveObservationHub {
         &mut self,
         new_plan: &CompiledPlan,
         new_map: ObservationMap,
-        subscribe_new_mixer_buses: Option<Decimation>,
     ) -> Result<PlanSyncReport, ObservationHubError> {
         if new_map.plan_id() != new_plan.id() {
             return Err(ObservationHubError::PlanMismatch {
@@ -43,7 +42,6 @@ impl LiveObservationHub {
                 {
                     slot.insert(SharedSlotHandle {
                         handle: shared.handle,
-                        decimation: shared.decimation,
                         ref_count: 0,
                     });
                 } else {
@@ -66,7 +64,7 @@ impl LiveObservationHub {
 
         let mut retained = Vec::new();
         let mut ended = Vec::new();
-        let mut needs_fresh_subscribe: Vec<(ObservationTarget, TapSlot, Decimation)> = Vec::new();
+        let mut needs_fresh_subscribe: Vec<(ObservationTarget, TapSlot)> = Vec::new();
 
         for (target, entry) in &mut self.targets {
             if let Some(next_slot) = self.map.resolve(target) {
@@ -84,9 +82,8 @@ impl LiveObservationHub {
                 } else {
                     // Target exists in `new_map` on a slot not carried by handoff (e.g. a
                     // TrackChannel rebound to a different instrument); subscribe it freshly below.
-                    let dec = entry.status.decimation;
                     entry.slot = None;
-                    needs_fresh_subscribe.push((target.clone(), next_slot, dec));
+                    needs_fresh_subscribe.push((target.clone(), next_slot));
                 }
             } else {
                 entry.slot = None;
@@ -110,19 +107,18 @@ impl LiveObservationHub {
         self.slot_handles = remapped_handles;
 
         let mut skipped_capacity = Vec::new();
-        for (target, next_slot, decimation) in needs_fresh_subscribe {
+        for (target, next_slot) in needs_fresh_subscribe {
             let next_key = TapSlotKey(next_slot);
             let attached = if let Some(shared) = self.slot_handles.get_mut(&next_key) {
                 shared.ref_count += 1;
                 true
             } else {
-                match self.consumer.subscribe(new_plan, next_slot, decimation) {
+                match self.consumer.subscribe(new_plan, next_slot) {
                     Ok(handle) => {
                         self.slot_handles.insert(
                             next_key,
                             SharedSlotHandle {
                                 handle,
-                                decimation,
                                 ref_count: 1,
                             },
                         );
@@ -154,18 +150,10 @@ impl LiveObservationHub {
             }
         }
 
-        let mut subscribed = Vec::new();
-        if let Some(decimation) = subscribe_new_mixer_buses {
-            let mixer_report = self.subscribe_mixer_buses(new_plan, decimation)?;
-            subscribed.extend(mixer_report.subscribed);
-            skipped_capacity.extend(mixer_report.skipped_capacity);
-        }
-
         Ok(PlanSyncReport {
             plan: self.plan_id,
             retained,
             ended,
-            subscribed,
             skipped_capacity,
         })
     }

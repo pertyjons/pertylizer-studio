@@ -144,28 +144,12 @@ fn observer_nodes_compile_passively_and_stream_live_telemetry_across_plan_replac
         .enable_telemetry(TapCount::limit(8).unwrap())
         .unwrap();
     let plan = playback.plan().clone();
-    let h_sig = consumer
-        .subscribe(&plan, sig_slot, Decimation::Raw)
-        .unwrap();
-    let h_scope = consumer
-        .subscribe(&plan, scope_slot, Decimation::Raw)
-        .unwrap();
-    let _h_spec = consumer
-        .subscribe(&plan, spec_slot, Decimation::Raw)
-        .unwrap();
-    let h_meter = consumer
-        .subscribe(
-            &plan,
-            meter_slot,
-            Decimation::PeakMagnitude(DecimationFactor::new(4).unwrap()),
-        )
-        .unwrap();
-    let h_track = consumer
-        .subscribe(&plan, track_slot, Decimation::Raw)
-        .unwrap();
-    let h_master = consumer
-        .subscribe(&plan, master_slot, Decimation::Raw)
-        .unwrap();
+    let h_sig = consumer.subscribe(&plan, sig_slot).unwrap();
+    let h_scope = consumer.subscribe(&plan, scope_slot).unwrap();
+    let _h_spec = consumer.subscribe(&plan, spec_slot).unwrap();
+    let h_meter = consumer.subscribe(&plan, meter_slot).unwrap();
+    let h_track = consumer.subscribe(&plan, track_slot).unwrap();
+    let h_master = consumer.subscribe(&plan, master_slot).unwrap();
 
     // Render identical 512 frames and verify ADR-0027 bit-exact audio invariance!
     let mut observed_pcm = vec![0.0_f32; 512 * 2];
@@ -188,10 +172,7 @@ fn observer_nodes_compile_passively_and_stream_live_telemetry_across_plan_replac
     let r_master = consumer.read(h_master, &mut stereo_buf).unwrap();
     assert!(r_master.frames.as_u64() > 0, "MasterBus produced samples");
     let r_meter = consumer.read(h_meter, &mut stereo_buf).unwrap();
-    assert!(
-        r_meter.frames.as_u64() > 0,
-        "Decimated LevelMeter produced frames"
-    );
+    assert!(r_meter.frames.as_u64() > 0, "LevelMeter produced frames");
 
     // Verify seamless telemetry handoff across a running structural edit!
     // Remove `spec_id` from master effects so `h_master` survives while `_h_spec` ends.
@@ -270,9 +251,7 @@ fn audition_streams_observer_and_master_taps() {
         .enable_telemetry(TapCount::limit(4).unwrap())
         .unwrap();
     let plan = audition.plan().clone();
-    let handle = consumer
-        .subscribe(&plan, master_slot, Decimation::Raw)
-        .unwrap();
+    let handle = consumer.subscribe(&plan, master_slot).unwrap();
 
     audition.press().unwrap();
     let mut pcm = vec![0.0_f32; 256 * 2];

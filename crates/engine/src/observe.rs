@@ -39,8 +39,8 @@ pub(crate) mod hot;
 pub mod transport;
 pub use handoff::{ObservationConfiguration, ObservationHandoff, ObservationHandoffError};
 pub use transport::{
-    Decimation, DecimationFactor, TelemetryConsumer, TelemetryHandle, TelemetryHandoff,
-    TelemetryProducer, TelemetryRead, TelemetryRefused, TelemetryTransport,
+    TelemetryConsumer, TelemetryHandle, TelemetryHandoff, TelemetryProducer, TelemetryRead,
+    TelemetryRefused, TelemetryTransport,
 };
 
 /// One store's checked plan-handoff generation, independent of its subscription IDs.

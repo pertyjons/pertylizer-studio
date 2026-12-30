@@ -4,7 +4,7 @@ use crate::{
     app::mixer::{returns, strips::StripId},
     document::Error,
 };
-use perty_engine::{observe::Decimation, quantities::TapCount};
+use perty_engine::quantities::TapCount;
 use perty_project::{
     authoring::operations::{ClipSource, PlaceClip, ProjectOperation, TrackTarget},
     automation::SongTick,
@@ -145,7 +145,7 @@ fn trial(
     };
     let slot = plan.observation().resolve(&target).ok_or("master")?;
     let mut raw = plan.enable_telemetry(TapCount::limit(2)?)?;
-    let handle = raw.subscribe(plan.plan(), slot, Decimation::Raw)?;
+    let handle = raw.subscribe(plan.plan(), slot)?;
     if enabled {
         plan.enable_meters()?;
     }
@@ -445,7 +445,7 @@ fn compare(
         let mut reference = ArrangementPlayback::prepare(s, rate)?;
         let slot = reference.observation().resolve(target).ok_or("tap")?;
         let mut raw = reference.enable_telemetry(TapCount::limit(2)?)?;
-        let handle = raw.subscribe(reference.plan(), slot, Decimation::Raw)?;
+        let handle = raw.subscribe(reference.plan(), slot)?;
         // The first output quantum is silence while the renderer fills its carry.
         let mut captured = vec![0.; 128];
         for block in output.as_chunks::<{ BLOCK * 2 }>().0 {

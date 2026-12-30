@@ -124,7 +124,7 @@ impl Input {
                 map.clone(),
                 LevelMeterConfig::default_for(rate),
             )?;
-            hub.subscribe(plan, target.clone(), Decimation::Raw)?;
+            hub.subscribe(plan, target.clone())?;
             Ok(Feed {
                 label: format!("{kind} · {}", name(map, &target).ok_or("Unknown bus")?),
                 base: rate,
@@ -222,8 +222,7 @@ impl Feed {
         let format = Format::resolve(map, &target, self.base)?;
         let switched = self.target != target || self.lost.is_some();
         if switched {
-            self.hub
-                .subscribe(&self.route.plan, target.clone(), Decimation::Raw)?;
+            self.hub.subscribe(&self.route.plan, target.clone())?;
             if self.lost.is_none() && !self.hub.unsubscribe(&self.target) {
                 return Err("Lost prior subscription".into());
             }
@@ -272,7 +271,7 @@ impl Feed {
             if is_probe(&self.target) {
                 self.release_reader()?;
             }
-            let report = match self.hub.sync_plan(&next.plan, next.map, None) {
+            let report = match self.hub.sync_plan(&next.plan, next.map) {
                 Ok(report) => report,
                 Err(perty_render::owned_patch::jobs::ObservationHubError::PlanMismatch {
                     ..

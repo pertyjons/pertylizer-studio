@@ -96,7 +96,7 @@ impl Input {
                 plan.observation().clone(),
                 LevelMeterConfig::default_for(rate),
             )?;
-            hub.subscribe(plan.plan(), target.clone(), Decimation::Raw)?;
+            hub.subscribe(plan.plan(), target.clone())?;
             Ok(Feed {
                 label,
                 base: rate,

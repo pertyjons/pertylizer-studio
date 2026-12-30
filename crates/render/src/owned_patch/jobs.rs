@@ -115,8 +115,8 @@ pub mod observation;
 pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent, mod_grid_signals};
 pub mod observation_hub;
 pub use observation_hub::{
-    LiveObservationHub, MixerSubscriptionReport, ObservationHubError, PlanSyncReport,
-    TargetMeterSnapshot, TargetTelemetryStatus,
+    LiveObservationHub, ObservationHubError, PlanSyncReport, TargetMeterSnapshot,
+    TargetTelemetryStatus,
 };
 pub mod arrangement_note;
 pub use arrangement_note::{ArrangementNote, ArrangementNoteRequest, needs_arrangement};

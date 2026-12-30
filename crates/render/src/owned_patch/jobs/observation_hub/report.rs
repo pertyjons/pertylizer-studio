@@ -31,7 +31,6 @@ pub struct TargetTelemetryStatus {
     pub plan: PlanId,
     pub generation: ObservationGeneration,
     pub metadata: TapMetadata,
-    pub decimation: Decimation,
     pub ended: bool,
     pub frames_read: FrameCount,
     pub dropped_frames: FrameCount,
@@ -47,14 +46,6 @@ pub struct TargetMeterSnapshot {
     pub status: TargetTelemetryStatus,
 }
 
-/// Outcome of subscribing to all mixer track, return, and master buses in an [`ObservationMap`].
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[must_use]
-pub struct MixerSubscriptionReport {
-    pub subscribed: Vec<ObservationTarget>,
-    pub skipped_capacity: Vec<ObservationTarget>,
-}
-
 /// Outcome of reconciling a [`LiveObservationHub`] after a running structural plan replacement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -62,6 +53,5 @@ pub struct PlanSyncReport {
     pub plan: PlanId,
     pub retained: Vec<ObservationTarget>,
     pub ended: Vec<ObservationTarget>,
-    pub subscribed: Vec<ObservationTarget>,
     pub skipped_capacity: Vec<ObservationTarget>,
 }

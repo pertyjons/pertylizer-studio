@@ -83,7 +83,7 @@ migrates them under the policy set here), the tap capacities (ADR-0021's, carrie
    - a **compiler-declared tap** names a stable signal point with its data type, rate and
      resource cost, and is the only thing a consumer may subscribe to;
    - a **runtime subscription**, owned by the host, owns the bounded rings or atomics, the
-     generation and revision tags, the decimation and the consumer's lifetime; it is admitted
+     generation and revision tags, and the consumer's lifetime; it is admitted
      by the host against the taps the plan already holds, is lossy under a slow consumer —
      which receives drop and staleness metadata and never blocks rendering — and leaves the
      tap itself untouched: an unsubscribed tap stays in the plan unchanged, and what its

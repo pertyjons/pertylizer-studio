@@ -1,5 +1,5 @@
 use super::*;
-use perty_engine::observe::{Decimation, TelemetryHandle};
+use perty_engine::observe::TelemetryHandle;
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
@@ -40,13 +40,9 @@ fn mixer_matches_raw_analyze_frames_without_changing_output()
             .ok_or("track")?;
         let target = target.clone();
         let mut raw = a.enable_telemetry(TapCount::limit(2)?)?;
-        let handle = raw.subscribe(a.plan(), slot, Decimation::Raw)?;
+        let handle = raw.subscribe(a.plan(), slot)?;
         let mut control = b.enable_telemetry(TapCount::limit(2)?)?;
-        let other = control.subscribe(
-            b.plan(),
-            b.observation().resolve(&target).ok_or("tap")?,
-            Decimation::Raw,
-        )?;
+        let other = control.subscribe(b.plan(), b.observation().resolve(&target).ok_or("tap")?)?;
         a.enable_meters()?;
         let mut pcm = vec![0.; 128];
         let mut at = 0;
@@ -202,7 +198,7 @@ impl Recorded {
             .map(|(t, slot)| (t.clone(), slot))
             .ok_or("track")?;
         let mut raw = player.enable_telemetry(TapCount::limit(2)?)?;
-        let handle = raw.subscribe(player.plan(), slot, Decimation::Raw)?;
+        let handle = raw.subscribe(player.plan(), slot)?;
         player.enable_meters()?;
         Ok(Self {
             player,

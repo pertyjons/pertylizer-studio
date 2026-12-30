@@ -21,17 +21,14 @@ mod meters;
 mod report;
 mod subscribe;
 mod sync;
-pub use report::{
-    MixerSubscriptionReport, ObservationHubError, PlanSyncReport, TargetMeterSnapshot,
-    TargetTelemetryStatus,
-};
+pub use report::{ObservationHubError, PlanSyncReport, TargetMeterSnapshot, TargetTelemetryStatus};
 
 use super::observation::{ObservationMap, ObservationTarget};
 use crate::analysis::{AnalysisError, LevelMeterAnalyzer, LevelMeterConfig, LevelReading};
 use perty_engine::{
     observe::{
-        Decimation, ObservationGeneration, TapMetadata, TelemetryConsumer, TelemetryHandle,
-        TelemetryRead, TelemetryRefused,
+        ObservationGeneration, TapMetadata, TelemetryConsumer, TelemetryHandle, TelemetryRead,
+        TelemetryRefused,
     },
     plan::{CompiledPlan, PlanId, TapSlot},
     quantities::ChannelLayout,
@@ -64,7 +61,6 @@ impl PartialOrd for TapSlotKey {
 
 struct SharedSlotHandle {
     handle: TelemetryHandle,
-    decimation: Decimation,
     ref_count: usize,
 }
 

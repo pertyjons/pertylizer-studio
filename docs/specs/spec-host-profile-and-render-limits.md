@@ -274,7 +274,7 @@ refusing it with an attributable diagnostic.
     ADR-0051. This changes a value, never the number of rows. A gate reached by two producers is forbidden by
     `SOUND-INV-018`.
 23. **HOST-INV-023. A subscription is the host's, bounded, lossy, and invisible to the plan.** It names a tap that the
-    compiled plan already holds. It owns its ring, generation, decimation and lifetime. Admission can refuse a
+    compiled plan already holds. It owns its ring, generation and lifetime. Admission can refuse a
     subscription. It cannot fail or change a compilation, a plan, a project digest or an audio sample. A slow reader
     loses the oldest frames and is told how many, and it never blocks rendering. No buffer, subscriber list, meter peak
     or connection state is ever a persisted field.
@@ -284,8 +284,7 @@ refusing it with an attributable diagnostic.
     subscriber on one tap are refused by name.
 
     `observe::TelemetryTransport` carries frames from the audio thread to one consumer thread. The consumer can
-    subscribe, unsubscribe and change decimation (`Raw`, `Stride` or `PeakMagnitude`) while audio renders. The audio
-    thread neither allocates nor blocks. A plan change is handed over at the exact quantum, so frames of two plans are
+    subscribe and unsubscribe while audio renders. The audio thread neither allocates nor blocks. A plan change is handed over at the exact quantum, so frames of two plans are
     never mixed. Arrangement meters
     read `ObservationSubscriptions` directly instead. There is no versioned telemetry facade.
 

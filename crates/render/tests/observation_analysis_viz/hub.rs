@@ -1,5 +1,21 @@
 //! The live observation hub.
 use super::*;
+use perty_engine::observe::TelemetryRefused;
+use perty_render::owned_patch::jobs::{ObservationHubError, ObservationMap};
+
+fn mixer_buses(map: &ObservationMap) -> Vec<ObservationTarget> {
+    map.targets()
+        .map(|(target, _)| target.clone())
+        .filter(|target| {
+            matches!(
+                target,
+                ObservationTarget::TrackChannel { .. }
+                    | ObservationTarget::ReturnBus { .. }
+                    | ObservationTarget::MasterBus { .. }
+            )
+        })
+        .collect()
+}
 
 // ============================================================================
 // Slice 3: LiveObservationHub per-track / return / master metering & handoff
@@ -101,10 +117,12 @@ fn live_observation_hub_meters_mixer_buses_deduplicates_aliases_survives_plan_sw
         LiveObservationHub::new(consumer, &plan1, map1, LevelMeterConfig::default_for(rate))
             .unwrap();
 
-    let report = hub.subscribe_mixer_buses(&plan1, Decimation::Raw).unwrap();
-    assert!(report.skipped_capacity.is_empty());
+    let buses = mixer_buses(playback.observation());
+    for bus in &buses {
+        hub.subscribe(&plan1, bus.clone()).unwrap();
+    }
     // 2 TrackChannels (aliased to 1 ChannelMix slot) + 1 ReturnBus + 1 MasterBus = 4 targets on 3 slots!
-    assert_eq!(report.subscribed.len(), 4);
+    assert_eq!(buses.len(), 4);
     assert_eq!(
         hub.active_slot_count(),
         3,
@@ -167,7 +185,7 @@ fn live_observation_hub_meters_mixer_buses_deduplicates_aliases_survives_plan_sw
 
     let plan2 = playback.plan().clone();
     let map2 = playback.observation().clone();
-    let sync = hub.sync_plan(&plan2, map2, Some(Decimation::Raw)).unwrap();
+    let sync = hub.sync_plan(&plan2, map2).unwrap();
     assert_eq!(sync.plan, plan2.id());
     assert!(
         sync.ended
@@ -241,9 +259,17 @@ fn live_observation_hub_reports_pool_capacity_limits_explicitly() {
     let mut hub =
         LiveObservationHub::new(consumer, &plan, map, LevelMeterConfig::default_for(rate)).unwrap();
 
-    let report = hub.subscribe_mixer_buses(&plan, Decimation::Raw).unwrap();
-    assert_eq!(report.subscribed.len(), 1);
-    assert_eq!(report.skipped_capacity.len(), 1);
+    let buses = mixer_buses(playback.observation());
+    let [first, second] = buses.as_slice() else {
+        panic!("the project has one track channel and one master bus");
+    };
+    hub.subscribe(&plan, first.clone()).unwrap();
+    assert!(matches!(
+        hub.subscribe(&plan, second.clone()),
+        Err(ObservationHubError::Telemetry(
+            TelemetryRefused::PoolFull { .. }
+        ))
+    ));
     assert_eq!(hub.active_slot_count(), 1);
     playback.stop().unwrap();
 }

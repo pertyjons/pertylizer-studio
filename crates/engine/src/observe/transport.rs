@@ -2,7 +2,7 @@
 //!
 //! Splits observation across a single audio-thread producer ([`TelemetryProducer`]) and a
 //! single non-real-time consumer ([`TelemetryConsumer`]):
-//! - The consumer can subscribe, unsubscribe, and adjust decimation while audio renders,
+//! - The consumer can subscribe and unsubscribe while audio renders,
 //!   without blocking or allocating on the audio thread.
 //! - Each slot holds a fixed preallocated ring of `AtomicU32` sample bits protected by a
 //!   `begin_write`/`end_write` overwrite protocol so a reader never observes torn frames and
@@ -19,7 +19,6 @@ use crate::plan::{CompiledPlan, PlanId, TapSlot};
 use crate::profile::HostProfile;
 use crate::quantities::{ChannelLayout, PreparedBytes, QuantumBytes, TapCount};
 use crate::time::{FrameCount, QUANTUM_FRAMES};
-use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use thiserror::Error;
@@ -31,20 +30,6 @@ pub(super) const STATE_ACTIVE: u8 = 1;
 pub(super) const STATE_ENDED: u8 = 2;
 pub(super) const STATE_HANDING_OFF: u8 = 3;
 
-pub(super) const DECIMATION_RAW: u8 = 0;
-pub(super) const DECIMATION_STRIDE: u8 = 1;
-pub(super) const DECIMATION_PEAK_MAGNITUDE: u8 = 2;
-
-pub(super) const POLICY_SUB_GEN_SHIFT: u32 = 34;
-pub(super) const POLICY_MODE_SHIFT: u32 = 32;
-pub(super) const MAX_POLICY_SUB_GEN: u64 = (1_u64 << 30) - 1;
-
-pub(super) const fn pack_policy(sub_gen: u64, mode: u8, factor: u32) -> u64 {
-    ((sub_gen & MAX_POLICY_SUB_GEN) << POLICY_SUB_GEN_SHIFT)
-        | ((mode as u64 & 0x3) << POLICY_MODE_SHIFT)
-        | (factor as u64)
-}
-
 pub(super) const RATE_BASE: u8 = 1;
 pub(super) const RATE_DOUBLE: u8 = 2;
 pub(super) const RATE_QUADRUPLE: u8 = 4;
@@ -52,67 +37,7 @@ pub(super) const RATE_QUADRUPLE: u8 = 4;
 pub(super) const LAYOUT_MONO: u8 = 1;
 pub(super) const LAYOUT_STEREO: u8 = 2;
 
-pub(super) const DATA_AUDIO: u8 = 0;
-
 const MAX_READ_RETRIES: usize = 4;
-
-/// Positive integer decimation factor for a telemetry subscription.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[must_use]
-pub struct DecimationFactor(NonZeroU32);
-
-impl DecimationFactor {
-    /// No decimation (`1:1` raw frames).
-    pub const ONE: Self = Self(NonZeroU32::MIN);
-
-    /// Construct a validated positive decimation factor (`>= 1`).
-    pub fn new(factor: u32) -> Result<Self, TelemetryRefused> {
-        NonZeroU32::new(factor)
-            .map(Self)
-            .ok_or(TelemetryRefused::InvalidDecimationFactor)
-    }
-
-    /// Raw factor as `u32`.
-    pub const fn as_u32(self) -> u32 {
-        self.0.get()
-    }
-
-    /// Raw factor as `usize`.
-    pub const fn as_usize(self) -> usize {
-        self.0.get() as usize
-    }
-}
-
-/// Host-owned decimation policy applied per telemetry subscription (`ADR-0027` clause 3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-#[must_use]
-pub enum Decimation {
-    /// Emit every rendered frame (`1:1`).
-    #[default]
-    Raw,
-    /// Emit the first frame of every `factor`-frame window.
-    Stride(DecimationFactor),
-    /// Emit the per-channel maximum absolute magnitude over every `factor`-frame window.
-    PeakMagnitude(DecimationFactor),
-}
-
-impl Decimation {
-    /// Effective positive decimation factor.
-    pub const fn factor(self) -> DecimationFactor {
-        match self {
-            Self::Raw => DecimationFactor::ONE,
-            Self::Stride(factor) | Self::PeakMagnitude(factor) => factor,
-        }
-    }
-
-    const fn mode_tag(self) -> u8 {
-        match self {
-            Self::Raw => DECIMATION_RAW,
-            Self::Stride(_) => DECIMATION_STRIDE,
-            Self::PeakMagnitude(_) => DECIMATION_PEAK_MAGNITUDE,
-        }
-    }
-}
 
 /// Handle identifying one active cross-thread telemetry subscription.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -146,15 +71,13 @@ pub struct TelemetryRead {
     pub generation: ObservationGeneration,
     /// Signal layout, data domain, and oversampling rate of this tap.
     pub metadata: TapMetadata,
-    /// Active decimation policy for the returned frames.
-    pub decimation: Decimation,
     /// Whether the underlying tap ended (e.g. removed by a plan switch or ended session).
     pub ended: bool,
-    /// Decimated frames copied into the caller's slice.
+    /// Frames copied into the caller's slice.
     pub frames: FrameCount,
-    /// Unread decimated frames lost to ring eviction, concurrent wrap, or plan handoff.
+    /// Unread frames lost to ring eviction, concurrent wrap, or plan handoff.
     pub dropped: FrameCount,
-    /// Unread decimated frames still available in the ring after this read.
+    /// Unread frames still available in the ring after this read.
     pub behind: FrameCount,
 }
 
@@ -173,9 +96,6 @@ pub enum TelemetryRefused {
         requested: TapCount,
         limit: TapCount,
     },
-    /// Decimation factor must be at least 1.
-    #[error("telemetry decimation factor must be at least 1")]
-    InvalidDecimationFactor,
     /// All preallocated subscription slots are occupied.
     #[error("telemetry pool is full ({capacity} slots occupied)")]
     PoolFull { capacity: TapCount },
@@ -337,12 +257,11 @@ pub(super) struct TelemetrySlot {
     pub(super) tap_index: AtomicU32,
     pub(super) plan_id: AtomicU64,
     pub(super) slot_generation: AtomicU64,
-    /// Coherent atomic snapshot packing `(sub_gen: 30 bits, mode: 2 bits, factor: 32 bits)`.
-    pub(super) policy_packed: AtomicU64,
+    /// Counts the subscriptions that have used this slot.
+    pub(super) sub_generation: AtomicU64,
     pub(super) handoff_epoch: AtomicU64,
     pub(super) rate_tag: AtomicU8,
     pub(super) layout_tag: AtomicU8,
-    pub(super) data_tag: AtomicU8,
     pub(super) begin_write: AtomicU64,
     pub(super) end_write: AtomicU64,
     pub(super) sub_start_frame: AtomicU64,
@@ -387,8 +306,6 @@ impl std::fmt::Debug for TelemetryShared {
 pub(super) struct ProducerSlotState {
     pub(super) seen_sub_gen: u64,
     pub(super) seen_handoff_epoch: u64,
-    pub(super) decim_counter: u32,
-    pub(super) peak_acc: [f32; MAX_TELEMETRY_CHANNELS],
 }
 
 /// Audio-thread half of a cross-thread telemetry transport.
@@ -478,17 +395,17 @@ impl TelemetryProducer {
         self.retired_handoff.take()
     }
 
-    /// Whether this producer has never published samples, accumulated decimation state,
-    /// handed off, staged a handoff, or ended.
+    /// Whether this producer has never published samples, handed off, staged a handoff, or ended.
     #[must_use]
     pub fn is_pristine(&self) -> bool {
         self.generation.as_u64() == 0
             && !self.shared.ended.load(Ordering::Acquire)
             && self.staged_handoff.is_none()
             && self.retired_handoff.is_none()
-            && self.slot_states.iter().all(|state| {
-                state.seen_sub_gen == 0 && state.seen_handoff_epoch == 0 && state.decim_counter == 0
-            })
+            && self
+                .slot_states
+                .iter()
+                .all(|state| state.seen_sub_gen == 0 && state.seen_handoff_epoch == 0)
             && self.shared.slots.iter().all(|slot| {
                 slot.end_write.load(Ordering::Acquire) == 0
                     && slot.handoff_epoch.load(Ordering::Acquire) == 0
@@ -544,8 +461,6 @@ struct ConsumerSlot {
     seen_handoff_epoch: u64,
     consumed: u64,
     synced: bool,
-    policy_change_pending: bool,
-    decimation: Decimation,
     last_plan: PlanId,
     last_generation: ObservationGeneration,
     last_metadata: TapMetadata,
@@ -561,8 +476,6 @@ impl Default for ConsumerSlot {
             seen_handoff_epoch: 0,
             consumed: 0,
             synced: false,
-            policy_change_pending: false,
-            decimation: Decimation::Raw,
             last_plan: PlanId::FILL,
             last_generation: ObservationGeneration(0),
             last_metadata: build_tap_metadata(
@@ -577,7 +490,7 @@ impl Default for ConsumerSlot {
 
 /// Non-real-time control/analysis half of a cross-thread telemetry transport.
 ///
-/// Can subscribe, unsubscribe, update decimation, and drain frames concurrently while the
+/// Can subscribe, unsubscribe and drain frames concurrently while the
 /// audio thread renders with its paired [`TelemetryProducer`].
 #[derive(Debug)]
 #[must_use]
@@ -649,11 +562,10 @@ impl TelemetryTransport {
                 tap_index: AtomicU32::new(u32::MAX),
                 plan_id: AtomicU64::new(PlanId::FILL.as_u64()),
                 slot_generation: AtomicU64::new(0),
-                policy_packed: AtomicU64::new(pack_policy(0, DECIMATION_RAW, 1)),
+                sub_generation: AtomicU64::new(0),
                 handoff_epoch: AtomicU64::new(0),
                 rate_tag: AtomicU8::new(RATE_BASE),
                 layout_tag: AtomicU8::new(LAYOUT_MONO),
-                data_tag: AtomicU8::new(DATA_AUDIO),
                 begin_write: AtomicU64::new(0),
                 end_write: AtomicU64::new(0),
                 sub_start_frame: AtomicU64::new(0),
@@ -739,16 +651,6 @@ const fn decode_layout(tag: u8) -> ChannelLayout {
     }
 }
 
-const fn encode_data(data: TapData) -> u8 {
-    match data {
-        TapData::Audio => DATA_AUDIO,
-    }
-}
-
-const fn decode_data(_tag: u8) -> TapData {
-    TapData::Audio
-}
-
 const fn build_tap_metadata(
     layout: ChannelLayout,
     data: TapData,
@@ -799,7 +701,7 @@ impl TelemetryConsumer {
         self.slots.iter().filter(|s| s.active).count()
     }
 
-    /// Ring capacity in decimated frames per slot.
+    /// Ring capacity in frames per slot.
     pub fn ring_frames(&self) -> FrameCount {
         self.shared.ring_frames
     }
@@ -809,7 +711,6 @@ impl TelemetryConsumer {
         &mut self,
         plan: &CompiledPlan,
         slot: TapSlot,
-        decimation: Decimation,
     ) -> Result<TelemetryHandle, TelemetryRefused> {
         if self.shared.ended.load(Ordering::Acquire) {
             return Err(TelemetryRefused::TransportEnded);
@@ -912,11 +813,10 @@ impl TelemetryConsumer {
         }
         // Deactivate first so producer will not read half-updated descriptor fields.
         shared_slot.state.store(STATE_INACTIVE, Ordering::Release);
-        let prev_sub_gen =
-            shared_slot.policy_packed.load(Ordering::Relaxed) >> POLICY_SUB_GEN_SHIFT;
-        let new_sub_gen = prev_sub_gen
+        let new_sub_gen = shared_slot
+            .sub_generation
+            .load(Ordering::Relaxed)
             .checked_add(1)
-            .filter(|&g| g <= MAX_POLICY_SUB_GEN)
             .ok_or(TelemetryRefused::IdentityExhausted)?;
         let seen_handoff_epoch = loop {
             let epoch = shared_slot.handoff_epoch.load(Ordering::Acquire);
@@ -938,9 +838,6 @@ impl TelemetryConsumer {
             .rate_tag
             .store(encode_rate(metadata.rate), Ordering::Relaxed);
         shared_slot.layout_tag.store(layout_tag, Ordering::Relaxed);
-        shared_slot
-            .data_tag
-            .store(encode_data(metadata.data), Ordering::Relaxed);
         // Anchor subscription and generation start frames to baseline_end while inactive so
         // no reader can ever observe a prior subscription's cursor after slot reuse.
         shared_slot
@@ -952,14 +849,9 @@ impl TelemetryConsumer {
         shared_slot
             .gen_start_frame
             .store(baseline_end, Ordering::Relaxed);
-        shared_slot.policy_packed.store(
-            pack_policy(
-                new_sub_gen,
-                decimation.mode_tag(),
-                decimation.factor().as_u32(),
-            ),
-            Ordering::Release,
-        );
+        shared_slot
+            .sub_generation
+            .store(new_sub_gen, Ordering::Release);
 
         // SeqCst activation + ended/active_plan recheck linearizes against end() and handoff().
         shared_slot.state.store(STATE_ACTIVE, Ordering::SeqCst);
@@ -1029,7 +921,7 @@ impl TelemetryConsumer {
                 // descriptor under the even `handoff_epoch` seqlock.
                 let m = build_tap_metadata(
                     decode_layout(shared_slot.layout_tag.load(Ordering::Acquire)),
-                    decode_data(shared_slot.data_tag.load(Ordering::Acquire)),
+                    TapData::Audio,
                     decode_rate(shared_slot.rate_tag.load(Ordering::Acquire)),
                 );
                 let ended = cur_state != STATE_ACTIVE;
@@ -1051,8 +943,6 @@ impl TelemetryConsumer {
             seen_handoff_epoch,
             consumed: baseline_end,
             synced: false,
-            policy_change_pending: false,
-            decimation,
             last_plan,
             last_generation,
             last_metadata,
@@ -1064,47 +954,6 @@ impl TelemetryConsumer {
             slot: free_idx,
             subscription_id,
         })
-    }
-
-    /// Update the decimation policy of an active subscription without reallocating or
-    /// re-issuing the handle. Returns `false` if the handle is foreign or already unsubscribed.
-    pub fn set_decimation(&mut self, handle: TelemetryHandle, decimation: Decimation) -> bool {
-        if handle.transport != self.shared.id {
-            return false;
-        }
-        let Some(local) = self.slots.get_mut(handle.slot) else {
-            return false;
-        };
-        if !local.active || local.subscription_id != handle.subscription_id {
-            return false;
-        }
-        let shared_slot = &self.shared.slots[handle.slot];
-        if self.shared.ended.load(Ordering::Acquire)
-            || shared_slot.state.load(Ordering::Acquire) != STATE_ACTIVE
-        {
-            return false;
-        }
-        let prev_sub_gen =
-            shared_slot.policy_packed.load(Ordering::Relaxed) >> POLICY_SUB_GEN_SHIFT;
-        let Some(new_sub_gen) = prev_sub_gen
-            .checked_add(1)
-            .filter(|&g| g <= MAX_POLICY_SUB_GEN)
-        else {
-            return false;
-        };
-        shared_slot.policy_packed.store(
-            pack_policy(
-                new_sub_gen,
-                decimation.mode_tag(),
-                decimation.factor().as_u32(),
-            ),
-            Ordering::Release,
-        );
-        local.sub_generation = new_sub_gen;
-        local.decimation = decimation;
-        local.synced = false;
-        local.policy_change_pending = true;
-        true
     }
 
     /// Dynamically unsubscribe an active handle while audio renders, freeing its pool slot.
@@ -1139,17 +988,15 @@ impl TelemetryConsumer {
                 break;
             }
         }
-        let prev_sub_gen =
-            shared_slot.policy_packed.load(Ordering::Relaxed) >> POLICY_SUB_GEN_SHIFT;
-        let next_gen = prev_sub_gen.saturating_add(1).min(MAX_POLICY_SUB_GEN);
+        let generation = shared_slot.sub_generation.load(Ordering::Relaxed);
         shared_slot
-            .policy_packed
-            .store(pack_policy(next_gen, DECIMATION_RAW, 1), Ordering::Release);
+            .sub_generation
+            .store(generation.saturating_add(1), Ordering::Release);
         *local = ConsumerSlot::default();
         true
     }
 
-    /// Non-blocking bounded read of decimated frames into caller-owned storage.
+    /// Non-blocking bounded read of frames into caller-owned storage.
     ///
     /// Returns `None` for foreign or unsubscribed handles. Never mixes samples from different
     /// plans or subscription generations and counts every evicted or overwritten frame in
@@ -1196,7 +1043,7 @@ impl TelemetryConsumer {
                 ObservationGeneration(shared_slot.slot_generation.load(Ordering::Acquire));
             let cur_metadata = build_tap_metadata(
                 decode_layout(shared_slot.layout_tag.load(Ordering::Acquire)),
-                decode_data(shared_slot.data_tag.load(Ordering::Acquire)),
+                TapData::Audio,
                 decode_rate(shared_slot.rate_tag.load(Ordering::Acquire)),
             );
             let gen_start = shared_slot.gen_start_frame.load(Ordering::Acquire);
@@ -1227,7 +1074,7 @@ impl TelemetryConsumer {
             // from a prior subscription before our first publication on a reused slot) and
             // advance to `gen_start`.
             if cur_epoch != local.seen_handoff_epoch {
-                if local.synced || local.policy_change_pending {
+                if local.synced {
                     total_dropped =
                         total_dropped.saturating_add(gen_start.saturating_sub(local.consumed));
                 } else if written_sub_gen == local.sub_generation
@@ -1241,23 +1088,13 @@ impl TelemetryConsumer {
             }
 
             // Wait until the producer has published at least one frame tagged with both the
-            // current subscription generation and current handoff epoch. If the subscription
-            // ended after a `set_decimation` policy change before any frame was emitted under
-            // the new policy, account for the inaccessible unread tail once in `dropped`.
+            // current subscription generation and current handoff epoch.
             if written_sub_gen != local.sub_generation || written_epoch != local.seen_handoff_epoch
             {
-                if ended && local.policy_change_pending {
-                    total_dropped =
-                        total_dropped.saturating_add(avail_end.saturating_sub(local.consumed));
-                    local.consumed = avail_end;
-                    local.synced = true;
-                    local.policy_change_pending = false;
-                }
                 return Some(TelemetryRead {
                     plan: cur_plan,
                     generation: cur_gen,
                     metadata: cur_metadata,
-                    decimation: local.decimation,
                     ended,
                     frames: FrameCount::ZERO,
                     dropped: FrameCount::new(total_dropped),
@@ -1272,19 +1109,10 @@ impl TelemetryConsumer {
                     continue;
                 }
                 // Advance monotonically to `sub_start_frame` (never rewinding behind a handoff's
-                // `gen_start`). Only count `sub_start_frame - local.consumed` as dropped when
-                // transitioning across an explicit `set_decimation` policy change; on initial
-                // sync after slot reuse, any frames before `sub_start_frame` belonged to an
-                // in-flight write of the previous subscription.
-                if sub_start_frame > local.consumed {
-                    if local.policy_change_pending {
-                        total_dropped =
-                            total_dropped.saturating_add(sub_start_frame - local.consumed);
-                    }
-                    local.consumed = sub_start_frame;
-                }
+                // `gen_start`). After slot reuse,
+                // frames before `sub_start_frame` belong to the previous subscription.
+                local.consumed = local.consumed.max(sub_start_frame);
                 local.synced = true;
-                local.policy_change_pending = false;
             }
 
             let oldest_valid = avail_end.saturating_sub(capacity);
@@ -1326,7 +1154,6 @@ impl TelemetryConsumer {
                     plan: cur_plan,
                     generation: cur_gen,
                     metadata: cur_metadata,
-                    decimation: local.decimation,
                     ended,
                     frames: FrameCount::new(to_read),
                     dropped: FrameCount::new(total_dropped),
@@ -1352,7 +1179,6 @@ impl TelemetryConsumer {
             plan: local.last_plan,
             generation: local.last_generation,
             metadata: local.last_metadata,
-            decimation: local.decimation,
             ended: local.last_ended,
             frames: FrameCount::ZERO,
             dropped: FrameCount::new(total_dropped),

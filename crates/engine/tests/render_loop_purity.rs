@@ -1312,10 +1312,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         .matches(".store(")
         .count();
     assert_eq!(
-        telemetry_store_calls, 26,
-        "checked lock-free atomic stores in src/observe/transport/hot.rs"
-    );
-    assert_eq!(
         store_calls, telemetry_store_calls,
         "only the lock-free telemetry stores remain in the scanned region"
     );

@@ -1,14 +1,13 @@
 //! Audio-thread half of lock-free cross-thread telemetry transport (`HOST-INV-023`).
 //!
 //! Inside the render loop's scanned region: zero allocations, zero blocking locks, zero I/O,
-//! zero panics. Every ring and per-slot decimation accumulator is preallocated off-thread in
+//! zero panics. Every ring is preallocated off-thread in
 //! `TelemetryTransport::prepare`.
 
 use super::{
-    DECIMATION_PEAK_MAGNITUDE, DECIMATION_RAW, DECIMATION_STRIDE, MAX_TELEMETRY_CHANNELS,
-    POLICY_MODE_SHIFT, POLICY_SUB_GEN_SHIFT, ProducerSlotState, RATE_BASE, RATE_DOUBLE,
-    RATE_QUADRUPLE, STATE_ACTIVE, STATE_ENDED, STATE_HANDING_OFF, TelemetryHandoff,
-    TelemetryProducer, TelemetrySlot,
+    MAX_TELEMETRY_CHANNELS, ProducerSlotState, RATE_BASE, RATE_DOUBLE, RATE_QUADRUPLE,
+    STATE_ACTIVE, STATE_ENDED, STATE_HANDING_OFF, TelemetryHandoff, TelemetryProducer,
+    TelemetrySlot,
 };
 use crate::observe::ObservationHandoffError;
 use crate::oversampling::InstrumentRate;
@@ -30,9 +29,7 @@ impl TelemetryProducer {
         self.shared.ended.store(true, Ordering::SeqCst);
         let len = self.shared.slots.len();
         for idx in 0..len {
-            let (Some(slot), Some(local)) =
-                (self.shared.slots.get(idx), self.slot_states.get_mut(idx))
-            else {
+            let Some(slot) = self.shared.slots.get(idx) else {
                 break;
             };
             let _ = slot.state.compare_exchange(
@@ -41,7 +38,6 @@ impl TelemetryProducer {
                 Ordering::SeqCst,
                 Ordering::Acquire,
             );
-            reset_producer_state(local);
         }
     }
 
@@ -72,16 +68,7 @@ impl TelemetryProducer {
             {
                 continue;
             }
-            // Load `(sub_gen, decimation_mode, decimation_factor)` coherently from one
-            // atomic 64-bit word so a concurrent `set_decimation` can never pair an old
-            // accumulator with a new factor.
-            let policy_packed = slot.policy_packed.load(Ordering::Acquire);
-            let sub_gen = policy_packed >> POLICY_SUB_GEN_SHIFT;
-            let mode =
-                u8::try_from((policy_packed >> POLICY_MODE_SHIFT) & 0x3).unwrap_or(DECIMATION_RAW);
-            let factor = u32::try_from(policy_packed & 0xFFFF_FFFF)
-                .unwrap_or(1)
-                .max(1);
+            let sub_gen = slot.sub_generation.load(Ordering::Acquire);
             let handoff_epoch = slot.handoff_epoch.load(Ordering::Acquire);
             let tap_idx = slot.tap_index.load(Ordering::Acquire) as usize;
             let Some(tap) = taps.get(tap_idx) else {
@@ -104,8 +91,6 @@ impl TelemetryProducer {
                 source,
                 quantum,
                 channels,
-                mode,
-                factor,
                 sub_gen,
                 handoff_epoch,
             );
@@ -199,7 +184,6 @@ impl TelemetryProducer {
             slot.handoff_epoch.store(even_epoch, Ordering::Release);
             slot.state.store(next_state, Ordering::Release);
             local.seen_handoff_epoch = even_epoch;
-            reset_producer_state(local);
         }
 
         // Publish global handoff generation and clear handoff_in_progress only after every
@@ -246,11 +230,6 @@ impl TelemetryProducer {
     }
 }
 
-fn reset_producer_state(local: &mut ProducerSlotState) {
-    local.decim_counter = 0;
-    local.peak_acc = [0.0; MAX_TELEMETRY_CHANNELS];
-}
-
 #[allow(clippy::too_many_arguments)]
 fn write_slot_quantum(
     slot: &TelemetrySlot,
@@ -258,8 +237,6 @@ fn write_slot_quantum(
     source: &[f32],
     quantum: usize,
     channels: usize,
-    mode: u8,
-    factor: u32,
     sub_gen: u64,
     handoff_epoch: u64,
 ) {
@@ -271,156 +248,32 @@ fn write_slot_quantum(
         slot.gen_start_frame.store(old_w, Ordering::Release);
         local.seen_sub_gen = sub_gen;
         local.seen_handoff_epoch = handoff_epoch;
-        reset_producer_state(local);
     } else if local.seen_handoff_epoch != handoff_epoch {
         slot.gen_start_frame.store(old_w, Ordering::Release);
         local.seen_handoff_epoch = handoff_epoch;
-        reset_producer_state(local);
     }
 
-    let emit_count = count_emitted_frames(quantum, mode, factor, local.decim_counter);
-    if emit_count == 0 {
-        accumulate_without_emit(source, quantum, channels, mode, factor, local);
-        return;
-    }
-
-    let new_w = old_w.saturating_add(emit_count as u64);
+    let new_w = old_w.saturating_add(quantum as u64);
     slot.begin_write.store(new_w, Ordering::Release);
     core::sync::atomic::fence(Ordering::SeqCst);
 
     let mut written_cursor = old_w;
-    if mode == DECIMATION_RAW || (mode == DECIMATION_STRIDE && factor <= 1) {
-        for frame in 0..quantum {
-            let ring_frame = usize::try_from(written_cursor % capacity as u64).unwrap_or(0);
-            let src_base = frame * channels;
-            let dst_base = ring_frame * channels;
-            for ch in 0..channels {
-                if let (Some(&sample), Some(atom)) =
-                    (source.get(src_base + ch), slot.ring.get(dst_base + ch))
-                {
-                    atom.store(sample.to_bits(), Ordering::Relaxed);
-                }
-            }
-            written_cursor = written_cursor.saturating_add(1);
-        }
-    } else if mode == DECIMATION_STRIDE {
-        for frame in 0..quantum {
-            if local.decim_counter == 0 {
-                let ring_frame = usize::try_from(written_cursor % capacity as u64).unwrap_or(0);
-                let src_base = frame * channels;
-                let dst_base = ring_frame * channels;
-                for ch in 0..channels {
-                    if let (Some(&sample), Some(atom)) =
-                        (source.get(src_base + ch), slot.ring.get(dst_base + ch))
-                    {
-                        atom.store(sample.to_bits(), Ordering::Relaxed);
-                    }
-                }
-                written_cursor = written_cursor.saturating_add(1);
-            }
-            local.decim_counter += 1;
-            if local.decim_counter >= factor {
-                local.decim_counter = 0;
+    for frame in 0..quantum {
+        let ring_frame = usize::try_from(written_cursor % capacity as u64).unwrap_or(0);
+        let src_base = frame * channels;
+        let dst_base = ring_frame * channels;
+        for ch in 0..channels {
+            if let (Some(&sample), Some(atom)) =
+                (source.get(src_base + ch), slot.ring.get(dst_base + ch))
+            {
+                atom.store(sample.to_bits(), Ordering::Relaxed);
             }
         }
-    } else if mode == DECIMATION_PEAK_MAGNITUDE {
-        for frame in 0..quantum {
-            let src_base = frame * channels;
-            for ch in 0..channels {
-                if let (Some(&sample), Some(peak)) =
-                    (source.get(src_base + ch), local.peak_acc.get_mut(ch))
-                {
-                    let mag = sample.abs();
-                    if mag > *peak {
-                        *peak = mag;
-                    }
-                }
-            }
-            local.decim_counter += 1;
-            if local.decim_counter >= factor {
-                let ring_frame = usize::try_from(written_cursor % capacity as u64).unwrap_or(0);
-                let dst_base = ring_frame * channels;
-                for ch in 0..channels {
-                    if let (Some(&peak), Some(atom)) =
-                        (local.peak_acc.get(ch), slot.ring.get(dst_base + ch))
-                    {
-                        atom.store(peak.to_bits(), Ordering::Relaxed);
-                    }
-                    if let Some(peak) = local.peak_acc.get_mut(ch) {
-                        *peak = 0.0;
-                    }
-                }
-                written_cursor = written_cursor.saturating_add(1);
-                local.decim_counter = 0;
-            }
-        }
+        written_cursor = written_cursor.saturating_add(1);
     }
 
     slot.last_written_sub_gen.store(sub_gen, Ordering::Release);
     slot.last_written_handoff_epoch
         .store(handoff_epoch, Ordering::Release);
     slot.end_write.store(written_cursor, Ordering::Release);
-}
-
-fn count_emitted_frames(quantum: usize, mode: u8, factor: u32, decim_counter: u32) -> usize {
-    if mode == DECIMATION_RAW || (mode == DECIMATION_STRIDE && factor <= 1) {
-        return quantum;
-    }
-    let f = factor as usize;
-    let c = decim_counter as usize;
-    if mode == DECIMATION_STRIDE {
-        if quantum == 0 {
-            return 0;
-        }
-        if c == 0 {
-            1 + (quantum - 1) / f
-        } else {
-            let remaining = f.saturating_sub(c);
-            if quantum <= remaining {
-                0
-            } else {
-                1 + (quantum - remaining - 1) / f
-            }
-        }
-    } else if mode == DECIMATION_PEAK_MAGNITUDE {
-        c.saturating_add(quantum) / f
-    } else {
-        0
-    }
-}
-
-fn accumulate_without_emit(
-    source: &[f32],
-    quantum: usize,
-    channels: usize,
-    mode: u8,
-    factor: u32,
-    local: &mut ProducerSlotState,
-) {
-    if mode == DECIMATION_STRIDE {
-        for _ in 0..quantum {
-            local.decim_counter += 1;
-            if local.decim_counter >= factor {
-                local.decim_counter = 0;
-            }
-        }
-    } else if mode == DECIMATION_PEAK_MAGNITUDE {
-        for frame in 0..quantum {
-            let src_base = frame * channels;
-            for ch in 0..channels {
-                if let (Some(&sample), Some(peak)) =
-                    (source.get(src_base + ch), local.peak_acc.get_mut(ch))
-                {
-                    let mag = sample.abs();
-                    if mag > *peak {
-                        *peak = mag;
-                    }
-                }
-            }
-            local.decim_counter += 1;
-            if local.decim_counter >= factor {
-                local.decim_counter = 0;
-            }
-        }
-    }
 }

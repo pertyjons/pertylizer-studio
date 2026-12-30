@@ -1,10 +1,7 @@
 //! Reads one observation tap in step with an offline render.
 use super::*;
 use perty_engine::{
-    observe::{
-        Decimation, ObservationSubscriptions, TelemetryConsumer, TelemetryHandle,
-        TelemetryTransport,
-    },
+    observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryHandle, TelemetryTransport},
     quantities::TapCount,
     time::QUANTUM_FRAMES,
 };
@@ -55,9 +52,7 @@ impl Tap {
             TelemetryTransport::prepare(host, plan, TapCount::limit(1).map_err(preparation)?)
                 .map_err(preparation)?;
         store.attach_telemetry(producer);
-        let handle = consumer
-            .subscribe(plan, slot, Decimation::Raw)
-            .map_err(preparation)?;
+        let handle = consumer.subscribe(plan, slot).map_err(preparation)?;
         // The output leaves the renderer one quantum after the signals behind it.
         Ok(Self {
             store,

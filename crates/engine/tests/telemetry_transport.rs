@@ -1,4 +1,4 @@
-//! Cross-thread lock-free telemetry transport, live subscribe/unsubscribe, decimation,
+//! Cross-thread lock-free telemetry transport, live subscribe/unsubscribe,
 //! plan handoff, and audio-thread allocation-freedom tests (`ADR-0027`, `HOST-INV-023`).
 
 use perty_engine::compile::{RenderConfig, compile};
@@ -7,8 +7,7 @@ use perty_engine::ir::{
     SignalDomain,
 };
 use perty_engine::observe::{
-    Decimation, DecimationFactor, ObservationHandoffError, ObservationSubscriptions,
-    TelemetryRefused, TelemetryTransport,
+    ObservationHandoffError, ObservationSubscriptions, TelemetryRefused, TelemetryTransport,
 };
 use perty_engine::oversampling::InstrumentRate;
 use perty_engine::plan::CompiledPlan;
@@ -218,7 +217,7 @@ fn telemetry_is_bit_invariant_and_allocation_free_on_audio_thread() {
     );
     assert!(store.is_pristine());
 
-    let handle = consumer.subscribe(&plan, tap, Decimation::Raw).unwrap();
+    let handle = consumer.subscribe(&plan, tap).unwrap();
     let mut rig = Rig::open(&prof, &plan);
     let mut observed_out = Vec::new();
     let mut block = vec![0.0_f32; Q];
@@ -265,58 +264,6 @@ fn telemetry_is_bit_invariant_and_allocation_free_on_audio_thread() {
 }
 
 #[test]
-fn decimation_stride_and_peak_magnitude_match_reference() {
-    let prof = profile(ChannelLayout::Mono, 16 * Q as u64);
-    let plan = monitored_voice_plan(prof, false, InstrumentRate::Base);
-    let tap = plan.resolve_tap(MON, PortId::FIRST).unwrap();
-    let baseline = Rig::open(&prof, &plan).render_quanta(10, None);
-    let expected_raw = &baseline[Q..]; // 9 rendered quanta = 576 frames
-
-    // Stride(4): every 4th frame starting at index 0.
-    {
-        let (producer, mut consumer) =
-            TelemetryTransport::prepare(&prof, &plan, TapCount::limit(2).unwrap()).unwrap();
-        let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
-        store.attach_telemetry(producer);
-        let factor = DecimationFactor::new(4).unwrap();
-        let handle = consumer
-            .subscribe(&plan, tap, Decimation::Stride(factor))
-            .unwrap();
-        let _ = Rig::open(&prof, &plan).render_quanta(10, Some(&mut store));
-        let mut buf = vec![0.0_f32; 512];
-        let read = consumer.read(handle, &mut buf).unwrap();
-        assert_eq!(read.decimation, Decimation::Stride(factor));
-        let got = &buf[..read.frames.as_usize().unwrap()];
-        let expected: Vec<f32> = expected_raw.iter().step_by(4).copied().collect();
-        assert_eq!(got, expected.as_slice());
-    }
-
-    // PeakMagnitude(8): max(|x|) over each 8-frame window.
-    {
-        let (producer, mut consumer) =
-            TelemetryTransport::prepare(&prof, &plan, TapCount::limit(2).unwrap()).unwrap();
-        let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
-        store.attach_telemetry(producer);
-        let factor = DecimationFactor::new(8).unwrap();
-        let handle = consumer
-            .subscribe(&plan, tap, Decimation::PeakMagnitude(factor))
-            .unwrap();
-        let _ = Rig::open(&prof, &plan).render_quanta(10, Some(&mut store));
-        let mut buf = vec![0.0_f32; 512];
-        let read = consumer.read(handle, &mut buf).unwrap();
-        assert_eq!(read.decimation, Decimation::PeakMagnitude(factor));
-        let got = &buf[..read.frames.as_usize().unwrap()];
-        let expected: Vec<f32> = expected_raw
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|chunk| chunk.iter().fold(0.0_f32, |acc, &s| acc.max(s.abs())))
-            .collect();
-        assert_eq!(got, expected.as_slice());
-    }
-}
-
-#[test]
 fn slow_consumer_counts_evicted_oldest_frames_and_retains_newest() {
     let ring_frames = 4 * Q as u64;
     let prof = profile(ChannelLayout::Mono, ring_frames);
@@ -328,7 +275,7 @@ fn slow_consumer_counts_evicted_oldest_frames_and_retains_newest() {
         TelemetryTransport::prepare(&prof, &plan, TapCount::limit(2).unwrap()).unwrap();
     let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
     store.attach_telemetry(producer);
-    let handle = consumer.subscribe(&plan, tap, Decimation::Raw).unwrap();
+    let handle = consumer.subscribe(&plan, tap).unwrap();
     let _ = Rig::open(&prof, &plan).render_quanta(12, Some(&mut store));
 
     let mut buf = vec![0.0_f32; 8 * Q];
@@ -358,10 +305,8 @@ fn handoff_remaps_reordered_taps_updates_rate_and_ends_removed_taps() {
     let mut store = ObservationSubscriptions::prepare(&prof, &old).unwrap();
     store.attach_telemetry(producer);
 
-    let h_keep = consumer.subscribe(&old, old_mon, Decimation::Raw).unwrap();
-    let h_drop = consumer
-        .subscribe(&old, old_extra, Decimation::Raw)
-        .unwrap();
+    let h_keep = consumer.subscribe(&old, old_mon).unwrap();
+    let h_drop = consumer.subscribe(&old, old_extra).unwrap();
 
     // Render 4 quanta on old plan (3 rendered quanta = 192 frames) without reading yet.
     let _ = Rig::open(&prof, &old).render_quanta(4, Some(&mut store));
@@ -409,7 +354,7 @@ fn handoff_remaps_reordered_taps_updates_rate_and_ends_removed_taps() {
     assert_eq!(read_drop.frames, FrameCount::ZERO);
 
     assert!(matches!(
-        consumer.subscribe(&old, old_mon, Decimation::Raw),
+        consumer.subscribe(&old, old_mon),
         Err(TelemetryRefused::ForeignPlan { .. })
     ));
 }
@@ -420,10 +365,6 @@ fn validation_refuses_invalid_inputs_by_name() {
     let plan = monitored_voice_plan(prof, false, InstrumentRate::Base);
     let tap = plan.resolve_tap(MON, PortId::FIRST).unwrap();
 
-    assert_eq!(
-        DecimationFactor::new(0),
-        Err(TelemetryRefused::InvalidDecimationFactor)
-    );
     assert!(matches!(
         TelemetryTransport::prepare(&prof, &plan, TapCount::NONE),
         Err(TelemetryRefused::ZeroSlotCapacity)
@@ -443,9 +384,9 @@ fn validation_refuses_invalid_inputs_by_name() {
 
     let (mut producer, mut consumer) =
         TelemetryTransport::prepare(&prof, &plan, TapCount::limit(1).unwrap()).unwrap();
-    let h = consumer.subscribe(&plan, tap, Decimation::Raw).unwrap();
+    let h = consumer.subscribe(&plan, tap).unwrap();
     assert!(matches!(
-        consumer.subscribe(&plan, tap, Decimation::Raw),
+        consumer.subscribe(&plan, tap),
         Err(TelemetryRefused::AlreadySubscribed { .. })
     ));
     assert!(consumer.unsubscribe(h));
@@ -525,13 +466,7 @@ fn concurrent_live_subscribe_unsubscribe_and_reads_never_tear_or_leak() {
     let mut total_read = 0u64;
     for cycle in 0..24 {
         let tap = if cycle % 2 == 0 { tap_a } else { tap_b };
-        let handle = consumer.subscribe(&plan, tap, Decimation::Raw).unwrap();
-        if cycle % 3 == 1 {
-            assert!(consumer.set_decimation(
-                handle,
-                Decimation::PeakMagnitude(DecimationFactor::new(4).unwrap())
-            ));
-        }
+        let handle = consumer.subscribe(&plan, tap).unwrap();
         for attempt in 0..200 {
             let read = consumer.read(handle, &mut buf).unwrap();
             assert_eq!(read.plan, plan.id());
@@ -559,35 +494,6 @@ fn concurrent_live_subscribe_unsubscribe_and_reads_never_tear_or_leak() {
 }
 
 #[test]
-fn peak_magnitude_factor_one_applies_abs() {
-    let prof = profile(ChannelLayout::Mono, 16 * Q as u64);
-    let plan = monitored_voice_plan(prof, false, InstrumentRate::Base);
-    let tap = plan.resolve_tap(MON, PortId::FIRST).unwrap();
-    let baseline = Rig::open(&prof, &plan).render_quanta(10, None);
-    let expected_raw = &baseline[Q..];
-    assert!(
-        expected_raw.iter().any(|&s| s < -0.05),
-        "test signal must include negative samples"
-    );
-
-    let (producer, mut consumer) =
-        TelemetryTransport::prepare(&prof, &plan, TapCount::limit(2).unwrap()).unwrap();
-    let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
-    store.attach_telemetry(producer);
-
-    let handle = consumer
-        .subscribe(&plan, tap, Decimation::PeakMagnitude(DecimationFactor::ONE))
-        .unwrap();
-    let _ = Rig::open(&prof, &plan).render_quanta(10, Some(&mut store));
-
-    let mut buf = vec![0.0_f32; expected_raw.len() + Q];
-    let read = consumer.read(handle, &mut buf).unwrap();
-    let got = &buf[..read.frames.as_usize().unwrap()];
-    let expected: Vec<f32> = expected_raw.iter().map(|s| s.abs()).collect();
-    assert_eq!(got, expected.as_slice());
-}
-
-#[test]
 fn unread_frames_before_first_read_across_multiple_handoffs_are_reported_dropped() {
     let prof = profile(ChannelLayout::Mono, 16 * Q as u64);
     let p1 = monitored_voice_plan(prof, false, InstrumentRate::Base);
@@ -600,7 +506,7 @@ fn unread_frames_before_first_read_across_multiple_handoffs_are_reported_dropped
     let mut store = ObservationSubscriptions::prepare(&prof, &p1).unwrap();
     store.attach_telemetry(producer);
 
-    let handle = consumer.subscribe(&p1, tap1, Decimation::Raw).unwrap();
+    let handle = consumer.subscribe(&p1, tap1).unwrap();
 
     // Write 3 rendered quanta (192 frames) on p1 without reading.
     let _ = Rig::open(&prof, &p1).render_quanta(4, Some(&mut store));
@@ -739,7 +645,7 @@ fn concurrent_handoffs_and_rapid_resubscribe_never_tear_or_overwrite_successor()
         } else {
             (&plan_double, tap_double)
         };
-        let handle = match consumer.subscribe(target_plan, target_tap, Decimation::Raw) {
+        let handle = match consumer.subscribe(target_plan, target_tap) {
             Ok(h) => h,
             Err(TelemetryRefused::ForeignPlan { .. } | TelemetryRefused::StalePlan { .. }) => {
                 thread::yield_now();
@@ -789,87 +695,6 @@ fn concurrent_handoffs_and_rapid_resubscribe_never_tear_or_overwrite_successor()
 }
 
 #[test]
-fn changing_decimation_before_read_reports_discarded_unread_frames() {
-    let prof = profile(ChannelLayout::Mono, 16 * Q as u64);
-    let plan = monitored_voice_plan(prof, false, InstrumentRate::Base);
-    let tap = plan.resolve_tap(MON, PortId::FIRST).unwrap();
-
-    let (producer, mut consumer) =
-        TelemetryTransport::prepare(&prof, &plan, TapCount::limit(2).unwrap()).unwrap();
-    let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
-    store.attach_telemetry(producer);
-
-    let handle = consumer.subscribe(&plan, tap, Decimation::Raw).unwrap();
-    // Render 3 quanta = 2 rendered quanta pushed (128 raw frames) without reading.
-    let mut rig = Rig::open(&prof, &plan);
-    let _ = rig.render_quanta(3, Some(&mut store));
-
-    // Switch decimation policy before draining the raw frames.
-    assert!(consumer.set_decimation(
-        handle,
-        Decimation::Stride(DecimationFactor::new(4).unwrap())
-    ));
-    // Render 2 more quanta under Stride(4) -> 2 * (64 / 4) = 32 stride frames.
-    let _ = rig.render_quanta(2, Some(&mut store));
-
-    let mut buf = vec![0.0_f32; 256];
-    let read = consumer.read(handle, &mut buf).unwrap();
-    assert_eq!(read.frames, FrameCount::new(32));
-    assert_eq!(
-        read.dropped,
-        FrameCount::new(2 * Q as u64),
-        "all unread raw frames skipped by set_decimation must be reported in dropped"
-    );
-}
-
-#[test]
-fn decimation_change_after_handoff_never_labels_raw_successor_frames_as_strided() {
-    let prof = profile(ChannelLayout::Mono, 16 * Q as u64);
-    let p1 = monitored_voice_plan(prof, false, InstrumentRate::Base);
-    let p2 = monitored_voice_plan(prof, false, InstrumentRate::Base);
-    let tap1 = p1.resolve_tap(MON, PortId::FIRST).unwrap();
-
-    let (producer, mut consumer) =
-        TelemetryTransport::prepare(&prof, &p1, TapCount::limit(2).unwrap()).unwrap();
-    let mut store = ObservationSubscriptions::prepare(&prof, &p1).unwrap();
-    store.attach_telemetry(producer);
-
-    let handle = consumer.subscribe(&p1, tap1, Decimation::Raw).unwrap();
-
-    // Handoff p1 -> p2, then render 2 quanta (1 rendered quantum = 64 raw frames) on p2.
-    let s12 = store
-        .prepare_handoff(&p1, &p2, PreparedBytes::limit(65_536).unwrap())
-        .unwrap();
-    let t12 = store
-        .telemetry_mut()
-        .unwrap()
-        .prepare_handoff(&p1, &p2, PreparedBytes::limit(65_536).unwrap())
-        .unwrap();
-    store.telemetry_mut().unwrap().stage_handoff(t12);
-    store.handoff(&s12).unwrap();
-    let _ = store.telemetry_mut().unwrap().take_retired_handoff();
-
-    let mut rig2 = Rig::open(&prof, &p2);
-    let _ = rig2.render_quanta(2, Some(&mut store));
-
-    // Switch decimation and read BEFORE any strided quantum is rendered.
-    let stride = Decimation::Stride(DecimationFactor::new(4).unwrap());
-    assert!(consumer.set_decimation(handle, stride));
-    let mut buf = vec![0.0_f32; 256];
-    let r_empty = consumer.read(handle, &mut buf).unwrap();
-    assert_eq!(r_empty.plan, p2.id());
-    assert_eq!(r_empty.frames, FrameCount::ZERO);
-
-    // Render 1 strided quantum (16 frames) and verify ONLY those 16 frames are returned,
-    // with the 64 skipped raw frames reported in dropped.
-    let _ = rig2.render_quanta(1, Some(&mut store));
-    let r_stride = consumer.read(handle, &mut buf).unwrap();
-    assert_eq!(r_stride.decimation, stride);
-    assert_eq!(r_stride.frames, FrameCount::new(16));
-    assert_eq!(r_stride.dropped, FrameCount::new(Q as u64));
-}
-
-#[test]
 fn dropping_producer_preserves_unread_tail_marks_ended_and_refuses_new_subscriptions() {
     let prof = profile(ChannelLayout::Mono, 8 * Q as u64);
     let plan = monitored_voice_plan(prof, false, InstrumentRate::Base);
@@ -880,18 +705,11 @@ fn dropping_producer_preserves_unread_tail_marks_ended_and_refuses_new_subscript
         TelemetryTransport::prepare(&prof, &plan, TapCount::limit(2).unwrap()).unwrap();
     let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
     store.attach_telemetry(producer);
-    let handle = consumer.subscribe(&plan, tap, Decimation::Raw).unwrap();
+    let handle = consumer.subscribe(&plan, tap).unwrap();
 
     // Render 4 quanta (3 rendered quanta = 192 frames) without reading, then drop the store/producer.
     let _ = Rig::open(&prof, &plan).render_quanta(4, Some(&mut store));
     drop(store);
-
-    // Calling set_decimation after producer termination MUST be rejected so the preserved
-    // unread tail remains intact for draining.
-    assert!(!consumer.set_decimation(
-        handle,
-        Decimation::Stride(DecimationFactor::new(4).unwrap())
-    ));
 
     // First read MUST still deliver the complete unread labelled tail with `ended: true` and `dropped == 0`!
     let mut buf = vec![0.0_f32; 4 * Q];
@@ -908,19 +726,17 @@ fn dropping_producer_preserves_unread_tail_marks_ended_and_refuses_new_subscript
     assert_eq!(read2.frames, FrameCount::ZERO);
     assert!(consumer.unsubscribe(handle));
     assert_eq!(
-        consumer.subscribe(&plan, tap, Decimation::Raw),
+        consumer.subscribe(&plan, tap),
         Err(TelemetryRefused::TransportEnded)
     );
 }
 
 #[test]
-fn decimation_change_followed_by_end_accounts_for_skipped_unread_tail_and_rejects_dup_remap() {
+fn a_handoff_that_maps_two_taps_to_one_is_refused() {
     let prof = profile(ChannelLayout::Mono, 8 * Q as u64);
     let plan = monitored_voice_plan(prof, true, InstrumentRate::Base);
-    let tap_a = plan.resolve_tap(MON, PortId::FIRST).unwrap();
-    let tap_b = plan.resolve_tap(EXTRA_MON, PortId::FIRST).unwrap();
 
-    // 1. Duplicate destinations in `prepare_handoff_mapped` are refused with Geometry.
+    // Duplicate destinations in `prepare_handoff_mapped` are refused with Geometry.
     let plan2 = monitored_voice_plan(prof, true, InstrumentRate::Base);
     let dst = plan2.resolve_tap(MON, PortId::FIRST).unwrap();
     let (probe_producer, _probe_consumer) =
@@ -933,29 +749,4 @@ fn decimation_change_followed_by_end_accounts_for_skipped_unread_tail_and_reject
             .unwrap_err(),
         ObservationHandoffError::Geometry
     );
-    let _ = tap_b;
-
-    // 2. Unread raw frames followed by set_decimation and immediate end() MUST be counted in dropped.
-    let (producer, mut consumer) =
-        TelemetryTransport::prepare(&prof, &plan, TapCount::limit(2).unwrap()).unwrap();
-    let mut store = ObservationSubscriptions::prepare(&prof, &plan).unwrap();
-    store.attach_telemetry(producer);
-    let handle = consumer.subscribe(&plan, tap_a, Decimation::Raw).unwrap();
-    let _ = Rig::open(&prof, &plan).render_quanta(3, Some(&mut store)); // 2 rendered quanta = 128 frames
-    assert!(consumer.set_decimation(
-        handle,
-        Decimation::Stride(DecimationFactor::new(4).unwrap())
-    ));
-    drop(store);
-
-    let mut buf = vec![0.0_f32; 256];
-    let r1 = consumer.read(handle, &mut buf).unwrap();
-    assert!(r1.ended);
-    assert_eq!(r1.frames, FrameCount::ZERO);
-    assert_eq!(r1.dropped, FrameCount::new(2 * Q as u64));
-
-    // Second read reports 0 additional drops.
-    let r2 = consumer.read(handle, &mut buf).unwrap();
-    assert!(r2.ended);
-    assert_eq!(r2.dropped, FrameCount::ZERO);
 }

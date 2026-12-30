@@ -17,9 +17,7 @@ fn stopping_observed_arrangement_mid_crossfade_succeeds_and_advertises_successor
     let mut consumer = playback
         .enable_telemetry(TapCount::limit(4).unwrap())
         .unwrap();
-    let h_master = consumer
-        .subscribe(playback.plan(), master_slot_a, Decimation::Raw)
-        .unwrap();
+    let h_master = consumer.subscribe(playback.plan(), master_slot_a).unwrap();
 
     // Prime playback, then queue a running replacement with an added master observer node.
     let mut chunk = vec![0.0_f32; 128 * 2];
@@ -60,7 +58,7 @@ fn stopping_observed_arrangement_mid_crossfade_succeeds_and_advertises_successor
                 .resolve(&ObservationTarget::ObserverNode { node: meter_id })
                 .expect("successor observation map must be active during fade");
             let h_new = consumer
-                .subscribe(playback.plan(), new_meter_slot, Decimation::Raw)
+                .subscribe(playback.plan(), new_meter_slot)
                 .expect("subscribing to successor during fade must not fail with ForeignPlan");
             assert!(consumer.unsubscribe(h_new));
             break;

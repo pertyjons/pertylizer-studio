@@ -26,7 +26,6 @@ fn apply_read_to_targets(
         entry.status.plan = read.plan;
         entry.status.generation = read.generation;
         entry.status.metadata = read.metadata;
-        entry.status.decimation = read.decimation;
         entry.status.ended = read.ended;
         entry.status.frames_read = FrameCount::new(
             entry
