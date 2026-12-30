@@ -94,11 +94,26 @@ fn placed() -> Checked<(Lab, [TrackId; 2])> {
 #[test]
 fn a_track_goes_with_its_clips_and_leaves_the_mod_grid_and_the_patterns() -> TestResult {
     let (mut lab, [first, second]) = placed()?;
-    let before = lab.snapshot();
     let remove = (lab.ui.find_descendant(&lab.root, "remove-track")?).ok_or("button")?;
     assert!(Driver::new(&mut lab.ui).semantics(&remove)?.disabled);
-    lab.session.nav.objects.choose_track(first)?;
-    Driver::new(&mut lab.ui).settle()?;
+    // Muting the second track chooses it, until a clip is clicked again.
+    let timeline = (lab.ui.find_descendant(&lab.root, "timeline")?).ok_or("timeline")?;
+    let rect = lab.ui.bounds(&timeline)?.ok_or("bounds")?;
+    let (left, top) = (arrangement::LEFT, arrangement::TOP);
+    let below = top + (rect.height() - top) / 2.;
+    for (x, y, disabled) in [
+        (left - 18., below + 12., false),
+        (left + 10., top + 12., true),
+        (30., top + 12., false),
+    ] {
+        let at = Point::new(rect.x() + x, rect.y() + y)?;
+        Driver::new(&mut lab.ui).click_at(at)?;
+        Driver::new(&mut lab.ui).settle()?;
+        let button = Driver::new(&mut lab.ui).semantics(&remove)?;
+        assert_eq!(button.disabled, disabled, "at {x}, {y}");
+    }
+    let before = lab.snapshot();
+    assert_eq!(lab.session.nav.objects.track().get()?, Some(first));
     lab.click("remove-track")?;
     let after = lab.snapshot();
     let data = after.document().data();

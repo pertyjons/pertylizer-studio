@@ -20,7 +20,7 @@ pub(super) fn header(
         .subject(nav.objects.navigator(nav, view)?)?
         .group([
             add_track(session, shared)?,
-            remove_track(session, shared)?,
+            remove_track(session, shared, inspector)?,
             remove_placement(session, shared, observed)?,
         ])
         .group(source::pattern(session, shared, source, inspector)?)
@@ -124,8 +124,16 @@ fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError
     ))
 }
 
-fn remove_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError> {
-    let selected = session.nav.objects.track();
+fn remove_track(
+    session: &Session,
+    shared: &Shared,
+    inspector: &roll::inspector::Inspector,
+) -> Result<Element, RuntimeError> {
+    // The track that the Inspector shows. A clip that was clicked later takes its place.
+    let selected = (inspector.subject(&session.nav.objects)?).map(|subject| match subject {
+        crate::app::curves::Subject::Arrangement { track, .. } => *track,
+        crate::app::curves::Subject::Pattern(_) => None,
+    })?;
     let enabled = selected.map(Option::is_some)?;
     let views = session.views();
     let (feedback, page) = (shared.message.clone(), shared.offset.clone());

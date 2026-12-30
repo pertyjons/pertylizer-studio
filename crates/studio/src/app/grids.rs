@@ -146,12 +146,19 @@ impl Editors {
                 })
                 .collect::<Vec<_>>()
         };
+        let tracks = |data: &perty_project::document::ProjectCandidate| -> Vec<_> {
+            data.tracks.iter().map(|track| track.id()).collect()
+        };
         for (view, changed) in [
             (
                 Workspace::Notes,
                 before.note_graphs != after.note_graphs || bindings(before) != bindings(after),
             ),
-            (Workspace::Modulation, before.mod_grids != after.mod_grids),
+            // The Scope menu lists the tracks.
+            (
+                Workspace::Modulation,
+                before.mod_grids != after.mod_grids || tracks(before) != tracks(after),
+            ),
         ] {
             if changed
                 || self

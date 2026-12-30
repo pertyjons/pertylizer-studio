@@ -6,7 +6,7 @@ use super::mixer::chain::in_use;
 use crate::document::Error;
 use perty_project::{
     authoring::{
-        operations::{DeleteEntity, EditorEdit, GridEdit, ProjectOperation as Op},
+        operations::{AutomationEdit, DeleteEntity, EditorEdit, GridEdit, ProjectOperation as Op},
         revision::ProjectSnapshot,
     },
     document::Track,
@@ -79,7 +79,8 @@ pub(super) fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<O
     Ok(ops)
 }
 
-/// Removes an instrument that no track plays, with its saved module positions.
+/// Removes an instrument that no track plays, with its saved module positions. A clip
+/// that moved to another instrument keeps no module of this one.
 pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Vec<Op>, Error> {
     let data = snapshot.document().data();
     let instance = (data.instruments.iter().find(|i| i.id == id)).ok_or("Instrument removed")?;
@@ -103,6 +104,20 @@ pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result
     let mut ops: Vec<_> = layouts
         .map(|layout| Op::Delete(DeleteEntity::EditorLayout(layout.id)))
         .collect();
+    for clip in &data.placements {
+        let Placement::Pattern(clip) = clip else {
+            continue;
+        };
+        for binding in &clip.node_bindings {
+            if binding.node.is_some_and(|node| instance.has_module(node)) {
+                ops.push(Op::Automation(AutomationEdit::BindSlot {
+                    placement: clip.id,
+                    slot: binding.slot,
+                    node: None,
+                }));
+            }
+        }
+    }
     if data.editor.focused_instrument == Some(id) {
         ops.push(Op::Editor(EditorEdit::SetFocusedInstrument(None)));
     }

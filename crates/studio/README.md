@@ -1148,13 +1148,13 @@ Each button removes what is selected in its editor, as one undo step.
 
 | Button | Removes | Stays while |
 |---|---|---|
-| **Remove track** in Arrangement, **Remove track or return** in Mixer | The track, its clips and its place in Mod Grids. The patterns stay. | Automation, a Mod Grid module or a sidechain points at it |
+| **Remove track** in Arrangement, **Remove track or return** in Mixer | The track, its clips and its place in Mod Grids. The patterns stay. | Automation or a Mod Grid module points at it |
 | **Remove pattern** above the **Patterns** list, also in Arrangement | The pattern and its notes. Its Note Grids stay. | A clip plays it |
-| **Remove instrument** in Patch Editor | The instrument on the canvas | A track plays it, or the Script editor holds text for it that is not applied |
+| **Remove instrument** in Patch Editor | The instrument on the canvas | A track plays it, automation, a Mod Grid module or a sidechain points at it, or the Script editor holds text for it that is not applied |
 | **Remove sample** beside a waveform | The sample | A zone in a sample map plays it |
 | **Remove sample map** in Sample Map Editor | The map and its zones. The samples stay. | A Sampler plays it |
 
-When something has to stay, the line below the editor tells what uses it. To take an
+When something has to stay, the line below the editor tells why. To take an
 instrument from a track instead, drag another instrument onto the track's name.
 
 ## Automate a parameter
@@ -1269,8 +1269,8 @@ of the track always come first, so the notes of a
 muted track are not sent either way.
 A return can send to another return unless that would lead back to itself.
 **Remove track or return** in the toolbar removes the selected track, or the selected
-return and every send to it, as one undo step. It is refused while automation, a Mod Grid or a sidechain still
-points at it.
+return and every send to it, as one undo step. It is refused while automation, a
+Mod Grid module or a sidechain still points at it.
 
 Tracks that play the same instrument share its voices and effects, but each has
 its own volume, pan, mute and sends. What a track sends passes its own copy of

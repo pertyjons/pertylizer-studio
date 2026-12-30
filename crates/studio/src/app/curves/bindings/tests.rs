@@ -371,6 +371,27 @@ fn a_slot_is_not_shared_with_a_module_that_lacks_the_parameter() -> Checked {
     Ok(())
 }
 
+/// A clip that moved to another instrument still names the old one's module. Nothing
+/// sounds through that, so it does not keep the instrument in the project.
+#[test]
+fn an_old_module_binding_goes_with_its_instrument() -> Checked {
+    let mut lab = Lab::new()?;
+    let _lane = lab.lane("cutoff")?;
+    let placed = lab.data().placements[0].id();
+    let old = instrument(&lab.data(), lab.tracks[0]).ok_or("saw")?.id;
+    lab.relocate(placed, 1)?;
+    assert_eq!(lab.bound(placed)?, Some(lab.filter(0)?));
+    let before = plays(&lab.song);
+    let ops = crate::app::removal::track(&lab.song.core.snapshot(), lab.tracks[0]);
+    lab.song.apply_all(AtomicEdit::new(ops))?;
+    let ops = crate::app::removal::instrument(&lab.song.core.snapshot(), old)?;
+    lab.song.apply_all(AtomicEdit::new(ops))?;
+    assert!(lab.data().instruments.iter().all(|entry| entry.id != old));
+    assert_eq!(lab.bound(placed)?, None);
+    assert_eq!(plays(&lab.song).is_some(), before.is_some());
+    Ok(())
+}
+
 /// Points for a switch stay apart from others while no clip binds the module.
 #[test]
 fn an_unbound_switch_is_still_a_switch() -> Checked {
