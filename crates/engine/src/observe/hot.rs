@@ -95,7 +95,8 @@ impl ObservationSubscriptions {
     /// Go over to `plan` at the boundary where its sound takes over.
     ///
     /// Every subscription of this store ends, and its unread frames count as dropped. The
-    /// host subscribes afresh. Attached telemetry follows when its staged handoff leads to
+    /// ended rings stay until the store is dropped, so a host that edits again and again
+    /// subscribes in a new store for each plan. Attached telemetry follows when its staged handoff leads to
     /// `plan`, and ends otherwise.
     pub fn follow_plan(&mut self, plan: PlanId) {
         for subscription in &mut self.subscriptions {

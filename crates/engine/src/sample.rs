@@ -173,7 +173,9 @@ impl std::fmt::Display for SampleDigest {
 pub struct PreparedSample {
     /// The interleaved frames. `pub(crate)` so the kernel reads them as a field rather than
     /// through a call the real-time scan would have to allow by name.
-    pub(crate) frames: Arc<[f32]>,
+    ///
+    /// Boxed, so that a [`WeakSample`] does not hold the memory of the frames.
+    pub(crate) frames: Arc<Box<[f32]>>,
     /// How the frames are laid out.
     pub(crate) channels: ChannelLayout,
     /// How many frames there are.
@@ -201,7 +203,7 @@ impl PartialEq for PreparedSample {
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct WeakSample {
-    frames: Weak<[f32]>,
+    frames: Weak<Box<[f32]>>,
     channels: ChannelLayout,
     frame_count: SampleFrame,
     rate: SampleRate,
@@ -259,7 +261,7 @@ impl PreparedSample {
             }
         }
         Ok(Self {
-            frames: Arc::from(frames),
+            frames: Arc::new(frames.into_boxed_slice()),
             channels,
             frame_count: SampleFrame::new(count),
             rate,

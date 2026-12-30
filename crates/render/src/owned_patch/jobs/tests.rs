@@ -35,7 +35,9 @@ fn snapshot() -> ProjectSnapshot {
 
 #[test]
 fn offline_rendering_runs_on_an_offline_host_and_refuses_other_rates() {
-    let (_, host, _) = offline_export::settings(DeviceSampleRate::CD_QUALITY).unwrap();
+    let (_, host, limits) = offline_export::settings(DeviceSampleRate::CD_QUALITY).unwrap();
+    assert_eq!(limits.pcm, options::SAMPLE_BYTES);
+    assert!(host.limits().memory().prepared_immutable_bytes() > limits.pcm);
     assert_eq!(
         host.capabilities().source(),
         perty_engine::profile::CapabilitySource::Offline

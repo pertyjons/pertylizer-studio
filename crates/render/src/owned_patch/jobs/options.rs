@@ -6,7 +6,7 @@ use perty_engine::{
 };
 
 /// The samples that one song can play: 1 GiB, about 45 minutes of stereo at 48 kHz.
-pub(super) const SAMPLE_BYTES: u64 = 1 << 30;
+pub(super) const SAMPLE_BYTES: PreparedBytes = PreparedBytes::measured(1 << 30);
 
 #[derive(Clone, Copy)]
 pub(crate) struct NativeHostSettings {
@@ -102,8 +102,10 @@ impl NativeHostSettings {
         // The room for events above needs more scratch than the default too.
         let memory = perty_engine::profile::MemoryLimits::new(
             // All samples of the song, and as much as the default for everything else.
-            PreparedBytes::limit(SAMPLE_BYTES + defaults.memory().prepared_immutable_bytes().get())
-                .map_err(preparation)?,
+            PreparedBytes::limit(
+                SAMPLE_BYTES.get() + defaults.memory().prepared_immutable_bytes().get(),
+            )
+            .map_err(preparation)?,
             defaults.memory().mutable_state_bytes(),
             PreparedBytes::limit(128 * 1024 * 1024).map_err(preparation)?,
         )

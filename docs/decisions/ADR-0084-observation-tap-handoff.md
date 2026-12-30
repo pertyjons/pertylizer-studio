@@ -27,7 +27,8 @@ A tap that is gone, or that has another channel layout, ends. A new processing r
 labelled. The map names its transport, both plans and the generation, and is refused if any of
 them differs. An ended handle never comes back.
 
-Every read names its plan and generation, so frames of two plans are never mixed. Unread old
+Every read names its plan, and a remote read its generation too, so frames of two plans are
+never mixed. Unread old
 frames count as dropped.
 
 Observation never decides about sound. If no map could be prepared, the remote readers end,

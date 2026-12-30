@@ -13,7 +13,7 @@ fn shared() -> MutexGuard<'static, Vec<(BankPcmKey, WeakSample)>> {
     SHARED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Lets go of audio that nothing plays any more. Its memory is held until then.
+/// Drops the entries of audio that nothing plays any more. The audio itself is gone already.
 pub(super) fn forget_unused() {
     shared().retain(|(_, sample)| sample.upgrade().is_some());
 }

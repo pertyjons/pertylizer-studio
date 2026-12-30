@@ -126,8 +126,12 @@ impl ArrangementPlayback {
                             ) {
                                 Ok(cand) => cand,
                                 Err((cand, error)) => {
-                                    let _ = self.control.cancel_replacement(cand);
-                                    return Err(rendering(error));
+                                    return Err(match self.control.cancel_replacement(cand) {
+                                        Ok(_receipt) => rendering(error),
+                                        Err((_, kept)) => rendering(format!(
+                                            "{error}. The replacement was not cancelled: {kept}"
+                                        )),
+                                    });
                                 }
                             };
                             pending.candidate = candidate;

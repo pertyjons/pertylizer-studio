@@ -209,8 +209,8 @@ the running arrangement and its metadata.
 `SessionAudio::render_observed` passes rendered quanta to the meters and scopes. Idle quanta
 give no samples. Under
 [ADR-0084](../decisions/ADR-0084-observation-tap-handoff.md) Analyze follows to the new plan
-when a running reset begins, and the mixer meters get new readers. They read the new sound
-before the fade gain. A failed handoff ends the old readers and never refuses the sound. A
+when a running reset begins, and reads the new sound before the fade gain. The mixer meters
+get new readers when the fade is over. During the fade only the master is measured. A failed handoff ends the old readers and never refuses the sound. A
 refused sound leaves the readers alone.
 
 ### Live notes

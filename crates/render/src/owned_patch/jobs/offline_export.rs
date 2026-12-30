@@ -120,7 +120,7 @@ pub(crate) fn settings(
             SamplerZoneCount::measured(256),
             SamplerSelectionWork::measured(100_000_000),
             PreparedBytes::measured(16 << 20),
-            PreparedBytes::measured(options::SAMPLE_BYTES),
+            PreparedBytes::measured(128 << 20),
         )
         .map_err(preparation)?,
     };
@@ -144,7 +144,7 @@ pub(crate) fn settings(
             events: ExactNoteEventCount::new(131_072),
             work: ProjectionWork::new(16_000_000),
         },
-        pcm: PreparedBytes::measured(128 << 20),
+        pcm: options::SAMPLE_BYTES,
         pcm_profile: sampler_core_bridge::preparation_profile(profile).map_err(preparation)?,
     };
     Ok((host, profile, limits))

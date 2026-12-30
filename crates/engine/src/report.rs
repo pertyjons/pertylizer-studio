@@ -139,9 +139,7 @@ impl ResourceField {
 
     /// This field's position in [`Self::ALL`].
     ///
-    /// The match is exhaustive on purpose: adding a variant fails the build here,
-    /// and a variant added to the match but not to `ALL` fails the enumeration test.
-    /// Between them a new field cannot reach the profile without reaching the report.
+    /// The variants are declared in the order of `ALL`, which the enumeration test checks.
     #[must_use]
     pub const fn index(self) -> usize {
         self as usize
