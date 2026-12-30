@@ -129,10 +129,6 @@ impl Bar {
     /// The pattern as a loop plays it, with every expression, ornament, automatic length and
     /// Note Grid.
     pub fn read(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Self, &'static str> {
-        let pattern = Self::pattern(snapshot, id)?;
-        if !pattern.automation.is_empty() || !pattern.node_slots.is_empty() {
-            return Err("Pattern preview cannot play automation or node slots");
-        }
         let bar = Self::grid(snapshot, id)?;
         // Recorded notes may overlap at one pitch, or last past the end, where the
         // loop cuts them. Each note keeps its own voice in the engine.

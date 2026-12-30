@@ -10,20 +10,19 @@ use super::{
     observation::ObservationMap,
     offline_export, preparation,
 };
-use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, sources};
+use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, missing, sources};
 pub use controls::CutoffControls;
 use perty_core::{DeviceSampleRate, MidiNote, Semitones};
 use perty_engine::{
     host::{
-        ConnectionGeneration, EndpointId,
-        input::{InputCapacity, InputLimits, SimulatedNoteInput},
+        ConnectionGeneration,
         live::{AuditionId, AuditionOutcome, LiveInputError, LiveInputStream, UpdateVersion},
     },
+    midi_input::Midi1Input,
     observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
     plan::CompiledPlan,
     profile::HostProfile,
     quantities::{ChannelLayout, EventCount, PreparedBytes, TapCount, VoiceCount},
-    recording::notes::Midi1Input,
     render::AudioBlockMut,
 };
 use perty_project::{

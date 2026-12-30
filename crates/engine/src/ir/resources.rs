@@ -169,9 +169,8 @@ impl Resources {
         // Script source bindings connect same-scope sources (such as Voice `NoteSource` or
         // `AuxEnvelope` read only by a hosted/standalone Script) into the script's note island.
         for (target_pos, node) in ir.nodes.iter().enumerate() {
-            let (IrNodeKind::Script { program }
-            | IrNodeKind::AudioScript { program }
-            | IrNodeKind::NoteScript { program }) = node.kind()
+            let (IrNodeKind::Script { program } | IrNodeKind::AudioScript { program }) =
+                node.kind()
             else {
                 continue;
             };

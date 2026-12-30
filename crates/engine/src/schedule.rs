@@ -236,13 +236,6 @@ pub enum CompiledStreamError {
     },
 
     /// Some `Q`-frame window holds more events than the compiled share admits.
-    ///
-    /// Only [`AdmissionError::WindowOverShare`] is reachable here: a linear stream has no
-    /// loop interval, so the four loop-shaped variants — the two malformed-interval ones,
-    /// [`AdmissionError::LoopWindowOverShare`] and
-    /// [`AdmissionError::LoopPolyphonyOverProducer`] — describe checks this path does not
-    /// run. They are carried rather than flattened so that the loop half, when it arrives,
-    /// reports through the same error.
     #[error("the compiled stream is over its share: {0}")]
     Window(#[from] AdmissionError),
 }
@@ -275,7 +268,7 @@ impl AdmittedCompiledStream {
     /// Three properties, each checked where it can be answered: ascending plan order, every
     /// slot belonging to `plan`, and the sliding-window bound above. The share is the
     /// **compiled producer's**, not `max_events_per_quantum`: ADR-0046 clause 1 partitions
-    /// the cap across six producers, and clause 3 makes a compiled runtime miss a producer
+    /// the cap across four producers, and clause 3 makes a compiled runtime miss a producer
     /// defect rather than a load condition, so a stream that would overrun its share has to
     /// be refused here — where a caller can still be told.
     pub fn admit(plan: &CompiledPlan, events: &[PlanEvent]) -> Result<Self, CompiledStreamError> {
@@ -533,7 +526,6 @@ pub enum SchedulePrepareError {
 /// Why a prepared schedule could not serve one renderer call.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum ScheduledRenderError {
-    #[cfg(feature = "simulated-ingress")]
     #[error("running replacement state or ownership is inconsistent")]
     RunningReplacementState,
     /// Epoch equality does not identify one prepared plan/table instance.
@@ -542,9 +534,6 @@ pub enum ScheduledRenderError {
         schedule: crate::identity::TableId,
         renderer: crate::identity::TableId,
     },
-    #[cfg(feature = "simulated-ingress")]
-    #[error("activation changed after successful exclusive session preflight: {0}")]
-    SessionActivationRefused(crate::transport::ActivationRefused),
     /// The renderer was re-prepared after this schedule was stamped.
     #[error("compiled schedule belongs to {schedule}, but the renderer belongs to {renderer}")]
     EpochMismatch {
@@ -769,7 +758,7 @@ impl CompiledEventScheduler {
     ) -> Result<Self, SchedulePrepareError> {
         let epoch = control.epoch();
         // The **compiled share**, not the per-quantum cap: ADR-0046 clause 1 partitions the
-        // cap across six producers, and this producer spends its own. Carried so the audio
+        // cap across four producers, and this producer spends its own. Carried so the audio
         // thread can bound one call's window without reaching for the profile.
         let max_events_per_quantum = control.plan().compiled_event_share();
 
@@ -828,7 +817,6 @@ impl CompiledEventScheduler {
     /// The exclusive host has closed this stream and fenced callback access. Return
     /// even an unadopted candidate for off-thread withdrawal during final teardown.
     /// This does not cancel an activation in a stream that can continue rendering.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn close_exchange(&mut self) -> Option<Box<crate::transport::TransportActivation>> {
         match std::mem::take(&mut self.exchange) {
             crate::transport::Exchange::Pending(value)
@@ -839,7 +827,6 @@ impl CompiledEventScheduler {
 
     /// Cold inspection of the `ProducerClass::Session` units owed on the first quantum
     /// of a fresh running-reset successor (`owed_release_charge + catch_up_len`).
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) const fn initial_session_cost(&self) -> usize {
         self.catch_up_len
             .saturating_add(self.owed_release_charge as usize)
@@ -847,7 +834,6 @@ impl CompiledEventScheduler {
 
     /// Cold read-only check whether `override_initial_catch_up` can update `slot`
     /// in place without being overwritten by a compiled write at `<= boundary`.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn can_override_initial_catch_up(
         &self,
         slot: crate::plan::ParameterSlot,
@@ -883,7 +869,6 @@ impl CompiledEventScheduler {
     /// itself writes `slot` at `boundary`, since catch-up runs before compiled events
     /// and would otherwise be overwritten during the fade. Intra-quantum writes after
     /// `boundary` take effect at the following boundary for quantum-rate slots.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn override_initial_catch_up(
         &mut self,
         slot: crate::plan::ParameterSlot,

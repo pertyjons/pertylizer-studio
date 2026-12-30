@@ -16,7 +16,7 @@ instruments and details. No bottom panel is planned, because the global tools ar
    is no New project.
 2. The bundled examples, and opening on Start when no project is given.
 
-Instruments from other projects need preset import first. Studio only exports presets.
+Instruments from other projects need copying between projects first, which does not exist (ADR-0118).
 
 ## Tracker
 
@@ -24,8 +24,7 @@ Record works over a pattern loop: count-in, metronome, separate passes, Overdub 
 Replace, snap, listening before Apply, and one undo step. See
 [Record over a loop](../../crates/studio/README.md#record-over-a-loop) for use and
 [T5](tracker-plan.md#t5-live-record-and-overdub) for what is still open: listening
-on hardware, physical timing (ADR-0022) and the capacity of the live event path
-(ADR-0054). MIDI input is not connected, so there is no pedal to record.
+on hardware and physical timing (ADR-0022). MIDI input is not connected, so there is no pedal to record.
 
 On 2026-12-25 step chords, Shift ranges, pitch steps and undo worked in Patterns
 and Arrangement. Voice folding, Backslash, hexadecimal entry, Delete and

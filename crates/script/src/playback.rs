@@ -20,8 +20,6 @@ impl OutputSlots {
     pub const ONE: Self = Self(1);
     /// `out.left` and `out.right`.
     pub const STEREO: Self = Self(2);
-    /// Every field of a note.
-    pub const NOTE: Self = Self(4);
 
     const fn holds(self, slot: u8) -> bool {
         slot < self.0

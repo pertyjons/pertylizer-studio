@@ -11,7 +11,8 @@ impl NativeProjectFiles {
         edit: AtomicEdit,
     ) -> Result<OperationResult, NativeServiceError> {
         let application = self.application_mut(id)?;
-        Self::publish_edit(application.reserve_edit(expected, edit)?, false)
+        let prepared = application.prepare(expected, edit)?;
+        Self::publish_edit(application.reserve(prepared), false)
     }
 
     /// Refuse a partial proposal before publication when the frontend promises an atomic gesture.
@@ -22,7 +23,8 @@ impl NativeProjectFiles {
         edit: AtomicEdit,
     ) -> Result<OperationResult, NativeServiceError> {
         let application = self.application_mut(id)?;
-        Self::publish_edit(application.reserve_edit(expected, edit)?, true)
+        let prepared = application.prepare(expected, edit)?;
+        Self::publish_edit(application.reserve(prepared), true)
     }
 
     pub fn trim_history(
@@ -43,13 +45,14 @@ impl NativeProjectFiles {
         direction: perty_project::authoring::operations::HistoryDirection,
     ) -> Result<OperationResult, NativeServiceError> {
         let application = self.application_mut(id)?;
-        Self::publish_edit(application.reserve_history(expected, direction)?, false)
+        let prepared = application.prepare_history(expected, direction)?;
+        Self::publish_edit(application.reserve(prepared), false)
     }
 
     pub(super) fn application_mut(
         &mut self,
         id: &NativeDocumentId,
-    ) -> Result<&mut Mounted, NativeServiceError> {
+    ) -> Result<&mut ApplicationService<Infallible>, NativeServiceError> {
         let index = self.index(id)?;
         Ok(&mut self.documents[index]
             .as_mut()

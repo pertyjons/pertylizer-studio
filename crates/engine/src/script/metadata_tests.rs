@@ -19,7 +19,6 @@ fn program(domain: ScriptDomain) -> ScriptProgram {
             ChannelLayout::Stereo,
             &[],
         ),
-        ScriptDomain::Note => identity.compile_note("out.pitch = note_pitch", rate, &[]),
     }
     .unwrap()
 }

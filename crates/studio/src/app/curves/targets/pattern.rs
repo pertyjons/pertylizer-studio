@@ -251,7 +251,7 @@ pub(super) fn standing(
             }
             ClipTargetResolution::Unavailable(_) => Some(Refusal::Unbound),
         };
-        // What surely stops the arrangement matters more than what may.
+        // What surely stops the lane matters more than what may.
         let open = refused.is_none_or(|(known, _)| known == Refusal::Unknown);
         if let Some(refusal) = refusal.filter(|_| heard && open)
             && (refused.is_none() || refusal != Refusal::Unknown)

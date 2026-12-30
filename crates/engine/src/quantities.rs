@@ -167,36 +167,6 @@ macro_rules! counted_quantity {
 
 counted_quantity!(NodeCount, u32, "nodes", "A number of graph nodes.");
 counted_quantity!(
-    TrackedInputNoteCount,
-    u32,
-    "tracked input notes",
-    "Captured and uncaptured key-down occurrences."
-);
-counted_quantity!(
-    CaptureSourceCount,
-    u32,
-    "capture sources",
-    "Source connections reserved by a capture."
-);
-counted_quantity!(
-    CapturePassCount,
-    u32,
-    "capture passes",
-    "Retained capture segments, including empty passes."
-);
-counted_quantity!(
-    LoopPassCount,
-    u32,
-    "observed loop passes",
-    "Loop passes retained by a finite journal, including an empty initial pass."
-);
-counted_quantity!(
-    CaptureResultCount,
-    u32,
-    "capture results",
-    "Active and sealed takes still owning result entitlement."
-);
-counted_quantity!(
     ProjectionTickCount,
     u64,
     "projection ticks",
@@ -244,7 +214,7 @@ counted_quantity!(TapCount, u32, "taps", "A number of observation taps.");
 impl EventCount {
     /// The sum, or `None` where it cannot be represented.
     ///
-    /// ADR-0046 clause 1 requires the producer-share sum to be checked. Six capacities
+    /// ADR-0046 clause 1 requires the producer-share sum to be checked. Four capacities
     /// can sum past what one can hold, and a wrapped sum would report a fitting
     /// partition for one that does not fit — the exact failure the partition exists to
     /// prevent.

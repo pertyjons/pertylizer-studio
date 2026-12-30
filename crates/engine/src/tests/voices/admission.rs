@@ -168,7 +168,6 @@ fn the_voice_count_is_admitted_as_derived_from_the_producers() {
     assert!(compile(&voice(2), &RenderConfig::new(host)).plan().is_ok());
 }
 
-#[cfg(feature = "simulated-ingress")]
 #[test]
 fn exclusive_live_identity_cannot_bypass_articulated_occurrence_tracking() {
     let ir = voice_composed_for(

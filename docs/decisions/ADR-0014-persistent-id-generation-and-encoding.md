@@ -51,7 +51,7 @@ clause anchors without retaining competing proposal semantics:
 10. Identity-preserving import/branch merge is unsupported. No content equality,
     shared namespace or equal local number is evidence of safe reconciliation.
 11. Full logical namespace/node identity reaches Sound Core and seed inputs,
-    separately from compact slots. ADR-0008/0060 remain binding. Reorder preserves
+    separately from compact slots. ADR-0008 remains binding. Reorder preserves
     inputs; independent copies may sound different; V1 random parity is not inferred.
 12. Canonical namespace is 32 lowercase hex digits; ordinals/high-water are canonical
     decimal strings, with zero permitted only for the empty high-water mark.

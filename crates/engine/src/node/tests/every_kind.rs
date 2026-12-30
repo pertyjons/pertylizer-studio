@@ -9,9 +9,6 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::AudioScript {
             program: crate::script::ScriptRef::new(0),
         },
-        IrNodeKind::NoteScript {
-            program: crate::script::ScriptRef::new(0),
-        },
         IrNodeKind::Controller {
             kind: crate::controller::ControllerKind::ModWheel,
         },

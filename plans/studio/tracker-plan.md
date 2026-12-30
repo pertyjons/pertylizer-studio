@@ -56,22 +56,11 @@ is bounded and independent of Step Record. The device-free worker uses a
 simulated drain. Physical input alignment remains unqualified. Pattern preview
 refused advanced note fields until the [T6–T7 delivery](#t6t7-delivery).
 
-Core `preview_overdub` layers selected complete passes through the same
-`preview_loop_commit` projection used for commit. Replace cannot use an additive
-layer. The exact capture rehearsal and recording owner tests exercise serial
-capture, conflict, retry, replay and undo. The [mounted file service](../../crates/files/src/native_project/recording.rs)
-now retains a single recording owner through edits, saves, conflicts and
-retries. Closing or staging replacement requires explicit take disposal.
+A chosen take is heard through `set_take_overlay`, with the notes that
+`preview_loop_commit` also gives to the edit. Replace cannot use an additive
+layer. The recorder in Studio keeps the one take until it is applied or
+discarded, and the document stays open until then (ADR-0117).
 Saving writes only the committed project.
-
-The [test-only exact loop producer](../../crates/render/tests/support/exact_loop.rs) exercises
-one neutral software source with zero lateness on a cold thread. It uses a
-separate compiled loop with an empty event schedule to observe boundaries.
-The producer fences input and retires before the application
-[projects the retained log](../../crates/render/src/owned_patch/jobs/loop_take.rs). The [Studio tests](../../crates/studio/src/document/tests/loop_take.rs) cover ten passes
-at 44.1 and 48 kHz, chords, repeated pitch, wrap release, continuation, pedal
-refusal, exhausted storage and missing fences. They also exercise overdub
-preview and handoff to the committed revision.
 
 On 2026-12-25 the live worker began placing keys played over a loop. The device
 callback counts the loop frames it takes, the UI thread stamps each key with
@@ -97,7 +86,7 @@ The [loop tests](../../crates/render/tests/pattern_loop/overdub.rs) cover an
 audible release 200 frames before the next attack. At queue depths of 128 and
 200 frames the attack still fits. At 256 frames the worker reports a miss
 and plays the retained note on the following pass. This uses synthetic audio
-consumption at 48 kHz. The [exact capture tests](../../crates/project/tests/recording_exact.rs) cover the serial fixture.
+consumption at 48 kHz.
 
 ## Implementation order and exit checks
 
@@ -216,14 +205,8 @@ ADR-0022. Verify software timing separately from device and MIDI measurements.
 **Done** in software. Physical timing is not verified.
 
 Follow the [recording contract](../../docs/specs/spec-recording-takes-and-commit.md)
-and [existing note commit path](../../crates/project/src/authoring/recording/notes.rs).
-Block live loop recording until concurrent input transfer, source fences,
-loop session controls and monitoring are qualified. Reuse the existing
-[project_loop_notes](../../crates/engine/src/recording/notes/projection/loops.rs)
-for pass-relative segments and continuation identity. Use the [loop commit path](../../crates/project/src/authoring/recording/loop_notes.rs)
-for pass selection, explicit carry-out trimming and atomic pattern commit. Never rewrite the armed source
-or quantization to simulate a retry. Verify TAKE-INV-005 revision, identity, retry and
-undo guarantees on the actual commit path before shipping. Keep the following
+and the [loop commit path](../../crates/project/src/authoring/recording/loop_notes.rs)
+for pass selection, explicit carry-out trimming and atomic pattern commit. Keep the following
 workflow conditional on those prerequisites.
 
 1. Arm a stable target, input source, base revision, interval, tempo and
@@ -279,7 +262,7 @@ claiming physical timing. T5 completes the recording milestone.
 - `recording_load` measured the worker on the development machine: eight-note chords,
   capture, preview and metronome used 3 % of each 256-frame block at 48 kHz in the
   median and 7 % at most. This describes one machine and one patch. It does not
-  select the ADR-0054 shares or qualify hardware timing.
+  qualify hardware timing.
 - Listening to a Replace take before Apply is not offered, because the notes it
   removes would have to be silent.
 

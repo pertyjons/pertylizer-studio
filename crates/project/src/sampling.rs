@@ -86,11 +86,6 @@ impl TryFrom<SamplingFields> for SamplingData {
 }
 
 impl SamplingData {
-    /// Exhaustive section classification for the off-thread copy traversal.
-    pub(crate) fn copy_sections(&self) -> (&[SampleAsset], &[SampleMap]) {
-        let Self { samples, maps } = self;
-        (samples, maps)
-    }
     pub fn new(
         mut samples: Vec<SampleAsset>,
         mut maps: Vec<SampleMap>,

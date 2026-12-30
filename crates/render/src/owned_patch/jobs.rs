@@ -1,5 +1,6 @@
 //! Revision-pinned native render, analysis, WAV export and conversion jobs.
 mod grid_refusal;
+pub(super) use grid_refusal::compilation as explain;
 mod options;
 mod velocity;
 pub use velocity::MidiVelocityByte;
@@ -89,15 +90,6 @@ fn selected_sources(
     options: &NativeJobRequest,
 ) -> std::result::Result<Vec<PlacementSourceRequest>, JobError> {
     let data = snapshot.document().data();
-    if data
-        .transport
-        .loop_region
-        .is_some_and(|region| region.enabled)
-    {
-        return Err(JobError::Preparation(
-            "offline transport loops are unsupported".into(),
-        ));
-    }
     let mut requests = Vec::new();
     for placement in &data.placements {
         let Placement::Pattern(placement) = placement else {
@@ -236,7 +228,6 @@ fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
     }
 }
 
-pub mod loop_take;
 pub(crate) mod offline_export;
 pub use offline_export::admit_arrangement_analysis;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
@@ -273,9 +264,8 @@ pub use pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource,
     LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, MonitorDispatchOutcome,
     MonitorRefusalReason, OverlayNote, OverlayTakeId, OverlayUpdateReport, PatternLoopPlayback,
-    PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic,
-    PatternReplaceCompiledAttempt, PatternUpdateClassification, PatternUpdateOutcome,
-    PatternUpdateReport, PreparedPatternLoopProgram, RenderDeadlineCheck, classify_pattern_update,
+    PatternLoopProgress, PatternLoopWindow, PatternPlaybackDiagnostic, PatternUpdateClassification,
+    PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck, classify_pattern_update,
     instrument_compiles_seed,
 };
 

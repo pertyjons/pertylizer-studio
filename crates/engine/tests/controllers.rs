@@ -318,7 +318,6 @@ fn scheduled(
                 ActivationRequest {
                     at: SampleTime::ZERO,
                     position: PlanPosition::new(position as u64),
-                    loop_interval: None,
                 },
             )
             .expect("activation");
@@ -452,7 +451,6 @@ fn a_controller_source_modulates_pitch_through_the_same_law_as_an_lfo() {
     assert_ne!(observed, render(&plain, &[]));
 }
 
-#[cfg(feature = "simulated-ingress")]
 #[test]
 fn live_expression_updates_survive_a_deferred_start_without_coalescing_or_losing_the_release() {
     use perty_engine::identity::ProducerId;
@@ -671,7 +669,6 @@ fn a_seek_ends_the_old_occurrences_source_state() {
     assert_frames(&samples, 0, FRAMES, 0.0);
 }
 
-#[cfg(feature = "simulated-ingress")]
 #[test]
 fn delayed_expressions_and_controllers_cannot_borrow_the_reserved_release_slot() {
     use perty_engine::identity::ProducerId;

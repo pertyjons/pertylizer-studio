@@ -51,7 +51,6 @@ fn outputs_past_the_layout_are_refused_where_they_are_written() {
     let stereo = "out.left = 1\nout.right = 1";
     assert_eq!(refused(stereo, OutputSlots::ONE).len(), 1);
     assert!(refused(stereo, OutputSlots::STEREO).is_empty());
-    assert!(refused("out.pitch = 1\nout.gate = 1", OutputSlots::NOTE).is_empty());
 }
 
 #[test]

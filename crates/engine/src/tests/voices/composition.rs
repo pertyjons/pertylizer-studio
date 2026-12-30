@@ -34,7 +34,6 @@ pub(super) fn profile_with_voices(voices: u32) -> HostProfile {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .expect("the overridden limits are internally consistent");

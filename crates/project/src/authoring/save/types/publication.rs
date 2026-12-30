@@ -48,7 +48,6 @@ pub struct SaveObservation {
     /// uncertain replacement solely to classify recovery; it grants no clean marker.
     pub recovery_base_publication: Option<crate::format::PublicationId>,
     pub dirty: DirtyState,
-    pub recovery_blocked_by_offer: bool,
     /// Automatic line allocation stopped after a reported failure; explicit retry is required.
     pub recovery_allocation_failed: bool,
 }

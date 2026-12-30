@@ -171,13 +171,6 @@ impl<'a> Publication<'a> {
         class: ProducerClass,
         event: TimedEvent,
     ) -> Result<(), PublicationFault> {
-        // ADR-0046 clause 2 keeps renderer-internal emissions on the far side of the seal,
-        // in their own arena, where they "never reopen or mutate the external batch".
-        // Accepting one here would put it in the batch the renderer is handed as immutable.
-        if class == ProducerClass::Internal {
-            return Err(PublicationFault::InternalIntoExternalBatch);
-        }
-
         let Some(quantum) = self.arbiter.row_of(event) else {
             return Err(PublicationFault::DestinationOutsideWindow {
                 time: event.envelope().time(),
@@ -271,10 +264,6 @@ impl<'a> Publication<'a> {
         class: ProducerClass,
         at: SampleTime,
     ) -> Result<(), PublicationFault> {
-        if class == ProducerClass::Internal {
-            return Err(PublicationFault::InternalIntoExternalBatch);
-        }
-
         let Some(quantum) = self.arbiter.row_of_time(at) else {
             return Err(PublicationFault::DestinationOutsideWindow {
                 time: at,
@@ -345,7 +334,6 @@ impl<'a> Publication<'a> {
 
     /// One class's per-quantum share, so a producer can preflight a multi-event
     /// operation before it changes its own custody.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn share(&self, class: ProducerClass) -> EventCount {
         self.arbiter
             .shares
@@ -402,9 +390,7 @@ impl SealedBatch<'_> {
 
     /// How much of one quantum's **external** share was spent.
     ///
-    /// External because the renderer-internal arena is not part of this batch; see
-    /// [`PublicationArbiter::high_water_external_total`]. Charges rather than entries, for
-    /// the reason [`Self::len`] gives.
+    /// Charges rather than entries, for the reason [`Self::len`] gives.
     pub fn external_total(&self, quantum: WindowRow) -> EventCount {
         self.arbiter.external_total_in(quantum)
     }

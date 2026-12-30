@@ -939,7 +939,6 @@ fn a_plan_is_not_refused_for_a_tuning_no_note_reaches() {
         limits.mixing(),
         memory,
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .expect("the overridden limits are internally consistent");

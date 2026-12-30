@@ -25,7 +25,6 @@ pub(super) struct RawCapturedEvent {
     pub(super) pass_offset: usize,
     /// Musical tick relative to `arm.source` (`[source.start(), source.end())`).
     pub(super) song_tick: SongTick,
-    pub(super) frame_error: NativeFrameError,
     /// `true` when the event landed at exact wrap frame (`frame_in_pass == 0`) OR in the
     /// final half-tick rounding onto the wrap boundary (`projected_pass > capture_pass`).
     pub(super) closes_prior_pass_at_end: bool,
@@ -168,7 +167,6 @@ impl ActiveLoopRecorder {
                 .checked_add(mapped.tick().as_u64())
                 .ok_or(JobError::Limit("captured tick overflow"))?,
         );
-        let frame_error = NativeFrameError::new(mapped.frame_error().as_i64());
 
         // 6. Validate event-specific semantics & reserved-release/segment capacity BEFORE mutating state.
         let total_held = self.total_live_held_notes();
@@ -202,8 +200,8 @@ impl ActiveLoopRecorder {
                 }
                 // Reserve 1 raw slot for THIS NoteOn + 1 guaranteed raw slot for its future
                 // NoteOff, PLUS worst-case remaining-pass segments (`max_passes - pass_offset`)
-                // against `projection_notes` so even notes held across all remaining passes can
-                // never exceed `projection_notes` on `SealedLoopTake::project(limits)`.
+                // against `max_notes` so even notes held across all remaining passes can
+                // never exceed `max_notes` on `SealedLoopTake::project(max_notes)`.
                 let needed_after = self
                     .events
                     .len()
@@ -215,7 +213,7 @@ impl ActiveLoopRecorder {
                     .saturating_add(self.reserved_held_segments)
                     .saturating_add(remaining_passes);
                 if needed_after > self.max_raw_events
-                    || projected_upper_bound > self.config.limits.projection_notes.get()
+                    || projected_upper_bound > self.config.max_notes.get()
                 {
                     self.capacity_exhausted = true;
                     return Ok(CaptureEventDisposition::RefusedCapacityExhausted);
@@ -388,7 +386,6 @@ impl ActiveLoopRecorder {
             serial,
             pass_offset,
             song_tick,
-            frame_error,
             closes_prior_pass_at_end,
             kind: raw_kind,
         });

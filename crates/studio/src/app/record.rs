@@ -1,18 +1,17 @@
 //! Records keys over a pattern loop, and applies the passes that are chosen.
 //!
-//! The document keeps the take and owns its commit. This holds what is chosen
-//! in the panel, which both pattern editors share.
+//! This keeps the take, and what is chosen in the panel, which both pattern
+//! editors share. Applying a take is an ordinary edit of the document.
 mod panel;
 use super::*;
-use crate::document::{Error, TakeCommit, recording_limits};
+use crate::document::{Error, OpenTake};
 use perty_project::{
     authoring::{
         operations::NoteCommitMode,
         recording::{
-            AttemptCapability, CaptureState, CarryOutPolicy, LoopCommitDraft, LoopCommitPreview,
-            LoopNoteArmContext, LoopPassSelection, LoopSourceProgress, MappingEvidence,
-            NoteDestination, OwnedLoopNoteProjection, RecordedPassCount, RecordedPassId,
-            RecordingQuantization, ResultBinding, SourceInterval, preview_loop_commit,
+            CarryOutPolicy, LoopCommitDraft, LoopCommitPreview, LoopNoteArmContext,
+            LoopPassSelection, OwnedLoopNoteProjection, RecordedPassCount, RecordedPassId,
+            RecordingQuantization, SourceInterval, preview_loop_commit,
         },
         revision::ProjectSnapshot,
     },
@@ -36,12 +35,11 @@ pub(super) enum Phase {
     Review,
 }
 
-/// One take in the document's care.
 struct Take {
     arm: LoopNoteArmContext,
-    attempt: AttemptCapability,
-    /// The refused result, when an earlier attempt met a changed project.
-    refused: Option<ResultBinding>,
+    source: playback::TakeSource,
+    /// Keeps the document open.
+    _open: OpenTake,
     /// Empty while recording, and for a take that cannot be used.
     projection: Option<Rc<OwnedLoopNoteProjection>>,
 }
@@ -153,10 +151,7 @@ impl Recorder {
             pattern,
             source: SourceInterval::new(SongTick::new(0), SongTick::new(bar.length.as_u64()))?,
             base,
-            destination: NoteDestination {
-                origin: ClipTick::new(0),
-                evidence: MappingEvidence::ExplicitPatternOrigin,
-            },
+            destination: ClipTick::new(0),
             mode: if self.replace.get()? {
                 NoteCommitMode::Replace
             } else {
@@ -175,18 +170,18 @@ impl Recorder {
             }
         }
         let (source, handoff) = playback::handoff(self.done.sender());
-        let attempt = self.owner.borrow().core.arm_take(arm.clone(), source)?;
+        let open = self.owner.borrow().core.open_take()?;
         self.take.replace(Some(Take {
             arm,
-            attempt,
-            refused: None,
+            source,
+            _open: open,
             projection: None,
         }));
         self.message.set(String::new())?;
         self.phase.set(Phase::Recording)?;
         self.audition.arm(playback::Arm {
             count_in: self.count_in.get()?,
-            limits: recording_limits()?,
+            max_notes: playback::TAKE_NOTES,
             handoff,
         })?;
         Ok(())
@@ -196,31 +191,28 @@ impl Recorder {
     fn finished(&self, reason: &str) -> Result<(), RuntimeError> {
         self.audition.recorded()?;
         self.message.set(reason.to_owned())?;
-        if let Err(error) = self.review() {
-            // An unusable take is kept until it is discarded, but it has no notes to show.
-            self.passes.set(Vec::new())?;
-            self.outcome.set(error.to_string())?;
-            self.applicable.set(false)?;
-            self.phase.set(Phase::Review)?;
-        }
+        self.review()?;
         self.lit.set(false)
     }
 
-    fn review(&self) -> Result<(), Error> {
+    fn review(&self) -> Result<(), RuntimeError> {
         let mut slot = self.take.borrow_mut();
-        let take = slot.as_mut().ok_or("No take")?;
-        let song = self.owner.borrow();
-        match song.core.poll_take(&take.attempt)? {
-            LoopSourceProgress::State(CaptureState::Complete) => {}
-            LoopSourceProgress::State(_) => {
-                return Err("Some keys were lost, so the take cannot be applied".into());
+        let Some(take) = slot.as_mut() else {
+            return Ok(());
+        };
+        let finished = match take.source.finished() {
+            Ok(Some(finished)) => finished.clone(),
+            // The worker lets go before it reports, so this take can never end.
+            Ok(None) => {
+                drop(slot);
+                return self.nothing("Recording did not end as it should");
             }
-            LoopSourceProgress::Failed(problem) => {
-                drop((song, slot));
+            Err(problem) => {
+                drop(slot);
                 return self.nothing(problem);
             }
-        }
-        let projection = song.core.project_take(&take.attempt)?;
+        };
+        let projection = finished.projection;
         let passes: Vec<PassRow> = projection
             .passes
             .iter()
@@ -234,7 +226,7 @@ impl Recorder {
             .collect();
         let played: Vec<_> = passes.iter().filter(|(_, n)| *n > 0).map(|p| p.0).collect();
         let Some(&last) = played.last() else {
-            drop((song, slot));
+            drop(slot);
             return self.nothing("No keys were recorded");
         };
         // Overdubbed passes add up. A replacement is normally the latest attempt.
@@ -243,21 +235,23 @@ impl Recorder {
             NoteCommitMode::Replace => BTreeSet::from([last]),
         };
         take.projection = Some(Rc::new(projection));
-        drop((song, slot));
+        drop(slot);
         self.passes.set(passes)?;
         self.chosen.set(chosen)?;
         self.phase.set(Phase::Review)?;
-        self.refresh()?;
-        Ok(())
+        if finished.lost {
+            self.message
+                .set("Some keys were lost. The other notes can be applied".into())?;
+        }
+        self.refresh()
     }
 
     /// Lets go of a take without notes, and says why there is none.
-    fn nothing(&self, why: &str) -> Result<(), Error> {
-        self.owner.borrow().core.discard_take()?;
+    fn nothing(&self, why: &str) -> Result<(), RuntimeError> {
         if self.message.get()?.is_empty() {
             self.message.set(why.to_owned())?;
         }
-        Ok(self.clear()?)
+        self.clear()
     }
 
     fn clear(&self) -> Result<(), RuntimeError> {
@@ -285,11 +279,18 @@ impl Recorder {
         let mut draft = take
             .arm
             .draft(LoopPassSelection::try_new(chosen)?, carry_out);
-        // The first attempt must name the armed tempo. The outcome tells about a change.
-        draft.acknowledge_original_tempo =
-            base.document().data().transport != take.arm.base.document().data().transport;
         draft.base = base;
         Ok(draft)
+    }
+
+    fn preview(&self, take: &Take, base: ProjectSnapshot) -> Result<LoopCommitPreview, Error> {
+        let projection = take.projection.as_ref().ok_or("No take")?;
+        let preview = preview_loop_commit(&self.draft(take, base)?, projection)?;
+        // Replace would only remove notes.
+        if preview.inserted_notes.is_empty() {
+            return Err("The chosen passes have no notes".into());
+        }
+        Ok(preview)
     }
 
     fn choose(&self) -> Result<(), RuntimeError> {
@@ -318,21 +319,17 @@ impl Recorder {
             return Ok(());
         };
         let changed = base.revision() != take.arm.base.revision();
-        let preview = self.draft(take, base.clone()).and_then(|draft| {
-            Ok((
-                preview_loop_commit(&draft, &projection, recording_limits()?)?,
-                draft.acknowledge_original_tempo,
-            ))
-        });
+        let tempo = base.document().data().transport != take.arm.base.document().data().transport;
+        let preview = self.preview(take, base.clone());
         let chosen = self.chosen.get()?;
         let mut parts = playback::parts(&projection.segments, Some(0), |pass| {
             preview.is_err() || !chosen.contains(&pass)
         });
         let mut layer = None;
         match &preview {
-            Ok((preview, tempo)) => {
+            Ok(preview) => {
                 let mut text = describe(preview);
-                if *tempo {
+                if tempo {
                     text.push_str(" · The tempo has changed since, and notes keep their beats");
                 } else if changed {
                     text.push_str(" · The project has changed since");
@@ -380,55 +377,23 @@ impl Recorder {
     }
 
     fn commit(&self) -> Result<String, Error> {
-        let mut slot = self.take.borrow_mut();
-        let take = slot.as_mut().ok_or("No take")?;
+        let slot = self.take.borrow();
+        let take = slot.as_ref().ok_or("No take")?;
         let pattern = take.arm.pattern;
         let base = self.owner.borrow().core.snapshot();
-        let draft = self.draft(take, base)?;
-        // The first attempt always names the armed revision. If the project has moved
-        // on, its refusal is what allows an attempt on the revision that was previewed.
-        if take.refused.is_none() && draft.base.revision() != take.arm.base.revision() {
-            let first = self.draft(take, take.arm.base.clone())?;
-            let attempt = take.attempt.clone();
-            match self.owner.borrow_mut().core.commit_take(&attempt, first)? {
-                TakeCommit::Refused(result) => take.refused = Some(result),
-                TakeCommit::Applied { .. } => return Err("The project changed unexpectedly".into()),
-            }
-        }
-        if let Some(refused) = &take.refused {
-            let retry = self
-                .owner
-                .borrow()
-                .core
-                .retry_take(refused, draft.clone())?;
-            take.attempt = retry;
-            take.refused = None;
-        }
+        let edit = self.preview(take, base)?.into_edit();
         self.audition.settle_layer(pattern, true);
-        let attempt = take.attempt.clone();
-        let reply = self.owner.borrow_mut().core.commit_take(&attempt, draft);
+        let applied = self.owner.borrow_mut().core.edit(edit);
         self.audition.settle_layer(pattern, false);
-        match reply? {
-            TakeCommit::Applied { warning } => Ok(warning.map_or_else(
-                || "Applied. Undo removes the whole take".to_owned(),
-                |warning| format!("Applied · {warning}"),
-            )),
-            TakeCommit::Refused(result) => {
-                take.refused = Some(result);
-                Err("the project refused the notes. The take is kept".into())
-            }
-        }
+        Ok(applied?.unwrap_or_else(|| "Applied. Undo removes the whole take".to_owned()))
     }
 
     fn discard(&self) -> Result<(), RuntimeError> {
-        let result = self.owner.borrow().core.discard_take();
-        match result {
-            Ok(()) => {
-                self.clear()?;
-                self.message.set("Take discarded".into())
-            }
-            Err(error) => self.message.set(format!("Not discarded · {error}")),
+        if self.phase.get()? != Phase::Review {
+            return Ok(());
         }
+        self.clear()?;
+        self.message.set("Take discarded".into())
     }
 }
 

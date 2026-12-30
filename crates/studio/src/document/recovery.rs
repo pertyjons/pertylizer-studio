@@ -46,6 +46,7 @@ impl Workspace {
         incumbent: &NativeDocumentId,
         mode: RecoveryOpenMode,
     ) -> Result<(Document, Option<String>), Error> {
+        self.check_take()?;
         let id = self.selected()?;
         let (document, cleanup) = self
             .files

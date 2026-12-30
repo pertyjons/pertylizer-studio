@@ -11,7 +11,7 @@ use perty_project::mod_matrix::{ModMatrixPosition, ModulationParameterLayer, Mod
 use perty_project::parameter_reference::ParameterSelector;
 use perty_project::scripts::ScriptDefinition;
 pub(super) use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
-pub(super) use routes::{Route, RouteSource, routes};
+pub(super) use routes::{BrokenRows, Route, RouteSource, routes};
 pub(super) use targets::{physical_field, resolve_parameter_target};
 
 /// Modulation depth scales (at unity control amount) for the native

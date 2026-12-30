@@ -8,8 +8,7 @@ use thiserror::Error;
 use super::{MusicalTick, TempoError, TempoMap};
 use crate::{quantities::SampleRate, time::PlanPosition};
 
-/// Positive absolute source interval. The recording interval is feature-gated
-/// with simulated ingress; projection must also work without that feature.
+/// Positive absolute source interval.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct ProjectionInterval {

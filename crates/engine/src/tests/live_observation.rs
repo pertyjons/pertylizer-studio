@@ -7,20 +7,19 @@
 //! full ring drops and counts frames instead of blocking. The allocation counter covers
 //! each callback together with that forwarding copy.
 use crate::compile::{RenderConfig, compile};
-use crate::host::EndpointId;
-use crate::host::input::{InputCapacity, InputLimits, SimulatedNoteInput};
+use crate::host::ConnectionGeneration;
 use crate::host::live::{AuditionId, LiveInputStream};
 use crate::ir::{
     ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId,
     SignalDomain,
 };
+use crate::midi_input::Midi1Input;
 use crate::observe::ObservationSubscriptions;
 use crate::profile::HostProfile;
 use crate::quantities::{
     Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, NormalizedValue, PreparedBytes,
     SampleRate, Seconds,
 };
-use crate::recording::notes::Midi1Input;
 use crate::render::AudioBlockMut;
 use crate::tests::render_allocation::count_allocs;
 use crate::time::{FrameCount, QUANTUM_FRAMES};
@@ -138,16 +137,7 @@ fn run(subscriber: Subscriber) -> (Vec<f32>, Vec<f32>, usize) {
         .expect("a subscription");
     let channels = store.channels(tap).expect("an issued handle");
     let note = plan.resolve_note(ENVELOPE).expect("a note target");
-    let source = SimulatedNoteInput::new(
-        EndpointId::new("observed".into()).expect("valid endpoint"),
-        InputLimits {
-            cells: InputCapacity::new(4).expect("valid capacity"),
-            bytes: PreparedBytes::measured(65_536),
-        },
-    )
-    .expect("valid input")
-    .begin()
-    .expect("a fresh generation");
+    let source = ConnectionGeneration::issue().expect("a fresh generation");
     let mut live = LiveInputStream::prepare(
         plan,
         profile(),
@@ -270,16 +260,7 @@ fn a_store_for_another_plan_is_refused_and_silenced() {
     let mut foreign = ObservationSubscriptions::prepare(&profile(), &other)
         .expect("observation identities available");
     let note = plan.resolve_note(ENVELOPE).expect("a note target");
-    let source = SimulatedNoteInput::new(
-        EndpointId::new("foreign".into()).expect("valid endpoint"),
-        InputLimits {
-            cells: InputCapacity::new(4).expect("valid capacity"),
-            bytes: PreparedBytes::measured(65_536),
-        },
-    )
-    .expect("valid input")
-    .begin()
-    .expect("a fresh generation");
+    let source = ConnectionGeneration::issue().expect("a fresh generation");
     let mut live = LiveInputStream::prepare(
         plan,
         profile(),

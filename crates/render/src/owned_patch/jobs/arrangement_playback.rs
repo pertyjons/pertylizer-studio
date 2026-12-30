@@ -17,7 +17,7 @@ pub use replace::{ReplaceAttempt, ReplaceCompiledAttempt, ReplacementStatus};
 use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue};
 use super::observation::ObservationMap;
 use super::{grid_refusal, offline_export, preparation, selected_sources};
-use crate::owned_patch::{MixPolicy, NativeProgram, compile, sources};
+use crate::owned_patch::{MixPolicy, NativeProgram, compile, missing, sources};
 use perty_core::DeviceSampleRate;
 use perty_engine::{
     host::{
@@ -28,7 +28,7 @@ use perty_engine::{
                 PreparedSessionCommand, SessionAudio, SessionControl, SessionTransferLimits,
                 replacement::{
                     ObservationAdmission, PlanReplacementOutcome, PreparedPlanReplacement,
-                    RunningEditMode, RunningReplacementRequest,
+                    RunningReplacementRequest,
                 },
             },
         },
@@ -143,6 +143,7 @@ impl ArrangementPlayback {
             mut params,
             observation,
             lfos,
+            missing: mut param_warning,
             host,
             rate,
         } = *compiled;
@@ -151,7 +152,6 @@ impl ArrangementPlayback {
         let (mut control, mut audio) =
             SessionControl::prepare_exact(plan, stream, host, transfers).map_err(preparation)?;
 
-        let mut param_warning = None;
         if !params.is_empty()
             && let Err(error) = audio.prepare_parameters(params.slots(), PARAM_BUDGET)
         {

@@ -40,7 +40,6 @@ fn a_thousand_note_updates_replace_the_draft_and_commit_one_whole_undo_unit() {
     let mut core = core();
     let initial = core.snapshot();
     let mut draft = core.begin_gesture(initial.revision().expected()).unwrap();
-    let mut retained = None;
     for step in 0..1000 {
         let update = core
             .update_gesture(
@@ -49,8 +48,6 @@ fn a_thousand_note_updates_replace_the_draft_and_commit_one_whole_undo_unit() {
             )
             .unwrap();
         assert_eq!(update.status(), GestureUpdateStatus::Prepared);
-        let bytes = draft.prepared.as_ref().unwrap().retained_bytes().unwrap();
-        assert_eq!(*retained.get_or_insert(bytes), bytes);
         assert!(core.history().is_empty());
         assert_eq!(core.snapshot().revision(), initial.revision());
     }

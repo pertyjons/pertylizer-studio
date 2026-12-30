@@ -42,6 +42,7 @@ mod exact_conformance;
 mod fixtures;
 use fixtures::*;
 mod frame_projection;
+mod full_fixture;
 use frame_projection::*;
 mod generated;
 use generated::*;
@@ -71,20 +72,9 @@ mod transform_effects;
 mod transforms;
 use transforms::*;
 
-mod complete_copy_conformance;
-mod copy_bus_conformance;
-mod copy_editor_conformance;
-mod copy_graph_conformance;
-mod copy_identity_conformance;
-mod copy_instrument_conformance;
-mod copy_note_grid_conformance;
-mod copy_sampling_conformance;
-mod copy_timeline_conformance;
-mod copy_transport_conformance;
-mod copy_tuning_conformance;
-mod independent_copy_conformance;
 mod mod_matrix_conformance;
 mod native_configuration_conformance;
+mod reference_validation;
 mod revision_conformance;
 mod saved_logical_parameter_sources;
 mod script_binding_constant_conformance;
@@ -94,9 +84,6 @@ mod script_parameter_values_conformance;
 // This module is not a production compiler or an owner-scope/gain-stage lowerer.
 mod mod_grid_root_conformance;
 mod saved_script_graph;
-
-#[path = "../support/reference_copy_cases.rs"]
-mod reference_copy_cases;
 
 #[path = "../support/pattern_graph_analysis.rs"]
 mod pattern_graph_analysis;

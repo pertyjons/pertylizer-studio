@@ -42,7 +42,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(opened.session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application: opened.application.into(),
+            application: opened.application,
         });
         Ok((id, opened.cleanup))
     }

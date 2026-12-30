@@ -121,7 +121,6 @@ fn harness() -> HostProfile {
         defaults.mixing(),
         memory,
         defaults.script(),
-        defaults.recording(),
         defaults.cost(),
     )
     .expect("consistent limits");

@@ -178,10 +178,7 @@ fn review_regression_mod_grid_master_law_disabled_sends_midi_channel_and_identit
     );
     cc_cand.allocation = batch.candidate_snapshot(&auth).unwrap();
     let cc_snap = registry.open(cc_cand, assets.clone()).unwrap().snapshot();
-    assert!(
-        ArrangementPreview::prepare(&cc_snap, DeviceSampleRate::DVD_QUALITY, || false).is_err(),
-        "channel-specific Mod Grid MidiCc must be refused rather than coerced to Omni"
-    );
+    plays_without(&cc_snap, "all MIDI channels");
 
     // 3. Channel mute modulation must not enable a disabled post-fader send.
     let srm_bytes =

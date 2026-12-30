@@ -554,7 +554,6 @@ impl PerformanceIngress {
     /// before and after that start has been published — so its timing stays consistent with
     /// the displaced onset and release. One for a note that is not this producer's open live
     /// occurrence (including one already released into its fade tail) is refused as an orphan.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn is_pending_ended(&self, identity: NoteIdentity) -> bool {
         self.pending
             .get(usize::from(identity.index()))
@@ -822,7 +821,6 @@ impl PerformanceIngress {
     /// transferred-hold record was evicted from the bounded `stolen_transferred` ring
     /// after >= 4 subsequent steals, this discharges the release cleanly as a
     /// release-after-steal rather than terminating live playback with `OrphanRelease`.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn offer_held_note_off(
         &mut self,
         table: &mut IdentityTable,

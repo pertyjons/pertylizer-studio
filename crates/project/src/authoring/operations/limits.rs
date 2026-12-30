@@ -59,8 +59,6 @@ pub struct ApplicationLimits {
     pub restoration_bytes: HistoryByteCount,
     pub retained_asset_bytes: RetainedAssetByteCount,
     pub preparation_bytes: PreparationByteCount,
-    pub copy_entities: super::super::copy::CopyEntityCount,
-    pub copy_choices: super::super::copy::CopyChoiceCount,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

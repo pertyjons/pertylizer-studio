@@ -31,10 +31,11 @@ fn with_lane(
     // A new slot gives the lane another target than was asked for.
     let lane = lanes.last().ok_or("lane")?;
     let standing = standing(&snapshot, owner, lane)?;
-    let reason = inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY).err();
+    let reason = inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY)
+        .unwrap_or_else(|error| Some(error.to_string()));
     let revision = snapshot.revision().expected();
     song.core.change_history(revision, HistoryDirection::Undo)?;
-    Ok((standing, reason.map(|error| error.to_string())))
+    Ok((standing, reason))
 }
 
 /// Every choice agrees with the compiled song, before and after there is a lane.

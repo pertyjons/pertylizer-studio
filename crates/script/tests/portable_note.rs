@@ -86,24 +86,6 @@ fn portable_fold_matches_runtime_for_every_scalar_builtin() {
             expected,
             "runtime {name}"
         );
-        // Compare the existing Host API to its original scalar math entry point.
-        let opts = CompileOptions {
-            note_event: true,
-            ..CompileOptions::default()
-        };
-        let (host, diagnostics) = compile(&format!("out.pitch = {name}({dynamic})"), &opts);
-        assert!(!diagnostics.iter().any(perty_script::Diagnostic::is_error));
-        let host = host
-            .unwrap()
-            .script
-            .eval_note(&values, &mut RegisterFile::new(0, 42))
-            .pitch
-            .unwrap();
-        assert_eq!(
-            host.to_bits(),
-            builtin.eval(&values).to_bits(),
-            "Host {name}"
-        );
     }
 }
 

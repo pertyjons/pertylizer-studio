@@ -6,7 +6,6 @@ use perty_core::MidiNote;
 use perty_project::authoring::{
     application::{ApplicationReservation, ApplicationService},
     compilation::CoordinatorError,
-    copy::{CopyChoiceCount, CopyEntityCount},
     operations::{
         ApplicationCore, ApplicationLimits, AtomicEdit, CompileImpact, CreateTrack, DiagnosticCode,
         DocumentByteCount, HistoryUnitCount, OperationCount, OperationEffect, OperationReservation,
@@ -38,8 +37,6 @@ fn core_with_entropy(history: usize, entropy: u8) -> ApplicationCore {
             restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
             retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
             preparation_bytes: PreparationByteCount::new(4_000_000),
-            copy_entities: CopyEntityCount::new(4096),
-            copy_choices: CopyChoiceCount::new(4096),
         },
     )
     .unwrap()

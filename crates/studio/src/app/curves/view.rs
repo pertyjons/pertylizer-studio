@@ -94,7 +94,7 @@ pub(in crate::app) fn window(
                         .is_some_and(|shown| !shown.lanes.is_empty())
             });
             if lanes {
-                format!("Listen in the Arrangement. Loop cannot play automation · {HINT}")
+                format!("Listen in the Arrangement. Loop plays without automation · {HINT}")
             } else {
                 HINT.to_owned()
             }

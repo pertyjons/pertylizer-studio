@@ -38,26 +38,9 @@ impl PatternLoopPlayback {
         let mut wraps_completed = LoopWrapCount::ZERO;
         let mut event_diagnostics = Vec::new();
         let mut pass_diagnostics = Vec::new();
-        let mut replacement_event = None;
 
         while offset < total_frames {
             let remaining = total_frames - offset;
-            if self.pending_replacement.is_some() {
-                let (chunk, installed) = self.render_replacement_chunk(
-                    &mut samples[offset * 2..],
-                    remaining,
-                    max_block,
-                    quota_total,
-                    &mut wraps_completed,
-                    &mut event_diagnostics,
-                    &mut pass_diagnostics,
-                )?;
-                if installed {
-                    replacement_event = Some(ReplacementStatus::Installed);
-                }
-                offset += chunk;
-                continue;
-            }
             let loop_len = self.clock.loop_frames();
             let producer = self.clock.producer_position()?;
             if self.playing && self.pass_varying && producer.pass != self.prepared_pass {
@@ -277,7 +260,6 @@ impl PatternLoopPlayback {
             wraps_completed,
             event_diagnostics,
             pass_diagnostics,
-            replacement: replacement_event,
         })
     }
 }

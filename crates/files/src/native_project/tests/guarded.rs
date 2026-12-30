@@ -159,3 +159,59 @@ fn successive_uncertain_files_remain_fenced_until_each_retry_confirms_its_name()
             .unwrap();
     }
 }
+
+#[test]
+fn save_as_replaces_a_confirmed_file_and_works_when_the_active_file_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("disk");
+    fs::create_dir(&folder).unwrap();
+    let source = folder.join("song.ptz.zip");
+    seed(&source);
+    let mut files = NativeProjectFiles::guarded(limits(), recovery_root(&dir)).unwrap();
+    let id = files.open(path(&source)).unwrap();
+    let revision = files.snapshot(&id).unwrap().revision().expected();
+    let copy = dir.path().join("copy.ptz.zip");
+    fs::write(&copy, b"older song").unwrap();
+    let policy = perty_project::sampling::SourceProvenancePolicy::Redact;
+    let _exported = files
+        .save(
+            &id,
+            revision,
+            SaveIntent::ExportPortable(path(&copy), policy),
+        )
+        .unwrap();
+    assert_ne!(fs::read(&copy).unwrap(), b"older song");
+
+    fs::rename(&folder, dir.path().join("elsewhere")).unwrap();
+    let existing = dir.path().join("existing.ptz.zip");
+    fs::write(&existing, b"older song").unwrap();
+    for target in [&existing, &dir.path().join("new.ptz.zip")] {
+        let _saved = files
+            .save(&id, revision, SaveIntent::SaveAs(path(target)))
+            .unwrap();
+        assert_eq!(files.active_path(&id).unwrap().unwrap().as_path(), target);
+        fs::remove_file(target).unwrap();
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn save_as_through_a_link_to_the_active_file_keeps_the_changes_of_another_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("song.ptz.zip");
+    seed(&source);
+    let link = dir.path().join("link");
+    std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+    let mut files = NativeProjectFiles::guarded(limits(), recovery_root(&dir)).unwrap();
+    let id = files.open(path(&link.join("song.ptz.zip"))).unwrap();
+    let revision = files.snapshot(&id).unwrap().revision().expected();
+    let _saved = files.save(&id, revision, SaveIntent::Save).unwrap();
+    seed(&source);
+    let changed = fs::read(&source).unwrap();
+    assert!(
+        files
+            .save(&id, revision, SaveIntent::SaveAs(path(&source)))
+            .is_err()
+    );
+    assert_eq!(fs::read(&source).unwrap(), changed);
+}

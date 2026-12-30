@@ -1,10 +1,8 @@
-//! Serial callback ordering. All command ownership remains in preallocated slots.
+//! Ordering of the commands in one block. All command ownership remains in preallocated slots.
 
-use super::transfer::pcm::PcmRender;
-use super::{PlaybackState, SessionCaptureOutcome, SessionCommand, SessionOutcome, SessionRuntime};
+use super::{PlaybackState, SessionCommand, SessionOutcome, SessionRuntime};
 use crate::publish::ProducerClass;
 use crate::quantities::EventCount;
-use crate::recording::notes::{CaptureStopReason, NoteCaptureError, SimulatedNoteRecorder};
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::schedule::ScheduledRenderError;
 use crate::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor};
@@ -44,10 +42,7 @@ impl SessionRuntime {
             if entry.boundary.at != at {
                 return false;
             }
-            if matches!(
-                entry.boundary.command,
-                SessionCommand::Stop | SessionCommand::Panic
-            ) {
+            if entry.boundary.command == SessionCommand::Stop {
                 return true;
             }
         }
@@ -56,9 +51,6 @@ impl SessionRuntime {
 
     fn complete(&mut self, index: usize, outcome: SessionOutcome) {
         if let Some(entry) = self.slots.get_mut(index).and_then(Option::as_mut) {
-            if outcome == SessionOutcome::Cancelled && entry.boundary.capture.is_some() {
-                entry.capture_outcome = Some(SessionCaptureOutcome::Cancelled);
-            }
             entry.outcome = Some(outcome);
             self.completed += 1;
         }
@@ -67,7 +59,6 @@ impl SessionRuntime {
     pub(super) fn boundary(
         &mut self,
         renderer: &mut PreparedRenderer,
-        mut capture: Option<&mut SimulatedNoteRecorder>,
     ) -> Result<(), ScheduledRenderError> {
         let at = renderer.clock();
         self.operations = EventCount::measured(0);
@@ -99,29 +90,10 @@ impl SessionRuntime {
                 });
             }
             match boundary.command {
-                SessionCommand::Stop | SessionCommand::Panic => {
-                    let reason = if boundary.command == SessionCommand::Panic {
-                        CaptureStopReason::Panic
-                    } else {
-                        CaptureStopReason::Stop
-                    };
+                SessionCommand::Stop => {
                     let position = self.stop_at(at)?;
-                    self.pcm_transition = Some(boundary.id);
                     // Offer admission bounded this group, including Play catch-up.
                     self.operations = EventCount::measured(self.operations.get() + 1);
-                    if let Some(ticket) = boundary.capture {
-                        let outcome = match capture
-                            .as_deref_mut()
-                            .map_or(Err(NoteCaptureError::NotActive), |recorder| {
-                                recorder.stop(ticket, at, reason)
-                            }) {
-                            Ok(()) => SessionCaptureOutcome::Applied,
-                            Err(error) => SessionCaptureOutcome::Refused(error),
-                        };
-                        if let Some(entry) = self.slots.get_mut(index).and_then(Option::as_mut) {
-                            entry.capture_outcome = Some(outcome);
-                        }
-                    }
                     self.complete(index, SessionOutcome::Applied { position });
                 }
                 SessionCommand::Play => {
@@ -157,56 +129,12 @@ impl SessionRuntime {
                     let Some(candidate) = candidate else {
                         return Err(ScheduledRenderError::CallSpanUnrepresentable { clock: at });
                     };
-                    let mut capture_started = false;
-                    if let Some(ticket) = boundary.capture {
-                        // Cancelled Plays were handled above; no same-time Stop follows
-                        // a surviving Play. Earlier Stops have already executed.
-                        if let (Some(sources), Some(recorder)) =
-                            (self.sources.as_mut(), capture.as_deref_mut())
-                        {
-                            sources.drain(recorder, at, true);
-                        }
-                        if self.scheduler.check_offer(renderer, &candidate).is_ok() {
-                            let result = capture
-                                .as_deref_mut()
-                                .map_or(Err(NoteCaptureError::NotActive), |recorder| {
-                                    recorder.start(ticket)
-                                });
-                            match result {
-                                Ok(()) => {
-                                    capture_started = true;
-                                    if let Some(entry) =
-                                        self.slots.get_mut(index).and_then(Option::as_mut)
-                                    {
-                                        entry.capture_outcome =
-                                            Some(SessionCaptureOutcome::Applied);
-                                    }
-                                }
-                                Err(error) => {
-                                    if let Some(entry) =
-                                        self.slots.get_mut(index).and_then(Option::as_mut)
-                                    {
-                                        entry.activation = Some(candidate);
-                                        entry.capture_outcome =
-                                            Some(SessionCaptureOutcome::Refused(error));
-                                    }
-                                    self.complete(index, SessionOutcome::CaptureRefused);
-                                    continue;
-                                }
-                            }
-                        } else if let Some(entry) =
-                            self.slots.get_mut(index).and_then(Option::as_mut)
-                        {
-                            entry.capture_outcome = Some(SessionCaptureOutcome::Cancelled);
-                        }
-                    }
                     let position = candidate.position();
                     match self.scheduler.offer(renderer, candidate) {
                         Ok(()) => {
                             // Offer is immediately before the one-quantum render call.
                             // No later session action can invalidate the exchange value.
                             self.state = PlaybackState::Playing(StreamAnchor::new(at, position));
-                            self.pcm_transition = Some(boundary.id);
                             self.adopted_slot = Some(index);
                             break;
                         }
@@ -216,9 +144,6 @@ impl SessionRuntime {
                                 entry.activation = Some(candidate);
                             }
                             self.complete(index, SessionOutcome::Refused(error));
-                            if capture_started {
-                                return Err(ScheduledRenderError::SessionActivationRefused(error));
-                            }
                         }
                     }
                 }
@@ -266,22 +191,11 @@ impl SessionRuntime {
             .map_err(ScheduledRenderError::Render)
     }
 
-    pub(in crate::host) fn render(
-        &mut self,
-        renderer: &mut PreparedRenderer,
-        output: AudioBlockMut<'_>,
-        capture: Option<&mut SimulatedNoteRecorder>,
-    ) -> Result<(), ScheduledRenderError> {
-        self.render_observed(renderer, output, capture, None, None)
-    }
-
     pub(in crate::host) fn render_observed(
         &mut self,
         renderer: &mut PreparedRenderer,
         mut output: AudioBlockMut<'_>,
-        mut capture: Option<&mut SimulatedNoteRecorder>,
         mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
-        mut pcm: Option<&mut PcmRender<'_>>,
     ) -> Result<(), ScheduledRenderError> {
         if let Err(error) = renderer.validate_output(&mut output) {
             self.parameters.cancel_all();
@@ -306,27 +220,7 @@ impl SessionRuntime {
                     .render_idle(window)
                     .map_err(ScheduledRenderError::Render)
             } else {
-                // Validate the source window before a coupled start can take effect.
-                let source_end = if self.sources.is_some() {
-                    Some(renderer.clock().checked_advance_quantum().map_err(|_| {
-                        ScheduledRenderError::CallSpanUnrepresentable {
-                            clock: renderer.clock(),
-                        }
-                    })?)
-                } else {
-                    None
-                };
-                self.boundary(renderer, capture.as_deref_mut())?;
-                if let (Some(sources), Some(recorder), Some(end)) =
-                    (self.sources.as_mut(), capture.as_deref_mut(), source_end)
-                {
-                    sources.drain(recorder, end, false);
-                }
-                let quantum = renderer.clock();
-                if let Some(pcm) = pcm.as_deref_mut() {
-                    pcm.capture
-                        .stage(pcm.binding, quantum, self.state, self.pcm_transition);
-                }
+                self.boundary(renderer)?;
                 let result = match self.state {
                     PlaybackState::Unavailable => {
                         Err(ScheduledRenderError::CallSpanUnrepresentable {
@@ -347,11 +241,6 @@ impl SessionRuntime {
                     }
                 };
                 self.retain_adopted();
-                if result.is_ok()
-                    && let Some(pcm) = pcm.as_deref_mut()
-                {
-                    pcm.capture.publish_quantum(quantum, renderer.clock());
-                }
                 result
             };
             if let Err(error) = result {
@@ -362,17 +251,5 @@ impl SessionRuntime {
             delivered += frames;
         }
         Ok(())
-    }
-}
-
-impl super::SessionCommandId {
-    pub(crate) fn after(
-        generation: crate::host::ConnectionGeneration,
-        previous: u64,
-    ) -> Result<Self, super::SessionError> {
-        let serial = previous
-            .checked_add(1)
-            .ok_or(super::SessionError::IdentityExhausted)?;
-        Ok(Self { generation, serial })
     }
 }

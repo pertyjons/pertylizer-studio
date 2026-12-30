@@ -491,12 +491,6 @@ pub const LFO: Kernel = Kernel(lfo);
 pub const SCRIPT: Kernel = Kernel(script);
 /// The per-sample YAMS domain.
 pub const AUDIO_SCRIPT: Kernel = Kernel(audio_script);
-pub const NOTE_SCRIPT: Kernel = Kernel(note_script);
-
-pub fn note_script(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    crate::script::hot::capture(prepared, state, io);
-}
-
 pub fn audio_script(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     crate::script::hot::audio(prepared, state, io);
 }
@@ -1519,8 +1513,6 @@ pub enum NodeState {
         reset_pending: bool,
         voice: crate::script::ScriptVoiceId,
         first_sample: bool,
-        captured: [f32; perty_script::MAX_SOURCES],
-        captured_once: bool,
     },
     /// A node that keeps nothing between quanta.
     Stateless,
@@ -1958,8 +1950,6 @@ impl NodeState {
                 reset_pending: false,
                 voice: crate::script::ScriptVoiceId::ZERO,
                 first_sample: true,
-                captured: [0.0; perty_script::MAX_SOURCES],
-                captured_once: false,
             },
             PreparedNode::Sine { frequency, .. } => Self::Sine {
                 phase: 0.0,
@@ -3342,16 +3332,6 @@ pub fn impulse(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<
         return;
     };
     io.out.fill(0.0);
-    if let Some(positions) = io.timeline.mapped_positions() {
-        for (frame, sample) in io.out.iter_mut().enumerate() {
-            if frame.is_multiple_of(io.timeline.rate.factor())
-                && positions.get(frame / io.timeline.rate.factor()) == Some(position)
-            {
-                *sample = 1.0;
-            }
-        }
-        return;
-    }
     let Some(start) = io.timeline.position_at(QuantumOffset::ZERO) else {
         return;
     };

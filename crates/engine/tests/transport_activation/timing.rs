@@ -266,7 +266,6 @@ fn a_request_with_no_quantum_boundary_after_it_is_refused_at_the_build() {
             ActivationRequest {
                 at: SampleTime::new(u64::MAX),
                 position: PlanPosition::ZERO,
-                loop_interval: None,
             },
         )
         .expect_err("no boundary exists at or after the last frame of engine time");
@@ -284,7 +283,6 @@ fn a_request_with_no_quantum_boundary_after_it_is_refused_at_the_build() {
             ActivationRequest {
                 at: SampleTime::new(last),
                 position: PlanPosition::ZERO,
-                loop_interval: None,
             },
         )
         .expect("the last representable boundary is still a legal request");

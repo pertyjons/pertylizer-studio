@@ -1,5 +1,5 @@
 //! Independent observation preparation, carried by the sound's owning envelope.
-use super::{PlanReplacementKind, PreparedPlanReplacement};
+use super::PreparedPlanReplacement;
 use crate::observe::{ObservationGeneration, ObservationHandoff, ObservationHandoffError};
 
 /// A failed observation preparation is carried explicitly and never rejects sound.
@@ -51,11 +51,9 @@ pub enum ObservationReplacementOutcome {
     NotAttempted,
     HandedOff {
         generation: ObservationGeneration,
-        kind: PlanReplacementKind,
     },
     Interrupted {
         generation: ObservationGeneration,
-        kind: PlanReplacementKind,
     },
     Ended(ObservationHandoffError),
     /// The host lost the paired store or bypassed observed rendering. Its actual
@@ -65,7 +63,7 @@ pub enum ObservationReplacementOutcome {
 
 impl PreparedPlanReplacement {
     /// Attach off-thread, before publication. The host has established authored
-    /// graph identity continuity. Use the observed installation entry for this kind.
+    /// graph identity continuity. Use the observed begin entry.
     pub fn attach_observation(
         &mut self,
         admission: ObservationAdmission,

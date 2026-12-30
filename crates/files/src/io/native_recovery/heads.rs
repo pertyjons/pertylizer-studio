@@ -116,9 +116,7 @@ impl RecoveryStore {
         previous: &Head,
         input: CaptureWrite<'_>,
     ) -> Result<ObservedHead, RecoveryError> {
-        if matches!(previous.body, HeadState::Live { .. }) {
-            let _validated = self.decode_head(path, previous)?;
-        }
+        // The older copy is not read first. A damaged one must not stop new copies.
         let capture = PublicationId::generate()?;
         let location = ArchiveLocation::generate()?;
         let mut head = Head {
@@ -182,10 +180,6 @@ impl RecoveryStore {
     ) -> Result<ObservedHead, RecoveryError> {
         let _operation = self.operation()?;
         let path = self.check_head(claim, observed)?;
-        // Corrupt or incomplete live captures cannot authorize destructive cleanup.
-        if matches!(observed.0.body, HeadState::Live { .. }) {
-            let _validated = self.decode_head(&path, &observed.0)?;
-        }
         let mut retired = observed.0.clone();
         retired.order = retired.order.next()?;
         retired.body = HeadState::Retired {};

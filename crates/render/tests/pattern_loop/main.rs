@@ -16,7 +16,6 @@ mod overdub;
 mod recording;
 mod recording_regressions;
 mod recording_release;
-mod replacement;
 
 use perty_core::{DeviceSampleRate, MidiNote, Semitones};
 use perty_engine::{
@@ -27,7 +26,6 @@ use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::{
         application::ApplicationService,
-        copy::{CopyChoiceCount, CopyEntityCount},
         operations::{
             ApplicationCore, ApplicationLimits, AtomicEdit, DocumentByteCount, EditorEdit,
             GridEdit, HistoryByteCount, HistoryUnitCount, MusicalEdit, NoteDraft, OperationCount,
@@ -53,18 +51,15 @@ use perty_project::{
     transport::{TempoBpm, TempoChange, TempoShape},
     values::{LinearGain, ModulationRate, NoteTime, PitchOffset, ProjectSeed, Transpose},
 };
-use perty_render::owned_patch::jobs::arrangement_playback::{ReplaceAttempt, ReplacementStatus};
-use perty_render::owned_patch::jobs::audition::CutoffControls;
 use perty_render::owned_patch::jobs::loop_record::{
     CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, LoopRecordConfig,
     LoopRecordSealReason,
 };
-use perty_render::owned_patch::jobs::observation::ObservationTarget;
 use perty_render::owned_patch::jobs::pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopPassIndex, LoopWrapCount, MonitorDispatchOutcome,
     MonitorRefusalReason, OverlayNote, OverlayTakeId, PatternLoopPlayback, PatternLoopWindow,
-    PatternPlaybackDiagnostic, PatternReplaceCompiledAttempt, PatternUpdateClassification,
-    PatternUpdateOutcome, PreparedPatternLoopProgram, RenderDeadlineCheck, classify_pattern_update,
+    PatternPlaybackDiagnostic, PatternUpdateClassification, PatternUpdateOutcome,
+    RenderDeadlineCheck, classify_pattern_update,
 };
 
 fn open_subtractive_service_with_changes(
@@ -103,8 +98,6 @@ fn open_subtractive_service_with_changes(
                 restoration_bytes: HistoryByteCount::new(1 << 28),
                 retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
                 preparation_bytes: PreparationByteCount::new(10_000_000),
-                copy_entities: CopyEntityCount::new(4096),
-                copy_choices: CopyChoiceCount::new(4096),
             },
         )
         .unwrap(),
@@ -140,9 +133,6 @@ fn vel(v: f32) -> NoteVelocity {
 fn peak_abs(samples: &[f32]) -> f32 {
     samples.iter().copied().map(f32::abs).fold(0.0f32, f32::max)
 }
-
-#[path = "../support/exact_loop.rs"]
-mod exact;
 
 fn open_seeded_subtractive_service(
     bpm: f64,
@@ -181,8 +171,6 @@ fn open_seeded_subtractive_service(
                 restoration_bytes: HistoryByteCount::new(1 << 28),
                 retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
                 preparation_bytes: PreparationByteCount::new(10_000_000),
-                copy_entities: CopyEntityCount::new(4096),
-                copy_choices: CopyChoiceCount::new(4096),
             },
         )
         .unwrap(),

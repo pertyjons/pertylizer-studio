@@ -5,17 +5,11 @@ impl PatternLoopPlayback {
     /// Arm multi-pass live loop recording on this shared playback session (`TAKE-INV-001..005`).
     ///
     /// Validates `config.arm` against the active snapshot revision, pattern, and loop window,
-    /// requires unsnapped raw capture (`RecordingQuantization::Off`), refuses double-arming,
-    /// and refuses arming while a structural replacement is in flight.
+    /// requires unsnapped raw capture (`RecordingQuantization::Off`), refuses double-arming,.
     pub fn arm_recording(&mut self, config: LoopRecordConfig) -> Result<(), JobError> {
         if self.faulted {
             return Err(rendering(
                 "Pattern loop playback faulted; discard and re-prepare",
-            ));
-        }
-        if self.pending_replacement.is_some() {
-            return Err(preparation(
-                "Cannot arm live loop recording while structural replacement is in flight",
             ));
         }
         if self.active_recording.is_some() {

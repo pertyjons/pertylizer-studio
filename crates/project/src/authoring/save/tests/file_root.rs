@@ -181,13 +181,6 @@ fn recovered_and_new_untitled_documents_have_independent_lifetimes() {
         DirtyState::Unsaved
     );
     assert!(root.files().observe(&session, &incumbent).is_ok());
-    assert!(
-        !root
-            .files()
-            .observe(&session, &incumbent)
-            .unwrap()
-            .recovery_blocked_by_offer
-    );
 }
 
 #[test]

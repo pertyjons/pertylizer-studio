@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn stored_base_initializes_vm_locals_and_the_central_parameter_together() {
+fn a_stored_base_reaches_the_central_parameter() {
     use crate::{
         compile::{RenderConfig, compile},
         ir::{ExecutionScope, GraphIr, IrNodeKind, PortId, SignalDomain},
@@ -39,7 +39,5 @@ fn stored_base_initializes_vm_locals_and_the_central_parameter_together() {
     assert_eq!(plan.parameter_targets().len(), 1);
     assert_eq!(plan.parameter_targets()[0].base.as_f32(), 0.75);
     assert_eq!(plan.prepared_scripts().len(), 1);
-    let script = &plan.prepared_scripts()[0];
-    assert_eq!(script.inputs.len(), 1);
-    assert_eq!(script.initial_sources[0], 0.75);
+    assert_eq!(plan.prepared_scripts()[0].inputs.len(), 1);
 }

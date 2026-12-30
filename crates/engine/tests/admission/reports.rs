@@ -98,9 +98,8 @@ fn every_limit_a_plan_can_exceed_has_a_refusal_case() {
         covered, checked,
         "the refusal cases and the admission-checked set have diverged"
     );
-    // A field joins when a plan can state what its limit bounds. `internal_event_share`
-    // is not one: no plan declares a renderer-internal producer, so nothing can exceed it.
-    assert_eq!(checked.len(), 37, "the admission-checked set changed size");
+    // A field joins when a plan can state what its limit bounds.
+    assert_eq!(checked.len(), 34, "the admission-checked set changed size");
 }
 
 #[test]
@@ -400,95 +399,4 @@ pub(super) fn script_hosts_over_limit(host: &HostProfile) -> GraphIr {
         builder = builder.script(program, ExecutionScope::Voice);
     }
     builder.build().expect("IR")
-}
-
-#[test]
-fn capture_report_distinguishes_absent_settings_from_declared_configuration() {
-    use perty_engine::profile::{CaptureLimits, CaptureLimitsInput};
-    use perty_engine::quantities::{
-        CapturePassCount, CaptureResultCount, CaptureSourceCount, ProjectionTickCount,
-        TrackedInputNoteCount,
-    };
-    use perty_engine::recording::{CaptureError, CaptureLayout};
-    use perty_engine::report::Fit;
-
-    let host = profile(256, ChannelLayout::Mono);
-    let mut groups = Groups::of(&host);
-    let ir = source_plan(IrNodeKind::Silence);
-    let absent = compile(&ir, &RenderConfig::new(host));
-    assert!(absent.plan().is_ok());
-    for field in ResourceField::ALL
-        .into_iter()
-        .filter(|f| f.is_capture_configuration())
-    {
-        let row = absent.report().row(field).unwrap();
-        assert_eq!(row.available(), ResourceAmount::NotConfigured);
-        assert_eq!(row.requested(), ResourceAmount::NotConfigured);
-        assert_eq!(row.fit(), Fit::NotConfigured);
-    }
-    assert!(matches!(
-        CaptureLayout::for_payload::<u64>(groups.recording),
-        Err(CaptureError::MissingConfiguration)
-    ));
-    let input = CaptureLimitsInput {
-        max_tracked_input_notes: TrackedInputNoteCount::limit(64).unwrap(),
-        max_capture_sources: CaptureSourceCount::limit(2).unwrap(),
-        max_capture_passes: CapturePassCount::limit(3).unwrap(),
-        max_pending_capture_results: CaptureResultCount::limit(4).unwrap(),
-        max_capture_bytes: PreparedBytes::limit(1).unwrap(),
-        max_audio_capture_frames: FrameCount::new(123),
-        max_projection_ticks: ProjectionTickCount::limit(456).unwrap(),
-        capture_lateness_allowance: FrameCount::ZERO,
-    };
-    groups.recording = groups
-        .recording
-        .with_capture(CaptureLimits::new(input).unwrap())
-        .unwrap();
-    assert!(matches!(
-        CaptureLayout::for_payload::<u64>(groups.recording),
-        Err(CaptureError::ByteBudget { .. })
-    ));
-    // A declared setting is not storage admission: the graph can render even when
-    // the capture byte budget cannot hold one cell. No arm is inferred from Within.
-    let configured = compile(&ir, &RenderConfig::new(groups.build(&host)));
-    assert!(configured.plan().is_ok());
-    for (field, amount) in [
-        (
-            ResourceField::MaxTrackedInputNotes,
-            ResourceAmount::TrackedInputNotes(input.max_tracked_input_notes),
-        ),
-        (
-            ResourceField::MaxCaptureSources,
-            ResourceAmount::CaptureSources(input.max_capture_sources),
-        ),
-        (
-            ResourceField::MaxCapturePasses,
-            ResourceAmount::CapturePasses(input.max_capture_passes),
-        ),
-        (
-            ResourceField::MaxPendingCaptureResults,
-            ResourceAmount::CaptureResults(input.max_pending_capture_results),
-        ),
-        (
-            ResourceField::MaxCaptureBytes,
-            ResourceAmount::Bytes(input.max_capture_bytes),
-        ),
-        (
-            ResourceField::MaxAudioCaptureFrames,
-            ResourceAmount::Frames(input.max_audio_capture_frames),
-        ),
-        (
-            ResourceField::MaxProjectionTicks,
-            ResourceAmount::ProjectionTicks(input.max_projection_ticks),
-        ),
-        (
-            ResourceField::CaptureLatenessAllowance,
-            ResourceAmount::Frames(FrameCount::ZERO),
-        ),
-    ] {
-        let row = configured.report().row(field).unwrap();
-        assert_eq!(row.available(), amount);
-        assert_eq!(row.requested(), amount);
-        assert_eq!(row.fit(), Fit::Within);
-    }
 }

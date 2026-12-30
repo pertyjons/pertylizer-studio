@@ -7,7 +7,6 @@ use perty_project::{
     assets::{CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate},
     authoring::{
         AllocationAuthority,
-        copy::{CopyChoiceCount, CopyEntityCount},
         operations::*,
         revision::{OpenInstanceCount, OpenInstanceRegistry},
     },
@@ -93,8 +92,6 @@ pub fn open(notes: FixtureNoteCount, frames: Option<SourceFrameCount>) -> Applic
             restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
             retained_asset_bytes: RetainedAssetByteCount::new(32 * 1024 * 1024),
             preparation_bytes: PreparationByteCount::new(128 * 1024 * 1024),
-            copy_entities: CopyEntityCount::new(16_384),
-            copy_choices: CopyChoiceCount::new(4096),
         },
     )
     .unwrap()

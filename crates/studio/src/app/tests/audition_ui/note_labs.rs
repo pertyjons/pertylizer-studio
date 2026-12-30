@@ -59,7 +59,7 @@ fn play_from_bound_patterns_and_return_to_the_same_graph() -> TestResult {
 }
 
 #[test]
-fn original_demos_report_unsupported_playback() -> TestResult {
+fn a_demo_plays_without_a_script_that_cannot_run() -> TestResult {
     let name = "YAMS Script Demo";
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../assets/examples/native-projects")
@@ -67,8 +67,16 @@ fn original_demos_report_unsupported_playback() -> TestResult {
     let mut lab = Lab::mount(Song::open_native(&path).map_err(app_error)?)?;
     let snap = lab.snapshot();
     lab.click("play")?;
-    lab.wait("does not support automation placements")?;
-    assert!(!lab.session.audition.playing_arrangement());
+    lab.wait("Arrangement")?;
+    let missing = perty_render::owned_patch::jobs::inspect_arrangement(
+        &snap,
+        perty_core::DeviceSampleRate::DVD_QUALITY,
+    )?;
+    let missing = missing.ok_or("everything plays")?;
+    assert!(
+        missing.contains("a Mod Matrix row in YAMS Script Demo"),
+        "{missing}"
+    );
     assert_eq!(lab.snapshot().revision(), snap.revision());
     Ok(())
 }

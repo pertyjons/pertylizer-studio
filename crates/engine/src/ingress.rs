@@ -4,7 +4,7 @@
 //! [renderer-ingress source-store registry](../../../docs/specs/spec-host-profile-and-render-limits.md)
 //! has one row, and this is it: the performance-event ingress queue, marked *Live bounded
 //! queue*, which is what licenses a counted drop at this boundary and at no other.
-//! ADR-0072's finite audition owner holds the minter and this ingress exclusively on
+//! `LiveInputStream` holds the minter and this ingress exclusively on
 //! its callback. Bounded offers and group release are scanned with the render path;
 //! activation and concurrent producer access remain outside that exception.
 //!
@@ -75,10 +75,8 @@
 use thiserror::Error;
 
 use crate::identity::{NoteIdentity, ProducerId};
-#[cfg(feature = "simulated-ingress")]
 use crate::plan::CompiledPlan;
 use crate::plan::NoteSlot;
-#[cfg(feature = "simulated-ingress")]
 use crate::profile::HostProfile;
 use crate::quantities::EventCount;
 use crate::render::TimedEvent;
@@ -110,7 +108,6 @@ impl IngressStoreId {
     }
 }
 
-#[cfg(feature = "simulated-ingress")]
 static NEXT_INGRESS_STORE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Issue the next store identity, or `None` once the space is spent.
@@ -120,12 +117,10 @@ static NEXT_INGRESS_STORE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::
 /// thing the latch relies on. `fetch_add` is wrong here and a first draft used it — at
 /// `u64::MAX` it wraps to zero, so the refusal would be one hiccup rather than an end, and
 /// an independent review found it.
-#[cfg(feature = "simulated-ingress")]
 fn issue_ingress_store_id() -> Option<IngressStoreId> {
     issue_ingress_store_id_from(&NEXT_INGRESS_STORE_ID)
 }
 
-#[cfg(feature = "simulated-ingress")]
 fn issue_ingress_store_id_from(counter: &std::sync::atomic::AtomicU64) -> Option<IngressStoreId> {
     use std::sync::atomic::Ordering::Relaxed;
     counter
@@ -185,7 +180,6 @@ impl std::fmt::Display for ExhaustedResource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IngressRefused {
     /// Mono, legato and unison require a live owner tracking physical key occurrences.
-    #[cfg(feature = "simulated-ingress")]
     #[error("articulated target {slot:?} requires occurrence-based live ingress")]
     OccurrenceOwnerRequired {
         /// The plan target whose allocation requires occurrence tracking.
@@ -581,21 +575,6 @@ pub enum IngressPrepareError {
         /// The producer that was asked for.
         producer: ProducerId,
     },
-    /// The producer's entitlement is already claimed by an authored runtime source.
-    ///
-    /// ADR-0046 clause 6 partitions hold entitlements so that "no producer borrows another's
-    /// unused holds", and an entitlement belongs to a producer rather than to a claimant.
-    /// Plan admission checks that a producer's authored sources fit its entitlement; it
-    /// cannot see the stores prepared afterwards, so this is where the second claim is
-    /// refused. Without it a plan could reserve four holds, admit an authored source against
-    /// all four, and then hand the same four to the live store — which an independent review
-    /// found reachable, because the authored link proved only that the index resolved and was
-    /// non-compiled.
-    #[error("note producer {producer} is claimed by an authored runtime source")]
-    AuthoredProducer {
-        /// The producer that was asked for.
-        producer: ProducerId,
-    },
     /// The store's depth cannot be represented on this machine.
     #[error("performance_ingress_capacity {capacity} does not fit an index")]
     CapacityUnrepresentable {
@@ -665,7 +644,6 @@ pub enum IngressPrepareError {
 
 impl PerformanceIngress {
     /// Bytes held by the store and its five arrays.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn storage_bytes(&self) -> crate::quantities::PreparedBytes {
         crate::quantities::PreparedBytes::measured(
             (size_of::<Self>()
@@ -686,7 +664,6 @@ impl PerformanceIngress {
     /// store cannot be prepared against a stream it does not serve: a stamp carrying
     /// another epoch would be filtered at publication, and a clock taken from a different
     /// origin would be the wrong reference for `admit`'s horizon check.
-    #[cfg(feature = "simulated-ingress")]
     pub fn prepare(
         profile: &HostProfile,
         plan: &CompiledPlan,
@@ -699,7 +676,6 @@ impl PerformanceIngress {
     /// The store of a live host, whose keys have no driver timestamp of their own.
     ///
     /// ADR-0053 lets no live adapter stamp `Simulated`, so every event says `Arrival`.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn prepare_arrival(
         profile: &HostProfile,
         plan: &CompiledPlan,
@@ -715,7 +691,6 @@ impl PerformanceIngress {
         )
     }
 
-    #[cfg(feature = "simulated-ingress")]
     fn prepare_for(
         profile: &HostProfile,
         plan: &CompiledPlan,
@@ -733,7 +708,6 @@ impl PerformanceIngress {
         )
     }
 
-    #[cfg(feature = "simulated-ingress")]
     fn prepare_with_id(
         profile: &HostProfile,
         plan: &CompiledPlan,
@@ -758,13 +732,6 @@ impl PerformanceIngress {
         };
         if plan.compiled_note_producer() == Some(producer) {
             return Err(IngressPrepareError::CompiledProducer { producer });
-        }
-        if plan
-            .authored_sources()
-            .iter()
-            .any(|source| source.producer == producer)
-        {
-            return Err(IngressPrepareError::AuthoredProducer { producer });
         }
         if let Some(compiled) = plan.compiled_note_producer() {
             return Err(IngressPrepareError::MixedProducerPlan { compiled });
@@ -910,8 +877,8 @@ impl PerformanceIngress {
     }
 }
 
-#[cfg(all(test, feature = "simulated-ingress"))]
+#[cfg(test)]
 mod issuer_tests;
 
-#[cfg(all(test, feature = "simulated-ingress"))]
+#[cfg(test)]
 mod group_tests;

@@ -21,8 +21,6 @@ pub(in crate::authoring) fn core() -> ApplicationCore {
             restoration_bytes: crate::authoring::operations::HistoryByteCount::new(1 << 30),
             retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
             preparation_bytes: PreparationByteCount::new(4_000_000),
-            copy_entities: crate::authoring::copy::CopyEntityCount::new(4096),
-            copy_choices: crate::authoring::copy::CopyChoiceCount::new(4096),
         },
     )
     .unwrap()
@@ -260,86 +258,6 @@ fn effect_audit_detects_unreported_existing_and_root_mutations_beside_real_creat
     candidate.tracks.reverse();
     let corrupted = candidate.validate(after.assets()).unwrap();
     assert!(audit::detect(before.document(), &corrupted, result.created(), &tracked).is_err());
-}
-
-#[test]
-fn fork_effect_audit_requires_complete_copied_closure_and_rejects_existing_source_mutation() {
-    let original = core();
-    let mut candidate = original.snapshot().document().candidate();
-    let authority = AllocationAuthority::open(candidate.allocation.clone());
-    let mut batch = authority.begin();
-    let instrument: InstrumentId = batch.allocate().unwrap();
-    let patch: PatchId = batch.allocate().unwrap();
-    let channel: ChannelId = batch.allocate().unwrap();
-    let graph: GraphId = batch.allocate().unwrap();
-    let inserts: GraphId = batch.allocate().unwrap();
-    candidate.instruments.push(serde_json::from_value(serde_json::json!({
-        "id":instrument,"name":"Source","description":"Fork audit witness","category":"keys","color":null,
-        "performance":{"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":2,
-            "allocation_mode":"polyphonic","stealing_strategy":"none","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,
-            "velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null,"sidechain":null},
-        "trim":1.0,"patch":{"id":patch,"metadata":{"name":"Owned","version":"1","description":null,"notes":null,"author":null,"color":null,"tags":[]},
-            "graph":{"id":graph,"nodes":[],"edges":[],"output":null},"output_trim":1.0},
-        "channel":{"id":channel,"mix":{"volume":1.0,"pan":0.0,"mute":false},"inserts":{"id":inserts,"nodes":[],"edges":[],"output":null},"insert_order":[]}
-    })).unwrap());
-    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
-    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
-        .open(candidate, original.snapshot().assets().clone())
-        .unwrap();
-    let mut core = ApplicationCore::new(owner, original.limits).unwrap();
-    let before = core.snapshot();
-    let result = core
-        .execute(
-            before.revision().expected(),
-            AtomicEdit::single(ProjectOperation::ForkInstrument(ForkInstrument {
-                source: instrument,
-                rebind_tracks: vec![],
-            })),
-        )
-        .unwrap();
-    assert_eq!(result.effect(), OperationEffect::Complete);
-    let after = core.snapshot();
-    let copy = after
-        .document()
-        .data()
-        .instruments
-        .iter()
-        .find(|i| i.id != instrument)
-        .unwrap();
-    let old_entities = audit::entities(before.document().data());
-    let mut touched: BTreeSet<_> = audit::entities(after.document().data())
-        .difference(&old_entities)
-        .copied()
-        .collect();
-    let observed = audit::detect(
-        before.document(),
-        after.document(),
-        result.created(),
-        &touched,
-    )
-    .unwrap();
-    assert_eq!(observed.affected, result.affected());
-    assert!(touched.remove(&EditedEntity::Graph(copy.patch.graph.id)));
-    assert!(
-        audit::detect(
-            before.document(),
-            after.document(),
-            result.created(),
-            &touched
-        )
-        .is_err()
-    );
-    assert!(touched.insert(EditedEntity::Graph(copy.patch.graph.id)));
-    let mut candidate = after.document().candidate();
-    candidate
-        .instruments
-        .iter_mut()
-        .find(|i| i.id == instrument)
-        .unwrap()
-        .name
-        .push_str(" wrong existing mutation");
-    let corrupted = candidate.validate(after.assets()).unwrap();
-    assert!(audit::detect(before.document(), &corrupted, result.created(), &touched).is_err());
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Refusals and reported differences.
 use super::*;
+use perty_project::identity::PlacementId;
 
 #[derive(Debug, Error)]
 pub enum Fault {
@@ -72,8 +73,7 @@ pub enum Fault {
     #[error("Mod Grid {graph:?} node {node:?} {refusal}")]
     ModGrid {
         graph: perty_project::identity::GraphId,
-        /// Absent when the reason concerns the whole grid.
-        node: Option<NodeId>,
+        node: NodeId,
         refusal: mod_grids::ModGridRefusal,
     },
     #[error("source requests need {required:?}, capacity {limit:?}")]
@@ -127,12 +127,15 @@ pub enum Fault {
     },
     #[error("placement {placement}: {source}")]
     Source {
-        placement: perty_project::identity::PlacementId,
+        placement: PlacementId,
         #[source]
         source: perty_project::placement_source::PlacementSourceError,
     },
     #[error("time projection: {0}")]
     Projection(#[from] perty_engine::tempo::projection::IntervalProjectionError),
+    /// A part of the project that the rest can play without.
+    #[error("{source}")]
+    Part { part: Part, source: Box<Self> },
     #[error("exact note admission: {0}")]
     Notes(#[from] perty_engine::schedule::exact::notes::ExactNoteBuildError),
     #[error("Core admission: {0}")]
@@ -150,8 +153,16 @@ pub(super) fn checked<T, E: Into<Fault>>(result: std::result::Result<T, E>) -> R
     result.map_err(Into::into)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Instrument(InstrumentId),
+    Clip(PlacementId),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Disposition {
+    /// Something that cannot be played, in words for the user. The rest plays.
+    LeftOut(String),
     /// This program deliberately makes no complete V1 performance claim.
     UnqualifiedWholePerformance,
     /// Compiler policy, not a claim that an inert node emitted: full configured
@@ -171,15 +182,52 @@ pub enum Disposition {
     },
     InertNode(NodeId),
     ModulationContainer(NodeId),
-    /// V1-derived static destination law under either output policy. A newly
-    /// captured program is required to change its base fader or Macro value.
-    StaticMasterModGrid {
-        graph: GraphId,
-        target: NodeId,
-    },
     DormantEffectField {
         node: NodeId,
         field: &'static str,
     },
-    V1InertPlacementGain(perty_project::identity::PlacementId),
+    V1InertPlacementGain(PlacementId),
+}
+
+impl Fault {
+    pub(super) fn in_part(self, part: Part) -> Self {
+        match self {
+            Self::Part { .. } => self,
+            _ => Self::Part {
+                part,
+                source: Box::new(self),
+            },
+        }
+    }
+}
+
+impl Disposition {
+    /// Tells what is missing and why.
+    pub(super) fn left_out(snapshot: &ProjectSnapshot, what: &str, fault: &Fault) -> Self {
+        let reason = match jobs::explain(snapshot, fault) {
+            perty_project::authoring::jobs::JobError::Preparation(reason) => reason,
+            error => error.to_string(),
+        };
+        Self::LeftOut(format!("{what}: {reason}"))
+    }
+}
+
+/// Adds a disposition that is not there yet.
+pub(super) fn note(dispositions: &mut Vec<Disposition>, item: Disposition) {
+    if !dispositions.contains(&item) {
+        dispositions.push(item);
+    }
+}
+
+/// One line about everything that a plan leaves out.
+pub(super) fn missing(dispositions: &[Disposition]) -> Option<String> {
+    let mut parts = dispositions.iter().filter_map(|item| match item {
+        Disposition::LeftOut(text) => Some(text.as_str()),
+        _ => None,
+    });
+    let first = parts.next()?;
+    Some(match parts.count() {
+        0 => format!("Plays without {first}"),
+        more => format!("Plays without {first} · and {more} more"),
+    })
 }

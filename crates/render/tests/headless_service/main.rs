@@ -11,7 +11,6 @@ use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::{
         application::ApplicationService,
-        copy::{CopyChoiceCount, CopyEntityCount},
         operations::{
             ApplicationCore, ApplicationLimits, AtomicEdit, DeleteEntity, DocumentByteCount,
             HistoryByteCount, HistoryUnitCount, MusicalEdit, NoteDraft, OperationCount,
@@ -58,8 +57,6 @@ fn open_reference_service() -> (ApplicationService<()>, PatternId, InstrumentId)
                 restoration_bytes: HistoryByteCount::new(1 << 28),
                 retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
                 preparation_bytes: PreparationByteCount::new(10_000_000),
-                copy_entities: CopyEntityCount::new(4096),
-                copy_choices: CopyChoiceCount::new(4096),
             },
         )
         .unwrap(),

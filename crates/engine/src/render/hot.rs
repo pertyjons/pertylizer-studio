@@ -25,7 +25,6 @@ use crate::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, TimeSour
 
 impl AudioBlockMut<'_> {
     /// Render a parallel owner into scratch using the same leading input frames.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn with_scratch<'b>(
         &'b self,
         scratch: &'b mut [f32],
@@ -42,7 +41,7 @@ impl AudioBlockMut<'_> {
         Ok(block)
     }
 
-    /// Checked subrange for the authored owner's bounded Q-sized subcalls.
+    /// Checked subrange of a host block.
     pub(crate) fn window(&mut self, start: usize, frames: usize) -> Option<AudioBlockMut<'_>> {
         let channels = self.layout.channels();
         let begin = start.checked_mul(channels)?;
@@ -106,20 +105,6 @@ impl PreparedRenderer {
         None
     }
 
-    pub(crate) fn note_context(
-        &self,
-        node: crate::plan::NodeSlot,
-    ) -> Option<([f32; perty_script::MAX_SOURCES], bool)> {
-        match self.node_states.get(node.index()) {
-            Some(crate::node::kernels::NodeState::Script {
-                captured,
-                captured_once,
-                ..
-            }) => Some((*captured, *captured_once)),
-            _ => None,
-        }
-    }
-
     /// Silence the output and end the epoch.
     ///
     /// ADR-0021 part 3's shape, shared by the two terminal faults: output silence,
@@ -151,32 +136,6 @@ impl PreparedRenderer {
     /// [`RenderError::NeedsReprepare`] and silences every later callback.
     pub(crate) fn terminal_fault(&mut self, output: &mut AudioBlockMut<'_>) {
         self.diagnostics.count_publication_fault();
-        self.fault(output);
-    }
-
-    /// The exclusive loop owner retains the exact terminal cause in its status.
-    pub(crate) fn terminal_loop_fault(
-        &mut self,
-        output: &mut AudioBlockMut<'_>,
-        fault: crate::looping::LoopFault,
-    ) {
-        if matches!(fault, crate::looping::LoopFault::Publication(_)) {
-            self.diagnostics.count_publication_fault();
-        }
-        self.fault(output);
-    }
-
-    /// Attribute an authored source's fault without mislabelling other causes
-    /// as publication overruns. Publication failures contribute to both named counters.
-    pub(crate) fn terminal_authored_fault(
-        &mut self,
-        output: &mut AudioBlockMut<'_>,
-        fault: crate::authored::AuthoredFault,
-    ) {
-        self.diagnostics.count_authored_source_fault();
-        if fault == crate::authored::AuthoredFault::Publication {
-            self.diagnostics.count_publication_fault();
-        }
         self.fault(output);
     }
 
@@ -2203,15 +2162,6 @@ impl PreparedRenderer {
     }
 }
 
-/// Where one render call's quanta take their plan positions.
-#[derive(Clone, Copy)]
-enum TimelineSource<'a> {
-    /// Linear from the anchor.
-    Anchor,
-    /// The exclusive loop owner's map for exactly one new quantum.
-    Mapped(&'a [PlanPosition; QUANTUM_FRAMES as usize]),
-}
-
 impl Renderer for PreparedRenderer {
     fn render(
         &mut self,
@@ -2338,48 +2288,11 @@ impl PreparedRenderer {
     /// after the schedule walk, which `tests/observation.rs` holds bit for bit.
     pub fn render_observed(
         &mut self,
-        output: AudioBlockMut<'_>,
-        events: TimedEvents<'_>,
-        observers: Option<&mut crate::observe::ObservationSubscriptions>,
-    ) -> Result<(), RenderError> {
-        self.render_with_timeline(output, events, observers, TimelineSource::Anchor)
-    }
-
-    /// Only the exclusive loop owner supplies a map and its matching sealed events.
-    /// This is not a public renderer-only reanchor operation.
-    pub(crate) fn render_loop_quantum(
-        &mut self,
-        output: AudioBlockMut<'_>,
-        events: TimedEvents<'_>,
-        positions: &[PlanPosition; QUANTUM_FRAMES as usize],
-    ) -> Result<(), RenderError> {
-        self.render_loop_quantum_observed(output, events, positions, None)
-    }
-
-    pub(crate) fn render_loop_quantum_observed(
-        &mut self,
-        output: AudioBlockMut<'_>,
-        events: TimedEvents<'_>,
-        positions: &[PlanPosition; QUANTUM_FRAMES as usize],
-        observers: Option<&mut crate::observe::ObservationSubscriptions>,
-    ) -> Result<(), RenderError> {
-        self.render_with_timeline(output, events, observers, TimelineSource::Mapped(positions))
-    }
-
-    fn render_with_timeline(
-        &mut self,
         mut output: AudioBlockMut<'_>,
         events: TimedEvents<'_>,
         mut observers: Option<&mut crate::observe::ObservationSubscriptions>,
-        source: TimelineSource<'_>,
     ) -> Result<(), RenderError> {
         let quanta = self.validate_output(&mut output)?;
-        if matches!(source, TimelineSource::Mapped(_)) && (quanta != 1 || self.carry_frames != 0) {
-            return Err(RenderError::MappedTimelineSpan {
-                quanta,
-                carry: FrameCount::new(self.carry_frames as u64),
-            });
-        }
         let pending = self.resolve_events(events, quanta)?;
 
         // Committed only now that the call cannot be rejected.
@@ -2409,14 +2322,7 @@ impl PreparedRenderer {
         for index in 0..quanta {
             self.input_offset = index * QUANTUM_FRAMES as usize;
             let boundary = self.clock;
-            let timeline = match source {
-                TimelineSource::Anchor => {
-                    crate::time::QuantumTimeline::linear(self.plan_position_of(boundary))
-                }
-                TimelineSource::Mapped(positions) => {
-                    crate::time::QuantumTimeline::mapped(positions)
-                }
-            };
+            let timeline = crate::time::QuantumTimeline::linear(self.plan_position_of(boundary));
             cursor = self.apply_control_events(boundary, cursor);
             // `SOUND-INV-027`: the modulation sources and every composition run **before**
             // the quantum's positioned writes are placed, so a write inside the quantum is
@@ -2461,13 +2367,7 @@ impl PreparedRenderer {
     }
 }
 
-#[cfg(feature = "simulated-ingress")]
 impl PreparedRenderer {
-    /// Only compiled-session readmission can inspect this registry as a whole.
-    pub(crate) fn has_replacement_obligations(&self) -> bool {
-        self.live_notes.has_live()
-    }
-
     /// The stopped session may retire its compiled registry, never a live one.
     pub(crate) fn has_readmission_obligations(&self) -> bool {
         match self.plan.compiled_note_producer() {

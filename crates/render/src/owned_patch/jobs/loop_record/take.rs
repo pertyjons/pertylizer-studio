@@ -83,36 +83,17 @@ impl SealedLoopTake {
         self.sealed_by
     }
 
-    /// Produce the canonical unsnapped [`OwnedLoopNoteProjection`] under `limits` for
-    /// [`perty_project::authoring::recording::preview_loop_commit`],
-    /// [`super::super::pattern_loop::PatternLoopPlayback::preview_overdub`], and atomic commit.
-    pub fn project(&self, limits: RecordingLimits) -> Result<OwnedLoopNoteProjection, JobError> {
-        let count = self.segments.len();
-        let pass_count = self.passes.len();
-        let bytes = count
-            .checked_mul(size_of::<ProjectedLoopSegment>())
-            .and_then(|b| b.checked_add(pass_count.checked_mul(size_of::<RecordedPassId>())?))
-            .and_then(|b| u64::try_from(b).ok());
-        if count > limits.projection_notes.get()
-            || bytes.is_none_or(|b| b > limits.projection_bytes.as_u64())
-        {
-            return Err(preparation("Sealed loop take projection exceeds budget"));
+    /// The notes of the take, unsnapped. Capture already reserved room for them.
+    pub fn project(
+        &self,
+        max_notes: RecordedNoteCount,
+    ) -> Result<OwnedLoopNoteProjection, JobError> {
+        if self.segments.len() > max_notes.get() {
+            return Err(preparation("Sealed loop take holds too many notes"));
         }
-        let mut passes = Vec::new();
-        passes
-            .try_reserve_exact(pass_count)
-            .map_err(|_| preparation("Loop projection pass allocation failed"))?;
-        passes.extend_from_slice(&self.passes);
-
-        let mut segments = Vec::new();
-        segments
-            .try_reserve_exact(count)
-            .map_err(|_| preparation("Loop projection segment allocation failed"))?;
-        segments.extend_from_slice(&self.segments);
-
         Ok(OwnedLoopNoteProjection {
-            passes,
-            segments,
+            passes: self.passes.clone(),
+            segments: self.segments.clone(),
             controllers: self.controllers,
         })
     }

@@ -1,6 +1,9 @@
 //! What a job renders and the host it runs on.
 use super::*;
-use perty_engine::profile::{HostCapabilities, RenderLimits};
+use perty_engine::{
+    profile::{HostCapabilities, RenderLimits},
+    quantities::EventCount,
+};
 
 #[derive(Clone, Copy)]
 pub enum AudioJobKind {
@@ -30,12 +33,8 @@ pub struct NativeHostSettings {
 }
 
 impl NativeHostSettings {
-    /// Prepare a `HostProfile` for single-instrument audition with
-    /// `RenderLimits::engine_defaults` (128 session events, 128 observation taps, 16 MiB scratch).
-    pub(in super::super) fn prepare_audition(
-        self,
-        shape: PcmShape,
-    ) -> std::result::Result<HostProfile, JobError> {
+    /// The profile for the default limits of the engine.
+    fn prepare_defaults(self, shape: PcmShape) -> std::result::Result<HostProfile, JobError> {
         let requested = shape.rate().as_device_rate().as_f32();
         let range = perty_engine::quantities::SampleRateRange::engine_supported();
         if requested < range.minimum().as_f32() || requested > range.maximum().as_f32() {
@@ -62,41 +61,52 @@ impl NativeHostSettings {
             .map_err(preparation)
     }
 
-    /// Prepare a `HostProfile` for full multi-instrument arrangements (live playback,
-    /// inspection, and WAV export) with host-sized observation, session-event, and scratch
-    /// budgets above `RenderLimits::engine_defaults`.
-    pub(super) fn prepare(self, shape: PcmShape) -> std::result::Result<HostProfile, JobError> {
-        let base = self.prepare_audition(shape)?;
+    /// The profile for everything that plays or is exported, with room for large songs:
+    /// more notes and controls at once and more meters than the default.
+    pub(in super::super) fn prepare(
+        self,
+        shape: PcmShape,
+    ) -> std::result::Result<HostProfile, JobError> {
+        let base = self.prepare_defaults(shape)?;
         let defaults = base.limits();
         let events_default = defaults.events();
         let shares_default = events_default.shares();
-        let session_share =
-            perty_engine::quantities::EventCount::limit(1_024).map_err(preparation)?;
-        let extra_session = session_share
-            .get()
-            .saturating_sub(shares_default.session_event_share().get());
-        let max_events = perty_engine::quantities::EventCount::limit(
+        // Note starts, note ends and automation of the whole song in one quantum.
+        let compiled_share = EventCount::limit(1_024).map_err(preparation)?;
+        // One for each control of the plan when playback starts or seeks.
+        let session_share = compiled_share;
+        let extra = |new: EventCount, old: EventCount| new.get().saturating_sub(old.get());
+        let more = extra(compiled_share, shares_default.compiled_event_share())
+            .checked_add(extra(session_share, shares_default.session_event_share()))
+            .ok_or(JobError::Limit("max_events_per_quantum"))?;
+        let max_events = EventCount::limit(
             events_default
                 .max_events_per_quantum()
                 .get()
-                .checked_add(extra_session)
+                .checked_add(more)
                 .ok_or(JobError::Limit("max_events_per_quantum"))?,
         )
         .map_err(preparation)?;
         let shares = perty_engine::profile::ProducerShares::new(
-            shares_default.compiled_event_share(),
-            shares_default.authored_runtime_event_share(),
+            compiled_share,
             shares_default.live_event_share(),
             session_share,
-            shares_default.internal_event_share(),
             shares_default.release_event_share(),
             shares_default.release_hold_capacity(),
         )
         .map_err(preparation)?;
+        let quanta = base
+            .capabilities()
+            .max_quanta_per_callback()
+            .map_err(preparation)?;
+        let scheduled = compiled_share
+            .checked_over(quanta)
+            .and_then(|floor| floor.checked_add(EventCount::limit(4_096).ok()?))
+            .ok_or(JobError::Limit("max_scheduled_events_in_flight"))?;
         let events = perty_engine::profile::EventLimits::new(
             max_events,
             events_default.max_note_expansion_per_tick(),
-            events_default.max_scheduled_events_in_flight(),
+            scheduled,
             events_default.forward_event_horizon(),
             events_default.queues(),
             shares,
@@ -108,13 +118,11 @@ impl NativeHostSettings {
             defaults.observation().analyzer_fft_size(),
         )
         .map_err(preparation)?;
-        // Scale scratch ceiling by 4× (64 MiB vs 16 MiB) so linear event/timed-control scratch
-        // growth from the 3.49× higher `max_events_per_quantum` cap (360 -> 1,256) never reduces
-        // scratch headroom for existing callers with larger block sizes.
+        // The room for events above needs more scratch than the default.
         let memory = perty_engine::profile::MemoryLimits::new(
             defaults.memory().prepared_immutable_bytes(),
             defaults.memory().mutable_state_bytes(),
-            PreparedBytes::limit(64 * 1024 * 1024).map_err(preparation)?,
+            PreparedBytes::limit(128 * 1024 * 1024).map_err(preparation)?,
         )
         .map_err(preparation)?;
         let limits = perty_engine::profile::RenderLimits::new(
@@ -126,7 +134,6 @@ impl NativeHostSettings {
             defaults.mixing(),
             memory,
             defaults.script(),
-            defaults.recording(),
             defaults.cost(),
         )
         .map_err(preparation)?;

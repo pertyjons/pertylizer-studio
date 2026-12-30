@@ -211,20 +211,16 @@ fn a_refused_live_edit_compiles_the_latest_project() -> TestResult {
 
 #[test]
 fn a_refused_live_edit_only_warns_when_the_project_cannot_be_arranged() -> TestResult {
-    let mut waltz = arranged()?.core.snapshot().document().candidate();
-    waltz.transport.default_meter.numerator = 3.try_into()?;
-    // The first project has no clips, the second is not in 4/4.
-    for song in [crate::app::arrangement::lab()?, Song::of(waltz)?] {
-        let snapshot = song.core.snapshot();
-        let rig = Rig::new(&snapshot, source(&snapshot), false)?;
-        rig.send(Event::ArrangementLiveRejected(snapshot.revision()))?;
-        assert_eq!(pushed(&rig)?, None);
-        assert_eq!(rig.state().live.get()?, "");
-        assert_eq!(
-            rig.state().warning.get()?,
-            "Edit pending · Previous mix continues · Live parameter update rejected"
-        );
-    }
+    // This project has no clips.
+    let snapshot = crate::app::arrangement::lab()?.core.snapshot();
+    let rig = Rig::new(&snapshot, source(&snapshot), false)?;
+    rig.send(Event::ArrangementLiveRejected(snapshot.revision()))?;
+    assert_eq!(pushed(&rig)?, None);
+    assert_eq!(rig.state().live.get()?, "");
+    assert_eq!(
+        rig.state().warning.get()?,
+        "Edit pending · Previous mix continues · Live parameter update rejected"
+    );
     Ok(())
 }
 
@@ -754,11 +750,11 @@ fn only_a_preview_is_cancelled_by_the_end() -> TestResult {
 #[test]
 fn the_end_never_says_that_the_mix_continues() -> TestResult {
     let before = arranged()?.core.snapshot();
-    let mut waltz = before.document().candidate();
-    waltz.transport.default_meter.numerator = 3.try_into()?;
+    let mut empty = before.document().candidate();
+    empty.placements.clear();
     let rig = Rig::new(&before, source(&before), false)?;
-    // The meter cannot be arranged, so the rejected edit is not compiled either.
-    *rig.state().snapshot.borrow_mut() = Song::of(waltz)?.core.snapshot();
+    // Nothing is placed, so the rejected edit is not compiled either.
+    *rig.state().snapshot.borrow_mut() = Song::of(empty)?.core.snapshot();
     rig.send(Event::ArrangementLiveRejected(before.revision()))?;
     assert!(
         rig.state()

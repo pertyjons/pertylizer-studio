@@ -15,15 +15,3 @@ fn linear_mapping_preserves_missing_positions_and_checked_exhaustion() {
     );
     assert_eq!(end.position_at(last), None);
 }
-
-#[test]
-fn mapped_quantum_can_repeat_the_same_position_at_every_sample() {
-    let positions = [PlanPosition::new(17); QUANTUM_FRAMES as usize];
-    let timeline = QuantumTimeline::mapped(&positions);
-    for offset in 0..64 {
-        assert_eq!(
-            timeline.position_at(QuantumOffset::new(offset).unwrap()),
-            Some(PlanPosition::new(17))
-        );
-    }
-}

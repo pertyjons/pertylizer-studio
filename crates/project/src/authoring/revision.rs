@@ -321,9 +321,6 @@ impl InitialDocument {
     pub fn assets(&self) -> &CanonicalAssets {
         &self.content.assets
     }
-    pub(super) fn encoded_length(&self) -> usize {
-        self.content.encoded.len()
-    }
 }
 
 #[cfg(test)]

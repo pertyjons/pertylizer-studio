@@ -20,10 +20,8 @@ fn with_release_share(original: HostProfile, release_share: EventCount) -> HostP
     let shares = events.shares();
     let shares = ProducerShares::new(
         shares.compiled_event_share(),
-        shares.authored_runtime_event_share(),
         shares.live_event_share(),
         shares.session_event_share(),
-        shares.internal_event_share(),
         release_share,
         release_share,
     )
@@ -46,7 +44,6 @@ fn with_release_share(original: HostProfile, release_share: EventCount) -> HostP
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();

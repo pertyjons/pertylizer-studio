@@ -118,37 +118,6 @@ pub struct SampleAsset {
 }
 
 impl SampleAsset {
-    pub(crate) fn copied_with_identity(&self, copied_id: SampleId) -> Self {
-        let Self {
-            id: _,
-            name,
-            description,
-            pcm,
-            defaults,
-            source,
-        } = self;
-        let SampleDefaults {
-            root_key: _,
-            crop: _,
-            loop_region: _,
-        } = defaults;
-        let SampleSource {
-            origin,
-            original_bytes: _,
-        } = source;
-        match origin {
-            SampleOrigin::Recorded {} | SampleOrigin::Generated {} => {}
-            SampleOrigin::Imported { path_hint: _ } => {}
-        }
-        Self {
-            id: copied_id,
-            name: name.clone(),
-            description: description.clone(),
-            pcm: *pcm,
-            defaults: *defaults,
-            source: source.clone(),
-        }
-    }
     pub fn new(
         id: SampleId,
         name: String,

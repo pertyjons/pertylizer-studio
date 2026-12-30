@@ -71,13 +71,6 @@ pub struct ApplicationService<P> {
     compilation: CompilationCoordinator<P>,
 }
 impl<P> ApplicationService<P> {
-    pub(in crate::authoring) fn prepare_refusal(
-        &mut self,
-        diagnostic: super::operations::OperationDiagnostic,
-        origin: OperationOrigin,
-    ) -> Result<PreparedOperation, OperationAdmissionError> {
-        self.core.prepare_refusal(diagnostic, origin)
-    }
     pub fn new(core: ApplicationCore) -> Self {
         let compilation = CompilationCoordinator::new(core.snapshot());
         Self { core, compilation }
@@ -307,16 +300,6 @@ pub struct ReservedApplicationOperation<'a, P> {
 impl<'a, P> ReservedApplicationOperation<'a, P> {
     pub fn proposed_result(&self) -> &OperationResult {
         self.canonical.proposed_result()
-    }
-    pub(in crate::authoring) fn refuse(
-        self,
-        diagnostic: super::operations::OperationDiagnostic,
-    ) -> ApplicationOperationResult {
-        ApplicationOperationResult {
-            operation: self.canonical.refuse(diagnostic),
-            runtime: self.compilation.observation(),
-            scheduling_failure: None,
-        }
     }
     /// Infallible canonical movement, with runtime scheduling deliberately deferred.
     pub fn publish(self) -> PublishedApplicationOperation<'a, P> {

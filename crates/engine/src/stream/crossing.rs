@@ -6,11 +6,6 @@ use crate::{
     schedule::{CompiledEvent, StampPayload, StampSource},
     time::{PlanPosition, SampleTime},
 };
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum CrossingMode {
-    Expand,
-    Logical,
-}
 #[derive(Clone, Copy)]
 pub(super) struct ActivationEvent {
     time: SampleTime,

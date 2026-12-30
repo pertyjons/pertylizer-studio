@@ -6,22 +6,16 @@ mod workspace;
 pub(crate) use close::CloseDocument;
 use history::reclaim;
 pub(crate) use limits::application_limits;
-pub(crate) use limits::recording_limits;
 use limits::snapshot_budget;
 pub(crate) use workspace::Workspace;
-pub(crate) mod packages;
 mod recovery;
 mod takes;
-pub(crate) use takes::TakeCommit;
+pub(crate) use takes::OpenTake;
 pub(crate) mod render;
 use pert_ui::{ApplicationError, RuntimeError};
 use perty_project::{
     assets::CanonicalAssets,
-    authoring::{
-        copy::{CopyChoiceCount, CopyEntityCount},
-        operations::*,
-        revision::OpenInstanceCount,
-    },
+    authoring::{operations::*, revision::OpenInstanceCount},
 };
 
 /// The most operations one edit may hold. Saving a canvas layout for the first
@@ -64,6 +58,7 @@ pub(crate) struct Document {
 }
 impl Document {
     pub fn stage_open(&self, path: &Path) -> Result<Self, Error> {
+        self.check_take()?;
         let path = SavePath::try_from(std::path::absolute(path)?)?;
         let (id, cleanup) = self
             .workspace

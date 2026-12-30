@@ -9,9 +9,7 @@ mod member;
 #[cfg(test)]
 mod tests;
 
-pub use codec::{
-    DecodedArchive, decode, decode_package, encode, encode_package, inspect_project_kind,
-};
+pub use codec::{DecodedArchive, decode, decode_package, encode, encode_package, read_publication};
 
 use crate::format::{AssetReadError, ByteLength, FormatError, FormatReadError, FormatReadLimits};
 use std::io;

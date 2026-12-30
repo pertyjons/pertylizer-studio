@@ -145,7 +145,9 @@ impl Refusal {
         match self {
             Self::Silent => "It does not play in the arrangement",
             Self::Fixed => "This parameter cannot change while the song plays",
-            Self::Unknown => "Studio does not know this parameter. The arrangement may refuse it",
+            Self::Unknown => {
+                "Studio does not know this parameter. The arrangement may play without it"
+            }
             Self::Pitch => "The arrangement cannot play pitch automation yet",
             Self::Unbound => "A clip of this pattern has no module for it. Its Inspector sets one",
             Self::Unplaced => "No clip plays this pattern, so the lane is not heard",

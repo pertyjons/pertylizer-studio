@@ -63,8 +63,6 @@ fn open(candidate: ProjectCandidate, assets: CanonicalAssets) -> ApplicationServ
             restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
             retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
             preparation_bytes: PreparationByteCount::new(4_000_000),
-            copy_entities: perty_project::authoring::copy::CopyEntityCount::new(4096),
-            copy_choices: perty_project::authoring::copy::CopyChoiceCount::new(4096),
         },
     )
     .unwrap();

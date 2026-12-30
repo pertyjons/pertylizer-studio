@@ -45,7 +45,6 @@ use usage::*;
 
 #[derive(Clone, Copy)]
 struct CompilerMode {
-    note_params: bool,
     portable: bool,
     fixed_audio_rate: bool,
     optimize: bool,
@@ -76,7 +75,6 @@ struct Compiler {
     control_rate: f32,
     audio_rate: bool,
     note_event: bool,
-    note_params: bool,
     portable: bool,
     fixed_audio_rate: bool,
     optimize: bool,
@@ -122,7 +120,6 @@ impl Compiler {
             control_rate: opts.control_rate,
             audio_rate: opts.audio_rate,
             note_event: opts.note_event,
-            note_params: mode.note_params,
             portable: mode.portable,
             fixed_audio_rate: mode.fixed_audio_rate,
             optimize: mode.optimize,

@@ -56,8 +56,7 @@ contract.
    instrument is the document exception to ordinary transient selection.
    Missing focus is explicit; a non-null missing instrument is invalid.
 4. **STATE-INV-004** — An InstrumentInstance owns one PatchDefinition graph,
-   performance settings and one ChannelStrip. Independent duplication remaps its
-   owned graph; no shared editable patch definitions are introduced by this
+   performance settings and one ChannelStrip. No shared editable patch definitions are introduced by this
    contract. InstrumentTrack optionally binds an instance; multiple event tracks
    may share it. Automation-only tracks need no instrument. TrackPerformanceMix
    owns track volume/pan/mute; instance ChannelStrip owns the separate instrument
@@ -113,7 +112,7 @@ not project grants.
 | Invariant | Tests |
 |---|---|
 | STATE-INV-001 | `native_save_round_trips_real_pcm_and_retains_the_exact_opened_path`. Gap: no test compares one revision across the GUI, MCP and a save. |
-| STATE-INV-002 | `source_project_intent_requires_explicit_some_focus_binding_and_preserves_null`, `module_positions_share_one_instrument_layout_and_survive_undo`, `editor_history_reports_actual_effects_without_requesting_compilation` |
+| STATE-INV-002 | `module_positions_share_one_instrument_layout_and_survive_undo`, `editor_history_reports_actual_effects_without_requesting_compilation` |
 | STATE-INV-003 | `mixer_solo_restores_mutes_and_tracks_follow_history`, `analyzer_authoring_has_exactly_the_pinned_fields_and_refuses_runtime_state`, `labs_never_read_or_update_user_appearance`. Gap: no test covers the full list of session and preference state. |
 | STATE-INV-004 | `shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_identity_on_reorder`, `separate_saved_gains_keep_the_declared_float_order_across_the_voice_sum`, `review_regression_automation_bounds_endpoints_origins_and_shared_tracks`, `a_track_has_its_own_volume_pan_and_mute`, `a_track_sends_only_itself_through_the_effects`, `automation_of_the_instrument_reaches_the_sends` |
 | STATE-INV-005 | `mcp_inv_002_route_effect_separation_nested_classification_asset_refusal_revocation_and_batches`, `appearance_file_rejects_unknown_missing_and_invalid_values_without_overwriting`, `rejects_partial_unknown_and_invalid_output_files` |

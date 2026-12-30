@@ -240,9 +240,9 @@ fn delay_impulses_reach_the_authored_frame_and_channel() {
 }
 
 #[test]
-fn synced_tap_reads_step_and_linear_period_at_the_mapped_frame() {
+fn synced_tap_reads_step_and_linear_period_at_its_frame() {
     use crate::tempo::{Bpm, MusicalTick, TICKS_PER_QUARTER, TempoChange, TempoMap};
-    use crate::time::{QUANTUM_FRAMES, QuantumOffset, QuantumTimeline};
+    use crate::time::{QuantumOffset, QuantumTimeline};
     let beat = u64::from(TICKS_PER_QUARTER);
     let initial = Bpm::new(120.0).unwrap();
     let map = TempoMap::new(
@@ -254,20 +254,16 @@ fn synced_tap_reads_step_and_linear_period_at_the_mapped_frame() {
         rate(),
     )
     .unwrap();
-    let mut positions = [PlanPosition::ZERO; QUANTUM_FRAMES as usize];
-    for (index, ticks) in [0, beat, beat + beat / 2, beat * 2, beat]
-        .into_iter()
-        .enumerate()
-    {
-        positions[index] = map.position_of(MusicalTick::new(ticks)).unwrap();
-    }
-    let timeline = QuantumTimeline::mapped(&positions).with_delay_clock(Some(&map));
-    for (frame, expected) in [0.5, 1.0, 0.75, 0.5, 1.0].into_iter().enumerate() {
-        assert_eq!(
-            timeline.position_at(QuantumOffset::new(frame as u16).unwrap()),
-            Some(positions[frame])
-        );
-        assert!((timeline.beat_period(frame, rate().as_f32()).unwrap() - expected).abs() < 0.0001);
+    for (ticks, expected) in [
+        (0, 0.5),
+        (beat, 1.0),
+        (beat + beat / 2, 0.75),
+        (beat * 2, 0.5),
+    ] {
+        let position = map.position_of(MusicalTick::new(ticks)).unwrap();
+        let timeline = QuantumTimeline::linear(Some(position)).with_delay_clock(Some(&map));
+        assert_eq!(timeline.position_at(QuantumOffset::ZERO), Some(position));
+        assert!((timeline.beat_period(0, rate().as_f32()).unwrap() - expected).abs() < 0.0001);
     }
 }
 

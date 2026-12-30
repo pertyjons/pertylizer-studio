@@ -326,8 +326,7 @@ fn a_retirement_reports_the_cursor_and_anchor_it_replaced() {
     // ADR-0050 clause 3 exchanges an atomic set. The allocations come back by being swapped;
     // the anchor and cursor are values with nowhere to go, and an earlier revision simply
     // overwrote them — so a collected retirement could not describe the state it claimed to
-    // return. An independent review found the hole. ADR-0055 prevents a loop from entering
-    // active state until runtime wrapping exists, so no active loop belongs in this fixture.
+    // return. An independent review found the hole.
     let plan = plan();
     let (mut control, mut renderer) =
         StreamControl::open(plan.clone(), ORIGIN).expect("the stream opens");

@@ -28,101 +28,6 @@ impl PreparedOperation {
     pub fn source(&self) -> &ProjectSnapshot {
         &self.before
     }
-
-    pub(in crate::authoring) fn changes_document(&self) -> bool {
-        self.change.is_some()
-    }
-
-    pub(in crate::authoring) fn refusal(mut self, error: OperationDiagnostic) -> Self {
-        refuse(&mut self.result, self.before.clone(), error);
-        self.change = None;
-        self
-    }
-
-    /// Conservative logical retention charge, including independently pinned
-    /// before/after assets. This is an encoded-data budget, not allocator RSS.
-    pub(in crate::authoring) fn retained_bytes(&self) -> Option<u64> {
-        fn snapshot_bytes(snapshot: &ProjectSnapshot) -> Option<u64> {
-            snapshot.assets().iter().try_fold(
-                u64::try_from(snapshot.encoded_length()).ok()?,
-                |bytes, asset| bytes.checked_add(u64::try_from(asset.bytes().len()).ok()?),
-            )
-        }
-        let result = &self.result;
-        let mut bytes = u64::try_from(size_of::<Self>())
-            .ok()?
-            .checked_add(snapshot_bytes(&self.before)?)?;
-        for diagnostic in &result.diagnostics {
-            bytes = bytes.checked_add(
-                u64::try_from(
-                    size_of::<OperationDiagnostic>().checked_add(diagnostic.message.capacity())?,
-                )
-                .ok()?,
-            )?;
-        }
-        bytes = bytes.checked_add(
-            u64::try_from(
-                result
-                    .created
-                    .capacity()
-                    .checked_mul(size_of::<super::EntityIdentity>())?
-                    .checked_add(
-                        result
-                            .affected
-                            .capacity()
-                            .checked_mul(size_of::<super::AffectedReference>())?,
-                    )?,
-            )
-            .ok()?,
-        )?;
-        if let Some(change) = &self.change {
-            bytes = bytes
-                .checked_add(snapshot_bytes(&change.history.before)?)?
-                .checked_add(snapshot_bytes(&change.history.after)?)?
-                .checked_add(
-                    u64::try_from(size_of::<PreparedChange>() + size_of::<CommittedChange>())
-                        .ok()?,
-                )?
-                .checked_add(
-                    u64::try_from(
-                        change
-                            .history
-                            .affected
-                            .capacity()
-                            .checked_mul(size_of::<super::AffectedReference>())?,
-                    )
-                    .ok()?,
-                )?;
-        }
-        Some(bytes)
-    }
-
-    pub(in crate::authoring) fn receipt_bytes(&self) -> Option<u64> {
-        let result = &self.result;
-        let mut bytes = size_of::<OperationResult>()
-            .checked_add(
-                result
-                    .created
-                    .capacity()
-                    .checked_mul(size_of::<super::EntityIdentity>())?,
-            )?
-            .checked_add(
-                result
-                    .affected
-                    .capacity()
-                    .checked_mul(size_of::<super::AffectedReference>())?,
-            )?
-            .checked_add(
-                result
-                    .diagnostics
-                    .capacity()
-                    .checked_mul(size_of::<OperationDiagnostic>())?,
-            )?;
-        for diagnostic in &result.diagnostics {
-            bytes = bytes.checked_add(diagnostic.message.capacity())?;
-        }
-        u64::try_from(bytes).ok()
-    }
 }
 #[derive(Debug)]
 pub(super) struct PreparedChange {
@@ -163,10 +68,6 @@ impl ReservedOperation<'_> {
         &self.result
     }
 
-    pub(in crate::authoring) fn refuse(mut self, error: OperationDiagnostic) -> OperationResult {
-        refuse(&mut self.result, self.before, error);
-        self.result
-    }
     /// Infallible canonical ownership movement. No validation, allocation, token
     /// minting, user callback or result construction is performed here.
     pub fn publish(self) -> OperationResult {

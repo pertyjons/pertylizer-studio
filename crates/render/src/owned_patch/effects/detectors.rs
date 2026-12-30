@@ -16,6 +16,13 @@ fn external_compressors(instance: &InstrumentInstance) -> impl Iterator<Item = N
     })
 }
 
+/// Whether a compressor of the instrument listens to something outside it.
+pub(in super::super) fn listens_outside(instance: &InstrumentInstance) -> bool {
+    let own = perty_project::document::AudioTapOwner::Channel(instance.channel.id);
+    detector_edge_count(instance) > 0
+        && (instance.performance.sidechain.as_ref()).is_some_and(|tap| tap.owner != own)
+}
+
 pub(in super::super) fn detector_edge_count(instance: &InstrumentInstance) -> usize {
     if instance.performance.sidechain.is_some() {
         external_compressors(instance).count()
@@ -32,23 +39,22 @@ pub(in super::super) enum Detectors {
     Sends,
 }
 
-pub(in super::super) fn connect_detectors(
-    mut builder: GraphIrBuilder,
+/// The signal that an external detector listens to.
+fn detector_source(
     snapshot: &ProjectSnapshot,
-    instance: &InstrumentInstance,
+    tap: &perty_project::document::AudioTap,
+    listener: perty_project::identity::ChannelId,
     authored: &BTreeMap<NodeId, CoreNode>,
     derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
-    detectors: Detectors,
-) -> Result<GraphIrBuilder> {
+) -> Result<CoreNode> {
     use perty_project::document::{AudioTapOwner, TapPosition};
-    let Some(tap) = &instance.performance.sidechain else {
-        return Ok(builder);
-    };
-    if external_compressors(instance).next().is_none() {
-        return Ok(builder);
-    }
     let ns = namespace(snapshot);
-    let output = match tap.owner {
+    Ok(match tap.owner {
+        AudioTapOwner::Channel(channel)
+            if channel == listener && tap.position != TapPosition::PreEffects =>
+        {
+            return Err(unsupported(channel, "it listens to its own output"));
+        }
         AudioTapOwner::Channel(channel) => {
             let source = snapshot
                 .document()
@@ -124,6 +130,32 @@ pub(in super::super) fn connect_detectors(
                 }
                 TapPosition::PostFader => at_role(DerivedNodeRole::ReturnMix { owner })?,
             }
+        }
+    })
+}
+
+/// A source that does not play leaves the detectors unconnected.
+pub(in super::super) fn connect_detectors(
+    mut builder: GraphIrBuilder,
+    snapshot: &ProjectSnapshot,
+    instance: &InstrumentInstance,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
+    detectors: Detectors,
+    dispositions: &mut Vec<Disposition>,
+) -> Result<GraphIrBuilder> {
+    let Some(tap) = &instance.performance.sidechain else {
+        return Ok(builder);
+    };
+    if external_compressors(instance).next().is_none() {
+        return Ok(builder);
+    }
+    let output = match detector_source(snapshot, tap, instance.channel.id, authored, derived) {
+        Ok(output) => output,
+        Err(fault) => {
+            let what = format!("the sidechain of {}", instance.name);
+            note(dispositions, Disposition::left_out(snapshot, &what, &fault));
+            return Ok(builder);
         }
     };
     for compressor in external_compressors(instance) {

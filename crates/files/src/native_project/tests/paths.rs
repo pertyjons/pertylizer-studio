@@ -36,21 +36,22 @@ fn distinct_existing_documents_open_but_hardlink_aliases_are_owned() {
 
 #[test]
 #[cfg(any(unix, windows))]
-fn destination_resolution_errors_refuse_publication() {
+fn a_missing_folder_is_another_destination() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("source.ptz.zip");
     seed(&source);
     let mut backend = NativeFileBackend::new(ArchiveLimits::DEFAULT, recovery_root(&dir));
     let missing_parent = dir.path().join("absent").join("target.ptz.zip");
-    assert!(matches!(
-        backend.same_destination(&path(&source), &path(&missing_parent)),
-        Err(NativeFileError::Io(_))
-    ));
+    assert!(
+        !backend
+            .same_destination(&path(&source), &path(&missing_parent))
+            .unwrap()
+    );
 }
 
 #[test]
 #[cfg(any(unix, windows))]
-fn externally_deleted_active_file_keeps_ambiguous_new_destinations_reserved() {
+fn externally_deleted_active_file_keeps_its_name_in_any_case() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Source.ptz.zip");
     let alias = dir.path().join("SOURCE.ptz.zip");
@@ -62,7 +63,7 @@ fn externally_deleted_active_file_keeps_ambiguous_new_destinations_reserved() {
     fs::remove_file(&source).unwrap();
     let expected = service.snapshot(&second).unwrap().revision().expected();
     assert!(
-        matches!(service.save(&second, expected, SaveIntent::SaveAs(path(&alias))), Err(NativeServiceError::Publication(failure)) if matches!(failure.cause, SaveError::Backend(NativeFileError::AliasIdentityUnavailable)))
+        matches!(service.save(&second, expected, SaveIntent::SaveAs(path(&alias))), Err(NativeServiceError::Publication(failure)) if matches!(failure.cause, SaveError::DestinationOwned))
     );
     assert!(!alias.exists());
     assert_eq!(

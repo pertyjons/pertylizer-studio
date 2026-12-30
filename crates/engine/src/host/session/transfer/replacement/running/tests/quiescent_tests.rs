@@ -9,7 +9,7 @@ fn fenced_reset_interruption_keeps_actual_owners_until_collection_without_fake_r
             let (mut control, mut audio) = playing();
             let old_plan = audio.plan_id();
             let at = audio.clock();
-            let mut next = begin(&mut audio, candidate(&mut control, at, None));
+            let mut next = begin(&mut audio, candidate(&mut control, at));
             if prefix != 0 {
                 fade(&mut audio, &mut next, prefix);
             }
@@ -82,20 +82,17 @@ fn fenced_reset_interruption_keeps_actual_owners_until_collection_without_fake_r
 #[test]
 fn fenced_reset_interruption_refuses_unbegun_foreign_observed_and_inconsistent_pairs_unchanged() {
     let (mut control, mut audio) = playing();
-    let mut next = candidate(&mut control, audio.clock(), None);
+    let mut next = candidate(&mut control, audio.clock());
     assert!(matches!(
         audio.interrupt_running_reset_after_quiescence(&mut next),
         Err(PlanReplacementError::State)
     ));
     assert!(next.outcome().is_none());
-    assert_eq!(next.running.as_ref().unwrap().stage, RunningStage::Ready);
+    assert_eq!(next.running.stage, RunningStage::Ready);
     let mut next = begin(&mut audio, next);
     let (mut foreign_control, mut foreign) = playing();
     let foreign_at = foreign.clock();
-    let mut foreign_packet = begin(
-        &mut foreign,
-        candidate(&mut foreign_control, foreign_at, None),
-    );
+    let mut foreign_packet = begin(&mut foreign, candidate(&mut foreign_control, foreign_at));
     assert!(foreign.running_transition);
     let foreign_state = (
         foreign.origin,
@@ -118,7 +115,7 @@ fn fenced_reset_interruption_refuses_unbegun_foreign_observed_and_inconsistent_p
         foreign_state
     );
     assert!(next.outcome().is_none());
-    assert_eq!(next.running.as_ref().unwrap().stage, RunningStage::Fading);
+    assert_eq!(next.running.stage, RunningStage::Fading);
 
     // Each deliberately inconsistent proof must refuse before touching state.
     let original_outcome = next.observation_outcome;
@@ -189,14 +186,6 @@ fn fenced_reset_interruption_refuses_unbegun_foreign_observed_and_inconsistent_p
             .is_err()
     );
     next.audio.origin = outgoing_origin;
-    let old_serial = next.audio.publication_serial;
-    next.audio.publication_serial += 1;
-    assert!(
-        audio
-            .interrupt_running_reset_after_quiescence(&mut next)
-            .is_err()
-    );
-    next.audio.publication_serial = old_serial;
     let watermark = next.command_watermark;
     next.command_watermark += 1;
     assert!(
@@ -212,14 +201,14 @@ fn fenced_reset_interruption_refuses_unbegun_foreign_observed_and_inconsistent_p
             .is_err()
     );
     audio.runtime.held = 0;
-    let faded = next.running.as_ref().unwrap().faded;
-    next.running.as_mut().unwrap().faded = FrameCount::new(17);
+    let faded = next.running.faded;
+    next.running.faded = FrameCount::new(17);
     assert!(
         audio
             .interrupt_running_reset_after_quiescence(&mut next)
             .is_err()
     );
-    next.running.as_mut().unwrap().faded = faded;
+    next.running.faded = faded;
     assert!(next.outcome().is_none());
     assert!(audio.fault.is_none());
     assert!(!audio.runtime.closed);

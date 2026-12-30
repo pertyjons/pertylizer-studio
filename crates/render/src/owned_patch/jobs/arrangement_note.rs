@@ -4,7 +4,6 @@
 //! whole project. This renders a copy of the project where every placed track is silent
 //! except for the note. The song starts with the note, and so do the Mod Grids.
 use super::*;
-use crate::owned_patch::mod_grids;
 use perty_core::{Gain, Hertz, MidiNote, Semitones};
 use perty_engine::{
     tempo::{MusicalTick, TempoMap},
@@ -24,10 +23,10 @@ use perty_project::{
     values::{LinearGain, Transpose},
 };
 
-/// Whether the project has Mod Grids that an audition of one instrument refuses.
+/// Whether the project has Mod Grids that an audition of one instrument plays without.
 #[must_use]
 pub fn needs_arrangement(snapshot: &ProjectSnapshot) -> bool {
-    !snapshot.document().data().mod_grids.is_empty() && !mod_grids::is_static_master_shape(snapshot)
+    !snapshot.document().data().mod_grids.is_empty()
 }
 
 /// The note to render. Its key is the one that is played, before the instrument's

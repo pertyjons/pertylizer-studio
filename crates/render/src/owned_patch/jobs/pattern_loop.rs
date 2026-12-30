@@ -14,14 +14,11 @@ mod clock;
 mod continuity;
 mod monitor;
 mod parameters;
-mod pending;
 mod position;
-mod program;
+mod prepare;
 mod queue;
 mod recording;
 mod render;
-mod render_replacement;
-mod replace;
 mod report;
 mod schedule;
 mod transport;
@@ -31,15 +28,11 @@ pub use classify::{
     PatternUpdateClassification, classify_pattern_update, instrument_compiles_seed,
 };
 pub use clock::LoopClock;
-use parameters::next_param_version;
-use pending::PendingPatternReplacement;
 pub use position::{
     LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, PatternLoopWindow,
     RenderDeadlineCheck,
 };
-pub use program::PreparedPatternLoopProgram;
 use queue::{EventSerial, PendingOutcome, QueueOutcome};
-pub use replace::PatternReplaceCompiledAttempt;
 use report::monitor_refusal_from_diag;
 pub use report::{
     ArticulationRejectionReason, LoopEventDiagnostic, LoopEventReason, LoopEventSource,
@@ -53,10 +46,7 @@ use schedule::{
 pub use schedule::{OverlayNote, OverlayTakeId};
 
 use super::{
-    MidiVelocityByte,
-    arrangement_playback::{ReplaceAttempt, ReplacementStatus},
-    audition::CutoffControls,
-    grid_refusal,
+    MidiVelocityByte, grid_refusal,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
     loop_record::{
         ActiveLoopRecorder, CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState,
@@ -74,32 +64,25 @@ use perty_engine::{
         PreparedVoiceArticulation, VibratoShape,
     },
     host::{
-        ConnectionGeneration, EndpointId,
-        input::{InputCapacity, InputLimits, SimulatedNoteInput},
+        ConnectionGeneration,
         live::{AuditionId, AuditionOutcome, LiveInputError, LiveInputStream, UpdateVersion},
     },
-    observe::{
-        ObservationHandoff, ObservationSubscriptions, TelemetryConsumer, TelemetryTransport,
-    },
-    plan::{CompiledPlan, NoteSlot},
+    midi_input::Midi1Input,
+    observe::{ObservationSubscriptions, TelemetryConsumer, TelemetryTransport},
+    plan::CompiledPlan,
     profile::HostProfile,
     quantities::{
         ChannelLayout, EventCount, PreparedBytes, ProjectionTickCount, SampleRate, TapCount,
         VoiceCount,
     },
-    recording::{notes::Midi1Input, projection::ProjectionTable},
     render::AudioBlockMut,
     tempo::{MusicalTick, TempoMap},
+    tick_projection::ProjectionTable,
     time::{FrameCount, FrameDelta, PlanPosition, QUANTUM_FRAMES, SampleTime},
 };
 use perty_project::{
     authoring::{
         jobs::{JobError, JobStage},
-        operations::NoteCommitMode,
-        recording::{
-            LoopCommitDraft, LoopCommitPreview, OwnedLoopNoteProjection, RecordingLimits,
-            preview_loop_commit,
-        },
         revision::{ProjectRevision, ProjectSnapshot},
     },
     automation::SongTick,
@@ -119,7 +102,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 
 const HOST_BYTES: PreparedBytes = PreparedBytes::measured(128 << 20);
-const OBSERVATION_HANDOFF_BUDGET: PreparedBytes = PreparedBytes::measured(1 << 20);
 const LIVE_EVENT_QUOTA: EventCount = EventCount::measured(128);
 const MAX_PROJECTION_TICKS: ProjectionTickCount = ProjectionTickCount::measured(1_048_576);
 const PROJECTION_TABLE_BYTES: PreparedBytes = PreparedBytes::measured(16 << 20);
@@ -147,10 +129,7 @@ pub struct PatternLoopPlayback {
     snapshot: ProjectSnapshot,
     pattern: PatternId,
     instrument: InstrumentId,
-    anchor: SongTick,
-    controls: CutoffControls,
     clock: LoopClock,
-    tracks_full_pattern: bool,
     pass_varying: bool,
     prepared_pass: LoopPassIndex,
     range: KeyRange,
@@ -159,10 +138,7 @@ pub struct PatternLoopPlayback {
     voices: VoiceCount,
     params: LiveParameterTable,
     param_warning: Option<String>,
-    observation_warning: Option<String>,
     version: Option<UpdateVersion>,
-    active_overrides: BTreeMap<LiveParameterTarget, ParameterValue>,
-    pending_replacement: Option<PendingPatternReplacement>,
     active_recording: Option<ActiveLoopRecorder>,
     sealed_recording: Option<SealedLoopTake>,
     next_recording_source_gen: u64,
@@ -195,142 +171,6 @@ pub struct PatternLoopPlayback {
 }
 
 impl PatternLoopPlayback {
-    /// Prepare a pattern loop playback session covering the entire pattern at `SongTick::new(0)`.
-    pub fn prepare_pattern(
-        snapshot: &ProjectSnapshot,
-        pattern: PatternId,
-        instrument: InstrumentId,
-        rate: DeviceSampleRate,
-    ) -> Result<Self, JobError> {
-        Self::prepare(
-            snapshot,
-            pattern,
-            instrument,
-            rate,
-            SongTick::new(0),
-            None,
-            CutoffControls::Available,
-        )
-    }
-
-    /// Prepare a pattern loop playback session with an explicit song anchor, optional loop
-    /// sub-window, and live parameter control policy.
-    pub fn prepare(
-        snapshot: &ProjectSnapshot,
-        pattern: PatternId,
-        instrument: InstrumentId,
-        rate: DeviceSampleRate,
-        anchor: SongTick,
-        window: Option<PatternLoopWindow>,
-        controls: CutoffControls,
-    ) -> Result<Self, JobError> {
-        let compiled = PreparedPatternLoopProgram::compile(
-            snapshot, pattern, instrument, rate, anchor, window, controls,
-        )?;
-        Self::prepare_compiled(compiled)
-    }
-
-    /// Arm a pattern loop playback session from an off-audio [`PreparedPatternLoopProgram`].
-    pub fn prepare_compiled(compiled: Box<PreparedPatternLoopProgram>) -> Result<Self, JobError> {
-        let PreparedPatternLoopProgram {
-            snapshot,
-            pattern,
-            instrument,
-            anchor,
-            tracks_full_pattern,
-            clock,
-            plan,
-            target,
-            host,
-            limits,
-            observation,
-            range,
-            transpose,
-            tuning,
-            voices,
-            mut params,
-            mut param_warning,
-            controls,
-            ..
-        } = *compiled;
-
-        let (seq_source, monitor_source) = mint_loop_sources()?;
-        let mut stream = LiveInputStream::prepare(
-            plan.clone(),
-            host,
-            target,
-            &[seq_source, monitor_source],
-            LIVE_EVENT_QUOTA,
-            HOST_BYTES,
-        )
-        .map_err(preparation)?;
-        if !params.is_empty()
-            && let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES)
-        {
-            if controls != CutoffControls::Available {
-                return Err(preparation(error));
-            }
-            params.clear();
-            param_warning = Some(format!("All live cutoffs unavailable: {error}"));
-        }
-
-        let quota_cap =
-            usize::try_from(LIVE_EVENT_QUOTA.get()).map_err(|_| JobError::Limit("event quota"))?;
-        let pass_varying = pattern_is_pass_varying(&snapshot, pattern);
-        let mut player = Self {
-            stream,
-            plan,
-            host,
-            limits,
-            observation,
-            observers: None,
-            snapshot,
-            pattern,
-            instrument,
-            anchor,
-            controls,
-            clock,
-            tracks_full_pattern,
-            pass_varying,
-            prepared_pass: LoopPassIndex::ZERO,
-            range,
-            transpose,
-            tuning,
-            voices,
-            params,
-            param_warning,
-            observation_warning: None,
-            version: None,
-            active_overrides: BTreeMap::new(),
-            pending_replacement: None,
-            active_recording: None,
-            sealed_recording: None,
-            next_recording_source_gen: 1,
-            seq_source,
-            monitor_source,
-            seq_serial: EventSerial::default(),
-            monitor_serial: EventSerial::default(),
-            pending_outcomes: Vec::with_capacity(quota_cap),
-            pending_seq_releases: Vec::new(),
-            pending_monitor_releases: Vec::new(),
-            overlays: BTreeMap::new(),
-            intervals: Vec::new(),
-            edges: Vec::new(),
-            diagnostics: Vec::new(),
-            chase_after_seek: false,
-            chased_at: None,
-            next_frame_at: SampleTime::ZERO,
-            sounding_seq: Vec::new(),
-            active_monitor: BTreeMap::new(),
-            playing: true,
-            faulted: false,
-        };
-        let initial =
-            player.build_schedule(&player.snapshot, LoopPassIndex::ZERO, &player.overlays)?;
-        player.install_schedule(initial);
-        Ok(player)
-    }
-
     pub const fn snapshot_revision(&self) -> ProjectRevision {
         self.snapshot.revision()
     }
@@ -357,30 +197,15 @@ impl PatternLoopPlayback {
 
     #[must_use]
     pub fn plan(&self) -> &CompiledPlan {
-        match &self.pending_replacement {
-            Some(pending) if pending.fading => &pending.plan,
-            _ => &self.plan,
-        }
+        &self.plan
     }
 
     pub fn observation(&self) -> &ObservationMap {
-        match &self.pending_replacement {
-            Some(pending) if pending.fading => &pending.observation,
-            _ => &self.observation,
-        }
+        &self.observation
     }
 
     pub fn diagnostics(&self) -> &[PatternPlaybackDiagnostic] {
         &self.diagnostics
-    }
-
-    /// Surfaces any non-fatal observation/telemetry handoff refusal that occurred on the
-    /// latest structural replacement (`ADR-0084`).
-    pub fn observation_warning(&self) -> Option<&str> {
-        match &self.pending_replacement {
-            Some(pending) if pending.fading => pending.obs_warning.as_deref(),
-            _ => self.observation_warning.as_deref(),
-        }
     }
 
     /// Advance confirmed audio-device consumption and check audible-frontier recording pass
@@ -392,10 +217,6 @@ impl PatternLoopPlayback {
 
     pub const fn is_playing(&self) -> bool {
         self.playing
-    }
-
-    pub const fn is_replacing(&self) -> bool {
-        self.pending_replacement.is_some()
     }
 
     pub fn active_sequenced_notes(&self) -> usize {
@@ -411,17 +232,10 @@ impl PatternLoopPlayback {
     }
 
     /// Arm lock-free cross-thread telemetry streaming over this session's declared taps.
-    ///
-    /// Survives running structural plan replacements automatically via `ObservationMap::remap_slot`.
     pub fn enable_telemetry(
         &mut self,
         slot_capacity: TapCount,
     ) -> Result<TelemetryConsumer, JobError> {
-        if self.pending_replacement.is_some() {
-            return Err(preparation(
-                "Cannot enable telemetry while a structural replacement is in flight",
-            ));
-        }
         let mut store =
             ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
         let (producer, consumer) =
@@ -439,35 +253,8 @@ impl PatternLoopPlayback {
 }
 
 fn mint_loop_sources() -> Result<(ConnectionGeneration, ConnectionGeneration), JobError> {
-    let seq_source = SimulatedNoteInput::new(
-        EndpointId::new("Pattern loop sequencer".into()).map_err(preparation)?,
-        InputLimits {
-            cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
-            bytes: PreparedBytes::measured(256 << 10),
-        },
-    )
-    .map_err(preparation)?
-    .begin()
-    .map_err(preparation)?;
-    let monitor_source = SimulatedNoteInput::new(
-        EndpointId::new("Pattern loop monitor".into()).map_err(preparation)?,
-        InputLimits {
-            cells: InputCapacity::new(LIVE_EVENT_QUOTA.get()).map_err(preparation)?,
-            bytes: PreparedBytes::measured(256 << 10),
-        },
-    )
-    .map_err(preparation)?
-    .begin()
-    .map_err(preparation)?;
-    Ok((seq_source, monitor_source))
-}
-
-impl Drop for PatternLoopPlayback {
-    fn drop(&mut self) {
-        if (!self.pending_outcomes.is_empty() || self.pending_replacement.is_some())
-            && let Err(error) = self.cancel_pending()
-        {
-            eprintln!("Pattern loop cancellation failed: {error}");
-        }
-    }
+    Ok((
+        ConnectionGeneration::issue().map_err(preparation)?,
+        ConnectionGeneration::issue().map_err(preparation)?,
+    ))
 }

@@ -20,13 +20,11 @@ fn check(source: &str) {
             ..CompileOptions::default()
         },
     ] {
-        for params in [false, true] {
-            let (program, diags) = compile_unoptimized(source, &opts, params);
-            assert!(
-                program.is_some() || !diags.is_empty(),
-                "silent refusal: {source}"
-            );
-        }
+        let (program, diags) = compile_unoptimized(source, &opts);
+        assert!(
+            program.is_some() || !diags.is_empty(),
+            "silent refusal: {source}"
+        );
     }
 }
 #[test]

@@ -28,8 +28,7 @@ pub(in super::super) fn signals(
     snapshot: &ProjectSnapshot,
 ) -> impl Iterator<Item = ModGridSignal<'_>> {
     let grids = &snapshot.document().data().mod_grids;
-    let lowered = has_general_mod_grids(snapshot);
-    grids.iter().filter(move |_| lowered).flat_map(|grid| {
+    grids.iter().flat_map(|grid| {
         let observed = runs(grid).filter_map(|(track, first)| first.then_some(track));
         observed.flat_map(move |track| {
             grid.data().nodes.iter().flat_map(move |node| {

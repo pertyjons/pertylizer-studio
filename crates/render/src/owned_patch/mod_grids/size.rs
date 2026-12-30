@@ -1,4 +1,4 @@
-//! Validates Mod Grids and counts what they add to the graph.
+//! Counts what Mod Grids add to the graph.
 use super::*;
 
 /// The nodes and edges that Mod Grids add, their parameter modulations included.
@@ -96,59 +96,29 @@ pub(super) fn target_slot_count(
 
 pub(in super::super) fn size(snapshot: &ProjectSnapshot) -> Result<ModGridSize> {
     let mut out = ModGridSize::default();
-    if !has_general_mod_grids(snapshot) {
-        return Ok(out);
-    }
     for grid in &snapshot.document().data().mod_grids {
         let candidate = grid.data();
         for assigned_track in invocations(grid) {
             for node in &candidate.nodes {
-                let at = |error: LowerError| error.at(candidate.id, node.id);
                 let nodes = match &node.config {
-                    ModGridConfig::Macro { .. } => 1,
-                    ModGridConfig::Transport { source } => {
-                        let _beats = resolve_transport_bar_beats(snapshot, *source).map_err(at)?;
-                        1
-                    }
-                    ModGridConfig::MidiCc { channel, .. } => {
-                        require_omni(channel).map_err(at)?;
-                        1
-                    }
                     ModGridConfig::AudioTap { .. } => {
                         // A mono downmix and an envelope follower, each with one cable in.
                         out.edges = out.edges.saturating_add(2);
                         2
                     }
-                    ModGridConfig::Module { definition, seed } => {
-                        lower_module_kind(snapshot, definition, *seed, node.id).map_err(at)?;
-                        1
-                    }
-                    ModGridConfig::Target {
-                        target,
-                        combine: ModCombine::Add,
-                        ..
-                    } => {
-                        target_slot_count(snapshot, target, assigned_track).map_err(at)?;
-                        0
-                    }
+                    ModGridConfig::Target { .. } => 0,
+                    _ => 1,
                 };
                 out.nodes = out.nodes.saturating_add(nodes);
             }
             for edge in &candidate.edges {
-                let src = endpoint(candidate, edge.from.node)?;
                 let dst = endpoint(candidate, edge.to.node)?;
-                let _outlet =
-                    outlet(src, &edge.from.port).map_err(|error| error.at(candidate.id, src.id))?;
-                let at = |error: LowerError| error.at(candidate.id, dst.id);
                 let edges = match &dst.config {
+                    // A target that cannot play is left out later.
                     ModGridConfig::Target { target, .. } => {
-                        target_inlet(&edge.to.port).map_err(at)?;
-                        target_slot_count(snapshot, target, assigned_track).map_err(at)?
+                        target_slot_count(snapshot, target, assigned_track).unwrap_or(0)
                     }
-                    _ => {
-                        let _inlet = inlet(dst, &edge.to.port).map_err(at)?;
-                        1
-                    }
+                    _ => 1,
                 };
                 out.edges = out.edges.saturating_add(edges);
             }

@@ -1,5 +1,6 @@
 //! Regular-file admission and destination identity.
 use super::*;
+use crate::io::native_recovery_root::same_existing_identity;
 
 /// Open an existing regular file while the caller serializes namespace changes.
 pub fn open_regular(path: &Path) -> Result<File, NativeFileError> {
@@ -53,81 +54,70 @@ pub(super) fn verify_locked_file(file: &File, path: &Path) -> Result<(), NativeF
 fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
     match fs::metadata(path) {
         Ok(value) => Ok(Some(value)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
         Err(error) => Err(error),
     }
 }
+/// The path without links. A file or folder that is gone keeps its written name.
 fn resolved(path: &Path) -> io::Result<PathBuf> {
+    let gone = |error: &io::Error| {
+        matches!(
+            error.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+        )
+    };
     match fs::canonicalize(path) {
-        Ok(value) => Ok(value),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let parent = path
-                .parent()
-                .ok_or_else(|| io::Error::other("destination has no parent"))?;
-            let name = path
-                .file_name()
-                .ok_or_else(|| io::Error::other("destination has no name"))?;
-            Ok(fs::canonicalize(parent)?.join(name))
-        }
-        Err(error) => Err(error),
+        Err(error) if gone(&error) => {}
+        other => return other,
     }
-}
-/// A leased, not-yet-created WAV has no inode. Distinct existing parent
-/// directories or distinct ASCII leaf names on Unix establish disjoint names.
-pub(crate) fn same_job_destination(
-    leased: &SavePath,
-    other: &SavePath,
-) -> Result<bool, NativeFileError> {
-    match same_destination(leased, other) {
-        Err(NativeFileError::AliasIdentityUnavailable) => {
-            let a = resolved(leased.as_path())?;
-            let b = resolved(other.as_path())?;
-            if let (Some(left), Some(right)) = (a.parent(), b.parent())
-                && !crate::io::native_recovery_root::same_existing_identity(left, right)?
-            {
-                return Ok(false);
-            }
-            #[cfg(unix)]
-            if let (Some(left), Some(right)) = (a.file_name(), b.file_name()) {
-                let left = left.as_encoded_bytes();
-                let right = right.as_encoded_bytes();
-                if left.is_ascii() && right.is_ascii() && !left.eq_ignore_ascii_case(right) {
-                    return Ok(false);
-                }
-            }
-            Err(NativeFileError::AliasIdentityUnavailable)
-        }
-        other => other,
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return std::path::absolute(path);
+    };
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    match fs::canonicalize(parent) {
+        Ok(parent) => Ok(parent.join(name)),
+        Err(error) if gone(&error) => std::path::absolute(path),
+        Err(error) => Err(error),
     }
 }
 
+/// Whether two paths name one file. Two missing files are compared by folder and
+/// name, and names that differ only in case count as one, because some file
+/// systems do not tell them apart.
 pub(crate) fn same_destination(left: &SavePath, right: &SavePath) -> Result<bool, NativeFileError> {
-    if resolved(left.as_path())? == resolved(right.as_path())? {
+    let (left, right) = (resolved(left.as_path())?, resolved(right.as_path())?);
+    if left == right {
         return Ok(true);
     }
-    let (a, b) = match (metadata(left.as_path())?, metadata(right.as_path())?) {
-        (Some(a), Some(b)) => (a, b),
+    match (metadata(&left)?, metadata(&right)?) {
+        (Some(_), Some(_)) => Ok(same_existing_identity(&left, &right)?),
         (None, None) => {
-            // Missing names cannot prove distinctness on case-insensitive
-            // filesystems. Retain both owners until a path is restored or
-            // the caller explicitly closes the missing-file document.
-            return Err(NativeFileError::AliasIdentityUnavailable);
+            let name = |path: &Path| {
+                path.file_name()
+                    .map(|name| name.to_string_lossy().to_lowercase())
+            };
+            let (Some(a), Some(b)) = (left.parent(), right.parent()) else {
+                return Ok(false);
+            };
+            if name(&left) != name(&right) {
+                return Ok(false);
+            }
+            match (metadata(a)?, metadata(b)?) {
+                (Some(_), Some(_)) => Ok(same_existing_identity(a, b)?),
+                _ => Ok(a == b),
+            }
         }
-        _ => return Ok(false),
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        Ok((a.dev(), a.ino()) == (b.dev(), b.ino()))
-    }
-    #[cfg(windows)]
-    {
-        let _existing = (a, b);
-        Ok(same_file::is_same_file(left.as_path(), right.as_path())?)
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _existing = (a, b);
-        Err(NativeFileError::AliasIdentityUnavailable)
+        _ => Ok(false),
     }
 }

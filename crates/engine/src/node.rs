@@ -1615,7 +1615,6 @@ pub enum NodeKindId {
     Script,
     /// A per-sample YAMS program with a program-specific interface.
     AudioScript,
-    NoteScript,
     /// Mod wheel source.
     ModWheel,
     /// Aftertouch source.
@@ -2852,8 +2851,6 @@ static SCRIPT: NodeDeclaration = NodeDeclaration {
         bool,
         crate::script::ScriptVoiceId,
         bool,
-        [f32; perty_script::MAX_SOURCES],
-        bool,
     )>() as u64,
 };
 
@@ -2880,36 +2877,6 @@ static AUDIO_SCRIPT: NodeDeclaration = NodeDeclaration {
         bool,
         crate::script::ScriptVoiceId,
         bool,
-        [f32; perty_script::MAX_SOURCES],
-        bool,
-    )>() as u64,
-};
-
-static NOTE_SCRIPT: NodeDeclaration = NodeDeclaration {
-    id: NodeKindId::NoteScript,
-    name: "note_script",
-    kernel: kernels::NOTE_SCRIPT,
-    ports: &[],
-    controls: &[],
-    in_place_safe: false,
-    note_control: None,
-    taps: &[],
-    prepare: prepare_notescript,
-    timing: undeclared_timing,
-    prepared_bytes: size_of::<(
-        crate::script::ScriptSlot,
-        crate::script::ScriptSeed,
-        f32,
-        usize,
-    )>() as u64,
-    state_bytes: size_of::<(
-        perty_script::RegisterFile,
-        crate::script::ScriptSeed,
-        bool,
-        crate::script::ScriptVoiceId,
-        bool,
-        [f32; perty_script::MAX_SOURCES],
-        bool,
     )>() as u64,
 };
 
@@ -2930,17 +2897,6 @@ fn prepare_audioscript(
     ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::AudioScript { program: reference } = kind else {
-        return Err(declared_for_another_kind(node));
-    };
-    prepare_script_program(node, reference, ctx)
-}
-
-fn prepare_notescript(
-    node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::NoteScript { program: reference } = kind else {
         return Err(declared_for_another_kind(node));
     };
     prepare_script_program(node, reference, ctx)
@@ -2986,10 +2942,9 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 116] = [
+static DECLARED: [&NodeDeclaration; 115] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
-    &NOTE_SCRIPT,
     &MONO_SUM,
     &CONTROL_SUM,
     &SILENCE,
@@ -7731,7 +7686,6 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Lfo { .. } => Some(&LFO),
         IrNodeKind::Script { .. } => Some(&SCRIPT),
         IrNodeKind::AudioScript { .. } => Some(&AUDIO_SCRIPT),
-        IrNodeKind::NoteScript { .. } => Some(&NOTE_SCRIPT),
         // The output node has no kernel and no declaration: writing the stream's channels
         // is the renderer's boundary rather than a node's work.
         IrNodeKind::Output => None,
@@ -7873,7 +7827,6 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Lfo { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Script { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::AudioScript { .. } => declared.map(NodeDeclaration::descriptor),
-        IrNodeKind::NoteScript { .. } => declared.map(NodeDeclaration::descriptor),
     }
 }
 
@@ -8235,7 +8188,6 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Lfo { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Script { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::AudioScript { .. } => return declared.map_or(0, |d| d.prepared_bytes),
-        IrNodeKind::NoteScript { .. } => return declared.map_or(0, |d| d.prepared_bytes),
     }) as u64
 }
 
@@ -8412,7 +8364,6 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Lfo { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Script { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::AudioScript { .. } => return declared.map_or(0, |d| d.state_bytes),
-        IrNodeKind::NoteScript { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Output => 0,
     }) as u64
 }

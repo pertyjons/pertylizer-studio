@@ -676,14 +676,8 @@ fn simulated_has_one_literal_construction_site_in_this_crate_s_source() {
     // pointed out that "this repository" and "one construction site" both claim more than a
     // scan of this shape can carry.
     //
-    // What bounds release reachability is not this scan and not the crate's dependency
-    // edges either — a first answer claimed the latter and it was false, since the three
-    // permitted measurement examples link this crate in `--release`. It is the default-on
-    // `simulated-ingress` feature, which gates the store's constructor and the three offers
-    // that fill it. Clause 5's prohibition on a live adapter stamping one stays contractual
-    // on top of that, because no boundary here can constrain a downstream consumer of a
-    // public enum. Test source is excluded because a fixture asserting the variant's
-    // behaviour is not an adapter.
+    // Test source is excluded because a fixture asserting the variant's behaviour is not an
+    // adapter.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut sites = Vec::new();
     let mut stack = vec![root.clone()];
@@ -941,28 +935,17 @@ fn release_group_is_atomic_sample_exact_and_preserves_reused_identity_order() {
 fn finite_live_owner_sustains_by_source_and_stops_without_partition_effects() {
     use perty_engine::{
         host::{
-            EndpointId,
-            input::{InputCapacity, InputLimits, SimulatedNoteInput},
+            ConnectionGeneration,
             live::{AuditionId, AuditionOutcome, LiveInputStream},
         },
         ingress::ReleaseCause,
+        midi_input::Midi1Input,
         quantities::PreparedBytes,
-        recording::notes::Midi1Input,
     };
-    let mut inputs: Vec<_> = ["live-one", "live-two"]
-        .into_iter()
-        .map(|name| {
-            SimulatedNoteInput::new(
-                EndpointId::new(name.to_string()).unwrap(),
-                InputLimits {
-                    cells: InputCapacity::new(4).unwrap(),
-                    bytes: PreparedBytes::measured(65536),
-                },
-            )
-            .unwrap()
-        })
-        .collect();
-    let sources = [inputs[0].begin().unwrap(), inputs[1].begin().unwrap()];
+    let sources = [
+        ConnectionGeneration::issue().unwrap(),
+        ConnectionGeneration::issue().unwrap(),
+    ];
     let mut reference = None;
     for partition in [64, 37, 4096] {
         let plan = plan();
@@ -1041,22 +1024,13 @@ fn finite_live_owner_sustains_by_source_and_stops_without_partition_effects() {
 fn late_live_input_keeps_actual_time_and_refused_on_tombstones_do_not_release_another_note() {
     use perty_engine::{
         host::{
-            EndpointId,
-            input::{InputCapacity, InputLimits, SimulatedNoteInput},
+            ConnectionGeneration,
             live::{AuditionId, AuditionOutcome, LiveInputStream},
         },
+        midi_input::Midi1Input,
         quantities::PreparedBytes,
-        recording::notes::Midi1Input,
     };
-    let mut source = SimulatedNoteInput::new(
-        EndpointId::new("late-live".into()).unwrap(),
-        InputLimits {
-            cells: InputCapacity::new(4).unwrap(),
-            bytes: PreparedBytes::measured(65536),
-        },
-    )
-    .unwrap();
-    let source = source.begin().unwrap();
+    let source = ConnectionGeneration::issue().unwrap();
     let plan = plan_with(PlanDeclarations {
         note_producers: vec![NoteProducerDeclaration {
             compiled: false,

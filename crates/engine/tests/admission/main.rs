@@ -3,9 +3,8 @@
 //! The refusal cases are `HOST-INV-007`'s conformance row: **one per render limit a
 //! plan can exceed**, each asserting the error names the field, both amounts, and the
 //! responsible object, and that the plan the caller handed in is unchanged. There are
-//! thirty-four: twenty-eight in Phase 1, plus the five ADR-0046 fields a plan states —
-//! `compiled_event_share`, `release_hold_capacity`, `session_event_share`,
-//! `authored_runtime_event_share` and `internal_event_share` — less
+//! thirty-four: twenty-eight in Phase 1, plus the three ADR-0046 fields a plan states —
+//! `compiled_event_share`, `release_hold_capacity` and `session_event_share` — less
 //! `max_events_per_quantum`, which left when a plan stopped requesting the cap directly,
 //! plus Phase 7's modulation and script-host slots. Capture settings are admitted
 //! separately by storage preparation and the later capture consumers.
@@ -22,16 +21,15 @@ use common::{OUTPUT, SOURCE, declaring, profile, source_plan};
 
 use perty_engine::compile::{RenderConfig, compile};
 use perty_engine::diagnostics::{CompileError, CompileWarning};
-use perty_engine::identity::ProducerId;
 use perty_engine::ir::{
-    AuthoredSourceDeclaration, ChannelTag, ExecutionScope, GraphIr, IrNodeKind, IrObject,
-    IrProgram, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit, NodeId,
-    NoteProducerDeclaration, PlanDeclarations, PortId, ProgramId, SignalDomain, parameters,
+    ChannelTag, ExecutionScope, GraphIr, IrNodeKind, IrObject, IrProgram, LfoPolarity, LfoWaveform,
+    ModulationDepth, ModulationUnit, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId,
+    ProgramId, SignalDomain, parameters,
 };
 use perty_engine::profile::{
     CostBudget, EventLimits, GraphLimits, HostProfile, MemoryLimits, MixingLimits,
-    ObservationLimits, ProducerShares, QueueCapacities, RecordingLimits, RenderLimits,
-    ScriptLimits, StreamLimits, VoiceLimits,
+    ObservationLimits, ProducerShares, QueueCapacities, RenderLimits, ScriptLimits, StreamLimits,
+    VoiceLimits,
 };
 use perty_engine::quantities::{
     Amplitude, BusCount, ChannelLayout, CostRatio, EdgeCount, EventCount, FanOut, Gain,

@@ -127,8 +127,6 @@ fn pattern_loop_executes_glide_vibrato_and_surfaces_invalid_transposed_glide_pit
                 restoration_bytes: HistoryByteCount::new(1 << 28),
                 retained_asset_bytes: RetainedAssetByteCount::new(10_000_000),
                 preparation_bytes: PreparationByteCount::new(10_000_000),
-                copy_entities: CopyEntityCount::new(4096),
-                copy_choices: CopyChoiceCount::new(4096),
             },
         )
         .unwrap(),

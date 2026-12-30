@@ -10,7 +10,7 @@ use crate::render::AudioBlockMut;
 use crate::schedule::exact::{
     AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
 };
-use replacement::{PlanReplacementOutcome, RunningEditMode, RunningReplacementRequest};
+use replacement::{PlanReplacementOutcome, RunningReplacementRequest};
 use tests::{limits, notes_plan, profile};
 
 fn stereo_profile() -> HostProfile {
@@ -436,9 +436,7 @@ fn running_exact_replacement_cancels_outgoing_and_applies_seeded_successor_param
             RunningReplacementRequest {
                 profile: stereo_profile(),
                 transfer: limits(),
-                song_end: None,
                 maximum_timeline_events: EventCount::limit(256).unwrap(),
-                mode: RunningEditMode::Reset,
             },
             |_| Some(at),
         )
@@ -534,104 +532,6 @@ fn oversized_callback_fault_cancels_pending_parameter_updates() {
 }
 
 #[test]
-fn continuing_replacement_refuses_when_live_parameter_lane_is_prepared() {
-    let plan = trim_chain_plan(1);
-    let slot = plan
-        .resolve_parameter(NodeId::new(2), parameters::TRIM_LEVEL)
-        .unwrap();
-    let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
-    let (mut control, mut audio) =
-        SessionControl::prepare(plan.into(), stream, stereo_profile(), limits()).unwrap();
-    audio
-        .prepare_parameters(&[slot], PreparedBytes::measured(64 * 1024))
-        .unwrap();
-
-    let witness_limits = ContinuationLimits {
-        maximum_transition_records: crate::quantities::RecordCount::limit(256).unwrap(),
-        maximum_stamped_events: EventCount::limit(256).unwrap(),
-        witness_bytes: PreparedBytes::limit(100_000).unwrap(),
-        transition_bytes: PreparedBytes::limit(100_000).unwrap(),
-    };
-    let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
-    play.prepare_continuation_witness(witness_limits).unwrap();
-    audio.enqueue(play).unwrap();
-    render_zero_alloc_stereo(&mut audio, &mut [0.0; 128 * 2]);
-    collect_all(&mut control, &mut audio);
-
-    // Prepare a compatible continuation plan (different trim base) while a live lane is active.
-    let mut builder = GraphIr::builder()
-        .node(
-            NodeId::new(1),
-            IrNodeKind::Constant {
-                level: Amplitude::new(1.0).unwrap(),
-            },
-            ExecutionScope::Global,
-        )
-        .node(
-            NodeId::new(2),
-            IrNodeKind::Trim {
-                level: Amplitude::new(0.75).unwrap(),
-            },
-            ExecutionScope::Global,
-        )
-        .node(NodeId::new(3), IrNodeKind::Output, ExecutionScope::Global)
-        .connect(
-            (NodeId::new(1), PortId::FIRST),
-            (NodeId::new(2), PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .connect(
-            (NodeId::new(2), PortId::FIRST),
-            (NodeId::new(3), PortId::FIRST),
-            SignalDomain::Audio,
-        );
-    let _ = &mut builder;
-    let next_plan = compile(
-        &builder.build().unwrap(),
-        &RenderConfig::new(stereo_profile()),
-    )
-    .into_plan()
-    .unwrap();
-    let next_stream = AdmittedCompiledStream::admit(&next_plan, &[]).unwrap();
-    let at = audio.clock();
-    let candidate = control
-        .prepare_running_replacement(
-            next_plan.into(),
-            next_stream,
-            RunningReplacementRequest {
-                profile: stereo_profile(),
-                transfer: limits(),
-                song_end: None,
-                maximum_timeline_events: EventCount::limit(256).unwrap(),
-                mode: RunningEditMode::ContinueOrReset(witness_limits),
-            },
-            |_| Some(at),
-        )
-        .unwrap();
-    assert_eq!(
-        candidate.kind(),
-        replacement::PlanReplacementKind::RunningCompatible
-    );
-    let candidate = audio.begin_running_replacement(candidate).unwrap();
-    let receipt = control.collect_replacement(candidate).unwrap();
-    assert!(matches!(
-        receipt.outcome,
-        PlanReplacementOutcome::Refused(replacement::PlanReplacementRefusal::Continuation(
-            crate::plan::ContinuationError::Unavailable
-        ))
-    ));
-    // Incumbent plan and live-parameter lane remain intact and usable!
-    let v1 = UpdateVersion::new(1).unwrap();
-    audio
-        .update_parameter(slot, v1, ParameterValue::new(0.4).unwrap())
-        .unwrap();
-    let mut after = [0.0; 64 * 2];
-    render_zero_alloc_stereo(&mut audio, &mut after);
-    assert_eq!(audio.applied_parameter(slot), Some(v1));
-    assert!(after.iter().all(|s| *s == 0.4));
-}
-
-#[test]
 fn seeded_parameter_applies_during_fade_even_when_catch_up_fills_session_share() {
     let share = usize::try_from(
         stereo_profile()
@@ -676,9 +576,7 @@ fn seeded_parameter_applies_during_fade_even_when_catch_up_fills_session_share()
             RunningReplacementRequest {
                 profile: stereo_profile(),
                 transfer: limits(),
-                song_end: None,
                 maximum_timeline_events: EventCount::limit(256).unwrap(),
-                mode: RunningEditMode::Reset,
             },
             |_| Some(at),
         )
@@ -763,72 +661,6 @@ fn a_live_value_beats_the_timeline_in_the_same_quantum() {
 }
 
 #[test]
-fn invalid_continuation_render_cancels_pending_parameter_updates() {
-    let plan = trim_chain_plan(1);
-    let slot = plan
-        .resolve_parameter(NodeId::new(2), parameters::TRIM_LEVEL)
-        .unwrap();
-    let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
-    let (mut control, mut audio) =
-        SessionControl::prepare(plan.into(), stream, stereo_profile(), limits()).unwrap();
-    audio
-        .prepare_parameters(&[slot], PreparedBytes::measured(64 * 1024))
-        .unwrap();
-
-    let witness_limits = ContinuationLimits {
-        maximum_transition_records: crate::quantities::RecordCount::limit(256).unwrap(),
-        maximum_stamped_events: EventCount::limit(256).unwrap(),
-        witness_bytes: PreparedBytes::limit(100_000).unwrap(),
-        transition_bytes: PreparedBytes::limit(100_000).unwrap(),
-    };
-    let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
-    play.prepare_continuation_witness(witness_limits).unwrap();
-    audio.enqueue(play).unwrap();
-    render_zero_alloc_stereo(&mut audio, &mut [0.0; 128 * 2]);
-    collect_all(&mut control, &mut audio);
-
-    let next_plan = trim_chain_plan(1);
-    let next_stream = AdmittedCompiledStream::admit(&next_plan, &[]).unwrap();
-    let at = audio.clock();
-    let mut candidate = control
-        .prepare_running_replacement(
-            next_plan.into(),
-            next_stream,
-            RunningReplacementRequest {
-                profile: stereo_profile(),
-                transfer: limits(),
-                song_end: None,
-                maximum_timeline_events: EventCount::limit(256).unwrap(),
-                mode: RunningEditMode::ContinueOrReset(witness_limits),
-            },
-            |_| Some(at),
-        )
-        .unwrap();
-    assert_eq!(
-        candidate.kind(),
-        replacement::PlanReplacementKind::RunningCompatible
-    );
-    // Queue a pending live update, then call `render_running_replacement` directly with the
-    // unbegun continuation candidate (invalid continuation render -> terminal fault).
-    let v1 = UpdateVersion::new(1).unwrap();
-    audio
-        .update_parameter(slot, v1, ParameterValue::new(0.25).unwrap())
-        .unwrap();
-    let mut out = [1.0; 64 * 2];
-    let err = audio.render_running_replacement(
-        &mut candidate,
-        AudioBlockMut::new(&mut out, 64, ChannelLayout::Stereo).unwrap(),
-    );
-    assert!(err.is_err());
-    assert!(out.iter().all(|s| *s == 0.0));
-    assert_eq!(
-        audio.parameter_status(slot),
-        Some(UpdateStatus::Cancelled(v1))
-    );
-    let _ = control.cancel_replacement(candidate);
-}
-
-#[test]
 fn seed_parameter_refuses_stopped_target_and_same_quantum_compiled_collision_and_cancel_keeps_newest()
  {
     let share = usize::try_from(
@@ -852,43 +684,8 @@ fn seed_parameter_refuses_stopped_target_and_same_quantum_compiled_collision_and
     render_zero_alloc_stereo(&mut audio, &mut [0.0; 128 * 2]);
     collect_all(&mut control, &mut audio);
 
-    // 1) Running reset whose song_end makes target Stopped refuses seed_parameter.
-    let stopped_plan = trim_chain_plan(1);
-    let stopped_slot = stopped_plan
-        .resolve_parameter(NodeId::new(2), parameters::TRIM_LEVEL)
-        .unwrap();
-    let stopped_issuer = ExactNoteIssuer::new().unwrap();
-    let stopped_stream =
-        AdmittedExactCompiledStream::admit(&stopped_plan, &stopped_issuer, &[]).unwrap();
     let at = audio.clock();
-    let mut stopped_candidate = control
-        .prepare_running_exact_replacement(
-            stopped_plan.into(),
-            stopped_stream,
-            RunningReplacementRequest {
-                profile: stereo_profile(),
-                transfer: limits(),
-                song_end: Some(PlanPosition::new(64)),
-                maximum_timeline_events: EventCount::limit(256).unwrap(),
-                mode: RunningEditMode::Reset,
-            },
-            |_| Some(at),
-        )
-        .unwrap();
-    stopped_candidate
-        .prepare_parameters(&[stopped_slot], PreparedBytes::measured(64 * 1024))
-        .unwrap();
-    assert!(matches!(
-        stopped_candidate.seed_parameter(
-            stopped_slot,
-            UpdateVersion::new(1).unwrap(),
-            ParameterValue::new(0.5).unwrap(),
-        ),
-        Err(LiveInputError::Configuration)
-    ));
-    let _ = control.cancel_replacement(stopped_candidate).unwrap();
-
-    // 2) Full-share catch-up fallback refuses when compiled stream writes the same slot
+    // 1) Full-share catch-up fallback refuses when compiled stream writes the same slot
     //    in the very first quantum (`PlanPosition::new(at.as_u64())`).
     let colliding_plan = trim_chain_plan(count);
     let colliding_slots: Vec<_> = (0..count)
@@ -930,9 +727,7 @@ fn seed_parameter_refuses_stopped_target_and_same_quantum_compiled_collision_and
             RunningReplacementRequest {
                 profile: stereo_profile(),
                 transfer: limits(),
-                song_end: None,
                 maximum_timeline_events: EventCount::limit(256).unwrap(),
-                mode: RunningEditMode::Reset,
             },
             |_| Some(at),
         )
@@ -949,7 +744,7 @@ fn seed_parameter_refuses_stopped_target_and_same_quantum_compiled_collision_and
         Err(LiveInputError::Capacity)
     ));
 
-    // 3) Slot 1 (no compiled write at position 128) succeeds via catch-up fallback (staged=v1),
+    // 2) Slot 1 (no compiled write at position 128) succeeds via catch-up fallback (staged=v1),
     //    then after begin_running_replacement a newer pending v2 is queued, and closing
     //    reports Cancelled(v2) rather than overwriting with older staged v1!
     let v1 = UpdateVersion::new(1).unwrap();
@@ -1033,9 +828,7 @@ fn seed_parameters_is_atomic_when_group_exceeds_first_quantum_share() {
             RunningReplacementRequest {
                 profile,
                 transfer: limits(),
-                song_end: None,
                 maximum_timeline_events: EventCount::limit(512).unwrap(),
-                mode: RunningEditMode::Reset,
             },
             |_| Some(at),
         )

@@ -47,6 +47,14 @@ pub struct NativeAudioResult {
     pub output: NativeJobOutput,
 }
 
+impl NativeAudioResult {
+    /// What the result plays without, or none when everything plays.
+    #[must_use]
+    pub fn missing(&self) -> Option<String> {
+        missing(&self.qualifications)
+    }
+}
+
 impl JobMaterial for NativeAudioResult {
     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
         let samples = match &self.output {

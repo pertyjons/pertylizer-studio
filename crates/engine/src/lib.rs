@@ -90,32 +90,20 @@ mod arena;
 pub mod articulation;
 pub mod compile;
 pub mod controller;
-pub mod diagnostics;
-pub mod dynamics;
-pub mod host;
-pub mod identity;
-pub mod latency;
-pub mod logical;
-pub mod script;
-// Without the `simulated-ingress` feature the store has no constructor, so everything it
-// owns is unreachable — which is exactly what ADR-0053 clause 5's boundary is for. The code
-// stays compiled rather than gated wholesale, because gating the module spread `cfg` through
-// the scheduler and the stream to re-express one thing the constructors already say.
 mod convolution;
+pub mod diagnostics;
 pub(crate) mod dsp;
 pub(crate) mod dsp_math;
+pub mod dynamics;
 pub(crate) mod hash;
-#[cfg_attr(
-    not(feature = "simulated-ingress"),
-    allow(
-        dead_code,
-        reason = "ADR-0053 clause 5's boundary: no constructor, so the producer is unreachable"
-    )
-)]
+pub mod host;
+pub mod identity;
 pub mod ingress;
 pub mod inserts;
 pub mod ir;
-pub mod looping;
+pub mod latency;
+pub mod logical;
+pub mod midi_input;
 pub mod node;
 pub mod observe;
 pub mod offline;
@@ -125,21 +113,20 @@ pub mod plan;
 pub mod profile;
 pub mod publish;
 pub mod quantities;
-pub mod recording;
 pub mod render;
 pub mod report;
 pub mod sample;
 pub mod schedule;
+pub mod script;
 mod spectral;
 pub mod stream;
 pub mod tempo;
+pub mod tick_projection;
 pub mod time;
 pub mod transport;
 pub mod tuning;
 pub mod validate;
 pub mod voice;
-
-pub mod authored;
 
 #[cfg(test)]
 mod tests;

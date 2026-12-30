@@ -369,13 +369,10 @@ it to **In** on an **Envelope follower** to set **Attack**, **Release** and
 **Sensitivity** yourself. The follower then hears the audio behind the tap. It cannot
 follow any other module.
 
-Mod Grids play in **Play arrangement** and in WAV export. While a project has
-one, pattern loops and single instruments cannot be played. The only exception
-is a lone macro that sets the master volume. **Render note** in Analyze works with
-every grid that the arrangement can play. A grid that cannot play names the
-module and the reason in the status bar. Common reasons are:
+Mod Grids play in **Play arrangement**, in WAV export and in **Render note** in Analyze.
+Pattern loops and single instruments play without them. A module that cannot play is
+left out, and the status bar names it and the reason. Common reasons are:
 
-- The target is the volume, pan or mute of a track that shares its instrument.
 - The target or audio tap belongs to a track without notes in the arrangement.
 - The target is track pitch, or a parameter that cannot be modulated.
 - **Transport** follows the bar in a song that changes meter.
@@ -1103,12 +1100,12 @@ Play streams the arrangement from bar 1 through the end of the last
 placement. Try [live Mixer edits](#mix-and-export) during playback.
 Studio compiles structural changes in the background and can keep playing
 the last valid arrangement if an update fails. With Audio off, the playhead
-runs at a simulated 48 kHz. Playback requires constant 4/4 and supports
-the same pattern sources as export. Loop song is local to this session.
-An enabled project loop region is unsupported. Stop the pattern loop or
+runs at a simulated 48 kHz. Playback supports the same songs as export. Loop
+song is local to this session, and a loop region saved in the project is
+ignored. Stop the pattern loop or
 release a held key first. Switching Audio, pressing Panic or opening another
-document stops playback. Edits that break playback requirements, such as
-enabling a project loop region, also stop playback.
+document stops playback. Removing the last pattern from the arrangement also
+stops playback.
 
 **Next pattern** changes the source for subsequent clicks. Placing a copy
 keeps the original as source until you click the copy. **Remove placement**
@@ -1178,10 +1175,8 @@ or Right selects the previous or next point. Delete removes the selected point.
 
 The line below the curve says what is worth knowing about the lane:
 
-- The arrangement refuses to play while a lane with points has a target that it
-  cannot reach, such as the mix of a track that shares its instrument. The line gives
-  the reason, and for a pattern the placement. A pattern that is not placed, or whose
-  clips end before the first point, stops nothing and is not heard.
+- The arrangement plays without a lane whose target it cannot reach, such as a module
+  that the output does not hear. The line gives the reason, and for a pattern the placement.
 - Lanes that change the same parameter do not add up. The latest change is heard.
 - A lane for an instrument changes every track that plays it.
 - New points in a pattern stay within its length. Points that end up after a shortened
@@ -1202,10 +1197,14 @@ Not available yet:
 
 - Module values show how far they are through their range, not Hz or seconds.
 - Track pitch cannot be automated. The menu says so.
-- **Loop pattern** cannot play a pattern with lanes, even empty ones.
 - The timeline needs a constant 4/4 meter, and so does its automation.
 - Lanes of the project, such as for returns and the master, automation tracks and
   automation clips play but cannot be edited.
+
+A song plays even if a part of it cannot. The instrument, clip, automation lane, sidechain,
+Mod Matrix row or Mod Grid module is left out, and the status bar says **Plays without** it and
+why. The same goes for WAV export. **Loop pattern** and single keys play one instrument alone:
+without automation, Mod Grids and sidechains from other channels.
 
 ## Mix and export
 
@@ -1665,9 +1664,7 @@ may be applied, and the panel says the Script will not run until it does.
 **Revert** reads the Script from the project again.
 
 Run `cargo run --locked -- --connection-lab` from this directory
-for a smaller starting patch. Use File → Save to write a native project archive. File → Export
-preset or template writes the selected instrument or module group with its
-declared audio assets.
+for a smaller starting patch. Use File → Save to write a native project archive.
 
 File → Export arrangement as WAV renders the current revision at 48 kHz. The
 command line also accepts the sample rate and exclusive end tick. For example,

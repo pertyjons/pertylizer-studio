@@ -1,7 +1,6 @@
 //! Voice stealing, fades and waiting notes.
 use super::*;
 
-#[cfg(feature = "simulated-ingress")]
 #[test]
 fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
     // Admission requires holds <= notes, so the full two-voice case reaches

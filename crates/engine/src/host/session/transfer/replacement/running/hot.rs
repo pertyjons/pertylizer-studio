@@ -20,15 +20,13 @@ impl SessionAudio {
         &self,
         candidate: &PreparedPlanReplacement,
     ) -> Result<FrameCount, PlanReplacementRefusal> {
-        let at = candidate
-            .running_boundary()
-            .ok_or(PlanReplacementRefusal::NotFresh)?;
+        let at = candidate.running_boundary();
         if candidate.id.generation != self.origin.generation || candidate.epoch != self.origin.epoch
         {
             return Err(PlanReplacementRefusal::Origin);
         }
         if candidate.prepared_from_table != self.origin.table {
-            return Err(PlanReplacementRefusal::MigrationOrigin);
+            return Err(PlanReplacementRefusal::Origin);
         }
         if self.clock() > at {
             return Err(PlanReplacementRefusal::LateRunningBoundary {
@@ -52,7 +50,7 @@ impl SessionAudio {
         &self,
         candidate: &PreparedPlanReplacement,
     ) -> Option<PlanReplacementRefusal> {
-        let reset = candidate.running.as_ref()?;
+        let reset = &candidate.running;
         if candidate.id.generation != self.origin.generation || candidate.epoch != self.origin.epoch
         {
             return Some(PlanReplacementRefusal::Origin);
@@ -60,14 +58,11 @@ impl SessionAudio {
         if self.runtime.closed || self.fault.is_some() || self.running_transition {
             return Some(PlanReplacementRefusal::Unavailable);
         }
-        if candidate.id.serial <= self.publication_serial {
-            return Some(PlanReplacementRefusal::Superseded);
-        }
         if self.runtime.held != 0 || self.runtime.serial != candidate.command_watermark {
             return Some(PlanReplacementRefusal::CommandsChanged);
         }
         if self.origin.table != candidate.prepared_from_table {
-            return Some(PlanReplacementRefusal::MigrationOrigin);
+            return Some(PlanReplacementRefusal::Origin);
         }
         if self.runtime.state != PlaybackState::Playing(reset.expected_anchor) {
             return Some(PlanReplacementRefusal::PositionChanged);
@@ -82,7 +77,6 @@ impl SessionAudio {
             return Some(PlanReplacementRefusal::Carry);
         }
         if self.renderer.has_readmission_obligations()
-            || self.runtime.sources.is_some()
             || self.runtime.adopted_slot.is_some()
             || !self.runtime.scheduler.activation_exchange_empty()
         {
@@ -100,17 +94,7 @@ impl SessionAudio {
         reset: &RunningReset,
     ) -> bool {
         let fresh = &candidate.audio;
-        let playing = match reset.target {
-            PlaybackState::Playing(anchor) if anchor == reset.anchor => true,
-            PlaybackState::Stopped(position) if position == reset.anchor.position() => false,
-            _ => return false,
-        };
-        let serial = u64::from(playing);
-        let last = if playing {
-            Some(reset.anchor.time())
-        } else {
-            None
-        };
+        let playing = PlaybackState::Playing(reset.anchor);
         let Some(samples) = (QUANTUM_FRAMES as usize)
             .checked_mul(fresh.renderer.plan().channel_layout().channels())
         else {
@@ -119,14 +103,14 @@ impl SessionAudio {
         if reset.scratch.len() != samples
             || candidate.control.held != 0
             || candidate.control.closed
-            || candidate.control.serial != serial
-            || candidate.control.acknowledged_serial != serial
-            || candidate.control.last_offer != last
+            || candidate.control.serial != 1
+            || candidate.control.acknowledged_serial != 1
+            || candidate.control.last_offer != Some(reset.anchor.time())
             || candidate.control.publication_serial != 0
             || candidate.control.acknowledged
                 != (SessionSnapshot {
                     clock: reset.anchor.time(),
-                    playback: reset.target,
+                    playback: playing,
                 })
         {
             return false;
@@ -140,16 +124,15 @@ impl SessionAudio {
             || fresh.origin.plan != candidate.plan
             || fresh.clock() != reset.anchor.time()
             || fresh.renderer.carry_frames() != 0
-            || fresh.runtime.state != reset.target
+            || fresh.runtime.state != playing
             || fresh.runtime.closed
             || fresh.fault.is_some()
             || fresh.running_transition
             || fresh.runtime.held != 0
             || fresh.runtime.adopted_slot.is_some()
-            || fresh.runtime.serial != serial
-            || fresh.runtime.last_offer != last
-            || fresh.publication_serial != 0
-            || !fresh.runtime.scheduler.initial_reset_ready(playing)
+            || fresh.runtime.serial != 1
+            || fresh.runtime.last_offer != Some(reset.anchor.time())
+            || !fresh.runtime.scheduler.initial_reset_ready()
         {
             return false;
         }
@@ -174,15 +157,7 @@ impl SessionAudio {
         mut candidate: Box<PreparedPlanReplacement>,
     ) -> Result<Box<PreparedPlanReplacement>, (Box<PreparedPlanReplacement>, PlanReplacementError)>
     {
-        if candidate.continuation.is_some() {
-            return self.begin_continuing_replacement(candidate);
-        }
-        if candidate.outcome.is_some()
-            || candidate
-                .running
-                .as_ref()
-                .is_none_or(|reset| reset.stage != RunningStage::Ready)
-        {
+        if candidate.outcome.is_some() || candidate.running.stage != RunningStage::Ready {
             return Err((candidate, PlanReplacementError::State));
         }
         if let Ok(frames) = self.frames_until_running_boundary(&candidate)
@@ -192,29 +167,19 @@ impl SessionAudio {
             return Err((candidate, PlanReplacementError::State));
         }
         if let Some(refusal) = self.running_refusal(&candidate) {
-            if refusal != PlanReplacementRefusal::Origin {
-                self.publication_serial = self.publication_serial.max(candidate.id.serial);
-            }
             candidate.outcome = Some(PlanReplacementOutcome::Refused(refusal));
             return Ok(candidate);
         }
-        self.publication_serial = candidate.id.serial;
         candidate.outgoing_table = Some(self.origin.table);
-        if let Some(reset) = candidate.running.as_mut() {
-            reset.stage = RunningStage::Fading;
-        }
+        candidate.running.stage = RunningStage::Fading;
         // Keep every fresh-generation serial/epoch/table and initial adoption debt.
         self.runtime.parameters.cancel_all();
-        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Binding);
         candidate.audio.renderer.inherit_input(&self.renderer);
-        if let Some(reset) = candidate.running.as_ref()
-            && let Some(lfos) = reset.lfos.as_ref()
-        {
+        if let Some(lfos) = candidate.running.lfos.as_ref() {
             (candidate.audio.renderer).inherit_lfos(&self.renderer, lfos);
         }
         core::mem::swap(self, &mut candidate.audio);
         // Retain the old take with the installed owner until explicit cold removal.
-        core::mem::swap(&mut self.pcm, &mut candidate.audio.pcm);
         self.running_transition = true;
         Ok(candidate)
     }
@@ -241,7 +206,6 @@ impl SessionAudio {
         if self.runtime.closed
             || self.fault.is_some()
             || self.runtime.held != 0
-            || self.runtime.sources.is_some()
             || self.runtime.adopted_slot.is_some()
             || !self.runtime.scheduler.activation_exchange_empty()
             || self.renderer.carry_frames() != 0
@@ -271,16 +235,13 @@ impl SessionAudio {
     fn finish_interrupted_reset(&mut self, candidate: &mut PreparedPlanReplacement) {
         self.runtime.parameters.cancel_all();
         candidate.audio.runtime.parameters.cancel_all();
-        self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Closed);
         self.running_transition = false;
         self.runtime.closed = true;
         self.runtime.state = PlaybackState::Unavailable;
         candidate.retired_compiled_notes = candidate.audio.renderer.readmission_retired_notes();
         candidate.audio.runtime.closed = true;
         candidate.audio.runtime.state = PlaybackState::Unavailable;
-        if let Some(reset) = candidate.running.as_mut() {
-            reset.stage = RunningStage::Complete;
-        }
+        candidate.running.stage = RunningStage::Complete;
         candidate.outcome = Some(PlanReplacementOutcome::Interrupted(SessionSnapshot {
             clock: self.clock(),
             playback: self.runtime.state,
@@ -297,8 +258,7 @@ impl SessionAudio {
         &mut self,
         candidate: &mut PreparedPlanReplacement,
     ) -> Result<(), PlanReplacementError> {
-        if candidate.continuation.is_some()
-            || candidate.observation.is_some()
+        if candidate.observation.is_some()
             || candidate.observation_outcome != ObservationReplacementOutcome::NotAttached
             || candidate.outcome.is_some()
             || !self.running_transition
@@ -324,14 +284,11 @@ impl SessionAudio {
         candidate: &mut PreparedPlanReplacement,
         observers: &mut ObservationSubscriptions,
     ) -> Result<(), PlanReplacementError> {
-        if candidate.continuation.is_some()
-            || candidate.outcome.is_some()
-            || !self.running_transition
-        {
+        if candidate.outcome.is_some() || !self.running_transition {
             return Err(PlanReplacementError::State);
         }
         let next_outcome = match candidate.observation_outcome {
-            ObservationReplacementOutcome::HandedOff { generation, kind } => {
+            ObservationReplacementOutcome::HandedOff { generation } => {
                 let matches = match &candidate.observation {
                     Some(ObservationAdmission::Prepared(prepared)) => {
                         prepared.matches_installed(observers)
@@ -341,7 +298,7 @@ impl SessionAudio {
                 if !matches {
                     return Err(PlanReplacementError::State);
                 }
-                Some(ObservationReplacementOutcome::Interrupted { generation, kind })
+                Some(ObservationReplacementOutcome::Interrupted { generation })
             }
             ObservationReplacementOutcome::Ended(_)
             | ObservationReplacementOutcome::Detached(_) => {
@@ -422,11 +379,11 @@ impl SessionAudio {
         );
         if result.is_err() {
             observers.end();
-            if let ObservationReplacementOutcome::HandedOff { generation, kind } =
+            if let ObservationReplacementOutcome::HandedOff { generation } =
                 candidate.observation_outcome
             {
                 candidate.observation_outcome =
-                    ObservationReplacementOutcome::Interrupted { generation, kind };
+                    ObservationReplacementOutcome::Interrupted { generation };
             }
         }
         result
@@ -438,13 +395,7 @@ impl SessionAudio {
         mut output: AudioBlockMut<'_>,
         observers: Option<&mut ObservationSubscriptions>,
     ) -> Result<(), ScheduledRenderError> {
-        if candidate.continuation.is_some() {
-            return self.render_continuing_replacement(candidate, output, observers);
-        }
-        if candidate
-            .running
-            .as_ref()
-            .is_none_or(|reset| reset.stage != RunningStage::Fading)
+        if candidate.running.stage != RunningStage::Fading
             || candidate.control.origin != self.origin
             || candidate.outcome.is_some()
         {
@@ -472,10 +423,7 @@ impl SessionAudio {
         &self,
         candidate: &PreparedPlanReplacement,
     ) -> Result<usize, ScheduledRenderError> {
-        let reset = candidate
-            .running
-            .as_ref()
-            .ok_or(ScheduledRenderError::RunningReplacementState)?;
+        let reset = &candidate.running;
         let old = &candidate.audio;
         let faded = usize::try_from(reset.faded.as_u64())
             .map_err(|_| ScheduledRenderError::RunningReplacementState)?;
@@ -509,7 +457,6 @@ impl SessionAudio {
             || old.origin.epoch != candidate.epoch
             || old.origin.table != candidate.prepared_from_table
             || old.origin.plan != candidate.old_plan
-            || old.publication_serial != candidate.id.serial
             || old.runtime.serial != candidate.command_watermark
             || old.runtime.held != 0
         {
@@ -523,13 +470,11 @@ impl SessionAudio {
         candidate: &PreparedPlanReplacement,
     ) -> Result<usize, ScheduledRenderError> {
         let faded = self.fade_geometry(candidate)?;
-        let Some(reset) = candidate.running.as_ref() else {
-            return Err(ScheduledRenderError::RunningReplacementState);
-        };
+        let reset = &candidate.running;
         if self.runtime.closed
             || self.fault.is_some()
             || !self.running_transition
-            || self.runtime.state != reset.target
+            || self.runtime.state != PlaybackState::Playing(reset.anchor)
             || candidate.audio.runtime.closed
             || candidate.audio.runtime.state != PlaybackState::Playing(reset.expected_anchor)
         {
@@ -546,9 +491,7 @@ impl SessionAudio {
     ) -> Result<(), ScheduledRenderError> {
         self.renderer.validate_output(output)?;
         let faded = self.fade_position(candidate)?;
-        let Some(reset) = candidate.running.as_mut() else {
-            return Err(ScheduledRenderError::RunningReplacementState);
-        };
+        let reset = &mut candidate.running;
         let quantum = QUANTUM_FRAMES as usize;
         let frames = output.frames().min(quantum - faded);
         let channels = output.layout().channels();

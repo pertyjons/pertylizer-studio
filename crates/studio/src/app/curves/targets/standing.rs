@@ -24,7 +24,7 @@ impl Standing {
             .map_or_else(String::new, |id| format!(" · Placement {}", id.as_u64()));
         match refusal {
             Refusal::Unknown | Refusal::Unplaced => format!("{text}{place}"),
-            _ => format!("The arrangement cannot play with this lane. {text}{place}"),
+            _ => format!("The arrangement plays without this lane. {text}{place}"),
         }
     }
 }

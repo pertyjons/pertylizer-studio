@@ -161,7 +161,6 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let candidate = control
         .plan_activation(&empty, request)
@@ -183,7 +182,6 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let refused = control
         .plan_activation(&empty, request)
@@ -207,7 +205,6 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let refused = control
         .plan_activation(&empty, request)
@@ -471,7 +468,6 @@ fn a_store_cannot_be_adopted_between_a_candidates_build_and_its_offer() {
     let request = ActivationRequest {
         at: SampleTime::new(8 * Q),
         position: PlanPosition::ZERO,
-        loop_interval: None,
     };
     let candidate = control
         .plan_activation(&empty, request)
@@ -517,83 +513,6 @@ fn a_store_cannot_be_adopted_between_a_candidates_build_and_its_offer() {
             perty_engine::quantities::Velocity::FULL,
         )
         .expect("with no candidate outstanding the store is adopted");
-}
-
-#[test]
-fn a_live_store_cannot_claim_a_producer_an_authored_source_already_holds() {
-    // ADR-0046 clause 6 partitions hold entitlements so that "no producer borrows another's
-    // unused holds", and an entitlement belongs to the **producer** rather than to whoever
-    // claims it. Plan admission checks that a producer's authored sources fit its
-    // entitlement — but admission cannot see the stores prepared afterwards.
-    //
-    // **What this fixture stops.** The plan reserves four holds on producer 0, an authored
-    // source is admitted against all four, and then the live store asks for the same
-    // producer. Both claims are individually legal: the producer resolves, it is not
-    // compiled, and the authored source fits. Only comparing the two catches it, and an
-    // independent review found that the authored link proved the index resolved and was
-    // non-compiled — which is not the same as proving it was unclaimed.
-    let claimed = common::admit(
-        &gated_constant(PlanDeclarations {
-            note_producers: vec![NoteProducerDeclaration {
-                compiled: false,
-                simultaneous_notes: HeldNoteCount::measured(8),
-                simultaneous_holds: EventCount::measured(4),
-            }],
-            authored_sources: vec![perty_engine::ir::AuthoredSourceDeclaration {
-                producer: ProducerId::new(0),
-                destination_occupancy: EventCount::measured(1),
-                retained_future: EventCount::NONE,
-                simultaneous_holds: EventCount::measured(4),
-            }],
-            ..PlanDeclarations::default()
-        }),
-        common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono),
-    );
-    let (_control, renderer) = StreamControl::open(claimed.clone(), ORIGIN).expect("preparation");
-    let host = common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono);
-    let refused = PerformanceIngress::prepare(&host, &claimed, ProducerId::new(0), &renderer)
-        .expect_err("an authored source already holds this producer's entitlement");
-    assert!(matches!(
-        refused,
-        perty_engine::ingress::IngressPrepareError::AuthoredProducer { .. }
-    ));
-}
-
-#[test]
-fn a_live_store_may_claim_a_producer_no_authored_source_holds() {
-    // The mirror, and what keeps the refusal above from being a blanket ban on plans that
-    // declare an authored source at all: entitlements are disjoint per producer, so a store
-    // on the *other* producer is admissible while the first is claimed.
-    let claimed = common::admit(
-        &gated_constant(PlanDeclarations {
-            note_producers: vec![
-                NoteProducerDeclaration {
-                    compiled: false,
-                    simultaneous_notes: HeldNoteCount::measured(8),
-                    simultaneous_holds: EventCount::measured(4),
-                },
-                NoteProducerDeclaration {
-                    compiled: false,
-                    simultaneous_notes: HeldNoteCount::measured(8),
-                    simultaneous_holds: EventCount::measured(4),
-                },
-            ],
-            authored_sources: vec![perty_engine::ir::AuthoredSourceDeclaration {
-                producer: ProducerId::new(0),
-                destination_occupancy: EventCount::measured(1),
-                retained_future: EventCount::NONE,
-                simultaneous_holds: EventCount::measured(4),
-            }],
-            ..PlanDeclarations::default()
-        }),
-        common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono),
-    );
-    let (_control, renderer) = StreamControl::open(claimed.clone(), ORIGIN).expect("preparation");
-    let host = common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono);
-    assert!(
-        PerformanceIngress::prepare(&host, &claimed, ProducerId::new(1), &renderer).is_ok(),
-        "a producer no authored source claims is still available to the live store"
-    );
 }
 
 #[test]

@@ -418,9 +418,7 @@ fn script_kind(domain: perty_engine::script::ScriptDomain) -> IrNodeKind {
     use perty_engine::script::{ProjectSeed, ScriptIdentity, ScriptStateId};
     let mut identity =
         ScriptIdentity::new(NodeId::new(999), ScriptStateId::new(1), ProjectSeed::new(1));
-    let program = if domain == perty_engine::script::ScriptDomain::Note {
-        identity.compile_note("out.pitch = note_pitch", common::rate(48_000.0), &[])
-    } else if matches!(domain, perty_engine::script::ScriptDomain::Audio(_)) {
+    let program = if matches!(domain, perty_engine::script::ScriptDomain::Audio(_)) {
         identity.compile_audio("out = 0", common::rate(48_000.0), ChannelLayout::Mono, &[])
     } else {
         identity.compile_control("out = 0", common::rate(48_000.0), &[])
@@ -435,7 +433,6 @@ fn script_kind(domain: perty_engine::script::ScriptDomain) -> IrNodeKind {
 }
 
 catalog! {
-    script_kind(perty_engine::script::ScriptDomain::Note) => IrNodeKind::NoteScript { .. },
     script_kind(perty_engine::script::ScriptDomain::Control) => IrNodeKind::Script { .. },
     script_kind(perty_engine::script::ScriptDomain::Audio(ChannelLayout::Mono)) => IrNodeKind::AudioScript { .. },
     IrNodeKind::Controller { kind: perty_engine::controller::ControllerKind::ModWheel } => IrNodeKind::Controller { .. },

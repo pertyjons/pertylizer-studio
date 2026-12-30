@@ -7,9 +7,9 @@
 | Phase | 9 |
 | Created | 2026-10-17 |
 | Last reviewed | 2026-10-17 |
-| Related | ADR-0009, ADR-0047, ADR-0048, ADR-0050, ADR-0054, ADR-0064, ADR-0077 |
+| Related | ADR-0009, ADR-0047, ADR-0048, ADR-0050, ADR-0064, ADR-0077 |
 | Supersedes | ADR-0077's playing-edit deferral for isolated compiled sessions only |
-| Superseded by | ADR-0083 for bounded compatible application selection; [ADR-0111](ADR-0111-global-lfos-through-running-resets.md) amends it for global LFO state only |
+| Superseded by | [ADR-0111](ADR-0111-global-lfos-through-running-resets.md) amends it for global LFO state only |
 
 ## Boundary and evidence
 
@@ -66,7 +66,7 @@ one candidate; its boxed payload and actual Q scratch capacity are separately ch
 per credit. The application provisionally caps cold timeline preparation at 16,384
 events. This changes no producer share. Each renderer is separately admitted; aggregate
 transition CPU, complete transient cold-memory qualification and representative
-endurance remain production-enablement work under ADR-0054 and P03-R004.
+endurance remain open under P03-R004.
 
 ## Falsifiers and stopping rule
 

@@ -46,9 +46,6 @@ impl RecoveryStore {
     ) -> Result<ObservedHead, RecoveryError> {
         let _operation = self.operation()?;
         let (path, current, highest) = self.check_uncertainty(claim, uncertainty)?;
-        if matches!(current.body, HeadState::Live { .. }) {
-            let _validated = self.decode_head(&path, &current)?;
-        }
         let mut retired = current.clone();
         retired.order = highest.next()?;
         retired.body = HeadState::Retired {};

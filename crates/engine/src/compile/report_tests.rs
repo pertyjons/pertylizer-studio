@@ -21,7 +21,6 @@ fn profile(layout: ChannelLayout, hz: f32, advisory: bool) -> HostProfile {
         l.mixing(),
         l.memory(),
         l.script(),
-        l.recording(),
         crate::profile::CostBudget::new(CostRatio::limit(1e-9).unwrap()).unwrap(),
     )
     .unwrap();
@@ -140,49 +139,11 @@ fn capacity_declarations() -> GraphIr {
         .declaring(PlanDeclarations {
             programs: vec![program(91, 5), program(12, 7), program(13, 7)],
             events_per_quantum: EventCount::measured(43),
-            held_notes_per_take: HeldNoteCount::measured(17),
-            recorded_events_per_take: EventCount::measured(79),
             ..PlanDeclarations::default()
         })
         .node(NodeId::new(99), IrNodeKind::Output, ExecutionScope::Global)
         .build()
         .unwrap()
-}
-fn with_capture(p: HostProfile) -> HostProfile {
-    use crate::profile::{CaptureLimits, CaptureLimitsInput, RenderLimits};
-    use crate::quantities::{
-        CapturePassCount, CaptureResultCount, CaptureSourceCount, ProjectionTickCount,
-        TrackedInputNoteCount,
-    };
-    let capture = CaptureLimits::new(CaptureLimitsInput {
-        max_tracked_input_notes: TrackedInputNoteCount::measured(64),
-        max_capture_sources: CaptureSourceCount::measured(2),
-        max_capture_passes: CapturePassCount::measured(3),
-        max_pending_capture_results: CaptureResultCount::measured(4),
-        max_capture_bytes: PreparedBytes::measured(1_000_000),
-        max_audio_capture_frames: FrameCount::new(31),
-        max_projection_ticks: ProjectionTickCount::measured(41),
-        capture_lateness_allowance: FrameCount::new(5),
-    })
-    .unwrap();
-    let l = p.limits();
-    HostProfile::new(
-        p.capabilities(),
-        RenderLimits::new(
-            l.stream(),
-            l.graph(),
-            l.voices(),
-            l.events(),
-            l.observation(),
-            l.mixing(),
-            l.memory(),
-            l.script(),
-            l.recording().with_capture(capture).unwrap(),
-            l.cost(),
-        )
-        .unwrap(),
-    )
-    .unwrap()
 }
 fn paths(ir: &GraphIr, p: &HostProfile) -> crate::latency::PathLatencies {
     let v = validate(ir, p.capabilities().channel_layout()).unwrap();
@@ -213,10 +174,7 @@ fn fixed_rows_match_all_original_formulas_and_complete_reports() {
     ];
     for hz in [44_100.0, 48_000.0, 96_000.0] {
         for layout in [ChannelLayout::Mono, ChannelLayout::Stereo] {
-            for p in [
-                profile(layout, hz, false),
-                with_capture(profile(layout, hz, true)),
-            ] {
+            for p in [profile(layout, hz, false), profile(layout, hz, true)] {
                 for ir in &graphs {
                     // Invalid-layout inputs still owe an unanalysed preflight report.
                     let path = validate(ir, layout).ok().and_then(|v| {
@@ -273,7 +231,7 @@ fn custom_rows_and_duplicate_latency_contributors_preserve_sequence_and_equality
     let first = changed_rows[0];
     changed_rows[0] = ResourceRow::new(
         first.field(),
-        ResourceAmount::NotConfigured,
+        ResourceAmount::SamplerPreparationUnavailable,
         first.available(),
         first.contributor(),
     );

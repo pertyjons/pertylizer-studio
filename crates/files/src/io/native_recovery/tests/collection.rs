@@ -36,15 +36,10 @@ fn exact_head_fences_stale_cleanup_and_restart_retains_pcm() {
             asset.bytes()
         );
     }
-    let confirmed = reopened.collect(&claim, &observed).unwrap();
-    assert_ne!(confirmed, observed);
-    assert!(reopened.load(&claim, &confirmed).is_ok());
-    assert!(matches!(
-        reopened.retire(&claim, &observed),
-        Err(RecoveryError::StaleCapability)
-    ));
-    let retired = reopened.retire(&claim, &confirmed).unwrap();
-    let _confirmed = reopened.collect(&claim, &retired).unwrap();
+    reopened.collect(&claim, &observed).unwrap();
+    assert!(reopened.load(&claim, &observed).is_ok());
+    let retired = reopened.retire(&claim, &observed).unwrap();
+    reopened.collect(&claim, &retired).unwrap();
     assert_eq!(fs::read_dir(reopened.line_path(line)).unwrap().count(), 2);
 }
 #[test]
@@ -76,7 +71,7 @@ fn missing_or_corrupt_heads_never_authorize_collection() {
 }
 
 #[test]
-fn cleanup_failure_returns_the_new_confirmed_head_without_observational_refresh() {
+fn failed_cleanup_keeps_the_new_copy_selected() {
     let dir = tempfile::tempdir().unwrap();
     let store = store(&dir);
     let claim = store
@@ -88,23 +83,44 @@ fn cleanup_failure_returns_the_new_confirmed_head_without_observational_refresh(
         ArchiveLocation::generate().unwrap(),
     );
     fs::create_dir(&obstacle).unwrap();
-    let Err(CollectionFailure::Cleanup {
-        confirmed,
-        source: RecoveryError::NonRegular(path),
-    }) = store.collect(&claim, &live)
-    else {
-        panic!("cleanup must retain its newly confirmed capability");
-    };
-    assert_eq!(path, obstacle);
-    assert!(obstacle.is_dir());
-    assert_ne!(*confirmed, live);
-    assert!(store.load(&claim, &confirmed).is_ok());
-    assert!(matches!(
-        store.load(&claim, &live),
-        Err(RecoveryError::StaleCapability)
-    ));
+    assert!(
+        matches!(store.collect(&claim, &live), Err(RecoveryError::NonRegular(path)) if path == obstacle)
+    );
+    assert!(store.load(&claim, &live).is_ok());
     fs::remove_dir(&obstacle).unwrap();
-    let final_head = store.collect(&claim, &confirmed).unwrap();
-    assert!(store.load(&claim, &final_head).is_ok());
+    store.collect(&claim, &live).unwrap();
+    assert!(store.load(&claim, &live).is_ok());
     assert_eq!(archive_count(&store, &claim), 1);
+}
+
+#[test]
+fn a_damaged_or_missing_older_copy_never_stops_a_new_one_or_its_removal() {
+    for missing in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(&dir);
+        let claim = store
+            .new_line(RecoveryLineSeed::generate().unwrap())
+            .unwrap();
+        let break_copy = |head: &ObservedHead| {
+            let HeadState::Live { location, .. } = head.0.body else {
+                panic!("live head");
+            };
+            let file = RecoveryStore::archive_path(&store.line_path(claim.line), location);
+            if missing {
+                fs::remove_file(file).unwrap();
+            } else {
+                fs::write(file, b"damaged").unwrap();
+            }
+        };
+        let first = publish(&store, &claim, &store.observe(&claim).unwrap());
+        break_copy(&first);
+        let second = publish(&store, &claim, &first);
+        store.collect(&claim, &second).unwrap();
+        assert!(store.load(&claim, &second).is_ok());
+        assert_eq!(archive_count(&store, &claim), 1);
+        break_copy(&second);
+        let retired = store.retire(&claim, &second).unwrap();
+        store.collect(&claim, &retired).unwrap();
+        assert_eq!(archive_count(&store, &claim), 0);
+    }
 }

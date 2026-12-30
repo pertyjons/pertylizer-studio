@@ -4,8 +4,6 @@
 //! `test-fixtures` as a development dependency. Never enabled by a normal edge.
 #[path = "../tests/support/note_rack_fixture.rs"]
 pub mod canonical_fixture;
-#[path = "../tests/support/denormal.rs"]
-pub mod denormal;
 #[path = "../tests/support/module_cases.rs"]
 pub mod module_cases;
 #[path = "../tests/support/sample_map_fixture.rs"]

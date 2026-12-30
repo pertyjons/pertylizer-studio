@@ -11,7 +11,6 @@ pub(super) struct Groups {
     mixing: MixingLimits,
     pub(super) memory: MemoryLimits,
     script: ScriptLimits,
-    pub(super) recording: RecordingLimits,
     pub(super) cost: CostBudget,
 }
 
@@ -27,7 +26,6 @@ impl Groups {
             mixing: limits.mixing(),
             memory: limits.memory(),
             script: limits.script(),
-            recording: limits.recording(),
             cost: limits.cost(),
         }
     }
@@ -42,7 +40,6 @@ impl Groups {
             self.mixing,
             self.memory,
             self.script,
-            self.recording,
             self.cost,
         )
         .expect("the overridden limits are internally consistent");
@@ -62,21 +59,13 @@ pub(super) fn events(value: u32) -> EventCount {
     EventCount::limit(value).expect("a positive capacity")
 }
 
-/// The smallest partition ADR-0046 clause 1 admits: six positive shares and one hold.
+/// The smallest partition ADR-0046 clause 1 admits: four positive shares and one hold.
 ///
 /// A test that overrides `max_events_per_quantum` must also supply a partition that
-/// fits it, and this is the one that fits every cap of six or more.
+/// fits it, and this is the one that fits every cap of four or more.
 pub(super) fn minimal_shares() -> ProducerShares {
-    ProducerShares::new(
-        events(1),
-        events(1),
-        events(1),
-        events(1),
-        events(1),
-        events(1),
-        events(1),
-    )
-    .expect("a valid minimal partition")
+    ProducerShares::new(events(1), events(1), events(1), events(1), events(1))
+        .expect("a valid minimal partition")
 }
 
 /// Compile and assert the refusal names `field`, both amounts, and an object.
@@ -247,8 +236,6 @@ pub(super) fn declared() -> PlanDeclarations {
         scheduled_events_in_flight: EventCount::measured(2),
         mod_graph_nodes: NodeCount::measured(2),
         note_graph_nodes: NodeCount::measured(2),
-        held_notes_per_take: HeldNoteCount::measured(2),
-        recorded_events_per_take: EventCount::measured(2),
         // Today's behaviour: a full producer refuses. The stealing tests declare their own.
         stealing: perty_engine::ir::StealingPolicy::None,
         programs: vec![IrProgram::new(
@@ -264,7 +251,6 @@ pub(super) fn declared() -> PlanDeclarations {
             1,
         )],
         voices_per_instrument: VoiceCount::measured(2),
-        authored_sources: Vec::new(),
     }
 }
 
@@ -355,8 +341,8 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
         .expect("readable plan");
 
     // ADR-0046 clause 1 raised the floor under two of these limits, so the shared
-    // fixture's declaration of two no longer exceeds either. The cap cannot go below six
-    // (six positive shares), and `max_scheduled_events_in_flight` cannot go below the
+    // fixture's declaration of two no longer exceeds either. The cap cannot go below four
+    // (four positive shares), and `max_scheduled_events_in_flight` cannot go below the
     // compiled floor, which is four here. Both rows therefore declare *more* instead of
     // budgeting less; the refusal under test is unchanged.
     let declares_seven_events = declaring(PlanDeclarations {
@@ -471,15 +457,6 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
         .expect("the overridden capacities are above zero");
         groups.build(host)
     };
-    let recording = |held: u32, recorded: u32| {
-        let mut groups = Groups::of(host);
-        groups.recording = RecordingLimits::new(
-            HeldNoteCount::limit(held).expect("positive"),
-            events(recorded),
-        )
-        .expect("the overridden capacities are above zero");
-        groups.build(host)
-    };
     let big = 1_u64 << 20;
 
     vec![
@@ -564,65 +541,8 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
                     horizon,
                     QueueCapacities::new(one, events(16_384), events(256))
                         .expect("the overridden capacities are above zero"),
-                    ProducerShares::new(events(8), one, one, one, one, events(40), events(40))
+                    ProducerShares::new(events(8), one, one, events(40), events(40))
                         .expect("a valid partition"),
-                )
-                .expect("the overridden capacities are above zero");
-                groups.build(host)
-            },
-        ),
-        (
-            // **ADR-0046 clause 5's plan-wide authored aggregate**, and the case is built
-            // from **two** sources rather than one on purpose: the record allows two that
-            // fit individually to be refused together "unless the compiler proves them
-            // mutually exclusive". Each declares three events against a share of five, so
-            // neither exceeds alone and the sum does. A version that summed nothing — or
-            // that took the maximum — would admit this plan, so the fixture fails if the
-            // aggregate is ever weakened to a per-source check.
-            ResourceField::AuthoredRuntimeEventShare,
-            declaring(PlanDeclarations {
-                note_producers: vec![NoteProducerDeclaration {
-                    compiled: false,
-                    simultaneous_notes: HeldNoteCount::measured(8),
-                    simultaneous_holds: events(8),
-                }],
-                authored_sources: vec![
-                    AuthoredSourceDeclaration {
-                        producer: ProducerId::new(0),
-                        destination_occupancy: events(3),
-                        retained_future: EventCount::NONE,
-                        simultaneous_holds: events(1),
-                    },
-                    AuthoredSourceDeclaration {
-                        producer: ProducerId::new(0),
-                        destination_occupancy: events(3),
-                        retained_future: EventCount::NONE,
-                        simultaneous_holds: events(1),
-                    },
-                ],
-                ..PlanDeclarations::default()
-            }),
-            {
-                let mut groups = Groups::of(host);
-                let horizon = groups.events.forward_event_horizon();
-                let one = events(1);
-                groups.events = EventLimits::new(
-                    events(64),
-                    events(128),
-                    events(4_096),
-                    horizon,
-                    QueueCapacities::new(one, events(16_384), events(256))
-                        .expect("the overridden capacities are above zero"),
-                    ProducerShares::new(
-                        events(8),
-                        events(5),
-                        one,
-                        one,
-                        one,
-                        events(40),
-                        events(40),
-                    )
-                    .expect("a valid partition"),
                 )
                 .expect("the overridden capacities are above zero");
                 groups.build(host)
@@ -657,7 +577,7 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
                     horizon,
                     QueueCapacities::new(one, events(16_384), events(256))
                         .expect("the overridden capacities are above zero"),
-                    ProducerShares::new(events(8), events(8), one, events(2), one, events(40), one)
+                    ProducerShares::new(events(8), one, events(2), events(40), one)
                         .expect("a valid partition"),
                 )
                 .expect("the overridden capacities are above zero");
@@ -774,16 +694,6 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
             ResourceField::ModMatrixSlotsPerVoice,
             modulated_voice,
             matrix_slots(1),
-        ),
-        (
-            ResourceField::MaxHeldNotesPerTake,
-            declares.clone(),
-            recording(1, 4_096),
-        ),
-        (
-            ResourceField::MaxRecordedEventsPerTake,
-            declares,
-            recording(32, 1),
         ),
     ]
     .into_iter()

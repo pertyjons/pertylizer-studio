@@ -62,7 +62,6 @@ fn profile(layout: ChannelLayout, ring_frames: u64) -> HostProfile {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .unwrap();

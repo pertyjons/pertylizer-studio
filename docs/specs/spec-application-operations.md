@@ -5,7 +5,7 @@
 | Status | Current |
 | Created | 2026-10-21 |
 | Last reviewed | 2026-12-29 |
-| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0103, ADR-0112, ADR-0113 |
+| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0112, ADR-0113 |
 | Invariant prefix | APP |
 | Supersedes | — |
 | Superseded by | — |
@@ -17,7 +17,7 @@ Canonical mutation preconditions, revision identity, atomic publication, truthfu
 ## Non-goals
 
 No concrete per-tool wire schema, general retry deduplication, durable history encoding or shared streaming-job
-implementation. Recording-specific retry custody is defined in TAKE, not inferred for ordinary operations.
+implementation.
 Shared jobs are governed by ADR-0028 and the JOB specification.
 
 ## Terminology and accepted decisions
@@ -27,8 +27,7 @@ snapshot in that lifetime. OperationId identifies one admitted operation indepen
 sequence numbers.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
-contract. [ADR-0103](../decisions/ADR-0103-recording-commit-custody-and-retries.md)
-selects the recording-specific prepared-publication consumer below.
+contract.
 
 ## Invariants
 
@@ -134,27 +133,16 @@ without writing back a second document revision. Source text may remain valid
 editing-only content when syntax, resource limits or bindings prevent compilation.
 External adapters observe one revision stream.
 
-## Recording-specific prepared publication
+## Prepared publication
 
-The [TAKE commit consumer](spec-recording-takes-and-commit.md#recording-application-commit-consumer)
-uses these same ordinary candidate, result, revision and history rules. It adds
-recording-specific custody and replay; ordinary APP requests remain non-idempotent.
 Preparation admits one OperationId and stages all canonical effects without
-publication. A prepared capability is non-cloneable and bound to its actual owner
+publication. A prepared operation is non-cloneable and bound to its actual owner
 and exact expected base. Final reservation rechecks both and holds exclusive
 publication authority; dropping it publishes nothing. Stale/foreign preparation
 cannot allocate committed IDs, append history or overwrite a later revision.
-A refused/no-op prepared outcome remains an actual None result.
-
-All fallible canonical work, complete result/history storage and resource checks
-precede the recording source/quality reservation. The held canonical reservation
-then publishes solely by infallible ownership movement. Runtime scheduling and
-notification follow that publication and retain their separately fallible
-outcomes. The recording owner stores the historical result before responding;
-losing a response cannot cause another ordinary execution. TAKE owns bounded
-attempt/result/quality acknowledgements and lifetime-close refusal, including
-the rule that only acknowledged known-no-effect results permit a fresh attempt.
-No runtime SampleTime, epoch or retry ledger enters native project content.
+All fallible canonical work precedes the reservation, which then publishes solely by
+infallible ownership movement. A recorded take is applied the same way, as one ordinary
+edit ([recording specification](spec-recording-takes-and-commit.md)).
 
 ## Project seed and node slots
 
@@ -207,7 +195,7 @@ Bounded operation record retention must precede any future retry deduplication p
 | APP-INV-002 | `invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids`, `stale_and_foreign_preconditions_report_actual_revision_without_publication` |
 | APP-INV-003 | `empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work`, `editor_history_reports_actual_effects_without_requesting_compilation` |
 | APP-INV-004 | `connection_preview_and_real_admission_share_structural_ownership_and_revision_rules`, `instrument_deletion_refuses_editor_focus_until_explicit_clear`, `module_positions_share_one_instrument_layout_and_survive_undo`, `a_slot_its_lane_and_every_binding_are_one_edit`, `a_new_slot_refuses_missing_repeated_unknown_and_foreign_bindings`, `the_seed_is_set_kept_when_equal_and_absent_again_after_undo` |
-| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `original_demos_report_unsupported_playback`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_waits_for_playback_to_end_and_then_retires_the_recovery` |
+| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `a_demo_plays_without_a_script_that_cannot_run`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_waits_for_playback_to_end_and_then_retires_the_recovery` |
 | APP-INV-006 | `saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file`, `export_copy_refuses_every_live_active_alias_and_changes_no_marker` |
 | APP-INV-007 | None. No non-atomic bulk operation exists. |
 
@@ -303,9 +291,7 @@ receipts use their own admitted origin and never rewrite retained original
 transaction attribution. Both origins use the same runtime publication path.
 
 Gesture origin is fixed at begin and survives updates and stale/epoch refusals.
-Recording captures origin at accepted arm and carries it through delayed
-preparation, explicit successor attempts and immutable historical replay. Its
-later commit caller cannot reclassify the request. Current offline job workers
+Current offline job workers
 publish no canonical Application mutation; future mutating consumers must capture
 origin when accepting work rather than infer it from worker/join context.
 
@@ -364,7 +350,8 @@ retiring its own recovery head, and a cleanup failure does not reverse close.
 Pending cleanup stays under
 bounded root custody after close; clean-close cache snapshots release their RAM
 pins because successful persistence already transferred durable asset ownership
-to the backend. An unanswered offer blocks autosave until it is answered. Recovered sessions
+to the backend. An unanswered offer does not stop autosave, and neither does a
+damaged older copy. Recovered sessions
 have no saved marker and preserve their original path when supplied by the codec.
 Reopen advances the head incarnation and reports any superseded retirement.
 

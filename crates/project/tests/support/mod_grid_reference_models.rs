@@ -1,6 +1,6 @@
 mod hosted_references {
     use super::*;
-    use perty_project::{mod_matrix::ModulationSource, scripts::ScriptDefinition};
+    use perty_project::{scripts::ScriptDefinition};
     fn script_value(state: ScriptStateId, target: NodeId) -> Value {
         json!({"version":2,"domain":"control","source":"out = 0","state":state,
             "parameter_state":{"history":{"next":"2","entries":[{"name":"first","id":"0"},{"name":"retired","id":"1"}]},"values":[{"id":"0","value":0.25}]},
@@ -93,109 +93,6 @@ mod hosted_references {
             }
         }
         scripts
-    }
-    #[test]
-    fn root_and_nested_references_validate_reload_and_copy_the_exact_owned_closure() {
-        let (candidate, assets, _, _) = reference_fixture();
-        let original = definitions(&candidate);
-        assert_eq!(original.len(), 2);
-        let mut registry = registry();
-        let owner = open(&mut registry, 11, candidate, assets);
-        let snapshot = owner.snapshot();
-        for (_, script) in &original {
-            script
-                .bindings()
-                .validate_targets(
-                    snapshot.document(),
-                    snapshot.document().data().mod_grids[0].data().id,
-                )
-                .unwrap();
-        }
-        let encoded = serde_json::to_string(snapshot.document()).unwrap();
-        let decoded = ProjectDocument::decode_json(
-            &encoded,
-            snapshot.assets(),
-            perty_project::json::CanonicalJsonLimits {
-                bytes: perty_project::json::CanonicalJsonBytes::new(encoded.len()),
-                depth: perty_project::json::CanonicalJsonDepth::MAX,
-            },
-        )
-        .unwrap();
-        assert_eq!(decoded.data(), snapshot.document().data());
-        let copied = registry
-            .copy_independent_with(
-                snapshot.clone(),
-                &[],
-                limits(),
-                |b| {
-                    b.fill(52);
-                    Ok(())
-                },
-                |b| {
-                    b.fill(53);
-                    Ok(())
-                },
-            )
-            .unwrap();
-        let target = copied.snapshot();
-        let fresh = definitions(target.document().data());
-        assert_eq!(fresh.len(), 2);
-        for ((old_id, old), (new_id, new)) in original.iter().zip(&fresh) {
-            assert_ne!(
-                (snapshot.document().data().allocation.namespace(), old_id),
-                (target.document().data().allocation.namespace(), new_id)
-            );
-            assert_ne!(
-                (
-                    snapshot.document().data().allocation.namespace(),
-                    old.state()
-                ),
-                (target.document().data().allocation.namespace(), new.state())
-            );
-            assert_eq!(old.parameter_state(), new.parameter_state());
-            assert_eq!(old.source(), new.source());
-            new.bindings()
-                .validate_targets(
-                    target.document(),
-                    target.document().data().mod_grids[0].data().id,
-                )
-                .unwrap();
-            for reference in new.bindings().referenced_nodes() {
-                target
-                    .document()
-                    .identity_table()
-                    .unwrap()
-                    .require(reference)
-                    .unwrap();
-            }
-        }
-        let matrix = target.document().data().mod_grids[0]
-            .data()
-            .nodes
-            .iter()
-            .find_map(|node| {
-                if let ModGridConfig::Module { definition, .. } = &node.config
-                    && let NodeDefinition::ModMatrix(matrix) = definition.as_ref()
-                {
-                    Some(matrix)
-                } else {
-                    None
-                }
-            })
-            .unwrap();
-        let Some(ModulationSource::Signal { node, .. }) = matrix.slots()[0].source.as_ref() else {
-            panic!()
-        };
-        target
-            .document()
-            .identity_table()
-            .unwrap()
-            .require(*node)
-            .unwrap();
-        assert_eq!(
-            matrix.slots()[0].destination.as_ref().unwrap().node,
-            fresh[0].0
-        );
     }
     #[test]
     fn local_root_and_nested_histories_survive_deletion_and_historical_restore_without_later_values()

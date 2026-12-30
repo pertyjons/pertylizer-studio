@@ -37,15 +37,15 @@ fn build_script(
 }
 
 /// `EventLimits::new` with the failure unwrapped, for a test that is not about it.
-/// A share partition that fits any cap of six or more.
+/// A share partition that fits any cap of four or more.
 ///
-/// Six positive shares cannot fit a cap below six, which is a real consequence of
+/// Four positive shares cannot fit a cap below four, which is a real consequence of
 /// ADR-0046 clause 1 rather than a test convenience: a profile whose per-quantum cap
 /// is smaller than the number of producer classes cannot represent the partition at
 /// all.
 fn minimal_shares() -> ProducerShares {
     let one = EventCount::limit(1).expect("positive");
-    ProducerShares::new(one, one, one, one, one, one, one).expect("a valid minimal partition")
+    ProducerShares::new(one, one, one, one, one).expect("a valid minimal partition")
 }
 
 fn build_events(
@@ -76,8 +76,6 @@ fn shares_summing_to(
 ) -> Result<ProducerShares, ProfileError> {
     ProducerShares::new(
         EventCount::limit(compiled)?,
-        EventCount::limit(1)?,
-        EventCount::limit(1)?,
         EventCount::limit(1)?,
         EventCount::limit(1)?,
         EventCount::limit(release)?,
@@ -118,7 +116,7 @@ fn a_zero_release_hold_capacity_is_refused_by_name() {
     // group constructor takes already-built newtypes, so a caller can hand it a
     // `NONE` and bypass `limit`'s own check; this is where that hole is closed.
     let one = EventCount::limit(1).expect("positive");
-    match ProducerShares::new(one, one, one, one, one, one, EventCount::NONE) {
+    match ProducerShares::new(one, one, one, one, EventCount::NONE) {
         Err(ProfileError::Quantity(QuantityError::ZeroCapacity { quantity })) => {
             assert_eq!(quantity, "release_hold_capacity");
         }
@@ -133,19 +131,15 @@ fn every_share_refuses_zero_under_its_own_name() {
     let one = EventCount::limit(1).expect("positive");
     let names = [
         "compiled_event_share",
-        "authored_runtime_event_share",
         "live_event_share",
         "session_event_share",
-        "internal_event_share",
         "release_event_share",
         "release_hold_capacity",
     ];
     for (index, expected) in names.into_iter().enumerate() {
-        let mut values = [one; 7];
+        let mut values = [one; 5];
         values[index] = EventCount::NONE;
-        let built = ProducerShares::new(
-            values[0], values[1], values[2], values[3], values[4], values[5], values[6],
-        );
+        let built = ProducerShares::new(values[0], values[1], values[2], values[3], values[4]);
         match built {
             Err(ProfileError::Quantity(QuantityError::ZeroCapacity { quantity })) => {
                 assert_eq!(
@@ -162,7 +156,7 @@ fn every_share_refuses_zero_under_its_own_name() {
 fn the_share_sum_may_equal_the_cap_but_not_exceed_it() {
     // ADR-0046 clause 1: any difference between the sum and the cap is unusable
     // safety slack, so equality is legal and carries no slack at all. A sum *above*
-    // the cap is the failure, because six individually conforming producers could
+    // the cap is the failure, because four individually conforming producers could
     // then jointly overfill one quantum — the joint peak the partition exists to
     // make safe.
     let horizon = FrameCount::new(4_096);
@@ -179,16 +173,16 @@ fn the_share_sum_may_equal_the_cap_but_not_exceed_it() {
     };
 
     let exact = shares_summing_to(1, 1, 1).expect("a valid partition");
-    assert_eq!(exact.share_sum(), EventCount::limit(6).ok());
+    assert_eq!(exact.share_sum(), EventCount::limit(4).ok());
     assert!(
-        build(6, exact).is_ok(),
+        build(4, exact).is_ok(),
         "a sum equal to the cap is admitted"
     );
 
-    match build(5, exact) {
+    match build(3, exact) {
         Err(ProfileError::ProducerSharesExceedQuantumCap { sum, cap }) => {
-            assert_eq!(sum.get(), 6);
-            assert_eq!(cap.get(), 5, "the refusal names both the sum and the cap");
+            assert_eq!(sum.get(), 4);
+            assert_eq!(cap.get(), 3, "the refusal names both the sum and the cap");
         }
         other => panic!("expected a share-sum refusal naming both, got {other:?}"),
     }
@@ -197,13 +191,13 @@ fn the_share_sum_may_equal_the_cap_but_not_exceed_it() {
 #[test]
 fn no_profile_can_carry_a_per_quantum_cap_below_the_number_of_producer_classes() {
     // A consequence of the partition rather than a separate rule, and worth its own
-    // check because it is the one that changes what profiles exist: six positive
-    // shares cannot fit five events, so five is now unrepresentable. Anything that
+    // check because it is the one that changes what profiles exist: four positive
+    // shares cannot fit three events, so three is now unrepresentable. Anything that
     // wants a smaller cap wants a different partition, which is a specification
     // change.
     let one = EventCount::limit(1).expect("positive");
-    let shares = ProducerShares::new(one, one, one, one, one, one, one).expect("valid");
-    for cap in 1..=5 {
+    let shares = ProducerShares::new(one, one, one, one, one).expect("valid");
+    for cap in 1..=3 {
         assert!(
             EventLimits::new(
                 EventCount::limit(cap).expect("positive"),
@@ -214,7 +208,7 @@ fn no_profile_can_carry_a_per_quantum_cap_below_the_number_of_producer_classes()
                 shares,
             )
             .is_err(),
-            "a cap of {cap} cannot carry six positive shares"
+            "a cap of {cap} cannot carry four positive shares"
         );
     }
 }
@@ -231,9 +225,7 @@ fn the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy() {
     let build = |live: u32, ingress: u32| {
         let shares = ProducerShares::new(
             one,
-            one,
             EventCount::limit(live).expect("positive"),
-            one,
             one,
             one,
             one,
@@ -364,7 +356,6 @@ fn the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary() 
             defaults.mixing(),
             defaults.memory(),
             defaults.script(),
-            defaults.recording(),
             defaults.cost(),
         )
         .expect("only the window changed");
@@ -575,7 +566,6 @@ fn a_horizon_below_the_block_plus_quantum_floor_fails_naming_both_fields() {
         defaults.mixing(),
         defaults.memory(),
         defaults.script(),
-        defaults.recording(),
         defaults.cost(),
     )
     .expect("only the profile checks the horizon floor");
@@ -659,7 +649,6 @@ fn script_host_slots_below_mod_matrix_slots_fail_naming_both() {
         defaults.mixing(),
         defaults.memory(),
         script,
-        defaults.recording(),
         defaults.cost(),
     );
     match built {
@@ -702,7 +691,6 @@ fn raising_the_host_slots_alone_is_accepted() {
             defaults.mixing(),
             defaults.memory(),
             script,
-            defaults.recording(),
             defaults.cost(),
         )
         .is_ok()
@@ -764,9 +752,6 @@ fn a_zero_capacity_is_refused_by_the_group_constructor_and_named_by_field() {
             PreparedBytes::limit(1).expect("positive"),
         )
         .is_err()
-    );
-    assert!(
-        RecordingLimits::new(HeldNoteCount::NONE, EventCount::limit(1).expect("positive")).is_err()
     );
     assert!(build_script_is_err());
     assert!(CostBudget::new(CostRatio::measured(0.0).expect("finite")).is_err());

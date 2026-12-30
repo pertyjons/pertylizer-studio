@@ -7,9 +7,9 @@ use crate::{
     controller::NoteExpression,
     identity::NoteIdentity,
     ingress::IngressRefused,
+    midi_input::Midi1Event,
     publish::ProducerClass,
     quantities::{Cents, MidiNote},
-    recording::notes::Midi1Event,
     render::{AudioBlockMut, EventPayload, TimedEvent},
     schedule::{ScheduledRenderError, exact::notes::Articulation},
     time::{FrameCount, QUANTUM_FRAMES, SampleTime},
@@ -924,7 +924,7 @@ impl LiveInputStream {
         mut output: AudioBlockMut<'_>,
         observers: &mut crate::observe::ObservationSubscriptions,
     ) -> Result<(), LiveInputError> {
-        if observers.plan() != self.plan_id() {
+        if observers.plan() != self.control.plan_id() {
             output.silence();
             return Err(LiveInputError::Configuration);
         }

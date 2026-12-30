@@ -1,8 +1,8 @@
 //! The stream's preparation and identity-owning half.
 //!
 //! [ADR-0050](../../../docs/decisions/ADR-0050-transport-activation.md) clause 9 gives a
-//! stream two owners. Preparation runs off-thread. ADR-0072 permits only the bounded live
-//! offers in `stream/live.rs` on its exclusive immutable audition callback. This owns the current
+//! stream two owners. Preparation runs off-thread. Only the bounded live
+//! offers in `stream/live.rs` run on the callback of `LiveInputStream`. This owns the current
 //! anchor, the identity **minter**, and the building of anything a schedule needs; the
 //! [`PreparedRenderer`] owns the clock, the carries, node state, the live-note registry, and
 //! adoption.
@@ -17,7 +17,7 @@
 //!
 //! The state was already split in fact: `PreparedRenderer` documented its minter as "off the
 //! audio thread" and its registry as "the audio thread's half" while holding both. This
-//! module gives that division an owner; ADR-0072 defines the later audition exception.
+//! module gives that division an owner.
 //!
 //! # Ordinary pair construction and its crossed-pair check
 //!
@@ -56,20 +56,7 @@ use crate::schedule::{
     AdmittedCompiledStream, NoteAddress, OpenNotes, SchedulePrepareError, StampPayload,
 };
 use crate::time::{Located, PlanPosition, SampleTime, StreamAnchor, StreamEpoch, issue_epoch};
-use crate::transport::{ActivationSequence, LoopInterval, TransportActivation};
-
-/// One repeating pass of a loop, as admitting one has to judge it.
-///
-/// Two quantities from one walk of one interval, answering to two records. They are carried
-/// together rather than returned separately because they must describe the **same** pass: a
-/// density refusal computed over one set of events and a polyphony refusal computed over
-/// another would disagree without anything being able to say so.
-struct RepeatingPass {
-    /// Every event position inside the interval, which the window scan slides over.
-    positions: Vec<PlanPosition>,
-    /// The most note contracts the pass holds open at one instant.
-    peak: crate::quantities::HeldNoteCount,
-}
+use crate::transport::{ActivationSequence, TransportActivation};
 
 /// What a caller asks an activation to do.
 ///
@@ -89,9 +76,6 @@ pub struct ActivationRequest {
     /// The plan position the transport moves to. **Not** snapped: moving it would seek
     /// somewhere other than where the caller asked.
     pub position: PlanPosition,
-    /// The requested loop. It is admitted off-thread, but ADR-0055 refuses it at the
-    /// runtime offer until sample-exact wrapping exists.
-    pub loop_interval: Option<LoopInterval>,
 }
 
 /// Why an activation could not be built.
@@ -182,27 +166,6 @@ pub enum ActivationBuildError {
         event_index: usize,
         /// The position that could not be placed.
         position: PlanPosition,
-    },
-
-    /// The loop is not admissible: the pass a wrap would replay exceeds a compiled bound.
-    ///
-    /// Two bounds from two records. ADR-0046 clause 4 checks the periodic extension of
-    /// `[start, end)` against a sliding `Q`-frame window; `SOUND-INV-017` bounds the notes
-    /// that pass holds at once by the compiled producer's admitted range. ADR-0050 clause 3
-    /// wants the interval **already admitted** when it becomes an offer candidate, and
-    /// `LoopInterval::new` proves only that the interval is positive — so without these a
-    /// caller could activate a loop whose first wrap then faults at publication or
-    /// over-emits, either of which ends the stream rather than refusing the state change. An
-    /// independent review found the density gap; a design consultation for the wrap slice
-    /// found the polyphony one.
-    #[error("the loop {start}..{end} is not admissible: {source}")]
-    Loop {
-        /// The loop's first frame.
-        start: PlanPosition,
-        /// Its exclusive end.
-        end: PlanPosition,
-        /// Which of the two bounds the repeating pass exceeded.
-        source: crate::admit::AdmissionError,
     },
 
     /// An occurrence the control believed the schedule in force reserved does not.
@@ -477,9 +440,7 @@ fn next_boundary(at: SampleTime) -> Option<SampleTime> {
 
 /// The off-thread half of one prepared stream.
 ///
-/// Ordinary split streams keep this off-thread. ADR-0060's exclusive authored owner
-/// takes both halves after preparation and uses this minter on its render thread;
-/// it exposes no concurrent control or activation interface.
+/// `LiveInputStream` is the one owner that also uses it on its render thread.
 #[derive(Debug)]
 #[must_use]
 pub struct StreamControl {
@@ -546,13 +507,6 @@ pub struct StreamControl {
     /// clause 6 partitioned, and a release offered to the wrong one spends a reservation it
     /// never made. The registry's own rule is the same shape — a second live store needs its
     /// own row and its own admitting ground.
-    #[cfg_attr(
-        not(feature = "simulated-ingress"),
-        allow(
-            dead_code,
-            reason = "the offers that read it are the boundary ADR-0053 clause 5 asks for"
-        )
-    )]
     ingress_store: Option<crate::ingress::IngressStoreId>,
 }
 
@@ -566,8 +520,7 @@ impl StreamControl {
         plan: CompiledPlan,
         anchor: StreamAnchor,
     ) -> Result<(Self, PreparedRenderer), CompileError> {
-        Self::check_compiled_source(&plan)?;
-        Self::open_authored(plan, anchor)
+        Self::open_in_epoch(plan, anchor, issue_epoch()?)
     }
 
     /// Open both halves over the caller's immutable admitted plan, without
@@ -576,30 +529,7 @@ impl StreamControl {
         plan: Arc<CompiledPlan>,
         anchor: StreamAnchor,
     ) -> Result<(Self, PreparedRenderer), CompileError> {
-        Self::check_compiled_source(&plan)?;
         Self::open_shared_in_epoch(plan, anchor, issue_epoch()?)
-    }
-
-    pub(crate) fn check_compiled_source(plan: &CompiledPlan) -> Result<(), CompileError> {
-        if let Some(program) = plan
-            .prepared_scripts()
-            .iter()
-            .find(|program| program.domain == crate::script::ScriptDomain::Note)
-        {
-            return Err(CompileError::Script {
-                node: program.node,
-                fault: crate::script::ScriptFault::NoteSourceRequired,
-            });
-        }
-        Ok(())
-    }
-
-    /// Exclusive authored owner takes both fresh halves; no concurrent control interface.
-    pub(crate) fn open_authored(
-        plan: CompiledPlan,
-        anchor: StreamAnchor,
-    ) -> Result<(Self, PreparedRenderer), CompileError> {
-        Self::open_in_epoch(plan, anchor, issue_epoch()?)
     }
 
     fn open_in_epoch(
@@ -648,24 +578,9 @@ impl StreamControl {
         Ok((control, renderer))
     }
 
-    /// Only the opaque compiled-session replacement owns both returned halves.
-    #[cfg(feature = "simulated-ingress")]
-    pub(crate) fn replace_compiled_shared(
-        &self,
-        plan: Arc<CompiledPlan>,
-    ) -> Result<(Self, PreparedRenderer), CompileError> {
-        Self::check_compiled_source(&plan)?;
-        Self::open_shared_in_epoch(
-            plan,
-            StreamAnchor::new(SampleTime::ZERO, crate::time::PlanPosition::ZERO),
-            self.epoch,
-        )
-    }
-
     /// Only an isolated compiled producer may retire its notes with a stopped owner.
     /// Any declared external range, adopted ingress or uncollected activation refuses;
     /// no live offer can enter the private session control during readmission.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn has_replacement_obligations(&self) -> bool {
         if self.live_candidates != 0
             || self.live_notes_open.get() != 0
@@ -678,7 +593,6 @@ impl StreamControl {
     }
 
     /// Plan-only part of reset admission, shared with pre-construction checks.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn has_external_note_ranges(plan: &CompiledPlan) -> bool {
         let compiled = plan
             .compiled_note_producer()
@@ -751,22 +665,7 @@ impl StreamControl {
         stream: &AdmittedCompiledStream,
         request: ActivationRequest,
     ) -> Result<Box<TransportActivation>, ActivationBuildError> {
-        self.plan_activation_crossing(stream, request, crossing::CrossingMode::Expand)
-    }
-    pub(crate) fn plan_activation_for_loop(
-        &mut self,
-        stream: &AdmittedCompiledStream,
-        request: ActivationRequest,
-    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
-        self.plan_activation_crossing(stream, request, crossing::CrossingMode::Logical)
-    }
-    fn plan_activation_crossing(
-        &mut self,
-        stream: &AdmittedCompiledStream,
-        request: ActivationRequest,
-        mode: crossing::CrossingMode,
-    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
-        self.plan_addressed_activation(stream.plan(), stream.events(), request, mode)
+        self.plan_addressed_activation(stream.plan(), stream.events(), request)
     }
 
     /// Build a seek candidate without losing exact note occurrence references.
@@ -779,25 +678,7 @@ impl StreamControl {
         stream: &crate::schedule::exact::AdmittedExactCompiledStream,
         request: ActivationRequest,
     ) -> Result<Box<TransportActivation>, ActivationBuildError> {
-        self.plan_addressed_activation(
-            stream.plan(),
-            stream.events(),
-            request,
-            crossing::CrossingMode::Expand,
-        )
-    }
-
-    pub(crate) fn plan_exact_activation_for_loop(
-        &mut self,
-        stream: &crate::schedule::exact::AdmittedExactCompiledStream,
-        request: ActivationRequest,
-    ) -> Result<Box<TransportActivation>, ActivationBuildError> {
-        self.plan_addressed_activation(
-            stream.plan(),
-            stream.events(),
-            request,
-            crossing::CrossingMode::Logical,
-        )
+        self.plan_addressed_activation(stream.plan(), stream.events(), request)
     }
 
     fn plan_addressed_activation<E: crossing::ActivationInput>(
@@ -805,7 +686,6 @@ impl StreamControl {
         plan: PlanId,
         events: &[E],
         request: ActivationRequest,
-        mode: crossing::CrossingMode,
     ) -> Result<Box<TransportActivation>, ActivationBuildError> {
         // **A candidate needs a schedule to be offered to, and one that does not exist yet
         // cannot be created afterwards**: preparing it stamps against the authoritative
@@ -1186,63 +1066,6 @@ impl StreamControl {
             sources.push(event_index);
         }
 
-        // ADR-0046 clause 4, and **against what repeats** — which is neither the stream this
-        // candidate was derived from nor the suffix it carries. This is `admit_loop`'s first
-        // caller: an interval reaches the offer candidate only through here, so "already
-        // admitted" is a fact about the value rather than a rule someone has to remember.
-        //
-        // Judging the *suffix this candidate carries* misses events in
-        // `[loop_start, request.position)`: the first pass skips them because it enters the
-        // loop late, but every wrap after it re-anchors at the loop's start and plays them.
-        // What repeats is a pass anchored at `loop_start`, so that is what is derived here.
-        //
-        // Judging the *original stream* would be harmless rather than wrong, and saying so is
-        // the correction a merge review forced: `admit_loop` filters its input to the interval
-        // before extending it, so history outside the loop cannot reach the window either way.
-        // An earlier revision of this comment claimed that history was the discriminator, and
-        // built a test on it that could not fail.
-        //
-        // **Two rules from two records, over one derived pass.** ADR-0046 clause 4 bounds the
-        // pass's events per quantum against the compiled share; `SOUND-INV-017` bounds the
-        // notes it holds at once against what the compiled producer is admitted for. Neither
-        // implies the other. The second is the same rule the history walk above and
-        // `stamp_into` below already apply to their own timelines; the pass a wrap replays is
-        // a third, and it had no enforcement point — so a loop needing more identity than the
-        // producer holds could be recorded here and would over-emit at its first real wrap.
-        if let Some(interval) = request.loop_interval {
-            let repeating = self.repeating_pass(events, interval)?;
-            crate::admit::admit_loop(
-                &repeating.positions,
-                interval.start(),
-                interval.end(),
-                self.plan.compiled_event_share(),
-            )
-            .map_err(|source| ActivationBuildError::Loop {
-                start: interval.start(),
-                end: interval.end(),
-                source,
-            })?;
-            // **Only where a producer exists to be measured against.** With none declared,
-            // `admitted_notes` is zero and a pass holding any note would be refused as one
-            // the producer admits nothing of — which is a different fact from there being no
-            // producer at all, and it would classify one invalid note two ways depending on
-            // whether a loop was supplied. That refusal has owners already:
-            // `require_note_producer` above for a note in the history, and `stamp_into` below
-            // for one in the suffix. An independent review found the misreport.
-            if self.plan.compiled_note_producer().is_some() {
-                crate::admit::admit_loop_polyphony(
-                    repeating.peak,
-                    crate::quantities::HeldNoteCount::measured(admitted_notes),
-                    interval,
-                )
-                .map_err(|source| ActivationBuildError::Loop {
-                    start: interval.start(),
-                    end: interval.end(),
-                    source,
-                })?;
-            }
-        }
-
         // ADR-0051 clause 1. A gate held open by a note contract at the destination is owed
         // `ZERO`, whatever the last write before that position was. The boundary mass release
         // lowers it and the batch is published **after** those gate-downs, so a batch carrying
@@ -1296,11 +1119,7 @@ impl StreamControl {
 
         let stamped = crate::schedule::commit(&mut minter, &self.plan, self.epoch, &placed)
             .map_err(|error| ActivationBuildError::Stamp(rebase(error, &sources)))?;
-        let events = if mode == crossing::CrossingMode::Expand {
-            crossing::expand(&self.plan, stamped.events)?
-        } else {
-            stamped.events
-        };
+        let events = crossing::expand(&self.plan, stamped.events)?;
         let outstanding = stamped.outstanding;
         let ended = vec![None; self.index_space()];
         let producers = self.note_producers();
@@ -1321,7 +1140,6 @@ impl StreamControl {
             released_after_steal: released_after_steal.saturating_add(stamped.released_after_steal),
             expressions_after_steal: stamped.expressions_after_steal,
             catch_up,
-            loop_interval: request.loop_interval,
             producers,
             ended,
             late: false,
@@ -1508,152 +1326,6 @@ impl StreamControl {
         batch
     }
 
-    /// What a wrap replays: every event the loop interval contains, and how many notes it
-    /// holds open at once.
-    ///
-    /// **One walk for both, because they are one pass.** The two quantities answer to
-    /// different records — ADR-0046 clause 4 and `SOUND-INV-017` — but they are properties of
-    /// the same events, and two walks over one interval is how they come to disagree about
-    /// which events those are. The same reason `producer_spans` is one function, and here the
-    /// disagreement would be silent: the density check would refuse against one set of
-    /// positions while the polyphony check admitted against another.
-    ///
-    /// # Which events the positions carry
-    ///
-    /// Every event inside the interval, with **no note bookkeeping applied**, and that is
-    /// ADR-0051's doing rather than an omission. An earlier shape tracked open depth so it
-    /// could decide whether a release whose note-on lies before the interval carried an event
-    /// at all — under the bare omission it did not. Clause 5 keeps that release's gate write
-    /// at its own position, so **every** event inside the interval carries one and the
-    /// question the bookkeeping answered no longer has two answers. Keeping the state would
-    /// have been a check that cannot fail, and an independent review of the merge is what
-    /// exposed the version that still skipped the position.
-    ///
-    /// # How the peak is counted
-    ///
-    /// The pass starts at **zero** open notes rather than inheriting the depth at
-    /// `loop_start`. ADR-0050 clause 5's boundary mass release is what makes that true: a
-    /// wrap ends the notes the previous pass opened, so the pass a wrap replays begins with
-    /// nothing sounding. Inheriting a depth would count notes twice — once where they open
-    /// and once in every later pass — and refuse loops that hold nothing.
-    ///
-    /// A release inside the interval closes its complete address: newest-first for a keyed
-    /// edge, by reference for an exact edge. A release whose on edge lies **before**
-    /// the interval is ADR-0051 clause 5's crossing release: it carries a bare gate-down and
-    /// no note contract, so it lowers nothing here. Its own depth is spent, so a second
-    /// release for that slot cannot claim to cross too.
-    ///
-    /// **A release that pairs with nothing on either side raises the peak rather than
-    /// refusing.** Pairing has an owner — the anchored walk refuses one in history, and
-    /// `stamp_into` refuses one in the suffix — and a second authority here is how the two
-    /// come to disagree. Leaving it unpaired can only leave `live` higher than the truth, so
-    /// a malformed stream is refused by this check or by its owner, never admitted by both.
-    fn repeating_pass<E: crossing::ActivationInput>(
-        &self,
-        events: &[E],
-        interval: LoopInterval,
-    ) -> Result<RepeatingPass, ActivationBuildError> {
-        let mut positions = Vec::with_capacity(events.len());
-        // Open on edges by complete address, on each side of the loop's start. Two tables rather
-        // than one, because a release consults them in order and a shared counter could not
-        // say which side the note it pairs with is on.
-        // Two books, as the anchored walk keeps: the wrap's mass release ends every note the
-        // previous pass opened, so the pass a wrap replays begins with nothing held — a note
-        // opened before the loop is there only so a release inside it can be told apart from
-        // an unmatched one, and never counts toward the producer's capacity. The outside
-        // book therefore has no capacity to fill and never steals.
-        let mut before = OpenNotes::new(u32::MAX, crate::ir::StealingPolicy::None);
-        let mut inside = OpenNotes::new(self.admitted_notes(), self.plan.stealing());
-        let mut live = 0_u32;
-        let mut peak = 0_u32;
-        for event in events.iter().copied() {
-            let position = event.position();
-            if position < interval.start() {
-                match event.addressed() {
-                    StampPayload::NoteOn { note, .. } => {
-                        let _ = before.open_for_plan(position.as_u64(), note, (), Some(&self.plan));
-                    }
-                    StampPayload::NoteOff { note } => {
-                        let _ = before.close_at(position.as_u64(), note);
-                    }
-                    StampPayload::CrossingGate(_)
-                    | StampPayload::Controller(_)
-                    | StampPayload::SetParameter { .. }
-                    | StampPayload::Bend { .. }
-                    | StampPayload::Expression { .. } => {}
-                }
-                continue;
-            }
-            if position >= interval.end() {
-                break;
-            }
-            match event.addressed() {
-                StampPayload::NoteOn { note, .. } => {
-                    let NoteAddress { slot, key, .. } = note;
-                    positions.push(position);
-                    match inside.open_for_plan(position.as_u64(), note, (), Some(&self.plan)) {
-                        // A steal ends one note as it starts another: the count is unmoved.
-                        // Its **expansion** is charged where it lands (ADR-0058 clause 7): a
-                        // retrigger is a release beside the note-on, and a fade-then-start
-                        // is a reset and the note-on `fade` frames later, with the note's
-                        // release displaced likewise. An independent read found only the
-                        // authored position charged.
-                        crate::schedule::Opened::Stole(victim) => {
-                            match OpenNotes::steal_shape(
-                                self.plan.stealing_for(slot),
-                                &victim,
-                                slot,
-                                key,
-                            ) {
-                                crate::schedule::StealShape::Retrigger => positions.push(position),
-                                crate::schedule::StealShape::FadeThenStart(fade) => {
-                                    if let Ok(starts) = position.checked_add(fade) {
-                                        positions.push(starts);
-                                        positions.push(starts);
-                                    }
-                                }
-                            }
-                        }
-                        // Admitted, or refused — and a refused note-on still raises the peak
-                        // rather than being dropped here: pairing and admission have owners,
-                        // and a second authority is how the two come to disagree.
-                        crate::schedule::Opened::Admitted | crate::schedule::Opened::Refused => {
-                            live = live.saturating_add(1);
-                            peak = peak.max(live);
-                        }
-                    }
-                }
-                StampPayload::NoteOff { note } => {
-                    match inside.close_at(position.as_u64(), note) {
-                        crate::schedule::Closed::Paired(note) => {
-                            live = live.saturating_sub(1);
-                            // Where the release lands, displaced with a delayed note.
-                            if let Ok(ends) = position.checked_add(note.delay) {
-                                positions.push(ends);
-                            }
-                        }
-                        crate::schedule::Closed::DroppedAfterSteal(()) => {}
-                        crate::schedule::Closed::Unmatched => {
-                            positions.push(position);
-                            let _ = before.close_at(position.as_u64(), note);
-                        }
-                    }
-                }
-                StampPayload::CrossingGate(_)
-                | StampPayload::Controller(_)
-                | StampPayload::SetParameter { .. }
-                | StampPayload::Bend { .. }
-                | StampPayload::Expression { .. } => {
-                    positions.push(position);
-                }
-            }
-        }
-        Ok(RepeatingPass {
-            positions,
-            peak: crate::quantities::HeldNoteCount::measured(peak),
-        })
-    }
-
     /// The producer whose schedule this activation replaces, which is the release's scope.
     ///
     /// **The compiled one, and only it.** ADR-0050 clause 5 ends the notes of "a producer
@@ -1736,8 +1408,7 @@ impl StreamControl {
         self.live_notes_open
     }
 
-    /// The authoritative minter: off-thread for compiled/live producers, or exclusively
-    /// owned by ADR-0060's authored render path.
+    /// The authoritative minter.
     ///
     /// Crate-private because a producer outside this crate has no admitted range: the
     /// partition is the plan's, and reaching it from elsewhere would put occurrences outside
@@ -1761,54 +1432,6 @@ impl StreamControl {
     /// **all** of these already released.
     pub(crate) fn record_outstanding(&mut self, outstanding: &[NoteIdentity]) {
         self.outstanding.extend_from_slice(outstanding);
-    }
-}
-
-#[cfg(feature = "simulated-ingress")]
-impl StreamControl {
-    pub(crate) const fn continuation_sequence(&self) -> crate::transport::ActivationSequence {
-        self.in_force
-    }
-
-    pub(crate) fn preflight_continuation_plan(
-        &self,
-        next: &CompiledPlan,
-        bindings: &crate::plan::note_binding::NoteBindings,
-    ) -> Result<(), crate::plan::ContinuationError> {
-        if self.live_candidates != 0
-            || self.ingress_store.is_some()
-            || self.live_notes_open.get() != 0
-            || bindings.old_plan() != self.plan.id()
-            || bindings.new_plan() != next.id()
-            || !self
-                .minter
-                .can_continue_plan(self.plan.id(), self.plan.note_targets().len())
-        {
-            return Err(crate::plan::ContinuationError::Storage);
-        }
-        if !self.minter.can_continue_notes(bindings) {
-            // A structural global note destination stays fresh. An actual identity
-            // naming it makes preservation unsupported, so the caller selects reset.
-            return Err(crate::plan::ContinuationError::Plan);
-        }
-        Ok(())
-    }
-
-    /// Rebind the actual minter after the owning installation receipt, never a snapshot.
-    pub(crate) fn collect_continuation_plan(
-        &mut self,
-        prepared: &mut Self,
-        from: PlanId,
-        to: PlanId,
-        bindings: &crate::plan::note_binding::NoteBindings,
-    ) -> Result<(), crate::plan::ContinuationError> {
-        if self.plan.id() != from || prepared.plan.id() != to {
-            return Err(crate::plan::ContinuationError::Storage);
-        }
-        self.preflight_continuation_plan(&prepared.plan, bindings)?;
-        self.minter.continue_note_bindings(bindings);
-        core::mem::swap(&mut self.plan, &mut prepared.plan);
-        Ok(())
     }
 }
 

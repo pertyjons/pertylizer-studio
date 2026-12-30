@@ -9,12 +9,6 @@ pub(super) enum SessionTimeline {
     Exact(AdmittedExactCompiledStream),
 }
 impl SessionTimeline {
-    pub(super) fn keyed(&self) -> Option<&AdmittedCompiledStream> {
-        match self {
-            Self::Keyed(stream) => Some(stream),
-            Self::Exact(_) => None,
-        }
-    }
     pub(super) fn event_count(&self) -> usize {
         match self {
             Self::Keyed(stream) => stream.events().len(),

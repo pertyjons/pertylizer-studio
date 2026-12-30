@@ -15,9 +15,7 @@
 //! explicit sites — is what the combined mutations in `SOUND-INV-026`'s row established.
 
 mod common;
-#[cfg(feature = "simulated-ingress")]
 use perty_engine::identity::ProducerId;
-#[cfg(feature = "simulated-ingress")]
 use perty_engine::ingress::PerformanceIngress;
 use perty_engine::ir::{
     ExecutionScope, GraphIr, IrNodeKind, NodeId, PlanDeclarations, PortId, SignalDomain,
@@ -39,7 +37,6 @@ use perty_engine::schedule::{
 use perty_engine::stream::{ActivationRequest, StreamControl};
 use perty_engine::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor};
 use perty_engine::tuning::PreparedTuning;
-#[cfg(feature = "simulated-ingress")]
 use perty_engine::{
     ir::NoteProducerDeclaration,
     quantities::{EventCount, HeldNoteCount},
@@ -53,7 +50,6 @@ const OUTPUT: NodeId = NodeId::new(5);
 const Q: u64 = QUANTUM_FRAMES as u64;
 const BLOCK: usize = 256;
 const ORIGIN: StreamAnchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
-#[cfg(feature = "simulated-ingress")]
 const ONLY_PRODUCER: ProducerId = ProducerId::new(0);
 const KEY: u8 = 72;
 
@@ -61,7 +57,6 @@ fn key(raw: u8) -> MidiNote {
     MidiNote::new(raw).expect("a keyboard position")
 }
 
-#[cfg(feature = "simulated-ingress")]
 fn live_declarations() -> PlanDeclarations {
     PlanDeclarations {
         note_producers: vec![NoteProducerDeclaration {
@@ -199,7 +194,6 @@ fn render_offline(plan: &CompiledPlan, on: u64, off: u64, frames: u64) -> Vec<f3
 
 /// The live path: the note offered at the boundary, one quantum at a time, through the
 /// ingress store; the compiled stream is empty so every edge came through the boundary.
-#[cfg(feature = "simulated-ingress")]
 fn render_live(plan: &CompiledPlan, on: u64, off: u64, frames: usize) -> Vec<f32> {
     let (mut control, mut renderer) =
         StreamControl::open(plan.clone(), ORIGIN).expect("the stream opens");
@@ -333,7 +327,6 @@ fn the_sequenced_offline_and_live_paths_render_one_key_the_same_under_nineteen_t
         &compiled[Q as usize..],
         "offline against the compiled stream",
     );
-    #[cfg(feature = "simulated-ingress")]
     {
         let live = render_live(
             &voice(common::nineteen_tet(), live_declarations()),
@@ -467,7 +460,6 @@ fn render_after_seek(tuning: PreparedTuning) -> Vec<f32> {
             ActivationRequest {
                 at: SampleTime::new(4 * Q),
                 position: PlanPosition::new(8 * Q),
-                loop_interval: None,
             },
         )
         .expect("the seek builds");
@@ -636,7 +628,6 @@ fn a_seek_past_a_sounding_sampler_note_silences_it_from_the_boundary() {
             ActivationRequest {
                 at: SampleTime::new(seek_at),
                 position: PlanPosition::new(20 * Q),
-                loop_interval: None,
             },
         )
         .expect("the seek builds");

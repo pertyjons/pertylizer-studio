@@ -441,7 +441,7 @@ fn a_pattern_lane_is_drawn_and_heard() -> TestResult {
     let length = pattern(&lab).length.as_u64();
     add(&mut lab, NOTES, ("track", "Track"), "Volume")?;
     let line = status(&mut lab, NOTES)?;
-    assert!(line.contains("Loop cannot play automation"), "{line}");
+    assert!(line.contains("Loop plays without automation"), "{line}");
     assert!(lanes(&lab, 0)?.is_empty());
     for (across, value) in [(0.002, 0.), (0.5, 0.25)] {
         let place = at(&lab, NOTES, crate::app::roll::LEFT, across, value)?;

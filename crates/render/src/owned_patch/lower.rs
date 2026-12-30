@@ -260,6 +260,7 @@ pub(super) struct GraphIrProduct {
     pub(super) dispositions: Vec<Disposition>,
 }
 
+/// Lowers one instrument, without the Mod Matrix rows that cannot be played.
 pub(super) fn lower_graph_ir<'a>(
     snapshot: &ProjectSnapshot,
     route: impl Into<GraphRoute<'a>>,
@@ -269,13 +270,28 @@ pub(super) fn lower_graph_ir<'a>(
 ) -> Result<GraphIrProduct> {
     check_pcm_profile(host, limits)?;
     let route = route.into();
+    let mut broken = modulation::BrokenRows::default();
+    loop {
+        match lower_rows(snapshot, route, host, limits, policy, &mut broken) {
+            Err(fault) => broken.take(&route.instance().patch.graph, fault)?,
+            lowered => return lowered,
+        }
+    }
+}
+
+fn lower_rows(
+    snapshot: &ProjectSnapshot,
+    route: GraphRoute<'_>,
+    host: HostProfile,
+    limits: &NativeLimits,
+    policy: MixPolicy,
+    broken: &mut modulation::BrokenRows,
+) -> Result<GraphIrProduct> {
     let data = snapshot.document().data();
     let instance = route.instance();
     let graph = &instance.patch.graph;
     validate_settings(snapshot, instance, host)?;
-    let allow_runtime_mod_grids = matches!(route, GraphRoute::Arrangement(_));
-    let (master_gain, master_disposition) =
-        master_gain_for_route(snapshot, allow_runtime_mod_grids)?;
+    let master_gain = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
     let channel_effects = effects::PreparedChain::prepare(
         &instance.channel.inserts,
@@ -290,7 +306,22 @@ pub(super) fn lower_graph_ir<'a>(
         namespace(snapshot),
     )?;
     let mut active = active_nodes(graph, limits)?;
-    let routes = modulation::routes(graph, &mut active, namespace(snapshot), limits, extra_edges)?;
+    let routes = modulation::routes(
+        graph,
+        &mut active,
+        namespace(snapshot),
+        limits,
+        extra_edges,
+        broken,
+    )?;
+    let mut dispositions = Vec::new();
+    for fault in &broken.faults {
+        let what = format!("a Mod Matrix row in {}", instance.name);
+        note(
+            &mut dispositions,
+            Disposition::left_out(snapshot, &what, fault),
+        );
+    }
     let mut nodes = Vec::new();
     for node in &graph.nodes {
         if active.contains(&node.id) {
@@ -983,7 +1014,9 @@ pub(super) fn lower_graph_ir<'a>(
                 DerivedNodeRole::MasterFader {
                     owner: master_owner,
                 },
-                if allow_runtime_mod_grids && mod_grids::targets_master_volume_runtime(snapshot) {
+                if matches!(route, GraphRoute::Arrangement(_))
+                    && mod_grids::targets_master_volume_runtime(snapshot)
+                {
                     IrNodeKind::MasterGain { level: master_gain }
                 } else {
                     IrNodeKind::Trim { level: master_gain }
@@ -1049,6 +1082,7 @@ pub(super) fn lower_graph_ir<'a>(
             &authored,
             &derived,
             effects::Detectors::Instrument,
+            &mut dispositions,
         )?;
     }
     let voices = route.voices();
@@ -1115,12 +1149,8 @@ pub(super) fn lower_graph_ir<'a>(
     for route in &routes {
         matrices.insert(route.matrix);
     }
-    let mut dispositions = Vec::new();
     dispositions.push(Disposition::UnqualifiedWholePerformance);
     if let Some(disposition) = stealing_disposition(instance) {
-        dispositions.push(disposition);
-    }
-    if let Some(disposition) = master_disposition {
         dispositions.push(disposition);
     }
     for disposition in channel_effects

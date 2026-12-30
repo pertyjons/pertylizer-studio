@@ -1,13 +1,6 @@
 //! Resolve a loop projection into a commit preview.
 use super::*;
 
-/// Explicit synthetic closure provenance recorded when a carry-out note is trimmed
-/// to the end of its last contiguous selected pass without fabricating pedal state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CarryOutTrimClosure {
-    SyntheticSelectionEnd,
-}
-
 /// Explicit transformation record for a carry-out note trimmed to the selected passes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -16,19 +9,6 @@ pub struct LoopCarryOutTrim {
     pub start_pass: RecordedPassId,
     pub trimmed_at_pass: RecordedPassId,
     pub trimmed_end: SongTick,
-    pub closure: CarryOutTrimClosure,
-}
-
-/// Explicit closure provenance surfaced for every previewed loop note so synthetic
-/// capture closures (e.g., from Stop/Panic) and explicit carry-out trims stay visible.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviewLoopNoteEnding {
-    KeyRelease,
-    SyntheticCaptureClosure {
-        key_held: bool,
-        pedal_held: Option<bool>,
-    },
-    TrimmedCarryOut(CarryOutTrimClosure),
 }
 
 /// One resolved note produced by joining contiguous selected passes.
@@ -39,22 +19,31 @@ pub struct PreviewLoopNote {
     pub start_pass: RecordedPassId,
     pub end_pass: RecordedPassId,
     pub draft: RecordedNoteDraft,
-    pub ending: PreviewLoopNoteEnding,
-    pub trimmed_carry_out: bool,
     pub overhangs_window: bool,
-    pub onset_error: NativeFrameError,
-    pub release_error: NativeFrameError,
 }
 
 /// Complete, side-effect-free preview of committing selected loop passes to a pattern.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct LoopCommitPreview {
+    pub pattern: PatternId,
     pub window: NoteCommitWindow,
     pub mode: NoteCommitMode,
     pub replaced_notes: Vec<NoteId>,
     pub inserted_notes: Vec<PreviewLoopNote>,
     pub carry_out_trims: Vec<LoopCarryOutTrim>,
+}
+
+impl LoopCommitPreview {
+    /// The one edit that puts the notes in the pattern.
+    pub fn into_edit(self) -> AtomicEdit {
+        AtomicEdit::single(ProjectOperation::CommitNotes(NoteCommit {
+            pattern: self.pattern,
+            window: self.window,
+            mode: self.mode,
+            notes: self.inserted_notes.into_iter().map(|n| n.draft).collect(),
+        }))
+    }
 }
 
 /// Preview committing the passes selected in `draft` from `projection` against `draft.base`.
@@ -66,34 +55,12 @@ pub struct LoopCommitPreview {
 pub fn preview_loop_commit(
     draft: &LoopCommitDraft,
     projection: &OwnedLoopNoteProjection,
-    limits: RecordingLimits,
 ) -> Result<LoopCommitPreview, RecordingError> {
     let window = draft.validate_window()?;
     if projection.controllers {
         return Err(RecordingError::Intent(
             "the take has pedal or controller data that notes cannot express",
         ));
-    }
-
-    let working_per_segment = size_of::<(usize, PreviewLoopNote)>()
-        .checked_add(size_of::<(usize, LoopCarryOutTrim)>())
-        .and_then(|n| n.checked_add(size_of::<PreviewLoopNote>()))
-        .and_then(|n| n.checked_add(size_of::<RecordedNoteDraft>()));
-    let estimated_bytes = projection_owned_bytes(projection).and_then(|n| {
-        let seg_work = projection
-            .segments
-            .len()
-            .checked_mul(working_per_segment?)?;
-        let pass_work = projection
-            .passes
-            .len()
-            .checked_mul(size_of::<(RecordedPassId, usize)>())?;
-        n.checked_add(u64::try_from(seg_work.checked_add(pass_work)?).ok()?)
-    });
-    if projection.segments.len() > limits.projection_notes.get()
-        || estimated_bytes.is_none_or(|n| n > limits.projection_bytes.as_u64())
-    {
-        return Err(RecordingError::Capacity("loop projection and note drafts"));
     }
 
     // Build pass order map (pass ID -> sequential position in capture).
@@ -173,9 +140,6 @@ pub fn preview_loop_commit(
     }
 
     let mut resolved: Vec<(usize, PreviewLoopNote)> = Vec::new();
-    resolved
-        .try_reserve_exact(projection.segments.len())
-        .map_err(|_| RecordingError::Capacity("loop preview note allocation"))?;
     let mut carry_out_trims: Vec<(usize, LoopCarryOutTrim)> = Vec::new();
 
     for (_, mut chain) in by_occurrence {
@@ -258,63 +222,34 @@ pub fn preview_loop_commit(
 
             // Carry-out check (TAKE-INV-003): if `last.continues` is true, its continuation pass
             // was not selected (otherwise it would be part of this contiguous run).
-            let (trimmed_carry_out, ending) = if last.continues {
-                match draft.carry_out {
-                    CarryOutPolicy::Refuse => {
-                        return Err(RecordingError::Projection {
-                            occurrence: first.occurrence,
-                            reason: "carry-out note requires explicit trim policy or continuation pass",
-                        });
-                    }
-                    CarryOutPolicy::TrimToSelection => {
-                        carry_out_trims.push((
-                            first_pos,
-                            LoopCarryOutTrim {
-                                occurrence: first.occurrence,
-                                start_pass: first.pass,
-                                trimmed_at_pass: last.pass,
-                                trimmed_end: last.end,
-                                closure: CarryOutTrimClosure::SyntheticSelectionEnd,
-                            },
-                        ));
-                        (
-                            true,
-                            PreviewLoopNoteEnding::TrimmedCarryOut(
-                                CarryOutTrimClosure::SyntheticSelectionEnd,
-                            ),
-                        )
-                    }
+            if last.continues {
+                if draft.carry_out == CarryOutPolicy::Refuse {
+                    return Err(RecordingError::Projection {
+                        occurrence: first.occurrence,
+                        reason: "carry-out note requires explicit trim policy or continuation pass",
+                    });
                 }
-            } else {
-                let ending = match last.ending {
-                    LoopSegmentEnding::KeyRelease => PreviewLoopNoteEnding::KeyRelease,
-                    LoopSegmentEnding::SyntheticClosure {
-                        key_held,
-                        pedal_held,
-                    } => PreviewLoopNoteEnding::SyntheticCaptureClosure {
-                        key_held,
-                        pedal_held,
+                carry_out_trims.push((
+                    first_pos,
+                    LoopCarryOutTrim {
+                        occurrence: first.occurrence,
+                        start_pass: first.pass,
+                        trimmed_at_pass: last.pass,
+                        trimmed_end: last.end,
                     },
-                    LoopSegmentEnding::LoopContinuation => {
-                        return Err(RecordingError::Projection {
-                            occurrence: first.occurrence,
-                            reason: "non-continuing segment cannot declare LoopContinuation ending",
-                        });
-                    }
-                };
-                (false, ending)
-            };
+                ));
+            }
 
             // Quantize onset ONCE on the joined note; preserve unrolled duration (TAKE-INV-004).
             // Per TAKE-INV-004, an onset that snaps outside the half-open target interval
             // `[source.start, source.end)` (including snapping to `source.end`) refuses rather
             // than silently deleting, truncating, or moving the note back into range.
-            let snapped = quantize(first.start.as_u64(), draft.quantization).map_err(|_| {
+            let snapped = quantize(first.start.as_u64(), draft.quantization).ok_or(
                 RecordingError::Projection {
                     occurrence: first.occurrence,
                     reason: "quantized onset overflows",
-                }
-            })?;
+                },
+            )?;
             if snapped < draft.source.start().as_u64() || snapped >= draft.source.end().as_u64() {
                 return Err(RecordingError::Projection {
                     occurrence: first.occurrence,
@@ -322,15 +257,12 @@ pub fn preview_loop_commit(
                 });
             }
             let relative = snapped - draft.source.start().as_u64();
-            let local = draft
-                .destination
-                .origin
-                .as_u64()
-                .checked_add(relative)
-                .ok_or(RecordingError::Projection {
+            let local = draft.destination.as_u64().checked_add(relative).ok_or(
+                RecordingError::Projection {
                     occurrence: first.occurrence,
                     reason: "mapped onset overflows",
-                })?;
+                },
+            )?;
             let overhangs_window = local
                 .checked_add(total_duration)
                 .is_none_or(|end| end > window.end().as_u64());
@@ -347,11 +279,7 @@ pub fn preview_loop_commit(
                         pitch: first.pitch,
                         velocity: first.velocity,
                     },
-                    ending,
-                    trimmed_carry_out,
                     overhangs_window,
-                    onset_error: first.onset_error,
-                    release_error: last.release_error,
                 },
             ));
 
@@ -370,21 +298,8 @@ pub fn preview_loop_commit(
     });
     carry_out_trims.sort_by_key(|(pass_pos, trim)| (*pass_pos, trim.occurrence));
 
-    let mut inserted_notes: Vec<PreviewLoopNote> = Vec::new();
-    inserted_notes
-        .try_reserve_exact(resolved.len())
-        .map_err(|_| RecordingError::Capacity("loop preview output allocation"))?;
-    for (_, note) in resolved {
-        inserted_notes.push(note);
-    }
-    let mut trims_out: Vec<LoopCarryOutTrim> = Vec::new();
-    trims_out
-        .try_reserve_exact(carry_out_trims.len())
-        .map_err(|_| RecordingError::Capacity("loop trim output allocation"))?;
-    for (_, trim) in carry_out_trims {
-        trims_out.push(trim);
-    }
-    let carry_out_trims = trims_out;
+    let inserted_notes = resolved.into_iter().map(|(_, note)| note).collect();
+    let carry_out_trims = carry_out_trims.into_iter().map(|(_, trim)| trim).collect();
 
     let replaced_notes = if draft.mode == NoteCommitMode::Replace {
         draft
@@ -408,6 +323,7 @@ pub fn preview_loop_commit(
     };
 
     Ok(LoopCommitPreview {
+        pattern: draft.pattern,
         window,
         mode: draft.mode,
         replaced_notes,

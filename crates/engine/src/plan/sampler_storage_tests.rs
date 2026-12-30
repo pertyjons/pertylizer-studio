@@ -3,7 +3,7 @@ use crate::{
     compile::{RenderConfig, compile},
     ir::{ExecutionScope, GraphIr, IrNodeKind, PortId, SignalDomain},
     profile::HostProfile,
-    quantities::{Amplitude, NormalizedValue, PreparedBytes},
+    quantities::{Amplitude, NormalizedValue},
     sample::{
         PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SampleFrame, SampleMap,
         SampleMapRef, SampleRef, SampleZone,
@@ -69,34 +69,5 @@ fn host_table_charge_includes_map_headers_and_nested_zone_payloads() {
         maps.iter()
             .map(|map| map.retained_bytes().get())
             .sum::<u64>()
-    );
-}
-#[test]
-fn map_bank_alone_refuses_both_continuation_paths_without_relying_on_pcm() {
-    // Fault injection isolates the new proof classification from PCM and node-kind guards.
-    let source = sampler_plan();
-    let ir = GraphIr::builder().build().unwrap();
-    let mut empty = compile(&ir, &RenderConfig::new(profile()))
-        .into_plan()
-        .unwrap();
-    let bytes = PreparedBytes::measured(u64::MAX);
-    let records = crate::quantities::RecordCount::measured(4096);
-    assert!(empty.prepare_exact_continuation(&empty, bytes).is_ok());
-    assert!(
-        empty
-            .prepare_structural_continuation(&empty, bytes, records)
-            .is_ok()
-    );
-    assert!(empty.prepared_samples.is_empty());
-    empty.prepared_sampler_maps = source.prepared_sampler_maps;
-    assert_eq!(
-        empty.prepare_exact_continuation(&empty, bytes).unwrap_err(),
-        ContinuationError::Plan
-    );
-    assert_eq!(
-        empty
-            .prepare_structural_continuation(&empty, bytes, records)
-            .unwrap_err(),
-        ContinuationError::Plan
     );
 }

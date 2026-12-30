@@ -191,6 +191,28 @@ fn a_take_is_recorded_reviewed_and_applied_as_one_step() -> TestResult {
 }
 
 #[test]
+fn a_take_that_lost_keys_can_be_applied() -> TestResult {
+    let mut lab = Lab::new(true)?;
+    let before = lab.notes();
+    lab.record()?;
+    lab.play(72, 1)?;
+    lab.play(76, 2)?;
+    // More keys at once than the queue holds end the take.
+    for _ in 0..=128 {
+        lab.key(79, true)?;
+    }
+    lab.until("review", |lab| lab.phase() == Phase::Review)?;
+    let message = lab.session.recorder.message.get()?;
+    assert!(message.contains("Some keys were lost"), "{message}");
+    lab.click("record-apply")?;
+    assert_eq!(lab.phase(), Phase::Ready);
+    assert!(lab.notes() >= before + 2);
+    lab.undo()?;
+    assert_eq!(lab.notes(), before);
+    Ok(())
+}
+
+#[test]
 fn a_take_survives_a_conflicting_edit() -> TestResult {
     let mut lab = Lab::new(true)?;
     lab.record()?;
@@ -249,7 +271,12 @@ fn step_record_leaves_the_keys_of_a_take_alone_from_the_start() -> TestResult {
 /// A Mod Grid keeps this pattern from looping on its own.
 #[test]
 fn recording_ends_when_the_loop_cannot_start() -> TestResult {
-    let mut lab = Lab::of(Song::mod_grid_lab().map_err(app_error)?)?;
+    let song = tracker_lab().map_err(app_error)?;
+    let mut project = song.core.snapshot().document().candidate();
+    for instrument in &mut project.instruments {
+        instrument.patch.graph.edges.clear();
+    }
+    let mut lab = Lab::of(Song::of(project).map_err(app_error)?)?;
     let before = lab.notes();
     for _ in 0..2 {
         lab.click("record")?;

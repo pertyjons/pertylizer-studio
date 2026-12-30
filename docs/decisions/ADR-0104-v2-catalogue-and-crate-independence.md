@@ -168,7 +168,7 @@ continue deepening V2's coupling to `synth_core` or violate the existing
   ADR-0102 (`pertylizer@3363410e:plans/v2/decisions/ADR-0102-best-effort-v1-project-import.md`) — prior DSP-ownership and
   best-effort import decisions.
 - **Uncertainty that could change this:** Writing `synth_script_v2` cleanly requires
-  preserving YAMS source-text compatibility and ADR-0008 / ADR-0060 deterministic
+  preserving YAMS source-text compatibility and ADR-0008 deterministic
   seeded execution across Control, Audio, and Note domains; if an unforeseen YAMS
   language ambiguity surfaces during Stage 0 slice 4, that ambiguity is resolved by a
   documented V2 language test rather than by linking `synth_script`.
@@ -265,7 +265,7 @@ native-catalogue-completion.md (`pertylizer@3363410e:plans/v2/native-catalogue-c
    front-end (lexer, parser, compiler, formatter, bounded portable storage) and the
    real-time-safe bytecode VM, built on `synth_core_v2` with zero V1 dependencies and
    inside the system-library-free closure. Existing YAMS source text stays valid for
-   native V2 documents, Note/Control/Audio scripts (preserving ADR-0008 and ADR-0060),
+   native V2 documents, Note/Control/Audio scripts (preserving ADR-0008),
    and Studio's script editor.
 7. **Test-only V1 comparison oracles remain explicitly permitted in
    `synth_project_v2` `[dev-dependencies]`.** `synth_engine_v2` drops all V1

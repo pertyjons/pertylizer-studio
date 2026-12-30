@@ -111,8 +111,6 @@ pub(crate) fn service_from_candidate(
                 ),
                 retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
                 preparation_bytes: PreparationByteCount::new(4_000_000),
-                copy_entities: perty_project::authoring::copy::CopyEntityCount::new(4096),
-                copy_choices: perty_project::authoring::copy::CopyChoiceCount::new(4096),
             },
         )
         .unwrap(),
@@ -342,9 +340,7 @@ fn queued_and_superseded_real_compiles_cannot_replace_current_exact_sound() {
 #[test]
 fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collection() {
     use perty_engine::{
-        host::session::transfer::replacement::{
-            PlanReplacementOutcome, RunningEditMode, RunningReplacementRequest,
-        },
+        host::session::transfer::replacement::{PlanReplacementOutcome, RunningReplacementRequest},
         quantities::EventCount,
     };
     use perty_project::authoring::operations::{NoteDraft, PatternTarget};
@@ -393,9 +389,7 @@ fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collecti
             RunningReplacementRequest {
                 profile: profile(),
                 transfer: transfer_limits(),
-                song_end: None,
                 maximum_timeline_events: EventCount::limit(100_000).unwrap(),
-                mode: RunningEditMode::Reset,
             },
             |_| Some(at),
         )
@@ -588,9 +582,7 @@ fn install_replacement(
     operations: Vec<ProjectOperation>,
 ) {
     use perty_engine::{
-        host::session::transfer::replacement::{
-            PlanReplacementOutcome, RunningEditMode, RunningReplacementRequest,
-        },
+        host::session::transfer::replacement::{PlanReplacementOutcome, RunningReplacementRequest},
         quantities::EventCount,
     };
     use perty_project::authoring::operations::AtomicEdit;
@@ -623,9 +615,7 @@ fn install_replacement(
             RunningReplacementRequest {
                 profile: profile(),
                 transfer: transfer_limits(),
-                song_end: None,
                 maximum_timeline_events: EventCount::limit(100_000).unwrap(),
-                mode: RunningEditMode::Reset,
             },
             |_| Some(at),
         )

@@ -4,7 +4,6 @@ mod note_rack_fixture;
 
 use perty_project::{
     authoring::{
-        copy::{CopyByteCount, CopyChoiceCount, CopyEntityCount, CopyLimits},
         note_rack::{NoteRackDraft, NoteRackStage},
         revision::{
             DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
@@ -324,49 +323,4 @@ fn strum_sorts_only_live_tones_and_keeps_original_bank_ordinals() {
         })
         .collect();
     assert_eq!(ordinals, vec![0, 2, 1]);
-}
-
-#[test]
-fn whole_independent_copy_retains_raw_selection_and_inactive_values() {
-    for (bank, raw, expected) in [
-        ([0, 4, 7, 127, -128, 42, -99, 1], 2_u32, vec![60, 64]),
-        (
-            [0, 4, 7, 11, -12, -5, 12, 19],
-            255_u32,
-            vec![60, 64, 67, 71, 48, 55, 72, 79],
-        ),
-    ] {
-        let (mut registry, owner) = open(config(&bank, json!({"prefix":raw}), 0));
-        let source = owner.snapshot();
-        let limits = CopyLimits {
-            selected_entities: CopyEntityCount::new(128),
-            binding_choices: CopyChoiceCount::new(128),
-            captured_document_bytes: CopyByteCount::new(1_000_000),
-            prepared_document_bytes: CopyByteCount::new(1_000_000),
-            referenced_asset_bytes: CopyByteCount::new(1_000_000),
-        };
-        let copied = registry
-            .copy_independent_with(
-                source.clone(),
-                &[],
-                limits,
-                |bytes| {
-                    bytes.fill(99);
-                    Ok(())
-                },
-                |bytes| {
-                    bytes.fill(2);
-                    Ok(())
-                },
-            )
-            .unwrap();
-        let snapshot = copied.snapshot();
-        assert_ne!(
-            snapshot.document().data().allocation.namespace(),
-            source.document().data().allocation.namespace()
-        );
-        assert_eq!(stored(snapshot.document()), stored(source.document()));
-        assert_eq!(pitches(snapshot.document()), expected);
-        assert!(owner.is_current(&source));
-    }
 }

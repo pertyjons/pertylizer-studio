@@ -44,50 +44,19 @@ use std::path::{Path, PathBuf};
 /// more: it is the only file in the region that **writes back** into a producer's own
 /// storage while the call runs, so an allocation there would be one the producing half
 /// never sees.
-/// `src/host/hot.rs` adds the simulated output callback, including silence and
-/// fault paths that run before entering the renderer.
 /// `src/host/session/hot.rs` adds ordered transport at each new quantum boundary.
-/// `ordered/admission.rs` adds fixed-slot serial admission and receipt moves used on audio.
-/// `ordered/transfer/hot.rs` adds owning packet handoff around that same serial runtime.
-/// ADR-0069 adds synthetic input admission, clock arithmetic and callback delegation.
-/// ADR-0070 adds the borrowed terminal signal and split input/audio callback wrapper.
-/// Structural continuation's authored note and parameter-group lookups are scanned;
-/// their cold preparation stays outside.
-const REGION: [&str; 81] = [
+const REGION: [&str; 54] = [
     "src/articulation/hot.rs",
-    "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
-    "src/recording/notes/loop_capture/ordered/input/hot.rs",
-    "src/recording/notes/loop_capture/ordered/input/clock.rs",
-    "src/recording/notes/loop_capture/ordered/input/capture/hot.rs",
-    "src/recording/notes/loop_capture/ordered/hot.rs",
-    "src/recording/notes/loop_capture/ordered/transfer/hot.rs",
-    "src/recording/notes/loop_capture/ordered/admission.rs",
-    "src/recording/notes/loop_capture/hot.rs",
-    "src/looping/journal/hot.rs",
-    "src/looping/hot.rs",
     "src/stream/crossing/hot.rs",
     "src/time/timeline.rs",
     "src/time/assignments.rs",
     "src/oversampling/hot.rs",
-    "src/recording/hot.rs",
-    "src/recording/pcm/hot.rs",
-    "src/recording/pcm/source/hot.rs",
-    "src/host/session/transfer/pcm/hot.rs",
-    "src/recording/notes/hot.rs",
-    "src/recording/notes/session/hot.rs",
-    "src/host/hot.rs",
     "src/host/session/hot.rs",
     "src/host/session/parameters_hot.rs",
     "src/host/session/transfer/hot.rs",
     "src/host/session/transfer/replacement/hot.rs",
     "src/host/session/transfer/replacement/running/hot.rs",
-    "src/host/session/source/hot.rs",
     "src/render/hot.rs",
-    "src/render/migration/hot.rs",
-    "src/render/continuation.rs",
-    "src/plan/note_binding/hot.rs",
-    "src/plan/prospective_binding/hot.rs",
-    "src/host/session/transfer/replacement/continuation/hot.rs",
     "src/render/slot.rs",
     "src/observe/hot.rs",
     "src/observe/transport/hot.rs",
@@ -101,9 +70,6 @@ const REGION: [&str; 81] = [
     "src/stream/live.rs",
     "src/host/live/hot.rs",
     "src/host/live/parameter_hot.rs",
-    "src/host/live/swap_hot.rs",
-    "src/host/audio_input/hot.rs",
-    "src/host/pulse/hot.rs",
     "src/node/kernels.rs",
     "src/inserts.rs",
     "src/convolution.rs",
@@ -130,7 +96,6 @@ const REGION: [&str; 81] = [
     "src/sample/selection/hot.rs",
     "src/plan/sampler_hot.rs",
     "src/script/hot.rs",
-    "src/authored/hot.rs",
     "src/tempo/hot.rs",
     "../script/src/eval.rs",
     "../script/src/bytecode.rs",
@@ -613,8 +578,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
                 .or_else(|| trimmed.strip_prefix("pub(in crate::host) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::identity) fn "))
                 .or_else(|| trimmed.strip_prefix("pub(in crate::identity) const fn "))
-                .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) fn "))
-                .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) const fn "))
                 .or_else(|| trimmed.strip_prefix("pub(crate) const fn "))
                 .or_else(|| trimmed.strip_prefix("pub(super) const fn "))
         })
@@ -654,9 +617,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "hypot",
         "sin_cos",
         "powi",
-        // ADR-0070's prepared AtomicU8 terminal signal: a load and one bounded
-        // exchange, no reset, allocation, lock or retry loop. Telemetry's `store` calls
-        // are single atomic writes.
+        // Telemetry's atomic calls are single reads and writes.
         // Arc is only borrowed.
         "load",
         "compare_exchange",
@@ -989,10 +950,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // Local fixed-storage eligibility and ordering closures, whose bodies are scanned.
         "eligible",
         "order",
-        // StreamControl field borrows, now owned exclusively by the authored render path.
+        // StreamControl field borrows, read by the live render path.
         "anchor",
         "minter_mut",
-        // PublicationArbiter reads a fixed six-entry ledger at a ProducerClass index.
+        // PublicationArbiter reads a fixed four-entry ledger at a ProducerClass index.
         "high_water",
         // StreamAnchor::locate is checked integer subtraction/addition over Copy newtypes.
         "locate",
@@ -1168,19 +1129,16 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "count_orphan_note_event",
         "count_oversized_callback",
         "count_publication_fault",
-        // DiagnosticsReport performs one saturating counter increment.
-        "count_authored_source_fault",
         // `PreparedRenderer::diagnostics` and `DiagnosticsReport::needs_reprepare` are
         // `const fn` field reads. The scheduler consults them before publishing so a dead
         // epoch is not faulted a second time, which is a read of state the loop already
         // owns rather than new work.
         "diagnostics",
         "count_clock_exhaustion",
-        // The offer path increments a saturating diagnostic counter, reads the
-        // candidate's Copy loop interval and matches the three exchange variants.
+        // The offer path increments a saturating diagnostic counter and matches the
+        // three exchange variants.
         // None of these operations transfers ownership or allocates.
         "count_refused_activation",
-        "loop_interval",
         "occupied",
         // Phase 2's additions: the compiled step's slots, the prepared table, and the
         // one method that moves a control. Each is a field read or an assignment.

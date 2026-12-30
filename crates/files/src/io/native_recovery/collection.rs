@@ -1,60 +1,33 @@
-//! Republish the selected closure before removing obsolete archives.
+//! Remove archives that no head selects.
 use super::*;
 
 impl RecoveryStore {
-    /// Every collection, including after a process restart, first republishes
-    /// the complete selected closure and its sidecar. Rereading is insufficient.
-    /// Unknown names, missing sidecars and corrupt closures never authorize deletion.
+    /// Remove the archives that a durably written head no longer selects.
     pub(crate) fn collect(
         &self,
         claim: &LineClaim,
-        observed: &ObservedHead,
-    ) -> Result<ObservedHead, CollectionFailure> {
+        head: &ObservedHead,
+    ) -> Result<(), RecoveryError> {
         let _operation = self.operation()?;
-        let path = self.check_head(claim, observed)?;
-        let confirmed = self.confirm_collection(&path, observed)?;
-        match self.remove_obsolete_archives(&path, &confirmed) {
-            Ok(()) => Ok(confirmed),
-            Err(source) => Err(CollectionFailure::Cleanup {
-                confirmed: Box::new(confirmed),
-                source,
-            }),
-        }
+        let path = self.check_head(claim, head)?;
+        self.remove_obsolete_archives(&path, head)
     }
-    fn confirm_collection(
+    /// After a restart, write the head again before removing anything: its last
+    /// write may not have reached the disk.
+    pub(super) fn collect_after_restart(
         &self,
-        path: &Path,
-        observed: &ObservedHead,
-    ) -> Result<ObservedHead, RecoveryError> {
-        let mut confirmed = observed.0.clone();
-        if let HeadState::Live {
-            capture,
-            digest: expected,
-            location,
-            ..
-        } = &mut confirmed.body
-        {
-            let decoded = self.decode_head(path, &observed.0)?;
-            let DecodedArchive::Native {
-                document, assets, ..
-            } = decoded
-            else {
-                return Err(RecoveryError::Integrity);
-            };
-            let next = ArchiveLocation::generate()?;
-            let actual = self.write_archive(path, next, &document, &assets, *capture)?;
-            if actual != *expected {
-                return Err(RecoveryError::Integrity);
-            }
-            *location = next;
-        }
-        self.write_head(path, Some(&observed.0), &confirmed)?;
-        Ok(ObservedHead(confirmed))
+        claim: &LineClaim,
+        head: &ObservedHead,
+    ) -> Result<(), RecoveryError> {
+        let _operation = self.operation()?;
+        let path = self.check_head(claim, head)?;
+        self.write_head(&path, Some(&head.0), &head.0)?;
+        self.remove_obsolete_archives(&path, head)
     }
     fn remove_obsolete_archives(
         &self,
         path: &Path,
-        confirmed: &ObservedHead,
+        head: &ObservedHead,
     ) -> Result<(), RecoveryError> {
         for entry in fs::read_dir(path)? {
             let entry = entry?;
@@ -68,7 +41,7 @@ impl RecoveryStore {
             let Ok(location) = ArchiveLocation::parse(token) else {
                 continue;
             };
-            if matches!(confirmed.0.body, HeadState::Live { location: selected, .. } if location == selected)
+            if matches!(head.0.body, HeadState::Live { location: selected, .. } if location == selected)
             {
                 continue;
             }

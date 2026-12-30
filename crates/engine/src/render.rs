@@ -15,13 +15,6 @@
 //! [`RenderError`]; a `debug_assert` cannot define release behaviour because it
 //! compiles out of the build that runs.
 
-#[cfg(feature = "simulated-ingress")]
-pub(crate) mod migration;
-#[cfg(feature = "simulated-ingress")]
-pub use migration::GlobalMigrationError;
-#[cfg(feature = "simulated-ingress")]
-pub(crate) use migration::PreparedGlobalMigration;
-
 mod shape;
 use crate::diagnostics::{CompileError, DiagnosticsReport, RenderError};
 use crate::node::kernels::{NodeState, TimedControl};
@@ -1230,7 +1223,6 @@ impl PreparedRenderer {
             .unwrap_or(&[])
     }
 
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn sampler_position(
         &self,
         node: crate::plan::NodeSlot,
@@ -1395,8 +1387,6 @@ impl PreparedRenderer {
 /// checked against. `tests/render_loop_purity.rs` reads it and fails on a lock, an I/O
 /// call, a logging macro, a panicking accessor, or an allocating construct — none of
 /// which the counting-allocator test can see for the three that do not allocate.
-#[cfg(feature = "simulated-ingress")]
-mod continuation;
 mod hot;
 
 /// The parameter slot, inside the scanned region for the reason its header gives.

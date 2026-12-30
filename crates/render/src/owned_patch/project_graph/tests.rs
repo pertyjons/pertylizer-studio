@@ -250,6 +250,13 @@ fn second_instrument(data: &mut ProjectCandidate) {
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
 }
 
+fn extras(watched: bool) -> Extras {
+    Extras {
+        watched,
+        unheard: BTreeSet::new(),
+    }
+}
+
 #[test]
 fn differing_rate_material_upper_bound_refuses_before_any_allocation() {
     let snapshot = grouped();
@@ -377,7 +384,7 @@ fn whole_project_raw_ir_keeps_both_instruments_and_one_master_after_the_sum() {
         profile(),
         &limits(),
         MixPolicy::FloatHeadroom,
-        true,
+        &extras(true),
     )
     .unwrap();
     assert_whole_project(&raw, &snapshot);
@@ -498,7 +505,7 @@ fn whole_project_request_and_instrument_order_do_not_rebind_targets_or_resources
         profile(),
         &limits(),
         MixPolicy::FloatHeadroom,
-        true,
+        &extras(true),
     )
     .unwrap();
     let mut candidate = snapshot.document().candidate();
@@ -514,7 +521,7 @@ fn whole_project_request_and_instrument_order_do_not_rebind_targets_or_resources
         profile(),
         &limits(),
         MixPolicy::FloatHeadroom,
-        true,
+        &extras(true),
     )
     .unwrap();
     assert_eq!(raw.ir.nodes(), second.ir.nodes());
@@ -543,7 +550,7 @@ fn whole_project_pcm_material_limit_is_checked_without_allocating_and_deduplicat
             profile(),
             &limits,
             MixPolicy::FloatHeadroom,
-            true,
+            &extras(true),
         ));
     });
     assert_eq!(measured.count_total, 0);
@@ -562,7 +569,7 @@ fn whole_project_pcm_material_limit_is_checked_without_allocating_and_deduplicat
         profile(),
         &limits,
         MixPolicy::FloatHeadroom,
-        true,
+        &extras(true),
     )
     .unwrap();
     assert_whole_project(&raw, &snapshot);
@@ -634,7 +641,7 @@ fn whole_project_distinct_pcm_is_relocated_and_each_zone_keeps_its_resource() {
         profile(),
         &limits(),
         MixPolicy::FloatHeadroom,
-        true,
+        &extras(true),
     )
     .unwrap();
     assert_reference_graph(&raw, &snapshot, MixPolicy::FloatHeadroom);
@@ -661,7 +668,7 @@ fn whole_project_distinct_pcm_is_relocated_and_each_zone_keeps_its_resource() {
             profile(),
             &limit,
             MixPolicy::FloatHeadroom,
-            true,
+            &extras(true),
         ));
     });
     assert_eq!(measured.count_total, 0);
@@ -681,7 +688,15 @@ fn whole_project_relocates_modulation_and_effect_chains_under_both_mix_policies(
         let snapshot = capture(data, single.assets().clone());
         let selected = requests(&snapshot);
         for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-            let raw = prepare(&snapshot, &selected, profile(), &limits(), policy, true).unwrap();
+            let raw = prepare(
+                &snapshot,
+                &selected,
+                profile(),
+                &limits(),
+                policy,
+                &extras(true),
+            )
+            .unwrap();
             assert_reference_graph(&raw, &snapshot, policy);
             assert_eq!(
                 raw.derived

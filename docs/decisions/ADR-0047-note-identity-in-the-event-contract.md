@@ -9,7 +9,7 @@
 | Last reviewed | 2026-09-01 |
 | Related | [ADR-0046](ADR-0046-destination-quantum-admission.md) clauses 3, 5 and 6; [ADR-0032](ADR-0032-sample-time-and-event-timestamps.md) clauses 17 and 20; [ADR-0021](ADR-0021-host-profile-and-admission-policy.md) part 3; ADR-0025 (`Proposed`, tuning); REV-P02 (`pertylizer@3363410e:plans/v2/reviews/phase-02-exit-review.md`)'s `NoteEdge` deviation row; REV-P03 (`pertylizer@3363410e:plans/v2/reviews/phase-03-exit-review.md`); `HOST-INV-009`; `HOST-INV-013`; `HOST-INV-018`; `HOST-INV-021`; `SOUND-INV-016` |
 | Supersedes | — |
-| Superseded by | [ADR-0072](ADR-0072-finite-live-audition-and-count-in.md) amends clause 7 for its finite exclusive consumer only; [ADR-0050](ADR-0050-transport-activation.md) amends clause 7 for transport activation; [ADR-0064](ADR-0064-concurrent-compiled-session-handoff.md) amends clause 8 for stopped readmission of isolated compiled notes; [ADR-0048](ADR-0048-note-obligations-across-plan-replacement.md) resolves the open obligation of clause 8 for the owners it names; [ADR-0065](ADR-0065-exclusive-sample-exact-loop-owner.md) amends the loop scope for its exclusive owner |
+| Superseded by | [ADR-0050](ADR-0050-transport-activation.md) amends clause 7 for transport activation; [ADR-0048](ADR-0048-note-obligations-across-plan-replacement.md) resolves the open obligation of clause 8 |
 
 ## Current transition outcome — 2026-10-21
 

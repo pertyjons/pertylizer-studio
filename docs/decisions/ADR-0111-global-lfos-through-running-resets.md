@@ -7,7 +7,7 @@
 | Phase | 10D |
 | Created | 2026-12-27 |
 | Last reviewed | 2026-12-27 |
-| Related | ADR-0009, ADR-0082, ADR-0083 |
+| Related | ADR-0009, ADR-0082 |
 | Supersedes | — (amends ADR-0009 and ADR-0082 for global LFO state only) |
 | Superseded by | — |
 

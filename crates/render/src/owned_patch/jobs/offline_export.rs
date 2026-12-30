@@ -52,17 +52,17 @@ pub fn admit_arrangement_analysis<P>(
     admit(jobs, service, expected, request)
 }
 
-/// Compile the accepted native capture without opening an audio device.
+/// Compiles the arrangement without an audio device. Returns what it plays without.
 pub fn inspect_arrangement(
     snapshot: &ProjectSnapshot,
     rate: DeviceSampleRate,
-) -> std::result::Result<(), JobError> {
+) -> std::result::Result<Option<String>, JobError> {
     let end = arrangement_end(snapshot)?;
     let (host, request) = request(snapshot, rate, end)?;
     let placements = selected_sources(snapshot, &request)?;
-    let _program = compile(snapshot, &placements, host, request.limits, request.mix)
+    let program = compile(snapshot, &placements, host, request.limits, request.mix)
         .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
-    Ok(())
+    Ok(missing(program.dispositions()))
 }
 
 pub fn arrangement_end(snapshot: &ProjectSnapshot) -> std::result::Result<SongTick, JobError> {
@@ -145,18 +145,6 @@ pub(super) fn request(
     Ok((profile, request))
 }
 
-pub(super) fn settings(
-    rate: DeviceSampleRate,
-) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
-    settings_with(rate, NativeHostSettings::prepare)
-}
-
-pub(crate) fn audition_settings(
-    rate: DeviceSampleRate,
-) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
-    settings_with(rate, NativeHostSettings::prepare_audition)
-}
-
 pub(crate) fn pattern_source_limits()
 -> std::result::Result<(NoteTransformLimits, NoteClockSegmentCount), JobError> {
     Ok((
@@ -173,9 +161,8 @@ pub(crate) fn pattern_source_limits()
     ))
 }
 
-fn settings_with(
+pub(crate) fn settings(
     rate: DeviceSampleRate,
-    prepare_profile: fn(NativeHostSettings, PcmShape) -> std::result::Result<HostProfile, JobError>,
 ) -> std::result::Result<(NativeHostSettings, HostProfile, NativeLimits), JobError> {
     let source_rate = SourceSampleRate::try_from(rate).map_err(preparation)?;
     let channels = SourceChannelCount::try_from(2).map_err(preparation)?;
@@ -189,14 +176,11 @@ fn settings_with(
         )
         .map_err(preparation)?,
     };
-    let profile = prepare_profile(
-        host,
-        PcmShape::new(
-            source_rate,
-            channels,
-            SourceFrameCount::try_from(1).map_err(preparation)?,
-        ),
-    )?;
+    let profile = host.prepare(PcmShape::new(
+        source_rate,
+        channels,
+        SourceFrameCount::try_from(1).map_err(preparation)?,
+    ))?;
     let (source, clock) = pattern_source_limits()?;
     let limits = NativeLimits {
         passes: SourcePassCount::new(4096),

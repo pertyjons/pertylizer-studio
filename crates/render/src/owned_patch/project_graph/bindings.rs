@@ -29,6 +29,24 @@ pub(in super::super) fn requested_instance(
         .ok_or_else(|| unsupported(track.id, "unbound instrument"))
 }
 
+/// The instrument that a clip plays, if the clip can play at all.
+pub(in super::super) fn checked_request(
+    snapshot: &ProjectSnapshot,
+    request: &PlacementSourceRequest,
+) -> Result<InstrumentId> {
+    let check = || {
+        let placed = source_placement(snapshot, request)?;
+        if placed.transpose.as_semitones().as_f32().abs() > 127.0 {
+            return Err(unsupported(
+                placed.id,
+                "transpose outside supported keyboard-offset domain",
+            ));
+        }
+        requested_instance(snapshot, request)
+    };
+    check().map_err(|fault: Fault| fault.in_part(Part::Clip(request.placement())))
+}
+
 impl<'a> ProjectBindings<'a> {
     pub(in super::super) fn prepare(
         snapshot: &'a ProjectSnapshot,
@@ -58,21 +76,7 @@ impl<'a> ProjectBindings<'a> {
                     "program stop disagreement",
                 ));
             }
-            let placed = source_placement(snapshot, request)?;
-            let _ = requested_instance(snapshot, request)?;
-            if placed.transpose.as_semitones().as_f32().abs() > 127.0 {
-                return Err(unsupported(
-                    placed.id,
-                    "transpose outside supported keyboard-offset domain",
-                ));
-            }
-            let _pattern = snapshot
-                .document()
-                .data()
-                .patterns
-                .iter()
-                .find(|p| p.id == placed.pattern)
-                .ok_or_else(|| unsupported(placed.id, "pattern"))?;
+            let _ = checked_request(snapshot, request)?;
         }
         let value = Self { snapshot, requests };
         for binding in value.iter() {

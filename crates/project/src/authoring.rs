@@ -211,8 +211,5 @@ pub mod recording;
 /// Canonical symbolic analysis and composition proposals below frontend DTOs.
 pub mod symbolic;
 
-/// Snapshot-bound staged identity mapping for the central duplication service.
-pub mod copy;
-
 /// Snapshot-qualified construction of canonical pattern processor-rack graphs.
 pub mod note_rack;

@@ -3,14 +3,6 @@ use super::*;
 
 #[derive(Debug, thiserror::Error)]
 pub enum NativeServiceError {
-    #[error(transparent)]
-    Recording(#[from] perty_project::authoring::recording::RecordingError),
-    #[error("loop arming failed ({arm}) and the recording owner could not close ({close})")]
-    LoopArmRollback {
-        #[source]
-        arm: Box<perty_project::authoring::recording::RecordingError>,
-        close: Box<perty_project::authoring::recording::RecordingError>,
-    },
     #[error("project edit requires complete admission: {0:?}")]
     IncompleteEdit(Vec<perty_project::authoring::operations::OperationDiagnostic>),
     #[error(transparent)]

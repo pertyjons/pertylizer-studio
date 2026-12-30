@@ -758,38 +758,3 @@ fn control_out1_matches_bare_out_across_partitions_and_refuses_out2() {
         "unexpected diagnostics: {err:?}"
     );
 }
-
-#[test]
-fn authored_runtime_note_binds_implicit_cr_internally_and_requires_external_beat() {
-    let rate = SampleRate::new(48_000.0).expect("rate");
-    // Dynamic `lag` introduces implicit `Context::Cr`, which V2 Note binds internally.
-    let dynamic_lag =
-        identity().compile_note("out.vel = lag(note_vel, 0.05 + note_vel)", rate, &[]);
-    assert!(
-        dynamic_lag.is_ok(),
-        "V2 authored-runtime Note must bind implicit Cr internally: {dynamic_lag:?}"
-    );
-    // `pulse(4)` introduces implicit `Context::Beat`, which V2 authored-runtime Note
-    // treats as an explicit external binding (distinct from native project Note's tick/960).
-    let unbound_pulse = identity().compile_note("out.vel = pulse(4)", rate, &[]);
-    assert!(
-        unbound_pulse.is_err(),
-        "V2 authored-runtime Note must require an explicit external Beat binding for pulse"
-    );
-    let bound_pulse = identity().compile_note(
-        "out.vel = pulse(4)",
-        rate,
-        &[perty_engine::script::ScriptBinding {
-            input: perty_script::compile::SourceInput::Context(
-                perty_script::symbols::Context::Beat,
-            ),
-            source: perty_engine::script::ScriptSource::Constant(
-                perty_engine::quantities::ParameterValue::new(0.0).expect("beat"),
-            ),
-        }],
-    );
-    assert!(
-        bound_pulse.is_ok(),
-        "V2 authored-runtime Note accepts pulse when Beat is explicitly bound: {bound_pulse:?}"
-    );
-}

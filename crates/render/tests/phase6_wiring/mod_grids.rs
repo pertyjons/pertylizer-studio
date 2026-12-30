@@ -350,10 +350,7 @@ fn slice4_general_mod_grids() {
     bad_cand.mod_grids.push(bad_grid);
     bad_cand.allocation = batch.candidate_snapshot(&auth).unwrap();
     let bad_snap = registry.open(bad_cand, assets).unwrap().snapshot();
-    assert!(
-        ArrangementPreview::prepare(&bad_snap, DeviceSampleRate::DVD_QUALITY, || false).is_err(),
-        "ThisTrackPitch Mod Grid target must refuse explicitly"
-    );
+    plays_without(&bad_snap, "track pitch");
 }
 
 /// A project at a limit of its own plays as before, only without signals to observe.

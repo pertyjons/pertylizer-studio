@@ -360,14 +360,6 @@ fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_ad
 
 pub(crate) mod owned_patch_cases;
 
-mod runtime_protocol;
-mod standalone_runtime_probe;
-
-mod native_template_runtime_controls;
-mod native_template_runtime_host;
-mod standalone_template_runtime_probe;
-mod template_runtime_protocol;
-
 #[test]
 fn all_shared_builtin_tunings_survive_native_codec_and_reach_actual_core_playback() {
     use perty_engine::ir::ExecutionScope;

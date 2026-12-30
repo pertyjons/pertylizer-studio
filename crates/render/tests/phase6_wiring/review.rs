@@ -288,10 +288,7 @@ fn round3_review_regressions() {
     );
     tm_cand.allocation = batch.candidate_snapshot(&auth).unwrap();
     let tm_snap = registry.open(tm_cand, assets).unwrap().snapshot();
-    assert!(
-        ArrangementPreview::prepare(&tm_snap, DeviceSampleRate::DVD_QUALITY, || false).is_err(),
-        "seeded TuringMachine in Mod Grid must be explicitly refused rather than discarding seed"
-    );
+    plays_without(&tm_snap, "cannot use a grid seed");
 
     // 5. f64 Euclidean internal clock stays within 1 sample after ~60 seconds at 127 BPM (48 kHz).
     {
@@ -493,8 +490,8 @@ fn round3_review_regressions() {
                 DeviceSampleRate::DVD_QUALITY,
                 CutoffControls::Disabled,
             )
-            .is_err(),
-            "Audition::prepare must refuse non-foldable Mod Grids instead of silently omitting them"
+            .is_ok(),
+            "an instrument plays on its own without the grids of the song"
         );
     }
 }

@@ -1,12 +1,10 @@
 use super::*;
 use perty_project::{
-    authoring::{copy::*, revision::*},
+    authoring::revision::*,
     automation::AbsoluteTarget,
     mod_grid::*,
     timeline::{MixParameter, RelativeTarget},
 };
-
-mod copy;
 
 fn open(
     registry: &mut OpenInstanceRegistry,
@@ -23,20 +21,6 @@ fn open(
 }
 fn registry() -> OpenInstanceRegistry {
     OpenInstanceRegistry::new(OpenInstanceCount::new(32))
-}
-fn limits() -> CopyLimits {
-    complete_copy_conformance::limits()
-}
-fn policies() -> CopyPolicies {
-    CopyPolicies {
-        project: RootProjectIntentCopy::KeepDestination,
-        master: MasterBusCopy::KeepDestination,
-        clock: TransportClockCopy::KeepDestination,
-        editor: EditorProjectIntentCopy::KeepDestination,
-    }
-}
-fn mapped<I: PersistentId>(plan: &CopyIdentityPlan, id: I) -> I {
-    plan.remap_owned(&plan.qualify_owned(id).unwrap()).unwrap()
 }
 fn patch_sampler(data: &ProjectCandidate) -> NodeId {
     data.instruments[0]

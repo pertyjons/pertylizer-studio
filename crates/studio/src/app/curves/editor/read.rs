@@ -39,7 +39,7 @@ impl Editor {
             ),
             Subject::Pattern(_) => (
                 "Select a pattern",
-                "Add a lane to automate this pattern. Loop cannot play a pattern with lanes",
+                "Add a lane to automate this pattern. Loop plays without lanes",
             ),
         };
         let Some(shown) = Curves::shown(&snapshot, inputs.subject, inputs.lane) else {

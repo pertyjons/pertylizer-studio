@@ -9,7 +9,7 @@ use crate::{
     logical::ProjectNamespace,
     quantities::{
         Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
-        PreparedBytes, SampleRate, Seconds, VoiceCount,
+        SampleRate, Seconds, VoiceCount,
     },
     time::FrameCount,
 };
@@ -257,28 +257,6 @@ fn group_rebuild_requires_a_plan_and_preserves_the_original_owner() {
     assert!(matches!(
         table.rebuild(HeldNoteCount::measured(3), plan.note_producer_ranges()),
         Err(IdentityError::GroupRebuildRequiresPlan)
-    ));
-    assert_eq!(format!("{table:?}"), before);
-}
-#[cfg(feature = "simulated-ingress")]
-#[test]
-fn grouped_continuation_refusals_keep_the_original_identity_owner() {
-    let plan = grouped_plan();
-    let table = IdentityTable::from_admitted_plan(&plan).unwrap();
-    let before = format!("{table:?}");
-    let other = grouped_plan();
-    let allowance = PreparedBytes::limit(1_000_000).unwrap();
-    assert!(matches!(
-        plan.prepare_exact_continuation(&other, allowance),
-        Err(crate::plan::ContinuationError::VoiceGroupPolicy)
-    ));
-    assert!(matches!(
-        plan.prepare_structural_continuation(
-            &other,
-            allowance,
-            crate::quantities::RecordCount::measured(1000)
-        ),
-        Err(crate::plan::ContinuationError::VoiceGroupPolicy)
     ));
     assert_eq!(format!("{table:?}"), before);
 }

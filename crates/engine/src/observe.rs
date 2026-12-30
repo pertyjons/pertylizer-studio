@@ -20,8 +20,8 @@
 //! how many were evicted and how far behind the newest quantum it still stands
 //! (`HOST-INV-019`'s expose-the-loss condition, at the API).
 //!
-//! A live stream takes the store the same way, through `LiveInputStream::render_observed`
-//! (behind `simulated-ingress`); moving what a read returns to another thread is the
+//! A live stream takes the store the same way, through `LiveInputStream::render_observed`;
+//! moving what a read returns to another thread is the
 //! host's, bounded and non-blocking.
 //!
 //! Here a subscription is made between render calls by the same caller that hands the store

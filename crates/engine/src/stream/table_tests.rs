@@ -85,7 +85,6 @@ fn candidate(pair: &mut Pair) -> Box<TransportActivation> {
             ActivationRequest {
                 at: SampleTime::ZERO,
                 position: PlanPosition::ZERO,
-                loop_interval: None,
             },
         )
         .unwrap()

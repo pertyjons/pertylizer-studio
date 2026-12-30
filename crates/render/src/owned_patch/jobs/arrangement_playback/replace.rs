@@ -114,6 +114,7 @@ impl ArrangementPlayback {
             params: mut new_params,
             observation: new_observation,
             lfos: new_lfos,
+            missing: mut param_warning,
             ..
         } = *compiled;
         let next_plan = std::sync::Arc::clone(&plan);
@@ -140,10 +141,8 @@ impl ArrangementPlayback {
                 RunningReplacementRequest {
                     profile: self.host,
                     transfer: self.transfers,
-                    song_end: None,
                     maximum_timeline_events: EventCount::limit(REPLACEMENT_TIMELINE_LIMIT)
                         .map_err(preparation)?,
-                    mode: RunningEditMode::Reset,
                 },
                 |_| Some(at),
             )
@@ -159,7 +158,6 @@ impl ArrangementPlayback {
             };
         }
 
-        let mut param_warning = None;
         let mut planned_version = self.version;
         let mut deferred_overrides = BTreeMap::new();
         if !new_params.is_empty() {

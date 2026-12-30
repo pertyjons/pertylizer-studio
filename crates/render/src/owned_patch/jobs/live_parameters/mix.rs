@@ -236,8 +236,7 @@ impl LiveParameterTable {
             }
         }
 
-        // Master volume fader: omit when any Mod Grid targets master volume (either statically
-        // folded into `MasterFader` by `master_gain_for_route` or modulated at runtime) so live
+        // Master volume fader: omit when any Mod Grid targets master volume, so live
         // base-volume edits never strip modulation; edits fall back to running replacement.
         let master_modulated = data.mod_grids.iter().any(|grid| {
             grid.data().nodes.iter().any(|node| {

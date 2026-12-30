@@ -6,7 +6,7 @@
 | Phase | 1–10B |
 | Created | 2026-08-19 |
 | Last reviewed | 2026-12-29 |
-| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0021, ADR-0023, ADR-0025, ADR-0026, ADR-0027, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0042, ADR-0043, ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0050, ADR-0051, ADR-0055, ADR-0059, ADR-0065, ADR-0080, ADR-0083, ADR-0104, ADR-0105, ADR-0106, ADR-0107 |
+| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0021, ADR-0023, ADR-0025, ADR-0026, ADR-0027, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0042, ADR-0043, ADR-0046, ADR-0047, ADR-0048, ADR-0049, ADR-0050, ADR-0051, ADR-0059, ADR-0080, ADR-0104, ADR-0105, ADR-0106, ADR-0107 |
 | Invariant prefix | `SOUND` |
 | Supersedes | — |
 | Superseded by | — |
@@ -60,7 +60,6 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0049](../decisions/ADR-0049-tempo-ramp-law.md) | A tempo ramp interpolates the beat's length, not the tempo number, so the conversion stays inside the four operations |
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md) | A rendering stream moves to a new mapping through one activation value adopted whole at a quantum boundary |
 | [ADR-0051](../decisions/ADR-0051-locate-catch-up-gate-exception.md) | A gate held by an open note is restored as `ZERO`, and a crossing release keeps its gate-down |
-| [ADR-0055](../decisions/ADR-0055-refuse-unimplemented-loop-playback.md) | A loop-bearing activation is refused at the runtime offer until sample-exact wrapping exists; the interval cannot become active-but-unenforced state |
 | [ADR-0059](../decisions/ADR-0059-velocity-composition.md), [ADR-0107](../decisions/ADR-0107-instrument-velocity-filter.md) | Velocity scales the envelope, the voice output and the multimode filter cutoff, each with its own sensitivity |
 | [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | The engine depends on no V1 crate |
 | [ADR-0106](../decisions/ADR-0106-instrument-oversampling.md) | Instrument voice-sum exit, qualified conversion filters and composed latency |
@@ -76,9 +75,6 @@ storage assigned to compiled signal lifetimes.
 3. **SOUND-INV-003 — Immutable plan.** A compiled plan is immutable during
    rendering. Each renderer instance owns separate mutable node and stream
    state.
-   [ADR-0083](../decisions/ADR-0083-native-compiled-voice-continuation.md) permits
-   a checked immutable-plan binding exchange at a quantum boundary while retaining
-   actual state for its exact native layout/program case. It mutates neither plan.
 4. **SOUND-INV-004 — Host-profile admission.** A plan exceeding its
    `HostProfile` or `RenderLimits` is refused before rendering with an
    attributable resource report. Rendering never truncates the admitted plan to
@@ -265,14 +261,8 @@ storage assigned to compiled signal lifetimes.
     A rebuild while an obligation from the outgoing table is outstanding is **refused**.
     Rejecting the eventual release would contradict ADR-0046 clause 3's guarantee that
     an accepted obligation is never refused later, and stranding it would leave a note
-    nothing can release. Compatible continuation retains the actual table and its
-    minters. Live reset explicitly releases outgoing obligations under their
-    original table before successful collection. Stopped isolated readmission
-    returns the whole old owner and retires its compiled notes with its own
-    minter and registry. Running isolated reset terminally fences that owner
-    at the fade end before the same joint cold retirement. No external release
-    entitlement survives either isolated owner. None of these operations is
-    an in-place rebuild.
+    nothing can release. A running reset gives the new plan an owner and a table of its own, and
+    the old owner ends with its notes after the fade. It is not an in-place rebuild.
     A foreign
     table never gains authority merely because the plan changed.
 
@@ -295,8 +285,6 @@ storage assigned to compiled signal lifetimes.
 18. **SOUND-INV-018 — Transport activation.** Moving a rendering stream to a new
     plan mapping through an ordinary seek happens through
     **one activation value**, built off the audio thread and adopted whole.
-    The exclusive compiled-loop owner uses the consumer-specific
-    [sample-exact boundary](#exclusive-compiled-loops) under ADR-0065.
     [ADR-0050](../decisions/ADR-0050-transport-activation.md) supplies it.
 
     **The effective point is a quantum boundary.** An activation names a requested
@@ -313,22 +301,8 @@ storage assigned to compiled signal lifetimes.
     implies the other: a request one frame past a boundary offered against a clock
     already at the next one is late and displaced by nothing.
 
-    The **loop interval** in the candidate request is admitted when the candidate is built, on
-    two counts that answer to two records. ADR-0046 clause 4 checks the periodic
-    extension of `[start, end)` against the compiled share. `SOUND-INV-017`'s producer
-    range is checked over the same pass: the notes it holds open at one instant may not
-    exceed what the compiled note producer is admitted for. The subject of both is the
-    pass a **wrap** replays — anchored at the loop's start, beginning with nothing
-    sounding because the boundary mass release ends the previous pass, and counting a
-    crossing release as the bare gate-down it is rather than as a note contract it ends.
-    Neither bound implies the other.
-
-    Ordinary activation-based loop playback **fails closed** under ADR-0055. The interval can pass
-    these off-thread checks, but offering its activation returns
-    `LoopPlaybackUnsupported` with the interval named, increments the refused-
-    activation counter and changes neither active schedule nor loop state. The
-    separate exclusive owner enables loop playback under ADR-0065; this guard
-    remains required on ordinary schedulers and compiled sessions.
+    **The transport has no loop.** The pattern loop of Studio is `PatternLoopPlayback` in
+    `perty-render`.
 
     **The adopted anchor is `(effective, requested position)`.** The engine-time half
     is snapped; the plan-position half is not, because moving it would seek somewhere
@@ -350,17 +324,13 @@ storage assigned to compiled signal lifetimes.
     frames, 1.33 ms at 48 kHz; what a listener hears is that plus the stream's
     existing `Q`-frame output latency, so an on-time request can be heard as much as
     `Q + (Q - 1)` = 127 frames late, about 2.65 ms at 48 kHz. Only the first `Q - 1`
-    of those is new. Sample-exact looping belongs to the exclusive owner below.
-
-    **A repeating wrap keeps its ideal phase.** ADR-0065 supplies this mechanism
-    only to the exclusive owner. Ordinary activation keeps ADR-0055's guard.
+    of those is new.
 
     What quantum granularity buys beyond implementability is admission. Shares are
     charged per destination quantum, so a boundary-aligned activation puts the old
     stream's last events and the new stream's first events in **different quanta**;
     the junction is admissible under the two admissions the streams already passed
-    and needs no third rule. A sample-exact activation would need a junction check
-    in the shape of ADR-0046 clause 4's periodic loop extension.
+    and needs no third rule. A sample-exact activation would need a junction check.
 
     **Neither carry is touched.** The output carry holds audio for engine samples
     strictly before the clock, and the effective point is at or after the clock, so
@@ -384,9 +354,7 @@ storage assigned to compiled signal lifetimes.
     and the locate catch-up batch. No runtime half owns a tempo map: positions are
     placed when a stream is admitted, so a tempo edit arrives as a newly placed
     schedule. ADR-0050 clause 3 puts the map in this set when a consumer replaces one
-    during playback, and none does. A candidate may also carry a requested loop
-    interval, but ADR-0055 refuses it before adoption and active loop state is absent
-    from both ordinary transport halves. The stream's arbiter is neither carried
+    during playback, and none does. The stream's arbiter is neither carried
     nor swapped — ADR-0046 clause 2 admits exactly one per stream, so an adopted
     schedule inherits the latched identity of the schedule it replaces. The identity
     table is not swapped either: both schedules mint from the one table, which is
@@ -394,12 +362,12 @@ storage assigned to compiled signal lifetimes.
 
     **Failure leaves the stream exactly as it was, and refusal happens at the offer
     rather than at adoption.** Most checks run while the candidate is built: admission
-    of the stream and of the loop, placement against the new anchor, and stamping.
-    **Offering** the candidate can refuse for exactly eight further reasons: a schedule
+    of the stream, placement against the new anchor, and stamping.
+    **Offering** the candidate can refuse for exactly seven further reasons: a schedule
     paired with another stream's renderer, a schedule paired with a renderer of another
     identity table, a stream that has already faulted, a stale epoch, a candidate stamped
-    against another identity table, unsupported loop playback, an occupied exchange slot,
-    and a superseded sequence. Each leaves the state in force. **Six of the eight
+    against another identity table, an occupied exchange slot,
+    and a superseded sequence. Each leaves the state in force. **Five of the seven
     increment the refusal counter; the two pairing refusals do not**, and they are checked
     first: the counters belong to the stream that was offered to, and that renderer is not
     this schedule's half.
@@ -611,12 +579,9 @@ storage assigned to compiled signal lifetimes.
     building of candidates; the audio-thread half owns the clock, the carries, node
     state, the **live-note registry** and adoption. That split is what lets a
     candidate be built while the stream renders, without a lock the real-time rules
-    forbid. SOUND-INV-030 adds an exclusive authored owner that takes both fresh
-    halves onto one render thread and exposes no concurrent control or activation.
-    [ADR-0072](../decisions/ADR-0072-finite-live-audition-and-count-in.md) adds the
-    simulated audition owner: one immutable plan, one live producer of at
-    most eight voices, no stealing and no activation. Only bounded live offers and
-    identity operations run on that callback; preparation still runs off-thread.
+    forbid. `LiveInputStream` is an exclusive owner of both halves, for keys that are played: one immutable
+    plan, one live producer and no activation. Only bounded live offers and identity
+    operations run on its callback; preparation still runs off-thread.
 
     Its sealed `ReleaseGroup` carries distinct owned identities. One source
     operation spends Session for Stop or Live for panic/sustain lift. Gate and
@@ -625,18 +590,6 @@ storage assigned to compiled signal lifetimes.
     and frees minter entries at offer time; the renderer's separate registry applies
     the event in sample order. This exception permits subsequent identity reuse in
     that order, and grants no hold redemption across activation.
-    [ADR-0073](../decisions/ADR-0073-continuous-simulated-live-input.md) makes its
-    observation cells reusable, adds channel bend and a separate parameter lane.
-    Pending traces reconcile after settled input or joined recovery before sealing.
-    [ADR-0009](../decisions/ADR-0009-plan-swap-crossfade-and-latency.md) adds a
-    separate two-owner simulation: fresh epoch, copied physical-key tombstones and
-    controllers, a Q-frame fade and rendered old-note release before retirement.
-    It transfers no minter identity and adds no output carry.
-    [ADR-0074](../decisions/ADR-0074-concurrent-live-host-and-duplex-capture.md)
-    adds a bounded concurrent host mailbox. Unstaged observations move into fresh
-    owner cells; completed old-epoch outcomes remain until raw reconciliation.
-    Stop prevents subsequent installation, and candidate refusal preserves playback.
-    Compatible DSP state migration remains outside this consumer.
 19. **SOUND-INV-019 — Tempo conversion law.** The tempo map converts a musical
     position into a `PlanPosition` and never into an engine time. Its law uses only
     the four IEEE-754 arithmetic operations, comparison, and rounding, per
@@ -696,13 +649,11 @@ storage assigned to compiled signal lifetimes.
 20. **SOUND-INV-020 — Same-sample application order.** Two events carrying the
     same render position apply in the publication pass's **declared drain order**,
     and the unit of order is the producer rather than the capacity class an event
-    is charged to. The pass drains session and transport, then compiled, then
-    authored runtime in plan declaration order, then live ingress in queue order;
+    is charged to. The pass drains session and transport, then compiled,
+    then live ingress in queue order;
     each producer is drained in one contiguous block and in its own emission
-    order; where one position holds several producers they are ordered by plan
-    declaration order; and a renderer-internal emission applies after every
-    external event at that position, because the rendering of that quantum is what
-    produced it.
+    order; and where one position holds several producers they are ordered by plan
+    declaration order.
 
     **A live parameter write is charged to the session share but has its own position.**
     The compiled session drains its parameter lane after the compiled timeline, so a
@@ -1014,7 +965,7 @@ storage assigned to compiled signal lifetimes.
     Activation ends note-source state. For a controller source it restores both the last
     override and the last optional controller value, never a flattened result, in one sealed
     `ControllerRestore` event. During arrangement playback, a live value that the caller has
-    set replaces the catch-up value of its parameter, on a seek and on a loop wrap. Catch-up therefore still costs one event per addressable
+    set replaces the catch-up value of its parameter, on a seek. Catch-up therefore still costs one event per addressable
     parameter; clearing a controller after a seek reveals the pre-seek automation value.
     New source parameters use `Smoothing::None`; no amplitude smoothing policy changes.
 
@@ -1156,7 +1107,7 @@ storage assigned to compiled signal lifetimes.
     later release pairs with the newest open note of that key, the taking one, under this
     invariant's pairing rule; the taking note's own release is then the one dropped. **The
     choice is made off the audio thread**, by the one pairing authority every walk holds —
-    stamping's two passes, an activation's history and suffix, a loop's repeating pass — and
+    stamping's two passes, an activation's history and suffix — and
     the loop receives the fade, the reset and the delayed note-on as timed events, so its work
     is the expansion it already does plus one multiply per frame on the fading instance. **The
     expansion is charged**: a reset's controls against the timed-control scratch beside a
@@ -1454,87 +1405,6 @@ storage assigned to compiled signal lifetimes.
     per-voice limit. The transitive real-time scan includes the VM, scalar builtins and
     PRNG; allocation counting starts before the first evaluation.
 
-## Exclusive compiled loops
-
-ADR-0065 amends SOUND-INV-018 and the loop scope of ADR-0032, ADR-0046,
-ADR-0047, ADR-0050 and ADR-0055. `CompiledLoopStream` exclusively owns the
-renderer, control/minter, normalized initial suffix and full repeating pass.
-Its immutable entry must lie in the positive half-open interval; entry exactly
-at the end starts pass one at the start. It exposes no ordinary activation, live/authored
-ingress or mutable owner split.
-
-The owner accepts a stealing plan. Preparation resolves each steal into a fade, a
-reset and a note-on bound to the taken identity index, and reserves three events per
-source event for them. A voice still fading at a wrap is reset there instead of
-released. ADR-0065 was accepted for plans without stealing and no decision record
-covers this extension; confirming it is an open decision.
-
-Each fixed 64-sample quantum has one typed position map shared by prepass and
-main kernels, one sealed publication and one renderer call. Wraps occur at the
-exact end sample, including several wraps within one quantum. They publish
-held-note releases before destination catch-up before new compiled events.
-Each new note-on mints a fresh three-component identity from the sole minter;
-releases advance or retire its generation. A separate checked u64 pass identity
-is scoped to the stream epoch. A wrap never replays a stamped activation or
-restores a minter copy, and needs no control-thread preparation or collection.
-
-The source-history compiler supplies catch-up and pairing for both templates. Every prepared
-target has a restore row. A gate held by a source note immediately before the destination
-restores zero, including when later automation wrote it; a crossing release retains its
-required physical gate write, on the instances no later note holds, and its missing note
-contract is counted. Initial and full-pass omitted release/expression counts are observable
-separately and exclude source events at/after loop end.
-
-Each actual held-note release consumes one Session event, beside one boundary
-operation and every catch-up row. This replaces the single mass-release charge
-only for this loop owner. Compiled events consume their own share. Admission
-checks both the full periodic pass and the initial suffix-to-first-wrap junction,
-plus existing producer polyphony limits. The arbiter stores one quantum under
-the real profile, including when maximum host callbacks are shorter than Q.
-Additional retained template, token, held-note and boundary storage has an
-explicit conservative byte budget; it does not bound transient compilation.
-
-SOUND-INV-024's activation-seeding exception remains for ordinary activations.
-A loop wrap does not seed all slots: quantum-rate restores obey normal next-Q
-response and declared smoothing, while sample-rate controls, notes and kernel
-positions act on the exact sample. DSP state otherwise continues across a wrap.
-Normal Q priming latency and carry remain unchanged.
-
-A snapshot describes the next render step, not delivered audio or hardware time.
-Position equal to loop end means a wrap is pending at the next quantum. Borrowed
-last-call boundary observations identify epoch, sample, previous/next pass and
-interval; consumers must read them before the next successful call replaces them.
-They are not a concurrent recording queue. A terminal clock/pass/generation,
-publication or prepared-state fault silences the whole outer callback, invalidates
-both carries and retains its cause for all later calls. Owners remain retained for
-off-thread destruction. Ordinary output-shape refusal preserves state; oversized
-callbacks are terminal under the existing renderer contract.
-
-The optional `JournaledLoopStream` exclusively retains a finite sequence of successful render
-boundaries under [ADR-0065](../decisions/ADR-0065-exclusive-sample-exact-loop-owner.md). Pass
-exhaustion ends observation while playback continues. A failed outer call contributes neither
-boundaries nor a new acknowledged render frontier. Retained terminal results and journal reads
-cannot renew the admitted pass budget. This observation wrapper supplies no source fence or
-raw recording segmentation.
-
-[ADR-0067](../decisions/ADR-0067-ordered-serial-loop-recording.md) enables a separate
-[finite ordered recording owner](spec-host-io-lifecycle.md#ordered-serial-loop-recording)
-through a crate-private quantum control hook. Its one Play uses the admitted initial
-restore; Stop precedes a pending wrap, freezes the loop position and renders idle quanta.
-SOUND-INV-024's parameter law is unchanged: idle advances no DSP state and cannot resume.
-Stop requests a `Finished` journal endpoint, committed only with a successful whole
-callback. Standalone rendering still plays every quantum, and the first journal terminal
-remains immutable. No raw mutable renderer/minter split is exposed.
-
-The [finite transfer consumer](spec-host-io-lifecycle.md#finite-loop-recording-transfer) in
-ADR-0068 keeps the whole serial renderer, journal and recorder under one exclusive audio
-owner. `looping::tests` guards this section: see
-`samples_and_pass_boundaries_match_the_oracle_across_host_partitions`,
-`held_notes_end_before_each_new_pass_and_fresh_generations_never_alias`,
-`session_admission_checks_exact_capacity_one_over_and_initial_suffix_junction`,
-`exact_loop_reissues_the_stolen_lane_and_cuts_a_fade_at_wrap` and
-`terminal_validation_and_pass_exhaustion_latch_and_silence_the_whole_callback`.
-
 ## Types and ownership
 
 A compiled plan is immutable. Each renderer owns its mutable node and stream
@@ -1581,8 +1451,7 @@ compiler-folded coefficients use the audio sample rate. `first_sample` is one on
 on the first evaluation of newly prepared or explicitly reset state. Voices run
 including idle intervals. An explicit voice reset restarts only that voice at the
 reset's exact sample, with the same identity-derived seed under SOUND-INV-028's
-experimental or PID-INV-005 canonical law. Neither law replaces ADR-0060's
-authored Note occurrence seeding.
+experimental or PID-INV-005 canonical law.
 
 The compiler reports raw bytecode dispatches multiplied by the actual admitted instances and
 Q. Separately, an advisory counts one VM work unit per dispatch plus three candidate
@@ -1601,87 +1470,6 @@ must observe zero allocations on the first and subsequent renders at configured 
 and voice count. Removing Q, the oversampling factor or the maximum-voice multiplier, or
 ignoring ScaleSnap's bounded inner loop, must change the independently counted advisory. Any
 failed assertion blocks acceptance.
-
-### SOUND-INV-030 — Note YAMS and its authored source
-
-ADR-0060 governs this source. A Note script is a stateless one-note transformation with an
-Event output. Its ordinary graph step captures numeric Control bindings and local resolved
-ramp heads during quantum q for invocations in q+1. This is semantic node state, independent
-of arena reuse and observation taps. At preparation, constants and local defaults initialize
-their sources; external parameter reads initialize from the target's prepared base; connected
-signals initialize to zero. The VM runs once per due input, before the next quantum's shared
-publication seals. No event timestamp is delayed to compensate for this explicit Q input
-latency. Base, Automated and PreviousResolved bindings select the same named parameter layers
-as other scripts, captured during q. Local knobs retain stable parameter identities and use
-the central pipeline. Note bindings reject per-sample audio, missing sources, cycles and
-invalid scope with source diagnostics.
-
-The source is `AuthoredNoteStream`: one shared Global or InstrumentInstance Note script, one
-non-compiled authored producer, one note target and no stealing. It exclusively owns both
-fresh stream halves, its tempo map and the only arbiter after preparation. There is no
-concurrent control half, runtime offer, activation, seek, live ingress, second Note source or
-compiled note stream. It explicitly receives an admitted compiled stream containing only
-SetParameter and Controller writes. The ordinary scheduler prepares those writes and drains
-them under Compiled into the same window as the authored source. A plain stream refuses a plan
-containing a Note script.
-
-The complete immutable raw input list is admitted before playback. Each input
-has a stable authored occurrence ID, absolute musical start, separate
-pattern-relative ScriptTick, key, velocity, optional finite duration and a
-mandatory later cut. ScriptTick and ScriptDuration have the explicit initial
-u16 tick domain, exactly representable as f32. `None` becomes the language's -1
-until-cut sentinel. A cut is attached to its occurrence, never a list or voice
-index. Duplicate IDs, unordered starts, non-forward cuts, invalid target or
-unsupported producers refuse the complete source before playback.
-
-For N inputs in total, admission requires N at most the producer's identity range, distinct
-destination gate instances and hold entitlement, and 2N at most both destination_occupancy and
-retained_future. Pending reservations transfer to materialized obligations: pending inputs
-plus actual held releases never exceed N. Same-batch on/off charges both events to
-AuthoredRuntime and takes no hold. A later release takes one hold on start and redeems it
-under Release. Processing follows event time, with releases before starts at a tie; an index
-is never freed at a future time before an earlier start is minted. Every possible finite
-output end tick is checked against the tempo map and anchor before playback, including
-monotonicity of rounded positions. The map has at most 32 segments. The source owns fixed
-occurrence records and records pending, held, future and reservation peaks; publication
-records the actual per-class destination peaks. The program's reported maximum evaluations per
-quantum is destination_occupancy / 2, which covers N even when all inputs coincide. This
-conservative finite-source bound is not an unbounded song-streaming contract.
-
-Each invocation resets registers using project, NodeId, ScriptStateId, shared
-instance zero and AuthoredOccurrenceId. No seed includes plan order/revision,
-identity-table ID or the voice eventually assigned to its output. Negative
-velocity explicitly drops the note; finite pitch rounds/clamps to 0..127,
-velocity to 0..1, written duration to the declared maximum, and gate to 0..1.
-Non-negative written duration is rounded to an integer tick and clamped first;
-that integer is multiplied by gate and rounded again to the effective integer
-duration. For example, 2.5 ticks with gate 0.5 becomes 3 then 2 ticks. Negative duration holds
-until the mandatory cut; every finite release is also bounded by that cut.
-Zero effective duration suppresses a zero-length note. The shared VM retains
-its existing finite-store rule (non-finite arithmetic becomes zero at StoreOut).
-A non-finite result escaping that VM boundary is a terminal producer defect.
-
-The source stamps exact engine time as `TimeSource::Authored`, which is not
-ingress and has no hardware horizon. A late authored event, late compiled write
-in this owner's window, over-declaration, identity failure or publication failure
-ends the stream: silence the complete host callback, invalidate carries, set
-needs_reprepare and retain the named producer/fault. The authored-source counter
-counts every source terminal; publication_faults increments only when publication
-itself failed. Any renderer refusal after producer state advances is also terminal,
-so it cannot retry a partly consumed source. Later calls remain silent
-and refuse. Runtime capacity never trims playback or increments a Live drop.
-
-EVD-0020 qualified this source. No product path uses it: only `perty-engine`'s own tests
-compile a Note script or open the stream. Saved Note Grids, including their scripts, are
-expanded into compiled notes by `perty-project` before playback. Keeping or removing the
-source is an open decision.
-
-Falsifiers are bit-identical generated traces and audio under whole, Q-sized,
-one-frame and irregular callbacks; exact local/signal capture and release-class
-oracles; zero allocator activity on first and subsequent maximum-source renders;
-whole-source pre-playback refusal at N+1; and whole-callback terminal silence
-for forged late, invalid and overfull producers. A missed cut, changed seed,
-callback-dependent invocation or violated sum blocks acceptance.
 
 ### SOUND-INV-031 — The mix channel and explicit summing
 
@@ -2097,8 +1885,14 @@ compensation follow `SOUND-INV-035`, including alignment with the main input.
 Project lowering resolves a saved sidechain tap on a channel or a return bus at its
 saved position: PreEffects, PostEffects, PreFader or PostFader. PostEffects and PreFader
 both read the last insert. It connects every compressor in the instrument's insert chain
-whose sidechain is enabled. A missing source is refused by identity, the master bus is
-refused as a source, and a cyclic tap is refused rather than given an inferred delay.
+whose sidechain is enabled. A source that does not play, the master bus, the
+instrument's own output and a tap that closes a circle are left unconnected and reported.
+No delay is inferred.
+
+Lowering leaves out what cannot play and compiles the rest: an instrument, a clip, an
+automation lane, a Mod Matrix row, a Mod Grid module or cable, or a sidechain. Each one is
+named in the program's dispositions. A project where nothing can play is refused with the
+first reason.
 
 The explicit native `FeedbackDelay` boundary follows
 [ADR-0033](../decisions/ADR-0033-graph-feedback-delay-boundary.md). Its node and sole input
@@ -2233,7 +2027,7 @@ explicit activation.
 | SOUND-INV-015 | `every_kernel_admits_exactly_one_channel_on_every_port`, `the_widening_writes_every_channel_of_every_frame`. Nothing checks that every stereo kind has a two-channel kernel test. |
 | SOUND-INV-016 | `a_note_on_takes_effect_at_its_declared_sample`, `a_note_off_takes_effect_at_its_declared_sample`, `an_edge_mid_ramp_starts_from_the_level_that_frame_would_have_had`, `a_note_edge_survives_any_host_block_partition`, `a_gate_addressed_as_a_parameter_lands_on_the_same_sample_as_a_note`, `a_late_note_edge_takes_effect_at_its_clamped_render_position`, `a_parameter_change_takes_effect_at_the_next_quantum_boundary`. |
 | SOUND-INV-017 | `a_reused_index_supersedes_the_identity_that_held_it`, `an_index_whose_generations_run_out_is_retired_and_counted`, `an_eroded_range_is_not_reported_as_over_emission`, `producer_ranges_are_disjoint`, `a_rebuild_is_refused_while_an_obligation_is_outstanding`, `issue_table_id_is_unique_under_concurrent_last_ids_and_refuses_permanently`, `an_orphan_release_is_counted_rather_than_silently_skipped`, `an_occurrence_from_another_plan_is_refused_rather_than_applied`. Gap: the report names the latest orphan only and counts the rest, so the count is not split by producer. |
-| SOUND-INV-018 | `the_effective_point_is_the_same_under_every_host_partition`, `an_activation_offered_after_its_time_has_passed_is_late`, `an_offer_is_refused_when_it_supersedes_a_state_no_longer_in_force`, `an_offer_paired_with_another_streams_renderer_counts_nothing`, `a_foreign_same_epoch_candidate_returns_to_its_original_control`, `a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it`, `exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_a_candidate`, `ordinary_activation_refuses_loops_despite_the_separate_exclusive_owner`. |
+| SOUND-INV-018 | `the_effective_point_is_the_same_under_every_host_partition`, `an_activation_offered_after_its_time_has_passed_is_late`, `an_offer_is_refused_when_it_supersedes_a_state_no_longer_in_force`, `an_offer_paired_with_another_streams_renderer_counts_nothing`, `a_foreign_same_epoch_candidate_returns_to_its_original_control`, `a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it`, `exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_a_candidate`. |
 | SOUND-INV-019 | `a_constant_tempo_maps_a_beat_to_its_exact_frame`, `a_half_frame_position_rounds_away_from_zero_rather_than_truncating`, `the_conversion_uses_only_the_four_operations`, `a_ramp_with_equal_endpoints_is_bit_identical_to_a_step`, `a_ramp_lasts_its_beats_times_the_mean_of_its_two_periods`, `a_position_does_not_move_backwards_in_sampled_windows_of_a_steep_ramp`, `the_tempo_inside_a_ramp_is_the_reciprocal_of_the_interpolated_period`, `a_tempo_whose_period_overflows_is_refused_at_construction`. |
 | SOUND-INV-020 | `a_note_and_its_release_at_one_render_position_apply_in_the_order_they_were_offered`, `a_live_value_beats_the_timeline_in_the_same_quantum`, `release_group_is_atomic_sample_exact_and_preserves_reused_identity_order`. Gap: no test pins the full order of producers, or that the events of one producer stay together, at one sample. |
 | SOUND-INV-021 | Binding and tuning: `two_playable_nodes_in_two_islands_of_one_scope_are_bound_apart`, `a_notes_magnitudes_are_in_force_on_the_sample_its_gate_rises`. Laws: `the_envelope_scales_its_level_by_v1s_sensitivity_law`, `a_velocity_scaler_applies_v1s_output_law_after_the_envelope`, `instrument_filter_velocity_matches_an_explicit_cutoff_at_the_same_note_velocity`, `attack_curve_shapes_progress_and_preserves_exact_frame_count`, `mid_segment_release_retrigger_and_partition_invariance_under_curves`. Glide: `all_oscillator_kinds_glide_and_are_partition_invariant`. |
@@ -2245,10 +2039,9 @@ explicit activation.
 | SOUND-INV-027 | `an_lfo_on_the_frequency_is_the_sine_driven_by_the_composed_value_at_each_boundary`, `the_pre_pass_holds_the_sources_and_every_composition_ahead_of_the_main_walk`, `a_source_inside_its_targets_scope_is_refused_for_want_of_a_reduction`, `a_random_shape_is_refused_until_a_seed_exists`, `a_steal_resets_the_taken_voices_modulator_and_leaves_the_others`, `stage8_previous_quantum_per_voice_isolation_and_single_voice_reset`, `tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held`. |
 | SOUND-INV-028 | `time_varying_control_and_local_automation_are_partition_invariant`, `local_parameter_identity_survives_reordering_and_never_retargets_renames`, `failed_compile_preserves_the_parameter_namespace`, `binding_failures_name_the_authored_source`, `explicit_base_and_automated_sources_select_distinct_layers`, `random_program_seed_survives_recompile_and_declaration_order`, `a_control_script_defers_a_steal_reset_to_the_next_quantum_for_only_that_voice`, `yams_control_allocates_nothing_at_the_profiles_voice_and_block_maximum`. |
 | SOUND-INV-029 | `audio_state_advances_per_sample_under_every_partition`, `stereo_bindings_read_both_channels_at_each_sample`, `bare_stereo_duplicates_but_an_unwritten_channel_is_silent`, `first_sample_and_time_integration_use_the_audio_clock`, `audio_work_uses_actual_cadence_and_the_configured_voice_ceiling`, `an_audio_script_resets_at_the_taken_voices_exact_sample`, `yams_audio_allocates_nothing_at_the_profiles_voice_and_block_maximum`. |
-| SOUND-INV-030 | `seeded_notes_and_audio_are_partition_invariant`, `note_context_captures_local_automation_and_signal_on_the_quantum_clock`, `same_batch_charges_both_authored_and_later_release_redeems_a_hold`, `one_past_input_refuses_the_whole_source_before_playback`, `forged_late_and_overfull_sources_are_terminal_not_live_drops`, `first_and_repeated_authored_callbacks_allocate_nothing_at_the_admitted_maximum`. |
 | SOUND-INV-031 | `a_channel_scales_each_side_by_the_fader_and_v1s_pan_law_bit_for_bit`, `a_mute_silences_the_channel_from_the_sample_it_lands_on_and_releases_from_its_own`, `a_sum_above_full_scale_is_preserved_in_float`, `a_summed_port_adds_its_cables_in_ascending_source_identity`, `a_channel_count_over_the_profile_is_refused_by_name_and_counted_from_the_plan`, `a_channelled_render_is_the_same_bits_under_every_host_partition`. Gap: no test found that a saved instrument's fader and pan reach the render under this law. |
 | SOUND-INV-032 | `a_balance_scales_each_side_by_the_level_and_v1s_balance_law_bit_for_bit`, `a_balance_mute_silences_from_its_sample_writes_positive_zero_and_releases_from_its_own`, `a_trim_scales_every_sample_by_its_level_and_a_write_moves_it_at_the_next_boundary`, `a_soft_clip_passes_the_knee_unchanged_and_shapes_above_it_by_v1s_law_bit_for_bit`, `a_hard_clamp_holds_full_scale_and_passes_bits_within_it`, `mapped_velocity_is_independent_of_sampler_velocity_and_saturation_is_an_explicit_request` (which policy places the stages). |
-| SOUND-INV-033 | `only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames` (every kind's latency and tail), `a_distortion_shapes_each_sample_by_v1s_law_bit_for_bit`, `a_delay_reads_writes_and_blends_by_v1s_law_bit_for_bit` (Mono), `delay_impulses_reach_the_authored_frame_and_channel`, `synced_tap_reads_step_and_linear_period_at_the_mapped_frame`, `a_delay_decays_below_60_db_within_its_declared_tail`, `an_instrument_scope_delays_line_survives_a_stolen_voice`, `a_delays_history_is_charged_as_the_renderer_allocates_it`. |
+| SOUND-INV-033 | `only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames` (every kind's latency and tail), `a_distortion_shapes_each_sample_by_v1s_law_bit_for_bit`, `a_delay_reads_writes_and_blends_by_v1s_law_bit_for_bit` (Mono), `delay_impulses_reach_the_authored_frame_and_channel`, `a_delay_decays_below_60_db_within_its_declared_tail`, `an_instrument_scope_delays_line_survives_a_stolen_voice`, `a_delays_history_is_charged_as_the_renderer_allocates_it`. |
 | SOUND-INV-034 | `a_post_fader_send_forms_v1s_gain_in_v1s_order_bit_for_bit`, `a_pre_fader_send_is_the_signal_times_the_level_and_its_mute_silences_it_from_its_sample`, `a_bus_send_taps_the_clipped_output_and_a_chain_renders_v1s_laws_in_order`, `two_buses_sending_into_each_other_are_refused_naming_a_closing_cable`, `the_mixer_scopes_are_held_to_their_shape_by_name`, `admission_counts_buses_and_the_busiest_channels_sends_from_the_plan`, `slice2_return_buses_sends_and_return_sidechains` (lowering, with a muted channel). |
 | SOUND-INV-035 | `unequal_paths_arrive_aligned_and_report_the_scheduled_delay`, `declining_compensation_preserves_and_reports_the_skew`, `serial_latencies_sum_and_an_unconnected_latency_does_not_reach_output`, `path_latency_overflow_is_refused_by_node`, `compensation_charges_its_stereo_history_and_inserted_record`, `a_steal_resets_authored_and_inserted_latency_histories_for_only_the_taken_instance`, `a_latency_reset_invalidates_history_without_clearing_the_line`, `every_decimation_phase_meets_the_delay_tail_dc_and_alias_contract` (oversampling). |
 | SOUND-INV-036 | `detector_changes_gain_without_becoming_an_audible_input`, `detector_latency_aligns_main_audio_and_is_independent_of_callback_size`, `a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_reset`, `muted_source_changes_a_second_channels_detector_between_pre_and_post_fader`, `recurrence_has_exact_quantum_delay_under_every_partition_and_declaration_order`, `automatic_compensation_and_unbroken_cycles_are_refused_by_identity`. `compressor_follows_its_gain_law_with_both_detectors` compares every sample with the written law. |

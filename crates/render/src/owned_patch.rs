@@ -16,7 +16,7 @@ use convert::{
     unit,
 };
 pub use fault::{Disposition, Fault};
-use fault::{checked, unsupported};
+use fault::{Part, checked, missing, note, unsupported};
 use limits::check_pcm_profile;
 pub use limits::{MixPolicy, NativeLimits, SourcePassCount};
 #[cfg(test)]
@@ -65,8 +65,7 @@ use perty_project::{
 pub use program::NativeProgram;
 use route::{
     Binding, CompilerBindings, GraphRoute, PerformanceStage, bind_instance, compiler_bindings,
-    master_gain, master_gain_for_route, performance_stages, source_placement, track_lane,
-    validate_settings,
+    master_gain, performance_stages, source_placement, track_lane, validate_settings,
 };
 use sockets::{authored_outlet, control_mixer_input_port, oscillator_audio_modulation_port};
 use std::collections::{BTreeMap, BTreeSet};
@@ -132,20 +131,11 @@ fn compile_route(
     if let GraphRoute::Arrangement(binding) = &route
         && (!snapshot.document().data().returns.is_empty()
             || binding.tracks().any(|track| !track.sends.is_empty())
-            || mod_grids::has_general_mod_grids(snapshot))
+            || !snapshot.document().data().mod_grids.is_empty())
     {
         return Err(unsupported(
             instance.id,
             "returns, sends, or general Mod Grids require whole-project compilation",
-        ));
-    }
-    if let Some(tap) = &instance.performance.sidechain
-        && effects::detector_edge_count(instance) != 0
-        && tap.owner != perty_project::document::AudioTapOwner::Channel(instance.channel.id)
-    {
-        return Err(unsupported(
-            instance.id,
-            "sidechain source outside the single instrument",
         ));
     }
     let ready = lower_graph_ir(snapshot, route, host, limits, policy)?;

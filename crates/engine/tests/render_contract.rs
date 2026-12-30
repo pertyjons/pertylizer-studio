@@ -688,8 +688,8 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
     // partially render, or grow to absorb it.
     let host = profile(256, ChannelLayout::Mono);
     let mut limits = common::defaults_for(&host);
-    // Eight, not six and not four. ADR-0046 clause 1 partitions the cap into six positive
-    // producer shares, so no profile can represent a per-quantum cap below six — and since
+    // Eight, not six and not four. ADR-0046 clause 1 partitions the cap into four positive
+    // producer shares, so no profile can represent a per-quantum cap below four — and since
     // the session snapshot became admission-checked, the share it is checked against must
     // cover this plan's prepared-target count plus the boundary mass release, which for a
     // sine is `2 + 1`. So the smallest cap this fixture can use is five ones plus a session
@@ -713,12 +713,10 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
             perty_engine::profile::ProducerShares::new(
                 perty_engine::quantities::EventCount::limit(1).expect("positive"),
                 perty_engine::quantities::EventCount::limit(1).expect("positive"),
-                perty_engine::quantities::EventCount::limit(1).expect("positive"),
                 // The session share alone is above one, and it is why the cap is eight: this
                 // fixture exercises the per-quantum event capacity, and the session snapshot
                 // is now admitted against a sine's prepared-target count plus one.
                 perty_engine::quantities::EventCount::limit(3).expect("positive"),
-                perty_engine::quantities::EventCount::limit(1).expect("positive"),
                 perty_engine::quantities::EventCount::limit(1).expect("positive"),
                 perty_engine::quantities::EventCount::limit(1).expect("positive"),
             )
@@ -729,7 +727,6 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
         limits.mixing(),
         limits.memory(),
         limits.script(),
-        limits.recording(),
         limits.cost(),
     )
     .expect("only the event capacity changed");

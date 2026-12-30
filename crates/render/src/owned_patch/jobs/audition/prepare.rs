@@ -98,7 +98,7 @@ impl Audition {
         let requested = key
             .map(|note| mapped_key(note, range, transpose))
             .transpose()?;
-        let (_, host, limits) = offline_export::audition_settings(rate)?;
+        let (_, host, limits) = offline_export::settings(rate)?;
         let host = host
             .with_stealing_release_headroom(voices)
             .map_err(preparation)?;
@@ -128,16 +128,7 @@ impl Audition {
                 .find(|&key| check_pitch(&tuning, key, rate).is_ok())
                 .ok_or_else(|| preparation("No playable key in the instrument range"))?
         };
-        let source = SimulatedNoteInput::new(
-            EndpointId::new("Studio patch preview".into()).map_err(preparation)?,
-            InputLimits {
-                cells: InputCapacity::new(KEYS.get()).map_err(preparation)?,
-                bytes: PreparedBytes::measured(65536),
-            },
-        )
-        .map_err(preparation)?
-        .begin()
-        .map_err(preparation)?;
+        let source = ConnectionGeneration::issue().map_err(preparation)?;
         let max_slots = usize::try_from(
             host.limits()
                 .events()
@@ -191,6 +182,7 @@ impl Audition {
         };
         let plan = graph.plan.clone();
         let samplers = samplers::resolve(snapshot, instance, &graph, host)?;
+        unavailable = missing(&graph.dispositions).or(unavailable);
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
         let mut stream =
             LiveInputStream::prepare(graph.plan, host, graph.target, &[source], KEYS, HOST_BYTES)

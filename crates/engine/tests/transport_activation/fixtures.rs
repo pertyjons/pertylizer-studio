@@ -147,7 +147,6 @@ pub(super) fn request(at: u64, position: u64) -> ActivationRequest {
     ActivationRequest {
         at: SampleTime::new(at),
         position: PlanPosition::new(position),
-        loop_interval: None,
     }
 }
 
@@ -192,86 +191,6 @@ pub(super) fn single_note_plan() -> CompiledPlan {
         &gated_constant(1),
         common::profile(TOTAL as u64, ChannelLayout::Mono),
     )
-}
-
-/// Two gated stages in series, so a plan has **two** note slots.
-///
-/// One slot cannot exhibit ADR-0051 clause 5's crossing release at all: a release takes the
-/// most recent unclosed on edge for its own slot, so on a single-slot plan the crossing
-/// branch is reachable only when nothing is open — and then no count it could lower is
-/// non-zero. Two slots let one note be open while the other's release crosses into the pass.
-pub(super) fn two_gated_stages(simultaneous: u32) -> GraphIr {
-    GraphIr::builder()
-        .node(
-            SOURCE,
-            IrNodeKind::Constant {
-                level: Amplitude::new(1.0).expect("finite"),
-            },
-            ExecutionScope::Voice,
-        )
-        .node(
-            ENVELOPE,
-            IrNodeKind::Envelope {
-                attack: Seconds::new(0.0).expect("not negative"),
-                decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedValue::FULL,
-                release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
-                shaping: perty_engine::voice::EnvelopeShaping::LINEAR,
-            },
-            ExecutionScope::Voice,
-        )
-        .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Voice)
-        // In **another scope**, and it has to be: `SOUND-INV-021` binds a note's
-        // magnitudes by execution scope, so two playable nodes sharing one would each move
-        // the other's velocity and admission refuses the plan. Nothing here plays a
-        // magnitude; the scope is what keeps the two notes independently addressable.
-        .node(
-            SECOND_ENVELOPE,
-            IrNodeKind::Envelope {
-                attack: Seconds::new(0.0).expect("not negative"),
-                decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedValue::FULL,
-                release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: perty_engine::quantities::NormalizedValue::FULL,
-                shaping: perty_engine::voice::EnvelopeShaping::LINEAR,
-            },
-            ExecutionScope::InstrumentInstance,
-        )
-        .node(
-            SECOND_AMPLIFIER,
-            IrNodeKind::Amplifier,
-            ExecutionScope::InstrumentInstance,
-        )
-        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
-        .connect(
-            (SOURCE, PortId::FIRST),
-            (AMPLIFIER, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .connect(
-            (ENVELOPE, PortId::FIRST),
-            (AMPLIFIER, perty_engine::node::AMPLIFIER_CONTROL),
-            SignalDomain::Control,
-        )
-        .connect(
-            (AMPLIFIER, PortId::FIRST),
-            (SECOND_AMPLIFIER, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .connect(
-            (SECOND_ENVELOPE, PortId::FIRST),
-            (SECOND_AMPLIFIER, perty_engine::node::AMPLIFIER_CONTROL),
-            SignalDomain::Control,
-        )
-        .connect(
-            (SECOND_AMPLIFIER, PortId::FIRST),
-            (OUTPUT, PortId::FIRST),
-            SignalDomain::Audio,
-        )
-        .declaring(common::compiled_notes(simultaneous))
-        .build()
-        .expect("a readable plan")
 }
 
 /// The `gated_constant` voice with a sine in place of the constant, so the restored pitch is

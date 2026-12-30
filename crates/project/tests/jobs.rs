@@ -86,8 +86,6 @@ fn service() -> ApplicationService<()> {
                 ),
                 retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
                 preparation_bytes: PreparationByteCount::new(4_000_000),
-                copy_entities: perty_project::authoring::copy::CopyEntityCount::new(1024),
-                copy_choices: perty_project::authoring::copy::CopyChoiceCount::new(1024),
             },
         )
         .unwrap(),

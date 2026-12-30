@@ -77,19 +77,6 @@ pub enum RecoveryError {
     NoCapture,
 }
 
-/// Collection failures preserve whether a replacement head is already durable.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum CollectionFailure {
-    #[error(transparent)]
-    Unconfirmed(#[from] RecoveryError),
-    #[error("recovery head is durable but obsolete archive cleanup failed: {source}")]
-    Cleanup {
-        confirmed: Box<ObservedHead>,
-        #[source]
-        source: RecoveryError,
-    },
-}
-
 /// One independent lifetime lock. Dropping it releases the kernel claim.
 /// The coordination file is never unlinked by this implementation.
 pub(crate) struct LineClaim {

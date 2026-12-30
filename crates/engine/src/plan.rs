@@ -11,13 +11,6 @@
 //! capacity reaching the audio thread without having passed admission is a defect
 //! rather than a fallback.
 
-#[cfg(feature = "simulated-ingress")]
-pub(crate) mod continuation;
-#[cfg(feature = "simulated-ingress")]
-pub(crate) mod note_binding;
-#[cfg(feature = "simulated-ingress")]
-pub use continuation::ContinuationError;
-
 use crate::ir::{NodeId, ParameterId};
 use crate::node::NoteMagnitude;
 use crate::node::kernels::{ControlIndex, Kernel, MAX_AUXILIARY_OUTPUTS, MAX_INPUTS, PreparedNode};
@@ -1332,7 +1325,7 @@ impl SampleSlot {
 ///
 /// Unlike a bare [`PreparedSlot`], this binding retains its plan and node when copied.
 /// A binding that combines two owners is detected and refused when used. Private fields keep owner, node
-/// and address together; host continuation normalizes a checked binding only for comparison.
+/// and address together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct NotePreparedBinding {
@@ -1522,8 +1515,6 @@ pub struct CompiledPlan {
     node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
     /// Stable authored non-voice identity and exact scope to runtime state.
     non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
-    /// Exact authored identity/scope/layout, including voices, for a continuation proof.
-    authored_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     /// `SOUND-INV-022`'s taps, derived from the nodes' declarations; indexed by [`TapSlot`].
@@ -1581,16 +1572,6 @@ pub struct CompiledPlan {
     note_producer_holds: Vec<EventCount>,
     voice_group_grants: Vec<crate::ir::VoiceGroupGrant>,
     grouped_voice_policy: bool,
-    /// Admitted authored source declarations, retaining their authored order and envelopes.
-    ///
-    /// ADR-0046 clause 6 makes hold entitlements disjoint across admitted non-compiled
-    /// producers, and an entitlement is per producer rather than per claimant. Admission
-    /// checks that a producer's authored sources fit its entitlement, but admission cannot
-    /// see the renderer-ingress stores prepared later — so without this list the live store
-    /// could claim the same producer and spend the same holds a second time. An independent
-    /// review found exactly that: the authored link proved the index resolved and was
-    /// non-compiled, which is not the same as proving it was *unclaimed*.
-    authored_sources: Vec<crate::ir::AuthoredSourceDeclaration>,
     compiled_note_producer: Option<crate::identity::ProducerId>,
     forward_event_horizon: FrameCount,
     path_latencies: crate::latency::PathLatencies,
@@ -1677,7 +1658,6 @@ impl CompiledPlan {
     /// Additional retained table capacity for an owning host. Compiler resource rows
     /// cover DSP payloads/scratch, not every Vec backing and the shared plan container.
     /// Some outer tables overlap those rows; charging both is deliberately conservative.
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn host_table_bytes(&self) -> Option<u64> {
         let mut bytes = u64::try_from(size_of::<Self>() + 256).ok()?;
         bytes = bytes.checked_add(
@@ -1718,14 +1698,6 @@ impl CompiledPlan {
         bytes = bytes.checked_add(
             u64::try_from(
                 self.non_voice_state_nodes
-                    .capacity()
-                    .checked_mul(size_of::<(NodeId, crate::ir::ExecutionScope, NodeSlot)>())?,
-            )
-            .ok()?,
-        )?;
-        bytes = bytes.checked_add(
-            u64::try_from(
-                self.authored_state_nodes
                     .capacity()
                     .checked_mul(size_of::<(NodeId, crate::ir::ExecutionScope, NodeSlot)>())?,
             )
@@ -1849,14 +1821,6 @@ impl CompiledPlan {
         )?;
         bytes = bytes.checked_add(
             u64::try_from(
-                self.authored_sources
-                    .capacity()
-                    .checked_mul(size_of::<crate::ir::AuthoredSourceDeclaration>())?,
-            )
-            .ok()?,
-        )?;
-        bytes = bytes.checked_add(
-            u64::try_from(
                 self.instance_groups
                     .capacity()
                     .checked_mul(size_of::<NodeSlot>())?,
@@ -1934,7 +1898,6 @@ impl CompiledPlan {
         prepared_nodes: Vec<PreparedNode>,
         node_timings: Vec<(crate::ir::NodeId, crate::node::NodeTiming)>,
         non_voice_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
-        authored_state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
         parameter_targets: Vec<ParameterTarget>,
         parameter_addresses: Vec<ParameterAddress>,
         taps: Vec<TapTarget>,
@@ -1958,7 +1921,6 @@ impl CompiledPlan {
         note_producer_holds: Vec<EventCount>,
         voice_group_grants: Vec<crate::ir::VoiceGroupGrant>,
         grouped_voice_policy: bool,
-        authored_sources: Vec<crate::ir::AuthoredSourceDeclaration>,
         compiled_note_producer: Option<crate::identity::ProducerId>,
         forward_event_horizon: FrameCount,
         path_latencies: crate::latency::PathLatencies,
@@ -1984,7 +1946,6 @@ impl CompiledPlan {
             prepared_nodes,
             node_timings,
             non_voice_state_nodes,
-            authored_state_nodes,
             parameter_targets,
             parameter_addresses,
             taps,
@@ -2010,7 +1971,6 @@ impl CompiledPlan {
             note_producer_holds,
             voice_group_grants,
             grouped_voice_policy,
-            authored_sources,
             compiled_note_producer,
             forward_event_horizon,
             path_latencies,
@@ -2168,22 +2128,6 @@ impl CompiledPlan {
         }
     }
 
-    /// Number of physical instances belonging to `instance_groups[position]` (cold helper).
-    #[cfg(feature = "simulated-ingress")]
-    pub(crate) fn instance_group_len(&self, position: usize) -> usize {
-        if self.voice_identity_map.is_empty() {
-            return self.voice_instances().get() as usize;
-        }
-        let Some(owner) = self.instance_group_owners.get(position).copied() else {
-            return 0;
-        };
-        self.voice_identity_map
-            .iter()
-            .filter(|entry| entry.group() == owner)
-            .count()
-            .max(1)
-    }
-
     /// The renderer's side of [`crate::ir::GraphIr::steal_expansion`]: a reset writes one
     /// control per instance group belonging to the taken voice's instrument.
     pub fn steal_expansion(&self) -> crate::quantities::WritesPerNote {
@@ -2234,14 +2178,8 @@ impl CompiledPlan {
         self.id
     }
 
-    #[cfg(feature = "simulated-ingress")]
     pub(crate) fn non_voice_state_nodes(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
         &self.non_voice_state_nodes
-    }
-
-    #[cfg(test)]
-    pub(crate) fn authored_steps(&self) -> &[(NodeId, crate::ir::ExecutionScope, NodeSlot)] {
-        &self.authored_state_nodes
     }
 
     /// The operations, in execution order.
@@ -2871,7 +2809,7 @@ impl CompiledPlan {
     ///
     /// Copied in at admission, like every other capacity the renderer's side needs, because
     /// `HOST-INV-001` keeps the profile away from the audio thread. It is not
-    /// [`Self::max_events_per_quantum`]: ADR-0046 clause 1 partitions that cap across six
+    /// [`Self::max_events_per_quantum`]: ADR-0046 clause 1 partitions that cap across four
     /// producers, and the compiled class spends only its own share. Validating a schedule
     /// against the cap would admit a plan that faults at publication, which clause 3 forbids
     /// — a compiled runtime miss is a producer defect, so it has to be impossible for an
@@ -2896,15 +2834,6 @@ impl CompiledPlan {
     /// clause 4 established, so it needs no hold.
     pub fn note_producer_holds(&self) -> &[EventCount] {
         &self.note_producer_holds
-    }
-
-    /// Admitted authored source declarations, retaining their authored order and envelopes.
-    ///
-    /// A renderer-ingress store may not prepare against one of these: the authored source
-    /// already holds that producer's entitlement, and clause 6 forbids two claimants sharing
-    /// it. See the field for what an earlier revision let through.
-    pub fn authored_sources(&self) -> &[crate::ir::AuthoredSourceDeclaration] {
-        &self.authored_sources
     }
 
     /// Which producer owns the plan's compiled note events, if it has any.
@@ -2946,7 +2875,7 @@ impl CompiledPlan {
     }
 }
 
-#[cfg(all(test, feature = "simulated-ingress"))]
+#[cfg(test)]
 mod sampler_storage_tests;
 
 mod sampler_hot;

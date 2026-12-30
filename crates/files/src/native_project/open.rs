@@ -21,7 +21,6 @@ impl NativeProjectFiles {
         let owner = self.documents[previous]
             .as_ref()
             .ok_or(NativeServiceError::ClosedDocument)?;
-        owner.application.check_close()?;
         let opened = self.root.stage_cold_open(
             &incumbent.0,
             &owner.application,
@@ -31,7 +30,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(opened.session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application: opened.application.into(),
+            application: opened.application,
         });
         Ok((id, opened.cleanup))
     }
@@ -57,7 +56,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application: application.into(),
+            application,
         });
         Ok(id)
     }
@@ -72,7 +71,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application: application.into(),
+            application,
         });
         Ok(id)
     }
@@ -84,7 +83,7 @@ impl NativeProjectFiles {
         let id = NativeDocumentId(session);
         self.documents[index] = Some(ColdDocument {
             id: id.clone(),
-            application: application.into(),
+            application,
         });
         Ok(id)
     }

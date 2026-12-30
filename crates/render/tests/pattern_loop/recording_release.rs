@@ -6,8 +6,7 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
 {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
-        RecordedNoteCount, RecordedPassCount, RecordingBytes, RecordingLimits,
+        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
         RecordingQuantization, SourceInterval,
     };
 
@@ -17,23 +16,12 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
     let mut player =
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
 
-    let limits = RecordingLimits {
-        rows: CaptureRowCount::new(4),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(64),
-        projection_bytes: RecordingBytes::new(1 << 20),
-        receipt_bytes: RecordingBytes::new(65_536),
-        pinned_bytes: RecordingBytes::new(1 << 24),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    };
+    let max_notes = RecordedNoteCount::new(64);
     let arm = LoopNoteArmContext {
         base: base_snap.clone(),
         pattern: pattern_id,
         source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
-        destination: NoteDestination {
-            origin: ClipTick::new(0),
-            evidence: MappingEvidence::ExplicitPatternOrigin,
-        },
+        destination: ClipTick::new(0),
         mode: NoteCommitMode::Overdub,
         quantization: RecordingQuantization::Off,
         max_passes: RecordedPassCount::try_new(2).unwrap(),
@@ -41,7 +29,7 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
     player
         .arm_recording(LoopRecordConfig {
             arm,
-            limits,
+            max_notes,
             lateness_allowance: FrameCount::new(16_000),
             monitor_input: true,
             count_in_frames: FrameCount::ZERO,
@@ -169,8 +157,7 @@ fn pattern_loop_live_recording_fence_releases_monitor_honors_fence_tick_and_allo
 fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     use perty_project::authoring::operations::NoteCommitMode;
     use perty_project::authoring::recording::{
-        CaptureRowCount, LoopNoteArmContext, LoopSegmentEnding, MappingEvidence, NoteDestination,
-        RecordedNoteCount, RecordedPassCount, RecordingBytes, RecordingLimits,
+        LoopNoteArmContext, LoopSegmentEnding, RecordedNoteCount, RecordedPassCount,
         RecordingQuantization, SourceInterval,
     };
 
@@ -181,23 +168,12 @@ fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     let mut player =
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
 
-    let limits = RecordingLimits {
-        rows: CaptureRowCount::new(4),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(16),
-        projection_bytes: RecordingBytes::new(1 << 20),
-        receipt_bytes: RecordingBytes::new(65_536),
-        pinned_bytes: RecordingBytes::new(1 << 24),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    };
+    let max_notes = RecordedNoteCount::new(16);
     let arm = LoopNoteArmContext {
         base: base_snap.clone(),
         pattern: pattern_id,
         source: SourceInterval::new(SongTick::new(0), SongTick::new(960)).unwrap(),
-        destination: NoteDestination {
-            origin: ClipTick::new(0),
-            evidence: MappingEvidence::ExplicitPatternOrigin,
-        },
+        destination: ClipTick::new(0),
         mode: NoteCommitMode::Overdub,
         quantization: RecordingQuantization::Off,
         max_passes: RecordedPassCount::try_new(1).unwrap(),
@@ -205,7 +181,7 @@ fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     player
         .arm_recording(LoopRecordConfig {
             arm: arm.clone(),
-            limits,
+            max_notes,
             lateness_allowance: FrameCount::new(8_192),
             monitor_input: true,
             count_in_frames: FrameCount::ZERO,
@@ -273,21 +249,13 @@ fn pattern_loop_live_recording_audible_tail_and_reserved_release_capacity() {
     assert_eq!(sealed.segments()[0].ending, LoopSegmentEnding::KeyRelease);
 
     // Part B (B6): Capacity exhaustion reserves NoteOff slots so already-captured notes close cleanly!
-    let tiny_limits = RecordingLimits {
-        rows: CaptureRowCount::new(2),
-        total_bytes: RecordingBytes::new(16_000_000),
-        projection_notes: RecordedNoteCount::new(2),
-        projection_bytes: RecordingBytes::new(1 << 20),
-        receipt_bytes: RecordingBytes::new(65_536),
-        pinned_bytes: RecordingBytes::new(1 << 24),
-        preparation_bytes: RecordingBytes::new(4_000_000),
-    };
+    let tiny_limits = RecordedNoteCount::new(2);
     let mut player2 =
         PatternLoopPlayback::prepare_pattern(&base_snap, pattern_id, instrument_id, rate).unwrap();
     player2
         .arm_recording(LoopRecordConfig {
             arm,
-            limits: tiny_limits,
+            max_notes: tiny_limits,
             lateness_allowance: FrameCount::new(8_192),
             monitor_input: false,
             count_in_frames: FrameCount::ZERO,

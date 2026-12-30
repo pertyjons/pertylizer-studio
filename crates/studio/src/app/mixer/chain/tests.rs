@@ -320,7 +320,7 @@ fn an_automated_effect_stays_and_says_why() -> Result<(), Error> {
 
 /// The page of a chain says so, because Studio can open such a project.
 #[test]
-fn a_script_among_the_effects_keeps_the_song_from_playing() -> Result<(), Error> {
+fn a_script_among_the_effects_does_not_play() -> Result<(), Error> {
     let (mut song, chain) = song(None)?;
     let s = song.core.snapshot();
     let graph = chain.read(&s)?.graph.id;

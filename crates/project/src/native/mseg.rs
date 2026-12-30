@@ -67,26 +67,6 @@ impl MsegDefinition {
     pub const fn segments(&self) -> &[MsegSegment; 16] {
         &self.0.segments
     }
-    pub(crate) fn copy_authoring(&self) -> Self {
-        let MsegFields {
-            active_count,
-            sustain_segment,
-            loop_start,
-            loop_end,
-            loop_enabled,
-            time_scale,
-            segments,
-        } = &self.0;
-        Self(MsegFields {
-            active_count: clone_plain(active_count),
-            sustain_segment: clone_plain(sustain_segment),
-            loop_start: clone_plain(loop_start),
-            loop_end: clone_plain(loop_end),
-            loop_enabled: clone_plain(loop_enabled),
-            time_scale: clone_plain(time_scale),
-            segments: std::array::from_fn(|i| segments[i].copy_authoring()),
-        })
-    }
 }
 impl TryFrom<MsegFields> for MsegDefinition {
     type Error = NativeConfigurationError;

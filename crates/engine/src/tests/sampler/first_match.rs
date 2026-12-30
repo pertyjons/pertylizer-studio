@@ -1,9 +1,6 @@
 use super::*;
 use crate::sample::selection::{SelectionLimits, SelectionRequirements};
 
-#[cfg(feature = "simulated-ingress")]
-mod retirement;
-
 fn fixture(mode: PlayMode) -> (GraphIr, HostProfile) {
     fixture_input(
         mode,
@@ -143,7 +140,6 @@ fn an_exclusive_seek_cuts_a_one_shot_even_after_its_note_was_released() {
             ActivationRequest {
                 at: SampleTime::new(3 * Q),
                 position: PlanPosition::new(20 * Q),
-                loop_interval: None,
             },
         )
         .unwrap();
@@ -188,7 +184,6 @@ fn live_raw_nonzero_writes_refuse_before_output_or_player_mutation() {
     assert_eq!(renderer.node_states(), before);
 }
 
-#[cfg(feature = "simulated-ingress")]
 #[test]
 fn actual_live_ingress_selects_the_second_pcm_without_per_note_allocation() {
     use crate::{identity::ProducerId, ingress::PerformanceIngress};
