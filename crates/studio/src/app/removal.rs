@@ -151,7 +151,7 @@ pub(super) fn sample_map(snapshot: &ProjectSnapshot, id: SampleMapId) -> Result<
         "sample map",
         "a Sampler in",
         users.map(|instrument| instrument.name.clone()),
-        "Remove that module first",
+        "Remove that instrument first",
     )?;
     Ok(Op::Delete(DeleteEntity::SampleMap(id)))
 }

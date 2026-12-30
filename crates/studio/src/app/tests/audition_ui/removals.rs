@@ -329,24 +329,24 @@ fn a_song_without_what_was_removed_is_saved_and_opened_again() -> TestResult {
     Ok(())
 }
 
-/// Text in the Script editor that no edit holds would be lost with its instrument.
-#[test]
-fn an_instrument_stays_while_its_script_has_unapplied_text() -> TestResult {
+/// The Script editor open on a new Script in an instrument that no track plays.
+fn scripted() -> Checked<(Lab, InstrumentId)> {
     let mut lab = wide(arrangement::lab().map_err(app_error)?)?;
     let start = lab.snapshot();
     let data = start.document().data();
     let instrument = &data.instruments[1];
     let id = instrument.id;
-    let mut ops = crate::app::removal::track(&start, data.tracks[1].id());
-    ops.push(Op::AddNode {
+    let views = lab.session.views();
+    let ops = crate::app::removal::track(&start, data.tracks[1].id());
+    views.apply(&mut lab.ui, ops).map_err(app_error)?;
+    let add = Op::AddNode {
         graph: GraphTarget::Existing(instrument.patch.graph.id),
         draft: NodeDraft {
             description: String::new(),
             factory: wet("script").map_err(app_error)?,
         },
-    });
-    let views = lab.session.views();
-    views.apply(&mut lab.ui, ops).map_err(app_error)?;
+    };
+    views.apply(&mut lab.ui, vec![add]).map_err(app_error)?;
     let changed = lab.snapshot();
     let mut nodes = changed.document().data().instruments[1]
         .patch
@@ -360,6 +360,39 @@ fn an_instrument_stays_while_its_script_has_unapplied_text() -> TestResult {
     let palette = lab.session.projection.clone();
     (palette.instruments[&Instruments::key(id)].edit)(node)?;
     Driver::new(&mut lab.ui).settle()?;
+    Ok((lab, id))
+}
+
+fn revert_script(lab: &mut Lab) -> TestResult {
+    let text = (lab.ui.find_descendant(&lab.root, "session")?).ok_or("session")?;
+    let revert = (lab.ui.find_descendant(&text, "revert")?).ok_or("revert")?;
+    Driver::new(&mut lab.ui).click(&revert)?;
+    Driver::new(&mut lab.ui).settle()?;
+    Ok(())
+}
+
+/// Revert closes the editor of a Script that undo took, and lets its instrument go.
+#[test]
+fn an_instrument_can_go_after_its_script_was_undone() -> TestResult {
+    let (mut lab, id) = scripted()?;
+    let palette = lab.session.projection.clone();
+    undo(&mut lab)?;
+    lab.click("remove-instrument")?;
+    let said = palette.action_status.get()?;
+    assert_eq!(said, "Apply or revert the text in the Script editor first");
+    revert_script(&mut lab)?;
+    lab.click("remove-instrument")?;
+    let after = lab.snapshot();
+    let left = &after.document().data().instruments;
+    assert!(left.iter().all(|entry| entry.id != id));
+    Ok(())
+}
+
+/// Text in the Script editor that no edit holds would be lost with its instrument.
+#[test]
+fn an_instrument_stays_while_its_script_has_unapplied_text() -> TestResult {
+    let (mut lab, _) = scripted()?;
+    let palette = lab.session.projection.clone();
     let path = ["editor", "script-scroll", "content", "source"];
     let text = (lab.ui.find_descendant(&lab.root, "session")?).ok_or("session")?;
     let source = lab.ui.find(&text, &path)?.ok_or("source")?;
@@ -374,10 +407,7 @@ fn an_instrument_stays_while_its_script_has_unapplied_text() -> TestResult {
     assert_eq!(lab.revision(), before);
     let said = palette.action_status.get()?;
     assert_eq!(said, "Apply or revert the text in the Script editor first");
-    let text = (lab.ui.find_descendant(&lab.root, "session")?).ok_or("session")?;
-    let revert = (lab.ui.find_descendant(&text, "revert")?).ok_or("revert")?;
-    Driver::new(&mut lab.ui).click(&revert)?;
-    Driver::new(&mut lab.ui).settle()?;
+    revert_script(&mut lab)?;
     lab.click("remove-instrument")?;
     assert_ne!(lab.revision(), before, "{}", palette.action_status.get()?);
     // The closed editor holds nothing that a warning could be about.

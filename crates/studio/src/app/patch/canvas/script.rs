@@ -179,10 +179,18 @@ impl Palette {
             })
         };
         let revert: script_editor::Revert = {
-            let feedback = feedback.clone();
+            let (feedback, editing) = (feedback.clone(), editing.clone());
+            let (song, target) = (editor.song.clone(), target.clone());
             Rc::new(move |_| {
                 feedback.set(None)?;
-                reload()
+                let snapshot = song.borrow().core.snapshot();
+                let mut instruments = snapshot.document().data().instruments.iter();
+                if instruments.any(|entry| entry.has_module(target.node)) {
+                    return reload();
+                }
+                // Undo or redo took the Script, so there is no source to go back to.
+                song.borrow().script_draft.replace(None);
+                editing.set(None)
             })
         };
         let (element, draft) = script_editor::editor(

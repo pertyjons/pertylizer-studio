@@ -163,7 +163,7 @@ impl Editor {
             (
                 "remove-sample-map",
                 "Remove sample map",
-                "Remove this sample map from the project. A Sampler that plays it has to go first",
+                "Remove this sample map from the project. An instrument whose Sampler plays it has to go first",
                 state.map.is_some(),
             )
         } else {
