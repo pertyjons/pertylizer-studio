@@ -10,7 +10,6 @@ use std::{fs, io::Cursor, path::Path};
 #[cfg(unix)]
 mod guarded;
 mod opening;
-mod packages;
 mod paths;
 #[cfg(all(
     target_os = "linux",

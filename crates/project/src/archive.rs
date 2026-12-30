@@ -9,7 +9,7 @@ mod member;
 #[cfg(test)]
 mod tests;
 
-pub use codec::{DecodedArchive, decode, decode_package, encode, encode_package, read_publication};
+pub use codec::{DecodedArchive, decode, encode, read_publication};
 
 use crate::format::{AssetReadError, ByteLength, FormatError, FormatReadError, FormatReadLimits};
 use std::io;
@@ -64,8 +64,6 @@ pub enum ArchiveError {
     Zip(#[source] Box<zip::result::ZipError>),
     #[error(transparent)]
     Format(#[from] FormatError),
-    #[error(transparent)]
-    Package(#[from] crate::format::package::PackageFormatError),
     #[error(transparent)]
     Read(#[from] FormatReadError),
     #[error(transparent)]

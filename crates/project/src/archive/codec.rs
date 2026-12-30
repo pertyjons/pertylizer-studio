@@ -10,6 +10,9 @@ use crate::{
 use std::io::{Read, Seek, SeekFrom, Write};
 use zip::{CompressionMethod, DateTime, write::SimpleFileOptions};
 
+/// The archive member that holds the project.
+const DOCUMENT: &str = "project.json";
+
 /// Validated native content or legacy source awaiting explicit conversion.
 /// Decoding alone does not grant application publication or saved-file authority.
 pub enum DecodedArchive {
@@ -36,49 +39,13 @@ pub fn encode<W: Write + Seek>(
 ) -> Result<(), ArchiveError> {
     let json = encode_envelope(document, assets, publication, limits.format)?;
     let envelope = DecodedEnvelope::decode(&json, limits.format)?;
-    write_members(
-        writer,
-        "project.json",
-        &json,
-        assets,
-        envelope.asset_records(),
-        limits,
-    )
-}
-
-/// Write a standalone preset or template with its exact embedded asset closure.
-pub fn encode_package<W: Write + Seek>(
-    writer: &mut W,
-    package: &crate::format::package::ValidatedPackage,
-    limits: ArchiveLimits,
-) -> Result<(), ArchiveError> {
-    let json = package.encode(limits.format)?;
-    let envelope = crate::format::package::DecodedPackage::decode(&json, limits.format)?;
-    write_members(
-        writer,
-        "package.json",
-        &json,
-        package.assets(),
-        envelope.asset_records(),
-        limits,
-    )
-}
-
-fn write_members<W: Write + Seek>(
-    writer: &mut W,
-    member_name: &str,
-    json: &str,
-    assets: &CanonicalAssets,
-    records: &[crate::format::AssetRecord],
-    limits: ArchiveLimits,
-) -> Result<(), ArchiveError> {
     let mut archive = zip::ZipWriter::new(writer);
-    for record in records {
+    for record in envelope.asset_records() {
         let asset = assets.get(record.id(), record.encoding())?;
         archive.start_file(record.path().as_str(), options())?;
         archive.write_all(asset.bytes())?;
     }
-    archive.start_file(member_name, options())?;
+    archive.start_file(DOCUMENT, options())?;
     archive.write_all(json.as_bytes())?;
     let writer = archive.finish()?;
     if writer.seek(SeekFrom::End(0))? > limits.input_bytes.get() {
@@ -103,17 +70,16 @@ pub fn read_publication<R: Read + Seek>(
 ) -> Result<PublicationId, ArchiveError> {
     let directory = directory::read(reader, limits)?;
     let mut budget = FormatReadBudget::new(limits.format);
-    let json = read_document(reader, &directory, "project.json", &mut budget)?;
+    let json = read_document(reader, &directory, &mut budget)?;
     Ok(DecodedEnvelope::decode(&json, limits.format)?.publication())
 }
 
 fn read_document<R: Read + Seek>(
     reader: &mut R,
     directory: &directory::Directory,
-    member_name: &'static str,
     budget: &mut FormatReadBudget,
 ) -> Result<String, ArchiveError> {
-    let project = directory.document(member_name)?;
+    let project = directory.document(DOCUMENT)?;
     member::decode(reader, project, |input| {
         budget
             .read_json(input, project.decoded)
@@ -143,7 +109,7 @@ pub fn decode<R: Read + Seek>(
         return legacy_dispatch(json, limits);
     }
     let mut directory = directory::read(reader, limits)?;
-    let json = read_document(reader, &directory, "project.json", &mut budget)?;
+    let json = read_document(reader, &directory, &mut budget)?;
     if let EnvelopeKind::LegacyProject(version) = dispatch_envelope(&json, limits.format)? {
         return Ok(DecodedArchive::Legacy {
             version,
@@ -155,7 +121,6 @@ pub fn decode<R: Read + Seek>(
     let assets = read_assets(
         reader,
         &mut directory,
-        "project.json",
         envelope.asset_records(),
         &mut budget,
     )?;
@@ -168,30 +133,9 @@ pub fn decode<R: Read + Seek>(
     })
 }
 
-/// Read a standalone package without admitting it as a project or V1 source.
-pub fn decode_package<R: Read + Seek>(
-    reader: &mut R,
-    limits: ArchiveLimits,
-) -> Result<crate::format::package::ValidatedPackage, ArchiveError> {
-    let mut directory = directory::read(reader, limits)?;
-    directory.validate_native(reader)?;
-    let mut budget = FormatReadBudget::new(limits.format);
-    let json = read_document(reader, &directory, "package.json", &mut budget)?;
-    let package = crate::format::package::DecodedPackage::decode(&json, limits.format)?;
-    let assets = read_assets(
-        reader,
-        &mut directory,
-        "package.json",
-        package.asset_records(),
-        &mut budget,
-    )?;
-    Ok(package.validate(assets)?)
-}
-
 fn read_assets<R: Read + Seek>(
     reader: &mut R,
     directory: &mut directory::Directory,
-    member_name: &str,
     records: &[crate::format::AssetRecord],
     budget: &mut FormatReadBudget,
 ) -> Result<CanonicalAssets, ArchiveError> {
@@ -212,7 +156,7 @@ fn read_assets<R: Read + Seek>(
     for entry in &directory.entries {
         // Admitted records are ordered by digest, which also orders their
         // canonical assets/<digest>.<encoding> paths; IDs cannot repeat.
-        if entry.name != member_name.as_bytes()
+        if entry.name != DOCUMENT.as_bytes()
             && records
                 .binary_search_by(|record| {
                     record.path().as_str().as_bytes().cmp(entry.name.as_slice())

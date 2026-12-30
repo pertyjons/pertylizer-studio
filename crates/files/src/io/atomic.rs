@@ -46,9 +46,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
 mod durable;
-pub use durable::{
-    DirectorySyncError, DurableWriteOutcome, write_durable_with, write_new_durable_with,
-};
+pub use durable::{DirectorySyncError, DurableWriteOutcome, write_durable_with};
 pub(crate) use durable::{write_new_with_directory_sync, write_with_directory_sync};
 
 #[cfg(test)]

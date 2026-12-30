@@ -16,7 +16,6 @@ mod limits;
 mod manifest;
 mod publication;
 pub use publication::{PublicationError, PublicationId};
-pub mod package;
 mod read;
 pub use limits::{
     ArchiveEntryLimit, AssetReadError, FormatReadError, FormatReadLimits, PcmChannelLimit,

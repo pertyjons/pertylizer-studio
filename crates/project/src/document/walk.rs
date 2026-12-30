@@ -34,12 +34,6 @@ impl DocumentWalk {
     pub(crate) fn root<I: PersistentId>(&mut self, id: I) {
         self.declarations.push(EntityDeclaration::root(id));
     }
-    pub(crate) fn add_declarations(
-        &mut self,
-        declarations: impl IntoIterator<Item = EntityDeclaration>,
-    ) {
-        self.declarations.extend(declarations);
-    }
     pub(crate) fn referenced_entities(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
         self.references.iter().map(|reference| reference.target)
     }

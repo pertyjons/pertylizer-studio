@@ -47,16 +47,6 @@ where
 }
 
 /// Publish a private new file. An existing destination (including a link) is refused.
-pub fn write_new_durable_with<T, E>(
-    path: &Path,
-    write_contents: impl FnOnce(&mut File) -> Result<T, E>,
-) -> Result<DurableWriteOutcome<T>, E>
-where
-    E: From<AtomicWriteError> + std::fmt::Display,
-{
-    write_new_with_directory_sync(path, write_contents, File::sync_all)
-}
-
 pub(crate) fn write_new_with_directory_sync<T, E>(
     path: &Path,
     write_contents: impl FnOnce(&mut File) -> Result<T, E>,

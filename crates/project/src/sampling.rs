@@ -5,7 +5,6 @@ pub use portability::{
     PortableProjectError, PreparedPortableProject, ProvenanceRedaction, SourceProvenancePolicy,
     prepare_portable_project,
 };
-pub(crate) use portability::{redact_source_provenance, source_redaction_count};
 
 use std::collections::{BTreeMap, BTreeSet};
 

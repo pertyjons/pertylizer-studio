@@ -3,8 +3,7 @@ use super::*;
 use crate::document::{DocumentError, ProjectCandidate, ProjectDocument};
 
 /// Required at each call: preservation is never an implicit packaging default.
-/// Package export also classifies historical source-context seed provenance;
-/// a canonical project execution seed remains authored data.
+/// The project seed is authored data and stays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub enum SourceProvenancePolicy {
@@ -93,9 +92,8 @@ pub fn prepare_portable_project(
     })
 }
 
-/// Shared mutation of sample provenance only. The caller pre-admits report
-/// capacity; no private path value enters the emitted inspection record.
-pub(crate) fn redact_source_provenance(
+/// No private path value enters the report.
+fn redact_source_provenance(
     sampling: &mut SamplingData,
     mut record: impl FnMut(ProvenanceRedaction),
 ) {
@@ -124,23 +122,4 @@ pub(crate) fn redact_source_provenance(
             record(ProvenanceRedaction::OriginalSourceBytes { sample: *id, asset });
         }
     }
-}
-
-/// Actual record count, checked before reserving a package's local report.
-pub(crate) fn source_redaction_count(sampling: &SamplingData) -> Option<usize> {
-    let mut count = 0_usize;
-    for sample in &sampling.samples {
-        let SampleSource {
-            origin,
-            original_bytes,
-        } = &sample.source;
-        let path = match origin {
-            SampleOrigin::Imported { path_hint } => path_hint.is_some(),
-            SampleOrigin::Recorded {} | SampleOrigin::Generated {} => false,
-        };
-        count = count
-            .checked_add(usize::from(path))?
-            .checked_add(usize::from(original_bytes.is_some()))?;
-    }
-    Some(count)
 }

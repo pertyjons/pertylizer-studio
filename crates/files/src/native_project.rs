@@ -6,7 +6,6 @@
 mod editing;
 mod error;
 mod open;
-mod packages;
 mod recovery;
 mod saving;
 use crate::io::native_project::NativeFileBackend;
@@ -19,7 +18,6 @@ pub use crate::io::native_recovery::{Detachment, RecoveryError};
 pub use crate::io::native_recovery_root::{NativeRecoveryRoot, RecoveryRootError};
 pub use error::NativeServiceError;
 pub use open::InitialProjectIntent;
-pub use packages::{PackageFileError, PackageSelection};
 use perty_project::{
     archive::ArchiveLimits,
     authoring::{
@@ -56,10 +54,7 @@ struct ColdDocument {
 /// document mutation stay here. Callers may inspect the application by shared reference.
 pub struct NativeProjectFiles {
     job_output: std::sync::Weak<SavePath>,
-    require_new_exports: bool,
     root: ProjectFileRoot<NativeFileBackend>,
-    reserved_root: NativeRecoveryRoot,
-    archive_limits: ArchiveLimits,
     documents: Vec<Option<ColdDocument>>,
     application_limits: ApplicationLimits,
 }
@@ -118,16 +113,11 @@ impl NativeProjectFiles {
         let mut documents = Vec::new();
         documents.try_reserve_exact(limits.saves.sessions.get())?;
         documents.resize_with(limits.saves.sessions.get(), || None);
-        let require_new_exports = backend.require_witness;
-        let reserved_root = backend.reserved_root().clone();
         let root = ProjectFileRoot::new(backend, limits.saves, limits.instances)
             .map_err(|error| NativeServiceError::Save(error.cause))?;
         Ok(Self {
             job_output: Default::default(),
-            require_new_exports,
             root,
-            reserved_root,
-            archive_limits: limits.archive,
             documents,
             application_limits: limits.application,
         })

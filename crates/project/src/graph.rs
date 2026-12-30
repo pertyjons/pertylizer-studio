@@ -209,16 +209,6 @@ impl GraphDefinition {
 
     pub(crate) fn walk<O: PersistentId>(&self, owner: O, walk: &mut DocumentWalk) {
         walk.owned(self.id, owner);
-        self.walk_contents(walk);
-    }
-
-    /// A standalone DSP graph is a real census root, not an invented patch.
-    pub(crate) fn walk_root(&self, walk: &mut DocumentWalk) {
-        walk.root(self.id);
-        self.walk_contents(walk);
-    }
-
-    fn walk_contents(&self, walk: &mut DocumentWalk) {
         for node in &self.nodes {
             node.definition.walk(node.id, self.id, walk);
             walk.register_dsp_node(node.id);

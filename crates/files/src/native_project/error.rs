@@ -6,8 +6,6 @@ pub enum NativeServiceError {
     #[error("project edit requires complete admission: {0:?}")]
     IncompleteEdit(Vec<perty_project::authoring::operations::OperationDiagnostic>),
     #[error(transparent)]
-    Package(#[from] PackageFileError),
-    #[error(transparent)]
     Revision(#[from] perty_project::authoring::revision::RevisionError),
     #[error(transparent)]
     Authority(#[from] FileOpenError<NativeFileError>),

@@ -126,10 +126,6 @@ impl NativeFileBackend {
             }
         })
     }
-    pub(crate) fn reserved_root(&self) -> &NativeRecoveryRoot {
-        &self.recovery_root
-    }
-
     pub(crate) const fn new(limits: ArchiveLimits, recovery_root: NativeRecoveryRoot) -> Self {
         Self {
             limits,

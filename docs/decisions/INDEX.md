@@ -131,7 +131,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0115 | Removal of unused engine hosts, recorders and voice continuation | Accepted | 9 | [ADR](ADR-0115-removal-of-unused-engine-hosts.md) | The simulated host, engine recorder, loop owner, live plan swap and voice continuation are gone; an edit while playing always resets |
 | ADR-0116 | Removal of the engine's Note source; four event shares | Accepted | 9 | [ADR](ADR-0116-removal-of-the-engine-note-source.md) | Note scripts run in Note Grids before playback, not in the engine; the event partition has four shares, and its numbers are the chosen values |
 | ADR-0117 | One take in memory, applied as an ordinary edit | Accepted | 9 | [ADR](ADR-0117-one-take-and-an-ordinary-edit.md) | Studio records keys over a loop only; the recorder keeps one take and applies it as one ordinary edit; the retry ledger and audio takes are gone |
-| ADR-0118 | No copying between projects; package export is hidden | Accepted | 9 | [ADR](ADR-0118-no-copy-between-projects.md) | Copy, fork and import are removed; the preset and template format stays readable but the menu does not offer the export |
+| ADR-0118 | No copying between projects and no package export | Accepted | 9 | [ADR](ADR-0118-no-copy-between-projects.md) | Copy, fork and import are removed, and so is the preset and template format |
 
 ### Reversible decisions
 

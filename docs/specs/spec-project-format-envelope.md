@@ -30,17 +30,6 @@ contract. ADR-0016 chose version 2 without a publication field. The maintainer l
 approved native V3, which adds it and refuses version 2
 (`pertylizer@3363410e:plans/v2/phase-10d-recovery-publication-proposal.md`).
 
-### Standalone package container
-
-On 2026-12-12 the maintainer approved ZIP storage for standalone presets and
-templates. Each archive contains one UTF-8 `package.json` and exactly the
-canonical asset entries declared in that envelope. The discriminator is
-`pertylizer-preset` or `pertylizer-template`, with integer version 1. The
-existing standalone JSON body, version and asset identities retain their
-meaning. FORMAT-INV-001's entry, path, compression, size and ordering rules
-apply to this container. Readers reject mixed project/package envelopes,
-duplicate members, missing assets and undeclared members before insertion.
-
 ## Invariants
 
 1. **FORMAT-INV-001** — Every native project is ZIP with DEFLATE method 8 for
@@ -235,7 +224,6 @@ before the first supported Studio file workflow on each system.
 | FORMAT-INV-005 | `default_profile_matches_format_admission_contract`, `false_member_lengths_short_streams_and_trailing_bytes_poison_the_operation`, `native_depth_profile_accepts_128_and_rejects_129_before_dispatch`, `metadata_limits_refuse_without_reading_a_single_source_byte` |
 | FORMAT-INV-006 | `legacy_input_is_never_admitted_as_a_saved_native_document`, `dispatch_precedes_version_specific_schema_and_distinguishes_v1`, `a_demo_plays_without_a_script_that_cannot_run` |
 | FORMAT-INV-007 | `replaced_active_file_cannot_become_clean_by_undo_or_clean_close`, `replaced_without_durability_reports_new_bytes_without_advancing_markers_or_cleanup`, `uncertain_distinct_destination_never_invalidates_the_incumbent_source_witness`, `guarded_manual_publication_survives_process_exit_before_and_after_replace` |
-| Standalone packages | `unknown_kind_or_version_refuses_before_body_and_manifest_decode`, `envelope_is_closed_required_object_and_never_cross_decodes_content_kinds`, `standalone_archive_refuses_missing_duplicate_foreign_and_undeclared_members` |
 
 ## Unresolved questions
 

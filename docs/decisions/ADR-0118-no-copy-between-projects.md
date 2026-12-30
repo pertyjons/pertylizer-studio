@@ -1,4 +1,4 @@
-# ADR-0118: No copying between projects; package export is hidden
+# ADR-0118: No copying between projects and no package export
 
 | Field | Value |
 |---|---|
@@ -16,14 +16,15 @@
 The project crate could copy any part of a project into another one, fork an instrument, make an
 independent duplicate of a whole project and import presets and templates. Studio used none of
 it. It could export a preset or template, but nothing could open the file. The maintainer decided
-on 2026-12-30 to remove the copying and to hide the export.
+on 2026-12-30 to remove the copying and to hide the export, and later the same day to remove the
+export too.
 
 ## Decision
 
 1. There is no copy, fork or import of parts of a project. The operation that forked an
    instrument is gone.
-2. The File menu no longer offers to export a preset or template. The package format and the code
-   that writes and reads it stay, so that files that were exported remain readable.
+2. There is no preset or template file. The package format and the code that wrote and read it
+   are gone. A package that an earlier build exported can no longer be read.
 3. Identities are unchanged: they are unique in one project, and equal numbers in two projects
    mean nothing.
 4. Whoever adds copying later gives everything that is copied new identities, and starts with a

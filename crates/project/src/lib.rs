@@ -51,7 +51,6 @@ mod schema;
 pub mod script_bindings;
 pub mod script_parameters;
 pub mod scripts;
-pub mod standalone;
 pub mod timeline;
 pub mod transport;
 pub mod tuning;
