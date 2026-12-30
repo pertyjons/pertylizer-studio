@@ -9,8 +9,7 @@ Follow [plans/studio-code-structure.md](../../plans/studio-code-structure.md).
 
 - Unit tests live in their own files: `foo.rs` declares `#[cfg(test)] mod tests;`
   and the tests live in `foo/tests.rs` (or `foo/tests/*.rs`).
-  [scripts/check_test_placement.py](../../scripts/check_test_placement.py)
-  rejects `#[test]` inside production source.
+  The gate rejects `#[test]` inside production source.
 - Use `foo.rs` with `foo/` for new modules, never `mod.rs`.
 - Aim for 100–300 lines in a file and question one above 400. A coherent file
   may be longer.

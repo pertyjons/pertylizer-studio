@@ -629,7 +629,7 @@ A gap means that no test covers that part of the rule.
 | HOST-INV-007 | `every_limit_a_plan_can_exceed_has_a_refusal_case` requires a case for each field but the advisory one |
 | HOST-INV-008 | Gap: no test raises every profile field against a node's own bound |
 | HOST-INV-009 | `a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_named`, `the_live_boundary_s_drops_reach_the_structured_report_with_the_cause_kept`, `an_orphan_release_reaches_the_structured_report_and_not_the_drop_count`, `a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name`, `late_live_input_keeps_actual_time_and_refused_on_tombstones_do_not_release_another_note`. Gap: ADR-0047's never-minted counter |
-| HOST-INV-010 | `engine_depends_only_on_core_script_and_thiserror` keeps serialization out of the profile's crate. Gap: no test loads one project under two profiles |
+| HOST-INV-010 | `the_sound_crates_reach_only_what_they_are_allowed` keeps serialization out of the profile's crate. Gap: no test loads one project under two profiles |
 | HOST-INV-011 | `the_cost_model_reproduces_the_two_figures_the_evidence_states`, `the_default_horizon_clears_its_floor_at_every_admissible_block_size`. Gap: no fixture admits one plan at two rates |
 | HOST-INV-012 | `varying_caller_block_sizes_produce_the_same_audio`, `a_maximum_block_below_one_quantum_is_admitted_and_renders_the_same_audio`, `a_block_size_below_one_quantum_is_admitted` |
 | HOST-INV-013 | `the_horizon_pair_a_simulated_stamp_beyond_it_is_refused_and_one_inside_admitted`, `the_renderer_no_longer_evaluates_the_forward_horizon`, `an_arrival_stamped_event_is_counted_as_such`, `a_simulated_stamp_inside_the_horizon_is_admitted_and_moves_no_arrival_counter` |

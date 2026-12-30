@@ -49,11 +49,8 @@ cargo run -- --render-wav "assets/examples/native-projects/Escape from Stockholm
 # Fast Studio gate
 scripts/gate.sh studio
 
-# Complete workspace gate (formatting, test placement, Clippy, tests, docs, MSRV, probe)
+# Complete workspace gate
 scripts/gate.sh full
-
-# 8-way serde_json feature-union matrix
-scripts/gate.sh json
 ```
 
 ## Documentation

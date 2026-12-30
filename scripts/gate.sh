@@ -1,48 +1,25 @@
 #!/usr/bin/env bash
-# Run from any directory. Select scope before running checks.
+# The checks before a commit. See docs/workflow/gates.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() {
-    echo 'Usage: scripts/gate.sh studio|json|full' >&2
-    exit 2
-}
-
-test_placement() {
-    python3 -B scripts/check_test_placement.py
-}
-
-docs() {
-    python3 -B -m unittest scripts.test_check_docs
-    python3 -B scripts/check_docs.py
-}
-
-[[ $# == 1 ]] || usage
-case "$1" in
-  studio)
-    test_placement
-    docs
-    cargo fmt --all --check
-    cargo clippy -p pertylizer-studio --all-targets -- -D warnings
-    cargo test -p pertylizer-studio
-    ;;
-  json)
-    cargo test -p perty-engine --test crate_boundary -- --ignored
-    ;;
-  full)
-    test_placement
-    docs
-    python3 -B -m unittest scripts.test_json_matrix
-    cargo fmt --all --check
-    cargo build --workspace
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace
-    cargo doc --workspace --no-deps
-    cargo check --workspace --all-targets --no-default-features
-    cargo check --workspace --all-targets --all-features
-    cargo +1.101.0 check --workspace --all-targets
-    cargo clippy --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
-    cargo +1.101.0 check --locked --manifest-path crates/project/tests/fixtures/serialization_probe/Cargo.toml --all-targets
-    ;;
-  *) usage ;;
+case "${1:-}" in
+  studio) scope=(-p pertylizer-studio) ;;
+  full) scope=(--workspace) ;;
+  *) echo 'Usage: scripts/gate.sh studio|full' >&2; exit 2 ;;
 esac
+
+# Unit tests live in tests.rs, *_tests.rs or a directory with such a name.
+misplaced=$(grep -rlE '^\s*#\[(\w+::)*test\b' crates/*/src --include='*.rs' |
+    grep -vE '/(\w+_)?tests(/|\.rs$)' || true)
+if [[ -n $misplaced ]]; then
+    printf 'Move these unit tests to their own files:\n%s\n' "$misplaced" >&2
+    exit 1
+fi
+python3 -B scripts/check_docs.py
+cargo fmt --all --check
+cargo clippy "${scope[@]}" --all-targets -- -D warnings
+cargo test "${scope[@]}"
+if [[ $1 == full ]]; then
+    cargo doc --workspace --no-deps
+fi

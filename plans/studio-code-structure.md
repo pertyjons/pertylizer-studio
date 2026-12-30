@@ -29,7 +29,7 @@ adjusted when the code is split.
 ## Stage 1: Studio
 
 1. **Tests.** Move inline tests to their own files, split the largest test
-   files by workflow and enable the [placement check](../scripts/check_test_placement.py).
+   files by workflow and enable the placement check.
 2. **Group `app/`.** Add `shell/`, `files/`, `patch/` and `playback/`. Move
    mounting and the session out of `app.rs`. Rename `audition` to `playback`,
    `cutoff` to `live_edit` and `palette` to `patch/canvas`.

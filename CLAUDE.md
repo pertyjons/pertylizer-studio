@@ -59,7 +59,6 @@ Before committing, inspect `git status --short`, `git diff`, and
 
 - Studio-only changes: `scripts/gate.sh studio`
 - Core / workspace changes: `scripts/gate.sh full`
-- Serialization / `serde_json` / lockfile changes: also `scripts/gate.sh json`
 
 Stage only intended paths (`git add -- <path>...`), run
 `git diff --cached --check`, and preserve unrelated worktree changes.
@@ -145,7 +144,7 @@ Never use a raw primitive for a domain concept. Search `perty-core` and
 - Add `#[must_use]` to newtypes and builder methods.
 - Do not add `unsafe` code without discussing it with the user first.
 - Unit tests live in separate files (`foo/tests.rs` or `foo/tests/*.rs`),
-  enforced by `scripts/check_test_placement.py`.
+  enforced by `scripts/gate.sh`.
 
 ### Real-time safety
 

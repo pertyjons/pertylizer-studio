@@ -683,7 +683,7 @@ fn simulated_has_one_literal_construction_site_in_this_crate_s_source() {
                 continue;
             }
             // Unit tests live in `tests` and `*_tests` files and directories, which
-            // `scripts/check_test_placement.py` keeps separate from production source. The
+            // `scripts/gate.sh` keeps separate from production source. The
             // scan covers what a release build compiles into the library. Only the path below
             // `src` counts, so the checkout's own location cannot exclude anything.
             let relative = path

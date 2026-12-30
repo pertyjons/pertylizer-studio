@@ -1,27 +1,17 @@
-//! Non-shipping normal-dependency witnesses for authored document boundaries.
-#[cfg(test)]
+//! The authored document through the public API, as another crate uses it.
 mod asset_boundaries;
-#[cfg(test)]
 mod automation_only;
-#[cfg(test)]
-#[path = "../../../support/note_rack_fixture.rs"]
+#[path = "../support/note_rack_fixture.rs"]
 mod canonical_fixture;
-#[cfg(test)]
 mod editor_surface;
-#[cfg(test)]
 mod instrument_ownership;
-#[cfg(test)]
-#[path = "../../../support/native_configurations.rs"]
+#[path = "../support/native_configurations.rs"]
 mod native_configurations;
-#[cfg(test)]
+mod parameter_reference_audit;
 mod reusable_sources;
-#[cfg(test)]
 mod sample_map_editor;
-#[cfg(test)]
 mod strict_json;
-#[cfg(test)]
 mod tagged_tuning;
-#[cfg(test)]
 mod tests {
     use super::{canonical_fixture, native_configurations};
     use perty_core::{Cents, DeviceSampleRate, Gain, MidiNote};
@@ -349,6 +339,3 @@ mod tests {
         drop(assets);
     }
 }
-
-#[cfg(test)]
-mod parameter_reference_audit;

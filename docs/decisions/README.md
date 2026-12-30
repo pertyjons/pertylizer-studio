@@ -35,5 +35,5 @@ specification rather than merging ADR fragments.
 
 The author states the decision boundary, evidence, falsifier where applicable,
 consequences, and unresolved risk. One reader who did not author the material
-reviews it against the [stopping rule](../workflow/review.md#review-and-design-protocol). Semantic repairs receive a
+reviews it against the [stopping rule](../workflow/review.md). Semantic repairs receive a
 focused reread; editorial changes do not start another pass.
