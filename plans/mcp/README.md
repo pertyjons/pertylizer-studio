@@ -8,6 +8,9 @@ inspects and operates a visible lab window under
 [ADR-0110](../../docs/decisions/ADR-0110-lab-ui-automation.md). It has no access to user projects.
 The [Studio pilot](../ui-tooling/README.md) runs locally with the existing driver.
 
+A proposal to merge the three modes into [one MCP interface](single-interface.md) is
+postponed.
+
 ## Start with the musical task
 
 Design for creating a patch, composing a phrase, playing or rendering it and
