@@ -6,6 +6,24 @@ use crate::{
     sampling::UnitValue,
     values::ProjectColor,
 };
+/// The first note of the pattern at another pitch.
+pub(in crate::authoring) fn replace_pitch(
+    pattern: &crate::patterns::Pattern,
+    pitch: perty_core::MidiNote,
+) -> crate::authoring::operations::ProjectOperation {
+    let id = pattern.note_order[0];
+    let note = pattern.notes.iter().find(|note| note.id == id).unwrap();
+    let mut draft = crate::authoring::operations::NoteDraft::from(note);
+    draft.pitch = pitch;
+    crate::authoring::operations::ProjectOperation::Musical(
+        crate::authoring::operations::MusicalEdit::ReplaceNote {
+            pattern: crate::authoring::operations::PatternTarget::Existing(pattern.id),
+            note: id,
+            draft,
+        },
+    )
+}
+
 pub(in crate::authoring) fn core() -> ApplicationCore {
     let (candidate, assets) = canonical_fixture::fixture();
     let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
@@ -35,7 +53,7 @@ fn edit() -> AtomicEdit {
         instrument: None,
         mix: TrackPerformanceMix {
             volume: UnitValue::try_from(1.0).unwrap(),
-            pan: Pan::try_from(0.0).unwrap(),
+            pan: crate::values::Pan::try_from(0.0).unwrap(),
             mute: false,
         },
         sends: vec![],

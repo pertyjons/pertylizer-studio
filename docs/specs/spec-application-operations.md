@@ -171,8 +171,7 @@ that spans a deleted instrument is such a dependency; its path names the instrum
 InternalFailure identifies preparation, encoding or capability failures which do not represent invalid
 caller intent. Declaration identities and ownership are prepared by the service rather than supplied
 by callers, so a declaration census failure is internal; user-supplied reference failures remain
-reference diagnostics. Patch replacement that would discard nodes or edges created earlier in
-its atomic edit refuses as InvalidOperation before the declaration census.
+reference diagnostics.
 Pre-admission syntax/auth failures use separate boundary diagnostics.
 No success result may hide ignored I/O or
 sends.

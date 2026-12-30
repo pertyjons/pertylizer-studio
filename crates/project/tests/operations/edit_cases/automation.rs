@@ -118,7 +118,7 @@ fn invalid_automation_rolls_back_its_fresh_id_and_all_preceding_edits() {
         .execute(
             before.revision().expected(),
             AtomicEdit::new(vec![
-                level(&before, node, 0.5),
+                level(node, 0.5),
                 ProjectOperation::Automation(AutomationEdit::Create(
                     AutomationLaneDraft::Project {
                         target: absolute(node),

@@ -156,7 +156,7 @@ fn hits_are_split_at_the_edges_of_the_pattern() -> Result<(), Error> {
     let song = seedless()?;
     let (snapshot, pattern, notes) = first_pattern(&song);
     let bar = phrase::Bar::grid(&snapshot, pattern)?;
-    let mut draft = phrase::note_draft(bar.note(notes[0])?);
+    let mut draft = perty_project::authoring::operations::NoteDraft::from(bar.note(notes[0])?);
     let figure = ornament::of(&mut draft)?;
     figure.count = OrnamentHitCount::new(4);
     figure.spacing = TickSpan::new(100);

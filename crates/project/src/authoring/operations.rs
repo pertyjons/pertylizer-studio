@@ -12,28 +12,24 @@ mod editing;
 mod grids;
 pub use grids::GridEdit;
 mod edits;
-pub use editing::{EditorEdit, GroupProperty, MusicalEdit, PatternProperties, ScriptValue};
+pub use editing::{EditorEdit, MusicalEdit, PatternProperties};
 mod factories;
 mod locals;
 mod note_commit;
-pub use locals::{
-    GraphTarget, InstrumentGraph, InstrumentTarget, LocalEndpoint, LocalGraphEdit, NodeTarget,
-};
+pub use locals::{GraphTarget, InstrumentGraph, LocalEndpoint, LocalGraphEdit, NodeTarget};
 pub use note_commit::{
     NoteCommit, NoteCommitMode, NoteCommitWindow, NoteCommitWindowError, RecordedNoteDraft,
 };
 mod history;
 mod preparation;
-pub use history::{
-    HistoryControlError, HistoryDirection, HistoryPosition, HistoryStateId, HistoryTrimReport,
-};
-mod replacement;
 pub use factories::{
     BoundTrackDraft, ChannelDraft, FactoryConnection, FactoryEndpoint, GraphDraft, InstrumentDraft,
     NativeNodeFactory, NodeDraft, NoteDraft, PatchDraft, PatternDraft, PatternTarget,
     SamplerParameters,
 };
-pub use replacement::SongReset;
+pub use history::{
+    HistoryControlError, HistoryDirection, HistoryPosition, HistoryStateId, HistoryTrimReport,
+};
 mod samples;
 pub use edits::{
     AutomationEdit, AutomationLaneDraft, AutomationLaneOwner, ConnectionPreview, DeleteEntity,
@@ -69,7 +65,7 @@ use crate::{
     identity_table::{EntityIdentity, IdentityTableError},
     notes::TickSpan,
     timeline::{AutomationPlacement, LoopMode, NodeBinding, PatternPlacement, Placement},
-    values::{Frequency, LinearGain, Pan, Transpose},
+    values::{LinearGain, Transpose},
 };
 
 mod apply;
@@ -221,11 +217,6 @@ impl ApplicationCore {
         let mut batch = authority.begin();
         for (position, operation) in operations.into_iter().enumerate() {
             let path = DiagnosticPath::Operation(OperationPosition::new(position));
-            if position != 0 && matches!(operation, ProjectOperation::ResetSong(_)) {
-                return Err(
-                    EditError::Invalid("song reset must be the first atomic operation").at(path),
-                );
-            }
             let new_track = apply_operation(
                 &mut candidate,
                 before.document(),

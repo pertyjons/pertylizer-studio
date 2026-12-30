@@ -21,7 +21,7 @@ count!(JobCount);
 count!(WorkCount);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
-pub struct JobRegistryInstanceId(pub(super) [u8; 16]);
+pub(super) struct JobRegistryInstanceId(pub(super) [u8; 16]);
 macro_rules! ordinal {
     ($name:ident) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

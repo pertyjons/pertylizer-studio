@@ -274,7 +274,7 @@ The callback receives prepared bounded engine data, not a registry or sink.
 
 | Invariant | Tests |
 |---|---|
-| JOB-INV-001 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody` checks increasing ordinals. Gaps: identity collision, ordinal exhaustion, and the open decision above. |
+| JOB-INV-001 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody` checks increasing ordinals. Gaps: ordinal exhaustion, and the open decision above. |
 | JOB-INV-002 | `failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_retry`, `invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage` |
 | JOB-INV-003 | `real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release`, `actual_running_render_keeps_its_capture_while_editing_and_cancels_without_a_file`, `queued_native_render_cancels_without_output_and_stale_start_refuses` |
 | JOB-INV-004 | Retired. |

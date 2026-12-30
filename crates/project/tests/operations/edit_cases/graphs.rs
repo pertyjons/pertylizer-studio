@@ -102,7 +102,7 @@ fn a_noop_graph_output_edit_does_not_hide_a_child_only_control_change() {
                     graph,
                     output: None,
                 }),
-                level(&before, first, 0.5),
+                level(first, 0.5),
             ]),
         )
         .unwrap();

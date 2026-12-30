@@ -60,40 +60,12 @@ pub(super) fn apply_operation(
             )?;
             Ok(None)
         }
-        ProjectOperation::BindInstrument { track, instrument } => {
-            locals::bind_track(
-                candidate, base, factories, tracks, track, instrument, touched,
-            )?;
-            Ok(None)
-        }
         ProjectOperation::Editor(edit) => {
             editing::editor(candidate, base, factories, batch, edit, created, touched)?;
             Ok(None)
         }
         ProjectOperation::Musical(edit) => {
             editing::musical(candidate, base, factories, edit, touched)?;
-            Ok(None)
-        }
-        ProjectOperation::SetNodeConfiguration {
-            graph,
-            node,
-            configuration,
-        } => {
-            let graph = locals::graph(base, factories, graph)?;
-            let node = locals::node(base, factories, graph, node)?;
-            editing::configuration(
-                candidate,
-                base,
-                batch,
-                graph,
-                node,
-                configuration,
-                &mut factories::FactoryEffects {
-                    created,
-                    touched,
-                    samples,
-                },
-            )?;
             Ok(None)
         }
         ProjectOperation::Grid(edit) => {
@@ -155,38 +127,9 @@ pub(super) fn apply_operation(
             touched.insert(EditedEntity::Node(node));
             Ok(None)
         }
-        ProjectOperation::SetScriptValues {
-            graph,
-            node,
-            values,
-        } => {
-            let graph = locals::graph(base, factories, graph)?;
-            let node = locals::node(base, factories, graph, node)?;
-            editing::script_values(candidate, graph, node, values, touched)?;
-            Ok(None)
-        }
         ProjectOperation::SetProjectSeed(seed) => {
             candidate.seed = Some(seed);
             touched.insert(EditedEntity::Seed);
-            Ok(None)
-        }
-        ProjectOperation::ResetSong(reset) => {
-            replacement::reset_song(candidate, reset, touched);
-            Ok(None)
-        }
-        ProjectOperation::ReplaceInstrumentPatch { instrument, draft } => {
-            factories::replace_patch(
-                candidate,
-                base,
-                batch,
-                instrument,
-                *draft,
-                &mut factories::FactoryEffects {
-                    created,
-                    touched,
-                    samples,
-                },
-            )?;
             Ok(None)
         }
         ProjectOperation::CreateInstrument(draft) => {
@@ -314,14 +257,6 @@ pub(super) fn apply_operation(
             samples.bind(candidate, base, graph, node, map, touched)?;
             Ok(None)
         }
-        ProjectOperation::SetNotePitch {
-            pattern,
-            note,
-            pitch,
-        } => {
-            edits::note_pitch(candidate, base, pattern, note, pitch, touched)?;
-            Ok(None)
-        }
         ProjectOperation::Graph(edit) => {
             edits::graph(candidate, base, batch, edit, created, touched)?;
             Ok(None)
@@ -392,38 +327,6 @@ pub(super) fn apply_operation(
                     samples,
                 },
             )?;
-            Ok(None)
-        }
-        ProjectOperation::SetParameterBase { graph, node, value } => {
-            let original = base
-                .dsp_graph(graph)
-                .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
-            if !original.nodes.iter().any(|n| n.id == node) {
-                return Err(EditError::Missing(EntityIdentity::of(node)));
-            }
-            let graph = candidate
-                .dsp_graphs_mut()
-                .find(|g| g.id == graph)
-                .ok_or(EditError::Missing(EntityIdentity::of(graph)))?;
-            let target = graph
-                .nodes
-                .iter_mut()
-                .find(|n| n.id == node)
-                .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
-            match (&mut target.definition, value) {
-                (NodeDefinition::Amplifier(config), ParameterBaseValue::AmplifierLevel(v)) => {
-                    config.level = v
-                }
-                (NodeDefinition::Amplifier(config), ParameterBaseValue::AmplifierPan(v)) => {
-                    config.pan = v
-                }
-                (
-                    NodeDefinition::Oscillator(config),
-                    ParameterBaseValue::OscillatorFrequency(v),
-                ) => config.frequency = v,
-                _ => return Err(EditError::ParameterKind),
-            }
-            touched.insert(EditedEntity::Node(node));
             Ok(None)
         }
         ProjectOperation::PlaceClip(mut draft) => {

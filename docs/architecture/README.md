@@ -14,19 +14,16 @@ Start with:
 Current priorities are in [`plans/ROADMAP.md`](../../plans/ROADMAP.md).
 
 ```text
-GUI / MCP / CLI / importers
-             |
-             v
-      Application Core
-      /       |       \
-     v        v        v
-Project Core  jobs     compiler
-     |                    |
-     v                    v
-Project I/O          Sound Core plan
-                          |
-                          v
-                  host audio / offline output
+GUI / MCP / CLI / importers -------.
+             |                     |
+             v                     v
+      Application Core          compiler
+      /       |                    |
+     v        v                    v
+Project Core  jobs          Sound Core plan
+     |                             |
+     v                             v
+Project I/O           host audio / offline output
 ```
 
 Host configuration, runtime session state, jobs, and telemetry are adjacent to

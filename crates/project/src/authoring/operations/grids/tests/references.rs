@@ -42,7 +42,7 @@ fn track() -> ProjectOperation {
         instrument: None,
         mix: TrackPerformanceMix {
             volume: crate::sampling::UnitValue::try_from(1.).unwrap(),
-            pan: Pan::try_from(0.).unwrap(),
+            pan: crate::values::Pan::try_from(0.).unwrap(),
             mute: false,
         },
         sends: vec![],

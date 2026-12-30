@@ -9,11 +9,10 @@ mod trim;
 fn pitch(core: &ApplicationCore, value: u8) -> AtomicEdit {
     let snapshot = core.snapshot();
     let pattern = &snapshot.document().data().patterns[0];
-    AtomicEdit::single(ProjectOperation::SetNotePitch {
-        pattern: pattern.id,
-        note: pattern.note_order[0],
-        pitch: perty_core::MidiNote::new(value).unwrap(),
-    })
+    AtomicEdit::single(crate::authoring::operations::tests::replace_pitch(
+        pattern,
+        perty_core::MidiNote::new(value).unwrap(),
+    ))
 }
 fn set_pitch(core: &mut ApplicationCore, value: u8) {
     let result = core

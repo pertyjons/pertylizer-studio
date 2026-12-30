@@ -14,7 +14,7 @@ fn invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_un
     let result = core
         .execute(
             before.revision().expected(),
-            AtomicEdit::new(vec![create_track(), level(&before, node, 0.5), invalid]),
+            AtomicEdit::new(vec![create_track(), level(node, 0.5), invalid]),
         )
         .unwrap();
     assert_unchanged(&core, &before, &result);
@@ -51,7 +51,7 @@ fn stale_and_foreign_preconditions_report_actual_revision_without_publication() 
     let stale = core
         .execute(
             initial.revision().expected(),
-            AtomicEdit::single(level(&initial, node, 0.5)),
+            AtomicEdit::single(level(node, 0.5)),
         )
         .unwrap();
     assert_unchanged(&core, &current, &stale);
@@ -75,23 +75,9 @@ fn stale_and_foreign_preconditions_report_actual_revision_without_publication() 
 fn missing_wrong_owner_wrong_parameter_and_bad_local_dependencies_refuse() {
     let (mut core, node, _) = core(limits());
     let before = core.snapshot();
-    let graph = before.document().data().master.effects.id;
-    let mut missing = level(&before, NodeId::try_from(1_000_000).unwrap(), 0.5);
     let bad = [
-        missing.clone(),
-        {
-            if let ProjectOperation::SetParameterBase { graph, .. } = &mut missing {
-                *graph = GraphId::try_from(999_999).unwrap();
-            }
-            missing
-        },
-        ProjectOperation::SetParameterBase {
-            graph,
-            node,
-            value: ParameterBaseValue::OscillatorFrequency(
-                perty_project::values::Frequency::try_from(perty_core::Hertz::A4).unwrap(),
-            ),
-        },
+        level(NodeId::try_from(1_000_000).unwrap(), 0.5),
+        field(node, "/frequency", 440.0),
         placement(&before, TrackTarget::CreatedBy(OperationPosition::new(1))),
     ];
     for (index, operation) in bad.into_iter().enumerate() {
@@ -107,14 +93,12 @@ fn missing_wrong_owner_wrong_parameter_and_bad_local_dependencies_refuse() {
             match index {
                 0 =>
                     DiagnosticPath::Entity(EntityIdentity::of(NodeId::try_from(1_000_000).unwrap())),
-                1 =>
-                    DiagnosticPath::Entity(EntityIdentity::of(GraphId::try_from(999_999).unwrap())),
                 _ => DiagnosticPath::Operation(OperationPosition::new(1)),
             }
         );
         assert_eq!(
             result.diagnostics()[0].code,
-            if index < 2 {
+            if index == 0 {
                 DiagnosticCode::ReferenceMissing
             } else {
                 DiagnosticCode::InvalidOperation
@@ -125,7 +109,7 @@ fn missing_wrong_owner_wrong_parameter_and_bad_local_dependencies_refuse() {
         .execute(
             before.revision().expected(),
             AtomicEdit::new(vec![
-                level(&before, node, 0.5),
+                level(node, 0.5),
                 placement(&before, TrackTarget::CreatedBy(OperationPosition::new(0))),
             ]),
         )

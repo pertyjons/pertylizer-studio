@@ -373,11 +373,10 @@ fn pitch(application: &mut ApplicationCore, value: u8) {
     let result = application
         .execute(
             snapshot.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern: p.id,
-                note: p.note_order[0],
-                pitch: perty_core::MidiNote::new(value).unwrap(),
-            }),
+            AtomicEdit::single(crate::authoring::operations::tests::replace_pitch(
+                p,
+                perty_core::MidiNote::new(value).unwrap(),
+            )),
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);

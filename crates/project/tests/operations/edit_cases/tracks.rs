@@ -103,7 +103,7 @@ fn metadata_mix_and_master_volume_have_truthful_none_controls_and_noop_effects()
     let real = core
         .execute(
             current.revision().expected(),
-            AtomicEdit::single(level(&current, node, 0.5)),
+            AtomicEdit::single(level(node, 0.5)),
         )
         .unwrap();
     assert_eq!(real.effect(), OperationEffect::Complete);
@@ -117,7 +117,7 @@ fn instrument_deletion_refuses_editor_focus_until_explicit_clear() {
         .execute(
             before.revision().expected(),
             AtomicEdit::single(ProjectOperation::Editor(EditorEdit::SetFocusedInstrument(
-                Some(InstrumentTarget::Existing(f.instrument)),
+                Some(f.instrument),
             ))),
         )
         .unwrap();

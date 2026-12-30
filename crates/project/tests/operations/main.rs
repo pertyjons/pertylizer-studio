@@ -4,6 +4,7 @@ mod canonical_fixture;
 
 use perty_core::Gain;
 use perty_project::{
+    authoring::parameter_fields::FieldChange,
     authoring::{
         AllocationAuthority,
         operations::*,
@@ -91,14 +92,14 @@ fn create_track() -> ProjectOperation {
         sends: vec![],
     })
 }
-fn level(snapshot: &ProjectSnapshot, node: NodeId, gain: f32) -> ProjectOperation {
-    ProjectOperation::SetParameterBase {
-        graph: snapshot.document().data().master.effects.id,
+fn field(node: NodeId, path: &str, value: f32) -> ProjectOperation {
+    ProjectOperation::SetParameterField {
         node,
-        value: ParameterBaseValue::AmplifierLevel(
-            LinearGain::try_from(Gain::new(gain).unwrap()).unwrap(),
-        ),
+        change: FieldChange::new(path, &value.to_string()).unwrap(),
     }
+}
+fn level(node: NodeId, gain: f32) -> ProjectOperation {
+    field(node, "/level", gain)
 }
 fn placement(snapshot: &ProjectSnapshot, track: TrackTarget) -> ProjectOperation {
     ProjectOperation::PlaceClip(PlaceClip {
@@ -196,7 +197,7 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
             before.revision().expected(),
             AtomicEdit::new(vec![
                 create_track(),
-                level(&before, node, 0.5),
+                level(node, 0.5),
                 placement(&before, TrackTarget::CreatedBy(OperationPosition::new(0))),
             ]),
         )
@@ -266,7 +267,7 @@ fn a_parameter_and_a_placement_each_report_only_what_they_change() {
     let changed = core
         .execute(
             before.revision().expected(),
-            AtomicEdit::single(level(&before, node, 0.25)),
+            AtomicEdit::single(level(node, 0.25)),
         )
         .unwrap();
     assert_eq!(
@@ -302,8 +303,8 @@ fn empty_equal_and_net_zero_edits_need_no_history_capacity() {
     let before = core.snapshot();
     for edit in [
         AtomicEdit::new(vec![]),
-        AtomicEdit::single(level(&before, node, 1.0)),
-        AtomicEdit::new(vec![level(&before, node, 0.5), level(&before, node, 1.0)]),
+        AtomicEdit::single(level(node, 1.0)),
+        AtomicEdit::new(vec![level(node, 0.5), level(node, 1.0)]),
     ] {
         let result = core.execute(before.revision().expected(), edit).unwrap();
         assert_unchanged(&core, &before, &result);
@@ -358,18 +359,13 @@ fn automation_track_and_clip_commit_without_instrument_or_audio_state() {
 fn repeated_parameter_edits_report_only_final_changes_and_unique_affected_ids() {
     let (mut core, node, _) = core(limits());
     let before = core.snapshot();
-    let graph = before.document().data().master.effects.id;
     let result = core
         .execute(
             before.revision().expected(),
             AtomicEdit::new(vec![
-                level(&before, node, 0.5),
-                ProjectOperation::SetParameterBase {
-                    graph,
-                    node,
-                    value: ParameterBaseValue::AmplifierPan(Pan::try_from(0.25).unwrap()),
-                },
-                level(&before, node, 1.0),
+                level(node, 0.5),
+                field(node, "/pan", 0.25),
+                level(node, 1.0),
             ]),
         )
         .unwrap();
@@ -541,7 +537,7 @@ fn missing_entities_have_consistent_codes_and_object_paths_across_validation_sta
         }
         for (operation, entity) in [
             (
-                level(&before, NodeId::try_from(id).unwrap(), 0.5),
+                level(NodeId::try_from(id).unwrap(), 0.5),
                 EntityIdentity::of(NodeId::try_from(id).unwrap()),
             ),
             (
@@ -584,7 +580,7 @@ fn missing_entities_have_consistent_codes_and_object_paths_across_validation_sta
 }
 
 #[test]
-fn parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph() {
+fn a_parameter_of_a_return_effect_changes_only_that_effect() {
     let (mut candidate, assets, _, _) = fixture();
     let authority = AllocationAuthority::open(candidate.allocation.clone());
     let mut batch = authority.begin();
@@ -628,33 +624,10 @@ fn parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph() 
     let before = core.snapshot();
     let frequency =
         perty_project::values::Frequency::try_from(perty_core::Hertz::new(880.0).unwrap()).unwrap();
-    let refused = core
-        .execute(
-            before.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetParameterBase {
-                graph: before.document().data().master.effects.id,
-                node: oscillator,
-                value: ParameterBaseValue::OscillatorFrequency(frequency),
-            }),
-        )
-        .unwrap();
-    assert_unchanged(&core, &before, &refused);
-    assert_eq!(
-        refused.diagnostics()[0].code,
-        DiagnosticCode::ReferenceMissing
-    );
-    assert_eq!(
-        refused.diagnostics()[0].path,
-        DiagnosticPath::Entity(EntityIdentity::of(oscillator))
-    );
     let committed = core
         .execute(
             before.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetParameterBase {
-                graph,
-                node: oscillator,
-                value: ParameterBaseValue::OscillatorFrequency(frequency),
-            }),
+            AtomicEdit::single(field(oscillator, "/frequency", 880.0)),
         )
         .unwrap();
     assert_eq!(committed.effect(), OperationEffect::Complete);

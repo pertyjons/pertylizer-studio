@@ -101,7 +101,7 @@ detail does not.
 
 ## Amendment, 2026-12-30
 
-Edits no longer carry an origin. No frontend showed it, and the only host that made external
-edits is removed. The rule of one shared history stands: every edit, local or external, is one
-unit in the same undo sequence. The gesture drafts and the rollback to a capture that this
-record names are removed too, because no frontend used them.
+Edits no longer carry an origin. No frontend set or showed it. The rule of one shared history
+stands: every edit, local or over MCP, is one unit in the same undo sequence. The gesture
+drafts and the reclamation of unused assets that this record names are removed too, because no
+frontend used them.

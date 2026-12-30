@@ -20,7 +20,6 @@ mod scripts;
 pub(super) use scripts::*;
 
 pub(super) struct InstrumentOutput {
-    pub id: InstrumentId,
     pub patch: GraphId,
     pub channel: GraphId,
     pub patch_nodes: Vec<NodeId>,
@@ -29,7 +28,6 @@ pub(super) struct InstrumentOutput {
 impl InstrumentOutput {
     pub fn capture(instrument: &InstrumentInstance) -> Self {
         Self {
-            id: instrument.id,
             patch: instrument.patch.graph.id,
             channel: instrument.channel.inserts.id,
             patch_nodes: instrument.patch.graph.nodes.iter().map(|n| n.id).collect(),
@@ -433,51 +431,4 @@ pub(super) fn add_note(
     pattern.notes.push(note);
     effects.touched.insert(EditedEntity::Pattern(pattern.id));
     Ok(id)
-}
-
-/// Existing structural identities survive; every replacement child is minted anew.
-pub(super) fn replace_patch(
-    candidate: &mut ProjectCandidate,
-    base: &ProjectDocument,
-    batch: &mut AllocationBatch,
-    instrument: InstrumentId,
-    draft: PatchDraft,
-    effects: &mut FactoryEffects<'_>,
-) -> Result<(), EditError> {
-    let target = candidate
-        .instruments
-        .iter_mut()
-        .find(|i| i.id == instrument)
-        .ok_or(EditError::Missing(EntityIdentity::of(instrument)))?;
-    let patch = &mut target.patch;
-    // The caller's compound edit may not mint children and then discard them.
-    // Diagnose that intent before the independent declaration census, whose
-    // failures remain internal factory/audit defects.
-    if patch
-        .graph
-        .nodes
-        .iter()
-        .any(|node| effects.created.contains(&EntityIdentity::of(node.id)))
-        || patch
-            .graph
-            .edges
-            .iter()
-            .any(|edge| effects.created.contains(&EntityIdentity::of(edge.id)))
-    {
-        return Err(EditError::Invalid(
-            "patch replacement cannot remove staged child creations",
-        ));
-    }
-    effects
-        .touched
-        .extend(patch.graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
-    effects
-        .touched
-        .extend(patch.graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
-    let graph = graph_content(base, batch, patch.graph.id, draft.graph, effects)?;
-    patch.metadata = draft.metadata;
-    patch.output_trim = draft.output_trim;
-    patch.graph = graph;
-    effects.touched.insert(EditedEntity::Patch(patch.id));
-    Ok(())
 }

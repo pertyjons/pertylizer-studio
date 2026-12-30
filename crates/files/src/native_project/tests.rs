@@ -68,6 +68,24 @@ fn seed(path: &Path) {
     fs::write(path, output.into_inner()).unwrap();
 }
 #[cfg(any(unix, windows))]
+fn replace_pitch(
+    pattern: &perty_project::patterns::Pattern,
+    pitch: perty_core::MidiNote,
+) -> perty_project::authoring::operations::ProjectOperation {
+    let id = pattern.note_order[0];
+    let note = pattern.notes.iter().find(|note| note.id == id).unwrap();
+    let mut draft = perty_project::authoring::operations::NoteDraft::from(note);
+    draft.pitch = pitch;
+    perty_project::authoring::operations::ProjectOperation::Musical(
+        perty_project::authoring::operations::MusicalEdit::ReplaceNote {
+            pattern: perty_project::authoring::operations::PatternTarget::Existing(pattern.id),
+            note: id,
+            draft,
+        },
+    )
+}
+
+#[cfg(any(unix, windows))]
 fn edit_pitch(service: &mut NativeProjectFiles, id: &NativeDocumentId) -> ExpectedRevision {
     let snapshot = service.snapshot(id).unwrap();
     let pattern = &snapshot.document().data().patterns[0];
@@ -76,11 +94,10 @@ fn edit_pitch(service: &mut NativeProjectFiles, id: &NativeDocumentId) -> Expect
         .edit(
             id,
             expected,
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern: pattern.id,
-                note: pattern.note_order[0],
-                pitch: perty_core::MidiNote::new(61).unwrap(),
-            }),
+            AtomicEdit::single(replace_pitch(
+                pattern,
+                perty_core::MidiNote::new(61).unwrap(),
+            )),
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);

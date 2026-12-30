@@ -176,6 +176,22 @@ pub struct NoteDraft {
     pub ornament: Option<Ornament>,
     pub note_graph: Option<GraphId>,
 }
+/// The complete content of a note, without its identity.
+impl From<&crate::notes::Note> for NoteDraft {
+    fn from(note: &crate::notes::Note) -> Self {
+        Self {
+            start: note.start,
+            duration: note.duration,
+            pitch: note.pitch,
+            velocity: note.velocity,
+            legato: note.legato,
+            glide: note.glide.clone(),
+            expression: note.expression.clone(),
+            ornament: note.ornament.clone(),
+            note_graph: note.note_graph,
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternDraft {
     pub name: String,

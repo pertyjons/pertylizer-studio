@@ -188,7 +188,7 @@ impl Bar {
             glide::check(&self.source, self.id, tone.pitch, old.glide.as_ref())?;
             ornament::check(old.ornament.as_ref(), tone)?;
         }
-        let mut draft = note_draft(old);
+        let mut draft = NoteDraft::from(old);
         draft.start = tone.start;
         draft.pitch = tone.pitch;
         draft.velocity = tone.velocity;
@@ -282,20 +282,6 @@ pub(super) fn interval_label(start: TickSpan, length: TickSpan) -> String {
         position(start.as_u64()),
         position(start.as_u64().saturating_add(length.as_u64()))
     )
-}
-
-pub(super) fn note_draft(note: &Note) -> NoteDraft {
-    NoteDraft {
-        start: note.start,
-        duration: note.duration,
-        pitch: note.pitch,
-        velocity: note.velocity,
-        legato: note.legato,
-        glide: note.glide.clone(),
-        expression: note.expression.clone(),
-        ornament: note.ornament.clone(),
-        note_graph: note.note_graph,
-    }
 }
 
 /// A native pattern with a free first beat, a chord and an off-grid answer.

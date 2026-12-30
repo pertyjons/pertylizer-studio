@@ -55,7 +55,7 @@ fn stored_count(song: &Song) -> usize {
 /// Pastes notes given as a start and a length in rows and a voice from 1.
 fn paste(song: &mut Song, notes: &[(u64, u64, usize)]) -> Checked {
     let bar = bar(song)?;
-    let source = phrase::note_draft(bar.note(bar.notes[0].0)?);
+    let source = perty_project::authoring::operations::NoteDraft::from(bar.note(bar.notes[0].0)?);
     let notes = notes.iter().map(|(start, length, voice)| {
         let draft = NoteDraft {
             start: ClipTick::new(start * ROW.as_u64()),

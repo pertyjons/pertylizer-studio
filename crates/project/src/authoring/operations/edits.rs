@@ -256,38 +256,6 @@ fn track_lanes(track: &Track) -> &[crate::automation::TrackAutomationLane] {
 }
 pub(super) use probes::{changed, present};
 
-pub(super) fn note_pitch(
-    candidate: &mut ProjectCandidate,
-    base: &ProjectDocument,
-    pattern: PatternId,
-    note: NoteId,
-    pitch: perty_core::MidiNote,
-    touched: &mut BTreeSet<EditedEntity>,
-) -> Result<(), EditError> {
-    let original = base
-        .data()
-        .patterns
-        .iter()
-        .find(|p| p.id == pattern)
-        .ok_or(EditError::Missing(EntityIdentity::of(pattern)))?;
-    if !original.notes.iter().any(|n| n.id == note) {
-        return Err(EditError::Missing(EntityIdentity::of(note)));
-    }
-    let selected = candidate
-        .patterns
-        .iter_mut()
-        .find(|p| p.id == pattern)
-        .ok_or(EditError::Missing(EntityIdentity::of(pattern)))?;
-    selected
-        .notes
-        .iter_mut()
-        .find(|n| n.id == note)
-        .ok_or(EditError::Missing(EntityIdentity::of(note)))?
-        .pitch = pitch;
-    touched.insert(EditedEntity::Note(note));
-    Ok(())
-}
-
 pub(super) fn validate_track_draft(
     base: &ProjectDocument,
     draft: &CreateTrack,

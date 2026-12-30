@@ -44,14 +44,6 @@ pub enum TrackEdit {
         track: TrackId,
         sends: Vec<TrackSendBinding>,
     },
-    SetAutomationTarget {
-        track: TrackId,
-        target: Option<TargetOwner>,
-    },
-    SetAutomationEnabled {
-        track: TrackId,
-        enabled: bool,
-    },
 }
 /// One authored instrument setting. Each edit leaves every sibling unchanged.
 /// Mix, trim and sidechain belong to [`RoutingEdit`].

@@ -8,11 +8,6 @@ pub enum InstrumentGraph {
     Channel,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InstrumentTarget {
-    Existing(InstrumentId),
-    CreatedBy(OperationPosition),
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphTarget {
     Existing(GraphId),
     Instrument {
@@ -42,14 +37,6 @@ pub enum LocalGraphEdit {
         from: LocalEndpoint,
         to: LocalEndpoint,
     },
-    SetOutput {
-        graph: GraphTarget,
-        output: Option<LocalEndpoint>,
-    },
-    SetEffectOrder {
-        graph: GraphTarget,
-        order: Vec<NodeTarget>,
-    },
 }
 fn output(
     registry: &factories::FactoryState,
@@ -62,21 +49,6 @@ fn output(
         .ok_or(EditError::Invalid(
             "instrument dependency must name an earlier instrument factory",
         ))
-}
-pub(super) fn instrument(
-    base: &ProjectDocument,
-    registry: &factories::FactoryState,
-    target: InstrumentTarget,
-) -> Result<InstrumentId, EditError> {
-    match target {
-        InstrumentTarget::Existing(id) => {
-            if !base.data().instruments.iter().any(|i| i.id == id) {
-                return Err(EditError::Missing(EntityIdentity::of(id)));
-            }
-            Ok(id)
-        }
-        InstrumentTarget::CreatedBy(position) => Ok(output(registry, position)?.id),
-    }
 }
 pub(super) fn graph(
     base: &ProjectDocument,
@@ -181,73 +153,6 @@ pub(super) fn edit(
                 .touched
                 .extend([EditedEntity::Graph(graph), EditedEntity::Edge(id)]);
         }
-        LocalGraphEdit::SetOutput {
-            graph: target,
-            output: endpoint,
-        } => {
-            let graph = graph(base, registry, target)?;
-            let output = endpoint
-                .map(|e| {
-                    Ok::<_, EditError>(GraphEndpoint {
-                        node: node(base, registry, graph, e.node)?,
-                        port: e.port,
-                    })
-                })
-                .transpose()?;
-            candidate
-                .dsp_graphs_mut()
-                .find(|g| g.id == graph)
-                .ok_or(EditError::Missing(EntityIdentity::of(graph)))?
-                .output = output;
-            effects.touched.insert(EditedEntity::Graph(graph));
-        }
-        LocalGraphEdit::SetEffectOrder {
-            graph: target,
-            order,
-        } => {
-            let graph = graph(base, registry, target)?;
-            let order = order
-                .into_iter()
-                .map(|n| node(base, registry, graph, n))
-                .collect::<Result<Vec<_>, _>>()?;
-            edits::set_order(candidate, graph, order)?;
-            effects.touched.insert(EditedEntity::Graph(graph));
-        }
     }
-    Ok(())
-}
-pub(super) fn bind_track(
-    candidate: &mut ProjectCandidate,
-    base: &ProjectDocument,
-    registry: &factories::FactoryState,
-    tracks: &[Option<TrackId>],
-    track: TrackTarget,
-    target: Option<InstrumentTarget>,
-    touched: &mut BTreeSet<EditedEntity>,
-) -> Result<(), EditError> {
-    let track = match track {
-        TrackTarget::Existing(id) => {
-            if !base.data().tracks.iter().any(|t| t.id() == id) {
-                return Err(EditError::Missing(EntityIdentity::of(id)));
-            }
-            id
-        }
-        TrackTarget::CreatedBy(position) => tracks
-            .get(position.get())
-            .copied()
-            .flatten()
-            .ok_or(EditError::TrackDependency)?,
-    };
-    let instrument = target.map(|t| instrument(base, registry, t)).transpose()?;
-    let target = candidate
-        .tracks
-        .iter_mut()
-        .find(|t| t.id() == track)
-        .ok_or(EditError::Missing(EntityIdentity::of(track)))?;
-    let Track::Instrument(target) = target else {
-        return Err(EditError::Missing(EntityIdentity::of(track)));
-    };
-    target.instrument = instrument;
-    touched.insert(EditedEntity::Track(track));
     Ok(())
 }

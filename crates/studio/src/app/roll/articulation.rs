@@ -294,7 +294,7 @@ pub(super) fn edits(
     }
     let mut ops = Vec::new();
     for old in selected {
-        let original = phrase::note_draft(old);
+        let original = perty_project::authoring::operations::NoteDraft::from(old);
         let mut next = original.clone();
         change(old, &mut next)?;
         // Nothing left to express is stored as no expression.

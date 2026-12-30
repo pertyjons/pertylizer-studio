@@ -307,10 +307,19 @@ pub(crate) fn describe(observation: &JobObservation) -> String {
             }
         }
     }
+    let progress = observation.progress.as_ref().map_or_else(
+        || "none".into(),
+        |progress| {
+            let total = progress
+                .total
+                .map_or_else(|| "?".into(), |total| total.get().to_string());
+            let done = progress.completed.get();
+            format!("{:?} {done}/{total} frames", progress.stage)
+        },
+    );
     format!(
-        "{label} · {:?} · progress {:?} · diagnostics {:?} · outputs {:?} · temporary files {:?}",
+        "{label} · {:?} · progress {progress} · diagnostics {:?} · outputs {:?} · temporary files {:?}",
         observation.input,
-        observation.progress,
         observation.diagnostics,
         observation.publications,
         observation.temporaries

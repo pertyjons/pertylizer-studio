@@ -5,7 +5,7 @@ use perty_project::{
     document::{
         AllocationMode, InstrumentCategory, MidiChannelSelection, Oversampling, StealingStrategy,
     },
-    editor::{CanvasPosition, EditorLayoutScope, EditorLayoutVersion, GraphLayout, ModuleGroup},
+    editor::{CanvasPosition, EditorLayoutScope, EditorLayoutVersion, GraphLayout},
     sampling::KeyRange,
     tuning::TuningSelection,
     values::{AuthoredCents, GlideTime, PreviewOctave, VoiceLimit},
@@ -287,101 +287,6 @@ fn missing_instruments_and_tunings_refuse_the_whole_edit() {
         );
     }
     assert!(f.core.history().is_empty());
-}
-
-#[test]
-fn group_properties_change_presentation_only_and_require_their_layout() {
-    let source = routed().core.snapshot();
-    let mut candidate = source.document().candidate();
-    let assets = source.assets().clone();
-    let authority = AllocationAuthority::open(candidate.allocation.clone());
-    let mut batch = authority.begin();
-    let group: GroupId = batch.allocate().unwrap();
-    let layouts: [EditorLayoutId; 2] = [batch.allocate().unwrap(), batch.allocate().unwrap()];
-    let position = serde_json::from_value(json!({"x": 1.0, "y": 2.0})).unwrap();
-    let node = candidate.master.effects.nodes[0].id;
-    let scopes = [candidate.master.effects.id, candidate.returns[0].effects.id];
-    for (index, (id, graph)) in layouts.into_iter().zip(scopes).enumerate() {
-        candidate.editor.layouts.push(GraphLayout {
-            version: EditorLayoutVersion,
-            id,
-            scope: EditorLayoutScope::Graph { graph },
-            nodes: vec![],
-            groups: (index == 0)
-                .then(|| ModuleGroup {
-                    id: group,
-                    name: "Before".into(),
-                    color: None,
-                    position,
-                    collapsed: false,
-                    members: vec![node],
-                    inputs: vec![],
-                    outputs: vec![],
-                })
-                .into_iter()
-                .collect(),
-            viewport: None,
-        });
-    }
-    candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
-    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
-        .open(candidate, assets)
-        .unwrap();
-    let mut core = ApplicationCore::new(owner, limits()).unwrap();
-    let before = core.snapshot();
-    let edit = |layout, property| {
-        ProjectOperation::Editor(EditorEdit::SetGroupProperty {
-            layout,
-            group,
-            property,
-        })
-    };
-    let refused = core
-        .execute(
-            before.revision().expected(),
-            AtomicEdit::single(edit(layouts[1], GroupProperty::Collapsed(true))),
-        )
-        .unwrap();
-    assert_unchanged(&core, &before, &refused);
-    assert_eq!(
-        refused.diagnostics()[0].path,
-        DiagnosticPath::Entity(EntityIdentity::of(group))
-    );
-    let color = Some(ProjectColor::new([10, 20, 30, 255]));
-    let result = core
-        .execute(
-            before.revision().expected(),
-            AtomicEdit::new(vec![
-                edit(layouts[0], GroupProperty::Name("Voice".into())),
-                edit(layouts[0], GroupProperty::Color(color)),
-                edit(layouts[0], GroupProperty::Collapsed(true)),
-            ]),
-        )
-        .unwrap();
-    assert_eq!(result.effect(), OperationEffect::Complete);
-    assert_eq!(
-        result.affected(),
-        &[AffectedReference::Entity(EntityIdentity::of(group))]
-    );
-    let after = core.snapshot();
-    let find = |snapshot: &ProjectSnapshot| {
-        snapshot
-            .document()
-            .data()
-            .editor
-            .layouts
-            .iter()
-            .flat_map(|l| &l.groups)
-            .find(|g| g.id == group)
-            .unwrap()
-            .clone()
-    };
-    let mut expected = find(&before);
-    expected.name = "Voice".into();
-    expected.color = color;
-    expected.collapsed = true;
-    assert_eq!(find(&after), expected);
-    assert_compound_history_round_trip(&mut core, &before, &after);
 }
 
 fn place(graph: GraphTarget, node: NodeTarget, x: f32) -> ProjectOperation {

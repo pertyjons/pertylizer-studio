@@ -34,7 +34,7 @@ use perty_project::{
         revision::{OpenInstanceCount, OpenInstanceRegistry},
     },
     automation::SongTick,
-    editor::{EditorRowCount, EditorRowGrid, EditorTicksPerRow, VoiceLaneIndex},
+    editor::VoiceLaneIndex,
     identity::{EntityKind, GraphId, InstrumentId, NodeId, PatternId},
     note_grid::{
         ChordSelection, ChromaticInterval, EuclideanPulseCount, EuclideanRotation,

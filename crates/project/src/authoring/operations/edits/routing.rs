@@ -11,9 +11,7 @@ pub(super) fn track(
         TrackEdit::SetMetadata { track, .. }
         | TrackEdit::SetMix { track, .. }
         | TrackEdit::BindInstrument { track, .. }
-        | TrackEdit::SetSends { track, .. }
-        | TrackEdit::SetAutomationTarget { track, .. }
-        | TrackEdit::SetAutomationEnabled { track, .. } => *track,
+        | TrackEdit::SetSends { track, .. } => *track,
     };
     require_track(base.data(), id)?;
     match &edit {
@@ -26,10 +24,6 @@ pub(super) fn track(
                 require_return(base.data(), send.target)?;
             }
         }
-        TrackEdit::SetAutomationTarget {
-            target: Some(target),
-            ..
-        } => require_target(base.data(), target)?,
         _ => {}
     }
     let selected = candidate
@@ -45,10 +39,6 @@ pub(super) fn track(
             t.instrument = instrument
         }
         (Track::Instrument(t), TrackEdit::SetSends { sends, .. }) => t.sends = sends,
-        (Track::Automation(t), TrackEdit::SetAutomationTarget { target, .. }) => t.target = target,
-        (Track::Automation(t), TrackEdit::SetAutomationEnabled { enabled, .. }) => {
-            t.enabled = enabled
-        }
         _ => return Err(EditError::Missing(EntityIdentity::of(id))),
     }
     touched.insert(EditedEntity::Track(id));

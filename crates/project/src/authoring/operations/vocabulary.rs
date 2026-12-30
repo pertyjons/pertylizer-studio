@@ -63,32 +63,13 @@ pub struct PlaceClip {
     pub node_bindings: Vec<NodeBinding>,
 }
 
-/// Initial native descriptor vocabulary. Values carry their own checked units;
-/// a mismatching node kind refuses rather than converting or ignoring a field.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ParameterBaseValue {
-    AmplifierLevel(LinearGain),
-    AmplifierPan(Pan),
-    OscillatorFrequency(Frequency),
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProjectOperation {
     Grid(GridEdit),
     CommitNotes(NoteCommit),
     LocalGraph(LocalGraphEdit),
-    BindInstrument {
-        track: TrackTarget,
-        instrument: Option<InstrumentTarget>,
-    },
     Editor(EditorEdit),
     Musical(MusicalEdit),
-    /// Replace the complete native configuration without changing node identity or description.
-    SetNodeConfiguration {
-        graph: GraphTarget,
-        node: NodeTarget,
-        configuration: NativeNodeFactory,
-    },
     /// Change a registered native field on the latest same-node configuration.
     SetParameterField {
         node: NodeId,
@@ -110,27 +91,11 @@ pub enum ProjectOperation {
         node: NodeTarget,
         description: String,
     },
-    /// Replace sparse overrides by explicitly reserved names; omitted values are removed,
-    /// while state identity and the complete name history remain retained.
-    SetScriptValues {
-        graph: GraphTarget,
-        node: NodeTarget,
-        values: Vec<ScriptValue>,
-    },
     CreateInstrument(Box<InstrumentDraft>),
-    /// Replace patch content while preserving instrument, patch, graph and channel identity.
-    /// References to removed nodes must be explicitly removed in the same atomic edit.
-    ReplaceInstrumentPatch {
-        instrument: InstrumentId,
-        draft: Box<PatchDraft>,
-    },
     /// Set the seed of note probability, Note Grid processing and Scripts. Notes and
     /// Scripts that play by chance then play another way. It cannot be taken away
     /// again, except by undoing the edit that set the first one.
     SetProjectSeed(crate::values::ProjectSeed),
-    /// First operation of a song replacement transaction; append factories and placements
-    /// in the same AtomicEdit. Instruments and sample assets remain project-owned.
-    ResetSong(SongReset),
     AddNode {
         graph: GraphTarget,
         draft: NodeDraft,
@@ -168,17 +133,7 @@ pub enum ProjectOperation {
     },
     CreateTrack(CreateTrack),
     CreateReturn(ReturnDraft),
-    SetParameterBase {
-        graph: GraphId,
-        node: NodeId,
-        value: ParameterBaseValue,
-    },
     PlaceClip(PlaceClip),
-    SetNotePitch {
-        pattern: PatternId,
-        note: NoteId,
-        pitch: perty_core::MidiNote,
-    },
     Graph(GraphEdit),
     Track(TrackEdit),
     Routing(RoutingEdit),

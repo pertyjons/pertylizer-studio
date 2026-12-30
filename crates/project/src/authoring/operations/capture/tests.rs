@@ -1,5 +1,5 @@
 use super::*;
-use crate::authoring::operations::{AtomicEdit, OperationEffect, ProjectOperation};
+use crate::authoring::operations::{AtomicEdit, OperationEffect};
 
 #[test]
 fn capture_checks_the_expected_revision_without_admitting_an_operation() {
@@ -12,11 +12,10 @@ fn capture_checks_the_expected_revision_without_admitting_an_operation() {
     assert_eq!(captured.snapshot().document(), initial.document());
     assert_eq!(core.last_operation, operation);
     let pattern = &initial.document().data().patterns[0];
-    let edit = AtomicEdit::single(ProjectOperation::SetNotePitch {
-        pattern: pattern.id,
-        note: pattern.note_order[0],
-        pitch: perty_core::MidiNote::new(62).unwrap(),
-    });
+    let edit = AtomicEdit::single(crate::authoring::operations::tests::replace_pitch(
+        pattern,
+        perty_core::MidiNote::new(62).unwrap(),
+    ));
     let result = core.execute(initial.revision().expected(), edit).unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
     assert_eq!(captured.snapshot().revision(), initial.revision());

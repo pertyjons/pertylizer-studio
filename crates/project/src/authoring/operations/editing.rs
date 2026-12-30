@@ -2,28 +2,12 @@
 use super::*;
 use crate::{
     editor::{
-        CanvasPosition, EditorLayoutScope, EditorLayoutVersion, EditorRowGrid, GraphLayout,
-        NodeLayout, VoiceLaneIndex,
+        CanvasPosition, EditorLayoutScope, EditorLayoutVersion, GraphLayout, NodeLayout,
+        VoiceLaneIndex,
     },
-    identity::{EditorLayoutId, GroupId},
+    identity::EditorLayoutId,
     patterns::ClipLength,
-    script_parameters::ScriptStoredValue,
-    values::ProjectColor,
 };
-/// One presentation setting of a module group. Membership, position and
-/// exposed ports stay unchanged.
-#[derive(Debug, Clone, PartialEq)]
-pub enum GroupProperty {
-    Name(String),
-    /// `None` removes the authored color.
-    Color(Option<ProjectColor>),
-    Collapsed(bool),
-}
-#[derive(Debug, Clone, PartialEq)]
-pub struct ScriptValue {
-    pub name: crate::values::ParameterKey,
-    pub value: crate::script_parameters::ScriptKnobValue,
-}
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorEdit {
     SetGridPosition {
@@ -38,18 +22,12 @@ pub enum EditorEdit {
         node: NodeTarget,
         position: CanvasPosition,
     },
-    SetGroupProperty {
-        layout: EditorLayoutId,
-        group: GroupId,
-        property: GroupProperty,
-    },
     /// Remove this node from positions, membership and exposed ports while retaining groups.
     RemoveNodeReferences {
         layout: EditorLayoutId,
         node: NodeId,
     },
-    SetFocusedInstrument(Option<InstrumentTarget>),
-    SetRowGrid(EditorRowGrid),
+    SetFocusedInstrument(Option<InstrumentId>),
     SetNoteLane {
         note: NoteId,
         lane: Option<VoiceLaneIndex>,
@@ -82,10 +60,6 @@ pub enum MusicalEdit {
     SetPatternProperties {
         pattern: PatternTarget,
         properties: PatternProperties,
-    },
-    SetNoteOrder {
-        pattern: PatternTarget,
-        order: Vec<NoteId>,
     },
 }
 pub(super) fn editor(
@@ -122,35 +96,6 @@ pub(super) fn editor(
             }
             save_position(candidate, batch, graph, node, position, created, touched)?;
         }
-        EditorEdit::SetGroupProperty {
-            layout,
-            group,
-            property,
-        } => {
-            base.data()
-                .editor
-                .layouts
-                .iter()
-                .find(|l| l.id == layout)
-                .ok_or(EditError::Missing(EntityIdentity::of(layout)))?
-                .groups
-                .iter()
-                .find(|g| g.id == group)
-                .ok_or(EditError::Missing(EntityIdentity::of(group)))?;
-            let target = candidate
-                .editor
-                .layouts
-                .iter_mut()
-                .find(|l| l.id == layout)
-                .and_then(|l| l.groups.iter_mut().find(|g| g.id == group))
-                .ok_or(EditError::Missing(EntityIdentity::of(group)))?;
-            match property {
-                GroupProperty::Name(v) => target.name = v,
-                GroupProperty::Color(v) => target.color = v,
-                GroupProperty::Collapsed(v) => target.collapsed = v,
-            }
-            touched.insert(EditedEntity::Group(group));
-        }
         EditorEdit::RemoveNodeReferences { layout, node } => {
             if !base.data().dsp_nodes().any(|n| n.id == node)
                 && crate::authoring::parameter_fields::grid::GridSource::find(base.data(), node)
@@ -169,15 +114,13 @@ pub(super) fn editor(
                 .ok_or(EditError::Missing(EntityIdentity::of(layout)))?;
             remove_references(target, node, touched);
         }
-        EditorEdit::SetFocusedInstrument(target) => {
-            let instrument = target
-                .map(|t| locals::instrument(base, registry, t))
-                .transpose()?;
+        EditorEdit::SetFocusedInstrument(instrument) => {
+            if let Some(id) = instrument
+                && !base.data().instruments.iter().any(|i| i.id == id)
+            {
+                return Err(EditError::Missing(EntityIdentity::of(id)));
+            }
             candidate.editor.focused_instrument = instrument;
-            touched.insert(EditedEntity::ProjectEditor);
-        }
-        EditorEdit::SetRowGrid(grid) => {
-            candidate.editor.row_grid = grid;
             touched.insert(EditedEntity::ProjectEditor);
         }
         EditorEdit::SetNoteLane { note, lane } => {
@@ -369,26 +312,6 @@ pub(super) fn musical(
             target.note_graph = note_graph;
             touched.insert(EditedEntity::Pattern(id));
         }
-        MusicalEdit::SetNoteOrder { pattern, order } => {
-            let id = registry.pattern(base, pattern)?;
-            for note in &order {
-                if !base
-                    .data()
-                    .patterns
-                    .iter()
-                    .any(|p| p.id == id && p.notes.iter().any(|n| n.id == *note))
-                {
-                    return Err(EditError::Missing(EntityIdentity::of(*note)));
-                }
-            }
-            candidate
-                .patterns
-                .iter_mut()
-                .find(|p| p.id == id)
-                .ok_or(EditError::Missing(EntityIdentity::of(id)))?
-                .note_order = order;
-            touched.insert(EditedEntity::Pattern(id));
-        }
     }
     Ok(())
 }
@@ -400,74 +323,6 @@ fn require_note_graph(base: &ProjectDocument, graph: Option<GraphId>) -> Result<
     }
     Ok(())
 }
-pub(super) fn script_values(
-    candidate: &mut ProjectCandidate,
-    graph: GraphId,
-    node: NodeId,
-    values: Vec<ScriptValue>,
-    touched: &mut BTreeSet<EditedEntity>,
-) -> Result<(), EditError> {
-    let target = candidate
-        .dsp_graphs_mut()
-        .find(|g| g.id == graph)
-        .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
-        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
-    let NodeDefinition::Script(definition) = &mut target.definition else {
-        return Err(EditError::ParameterKind);
-    };
-    let values = values
-        .into_iter()
-        .map(|v| {
-            let id = definition
-                .parameters()
-                .get(&v.name)
-                .ok_or(EditError::Invalid(
-                    "Script value name has no existing or explicitly staged reservation",
-                ))?;
-            Ok(ScriptStoredValue { id, value: v.value })
-        })
-        .collect::<Result<Vec<_>, EditError>>()?;
-    *definition = definition.with_values(values)?;
-    touched.insert(EditedEntity::Node(node));
-    Ok(())
-}
-
-/// Explicit source/reservation edits use SetScriptSource; this is a helper for
-/// typed same-kind native configuration replacement, including every field.
-/// ModMatrix hosted references require their own vocabulary and refuse explicitly.
-pub(super) fn configuration(
-    candidate: &mut ProjectCandidate,
-    base: &ProjectDocument,
-    batch: &mut AllocationBatch,
-    graph: GraphId,
-    node: NodeId,
-    factory: NativeNodeFactory,
-    effects: &mut factories::FactoryEffects<'_>,
-) -> Result<(), EditError> {
-    let target = candidate
-        .dsp_graphs_mut()
-        .find(|g| g.id == graph)
-        .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
-        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
-    if matches!(target.definition, NodeDefinition::ModMatrix(_)) {
-        return Err(EditError::Invalid(
-            "ModMatrix configuration requires hosted-reference authoring vocabulary",
-        ));
-    }
-    if matches!(factory, NativeNodeFactory::Script { .. }) {
-        return Err(EditError::Invalid(
-            "Script configuration uses explicit source, reservation and value operations",
-        ));
-    }
-    let configuration = factory.create(base, batch, effects.created, effects.samples)?;
-    if std::mem::discriminant(&configuration) != std::mem::discriminant(&target.definition) {
-        return Err(EditError::ParameterKind);
-    }
-    target.definition = configuration;
-    effects.touched.insert(EditedEntity::Node(node));
-    Ok(())
-}
-
 pub(super) fn save_position(
     candidate: &mut ProjectCandidate,
     batch: &mut AllocationBatch,

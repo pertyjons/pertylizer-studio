@@ -2,7 +2,7 @@
 use super::*;
 
 // An exhaustive vocabulary of directly editable records. New entity kinds
-// require defining their comparison and compile effect rather than falling
+// require defining their comparison rather than falling
 // through a catch-all that can silently discard a real edit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum EditedEntity {

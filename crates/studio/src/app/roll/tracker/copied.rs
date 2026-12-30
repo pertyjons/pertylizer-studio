@@ -87,7 +87,10 @@ impl Copied {
                 row: row - corner.0,
                 voice: voice - corner.1,
                 value,
-                note: (offset, phrase::note_draft(note)),
+                note: (
+                    offset,
+                    perty_project::authoring::operations::NoteDraft::from(note),
+                ),
             })
         });
         let mut cells = cells.collect::<Result<Vec<_>, &'static str>>()?;

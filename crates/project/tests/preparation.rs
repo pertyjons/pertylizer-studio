@@ -12,6 +12,24 @@ use perty_project::authoring::{
     revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
 };
 
+/// The first note of the pattern at another pitch.
+fn replace_pitch(
+    pattern: &perty_project::patterns::Pattern,
+    pitch: perty_core::MidiNote,
+) -> perty_project::authoring::operations::ProjectOperation {
+    let id = pattern.note_order[0];
+    let note = pattern.notes.iter().find(|note| note.id == id).unwrap();
+    let mut draft = perty_project::authoring::operations::NoteDraft::from(note);
+    draft.pitch = pitch;
+    perty_project::authoring::operations::ProjectOperation::Musical(
+        perty_project::authoring::operations::MusicalEdit::ReplaceNote {
+            pattern: perty_project::authoring::operations::PatternTarget::Existing(pattern.id),
+            note: id,
+            draft,
+        },
+    )
+}
+
 fn core(history: usize) -> ApplicationCore {
     core_with_entropy(history, 17)
 }
@@ -42,11 +60,7 @@ fn core_with_entropy(history: usize, entropy: u8) -> ApplicationCore {
 fn edit(snapshot: &ProjectSnapshot, pitch: u8) -> AtomicEdit {
     assert!(pitch <= 127);
     let pattern = &snapshot.document().data().patterns[0];
-    AtomicEdit::single(ProjectOperation::SetNotePitch {
-        pattern: pattern.id,
-        note: pattern.note_order[0],
-        pitch: MidiNote::new(pitch).unwrap(),
-    })
+    AtomicEdit::single(replace_pitch(pattern, MidiNote::new(pitch).unwrap()))
 }
 
 fn creation() -> AtomicEdit {

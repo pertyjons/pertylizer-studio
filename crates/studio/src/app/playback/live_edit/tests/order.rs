@@ -4,10 +4,7 @@ use crate::{document::Error, scripting::script_tests, song::Song};
 use perty_core::Gain;
 use perty_project::{
     authoring::{
-        operations::{
-            AtomicEdit, GraphTarget, NodeTarget, ProjectOperation as Op, RoutingEdit, ScriptValue,
-            TrackEdit,
-        },
+        operations::{AtomicEdit, ProjectOperation as Op, RoutingEdit, TrackEdit},
         parameter_fields::FieldChange,
     },
     document::{ProjectCandidate, TrackSendBinding},
@@ -302,21 +299,27 @@ fn one_change_that_is_not_live_refuses_the_whole_step() -> TestResult {
     Ok(())
 }
 
-fn script_values(project: &script_tests::Project, values: &[(&str, f32)]) -> Result<Op, Error> {
+fn script_values(
+    project: &script_tests::Project,
+    values: &[(&str, f32)],
+) -> Result<Vec<Op>, Error> {
     let snapshot = project.song.core.snapshot();
-    Ok(Op::SetScriptValues {
-        graph: GraphTarget::Existing(snapshot.document().data().master.effects.id),
-        node: NodeTarget::Existing(project.script),
-        values: values
-            .iter()
-            .map(|(name, value)| {
-                Ok(ScriptValue {
-                    name: script_tests::key(name)?,
-                    value: ScriptKnobValue::try_from(*value)?,
-                })
+    let effects = &snapshot.document().data().master.effects;
+    let node = effects.nodes.iter().find(|node| node.id == project.script);
+    let Some(NodeDefinition::Script(script)) = node.map(|node| &node.definition) else {
+        return Err("script".into());
+    };
+    values
+        .iter()
+        .map(|(name, value)| {
+            let parameter = script.parameters().get(&script_tests::key(name)?);
+            Ok(Op::SetDeclaredScriptParameter {
+                node: project.script,
+                parameter: parameter.ok_or("parameter")?,
+                value: ScriptKnobValue::try_from(*value)?,
             })
-            .collect::<Result<_, Error>>()?,
-    })
+        })
+        .collect()
 }
 
 #[test]
@@ -328,8 +331,8 @@ fn script_values_are_live_together_or_not_at_all() -> TestResult {
     );
     let mut project = script_tests::Project::with(source)?;
     let mut set = |values: &[(&str, f32)]| -> Result<_, Error> {
-        let operation = script_values(&project, values)?;
-        let edits = step(&mut project.song, vec![operation], Scope::Arrangement)?;
+        let operations = script_values(&project, values)?;
+        let edits = step(&mut project.song, operations, Scope::Arrangement)?;
         Ok(edits.map(|edits| {
             edits
                 .iter()
@@ -344,12 +347,10 @@ fn script_values_are_live_together_or_not_at_all() -> TestResult {
     );
     assert_eq!(set(&[("depth", 0.25), ("offset", 0.5)])?, Some(vec![0.5]));
     // One value outside its range refuses the valid one beside it.
-    assert_eq!(set(&[("depth", 0.75), ("offset", 5.0)])?, None);
+    assert!(set(&[("depth", 0.75), ("offset", 5.0)]).is_err());
     assert_eq!(
         set(&[("depth", 0.5), ("offset", 0.0)])?,
         Some(vec![0.5, 0.0])
     );
-    // A removed value returns to its declaration, which needs a new plan.
-    assert_eq!(set(&[("depth", 0.75)])?, None);
     Ok(())
 }

@@ -96,17 +96,31 @@ pub fn open(notes: FixtureNoteCount, frames: Option<SourceFrameCount>) -> Applic
     )
     .unwrap()
 }
+/// The first note of the pattern at another pitch.
+fn replace_pitch(
+    pattern: &perty_project::patterns::Pattern,
+    pitch: perty_core::MidiNote,
+) -> perty_project::authoring::operations::ProjectOperation {
+    let id = pattern.note_order[0];
+    let note = pattern.notes.iter().find(|note| note.id == id).unwrap();
+    let mut draft = perty_project::authoring::operations::NoteDraft::from(note);
+    draft.pitch = pitch;
+    perty_project::authoring::operations::ProjectOperation::Musical(
+        perty_project::authoring::operations::MusicalEdit::ReplaceNote {
+            pattern: perty_project::authoring::operations::PatternTarget::Existing(pattern.id),
+            note: id,
+            draft,
+        },
+    )
+}
+
 pub fn pitch(core: &mut ApplicationCore, pitch: MidiNote) {
     let snapshot = core.snapshot();
     let pattern = &snapshot.document().data().patterns[0];
     let result = core
         .execute(
             snapshot.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern: pattern.id,
-                note: pattern.note_order[0],
-                pitch,
-            }),
+            AtomicEdit::single(replace_pitch(pattern, pitch)),
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);

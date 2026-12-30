@@ -354,7 +354,10 @@ fn append_clip(
                     .find(|note| note.id == *id)
                     .ok_or("Missing source note")?;
                 let lane = data.editor.note_lanes.iter().find(|lane| lane.note == *id);
-                notes.push((phrase::note_draft(note), lane.map(|lane| lane.lane)));
+                notes.push((
+                    perty_project::authoring::operations::NoteDraft::from(note),
+                    lane.map(|lane| lane.lane),
+                ));
             }
             let pattern = OperationPosition::new(ops.len());
             ops.push(Op::CreatePattern(draft));

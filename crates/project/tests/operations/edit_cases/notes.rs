@@ -20,15 +20,19 @@ fn note_pitch_edits_require_exact_pattern_ownership_and_preserve_other_note_valu
     let before = core.snapshot();
     let pattern = before.document().data().patterns[0].id;
     let note = before.document().data().patterns[0].notes[0].id;
-    let pitch = perty_core::MidiNote::new(72_u8).unwrap();
+    let mut draft = note_factory(&before.document().data().patterns[0].notes[0]);
+    draft.pitch = perty_core::MidiNote::new(72_u8).unwrap();
+    let replace = |pattern| {
+        ProjectOperation::Musical(MusicalEdit::ReplaceNote {
+            pattern: PatternTarget::Existing(pattern),
+            note,
+            draft: draft.clone(),
+        })
+    };
     let refused = core
         .execute(
             before.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern: other_pattern,
-                note,
-                pitch,
-            }),
+            AtomicEdit::single(replace(other_pattern)),
         )
         .unwrap();
     assert_unchanged(&core, &before, &refused);
@@ -43,11 +47,7 @@ fn note_pitch_edits_require_exact_pattern_ownership_and_preserve_other_note_valu
     let changed = core
         .execute(
             before.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern,
-                note,
-                pitch,
-            }),
+            AtomicEdit::single(replace(pattern)),
         )
         .unwrap();
     assert_eq!(changed.effect(), OperationEffect::Complete);
@@ -67,11 +67,7 @@ fn note_pitch_edits_require_exact_pattern_ownership_and_preserve_other_note_valu
     let unchanged = core
         .execute(
             after.revision().expected(),
-            AtomicEdit::single(ProjectOperation::SetNotePitch {
-                pattern,
-                note,
-                pitch,
-            }),
+            AtomicEdit::single(replace(pattern)),
         )
         .unwrap();
     assert_unchanged(&core, &after, &unchanged);

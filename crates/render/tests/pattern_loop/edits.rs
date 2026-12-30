@@ -35,22 +35,16 @@ fn editor_only_set_note_lane_and_row_grid_do_not_reset_clock() {
     );
     let before_pos = player.clock().producer_position().unwrap();
 
-    // Perform editor-only SetNoteLane + SetRowGrid mutations.
+    // Perform editor-only SetNoteLane mutation.
     let rev1 = snap_before.revision().expected();
     assert_eq!(
         service
             .execute(
                 rev1,
-                AtomicEdit::new(vec![
-                    ProjectOperation::Editor(EditorEdit::SetNoteLane {
-                        note: note_id,
-                        lane: Some(VoiceLaneIndex::new(2)),
-                    }),
-                    ProjectOperation::Editor(EditorEdit::SetRowGrid(EditorRowGrid {
-                        rows: EditorRowCount::try_from(16).unwrap(),
-                        ticks_per_row: EditorTicksPerRow::try_from(120).unwrap(),
-                    })),
-                ]),
+                AtomicEdit::new(vec![ProjectOperation::Editor(EditorEdit::SetNoteLane {
+                    note: note_id,
+                    lane: Some(VoiceLaneIndex::new(2)),
+                }),]),
             )
             .unwrap()
             .effect(),

@@ -201,14 +201,13 @@ fn a_recent_project_opens_from_its_details() -> TestResult {
 
 /// Changes the open project without saving it.
 fn edit(start: &Start) -> TestResult {
-    use perty_project::authoring::operations::{EditorEdit, InstrumentTarget, ProjectOperation};
+    use perty_project::authoring::operations::{EditorEdit, ProjectOperation};
     let instrument = start.session.instruments.chosen().get()?.ok_or("chosen")?;
-    let target = InstrumentTarget::Existing(instrument);
     let owner = &start.session.owner;
     owner
         .borrow_mut()
         .apply(ProjectOperation::Editor(EditorEdit::SetFocusedInstrument(
-            Some(target),
+            Some(instrument),
         )))
         .map_err(crate::document::app_error)?;
     let dirty = owner.borrow().has_unsaved_changes();

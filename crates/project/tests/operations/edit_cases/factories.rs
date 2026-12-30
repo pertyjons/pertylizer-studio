@@ -68,17 +68,7 @@ pub(super) fn instrument_factory(f: &RoutingFixture) -> InstrumentDraft {
     }
 }
 pub(super) fn note_factory(note: &perty_project::notes::Note) -> NoteDraft {
-    NoteDraft {
-        start: note.start,
-        duration: note.duration,
-        pitch: note.pitch,
-        velocity: note.velocity,
-        legato: note.legato,
-        glide: note.glide.clone(),
-        expression: note.expression.clone(),
-        ornament: note.ornament.clone(),
-        note_graph: note.note_graph,
-    }
+    note.into()
 }
 pub(super) fn pattern_factory(snapshot: &ProjectSnapshot) -> PatternDraft {
     let pattern = &snapshot.document().data().patterns[0];
@@ -225,11 +215,7 @@ fn factories_never_authorize_predicted_graph_node_or_pattern_ids() {
             graph: GraphTarget::Existing(graph),
             draft: factory_graph(1).nodes.remove(0),
         },
-        ProjectOperation::SetParameterBase {
-            graph,
-            node,
-            value: ParameterBaseValue::AmplifierPan(Pan::CENTER),
-        },
+        field(node, "/pan", 0.0),
     ] {
         let result = f
             .core
@@ -265,21 +251,23 @@ fn factories_never_authorize_predicted_graph_node_or_pattern_ids() {
 }
 
 #[test]
-fn local_node_outputs_connect_configure_and_publish_exact_configuration_atomically() {
-    let (mut core, graph, first, second) = pair();
+fn a_new_node_connects_and_keeps_its_exact_configuration_in_one_edit() {
+    let (mut core, graph, first, _) = pair();
     let before = core.snapshot();
     let config = AmplifierDefinition {
         level: LinearGain::try_from(Gain::new(0.625).unwrap()).unwrap(),
         pan: Pan::try_from(0.375).unwrap(),
         cv_bipolar: true,
     };
+    let mut draft = factory_graph(1).nodes.remove(0);
+    draft.factory = NativeNodeFactory::Amplifier(config.clone());
     let result = core
         .execute(
             before.revision().expected(),
             AtomicEdit::new(vec![
                 ProjectOperation::AddNode {
                     graph: GraphTarget::Existing(graph),
-                    draft: factory_graph(1).nodes.remove(0),
+                    draft,
                 },
                 ProjectOperation::LocalGraph(LocalGraphEdit::Connect {
                     graph: GraphTarget::Existing(graph),
@@ -292,26 +280,6 @@ fn local_node_outputs_connect_configure_and_publish_exact_configuration_atomical
                         port: port("in"),
                     },
                 }),
-                ProjectOperation::SetNodeConfiguration {
-                    graph: GraphTarget::Existing(graph),
-                    node: NodeTarget::AddedBy(OperationPosition::new(0)),
-                    configuration: NativeNodeFactory::Amplifier(config.clone()),
-                },
-                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
-                    graph: GraphTarget::Existing(graph),
-                    output: Some(LocalEndpoint {
-                        node: NodeTarget::AddedBy(OperationPosition::new(0)),
-                        port: port("out"),
-                    }),
-                }),
-                ProjectOperation::LocalGraph(LocalGraphEdit::SetEffectOrder {
-                    graph: GraphTarget::Existing(graph),
-                    order: vec![
-                        NodeTarget::Existing(second),
-                        NodeTarget::AddedBy(OperationPosition::new(0)),
-                        NodeTarget::Existing(first),
-                    ],
-                }),
             ]),
         )
         .unwrap();
@@ -320,10 +288,6 @@ fn local_node_outputs_connect_configure_and_publish_exact_configuration_atomical
     let after = core.snapshot();
     let node = after.document().data().master.effects.nodes.last().unwrap();
     assert_eq!(node.definition, NodeDefinition::Amplifier(config));
-    assert_eq!(
-        after.document().data().master.effect_order,
-        vec![second, node.id, first]
-    );
     assert_eq!(
         after.document().data().master.effects.edges[0].to.node,
         node.id
@@ -341,10 +305,9 @@ fn local_node_outputs_connect_configure_and_publish_exact_configuration_atomical
     assert_eq!(changed.effect(), OperationEffect::Complete);
 }
 #[test]
-fn instrument_local_outputs_bind_existing_track_and_editor_focus_without_guessed_ids() {
+fn a_node_of_a_new_instrument_is_named_without_guessed_ids() {
     let mut f = routed();
     let before = f.core.snapshot();
-    let track = before.document().data().tracks[0].id();
     let mut draft = instrument_factory(&f);
     draft.track = None;
     let result = f
@@ -353,13 +316,6 @@ fn instrument_local_outputs_bind_existing_track_and_editor_focus_without_guessed
             before.revision().expected(),
             AtomicEdit::new(vec![
                 ProjectOperation::CreateInstrument(Box::new(draft)),
-                ProjectOperation::BindInstrument {
-                    track: TrackTarget::Existing(track),
-                    instrument: Some(InstrumentTarget::CreatedBy(OperationPosition::new(0))),
-                },
-                ProjectOperation::Editor(EditorEdit::SetFocusedInstrument(Some(
-                    InstrumentTarget::CreatedBy(OperationPosition::new(0)),
-                ))),
                 ProjectOperation::SetNodeDescription {
                     graph: GraphTarget::Instrument {
                         operation: OperationPosition::new(0),
@@ -376,28 +332,12 @@ fn instrument_local_outputs_bind_existing_track_and_editor_focus_without_guessed
         )
         .unwrap();
     assert_eq!(result.effect(), OperationEffect::Complete);
-    assert!(
-        result
-            .affected()
-            .contains(&AffectedReference::ProjectEditor)
-    );
     let after = f.core.snapshot();
-    let id = after.document().data().editor.focused_instrument.unwrap();
-    let copy = after
-        .document()
-        .data()
-        .instruments
-        .iter()
-        .find(|i| i.id == id)
-        .unwrap();
+    let copy = after.document().data().instruments.last().unwrap();
     assert_eq!(
         copy.patch.graph.nodes[1].description,
         "Qualified factory node"
     );
-    let Track::Instrument(bound) = &after.document().data().tracks[0] else {
-        panic!()
-    };
-    assert_eq!(bound.instrument, Some(id));
     let refused = f
         .core
         .execute(
@@ -421,17 +361,22 @@ fn local_wrong_kind_forward_and_cross_graph_dependencies_refuse_the_entire_trans
     let mut f = routed();
     let before = f.core.snapshot();
     let graph = before.document().data().master.effects.id;
+    let first = before.document().data().master.effects.nodes[0].id;
     let denied = f
         .core
         .execute(
             before.revision().expected(),
             AtomicEdit::new(vec![
-                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
+                ProjectOperation::LocalGraph(LocalGraphEdit::Connect {
                     graph: GraphTarget::Existing(graph),
-                    output: Some(LocalEndpoint {
+                    from: LocalEndpoint {
                         node: NodeTarget::AddedBy(OperationPosition::new(1)),
                         port: port("out"),
-                    }),
+                    },
+                    to: LocalEndpoint {
+                        node: NodeTarget::Existing(first),
+                        port: port("in"),
+                    },
                 }),
                 ProjectOperation::AddNode {
                     graph: GraphTarget::Existing(graph),
@@ -447,19 +392,27 @@ fn local_wrong_kind_forward_and_cross_graph_dependencies_refuse_the_entire_trans
             before.revision().expected(),
             AtomicEdit::new(vec![
                 ProjectOperation::CreateInstrument(Box::new(instrument_factory(&f))),
-                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
+                ProjectOperation::LocalGraph(LocalGraphEdit::Connect {
                     graph: GraphTarget::Instrument {
                         operation: OperationPosition::new(0),
                         graph: InstrumentGraph::Channel,
                     },
-                    output: Some(LocalEndpoint {
+                    from: LocalEndpoint {
                         node: NodeTarget::Instrument {
                             operation: OperationPosition::new(0),
                             graph: InstrumentGraph::Patch,
                             node: FactoryNodePosition::new(0),
                         },
                         port: port("out"),
-                    }),
+                    },
+                    to: LocalEndpoint {
+                        node: NodeTarget::Instrument {
+                            operation: OperationPosition::new(0),
+                            graph: InstrumentGraph::Channel,
+                            node: FactoryNodePosition::new(0),
+                        },
+                        port: port("in"),
+                    },
                 }),
             ]),
         )
@@ -509,13 +462,6 @@ fn incremental_instrument_graph_factory_uses_only_qualified_local_outputs() {
                         port: port("in"),
                     },
                 }),
-                ProjectOperation::LocalGraph(LocalGraphEdit::SetOutput {
-                    graph,
-                    output: Some(LocalEndpoint {
-                        node: NodeTarget::AddedBy(OperationPosition::new(2)),
-                        port: port("out"),
-                    }),
-                }),
             ]),
         )
         .unwrap();
@@ -525,8 +471,4 @@ fn incremental_instrument_graph_factory_uses_only_qualified_local_outputs() {
     let created = after.document().data().instruments.last().unwrap();
     assert_eq!(created.patch.graph.nodes.len(), 2);
     assert_eq!(created.patch.graph.edges.len(), 1);
-    assert_eq!(
-        created.patch.graph.output.as_ref().unwrap().node,
-        created.patch.graph.nodes[1].id
-    );
 }
