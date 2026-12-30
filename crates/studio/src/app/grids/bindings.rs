@@ -81,7 +81,7 @@ impl Editors {
         self.commit(
             ui,
             Workspace::Notes,
-            change,
+            vec![change],
             (!bound).then_some(Object::NoteFx(id, None, graph)),
         )
     }

@@ -88,6 +88,7 @@ fn tracks_window(
         ScrollArea::new(list.key("track-list")).key("track-scroll"),
         session.nav.icons.mixer.clone(),
     )
+    .actions(super::returns::removing(session)?)
     .expanded(true))
 }
 

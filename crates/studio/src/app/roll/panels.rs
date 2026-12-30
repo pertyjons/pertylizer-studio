@@ -114,7 +114,7 @@ pub(in crate::app) fn layout(
             .actions(remove_pattern(session, message, prefix)?)
             .expanded(true),
         )
-        .window(instruments(ui, session, controller, editor)?))
+        .window(instruments(ui, session, message, controller, editor)?))
 }
 
 /// The list's own button, which is in reach in both editors at any window size.
@@ -152,6 +152,7 @@ fn remove_pattern(
 fn instruments(
     ui: &Runtime,
     session: &Session,
+    message: &Signal<String>,
     controller: &pert_ui::ToolWindowController,
     editor: &Editor,
 ) -> Result<ToolWindow, RuntimeError> {
@@ -203,6 +204,11 @@ fn instruments(
         ScrollArea::new(list.key("instrument-list")).key("instrument-scroll"),
         session.nav.icons.piano.clone(),
     )
+    .actions(crate::app::patch::remove_instrument(
+        &session.projection,
+        message,
+        &format!("{prefix}-remove-instrument"),
+    )?)
     .group(pert_ui::StripeGroup::End))
 }
 

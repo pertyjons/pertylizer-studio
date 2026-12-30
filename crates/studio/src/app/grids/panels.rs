@@ -85,6 +85,44 @@ impl Editors {
         Ok(state.panels.is_expanded("inspector")?)
     }
 
+    /// The button in the header of the module list.
+    fn remove_module(
+        self: &Rc<Self>,
+        view: Workspace,
+        graph: GraphId,
+        state: &State,
+        status: &Signal<String>,
+    ) -> Result<Element, RuntimeError> {
+        let active = state.selection.active();
+        let selected = active.map(Option::is_some)?;
+        let (weak, status) = (Rc::downgrade(self), status.clone());
+        Ok(crate::components::toolbar::action(
+            &format!("{}-remove-module", view.destination().0),
+            pert_ui::Icon::Delete,
+            "Remove module",
+            "Remove the selected module and its cables from the grid",
+            selected,
+            move |cx| {
+                let key = active.get()?;
+                let node = key.as_deref().and_then(crate::views::graph::selection_node);
+                let (Some(editors), Some(node)) = (weak.upgrade(), node) else {
+                    return status.set("Select a module first".into());
+                };
+                let status = status.clone();
+                cx.defer(move |ui| {
+                    let snapshot = editors.owner.borrow().core.snapshot();
+                    let result = Grid::find(snapshot.document().data(), graph)
+                        .ok_or_else(|| Error::from("Grid removed"))
+                        .map(|grid| crate::app::removal::grid_module(grid, node))
+                        .and_then(|edits| editors.commit(ui, view, edits, None));
+                    let refusal = |e| crate::app::removal::refusal("module", &e);
+                    status.set(result.err().map_or_else(String::new, refusal))
+                })?;
+                Ok(())
+            },
+        ))
+    }
+
     pub(super) fn editor(
         self: &Rc<Self>,
         ui: &mut Runtime,
@@ -181,6 +219,7 @@ impl Editors {
         });
         self.memories.borrow_mut().insert(id, memory);
         let modules = canvas.modules();
+        let remove = self.remove_module(view, id, state, &feedback)?;
         let empty = pert_ui::ListItems::len(&modules) == 0;
         let list = navigation.browser(ui.signal(ListSource::new(modules.clone())).read_only())?;
         let owner = self.owner.clone();
@@ -245,6 +284,7 @@ impl Editors {
                 )),
                 self.icons.synth_module.clone(),
             )
+            .actions(remove)
             .expanded(true),
         )
         .window(

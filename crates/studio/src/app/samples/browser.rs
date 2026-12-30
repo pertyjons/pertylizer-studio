@@ -288,10 +288,12 @@ impl Editor {
             .detachable(true)
             .window(
                 panels::browser("sample-library", "Samples", samples, icons.sampler.clone())
+                    .actions(self.removal(state, false))
                     .expanded(true),
             )
             .window(
                 panels::browser("sample-maps", "Sample Maps", maps, icons.sample_map.clone())
+                    .actions(self.removal(state, true))
                     .group(pert_ui::StripeGroup::End)
                     .expanded(true),
             );

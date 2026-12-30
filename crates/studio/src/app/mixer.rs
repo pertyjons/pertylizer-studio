@@ -256,7 +256,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
     let view = Workspace::Mixer;
     let header = toolbar::Tools::default()
         .subject(nav.objects.navigator(nav, view)?)?
-        .group(returns::tools(ui, session)?)
+        .group([returns::adding(ui, session)?])
         .links([
             nav.objects.related(nav, view),
             nav.link(Editor::Preview(Workspace::Arrangement)),

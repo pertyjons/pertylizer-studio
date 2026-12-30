@@ -387,23 +387,8 @@ fn collapsed_auto_inspector_waits_for_a_new_selection() -> TestResult {
     assert!(ui.find_descendant(&host, "inspect-tabs")?.is_some());
     let grids = &lab.session.nav.grids;
     assert_eq!(grids.inspected_node(graph).map_err(app_error)?, Some(next));
-    for edge in &snap.document().data().note_graphs[0].edges {
-        if edge.from == next || edge.to == next {
-            grids
-                .submit(
-                    ui,
-                    view,
-                    GridEdit::Disconnect {
-                        graph,
-                        edge: edge.id,
-                    },
-                )
-                .map_err(app_error)?;
-        }
-    }
-    grids
-        .submit(ui, view, GridEdit::Remove { graph, node: next })
-        .map_err(app_error)?;
+    let remove = ui.find_descendant(&host, "note-grid-remove-module")?;
+    Driver::new(ui).click(&remove.ok_or("button")?)?;
     Driver::new(ui).settle()?;
     assert_eq!(grids.inspected_node(graph).map_err(app_error)?, None);
     Ok(())

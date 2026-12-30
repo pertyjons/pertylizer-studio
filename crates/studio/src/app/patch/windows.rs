@@ -18,6 +18,11 @@ pub(super) fn editor(
                     instrument_tree(projection)?.key("instrument-tree"),
                     icons.piano.clone(),
                 )
+                .actions(remove_instrument(
+                    projection,
+                    &projection.action_status,
+                    "remove-instrument",
+                )?)
                 .expanded(true),
             )
             .window(
@@ -30,6 +35,7 @@ pub(super) fn editor(
                         .key("module-tree"),
                     icons.synth_module.clone(),
                 )
+                .actions(toolbar::remove_module(projection)?)
                 .group(pert_ui::StripeGroup::End)
                 .expanded(true),
             )

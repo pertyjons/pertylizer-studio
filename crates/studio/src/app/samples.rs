@@ -157,9 +157,9 @@ impl Editor {
         })
     }
 
-    /// Removes the sample map in the map editor, and the sample beside its waveform.
-    fn removal(self: &Rc<Self>, state: Selection) -> Element {
-        let (key, name, help, enabled) = if state.mapping {
+    /// The button in the header of the sample list or the list of sample maps.
+    fn removal(self: &Rc<Self>, state: Selection, mapping: bool) -> Element {
+        let (key, name, help, enabled) = if mapping {
             (
                 "remove-sample-map",
                 "Remove sample map",
@@ -176,7 +176,7 @@ impl Editor {
         };
         let remove = self.run(move |editor, snapshot| {
             editor.check_draft()?;
-            let (what, op) = match (state.mapping, state.map, state.sample) {
+            let (what, op) = match (mapping, state.map, state.sample) {
                 (true, Some(id), _) => ("sample map", removal::sample_map(snapshot, id)),
                 (false, _, Some(id)) => ("sample", removal::sample(snapshot, id)),
                 _ => return Err("Select a sample or a sample map first".into()),
@@ -252,7 +252,6 @@ impl Editor {
             true,
             self.run(|e, _| Ok(e.playback.stop()?)),
         ));
-        tools.controls.push(self.removal(state));
         let tools = toolbar::Tools::default()
             .group([self.import_tool()])
             .group(tools.controls)

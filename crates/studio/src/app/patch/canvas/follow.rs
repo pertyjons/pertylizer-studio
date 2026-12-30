@@ -151,8 +151,55 @@ impl Palette {
         if owner.borrow().script_differs(editor.id, &old)? {
             return Err("Apply or revert the text in the Script editor first".into());
         }
+        self.commit(ui, owner, &old, edits)
+    }
+
+    /// Removes the selected module from the instrument on the canvas.
+    pub(in crate::app) fn remove_module(&self, ui: &mut Runtime) -> Result<(), Error> {
+        let selected = self.module()?;
+        let node = selected.and_then(|key| crate::views::graph::selection_node(&key));
+        let node = node.ok_or("Select a module first")?;
+        let active = self.active.get()?.ok_or("Select an instrument first")?;
+        let editor = (self.instruments.get(&active)).ok_or("Select an instrument first")?;
+        let owner = &editor.song;
+        let old = owner.borrow().core.snapshot();
+        let data = old.document().data();
+        let instance = (data.instruments.iter().find(|entry| entry.id == editor.id))
+            .ok_or("Instrument removed")?;
+        let channel = &instance.channel;
+        let graph = [&instance.patch.graph, &channel.inserts]
+            .into_iter()
+            .find(|graph| graph.nodes.iter().any(|entry| entry.id == node))
+            .ok_or("Module removed")?;
+        let shown = self.editing.get()?.is_some_and(|shown| shown.node == node);
+        if shown && owner.borrow().script_differs(editor.id, &old)? {
+            return Err("Apply or revert the text in the Script editor first".into());
+        }
+        let edits = crate::app::removal::module(data, graph, &channel.insert_order, node);
+        self.commit(ui, owner, &old, edits)?;
+        if shown {
+            self.close_script(&owner.borrow())?;
+        }
+        Ok(())
+    }
+
+    fn close_script(&self, song: &Song) -> Result<(), RuntimeError> {
+        self.editing.set(None)?;
+        self.feedback.set(None)?;
+        song.script_draft.replace(None);
+        Ok(())
+    }
+
+    /// Applies an edit and shows it, or takes it back if a view fails.
+    fn commit(
+        &self,
+        ui: &mut Runtime,
+        owner: &Rc<RefCell<Song>>,
+        old: &ProjectSnapshot,
+        edits: Vec<perty_project::authoring::operations::ProjectOperation>,
+    ) -> Result<(), Error> {
         owner.borrow_mut().apply_all(AtomicEdit::new(edits))?;
-        let Err(error) = self.project_history(ui, owner, &old) else {
+        let Err(error) = self.project_history(ui, owner, old) else {
             return Ok(());
         };
         let new = owner.borrow().core.snapshot();
@@ -180,9 +227,7 @@ impl Palette {
         if shown.is_some_and(|shown| shown.instrument == key)
             && !editor.song.borrow().script_differs(editor.id, old)?
         {
-            self.editing.set(None)?;
-            self.feedback.set(None)?;
-            editor.song.borrow().script_draft.replace(None);
+            self.close_script(&editor.song.borrow())?;
         }
         Ok(())
     }

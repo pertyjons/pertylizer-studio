@@ -177,21 +177,21 @@ impl Editors {
         view: Workspace,
         edit: GridEdit,
     ) -> Result<(), Error> {
-        self.commit(ui, view, ProjectOperation::Grid(edit), None)
+        self.commit(ui, view, vec![ProjectOperation::Grid(edit)], None)
     }
 
     fn commit(
         self: &Rc<Self>,
         ui: &mut Runtime,
         view: Workspace,
-        operation: ProjectOperation,
+        operations: Vec<ProjectOperation>,
         select: Option<Object>,
     ) -> Result<(), Error> {
         let before = self.owner.borrow().core.snapshot();
         let previous = self.objects.current(view)?;
         let memories = self.memories.borrow().clone();
         let states = self.states.borrow().clone();
-        self.owner.borrow_mut().apply(operation)?;
+        (self.owner.borrow_mut()).apply_all(AtomicEdit::new(operations))?;
         let after = self.owner.borrow().core.snapshot();
         if after.revision() == before.revision() {
             return Ok(());

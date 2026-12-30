@@ -46,31 +46,65 @@ pub(super) fn patch_toolbar(
         }
         Ok(())
     };
-    let doomed = palette.clone();
-    let remove = toolbar::action(
-        "remove-instrument",
+    tools
+        .essential([actions])
+        .group(view_tools(icons, "patch", shown, arrange, send))
+        .build(ui, "patch-tools")
+}
+
+/// The button in the header of an instrument list. It removes the instrument that
+/// Patch Editor shows, which the lists in the other views mark too.
+pub(in crate::app) fn remove_instrument(
+    palette: &Rc<canvas::Palette>,
+    status: &Signal<String>,
+    key: &str,
+) -> Result<Element, RuntimeError> {
+    let shown = palette.active.map(Option::is_some)?;
+    let (palette, status) = (palette.clone(), status.clone());
+    Ok(toolbar::action(
+        key,
         pert_ui::Icon::Delete,
         "Remove instrument",
-        "Remove this instrument from the project. Tracks that play it have to go first",
-        shown.clone(),
+        "Remove the selected instrument from the project. Tracks that play it have to go first",
+        shown,
         move |cx| {
-            let palette = doomed.clone();
+            let (palette, status) = (palette.clone(), status.clone());
             cx.defer(move |ui| {
                 let Some(key) = palette.active.get()? else {
                     return Ok(());
                 };
                 let result = palette.remove_instrument(ui, &key);
                 let refusal = |e| crate::app::removal::refusal("instrument", &e);
+                status.set(result.err().map_or_else(String::new, refusal))
+            })?;
+            Ok(())
+        },
+    ))
+}
+
+/// The button in the header of the module list.
+pub(super) fn remove_module(palette: &Rc<canvas::Palette>) -> Result<Element, RuntimeError> {
+    let selected = palette.selection.active().map(Option::is_some)?;
+    let palette = Rc::downgrade(palette);
+    Ok(toolbar::action(
+        "patch-remove-module",
+        pert_ui::Icon::Delete,
+        "Remove module",
+        "Remove the selected module and its cables from the instrument",
+        selected,
+        move |cx| {
+            let palette = palette.clone();
+            cx.defer(move |ui| {
+                let Some(palette) = palette.upgrade() else {
+                    return Ok(());
+                };
+                let result = palette.remove_module(ui);
+                let refusal = |e| crate::app::removal::refusal("module", &e);
                 (palette.action_status).set(result.err().map_or_else(String::new, refusal))
             })?;
             Ok(())
         },
-    );
-    tools
-        .essential([actions])
-        .group([remove])
-        .group(view_tools(icons, "patch", shown, arrange, send))
-        .build(ui, "patch-tools")
+    ))
 }
 
 fn toggle_panels(icon: pert_ui::IconGlyph, panels: pert_ui::ToolWindowController) -> Element {

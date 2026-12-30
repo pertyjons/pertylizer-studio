@@ -3,17 +3,20 @@
 //! The document refuses an edit that leaves a reference behind. These edits take along
 //! what belongs to the removed object, and name the ordinary uses that keep it.
 use super::mixer::chain::in_use;
-use crate::document::Error;
+use crate::{document::Error, views::grid::Grid};
 use perty_project::{
     authoring::{
-        operations::{AutomationEdit, DeleteEntity, EditorEdit, GridEdit, ProjectOperation as Op},
+        operations::{
+            AutomationEdit, DeleteEntity, EditorEdit, GraphEdit, GridEdit, ProjectOperation as Op,
+        },
         revision::ProjectSnapshot,
     },
-    document::Track,
+    document::{ProjectCandidate, Track},
     editor::EditorLayoutScope,
-    graph::NodeDefinition,
-    identity::{InstrumentId, PatternId, SampleId, SampleMapId, TrackId},
+    graph::{GraphDefinition, NodeDefinition},
+    identity::{InstrumentId, NodeId, PatternId, SampleId, SampleMapId, TrackId},
     mod_grid::ModGridScope,
+    note_grid::NoteGridOutput,
     timeline::Placement,
 };
 use std::collections::BTreeSet;
@@ -123,6 +126,85 @@ pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result
     }
     ops.push(Op::Delete(DeleteEntity::Instrument(id)));
     Ok(ops)
+}
+
+/// Removes a module with its cables and saved position. What names it from outside its
+/// graph stays and refuses the edit. `order` lists the effects of a chain.
+pub(super) fn module(
+    data: &ProjectCandidate,
+    graph: &GraphDefinition,
+    order: &[NodeId],
+    node: NodeId,
+) -> Vec<Op> {
+    let mut ops: Vec<_> = (data.editor.layouts.iter())
+        .filter(|layout| {
+            layout.nodes.iter().any(|placed| placed.node == node)
+                || layout.groups.iter().any(|group| {
+                    group.members.contains(&node)
+                        || (group.inputs.iter().chain(&group.outputs)).any(|port| port.node == node)
+                })
+        })
+        .map(|layout| {
+            Op::Editor(EditorEdit::RemoveNodeReferences {
+                layout: layout.id,
+                node,
+            })
+        })
+        .collect();
+    let id = graph.id;
+    let cables = graph.edges.iter();
+    ops.extend(
+        cables
+            .filter(|edge| edge.from.node == node || edge.to.node == node)
+            .map(|edge| {
+                Op::Graph(GraphEdit::Disconnect {
+                    graph: id,
+                    edge: edge.id,
+                })
+            }),
+    );
+    if (graph.output.as_ref()).is_some_and(|output| output.node == node) {
+        ops.push(Op::Graph(GraphEdit::SetOutput {
+            graph: id,
+            output: None,
+        }));
+    }
+    if order.contains(&node) {
+        let kept = order.iter().copied().filter(|id| *id != node);
+        ops.push(Op::Graph(GraphEdit::SetEffectOrder {
+            graph: id,
+            order: kept.collect(),
+        }));
+    }
+    ops.push(Op::Delete(DeleteEntity::Node { graph: id, node }));
+    ops
+}
+
+/// Removes a module of a Note Grid or Mod Grid with its cables. A Note Grid that ends
+/// in the module passes its notes on unchanged instead.
+pub(super) fn grid_module(grid: Grid<'_>, node: NodeId) -> Vec<Op> {
+    let graph = grid.id();
+    let mut edits: Vec<_> = match grid {
+        Grid::Notes(notes) => (notes.edges.iter())
+            .filter(|edge| edge.from == node || edge.to == node)
+            .map(|edge| edge.id)
+            .collect::<Vec<_>>(),
+        Grid::Mod(grid) => (grid.edges.iter())
+            .filter(|edge| edge.from.node == node || edge.to.node == node)
+            .map(|edge| edge.id)
+            .collect(),
+    }
+    .into_iter()
+    .map(|edge| GridEdit::Disconnect { graph, edge })
+    .collect();
+    if matches!(grid, Grid::Notes(notes) if notes.output == NoteGridOutput::Node(node)) {
+        edits.push(GridEdit::Output {
+            graph,
+            output: NoteGridOutput::Source,
+        });
+    }
+    edits.push(GridEdit::Remove { graph, node });
+    edits.into_iter().map(Op::Grid).collect()
 }
 
 /// Removes a sample that no sample map uses.

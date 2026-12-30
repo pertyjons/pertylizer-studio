@@ -312,8 +312,9 @@ clip's end is not played.
 Choose **New grid** or browse the project's graphs with **Previous** and
 **Next**. Use **Add module**, drag a title to move its card and drag between
 two sockets to connect them. Select a module in the left panel to locate it
-and open the Inspector. Use **Disconnect** before removing a connected
-module. Right-click empty space to insert a module at the pointer. The
+and open the Inspector. **Remove module** above that panel removes the selected
+module with its cables. A Note Grid whose output it was then passes the original
+notes through. Right-click empty space to insert a module at the pointer. The
 Inspector can follow, open automatically or pin a module. Its Parameters
 page offers **Reset parameter** for changed fields. Changes to a shared
 graph affect every binding.
@@ -1144,15 +1145,17 @@ does not add project history.
 
 ### Remove parts of a project
 
-Each button removes what is selected in its editor, as one undo step.
+A list has its bin in the panel's header. It removes the selected row, as one undo step.
+The Arrangement has no list of tracks, so its button is in the toolbar.
 
 | Button | Removes | Stays while |
 |---|---|---|
-| **Remove track** in Arrangement, **Remove track or return** in Mixer | The track, its clips and its place in Mod Grids. The patterns stay. | Automation outside the track or a Mod Grid module points at it |
-| **Remove pattern** above the **Patterns** list, also in Arrangement | The pattern and its notes. Its Note Grids stay. | A clip plays it |
-| **Remove instrument** in Patch Editor | The instrument on the canvas | A track plays it, automation, a Mod Grid module or a sidechain points at it, or the Script editor holds text for it that is not applied |
-| **Remove sample** beside a waveform | The sample | A zone in a sample map plays it |
-| **Remove sample map** in Sample Map Editor | The map and its zones. The samples stay. | An instrument has a Sampler that plays it |
+| **Remove track or return** above **Tracks** in Mixer, **Remove track** in the toolbar of Arrangement | The track, its clips and its place in Mod Grids. The patterns stay. | Automation outside the track or a Mod Grid module points at it |
+| **Remove pattern** above **Patterns** in Patterns and Arrangement | The pattern and its notes. Its Note Grids stay. | A clip plays it |
+| **Remove instrument** above **Instruments** in Patch Editor, Patterns and Arrangement | The instrument that Patch Editor shows | A track plays it, automation, a Mod Grid module or a sidechain points at it, or the Script editor holds text for it that is not applied |
+| **Remove module** above **Modules** in Patch Editor, Note Grid and Mod Grid | The module and its cables | Automation, a clip or another module points at it, or the Script editor holds text for it that is not applied |
+| **Remove sample** above **Samples** | The sample | A zone in a sample map plays it |
+| **Remove sample map** above **Sample Maps** | The map and its zones. The samples stay. | An instrument has a Sampler that plays it |
 
 When something has to stay, the line below the editor tells why. To take an
 instrument from a track instead, drag another instrument onto the track's name.
@@ -1268,7 +1271,7 @@ the sound before the fader of the instrument's channel. The volume, pan and mute
 of the track always come first, so the notes of a
 muted track are not sent either way.
 A return can send to another return unless that would lead back to itself.
-**Remove track or return** in the toolbar removes the selected track, or the selected
+**Remove track or return** above the **Tracks** panel removes the selected track, or the selected
 return and every send to it, as one undo step. A track's own automation goes
 with it. Removal is refused while other automation, a Mod Grid module or, for a
 return, a sidechain still points at it.

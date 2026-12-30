@@ -4,7 +4,7 @@ use super::*;
 use crate::app::canvas_tools::view_tools;
 use crate::app::workspace::Editor;
 use crate::components::toolbar::{self, Tools};
-use pert_ui::{Icon, Menu, MenuItem, component::EventContext};
+use pert_ui::{Menu, MenuItem, component::EventContext};
 use perty_project::{
     document::Track,
     mod_grid::{ModGridCandidate, ModGridScope},
@@ -69,7 +69,7 @@ impl Editors {
         Ok(tools.links(links).build(ui, "grid-tools")?)
     }
 
-    /// Adds and removes modules and cables.
+    /// Adds modules and removes cables.
     fn modules(
         self: &Rc<Self>,
         ui: &Runtime,
@@ -96,18 +96,6 @@ impl Editors {
                 MenuItem::new(format!("edge-{}", edge.as_u64()), route.label, run)
             })
             .collect();
-        let modules: Vec<_> = names
-            .into_nodes()
-            .map(|(node, title)| {
-                let edit = GridEdit::Remove { graph, node };
-                let run = self.action(view, status, edit, None);
-                MenuItem::new(format!("remove-{}", node.as_u64()), title, run)
-            })
-            .collect();
-        if !modules.is_empty() {
-            let menu = Menu::icon(ui, Icon::Delete, "Remove a module", modules)?;
-            tools.push(menu.key("remove-module"));
-        }
         if !cables.is_empty() {
             let icon = self.icons.tools.cable_remove.clone();
             let menu = Menu::icon(ui, icon, "Disconnect a cable", cables)?;

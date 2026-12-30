@@ -30,9 +30,6 @@ impl Names {
         }
         Ok(names)
     }
-    pub fn into_nodes(self) -> impl Iterator<Item = (NodeId, String)> {
-        self.titles.into_iter()
-    }
     pub fn node(&self, id: NodeId) -> Result<&str, Error> {
         self.titles
             .get(&id)

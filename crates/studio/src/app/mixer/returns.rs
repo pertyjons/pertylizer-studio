@@ -1,5 +1,5 @@
 //! Add a return with a first effect, or remove one together with the sends to it.
-//! The same button removes a selected track.
+//! The same button removes a selected track. It is in the header of the track list.
 use super::{
     strips::{StripId, all, bus},
     *,
@@ -67,7 +67,7 @@ pub(super) fn removal(snapshot: &ProjectSnapshot, id: BusId) -> Result<Vec<Op>, 
     Ok(ops)
 }
 
-pub(super) fn tools(ui: &Runtime, session: &Session) -> Result<[Element; 2], RuntimeError> {
+pub(super) fn adding(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let bank = &session.mixer;
     let items = [
         ("reverb", "Reverb", Some(("reverb", "Reverb"))),
@@ -103,15 +103,18 @@ pub(super) fn tools(ui: &Runtime, session: &Session) -> Result<[Element; 2], Run
         })
         .leading_icon(icon)
     });
-    let add = toolbar::explained(
+    Ok(toolbar::explained(
         "add-return",
         Menu::new(ui, "Add return", items.into())?,
         "Add a return that tracks can send to, such as a shared reverb",
-    );
+    ))
+}
+
+pub(super) fn removing(session: &Session) -> Result<Element, RuntimeError> {
     let selected = session.nav.objects.strip()?;
     let enabled = selected.map(Option::is_some)?;
-    let (views, status) = (session.views(), bank.status.clone());
-    let remove = toolbar::action(
+    let (views, status) = (session.views(), session.mixer.status.clone());
+    Ok(toolbar::action(
         "remove-strip",
         Icon::Delete,
         "Remove track or return",
@@ -134,6 +137,5 @@ pub(super) fn tools(ui: &Runtime, session: &Session) -> Result<[Element; 2], Run
             })?;
             Ok(())
         },
-    );
-    Ok([add, remove])
+    ))
 }

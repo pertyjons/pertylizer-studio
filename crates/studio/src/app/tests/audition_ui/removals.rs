@@ -415,3 +415,33 @@ fn an_instrument_stays_while_its_script_has_unapplied_text() -> TestResult {
     assert_eq!(unapplied, []);
     Ok(())
 }
+
+/// A module goes with its cables from the list of modules, and undo brings both back.
+#[test]
+fn a_module_goes_with_its_cables() -> TestResult {
+    let mut lab = wide(arrangement::lab().map_err(app_error)?)?;
+    show(&mut lab, Editor::Patch)?;
+    let start = lab.snapshot();
+    let graph = &start.document().data().instruments[0].patch.graph;
+    let mut nodes = graph.nodes.iter();
+    let filter = nodes.find(|n| matches!(n.definition, NodeDefinition::Filter(_)));
+    let filter = filter.ok_or("filter")?.id;
+    let key = crate::views::graph::selection_key(filter);
+    lab.session.projection.selection.set_active(Some(key))?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.click("patch-remove-module")?;
+    let after = lab.snapshot();
+    let left = &after.document().data().instruments[0].patch.graph;
+    assert_eq!(left.nodes.len() + 1, graph.nodes.len());
+    assert!(left.edges.len() < graph.edges.len());
+    let mut ends = left.edges.iter().flat_map(|e| [e.from.node, e.to.node]);
+    assert!(ends.all(|node| node != filter));
+    assert_eq!(lab.session.projection.module()?, None);
+    undo(&mut lab)?;
+    let back = lab.snapshot();
+    assert_eq!(
+        back.document().data().instruments,
+        start.document().data().instruments
+    );
+    Ok(())
+}

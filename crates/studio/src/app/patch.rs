@@ -4,6 +4,7 @@ mod toolbar;
 mod views;
 mod windows;
 use toolbar::patch_toolbar;
+pub(super) use toolbar::remove_instrument;
 use views::InstrumentViews;
 pub(super) mod canvas;
 use super::{SongOwner, context::Instruments, workspace::Navigation};

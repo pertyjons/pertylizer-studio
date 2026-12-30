@@ -8,8 +8,8 @@ use perty_files::native_project::NativeServiceError;
 use perty_project::{
     authoring::{
         operations::{
-            DeleteEntity, DiagnosticCode, EditorEdit, GraphEdit, GraphTarget, InstrumentGraph,
-            NodeDraft, ProjectOperation as Op,
+            DiagnosticCode, GraphEdit, GraphTarget, InstrumentGraph, NodeDraft,
+            ProjectOperation as Op,
         },
         presentation::{Category, ModulePresentation, modules},
         revision::ProjectSnapshot,
@@ -136,43 +136,9 @@ impl<'a> Chain<'a> {
     /// the chain stays and refuses the edit.
     pub fn remove(&self, node: NodeId) -> Result<Vec<Op>, Error> {
         self.position(node)?;
-        let graph = self.graph.id;
-        let mut ops: Vec<_> = (self.data.editor.layouts.iter())
-            .filter(|layout| {
-                layout.nodes.iter().any(|placed| placed.node == node)
-                    || layout.groups.iter().any(|group| {
-                        group.members.contains(&node)
-                            || (group.inputs.iter().chain(&group.outputs))
-                                .any(|port| port.node == node)
-                    })
-            })
-            .map(|layout| {
-                Op::Editor(EditorEdit::RemoveNodeReferences {
-                    layout: layout.id,
-                    node,
-                })
-            })
-            .collect();
-        ops.extend(
-            (self.graph.edges.iter())
-                .filter(|edge| edge.from.node == node || edge.to.node == node)
-                .map(|edge| {
-                    Op::Graph(GraphEdit::Disconnect {
-                        graph,
-                        edge: edge.id,
-                    })
-                }),
-        );
-        if (self.graph.output.as_ref()).is_some_and(|output| output.node == node) {
-            ops.push(Op::Graph(GraphEdit::SetOutput {
-                graph,
-                output: None,
-            }));
-        }
-        let kept = self.order.iter().copied().filter(|id| *id != node);
-        ops.push(self.set_order(kept.collect()));
-        ops.push(Op::Delete(DeleteEntity::Node { graph, node }));
-        Ok(ops)
+        Ok(crate::app::removal::module(
+            self.data, self.graph, self.order, node,
+        ))
     }
 
     fn position(&self, node: NodeId) -> Result<usize, Error> {
