@@ -13,8 +13,7 @@ impl NativeProjectFiles {
             return Err(NativeServiceError::JobOutputOwned);
         }
         self.check_job_destination(&path)?;
-        self.root
-            .publish_export(&id.0, &path, |_| Ok::<_, NativeServiceError>(()))?;
+        self.root.check_export(&id.0, &path)?;
         let lease = Arc::new(path);
         self.job_output = Arc::downgrade(&lease);
         Ok(lease)

@@ -19,8 +19,7 @@ use crate::{
 };
 
 /// Structural graph location; ordered containers carry a separate node order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DspGraphRole {
     Patch,
     Channel,

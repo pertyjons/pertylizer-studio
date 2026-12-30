@@ -69,25 +69,16 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         &self.host
     }
 
-    /// Keep exclusive file authority across a separately prepared export. Every live project path and the recovery namespace are
-    /// excluded. The caller owns the synchronous export writer and its result.
-    pub fn publish_export<T, E>(
-        &mut self,
-        session: &SaveSessionId,
-        path: &SavePath,
-        writer: impl FnOnce(&SavePath) -> Result<T, E>,
-    ) -> Result<T, E>
-    where
-        E: From<FileOpenError<B::Error>>,
-    {
+    /// Whether `session` may export to `path`. Every live project path and the recovery
+    /// namespace are excluded.
+    pub fn check_export(&mut self, session: &SaveSessionId, path: &SavePath) -> OpenResult<(), B> {
         self.check_session(session)?;
         self.host
             .check_published_session(session)
             .map_err(FileOpenError::from)?;
         self.host
             .check_destination(path, None, true)
-            .map_err(FileOpenError::from)?;
-        writer(path)
+            .map_err(FileOpenError::from)
     }
 
     /// Verify that `session` is currently admitted on this file root.
