@@ -376,7 +376,7 @@ pub(crate) fn prepare(
                 mix_identity,
                 IrNodeKind::Channel {
                     fader: amplitude(bus.mix.volume.as_normalized().as_f32())?,
-                    pan: pan(bus.mix.pan.as_f32())?,
+                    pan: bus.mix.pan.as_bipolar(),
                     muted: bus.mix.mute,
                 },
                 bus_scope,
@@ -516,7 +516,7 @@ pub(crate) fn prepare(
                 } else {
                     IrNodeKind::PostFaderSend {
                         fader: amplitude(instance.channel.mix.volume.as_normalized().as_f32())?,
-                        pan: pan(instance.channel.mix.pan.as_f32())?,
+                        pan: instance.channel.mix.pan.as_bipolar(),
                         muted: instance.channel.mix.mute || !send.enabled,
                         level: amplitude(send.level.as_normalized().as_f32())?,
                     }

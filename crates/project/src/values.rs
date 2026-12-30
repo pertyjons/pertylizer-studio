@@ -108,24 +108,39 @@ scalar_unit!(
 );
 scalar_unit!(ModulationRate, Hertz, as_hertz, |v: f32| v >= 0.0, true);
 
-/// Strict bipolar authoring value. Exact JSON magnitude validation precedes
-/// binary32 rounding, using the same decimal boundary law as UnitValue.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(transparent)]
-#[must_use]
-pub struct Pan(f32);
-
-impl Pan {
-    pub const CENTER: Self = Self(0.0);
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-}
-fn checked_bipolar(value: f32) -> Result<f32, ValueError> {
-    if !value.is_finite() || !(-1.0..=1.0).contains(&value) {
-        return Err(ValueError::Range);
-    }
-    Ok(if value == 0.0 { 0.0 } else { value })
+/// A saved value in `[-1, 1]`. The decimal text is checked before it is rounded to binary32, as for
+/// `UnitValue`, and `-0` becomes `0`.
+macro_rules! bipolar {
+    ($(#[$doc:meta])* $name:ident, $zero:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        #[must_use]
+        pub struct $name(BipolarValue);
+        impl $name {
+            pub const $zero: Self = Self(BipolarValue::ZERO);
+            pub const fn as_bipolar(self) -> BipolarValue {
+                self.0
+            }
+        }
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_f32(self.0.as_f32())
+            }
+        }
+        impl TryFrom<f32> for $name {
+            type Error = ValueError;
+            fn try_from(value: f32) -> Result<Self, Self::Error> {
+                BipolarValue::new(if value == 0.0 { 0.0 } else { value })
+                    .map(Self)
+                    .map_err(|_| ValueError::Range)
+            }
+        }
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                Self::try_from(deserialize_bipolar(deserializer)?).map_err(de::Error::custom)
+            }
+        }
+    };
 }
 fn deserialize_bipolar<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
@@ -133,55 +148,28 @@ fn deserialize_bipolar<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32
     let magnitude: UnitValue =
         serde_json::from_str(text.strip_prefix('-').unwrap_or(text)).map_err(de::Error::custom)?;
     let value = magnitude.as_normalized().as_f32();
-    checked_bipolar(if text.starts_with('-') { -value } else { value }).map_err(de::Error::custom)
+    Ok(if text.starts_with('-') { -value } else { value })
 }
-impl TryFrom<f32> for Pan {
-    type Error = ValueError;
-    fn try_from(value: f32) -> Result<Self, Self::Error> {
-        checked_bipolar(value).map(Self)
+bipolar!(
+    /// Place between left and right.
+    Pan,
+    CENTER
+);
+impl Pan {
+    pub const fn as_f32(self) -> f32 {
+        self.0.as_f32()
     }
 }
-impl<'de> Deserialize<'de> for Pan {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserialize_bipolar(deserializer).map(Self)
-    }
-}
-
-/// Modulation attenuverter magnitude, distinct from stereo balance/pan.
-///
-/// ```compile_fail
-/// use perty_project::values::{BipolarAmount, Pan};
-/// let fm_amount: BipolarAmount = Pan::CENTER;
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[must_use]
-pub struct BipolarAmount(BipolarValue);
-impl BipolarAmount {
-    /// No modulation.
-    pub const ZERO: Self = Self(BipolarValue::CENTER);
-    pub const fn as_bipolar(self) -> BipolarValue {
-        self.0
-    }
-}
-impl Serialize for BipolarAmount {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_f32(self.0.as_f32())
-    }
-}
-impl TryFrom<f32> for BipolarAmount {
-    type Error = ValueError;
-    fn try_from(value: f32) -> Result<Self, Self::Error> {
-        let raw = checked_bipolar(value)?;
-        BipolarValue::new(raw)
-            .map(Self)
-            .map_err(|_| ValueError::Range)
-    }
-}
-impl<'de> Deserialize<'de> for BipolarAmount {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::try_from(deserialize_bipolar(deserializer)?).map_err(de::Error::custom)
-    }
-}
+bipolar!(
+    /// Modulation attenuverter magnitude, distinct from stereo balance/pan.
+    ///
+    /// ```compile_fail
+    /// use perty_project::values::{BipolarAmount, Pan};
+    /// let fm_amount: BipolarAmount = Pan::CENTER;
+    /// ```
+    BipolarAmount,
+    ZERO
+);
 
 macro_rules! key {
     ($name:ident) => {

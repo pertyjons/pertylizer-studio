@@ -187,7 +187,7 @@ fn simple_kind_with_transport(
         }
         NodeDefinition::Amplifier(amp) => IrNodeKind::VoiceAmplifier {
             level: amplitude(amp.level.as_gain().as_f32())?,
-            pan: pan(amp.pan.as_f32())?,
+            pan: amp.pan.as_bipolar(),
             cv_bipolar: amp.cv_bipolar,
         },
         _ => return native_kinds::kind(node, transport),
@@ -205,7 +205,7 @@ fn track_mix(
         ))?,
         IrNodeKind::Balance {
             level: amplitude(track.mix.volume.as_normalized().as_f32())?,
-            pan: pan(track.mix.pan.as_f32())?,
+            pan: track.mix.pan.as_bipolar(),
             muted: track.mix.mute,
         },
     ))
@@ -995,7 +995,7 @@ fn lower_rows(
                 },
                 IrNodeKind::Channel {
                     fader: amplitude(instance.channel.mix.volume.as_normalized().as_f32())?,
-                    pan: pan(instance.channel.mix.pan.as_f32())?,
+                    pan: instance.channel.mix.pan.as_bipolar(),
                     muted: instance.channel.mix.mute,
                 },
                 ExecutionScope::Channel(ChannelTag::new(0)),

@@ -431,7 +431,7 @@ pub(super) fn kind(
         }
         NodeDefinition::StereoOutput(output) => IrNodeKind::VoiceOutput {
             master: checked(NormalizedValue::new(output.level.as_gain().as_f32()))?,
-            pan: pan(output.pan.as_f32())?,
+            pan: output.pan.as_bipolar(),
             muted: output.mute,
             limiting: if output.limiter_enabled {
                 OutputLimiting::SoftKnee

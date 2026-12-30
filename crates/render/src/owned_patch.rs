@@ -11,7 +11,7 @@ mod sockets;
 pub use cables::VoiceCables;
 mod voices;
 use super::sampler_core_bridge::{self, SamplerResourceBank};
-use convert::{amplitude, midi_note, namespace, pan};
+use convert::{amplitude, midi_note, namespace};
 pub use fault::{Disposition, Fault};
 use fault::{Part, checked, missing, note, unsupported};
 use limits::check_pcm_profile;

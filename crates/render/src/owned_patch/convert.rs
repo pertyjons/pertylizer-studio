@@ -5,10 +5,6 @@ pub(super) fn amplitude(value: f32) -> Result<Amplitude> {
     checked(Amplitude::new(value))
 }
 
-pub(super) fn pan(value: f32) -> Result<BipolarValue> {
-    checked(BipolarValue::new(value))
-}
-
 pub(super) fn midi_note(value: u8) -> Result<perty_engine::quantities::MidiNote> {
     checked(perty_engine::quantities::MidiNote::new(value))
 }
