@@ -21,6 +21,7 @@ tools! {
     scroll_forward = '\u{E05D}',
     follow_playhead = '\u{E129}',
     track_add = '\u{E17B}',
+    track_remove = '\u{E17C}',
     pattern = '\u{E123}',
     pattern_next = '\u{E124}',
     clip_repeat = '\u{E182}',

@@ -131,7 +131,7 @@ fn remove_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeEr
     let (feedback, page) = (shared.message.clone(), shared.offset.clone());
     Ok(toolbar::action(
         "remove-track",
-        Icon::Delete,
+        session.nav.icons.tools.track_remove.clone(),
         "Remove track",
         "Remove the track you clicked, with its clips. The patterns stay in the project",
         enabled,

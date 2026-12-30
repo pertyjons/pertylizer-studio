@@ -1144,12 +1144,12 @@ does not add project history.
 
 ### Remove parts of a project
 
-Each editor's toolbar has a bin for what is selected there. Every removal is one undo step.
+Each button removes what is selected in its editor, as one undo step.
 
-| Bin | Removes | Stays while |
+| Button | Removes | Stays while |
 |---|---|---|
 | **Remove track** in Arrangement, **Remove track or return** in Mixer | The track, its clips and its place in Mod Grids. The patterns stay. | Automation, a Mod Grid module or a sidechain points at it |
-| **Remove pattern** in Patterns | The pattern and its notes. Its Note Grids stay. | A clip plays it |
+| **Remove pattern** above the **Patterns** list, also in Arrangement | The pattern and its notes. Its Note Grids stay. | A clip plays it |
 | **Remove instrument** in Patch Editor | The instrument on the canvas | A track plays it, or the Script editor holds text for it that is not applied |
 | **Remove sample** beside a waveform | The sample | A zone in a sample map plays it |
 | **Remove sample map** in Sample Map Editor | The map and its zones. The samples stay. | A Sampler plays it |

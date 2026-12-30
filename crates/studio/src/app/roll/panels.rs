@@ -111,9 +111,42 @@ pub(in crate::app) fn layout(
                 ScrollArea::new(list.key("pattern-list")).key("pattern-scroll"),
                 session.nav.icons.tools.pattern.clone(),
             )
+            .actions(remove_pattern(session, message, prefix)?)
             .expanded(true),
         )
         .window(instruments(ui, session, controller, editor)?))
+}
+
+/// The list's own button, which is in reach in both editors at any window size.
+fn remove_pattern(
+    session: &Session,
+    message: &Signal<String>,
+    prefix: &str,
+) -> Result<Element, RuntimeError> {
+    let selected = session.nav.objects.pattern()?;
+    let enabled = selected.map(Option::is_some)?;
+    let (views, feedback) = (session.views(), message.clone());
+    let remove = move |cx: &mut EventContext| {
+        let Some(id) = selected.get()? else {
+            return feedback.set("Select a pattern first".into());
+        };
+        let (views, feedback) = (views.clone(), feedback.clone());
+        cx.defer(move |ui| {
+            let result = crate::app::removal::pattern(&views.snapshot(), id)
+                .and_then(|ops| views.apply(ui, ops));
+            let refusal = |e| crate::app::removal::refusal("pattern", &e);
+            feedback.set(result.err().map_or_else(String::new, refusal))
+        })?;
+        Ok(())
+    };
+    Ok(crate::components::toolbar::action(
+        &format!("{prefix}-remove-pattern"),
+        pert_ui::Icon::Delete,
+        "Remove pattern",
+        "Remove the selected pattern from the project. Clips that play it have to go first",
+        enabled,
+        remove,
+    ))
 }
 
 fn instruments(

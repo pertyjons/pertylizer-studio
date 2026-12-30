@@ -140,7 +140,7 @@ fn a_pattern_stays_until_no_clip_plays_it() -> TestResult {
     show(&mut lab, Editor::Preview(Workspace::Patterns))?;
     lab.session.nav.objects.select(Object::Pattern(pattern))?;
     Driver::new(&mut lab.ui).settle()?;
-    lab.click("remove-pattern")?;
+    lab.click("patterns-remove-pattern")?;
     assert_eq!(lab.revision(), before.revision());
     let error = crate::app::removal::pattern(&before, pattern);
     let error = error.err().ok_or("refusal")?.to_string();
@@ -163,7 +163,7 @@ fn a_pattern_stays_until_no_clip_plays_it() -> TestResult {
     });
     (lab.session.owner.borrow_mut().apply(voice)).map_err(app_error)?;
     let unused = lab.snapshot();
-    lab.click("remove-pattern")?;
+    lab.click("patterns-remove-pattern")?;
     let after = lab.snapshot();
     let left = &after.document().data().patterns;
     assert!(left.iter().all(|p| p.id != pattern));
