@@ -334,6 +334,56 @@ fn streaming_arrangement_applies_live_parameters_and_running_replacement_with_la
 }
 
 #[test]
+fn a_new_tempo_keeps_the_beat_that_is_playing() -> Result<(), Box<dyn std::error::Error>> {
+    use perty_project::automation::SongTick;
+    use perty_render::owned_patch::jobs::{ArrangementPlayback, ReplaceAttempt, ReplacementStatus};
+    use std::collections::BTreeMap;
+
+    let source = include_bytes!("../../../fixtures/native-projects/subtractive-voice.ptz.zip");
+    let DecodedArchive::Native {
+        document, assets, ..
+    } = archive::decode(&mut Cursor::new(source), ArchiveLimits::DEFAULT)?
+    else {
+        return Err("native project".into());
+    };
+    let candidate = document.into_candidate();
+    assert_eq!(candidate.transport.default_tempo.as_f64(), 120.0);
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
+    let song = registry.open(candidate.clone(), assets.clone())?.snapshot();
+    let quarter = SongTick::TICKS_PER_QUARTER;
+    for bpm in [60.0, 240.0] {
+        let mut live = ArrangementPlayback::prepare(&song, DeviceSampleRate::DVD_QUALITY)?;
+        let mut block = [0.0_f32; 240 * 2];
+        // A block is 5 ms, so 220 of them pass two beats and a bit.
+        let mut before = 0;
+        for _ in 0..220 {
+            before = live.render(&mut block, false)?.position.as_u64();
+        }
+        assert!((2 * quarter..3 * quarter).contains(&before), "{before}");
+
+        let mut faster = candidate.clone();
+        faster.transport.default_tempo = bpm.try_into()?;
+        let next = registry.open(faster, assets.clone())?.snapshot();
+        let queued = live.replace_running(&next, &BTreeMap::new())?;
+        assert_eq!(queued, ReplaceAttempt::Queued);
+        let progress = live.render(&mut block, false)?;
+        assert_eq!(progress.replacement, Some(ReplacementStatus::Installed));
+        // One block is at most 20 ticks at 240 BPM.
+        let after = progress.position.as_u64();
+        assert!((before..=before + 20).contains(&after), "{before} {after}");
+
+        for _ in 0..40 {
+            before = live.render(&mut block, false)?.position.as_u64();
+        }
+        // A fifth of a second at the new tempo.
+        let expected = after + (bpm as u64) * quarter / 300;
+        assert!(before.abs_diff(expected) <= 2, "{before} {expected}");
+        live.stop()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn audition_exposes_and_applies_general_live_parameters_beyond_cutoff()
 -> Result<(), Box<dyn std::error::Error>> {
     use perty_core::MidiNote;

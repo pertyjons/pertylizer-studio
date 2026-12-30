@@ -1931,11 +1931,9 @@ or a silent cable selecting the unpatched fallback.
    `StereoVelocityScaler`, track balance, voice sum, instrument inserts and strip.
    The stereo scaler applies ADR-0059's law with each velocity change positioned
    in frames on both channels. A bare patch has a separate global output sink.
-   The headroom policy bypasses the terminal limiter as well as channel clipping
-   and the final master clamp. Parity selects the saved terminal limit switch.
-   The lowerer does not follow this yet: under both policies it places the soft knee
-   when the limit switch is on and a clamp at full scale when it is off. See
-   [Unresolved questions](#unresolved-questions).
+   The headroom policy bypasses channel clipping and the final master clamp, but not
+   the terminal limiter. Under both policies the saved limit switch selects the soft
+   knee when it is on and a clamp at full scale when it is off.
 4. The master sum feeds its saved insert list in order, then master volume and
    the selected final clamp. Master volume is a `Trim` or a `MasterGain`
    (`SOUND-INV-032`). Master effects use the same bounded insert lowerer
@@ -2019,10 +2017,6 @@ explicit activation.
 | SOUND-INV-038 | `literal_frames_pin_half_sum_headroom_subnormals_and_channel_symmetry_without_heap`, `unpatched_input_writes_defined_silence`, `mono_audio_is_identical_under_whole_and_irregular_host_partitions`, `a_stereo_edge_without_the_explicit_fold_still_refuses`. |
 
 ## Unresolved questions
-
-**The terminal limiter under the headroom policy (`SOUND-INV-037`).** The rule bypasses
-it, and the lowerer applies it. Following the rule makes some projects louder, so the
-owner decides whether the rule or the code changes.
 
 **SOUND-INV-013's kernel scan is not exhaustive.** A `Kernel` cannot be
 constructed outside `node::kernels`, and every descriptor is in `node.rs`, so every

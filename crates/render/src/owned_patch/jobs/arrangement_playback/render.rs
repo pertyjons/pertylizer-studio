@@ -118,12 +118,6 @@ impl ArrangementPlayback {
                             step
                         }
                         Ok(_) | Err(_) => {
-                            let fade_start_musical =
-                                if self.audio_frames_pulled >= self.active_origin_output {
-                                    self.current_musical_frame(self.audio_frames_pulled)
-                                } else {
-                                    0
-                                };
                             let mut pending =
                                 self.pending_replacement.take().ok_or(JobError::State)?;
                             let candidate = if let Some(observers) = self.observers.as_mut() {
@@ -153,7 +147,6 @@ impl ArrangementPlayback {
                             } else {
                                 pending.fading = true;
                                 pending.fade_remaining = QUANTUM_FRAMES as usize;
-                                pending.fade_musical_pos = fade_start_musical;
                                 self.pending_replacement = Some(pending);
                                 0
                             }

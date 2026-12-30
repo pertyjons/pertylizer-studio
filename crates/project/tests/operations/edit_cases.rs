@@ -22,6 +22,7 @@ mod routing;
 use routing::*;
 mod scripts;
 mod seed;
+mod song;
 mod tracks;
 
 fn key(value: &str) -> ParameterKey {

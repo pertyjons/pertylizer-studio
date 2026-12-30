@@ -137,6 +137,23 @@ pub struct Transport {
     pub loop_region: Option<TransportLoop>,
     pub sections: Vec<Section>,
 }
+impl Transport {
+    /// The tempo at the start of the song. A change at tick zero replaces the default.
+    pub fn start_tempo(&self) -> TempoBpm {
+        self.tempo_changes
+            .first()
+            .filter(|change| change.at.as_u64() == 0)
+            .map_or(self.default_tempo, |change| change.bpm)
+    }
+    pub(crate) fn set_start_tempo(&mut self, tempo: TempoBpm) {
+        self.default_tempo = tempo;
+        if let Some(change) = self.tempo_changes.first_mut()
+            && change.at.as_u64() == 0
+        {
+            change.bpm = tempo;
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum TransportError {
     #[error("tempo must be finite and positive with a finite period")]

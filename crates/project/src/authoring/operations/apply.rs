@@ -132,6 +132,16 @@ pub(super) fn apply_operation(
             touched.insert(EditedEntity::Seed);
             Ok(None)
         }
+        ProjectOperation::SetSongName(name) => {
+            candidate.metadata.name = name;
+            touched.insert(EditedEntity::Song);
+            Ok(None)
+        }
+        ProjectOperation::SetSongTempo(tempo) => {
+            candidate.transport.set_start_tempo(tempo);
+            touched.insert(EditedEntity::Song);
+            Ok(None)
+        }
         ProjectOperation::CreateInstrument(draft) => {
             let track = factories::instrument(
                 candidate,

@@ -98,7 +98,12 @@ impl Start {
 
     fn text(&mut self, key: &str) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let label = self.ui.find_descendant(&self.page, key)?.ok_or("label")?;
-        Ok(Driver::new(&mut self.ui).semantics(&label)?.name)
+        let shown = Driver::new(&mut self.ui).semantics(&label)?;
+        // A name that can be edited is the value of its field.
+        Ok(match shown.value {
+            Some(pert_ui::SemanticValue::Text(text)) => Some(text),
+            _ => shown.name,
+        })
     }
 }
 
@@ -383,5 +388,54 @@ fn recovered_edits_do_not_describe_the_file_in_the_list() -> TestResult {
     );
     let recovered = Start::with(song, Some(path.clone()))?;
     assert!(recovered.recent()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_song_is_renamed_in_its_details_and_undo_restores_the_name() -> TestResult {
+    let mut start = Start::mount()?;
+    let name = |start: &Start| {
+        let snapshot = start.session.owner.borrow().core.snapshot();
+        snapshot.document().data().metadata.name.clone()
+    };
+    let before = name(&start);
+    let field = start.ui.find_descendant(&start.page, "project-name")?;
+    let field = field.ok_or("name")?;
+    start.ui.reveal(&field)?;
+    start
+        .ui
+        .text_command(&field, pert_ui::TextCommand::BeginEdit)?;
+    Driver::new(&mut start.ui).settle()?;
+    start
+        .ui
+        .text_command(&field, pert_ui::TextCommand::SelectAll)?;
+    start.ui.text_input(" New song ")?;
+    start
+        .ui
+        .key_input(pert_ui::KeyCode::Enter, pert_ui::KeyAction::Press)?;
+    Driver::new(&mut start.ui).settle()?;
+    assert_eq!(name(&start), "New song");
+    assert_eq!(start.text("project-name")?.as_deref(), Some("New song"));
+    let revision = start
+        .session
+        .owner
+        .borrow()
+        .core
+        .snapshot()
+        .revision()
+        .expected();
+    start
+        .session
+        .owner
+        .borrow_mut()
+        .core
+        .change_history(
+            revision,
+            perty_project::authoring::operations::HistoryDirection::Undo,
+        )
+        .map_err(crate::document::app_error)?;
+    Driver::new(&mut start.ui).settle()?;
+    assert_eq!(name(&start), before);
+    assert_eq!(start.text("project-name")?, Some(before));
     Ok(())
 }

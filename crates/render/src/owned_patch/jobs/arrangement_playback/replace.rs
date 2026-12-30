@@ -31,6 +31,7 @@ pub(super) struct PendingReplacement {
     meters: Option<meters::Prepared>,
     pub(super) fading: bool,
     pub(super) fade_remaining: usize,
+    /// Position in the new plan, which starts where the fade does.
     pub(super) fade_musical_pos: u64,
     pub(super) plan: std::sync::Arc<CompiledPlan>,
     pub(super) clock: TempoMap,
@@ -133,6 +134,9 @@ impl ArrangementPlayback {
         }
 
         let at = SampleTime::new(align_up_quantum(self.audio.clock().as_u64())?);
+        // The beat stays when the tempo changes.
+        let reached = self.current_musical_frame(at.as_u64() + u64::from(QUANTUM_FRAMES));
+        let start = self.frame_in(&new_clock, reached)?;
         let mut candidate = self
             .control
             .prepare_running_exact_replacement(
@@ -144,7 +148,7 @@ impl ArrangementPlayback {
                     maximum_timeline_events: EventCount::limit(REPLACEMENT_TIMELINE_LIMIT)
                         .map_err(preparation)?,
                 },
-                |_| Some(at),
+                |_| Some(RunningBoundary::at_position(at, PlanPosition::new(start))),
             )
             .map_err(preparation)?;
 
@@ -241,7 +245,7 @@ impl ArrangementPlayback {
             }),
             fading: false,
             fade_remaining: 0,
-            fade_musical_pos: 0,
+            fade_musical_pos: start,
             plan: next_plan,
             clock: new_clock,
             end_tick: new_end_tick,

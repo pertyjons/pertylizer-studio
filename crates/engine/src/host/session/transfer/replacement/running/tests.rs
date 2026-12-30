@@ -171,7 +171,7 @@ fn exact_reset_with_a_crossing_note_plays_only_the_boundary_onset() {
         let PlaybackState::Playing(anchor) = control.snapshot().playback else {
             panic!("playing fixture");
         };
-        let position = boundary_anchor(anchor, at, control.snapshot().clock)
+        let position = boundary_anchor(anchor, at.into(), control.snapshot().clock)
             .unwrap()
             .position();
         let events = [

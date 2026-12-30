@@ -164,6 +164,9 @@ pub(in crate::authoring::operations) fn changed(
     new: &ProjectCandidate,
 ) -> bool {
     match entity {
+        EditedEntity::Song => {
+            old.metadata.name != new.metadata.name || old.transport != new.transport
+        }
         EditedEntity::Seed => old.seed != new.seed,
         EditedEntity::ProjectEditor => {
             old.editor.focused_instrument != new.editor.focused_instrument
@@ -316,7 +319,7 @@ pub(in crate::authoring::operations) fn present(
     data: &ProjectCandidate,
 ) -> bool {
     match entity {
-        EditedEntity::ProjectEditor | EditedEntity::Seed => true,
+        EditedEntity::ProjectEditor | EditedEntity::Song | EditedEntity::Seed => true,
         EditedEntity::Group(id) => group(data, id).is_some(),
         EditedEntity::Layout(id) => data.editor.layouts.iter().any(|l| l.id == id),
         EditedEntity::Sample(id) => data.sampling.samples().iter().any(|s| s.id() == id),

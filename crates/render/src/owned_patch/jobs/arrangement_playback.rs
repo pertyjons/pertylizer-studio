@@ -28,7 +28,7 @@ use perty_engine::{
                 PreparedSessionCommand, SessionAudio, SessionControl, SessionTransferLimits,
                 replacement::{
                     ObservationAdmission, PlanReplacementOutcome, PreparedPlanReplacement,
-                    RunningReplacementRequest,
+                    RunningBoundary, RunningReplacementRequest,
                 },
             },
         },

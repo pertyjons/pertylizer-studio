@@ -16,7 +16,7 @@ use crate::{
     profile::HostProfile,
     quantities::{EventCount, HeldNoteCount, PreparedBytes},
     schedule::AdmittedCompiledStream,
-    time::{FrameCount, QUANTUM_FRAMES, SampleTime, StreamAnchor},
+    time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
 };
 
 /// Preparation policy for the running-edit consumer. Producer shares are unchanged.
@@ -27,6 +27,30 @@ pub struct RunningReplacementRequest {
     pub transfer: SessionTransferLimits,
     /// Bounds position-dependent preparation work, not callback event density.
     pub maximum_timeline_events: EventCount,
+}
+
+/// Where a running edit takes over from the playing plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct RunningBoundary {
+    at: SampleTime,
+    position: Option<PlanPosition>,
+}
+impl RunningBoundary {
+    /// Continues at `position` of the new plan. A new tempo puts the same beat at another
+    /// position.
+    pub const fn at_position(at: SampleTime, position: PlanPosition) -> Self {
+        Self {
+            at,
+            position: Some(position),
+        }
+    }
+}
+/// Continues at the position that the playing plan has reached.
+impl From<SampleTime> for RunningBoundary {
+    fn from(at: SampleTime) -> Self {
+        Self { at, position: None }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,9 +204,10 @@ fn prepare_scratch(
 
 fn boundary_anchor(
     expected_anchor: StreamAnchor,
-    at: SampleTime,
+    boundary: RunningBoundary,
     acknowledged_clock: SampleTime,
 ) -> Result<StreamAnchor, PlanReplacementError> {
+    let at = boundary.at;
     if !at.as_u64().is_multiple_of(u64::from(QUANTUM_FRAMES)) || at < acknowledged_clock {
         return Err(PlanReplacementError::RunningBoundary);
     }
@@ -191,10 +216,11 @@ fn boundary_anchor(
         .map_err(|_| PlanReplacementError::RunningBoundary)?;
     let frames =
         u64::try_from(distance.as_i64()).map_err(|_| PlanReplacementError::RunningBoundary)?;
-    let position = expected_anchor
+    let reached = expected_anchor
         .position()
         .checked_add(FrameCount::new(frames))
         .map_err(|_| PlanReplacementError::RunningBoundary)?;
+    let position = boundary.position.unwrap_or(reached);
     let _fade_end = at
         .checked_advance_quantum()
         .map_err(|_| PlanReplacementError::RunningBoundary)?;
@@ -320,24 +346,24 @@ impl SessionControl {
             plan,
             crate::host::session::SessionTimeline::Keyed(stream),
             request,
-            choose_boundary,
+            |anchor| choose_boundary(anchor).map(Into::into),
         )
     }
 
     /// Prepare a fresh exact-reference owner through the same acknowledged
     /// crossfade and cold retirement path.
-    pub fn prepare_running_exact_replacement(
+    pub fn prepare_running_exact_replacement<B: Into<RunningBoundary>>(
         &mut self,
         plan: std::sync::Arc<CompiledPlan>,
         stream: crate::schedule::exact::AdmittedExactCompiledStream,
         request: RunningReplacementRequest,
-        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+        choose_boundary: impl FnOnce(StreamAnchor) -> Option<B>,
     ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
         self.prepare_running_timeline_replacement(
             plan,
             crate::host::session::SessionTimeline::Exact(stream),
             request,
-            choose_boundary,
+            |anchor| choose_boundary(anchor).map(Into::into),
         )
     }
 
@@ -346,7 +372,7 @@ impl SessionControl {
         plan: std::sync::Arc<CompiledPlan>,
         stream: crate::host::session::SessionTimeline,
         request: RunningReplacementRequest,
-        choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+        choose_boundary: impl FnOnce(StreamAnchor) -> Option<RunningBoundary>,
     ) -> Result<Box<PreparedPlanReplacement>, PlanReplacementError> {
         let (expected_anchor, serial) =
             self.check_running_input(&plan, stream.event_count(), request)?;
@@ -356,8 +382,9 @@ impl SessionControl {
             return Err(PlanReplacementError::NoteObligations);
         }
         let (scratch, bytes, spare) = prepare_scratch(request, control.bytes)?;
-        let at = choose_boundary(expected_anchor).ok_or(PlanReplacementError::RunningBoundary)?;
-        let anchor = boundary_anchor(expected_anchor, at, self.acknowledged.clock)?;
+        let boundary =
+            choose_boundary(expected_anchor).ok_or(PlanReplacementError::RunningBoundary)?;
+        let anchor = boundary_anchor(expected_anchor, boundary, self.acknowledged.clock)?;
         initialize_at(&mut control, &mut audio, anchor)?;
         let id = PlanPublicationId {
             generation: self.origin.generation,

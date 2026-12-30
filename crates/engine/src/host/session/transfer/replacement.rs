@@ -10,7 +10,7 @@ pub use observation::{
     ObservationReplacementOutcome,
 };
 mod running;
-pub use running::RunningReplacementRequest;
+pub use running::{RunningBoundary, RunningReplacementRequest};
 
 use super::{SessionAudio, SessionControl, SessionSnapshot};
 use crate::host::{ConnectionGeneration, HostError};

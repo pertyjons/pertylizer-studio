@@ -96,6 +96,9 @@ pub enum ProjectOperation {
     /// Scripts that play by chance then play another way. It cannot be taken away
     /// again, except by undoing the edit that set the first one.
     SetProjectSeed(crate::values::ProjectSeed),
+    SetSongName(String),
+    /// Set the tempo that the song starts with. Later tempo changes keep theirs.
+    SetSongTempo(crate::transport::TempoBpm),
     AddNode {
         graph: GraphTarget,
         draft: NodeDraft,

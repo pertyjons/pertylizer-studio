@@ -84,7 +84,10 @@ pub(super) fn describe(opener: &Opener, project: &Project, open: bool) -> Vec<El
     } else {
         rows.push(actions(opener, project));
     }
-    rows.extend(details::project(&project.summary));
+    rows.extend(details::project(
+        &project.summary,
+        details::heading(&project.summary.name),
+    ));
     rows.push(pert_ui::Divider::new().key("divider"));
     rows.push(
         Label::new(project.path.display().to_string())

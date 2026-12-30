@@ -140,6 +140,13 @@ All fallible canonical work precedes the reservation, which then publishes solel
 infallible ownership movement. A recorded take is applied the same way, as one ordinary
 edit ([recording specification](spec-recording-takes-and-commit.md)).
 
+## Song name and tempo
+
+`SetSongName` sets the name of the song, which can be empty. `SetSongTempo` sets the tempo
+that the song starts with: the default tempo, and the change at tick zero when there is
+one. Later tempo changes stay. A playing arrangement goes on from the same beat in the new
+tempo. A playing pattern loop stops.
+
 ## Project seed and node slots
 
 `SetProjectSeed` sets the project seed as one undoable operation. No operation

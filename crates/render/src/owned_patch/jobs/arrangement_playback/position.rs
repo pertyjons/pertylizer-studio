@@ -73,11 +73,30 @@ impl ArrangementPlayback {
         start.saturating_add(at_output.saturating_sub(origin))
     }
 
+    /// Where a plan with the tempo of `next` has what this one plays at `frame`.
+    pub(super) fn frame_in(&self, next: &TempoMap, frame: u64) -> Result<u64, JobError> {
+        let tick = self.tick_at(frame)?.as_u64();
+        let span = |clock: &TempoMap| -> Result<(u64, u64), JobError> {
+            let at = |tick| clock.position_of(MusicalTick::new(tick)).map_err(rendering);
+            let start = at(tick)?.as_u64();
+            Ok((start, at(tick + 1)?.as_u64() - start))
+        };
+        let ((from, old), (to, new)) = (span(&self.clock)?, span(next)?);
+        // Rounded up, so that a note which has begun does not begin again.
+        let within = (frame.saturating_sub(from) * new).div_ceil(old.max(1));
+        Ok(to + within)
+    }
+
     /// Invert the active tempo map for a given musical frame offset.
     pub fn position(&self, frame: FrameCount) -> Result<SongTick, JobError> {
         if frame.as_u64() >= self.end_frame.as_u64() {
             return Ok(self.end_tick);
         }
+        self.tick_at(frame.as_u64())
+    }
+
+    /// The last tick at or before a frame inside the arrangement.
+    fn tick_at(&self, frame: u64) -> Result<SongTick, JobError> {
         let mut lower = 0;
         let mut upper = self.end_tick.as_u64();
         while upper.saturating_sub(lower) > 1 {
@@ -86,7 +105,7 @@ impl ArrangementPlayback {
                 .clock
                 .position_of(MusicalTick::new(mid))
                 .map_err(rendering)?;
-            if at.as_u64() <= frame.as_u64() {
+            if at.as_u64() <= frame {
                 lower = mid;
             } else {
                 upper = mid;

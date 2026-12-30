@@ -12,7 +12,11 @@ use pert_ui::{
     EdgeMode, Icon, MenuBar, MenuItem, RegionLayout, ToolEdge, ToolGroup, ToolWindowLayout,
     Toolbar, prelude::*,
 };
-use perty_project::{automation::SongTick, transport::Meter};
+use perty_project::{
+    authoring::operations::ProjectOperation,
+    automation::SongTick,
+    transport::{Meter, TempoBpm},
+};
 
 /// The bar and beat at `tick`. Each change of meter starts a new bar.
 fn bar_and_beat(transport: &perty_project::transport::Transport, tick: SongTick) -> String {
@@ -35,19 +39,52 @@ fn bar_and_beat(transport: &perty_project::transport::Transport, tick: SongTick)
     format!("{:03}:{:02}", bars + beat / per_bar + 1, beat % per_bar + 1)
 }
 
+/// What the field accepts. A project can have another tempo, which stays until it is edited.
+const TEMPOS: (f64, f64) = (20., 999.);
+
+/// The tempo that the song starts with, to read or to type.
+fn tempo(session: &Session) -> Result<Element, RuntimeError> {
+    let (owner, value) = (session.owner.clone(), session.tempo.clone());
+    let status = session.nav.status.clone();
+    let own = value.get()?;
+    let field = pert_ui::InlineDecimal::new(value.clone())
+        .unit("BPM")
+        .range(TEMPOS.0.min(own), TEMPOS.1.max(own))
+        .and_then(|field| field.step(1.))
+        .map_err(pert_ui::ApplicationError::new)?
+        .on_save(move |_, bpm| {
+            let edit = TempoBpm::try_from(bpm)
+                .map_err(crate::document::Error::from)
+                .and_then(|tempo| {
+                    let edit = ProjectOperation::SetSongTempo(tempo);
+                    owner.borrow_mut().apply(edit)
+                });
+            let Err(error) = edit else {
+                return Ok(());
+            };
+            let snapshot = owner.borrow().core.snapshot();
+            let transport = &snapshot.document().data().transport;
+            value.set(transport.start_tempo().as_f64())?;
+            status.set(format!("Tempo not changed · {error}"))
+        });
+    Ok(toolbar::explained(
+        "bpm",
+        field,
+        "Tempo in beats per minute. Later tempo changes in the song keep theirs",
+    ))
+}
+
 fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
     let song = session.owner.borrow();
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
     let nav = &session.nav;
     let transport = &data.transport;
-    let bpm = transport.default_tempo.as_f64().to_string();
     let meter = format!(
         "{}/{}",
         transport.default_meter.numerator.as_u16(),
         transport.default_meter.denominator.as_u16()
     );
-    let tempo = ui.signal(bpm);
     let meter = ui.signal(meter);
     let play = session.audition.clone();
     let stop = play.clone();
@@ -110,17 +147,7 @@ fn transport(ui: &Runtime, session: &Session) -> Result<Toolbar, RuntimeError> {
             ToolGroup::separator("after-navigation"),
             super::context::group(ui, session)?,
             ToolGroup::separator("after-instrument"),
-            ToolGroup::new(
-                "tempo",
-                [readout(
-                    "bpm",
-                    "Project tempo in beats per minute",
-                    &nav.icons.metronome,
-                    tempo.read_only(),
-                    "120",
-                )],
-            )
-            .essential(),
+            ToolGroup::new("tempo", [tempo(session)?]).essential(),
             ToolGroup::new(
                 "song-position",
                 [

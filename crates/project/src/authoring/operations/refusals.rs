@@ -7,6 +7,7 @@ use super::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum EditedEntity {
     ProjectEditor,
+    Song,
     Seed,
     Group(crate::identity::GroupId),
     Track(TrackId),
@@ -29,8 +30,10 @@ pub(super) enum EditedEntity {
 }
 impl EditedEntity {
     pub(super) fn reference(self) -> AffectedReference {
-        if self == Self::Seed {
-            return AffectedReference::Seed;
+        match self {
+            Self::Song => return AffectedReference::Song,
+            Self::Seed => return AffectedReference::Seed,
+            _ => {}
         }
         match self.entity() {
             Some(entity) => AffectedReference::Entity(entity),
@@ -39,7 +42,7 @@ impl EditedEntity {
     }
     pub(super) fn entity(self) -> Option<EntityIdentity> {
         Some(match self {
-            Self::ProjectEditor | Self::Seed => return None,
+            Self::ProjectEditor | Self::Song | Self::Seed => return None,
             Self::Group(id) => EntityIdentity::of(id),
             Self::Track(id) => EntityIdentity::of(id),
             Self::Placement(id) => EntityIdentity::of(id),

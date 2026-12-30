@@ -3,19 +3,23 @@
 use super::recent;
 use crate::{
     app::{
-        Session, files::recent::Summary, inspector::instrument::category_name, workspace::Editor,
+        Session, SongOwner, files::recent::Summary, inspector::instrument::category_name,
+        workspace::Editor,
     },
     components::{panels, toolbar},
 };
 use pert_ui::{
-    Dynamic, Link, Property, PropertyGrid, ToolEdge, ToolWindow, ToolWindowController, prelude::*,
+    Dynamic, InlineText, Link, Property, PropertyGrid, ToolEdge, ToolWindow, ToolWindowController,
+    prelude::*,
 };
 use perty_project::{
+    authoring::operations::ProjectOperation,
     document::{InstrumentInstance, ProjectCandidate, Track},
     identity::InstrumentId,
 };
 
 const WIDTH: u16 = 280;
+const UNTITLED: &str = "Untitled project";
 
 pub(super) fn window(
     ui: &Runtime,
@@ -34,7 +38,7 @@ pub(super) fn window(
         |(open, revision, chosen, picked)| open.then(|| (*revision, *chosen, picked.clone())),
     )?;
     let icon = nav.icons.inspector.clone();
-    let opener = session.opener.clone();
+    let (opener, status) = (session.opener.clone(), nav.status.clone());
     let body = Dynamic::new(source, move |_, state| {
         let Some((_, chosen, picked)) = state else {
             return Label::new("").key("closed");
@@ -57,7 +61,10 @@ pub(super) fn window(
             rows.push(Row::new([link]).key("open"));
             rows.push(pert_ui::Divider::new().key("divider"));
         }
-        rows.extend(project(&Summary::of(data)));
+        rows.extend(project(
+            &Summary::of(data),
+            song_name(&owner, &status, &data.metadata.name),
+        ));
         panels::form(rows)
     });
     Ok(ToolWindow::new(
@@ -74,7 +81,35 @@ fn find(data: &ProjectCandidate, id: InstrumentId) -> Option<&InstrumentInstance
     data.instruments.iter().find(|entry| entry.id == id)
 }
 
-pub(super) fn project(summary: &Summary) -> Vec<Element> {
+/// The name of the open project, which a click opens for editing.
+fn song_name(owner: &SongOwner, status: &Signal<String>, name: &str) -> Element {
+    let (owner, status) = (owner.clone(), status.clone());
+    let field = InlineText::controlled(name, move |_, name| {
+        let edit = ProjectOperation::SetSongName(name.trim().to_owned());
+        match owner.borrow_mut().apply(edit) {
+            Ok(()) => Ok(()),
+            Err(error) => status.set(format!("Name not changed · {error}")),
+        }
+    })
+    .style(TextStyle::Heading)
+    .placeholder(UNTITLED);
+    let field = field.key("project-name").with_label("Song name");
+    pert_ui::Tooltip::new(field, "Click to rename the song").key("project-name-help")
+}
+
+/// The name of a project that is not open.
+pub(super) fn heading(name: &str) -> Element {
+    let name = if name.is_empty() { UNTITLED } else { name };
+    title("project", name)
+}
+
+fn title(key: &str, name: &str) -> Element {
+    Label::new(name.to_owned())
+        .style(TextStyle::Heading)
+        .key(format!("{key}-name"))
+}
+
+pub(super) fn project(summary: &Summary, name: Element) -> Vec<Element> {
     let facts = [
         ("author", "Author", summary.author.clone()),
         ("tracks", "Tracks", summary.tracks.to_string()),
@@ -85,10 +120,6 @@ pub(super) fn project(summary: &Summary) -> Vec<Element> {
             summary.instruments.to_string(),
         ),
     ];
-    let name = match summary.name.as_str() {
-        "" => "Untitled project",
-        name => name,
-    };
     section("project", name, &summary.description, facts)
 }
 
@@ -121,24 +152,20 @@ fn instrument(data: &ProjectCandidate, instrument: &InstrumentInstance) -> Vec<E
     ];
     section(
         "instrument",
-        &instrument.name,
+        title("instrument", &instrument.name),
         &instrument.description,
         facts,
     )
 }
 
-/// A name, its facts and its description. What the project leaves empty is left out.
+/// A title, its facts and its description. What the project leaves empty is left out.
 fn section<const N: usize>(
     key: &str,
-    name: &str,
+    title: Element,
     description: &str,
     facts: [(&'static str, &'static str, String); N],
 ) -> Vec<Element> {
-    let mut rows = vec![
-        Label::new(name.to_owned())
-            .style(pert_ui::TextStyle::Heading)
-            .key(format!("{key}-name")),
-    ];
+    let mut rows = vec![title];
     let facts = (facts.into_iter())
         .filter(|(.., value)| !value.is_empty())
         .map(|(key, label, value)| Property::new(key, label, Label::new(value).key("value")));

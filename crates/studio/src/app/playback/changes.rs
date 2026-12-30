@@ -257,6 +257,7 @@ pub(super) fn sounds_the_same(before: &ProjectSnapshot, after: &ProjectSnapshot)
     }
     prior.allocation.clone_from(&data.allocation);
     prior.editor.clone_from(&data.editor);
+    prior.metadata.clone_from(&data.metadata);
     for (old, new) in prior.instruments.iter_mut().zip(&data.instruments) {
         old.name.clone_from(&new.name);
         old.description.clone_from(&new.description);

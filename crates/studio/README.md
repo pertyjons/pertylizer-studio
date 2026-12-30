@@ -273,8 +273,8 @@ applied.
 **Instruments** below lists the instruments of the open project, with those chosen latest in
 this session first. The order is set each time Start is opened. Clicking an instrument makes it
 active, as in the other lists. **Details** then shows its category, its number of modules and the
-tracks that use it, with a link to Patch Editor, followed by the project's author, contents and
-description.
+tracks that use it, with a link to Patch Editor, followed by the project's name, author, contents and
+description. Click the name to rename the song.
 
 Studio keeps the list in `recent.json` beside [`appearance.json`](#appearance-and-panels). It
 holds each project's path, when it was last opened or saved, and a summary from then, so Studio
@@ -298,6 +298,9 @@ bundled arrangements with project seed 73. The original archives stay unchanged.
 - `cargo run --locked -- --note-fx-lab` opens Expression & Note-Processor Demo.
   Try **11. Chord + Arpeggiator**
   (bar 16). Disconnect Chord from Arpeggiator and compare the result.
+
+Click the tempo in the top toolbar to type another one. Undo restores it. A song that
+plays goes on from the same beat, and a pattern loop stops.
 
 Use **Play arrangement** in the top toolbar. Stop and restart to compare
 edits. Patterns shows the source notes. Its **Loop** button plays them through their
