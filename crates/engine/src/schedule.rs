@@ -8,7 +8,7 @@
 //!
 //! A compiled stream is admitted as [`AdmittedCompiledStream`], from [`PlanEvent`]s that
 //! carry no anchor at all, and preparation consumes that admitted value rather than
-//! deciding for itself whether the stream fits. The reason is ADR-0046 clause 4: which
+//! deciding for itself whether the stream fits. The reason is ADR-0046: which
 //! quantum a frame belongs to depends on where the stream was anchored, so a per-absolute-
 //! quantum count answers the wrong question and admits a plan that faults at publication
 //! after an ordinary seek. Admission slides a `Q`-frame window instead, which is the worst
@@ -21,7 +21,7 @@
 //! the minter checks actual remaining identity generations. The
 //! [`CompiledEventScheduler::render`] path advances a cursor over that storage and
 //! **publishes** the due span through ADR-0046's arbiter — it does not hand the renderer a
-//! borrowed slice, which would make clause 2's "the only normal path that constructs
+//! borrowed slice, which would make "the only normal path that constructs
 //! renderer input" false for this producer. Its source lives in `schedule/hot.rs` so the
 //! real-time purity test scans it alongside the renderer, the arbiter and node kernels.
 
@@ -158,7 +158,7 @@ pub enum CompiledPayload {
 
 /// One compiled event in **plan** time.
 ///
-/// It carries no anchor, and that is the point. ADR-0046 clause 4 admits a compiled stream
+/// It carries no anchor, and that is the point. ADR-0046 admits a compiled stream
 /// against every `Q` anchor phase, so the artifact admission judges has to exist before an
 /// anchor is chosen — a list already placed at one anchor can only be judged at that one.
 /// [`CompiledEvent`] is the same event after an anchor has placed it.
@@ -242,7 +242,7 @@ pub enum CompiledStreamError {
 
 /// A compiled stream proven to fit its producer's share at **every** anchor phase.
 ///
-/// ADR-0046 clause 4 is the whole of this type. Admission slides a `Q`-frame window over
+/// ADR-0046 is the whole of this type. Admission slides a `Q`-frame window over
 /// the plan positions and refuses a stream where any window holds more events than
 /// `compiled_event_share`, which "is exactly the worst case over all `Q` integer anchor
 /// phases". Once that passes, no anchor can produce a quantum over the share, so
@@ -254,7 +254,7 @@ pub enum CompiledStreamError {
 /// accepts only this type, so the set it places is the set that was admitted.
 ///
 /// Constructing one allocates and its cost scales with the stream, so it belongs off the
-/// audio thread — the same rule ADR-0046 clause 4 states for the window scan itself.
+/// audio thread — the same rule ADR-0046 states for the window scan itself.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct AdmittedCompiledStream {
@@ -267,8 +267,8 @@ impl AdmittedCompiledStream {
     ///
     /// Three properties, each checked where it can be answered: ascending plan order, every
     /// slot belonging to `plan`, and the sliding-window bound above. The share is the
-    /// **compiled producer's**, not `max_events_per_quantum`: ADR-0046 clause 1 partitions
-    /// the cap across four producers, and clause 3 makes a compiled runtime miss a producer
+    /// **compiled producer's**, not `max_events_per_quantum`: ADR-0046 partitions
+    /// the cap across four producers, and the rule makes a compiled runtime miss a producer
     /// defect rather than a load condition, so a stream that would overrun its share has to
     /// be refused here — where a caller can still be told.
     pub fn admit(plan: &CompiledPlan, events: &[PlanEvent]) -> Result<Self, CompiledStreamError> {
@@ -466,7 +466,7 @@ pub enum SchedulePrepareError {
 
     /// A candidate holds a snapshot of the minter that this stamping would strand.
     ///
-    /// ADR-0050 clause 3 stamps a candidate against a copy of the authoritative table and
+    /// ADR-0050 stamps a candidate against a copy of the authoritative table and
     /// promotes that copy at collection. A stamping committed in between advances generations
     /// the copy has never seen, and promotion would then **rewind** them — after which a
     /// later note could be given an identity that is already live. `SOUND-INV-017`'s
@@ -495,7 +495,7 @@ pub enum SchedulePrepareError {
     /// An admitted position lies before the stream's anchor.
     ///
     /// The stream begins at the anchor, so this position is one the stream does not render.
-    /// It is refused rather than skipped: ADR-0001 clause 16 forbids dropping an event
+    /// It is refused rather than skipped: ADR-0001 forbids dropping an event
     /// silently, and a caller that meant to start here has admitted the wrong stream —
     /// a suffix is admissible whenever the whole is, so re-admitting the suffix is the
     /// answer rather than having preparation guess.
@@ -574,11 +574,11 @@ pub enum ScheduledRenderError {
     },
     /// An activation's displacement moved an event past the end of engine time.
     ///
-    /// ADR-0050 clause 1 displaces every placed event by `effective - requested`, and a
+    /// ADR-0050 displaces every placed event by `effective - requested`, and a
     /// far-future event under a large shift can leave the representable range. It is an
     /// error rather than the end of the list: a scan that stopped here would silently drop
     /// that event and every one after it while the cursor never reached completion, which
-    /// ADR-0001 clause 16 forbids and which no counter would show.
+    /// ADR-0001 forbids and which no counter would show.
     #[error("an event at {time} displaced by {shift} has no representable engine time")]
     EventTimeUnrepresentable {
         /// The event's stamped time, before displacement.
@@ -593,7 +593,7 @@ pub enum ScheduledRenderError {
 
     /// A second arbiter was offered to a schedule already publishing through one.
     ///
-    /// ADR-0046 clause 2 admits exactly one arbiter per stream. A fresh store each callback
+    /// ADR-0046 admits exactly one arbiter per stream. A fresh store each callback
     /// would satisfy every capacity bound while silently restarting the stream's high-water
     /// history, which is the measurement Phase 3 exists to take, so the substitution is
     /// refused rather than tolerated.
@@ -624,7 +624,7 @@ pub enum ScheduledRenderError {
     },
     /// Publication could not seal this call's input.
     ///
-    /// **The stream is over when this is returned.** ADR-0046 clause 7 makes a share
+    /// **The stream is over when this is returned.** ADR-0046 makes a share
     /// overrun or an over-full batch a contract violation rather than a load condition, so
     /// the renderer has already taken its terminal response — silence over this callback
     /// and every later one in the epoch, both carries invalidated, `needs_reprepare`
@@ -645,33 +645,33 @@ pub struct CompiledEventScheduler {
     next: usize,
     /// The activation sequence in force for this stream.
     ///
-    /// Changes at adoption alone (clause 6), which is what lets an abandoned candidate
+    /// Changes at adoption alone, which is what lets an abandoned candidate
     /// consume nothing and what orders two candidates built against one value.
     in_force: crate::transport::ActivationSequence,
     /// ADR-0050's single-slot exchange, in both directions.
     exchange: crate::transport::Exchange,
     /// Whether an adopted activation still owes the session share its mass-release charge.
     ///
-    /// ADR-0050 clause 5's release runs inside adoption, between renderer calls, where no
+    /// ADR-0050's release runs inside adoption, between renderer calls, where no
     /// publication window is open. The charge therefore waits for the first call that
     /// renders a quantum — which is not always the next call, because one served entirely
     /// from the carry opens a window with no rows at all.
     owed_release_charge: bool,
     /// Already admitted scalar session operations at the next rendered boundary.
     session_operations: EventCount,
-    /// ADR-0051 clause 1's catch-up batch, swapped in at adoption and spent once.
+    /// ADR-0051's catch-up batch, swapped in at adoption and spent once.
     ///
     /// The buffer is kept after it is spent so adoption can swap into it again without
     /// allocating on the audio thread; `catch_up_len` is what says how much of it is live.
     catch_up: Vec<crate::render::TimedEvent>,
     catch_up_len: usize,
-    /// ADR-0058 clause 5: releases preparation dropped because a steal had ended their note.
+    /// ADR-0058: releases preparation dropped because a steal had ended their note.
     released_after_steal: usize,
     /// And bends dropped for the same reason.
     expressions_after_steal: usize,
     /// How far the placed schedule is displaced from where it was stamped.
     ///
-    /// ADR-0050 clause 1. A candidate is stamped against the time it **requested**, and
+    /// ADR-0050. A candidate is stamped against the time it **requested**, and
     /// adoption may snap that forward to a quantum boundary; every placed event is then
     /// displaced by the same `effective - requested`. The displacement is uniform, so an
     /// `O(1)` value reproduces it and no per-event pass runs on the audio thread — which is
@@ -705,17 +705,17 @@ impl CompiledEventScheduler {
     /// re-deciding would mean two proofs of one property, and the one that is wrong is
     /// whichever the caller did not read.
     ///
-    /// Placement is the anchor's forward mapping and nothing else, which keeps ADR-0032
-    /// clause 27's "anchoring is the only place the two vocabularies meet" true of this
+    /// Placement is the anchor's forward mapping and nothing else, which keeps ADR-0032's
+    /// "anchoring is the only place the two vocabularies meet" true of this
     /// path. Adding a constant preserves order, so the placed list is ascending because the
     /// admitted one was — there is no second ordering check and no second ordering policy.
     ///
-    /// **The anchor comes from the control**, which ADR-0050 clause 9 makes its owner. An
+    /// **The anchor comes from the control**, which ADR-0050 makes its owner. An
     /// earlier revision took it as an argument so that a caller could state a post-seek
     /// pairing the renderer did not yet hold; with an owner there is nothing for a caller to
     /// state, and the class of error that argument existed to catch cannot arise.
     ///
-    /// **The renderer is not a parameter, and that is the point of clause 9.** An earlier
+    /// **The renderer is not a parameter, and that is the point of the rule.** An earlier
     /// revision took `&PreparedRenderer` to read the plan and the epoch from it; an
     /// independent review established that this splits the ownership in name only, because
     /// an off-thread builder cannot hold a shared borrow of a value the audio thread
@@ -738,7 +738,7 @@ impl CompiledEventScheduler {
             });
         }
 
-        // The **transport's** pairing, from the half that owns it. ADR-0050 clause 9 puts the
+        // The **transport's** pairing, from the half that owns it. ADR-0050 puts the
         // anchor on the control side, so this is read rather than supplied — a caller cannot
         // state a pairing it does not hold, which removes the whole class of error the
         // explicit argument existed to catch.
@@ -757,7 +757,7 @@ impl CompiledEventScheduler {
         stamp: impl FnOnce(&mut StreamControl) -> Result<StampedCounts, SchedulePrepareError>,
     ) -> Result<Self, SchedulePrepareError> {
         let epoch = control.epoch();
-        // The **compiled share**, not the per-quantum cap: ADR-0046 clause 1 partitions the
+        // The **compiled share**, not the per-quantum cap: ADR-0046 partitions the
         // cap across four producers, and this producer spends its own. Carried so the audio
         // thread can bound one call's window without reaching for the profile.
         let max_events_per_quantum = control.plan().compiled_event_share();
@@ -958,11 +958,11 @@ pub mod exact;
 /// epoch: it would succeed, reserve occurrences here, and then be discarded event by event
 /// as stale — reserving a producer's whole range against a render that never happens. The
 /// plan comes from the same place, so there is nothing for a caller to pair wrongly: the
-/// control holds both, and ADR-0050 clause 9 is why it holds the plan at all.
+/// control holds both, and ADR-0050 is why it holds the plan at all.
 ///
 /// The occurrences the list leaves **outstanding** — the note-ons it never paired — are
 /// recorded on the control rather than returned. Those are what the schedule still reserves,
-/// and ADR-0050 clause 3 is what consumes them, from a value the audio thread does not own.
+/// and ADR-0050 is what consumes them, from a value the audio thread does not own.
 ///
 /// **All or nothing.** A refused list leaves the minter exactly as it found it. Pairing,
 /// provenance and producer presence are all decided before the first mint — but minting can
@@ -1121,7 +1121,7 @@ impl NoteAddress {
     }
 }
 
-/// How a steal is performed, from the policy and the taken note (ADR-0058 clause 4).
+/// How a steal is performed, from the policy and the taken note (ADR-0058).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StealShape {
     /// `SameNote` on a held note of the same node and key: the held note ends and the new
@@ -1404,7 +1404,7 @@ pub(crate) struct Stamped {
     pub(crate) events: Vec<TimedEvent>,
     /// The identities the list opened and never released.
     pub(crate) outstanding: Vec<crate::identity::NoteIdentity>,
-    /// Releases dropped because a steal had already ended their note (ADR-0058 clause 5).
+    /// Releases dropped because a steal had already ended their note (ADR-0058).
     pub(crate) released_after_steal: usize,
     /// Bends dropped for the same reason: expression addressed to a taken note.
     pub(crate) expressions_after_steal: usize,
@@ -1737,7 +1737,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                             StealShape::FadeThenStart(fade) => fade,
                         };
                         if retrigger || fade == crate::time::FrameCount::ZERO {
-                            // ADR-0058 clause 4's `SameNote` retrigger — and a zero fade,
+                            // ADR-0058's `SameNote` retrigger — and a zero fade,
                             // which is the same shape: the held note ends and the new one
                             // starts at one position, an edge down and an edge up at one
                             // frame, so the envelope attacks from where it stood.
@@ -1813,7 +1813,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                         },
                     ));
                 }
-                // ADR-0058 clause 5: the note this release names was ended by a steal, so
+                // ADR-0058: the note this release names was ended by a steal, so
                 // the release is dropped here — a named transformation, counted — rather
                 // than reaching the loop as an orphan.
                 Closed::DroppedAfterSteal(_) => {
@@ -1822,7 +1822,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
                 // Pass one proved this pairing exists — for the exact family, admission's
                 // walk of this same body did — so the branch is unreachable rather than
                 // tolerated, and it is written as a refusal anyway, because a silent
-                // `continue` would drop an event ADR-0001 clause 16 forbids dropping.
+                // `continue` would drop an event ADR-0001 forbids dropping.
                 Closed::Unmatched => {
                     return Err(SchedulePrepareError::UnmatchedRelease { event_index });
                 }
@@ -1878,7 +1878,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
         // events; the list is put back in time order, stably, so equal-time events keep the
         // order they were stamped in — a reset before the note it makes room for.
         stamped.sort_by_key(|event: &TimedEvent| event.envelope().time());
-        // ADR-0058 clause 7: the expansion is charged where the source events were, against
+        // ADR-0058: the expansion is charged where the source events were, against
         // the compiled share, so a steal cannot put more into a quantum than the share admits.
         let positions: Vec<_> = stamped
             .iter()
@@ -1894,7 +1894,7 @@ pub(crate) fn commit<M: StampMinter, E: StampSource>(
 
     // What the list never paired is exactly what this schedule still reserves in the
     // allocator: every paired release has freed its index by now, at its displaced time.
-    // ADR-0050 clause 3 has the control release this set into the working copy it stamps a
+    // ADR-0050 has the control release this set into the working copy it stamps a
     // replacement against, so the outgoing schedule and the candidate never compete.
     let outstanding = open
         .entries

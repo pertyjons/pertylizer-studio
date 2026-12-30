@@ -1,6 +1,6 @@
 //! The stream's preparation and identity-owning half.
 //!
-//! [ADR-0050](../../../docs/decisions/ADR-0050-transport-activation.md) clause 9 gives a
+//! ADR-0050 gives a
 //! stream two owners. Preparation runs off-thread. Only the bounded live
 //! offers in `stream/live.rs` run on the callback of `LiveInputStream`. This owns the current
 //! anchor, the identity **minter**, and the building of anything a schedule needs; the
@@ -66,7 +66,7 @@ use crate::transport::{ActivationSequence, TransportActivation};
 /// **What a candidate supersedes is not here, and that is deliberate.** The control issues
 /// it from the sequence it last promoted, so a caller cannot name one. A candidate built
 /// between adoption and collection then necessarily carries the stale value and is refused
-/// at the offer — which is what closes ADR-0050 clause 6's window without the control having
+/// at the offer — which is what closes ADR-0050's window without the control having
 /// to observe an acceptance it cannot see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -81,7 +81,7 @@ pub struct ActivationRequest {
 /// Why an activation could not be built.
 ///
 /// Every one of these is off the audio thread and leaves the stream untouched, which is
-/// ADR-0050 clause 3's "failure leaves everything as it was" made structural: the working
+/// ADR-0050's "failure leaves everything as it was" made structural: the working
 /// copy is dropped and the authoritative table never saw a mint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ActivationBuildError {
@@ -96,7 +96,7 @@ pub enum ActivationBuildError {
     /// A note slot's gate is not a prepared parameter target, so its omitted crossing
     /// release has no row to carry its gate write.
     ///
-    /// ADR-0051 clause 5 keeps that write when the note contract is dropped, and it needs a
+    /// ADR-0051 keeps that write when the note contract is dropped, and it needs a
     /// prepared row to carry it. Today's envelope exposes its gate as a parameter — the note
     /// control and the parameter are the same control — so a conforming plan does not reach
     /// this. It is a refusal rather than a skip because the alternative is silently losing the
@@ -108,7 +108,7 @@ pub enum ActivationBuildError {
         /// The note slot whose gate is unprepared.
         slot: crate::plan::NoteSlot,
     },
-    /// This stream has adopted a live ingress store, which ADR-0050 clause 8 puts outside
+    /// This stream has adopted a live ingress store, which ADR-0050 puts outside
     /// this contract.
     ///
     /// Clause 5's boundary mass release ends every sounding note by freeing its index, and
@@ -118,7 +118,7 @@ pub enum ActivationBuildError {
     /// stream whose note producers are compiled; this is that scope refusing rather than
     /// leaking.
     #[error(
-        "this stream is served by {store}, and ADR-0050 clause 8 scopes activation to compiled \
+        "this stream is served by {store}, and ADR-0050 scopes activation to compiled \
          producers"
     )]
     LiveIngressAdopted {
@@ -289,7 +289,7 @@ fn write_magnitudes(
     let targets = plan.parameter_targets();
     for magnitude in plan.note_magnitudes_of(slot) {
         // ADR-0026: a trigger is an edge, not a value to restore. The note this history
-        // entry started is cut at the boundary by clause 5's mass release, whose gate-down
+        // entry started is cut at the boundary by the mass release, whose gate-down
         // lowers the trigger rows beside the gate's (`gate_rows`), so the sampler starts
         // the seek silent rather than mid-sample.
         if magnitude.magnitude == crate::node::NoteMagnitude::Trigger {
@@ -312,7 +312,7 @@ fn write_magnitudes(
 /// Prepared gate and trigger rows addressed by each playable note slot.
 /// Compiled history uses this physical mapping off-thread.
 ///
-/// ADR-0051 clause 3: a note edge and a `SetParameter` can address one physical
+/// ADR-0051: a note edge and a `SetParameter` can address one physical
 /// `(node, control)`. A plan currently lowers one target per physical pair; a
 /// future aliasing node must define the last-write half before admission.
 fn gate_rows(plan: &CompiledPlan) -> Vec<Vec<usize>> {
@@ -448,7 +448,7 @@ pub struct StreamControl {
     /// The same plan the renderer runs, shared rather than copied.
     ///
     /// Holding it is what lets a schedule be **built** without borrowing the renderer at
-    /// all, which is the whole point of ADR-0050 clause 9: an off-thread builder cannot hold
+    /// all, which is the whole point of ADR-0050: an off-thread builder cannot hold
     /// a shared borrow of a value the audio thread mutates, so a design that read the plan
     /// through the renderer would have split the ownership in name only.
     plan: Arc<CompiledPlan>,
@@ -456,13 +456,13 @@ pub struct StreamControl {
     minter: IdentityTable,
     /// What the schedule **in force** left live in the allocator.
     ///
-    /// The note-ons its own list never paired. ADR-0050 clause 3 releases exactly this set
+    /// The note-ons its own list never paired. ADR-0050 releases exactly this set
     /// into the working copy a replacement is stamped against, so the two schedules never
     /// compete for a producer's range.
     ///
     /// It is held here rather than read from the scheduler because the scheduler is the
     /// audio thread's. An off-thread builder that borrowed it could not run while the stream
-    /// renders, which would split the ownership in name only — clause 9's whole point, and
+    /// renders, which would split the ownership in name only, and
     /// the same defect an independent review found in `prepare`'s first shape.
     outstanding: Vec<NoteIdentity>,
     /// The sequence this control believes is in force: the last one it promoted.
@@ -488,15 +488,15 @@ pub struct StreamControl {
     /// Live notes this control has minted and not yet released.
     ///
     /// **A transport activation may not happen while one is open**, and the reason is a
-    /// leak rather than a taste: ADR-0050 clause 5's boundary mass release ends every
+    /// leak rather than a taste: ADR-0050's boundary mass release ends every
     /// sounding note through `IdentityTable::release_all`, which frees the index without
     /// passing through the ingress store. The store's release hold would then never be
     /// discharged — its note is gone, so no release can ever redeem it — and the queue
     /// would carry a permanent reservation for an event that can never arrive. ADR-0046
-    /// clause 6 asks a mass release to redeem every affected hold atomically, and nothing
+    /// asks a mass release to redeem every affected hold atomically, and nothing
     /// does that yet.
     ///
-    /// ADR-0050 clause 8 already scopes activation to a stream whose note producers are
+    /// ADR-0050 already scopes activation to a stream whose note producers are
     /// compiled, so this is that scope made executable rather than a new restriction. The
     /// refusal is what keeps it from being a silent leak.
     live_notes_open: HeldNoteCount,
@@ -504,7 +504,7 @@ pub struct StreamControl {
     ///
     /// One store per stream, refused rather than assumed: two stores for one producer each
     /// hold that producer's whole hold entitlement, so the pair admits twice what ADR-0046
-    /// clause 6 partitioned, and a release offered to the wrong one spends a reservation it
+    /// partitioned, and a release offered to the wrong one spends a reservation it
     /// never made. The registry's own rule is the same shape — a second live store needs its
     /// own row and its own admitting ground.
     ingress_store: Option<crate::ingress::IngressStoreId>,
@@ -537,7 +537,7 @@ impl StreamControl {
         anchor: StreamAnchor,
         epoch: StreamEpoch,
     ) -> Result<(Self, PreparedRenderer), CompileError> {
-        // ADR-0047 clause 3's identity partition, from what admission copied into the plan.
+        // ADR-0047's identity partition, from what admission copied into the plan.
         // A plan with no note-on producers gets an empty partition, which is right: nothing
         // can start a note, so nothing can name an occurrence.
         let minter = IdentityTable::from_admitted_plan(&plan)?;
@@ -643,7 +643,7 @@ impl StreamControl {
 
     /// Build an activation that moves the transport to `request.position`.
     ///
-    /// ADR-0050 clauses 3, 5 and 7, and everything that can refuse happens here rather than
+    /// ADR-0050, and everything that can refuse happens here rather than
     /// at the boundary. The candidate is stamped against a **working copy** of the minter,
     /// with the schedule in force releasing its outstanding occurrences into it first, so
     /// that the two schedules never compete for a producer's range and so that abandoning
@@ -651,7 +651,7 @@ impl StreamControl {
     /// the candidate and is promoted at [`Self::adopted`].
     ///
     /// **`stream` is the plan's whole admitted stream, not a suffix**, and that is what
-    /// makes an ordinary seek correct rather than merely buildable. Two of clause 7's rules
+    /// makes an ordinary seek correct rather than merely buildable. Two of its rules
     /// need what lies *before* the destination: a release whose note-on is before it has
     /// nothing to pair with and is omitted, and the notes open there are what bound the
     /// history against the producer's range. A suffix carries neither, so a builder handed
@@ -695,11 +695,11 @@ impl StreamControl {
         if !self.has_scheduler {
             return Err(ActivationBuildError::NoSchedule);
         }
-        // ADR-0050 clause 8's scope, enforced rather than assumed. Two things go wrong
+        // ADR-0050's scope, enforced rather than assumed. Two things go wrong
         // otherwise, and the second is why this refuses on the **store** rather than on the
         // notes it currently holds open. Clause 5's boundary mass release ends a live note
         // without passing through the store, stranding that note's release hold forever. And
-        // ADR-0051 clause 6 leaves a gate reached by two producers with no ownership law, so
+        // ADR-0051 leaves a gate reached by two producers with no ownership law, so
         // the catch-up's row can cut a live note the activation does not own.
         //
         // **A count of open notes cannot see either.** An offered note-on and its offered
@@ -727,7 +727,7 @@ impl StreamControl {
             .ok_or(ActivationBuildError::SequenceExhausted)?;
 
         // The table as it will be **after** the activation: the schedule in force releases
-        // its reservations, because clause 5's boundary release ends its notes.
+        // its reservations, because the boundary release ends its notes.
         let mut minter = self.minter.working_copy();
         for identity in &self.outstanding {
             // **The resolution is checked rather than discarded.** This set is what the
@@ -758,7 +758,7 @@ impl StreamControl {
             }
         }
 
-        // Placed against the requested time. Adoption may snap that forward, and clause 1
+        // Placed against the requested time. Adoption may snap that forward, and the rule
         // makes the whole stream shift with it rather than the plan position moving.
         let anchor = StreamAnchor::new(request.at, request.position);
 
@@ -818,7 +818,7 @@ impl StreamControl {
                 Located::At(time) => time,
                 Located::BeforeAnchor => {
                     // History. Only the note depth is read from it: what a locate restores
-                    // to a parameter target is clause 7's catch-up batch, which this slice
+                    // to a parameter target is the catch-up batch, which this slice
                     // does not build.
                     match event.addressed() {
                         StampPayload::CrossingGate(_) => {
@@ -946,7 +946,7 @@ impl StreamControl {
                             require_note_producer(&self.plan, event_index)?;
                             match before_anchor.close_at(event.position().as_u64(), note) {
                                 crate::schedule::Closed::Paired(_) => {}
-                                // ADR-0058 clause 5: the note was taken before this release
+                                // ADR-0058: the note was taken before this release
                                 // arrived; nothing to lower, and the release is counted.
                                 crate::schedule::Closed::DroppedAfterSteal(()) => {
                                     released_after_steal = released_after_steal.saturating_add(1);
@@ -1016,7 +1016,7 @@ impl StreamControl {
                         before_anchor.close_at(event.position().as_u64(), note)
                     };
                     if let crate::schedule::Closed::DroppedAfterSteal(()) = crossing {
-                        // ADR-0058 clause 5: its note was taken before the anchor. No note
+                        // ADR-0058: its note was taken before the anchor. No note
                         // is sounding to end and no gate is owed — the taken voice's gate
                         // belongs to the note that took it — so the release is dropped and
                         // counted, not turned into a gate-down.
@@ -1024,7 +1024,7 @@ impl StreamControl {
                         continue;
                     } else if matches!(crossing, crate::schedule::Closed::Paired(_)) {
                         omitted_releases = omitted_releases.saturating_add(1);
-                        // ADR-0051 clause 5: what is omitted is the note **contract**, not
+                        // ADR-0051: what is omitted is the note **contract**, not
                         // the gate write the plan authored. Dropping both leaves a gate that
                         // automation can raise after the destination with nothing left in the
                         // stream able to lower it — a note sounding that playing through
@@ -1066,7 +1066,7 @@ impl StreamControl {
             sources.push(event_index);
         }
 
-        // ADR-0051 clause 1. A gate held open by a note contract at the destination is owed
+        // ADR-0051. A gate held open by a note contract at the destination is owed
         // `ZERO`, whatever the last write before that position was. The boundary mass release
         // lowers it and the batch is published **after** those gate-downs, so a batch carrying
         // the raised value would re-raise it — and because a gate is edge-triggered, that pair
@@ -1151,7 +1151,7 @@ impl StreamControl {
     /// Take a retired activation, promoting what it proves.
     ///
     /// Collection is the first moment adoption is a fact rather than a plan (ADR-0050
-    /// clause 3): the renderer can end the epoch before the boundary — an oversized
+    /// ): the renderer can end the epoch before the boundary — an oversized
     /// callback, a publication fault, a clock exhaustion — and then no later call advances
     /// toward it. Promoting at the offer would spend the candidate's generations for an
     /// activation that never happened.
@@ -1222,7 +1222,7 @@ impl StreamControl {
     /// told what happened rather than left with a silent stream. The next slice to touch
     /// this ownership should carry a token the type system can enforce.
     ///
-    /// The whole of clause 3's withdrawal: the working copy the candidate carries is dropped
+    /// The whole of the withdrawal: the working copy the candidate carries is dropped
     /// with it and the authoritative table never saw the mints. A candidate returned refused
     /// at the offer comes back here.
     ///
@@ -1262,7 +1262,7 @@ impl StreamControl {
         Ok(())
     }
 
-    /// ADR-0051 clause 1's batch: one row per addressable parameter, at the requested time.
+    /// ADR-0051's batch: one row per addressable parameter, at the requested time.
     ///
     /// A parameter with a write before the destination carries it; one with none carries the
     /// value it was **prepared** with — the target row's stored base, which is also the
@@ -1272,7 +1272,7 @@ impl StreamControl {
     /// modulation from the slot, never from a flattened figure. Covering every address is
     /// also what makes the size exactly the address count — one row per writable control per
     /// node — which is the quantity the plan-dependent session-share admission checks: that
-    /// count plus one for ADR-0050 clause 5's boundary mass release, and `first_refusal`
+    /// count plus one for ADR-0050's boundary mass release, and `first_refusal`
     /// acts on it.
     fn catch_up(
         &self,
@@ -1328,12 +1328,12 @@ impl StreamControl {
 
     /// The producer whose schedule this activation replaces, which is the release's scope.
     ///
-    /// **The compiled one, and only it.** ADR-0050 clause 5 ends the notes of "a producer
+    /// **The compiled one, and only it.** ADR-0050 ends the notes of "a producer
     /// whose schedule the activation replaces", and an activation replaces an
     /// `AdmittedCompiledStream` — nothing else. A scope that named every declared producer
     /// would, once a non-compiled one can sound a note, cut a performer's note on a seek: a
     /// seek moves plan time, it does not lift a finger. An independent review found the
-    /// over-wide scope, and clause 8 already puts a non-compiled producer out of this
+    /// over-wide scope, and the rule already puts a non-compiled producer out of this
     /// record's reach.
     ///
     /// It is also what bounds the audio thread's walk. A plan may declare thousands of

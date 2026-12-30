@@ -8,17 +8,9 @@ from pathlib import Path
 from scripts.check_docs import check, cited, slug
 
 SPEC = """# SPEC
-1. **DEMO-INV-001** — Holds.
-
-## Conformance tests
-
-| DEMO-INV-001 | `a_real_test_name` |
+- **DEMO-INV-001 — Demo.** Holds, see `a_real_name`.
 """
-INDEX = """Next free identifier: `ADR-0002`.
-
-| ADR-0001 | Topic | Accepted | 1 | [ADR](ADR-0001-topic.md) | Note |
-"""
-RECORD = "| Status | Accepted |\n\nHistorical `crates/gone`.\n"
+DECISIONS = "- **ADR-0001 — A choice.** Why.\n"
 
 
 class Drift(unittest.TestCase):
@@ -28,9 +20,8 @@ class Drift(unittest.TestCase):
         self.root = Path(temp.name)
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         self.write("docs/specs/spec-demo.md", SPEC)
-        self.write("docs/decisions/INDEX.md", INDEX)
-        self.write("docs/decisions/ADR-0001-topic.md", RECORD)
-        self.write("crates/demo/src/lib.rs", "// DEMO-INV-001, ADR-0001\nfn a_real_test_name() {}\n")
+        self.write("docs/decisions/README.md", DECISIONS)
+        self.write("crates/demo/src/lib.rs", "// DEMO-INV-001, ADR-0001\nfn a_real_name() {}\n")
 
     def write(self, name, text):
         path = self.root / name
@@ -45,7 +36,6 @@ class Drift(unittest.TestCase):
 
     def test_a_line_past_the_end_of_a_file(self):
         self.write("docs/note.md", "`crates/demo/src/lib.rs:2` and `crates/demo/src/lib.rs:1-3` `crates/demo/src/lib.rs:0` `crates/demo/src/lib.rs:9-2` `crates/demo/src:9`\n")
-        self.write("docs/decisions/ADR-0001-topic.md", RECORD + "`crates/demo/src/lib.rs:99`\n")
         self.expect("line does not exist: crates/demo/src/lib.rs:1-3", "lib.rs:0", "lib.rs:9-2", "crates/demo/src:9")
 
     def test_agreeing_documents_pass(self):
@@ -60,18 +50,18 @@ class Drift(unittest.TestCase):
         self.expect()
 
     def test_unknown_identifiers(self):
-        self.write("crates/demo/src/lib.rs", "// DEMO-INV-009 ADR-0009\nfn a_real_test_name() {}\n")
+        self.write("crates/demo/src/lib.rs", "// DEMO-INV-009 ADR-0009\nfn a_real_name() {}\n")
         self.expect("DEMO-INV-009", "ADR-0009")
 
-    def test_missing_test_name(self):
+    def test_missing_name(self):
         self.write("crates/demo/src/lib.rs", "")
-        self.expect("named a_real_test_name")
-        self.write("crates/demo/src/lib.rs", "// a_real_test_name\n")
-        self.expect("named a_real_test_name")
+        self.expect("named a_real_name")
+        self.write("crates/demo/src/lib.rs", "// a_real_name\n")
+        self.expect("named a_real_name")
 
     def test_missing_module_in_a_qualified_name(self):
         self.write("docs/specs/spec-demo.md", SPEC.replace("`a_real", "`gone_module::a_real"))
-        self.expect("named gone_module::a_real_test_name")
+        self.expect("named gone_module::a_real_name")
 
     def test_reference_style_link(self):
         self.write("docs/a.md", "[text][label]\n\n[label]: ../crates/gone.rs\n")
@@ -81,34 +71,6 @@ class Drift(unittest.TestCase):
         self.write("docs/specs/spec-demo.md", SPEC + "\n~~`a_removed_field`~~ is withdrawn.\n")
         self.expect()
 
-    def test_misspelled_prefix_in_a_record(self):
-        self.write("docs/decisions/ADR-0001-topic.md", RECORD + "DEMOO-INV-001, LOWER-INV-001\n")
-        self.expect("DEMOO-INV-001")
-
-    def test_missing_conformance_row(self):
-        self.write("docs/specs/spec-demo.md", SPEC.replace("\n## C", "2. **DEMO-INV-002** — Also holds.\n\n## C"))
-        self.expect("DEMO-INV-002 has no conformance row")
-
-    def test_index_disagreement(self):
-        self.write("docs/decisions/ADR-0001-topic.md", RECORD.replace("Accepted", "Deferred"))
-        self.expect("index row, which says Accepted")
-
-    def test_identity_and_link_disagreement(self):
-        self.write("docs/decisions/ADR-0001-topic.md", "| ID | ADR-0002 |\n" + RECORD)
-        self.write("docs/decisions/INDEX.md", INDEX.replace("[ADR](ADR-0001-topic.md)", "ADR-0001-topic.md"))
-        self.expect("ADR-0002 is not in", "ID differs", "row does not link")
-
-    def test_conformance_row_outside_its_section_or_in_a_fence(self):
-        row = "| DEMO-INV-001 | `a_real_test_name` |"
-        self.write("docs/specs/spec-demo.md", SPEC.replace("Conformance tests", "Terms"))
-        self.expect("no conformance row")
-        self.write("docs/specs/spec-demo.md", SPEC.replace(row, f"```\n{row}\n```"))
-        self.expect("no conformance row")
-
-    def test_record_without_a_row(self):
-        self.write("docs/decisions/ADR-0003-new.md", RECORD)
-        self.expect("ADR-0003 has no row")
-
     def test_link_forms(self):
         self.write("docs/a.md", "`[a](gone.md)` [b](<a.md>) [c](HTTPS://x.y) [d](gone.md \"T\") [e](/etc/passwd)\n")
         self.expect("missing gone.md", "missing /etc/passwd")
@@ -117,16 +79,11 @@ class Drift(unittest.TestCase):
         self.write("docs/a.md", "````md\n```\n[x](gone.md)\n```\n````\n1. A\n   ```\n   [y](gone.md)\n   ```\n`~~` [z](gone.md) `~~`\n")
         self.expect("docs/a.md:10: link to missing gone.md")
 
-    def test_subsections_and_formatted_conformance_rows(self):
-        self.write("docs/specs/spec-demo.md", SPEC.replace("| DEMO-INV-001 |", "### Part\n\n| `DEMO-INV-001` |"))
-        self.expect()
-
-    def test_duplicate_rows_lists_and_missing_index(self):
-        self.write("crates/demo/src/lib.rs", "// ADR-0001/0007\nfn a_real_test_name() {}\n")
-        self.write("docs/decisions/INDEX.md", INDEX + INDEX.splitlines()[-1] + "\n")
-        self.expect("two rows", "ADR-0007")
-        (self.root / "docs/decisions/INDEX.md").unlink()
-        self.expect("INDEX.md is missing")
+    def test_lists_of_decisions_and_a_missing_document(self):
+        self.write("crates/demo/src/lib.rs", "// ADR-0001/0007\nfn a_real_name() {}\n")
+        self.expect("ADR-0007")
+        (self.root / "docs/decisions/README.md").unlink()
+        self.expect("README.md is missing")
 
     def test_ranges_and_lists(self):
         def numbers(text):

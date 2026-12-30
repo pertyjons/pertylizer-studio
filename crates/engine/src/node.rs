@@ -1,6 +1,6 @@
 //! The node registry: what a node kind declares, and which kernel runs it.
 //!
-//! [ADR-0004](../../docs/decisions/ADR-0004-native-node-representation.md) selects a
+//! ADR-0004 selects a
 //! **closed kernel registry dispatched through a prepared function table**, and this is
 //! the table. Everything a node kind says about itself lives here — its ports, its
 //! controls, the prepared data admission builds for it, and the kernel that renders it —
@@ -141,7 +141,7 @@ impl Smoothing {
 
 /// How a parameter's layers combine into the one value a kernel reads.
 ///
-/// [ADR-0007](../../../docs/decisions/ADR-0007-parameter-modulation-laws.md)'s closed
+/// ADR-0007's closed
 /// set, stated by `SOUND-INV-023`. A declaration names exactly one per addressable
 /// parameter; the parameter slot applies it in one place — `render::slot` — and a kernel
 /// never composes. The arithmetic of each, over a resolved base `b` and a modulation sum
@@ -206,7 +206,7 @@ impl ModulationSum {
         self.0
     }
 
-    /// A per-note bend as the semitone law's modulation (`SOUND-INV-021`, ADR-0058 clause 5's
+    /// A per-note bend as the semitone law's modulation (`SOUND-INV-021`, ADR-0058's
     /// expression). Infallible: a [`Cents`](crate::quantities::Cents) is finite and bounded.
     pub const fn from_bend(cents: crate::quantities::Cents) -> Self {
         Self(cents.as_semitones())
@@ -252,7 +252,7 @@ impl ModulationLaw {
     }
 
     /// The unit a modulation edge into a parameter under this law states its depth in, or
-    /// `None` where no edge may reach it (`SOUND-INV-027`; ADR-0007 clause 5's "validation
+    /// `None` where no edge may reach it (`SOUND-INV-027`; ADR-0007's "validation
     /// refuses an edge whose units do not match the target's law").
     #[must_use]
     pub const fn depth_unit(self) -> Option<crate::ir::ModulationUnit> {
@@ -423,7 +423,7 @@ pub(crate) struct ControlSpec<'a> {
     pub(crate) smoothing: Smoothing,
     /// What the node's state calls it.
     pub(crate) control: ControlIndex,
-    /// When moving it takes effect, per ADR-0001 clause 14.
+    /// When moving it takes effect, per ADR-0001.
     ///
     /// Declared by the kind rather than chosen by the caller: the clause splits on the
     /// *effect*, so a gate is sample-positioned whichever payload addressed it.
@@ -468,7 +468,7 @@ pub(crate) struct NodeDescriptor<'a> {
     pub(crate) controls: DescriptorValues<'a, ControlSpec<'a>>,
     /// Whether writing its output over its first input changes its result.
     ///
-    /// ADR-0005 clause 5's *first* condition. The arena's second condition — that the
+    /// ADR-0005's *first* condition. The arena's second condition — that the
     /// input is not read again — is not a property of the node and stays there.
     pub(crate) in_place_safe: bool,
     /// The control a note edge moves, where the kind can be played at all.
@@ -1964,7 +1964,7 @@ pub(crate) struct NodeDeclaration {
     pub(crate) ports: &'static [PortSpec],
     /// The controls a parameter event can move, with the note magnitude each carries.
     pub(crate) controls: &'static [ControlSpec<'static>],
-    /// ADR-0005 clause 5's first condition, as [`NodeDescriptor::in_place_safe`].
+    /// ADR-0005's first condition, as [`NodeDescriptor::in_place_safe`].
     pub(crate) in_place_safe: bool,
     /// The control a note edge moves, where the kind can be played at all.
     pub(crate) note_control: Option<ControlIndex>,
@@ -2161,7 +2161,7 @@ const CONTROL_OUT: PortSpec = PortSpec::new(
 /// The envelope, declared once — `P05-S002`, the first **playable** declared kind.
 ///
 /// Its gate is the control a note edge moves, so `note_control` names it and the gate is
-/// sample-positioned (ADR-0001 clause 14): addressing it as a parameter and playing the node
+/// sample-positioned (ADR-0001): addressing it as a parameter and playing the node
 /// as a note reach the same control under the same timing law. Its velocity is
 /// `SOUND-INV-021`'s velocity destination, and the reason it is the envelope's rather than
 /// an oscillator's: the invariant requires the played node's scope to declare a destination
@@ -2745,7 +2745,7 @@ const AMPLIFIER_CONTROL_IN: PortSpec = PortSpec::new(
 
 /// The amplifier, declared once — `P05-S004`. Audio in, control in, audio out, and nothing
 /// prepared or kept: each output sample is its input sample times its control sample, so
-/// writing the result over the audio input changes nothing about it (ADR-0005 clause 5).
+/// writing the result over the audio input changes nothing about it (ADR-0005).
 pub(crate) static AMPLIFIER: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Amplifier,
     name: "amplifier",
@@ -7852,7 +7852,7 @@ pub(crate) fn port_specs(
 
 /// The compiler's own copy operation, which no authored node declares.
 ///
-/// ADR-0002 clause 7 makes a mono-to-stereo widening a scheduled operation with an
+/// ADR-0002 makes a mono-to-stereo widening a scheduled operation with an
 /// identity; this is the descriptor the compiler schedules it under.
 pub(crate) fn copy_descriptor() -> NodeDescriptor<'static> {
     const PORTS: &[PortSpec] = &[audio_in(crate::ir::PortId::FIRST), audio_out()];

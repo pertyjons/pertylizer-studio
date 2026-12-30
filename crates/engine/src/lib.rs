@@ -26,15 +26,15 @@
 //! | The node registry | [`node`] | ADR-0004 |
 //! | Admission | [`compile`] | `HOST-INV-006`, `HOST-INV-007`, `HOST-INV-015` |
 //! | The report | [`report`] | `HOST-INV-006` |
-//! | Diagnostics | [`diagnostics`] | ADR-0001 clause 16, ADR-0032 clauses 19-21 |
+//! | Diagnostics | [`diagnostics`] | ADR-0001, ADR-0032 |
 //! | The prepared plan | [`plan`] | Master plan, layer boundaries |
 //! | Graph validation | [`validate`] | Master plan, Phase 2 work list; ADR-0002, ADR-0033 |
 //! | The buffer arena | `arena` (private) | ADR-0005 |
-//! | Rendering | [`render`] | ADR-0001 clauses 4-9, 11-14, 16 |
-//! | Compiled scheduling | [`schedule`] | ADR-0001 clause 16; ADR-0032 clauses 17-21 |
-//! | The stream's off-thread half | [`stream`] | ADR-0050 clause 9 |
+//! | Rendering | [`render`] | ADR-0001 |
+//! | Compiled scheduling | [`schedule`] | ADR-0001; ADR-0032 |
+//! | The stream's off-thread half | [`stream`] | ADR-0050 |
 //! | Transport activation | [`transport`] | ADR-0050 |
-//! | Offline rendering | [`offline`] | ADR-0001 clauses 9-10 |
+//! | Offline rendering | [`offline`] | ADR-0001 |
 //!
 //! # The quantum
 //!

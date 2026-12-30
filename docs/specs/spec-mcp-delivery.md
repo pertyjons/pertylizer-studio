@@ -1,339 +1,71 @@
-# SPEC: Local MCP delivery
+# Local MCP
 
-| Field | Value |
+Studio can serve one local client over its own standard input and output. Three flags start three
+hosts. One common interface is proposed and postponed; see
+[the proposal](../../plans/mcp/single-interface.md).
+
+| Flag | What it does |
 |---|---|
-| Status | Current |
-| Phase | 10E |
-| Created | 2026-12-16 |
-| Last reviewed | 2026-12-30 |
-| Based on | ADR-0109, ADR-0110, ADR-0101, ADR-0038, ADR-0108, ADR-0112, ADR-0113 |
-| Invariant prefix | MCP |
-| Supersedes | — |
-| Superseded by | — |
+| `--mcp` | Edits the document in the open window, for a trusted development client. It has no grants. A full queue refuses the request |
+| `--mcp-read` | Reads one project without a window (Linux) |
+| `--mcp-ui` | Lets a client use the window of a lab or of a copy of a project (Linux) |
 
-## Scope and non-goals
+A client that starts with `initialize` for protocol 2026-07-28 gets 2025-11-25 as the answer. A
+client that uses `server/discover` with 2026-07-28 gets that version.
 
-[ADR-0109](../decisions/ADR-0109-local-mcp-delivery.md) fixes the new
-V2 service's local client boundary. ADR-0101 preserves the capability
-dispositions and ADR-0038 governs off-render delivery. This specification
-authorizes no new tool, protocol, shipping dependency, remote access or
-external write. It describes what each implementation must demonstrate. The
-separate [MCP-06 approval and limits](../../plans/mcp/delivery.md#linux-read-only-host) cover only the
-Linux read-only snapshot host, `--mcp-read`. [Lab UI host](#lab-ui-host)
-covers `--mcp-ui`.
+## Rules for `--mcp-read` and `--mcp-ui`
 
-As built, `--mcp` does not follow this contract. It edits the open document for
-a trusted development client, without grants or bounded frames, and refuses a
-request when its queue is full. No host has grants for edits. Whether `--mcp`
-must follow this contract is an open decision.
-
-## Startup negotiation
-
-When a client sends `initialize` for protocol 2026-07-28, answer with 2025-11-25
-and leave the cache hints out of the tool catalog. A client that uses
-`server/discover` with 2026-07-28 request metadata gets the hints
-([ADR-0108](../decisions/ADR-0108-mcp-startup.md)).
-
-## Invariants
-
-### MCP-INV-001 — Host, authority lifetime and ownership
-
-Accept only an explicitly enabled, inherited local stdio connection. No TCP,
-HTTP, remote bridge, background listener,
-public broadcast API or second client. A second attachment is refused
-without disturbing the incumbent. A GUI user is a concurrent author,
-not an MCP registration. A headless process constructs no window or UI
-mailbox. A combined session uses one document owner and one history.
-
-Bind authority to a fresh, opaque host-owned session lifetime. Never
-serialize it as credentials, persist a V1 ClientId, auto-replace a
-primary or recycle a live handle. Fail closed on identity exhaustion.
-Disconnect permanently invalidates the session, its handles, grants and
-queued work. One stdio lifetime per process. Never attach a replacement
-stream to that process.
-
-One client means one inherited stream pair from a trusted local launcher.
-The launcher must give the peer exclusive custody. The host cannot detect
-a peer proxying its own traffic. Such sharing is unsupported. The host owns the
-connection, grants and delivery budget. No primary replacement or second
-registration is permitted, including while the first writer is stalled.
-The public facade must not expose a broadcast hub or transferable client
-identity. Use distinct typed handles for session, request and document.
-The [Application owner](spec-application-operations.md) alone commits
-project changes. Only Studio resolves live UI handles on its UI thread.
-
-### MCP-INV-002 — Authorization and atomicity
-
-A host without a window admits only reads of existing sources. Edits need
-separate custody of unsaved work and a way for the operator to reconcile it.
-
-The operator selects grants at startup. Default to none. Distinguish project
-discovery from project reads, and filter listing and direct lookup alike. Refuse
-unknown actions. Check the grants at admission and immediately before the effect.
-
-No host grants edits. Whoever adds that decides which effects are granted
-separately, also for undo and redo, and lets a batch be one Application
-transaction that is refused as a whole.
-
-### MCP-INV-003 — Ordered admission, timing and resource bounds
-
-A slot is a request reservation held through complete handoff of the
-reply to the OS or through teardown. This is the closed inventory.
-Custodial payloads must be completed or explicitly accounted for on
-failure. Observational payloads can be sampled only under a separately
-qualified loss policy. No observational stream is enabled initially.
-Reject unknown classes. Limits below count encoded bytes including framing.
-They are initial service ceilings and do not limit editable project size.
-
-| Payload | Classification | Custody and bounds |
-|---|---|---|
-| Framing, startup, discovery, cancellation and other control | Custodial | One reader with one staging frame of at most 64 KiB. Close on malformed framing, oversize or unrepresentable errors. Handle one-way control locally in bounded space. Reply-bearing control uses the same slots as commands. |
-| Commands, reads and UI actions | Custodial | One owner FIFO, at most 32 slots including execution and unsent replies. One 64 KiB request per slot (2 MiB total). A batch occupies one slot. Finish or refuse each action before advancing ordered work. No coalescing. |
-| Replies including denials | Custodial | Reserve 16 KiB per slot through complete write (512 KiB total). One outcome per admitted request. Bound output before effects. Refuse an operation whose receipt cannot fit. Never evict a committed outcome. |
-| Jobs, terminal receipts, assets, captures and retained results | Custodial, disabled | Zero slots and bytes. No worker, retained handle or binary transfer until separately qualified. |
-| Replaceable progress and sampled telemetry | Observational, disabled | Zero slots and bytes. Any later coalescing requires explicit attribution and gap reporting under ADR-0027 and ADR-0038. |
-
-Reserve the request and its reply together before admitting a frame,
-including one that will receive a denial. No waiting SDK queue, unbounded
-prefetch or task per waiting request. At 32 occupied slots or while
-output is stalled, pause reads and admission. Keep any already-read
-frame in the single staging buffer, unadmitted and without effects.
-Resume that frame before reading more when both constraints clear.
-Saturation alone neither refuses the 33rd wire request nor disconnects.
-A failed internal slot acquisition leaves custody with the reader.
-On teardown abandon the unadmitted frame and account for it separately.
-For an oversized read return a bounded refusal. Each page must name the
-same document and revision. If stale, refuse and restart at page one.
-Pagination must not retain a snapshot between pages. The immutable
-read-only host keeps one source snapshot for its open lifetime, even
-without a page request. Its cursors retain only a revision and pattern ID.
-A mutable owner must never pin an old revision for a cursor.
-
-While full or output-stalled the reader cannot consume an in-band
-cancellation behind queued bytes. Queued work can commit before that
-cancellation becomes observable. Do not promise preemption or report
-cancellation until the owner confirms it. Independently monitor pipe
-hangup even with reads paused. Check hangup again before dispatch and
-commit, invalidate the session on observation and abandon unread frames.
-Reject a host transport that cannot detect closure under saturation.
-Test a full queue with a queued cancel and with a closed peer separately.
-
-The nonblocking writer runs outside the owner and audio callback. Write
-in owner order. On the first incomplete write, including a short write,
-stop admission until that reply drains. Disconnect on pipe failure or
-after five seconds from that first incomplete write, even if a trickle
-continues. Use monotonic time and an independent wake for expiry. No
-resets for partial progress. Bound decoded values, scratch space, OS and
-transport buffering independently before implementation can ship.
-
-No service operation runs on the audio thread. Do not block owner
-dispatch on the writer. Host service quotas are independent of render
-HostProfile limits. UI input, like a direct call, must finish or fail
-through its normal owner before the next ordered action.
-
-### MCP-INV-004 — Disconnect, diagnostics and reconciliation
-
-Cancel pending work on disconnect. An explicit cancellation observed
-before dispatch or before commit prevents effects. Already committed
-edits remain even when a reply is undeliverable. Follow the operator
-reconciliation procedure below. Attribute operations to the immutable
-session origin. Keep separate bounded counters for refusal, denied
-execution, stale work, cancellation, committed work and undelivered
-outcomes. Never log private payloads. Classify admitted but unstarted work as
-cancelled. Count abandoned staging frames separately. Count unsent queued
-replies as undelivered on teardown. Serialize
-disconnect, revocation and cancellation with the last authorization
-check and commit so no session effect can slip between them. An effect
-that already crossed this point cannot be revoked retroactively. Successful
-write only means handoff to the OS.
-
-Studio keeps its document, history and dirty state open for the local
-operator on disconnect. Never save, discard or undo as disconnect cleanup.
-After an uncertain reply, stop automation. The operator must
-inspect the live document if available and resolve any uncertain external
-effects. Use normal close and save policy. If the original process has
-exited, the operator may explicitly select a saved document or use
-[Studio recovery](../../crates/studio/src/app/files/recovery.rs)
-on a qualified platform (`pertylizer@3363410e:plans/v2/NOW.md#phase-10c-residual-obligations`).
-A checkpoint might include the edit or predate it. Compare content
-and any external results, never infer success or failure from a missing
-reply, checkpoint or old token. Leave ambiguous work unresolved for
-the operator. Never automatically retry. A fresh client has no access to the
-old live state. It must read the operator-selected document
-under fresh authority and use its current identity and revision before
-planning any new action.
+- **MCP-INV-001 — One client.** Only the process that started Studio is served, over the inherited
+  pipes. There is no network, and no second client. When the client leaves, its session ends and
+  cannot be taken over.
+- **MCP-INV-002 — Rights.** The operator chooses at the start what the client may read
+  (`--allow-project`, `--allow-analysis`). Without a flag it is nothing. What is not granted is not
+  listed either. `--mcp-read` never edits.
+- **MCP-INV-003 — Limits.** A request has at most 64 KiB. `--mcp-read` holds at most 32 requests and
+  replies of 16 KiB; when it is full, or the client does not read, it stops reading. A reply that is
+  not taken within five seconds ends the session. No service work runs on the audio thread.
+- **MCP-INV-004 — When the client leaves.** Waiting work is cancelled. Finished edits stay, and the
+  document and the window stay open. Studio never saves, discards or undoes because a client left.
+  What was cancelled, finished and not delivered is counted.
 
 ## Lab UI host
 
-[ADR-0110](../decisions/ADR-0110-lab-ui-automation.md) admits `--mcp-ui` on
-Linux. The invariants above apply except where this section says otherwise.
+`--mcp-ui` takes exactly one source: a lab flag, or `--project` with a `.ptz.zip` file. A project is
+copied, at most 1 GiB, and the copy is opened, so a save goes there. Studio starts with a memory
+clipboard. The client can use everything the window offers, also files, with the ordinary checks.
+No tool quits Studio or starts another program. Only start it with a client you trust.
 
-### Startup
+One request runs at a time. A reply has at most 128 KiB. A request without an answer after 75
+seconds ends the session. An error is `{"error": {"code", "message"}}`; Studio's own errors have the
+code `application` and a `reason`.
 
-Accept exactly `--mcp-ui` and one project source, in either order: a lab flag, or
-`--project` with a `.ptz.zip` file. Refuse every other flag, a missing source and
-another platform. Claim the inherited pipes before
-creating a project, a workspace or a window. Only launch with a trusted client.
-
-With `--project`, write a copy of at most 1 GiB to the session's project folder. Open
-the copy, so that a save goes there. The startup never writes to the original or locks
-it, and does not tell the window or the client where it is. Ordinary recovery can still
-read it, and a client can find and open it through the file controls. Refuse an
-original in a folder that Studio cleans up: that of an earlier session, or the
-recovery folder. Compare the file itself, because a second mount gives it another path.
-
-### Lab profile
-
-| Effect | Rule |
-|---|---|
-| Edit the lab, undo, redo, navigate, change appearance | Allowed. Normal Studio persistence applies. |
-| Audition and playback on the audio device | Allowed. Stopped on disconnect. |
-| Open, save, recover, autosave, export, render to a file, import a sample, list a directory, offer installed fonts, read or write preferences | Allowed through the ordinary Studio UI with the same validation, permissions and overwrite checks. |
-| System clipboard | Replaced by a clipboard in memory. |
-| Quit Studio, start or contact another program, anything unlisted | No tool provides it. |
-
-The client can read and write files accessible to Studio through its controls.
-The dedicated `ui_capture` and `studio_measure` tools still write their bounded
-outputs to the private session directory.
-
-### Session
-
-One slot of the 32 permitted reservations. The next frame is read after
-the previous reply reached the OS, so an in-band cancellation has no pending
-work to cancel. Hangup is watched while a request runs. pert-ui checks its
-session again on the UI thread before any effect. After a hangup, a timeout
-or a protocol error the session is revoked: a queued request has no effect,
-held input is aborted and playback stops. The document, its history and the
-window stay open, and the client reads the end of the stream. A request unanswered after
-75 seconds ends the session; `ui_wait` alone may take 50.
-
-Input frames are limited to 64 KiB, as in the snapshot host, and complete replies
-to 128 KiB. An answer is one text with JSON. A tool error is
-`{"error": {"code", "message"}}` with pert-ui's code. An error of Studio's own has
-the code `application` and tells more in `reason`: `invalid_arguments`, `no_playback`,
-`no_audio`, `no_capture_a`, `measure_failed`, `too_large`, and `file_failed` or
-`file_limit` for a file that could not be made, also by `ui_capture`.
-
-The session lasts from the client's start to its end, also when it opens another
-project. Ids of the earlier project then answer `gone`.
+pert-ui's tools find controls and send input. Input can be held for at most 60 seconds. When the
+client leaves or cancels, held input is aborted, not released, because a release can make an edit.
+`ui_info` has the revision of the document.
 
 ### Console activity
 
-`studio_activity` reads the live, bounded Console history across the lab session.
-It does not change focus, filters, pause state, playback or the document.
-An omitted or zero `offset` replaces the client's previous snapshot. Entries
-are newest first. Each reports `elapsed_ms` since session start, `source`,
-`level`, `message` and `continued`. A true `continued` joins this message
-to the next part, including across pages. A truncated page returns
-`next_offset` for the same snapshot. A nonzero offset outside that snapshot
-is refused. Each page requires an active connection.
-ADR-0110 lists this tool in its amendment of 2026-12-29.
-
-### Targets and input
-
-pert-ui's tools own inspection and input: ids, filters, pages, steps, and the
-refusal of a target that is gone, hidden, covered, disabled or without focus.
-Studio relies on them and tests what matters to a document:
-
-- Input held at the end of a request stays held for at most 60 seconds.
-- `cancel`, expiry and a disconnect abort held input. They never
-  synthesize a release, because a release can commit an edit.
-- A request that was queued when the client left has no effect.
-
-The tools take no expected document revision and do not notice that a target has
-moved since it was inspected. `ui_info` reports the revision as `state.revision`.
+`studio_activity` gives the messages of the Console, newest first, in pages. An offset of zero takes
+a new snapshot.
 
 ### Captures
 
-pert-ui takes and encodes the image. Write PNG files with
-mode 0600 in a new directory with mode 0700 under the system temporary
-directory. Limits are 16 files per process, shared with
-measured audio, 8 MiB per file and 5 seconds to write an image. An image has at most
-10 megapixels. The reply holds the path and what pert-ui tells about the image, and never
-the image itself.
-Remove the directory when the process exits normally, after a file that is being
-written. Remove directories left by
-dead processes of the same user at the next start. A mark in the directory names the
-directory itself. Without it, whatever its name and files are, a directory stays.
-The mark also lists each file the session made. Remove no other file. Know an image or
-a sound by its identity, not only by its name. Clear the list before removing the
-files, so that a removal cut short can leave a file over but never take a later one.
-The copy of a project ends with the session, also with edits saved to it. If anything
-else was saved beside it, keep the whole project folder.
+`ui_capture` writes a PNG file and answers with its path. The files are private, in a folder under the
+system's temporary folder: at most 16 for each process, 8 MiB and 10 megapixels each. The folder and
+the copied project are removed at the end, and those of dead processes at the next start. Studio
+removes only files that it made. If something else was saved beside the copied project, the folder
+stays.
 
 ### Measurements
 
-`studio_measure` reads the audio that Analyze shows: the inspected interval, or the
-latest capture while it is live. It changes neither the source nor the freeze.
-Without audio it is refused. The source can be a Mod Grid signal.
-Its reply has the lowest, highest, mean, first and last value, the repetition rate
-when it is regular, and a curve of values. It has no levels, loudness or pitch,
-which say nothing about a control signal. Take the interval on the UI
-thread and compute on the thread of the call.
+`studio_measure` measures the audio that Analyze shows, or a control signal: levels, jumps, stereo,
+loudness, pitch, bands, spectrum peaks and a curve. Values that do not apply are `null`. With
+`compare` it also gives the change from capture A. The change step by step is given only when both
+show the same bars at the same tempo, or the same note. It can write the audio as a WAV file, under
+the same rules as captures.
 
-The reply has levels for left and right, clipped samples, jumps, offset, stereo
-values, loudness, onsets, pitch, octave bands, the highest spectrum peaks and an
-RMS curve of 1 to 200 steps, 100 by default. Lists hold at most 48 entries beside
-their full count. The reply names the source and rate and reports lost frames and
-dropped earlier audio. A value that does not apply is null: loudness until its
-window is full, stereo for a mono source or silence, and pitch when it is unclear.
+### Playback load and layout
 
-With `compare` the reply also has the levels of pinned capture A and the change
-from A to the shown audio. Without A it is refused. Compare
-sample by sample, and step by step, only when both show the same bars of the
-arrangement at the same tempo, or the same rendered note. Otherwise `same_place`
-is null and the curve of changes is left out. Between a control signal and audio
-there is no change to report, and A is described as what it is.
-
-A client can also request the audio. Write it as a 32-bit float stereo WAV under
-the rules and limits for captures, but on the thread of the call and without a limit of
-its own for the time. Begin no file for a client that has left, or while an earlier
-file is still being written. Samples never travel in a reply. Refuse audio
-that has a non-finite sample.
-
-### Playback load
-
-`studio_playback` reports the latest rendered playback, during it and after its end. That
-leaves out previews of samples and captures. It tells how long blocks took to render
-against the time they play, how many took longer, and how many frames the device
-lacked. A playback without a rendered block has no times. The thread that renders
-counts the blocks, and the device callback does no extra work. Missing frames are null
-without a device. Before the first playback it is refused.
-
-### Layout check
-
-pert-ui's `ui_check` lists what the toolkit's development checks report. A release
-build has no checks and says so with the status `disabled`. `studio_layout_check` adds
-controls that are partly cut off where no scrolling can show the rest, and texts that
-are shortened. What is wholly out of sight inside something that scrolls is not judged.
-Both cover only what is mounted, and not what a control paints inside itself.
-
-## Conformance tests
-
-ADR-0109 requires one combined test of a stalled writer, a refused second client and an
-operator's edit on each host before that host is exposed. No such test exists for the
-`--mcp` process with edits; the rows below cover the parts separately.
-
-The rows for the invariants test the snapshot host. It has no shared GUI owner,
-edits or recovery effects.
-
-| Invariant | Tests |
-|---|---|
-| MCP-INV-001 | `inline_catalog_is_private_and_session_cannot_be_replaced`. Gap: identity exhaustion. |
-| MCP-INV-002 | `discovery_and_calls_obey_launch_grants` |
-| MCP-INV-003 | `stalled_pipeline_resumes_in_order_or_terminates_on_hangup`, `stalled_output_expires_even_with_a_slow_reader`, `unterminated_oversized_input_closes_without_a_reply`, `stale_and_malformed_selections_cannot_read_notes` |
-| MCP-INV-004 | `abandoned_partial_request_is_reported_separately`. Gap: reconciliation with older and newer recovery copies. |
-| Startup negotiation | `initialize_with_a_newer_version_is_answered_with_the_session_version` |
-| Lab startup and profile | `every_other_flag_combination_is_refused_before_a_window`, `a_project_is_opened_as_a_copy`, `a_project_that_a_start_would_remove_is_recognized`, `copied_text_returns_from_the_clipboard_in_memory`, `the_lab_can_import_a_wav_outside_its_working_directory` |
-| Lab session and activity | `the_catalog_has_the_tools_of_both`, `the_tools_follow_an_opened_project`, `a_client_that_left_changes_nothing`, `playback_stops_when_the_client_leaves`, `a_disconnected_client_leaves_the_window_open`, `a_broken_frame_ends_the_stream_but_not_the_window`, `activity_paging_preserves_escaped_messages_and_rejects_bad_offsets` |
-| Lab targets and input | `every_abort_cancels_a_chord_without_writing_it`, `a_drag_is_whole_or_absent`, `the_tools_follow_an_opened_project`. pert-ui tests its own refusals of targets. |
-| Lab captures and measurements | `a_captured_window_is_a_private_image`, `images_are_private_counted_and_removed`, `a_removal_cut_short_never_takes_a_later_file`, `only_the_copy_of_a_project_ends_with_the_session`, `a_removal_waits_for_the_file_that_is_being_written`, `a_file_that_nobody_waits_for_is_not_begun`, `an_image_is_not_written_once_the_client_has_left`, `a_measurement_needs_audio_and_valid_steps`, `bad_requests_are_refused_with_a_reason`, `rendered_audio_is_measured_and_saved` |
-| Lab playback load and layout check | `playback_and_layout_are_reported`, `deliberate_mistakes_are_found`, `what_no_scrolling_can_show_is_cut_off` |
-
-## Unresolved questions
-
-| Question | Blocking? | Owner |
-|---|---|---|
-| Whether `--mcp` must follow this contract | Before offering it to untrusted clients | Maintainer |
-| Mapping UI controls to authorized effects and headless document custody | Before those effects | Maintainer |
-| Enabling jobs, retained results or asset transfer in a shipped host | Before submission or transfer | Maintainer |
+`studio_playback` tells how long the blocks of the latest playback took to render, and how many
+frames were missing. `studio_layout_check` lists controls that are cut off and texts that are
+shortened.

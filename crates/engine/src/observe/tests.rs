@@ -63,7 +63,7 @@ enum Observed {
 
 #[test]
 fn observation_changes_no_sample_with_no_reader_one_reader_or_a_saturated_one() {
-    // ADR-0027 clause 3 and the exit gate's fifth bullet: adding a subscriber, or letting one
+    // ADR-0027 and the exit gate's fifth bullet: adding a subscriber, or letting one
     // saturate, changes no audio sample. The plan is the same object in all three renders —
     // a subscription reads a compiled plan and cannot change it — so what is compared is the
     // output, bit for bit, over enough quanta that the saturated ring has wrapped several

@@ -1,6 +1,6 @@
 # MCP-02 local service checks
 
-[ADR-0109](../../docs/decisions/ADR-0109-local-mcp-delivery.md) resolves the
+ADR-0109 resolves the
 client model. Follow the [local delivery specification](../../docs/specs/spec-mcp-delivery.md)
 for new service work. Existing Studio and V1 endpoints are unchanged.
 

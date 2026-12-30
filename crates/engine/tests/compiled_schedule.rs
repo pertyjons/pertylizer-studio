@@ -93,7 +93,7 @@ fn gated_constant() -> GraphIr {
 
 /// The one arbiter a stream publishes through.
 ///
-/// ADR-0046 clause 2 admits exactly one per stream, so every test that renders a schedule
+/// ADR-0046 admits exactly one per stream, so every test that renders a schedule
 /// builds one and passes it in rather than letting the scheduler own a private store.
 fn arbiter(block: u64) -> PublicationArbiter {
     PublicationArbiter::prepare(&common::profile(block, ChannelLayout::Mono))
@@ -259,7 +259,7 @@ fn preparation_refuses_a_stream_admitted_against_another_plan() {
 #[test]
 fn admission_rejects_a_window_over_the_compiled_share() {
     // **Against the share, not the cap.** Routing this producer through the arbiter made
-    // its runtime bound `compiled_event_share`, and ADR-0046 clause 3 makes a compiled
+    // its runtime bound `compiled_event_share`, and ADR-0046 makes a compiled
     // runtime miss a producer defect rather than a load condition. So the refusal has to
     // happen where a caller can still be told, or an admitted plan could fault at
     // publication — which is the state the whole admission design exists to remove.
@@ -287,7 +287,7 @@ fn admission_rejects_a_window_over_the_compiled_share() {
 
 #[test]
 fn admission_is_the_worst_case_over_every_anchor_phase() {
-    // ADR-0046 clause 4, and the whole reason a per-absolute-quantum count is the wrong
+    // ADR-0046, and the whole reason a per-absolute-quantum count is the wrong
     // question. These events straddle a quantum boundary: from an anchor at zero they fall
     // in two different quanta, each comfortably under the share, and a per-quantum count
     // admits them. From an anchor one frame later they are in the **same** quantum and
@@ -336,7 +336,7 @@ fn admission_is_the_worst_case_over_every_anchor_phase() {
 #[test]
 fn preparation_refuses_a_position_before_the_anchor() {
     // The stream begins at the anchor, so a position before it is one this stream does not
-    // render. Skipping it would be a silent drop, which ADR-0001 clause 16 forbids; the
+    // render. Skipping it would be a silent drop, which ADR-0001 forbids; the
     // caller that meant to start here admits the suffix instead, which always fits because
     // every window of a suffix is a window of the whole.
     let plan = common::admit(&gated_constant(), common::profile(256, ChannelLayout::Mono));
@@ -412,14 +412,14 @@ fn preparation_places_an_admitted_stream_at_the_anchor() {
     // Plan sample `4Q + 17` is engine time `17` and plan `6Q + 3` is engine `2Q + 3`: the
     // anchor equates plan `4Q` with engine zero, and placement moves both by that distance.
     // The clock lands on `3Q` rather than 256 because a live call's first `Q` output frames
-    // are the carry, so 256 output frames consume 192 input frames (ADR-0001 clause 7).
+    // are the carry, so 256 output frames consume 192 input frames (ADR-0001).
     assert_eq!(renderer.clock(), SampleTime::new(3 * Q));
 }
 
 #[test]
 fn one_multi_quantum_host_call_accepts_the_full_share_of_each_quantum() {
     // **The compiled share, not the whole cap.** Routing this path through the arbiter
-    // changed what one producer may fill: ADR-0046 clause 1 partitions
+    // changed what one producer may fill: ADR-0046 partitions
     // `max_events_per_quantum`, and the compiled class spends `compiled_event_share`. The
     // test's point is unchanged — one call spanning several quanta may present more than
     // any single quantum admits — but the per-quantum bound is now the class's own.
@@ -514,8 +514,8 @@ fn bypassing_the_scheduler_cannot_make_a_compiled_event_late_silently() {
 
 #[test]
 fn compiled_events_are_charged_to_the_compiled_share() {
-    // ADR-0046 clause 2 makes the arbiter "the only normal path that constructs renderer
-    // input", and clause 1 charges every event to exactly one class. Before this routing
+    // ADR-0046 makes the arbiter "the only normal path that constructs renderer
+    // input", and the rule charges every event to exactly one class. Before this routing
     // the compiled producer handed the renderer a borrowed slice and spent nothing, so the
     // partition was true of every producer except the one the crate already had.
     let host = common::profile(256, ChannelLayout::Mono);
@@ -560,7 +560,7 @@ fn compiled_events_are_charged_to_the_compiled_share() {
 
 #[test]
 fn a_forged_publication_fault_ends_the_stream_rather_than_the_call() {
-    // ADR-0046 clause 7, enacted rather than reported. The forge is the clause's own third
+    // ADR-0046, enacted rather than reported. The forge is the clause's own third
     // cause — "a caller bypassed the publication contract" — built by handing the scheduler
     // an arbiter prepared for a smaller callback than the one it is asked to render. No
     // conforming caller can reach it, which is why it has to be forged.
@@ -601,7 +601,7 @@ fn a_forged_publication_fault_ends_the_stream_rather_than_the_call() {
     assert_eq!(
         renderer.diagnostics().publication_faults(),
         1,
-        "clause 7 asks for an attributable counter, not only for silence"
+        "the rule asks for an attributable counter, not only for silence"
     );
     assert_eq!(
         renderer.clock(),
@@ -624,7 +624,7 @@ fn a_forged_publication_fault_ends_the_stream_rather_than_the_call() {
 
 #[test]
 fn a_forged_charge_overrun_ends_the_stream_on_its_own_branch() {
-    // The `charge` half of clause 7's terminal response. The window-refusal case above
+    // The `charge` half of the terminal response. The window-refusal case above
     // exercises only `open`, so this branch could return without faulting and leave that
     // test green — an independent review found exactly that gap.
     //
@@ -707,7 +707,7 @@ fn narrow_compiled_share() -> HostProfile {
 
 #[test]
 fn a_schedule_refuses_a_second_arbiter() {
-    // ADR-0046 clause 2 admits exactly one arbiter per stream, and a bare parameter does
+    // ADR-0046 admits exactly one arbiter per stream, and a bare parameter does
     // not establish that on its own — an independent review pointed out that a caller could
     // hand each callback a fresh, equally sized store, satisfy every capacity bound, and
     // silently restart the high-water history that Phase 3's measurement is going to read.

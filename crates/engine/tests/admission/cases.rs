@@ -59,7 +59,7 @@ pub(super) fn events(value: u32) -> EventCount {
     EventCount::limit(value).expect("a positive capacity")
 }
 
-/// The smallest partition ADR-0046 clause 1 admits: four positive shares and one hold.
+/// The smallest partition ADR-0046 admits: four positive shares and one hold.
 ///
 /// A test that overrides `max_events_per_quantum` must also supply a partition that
 /// fits it, and this is the one that fits every cap of four or more.
@@ -340,7 +340,7 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
         .build()
         .expect("readable plan");
 
-    // ADR-0046 clause 1 raised the floor under two of these limits, so the shared
+    // ADR-0046 raised the floor under two of these limits, so the shared
     // fixture's declaration of two no longer exceeds either. The cap cannot go below four
     // (four positive shares), and `max_scheduled_events_in_flight` cannot go below the
     // compiled floor, which is four here. Both rows therefore declare *more* instead of
@@ -501,7 +501,7 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
         ),
         (
             // The **share**, not the cap. A plan's statically knowable per-quantum
-            // declaration is compiled work, and ADR-0046 clause 1 gives that class its own
+            // declaration is compiled work, and ADR-0046 gives that class its own
             // entitlement; the cap it partitions is no longer something a plan requests.
             ResourceField::CompiledEventShare,
             declares_seven_events,
@@ -545,10 +545,10 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
             },
         ),
         (
-            // **ADR-0046 clause 1's session snapshot**, which is one number rather than a
+            // **ADR-0046's session snapshot**, which is one number rather than a
             // search: a locate restores every prepared target at once, so the largest
             // catch-up batch over every legal position *is* the plan's prepared-target
-            // count, **plus one** for ADR-0050 clause 5's boundary mass release, which the
+            // count, **plus one** for ADR-0050's boundary mass release, which the
             // same window charges to this share as a single operation.
             //
             // The share is **two**, not one, and that is what makes the `+1` load-bearing

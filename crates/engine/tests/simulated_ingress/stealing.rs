@@ -15,7 +15,7 @@ pub(super) const FADE: perty_engine::time::FrameCount = perty_engine::time::Fram
 
 #[test]
 fn a_live_note_on_into_a_full_producer_steals_as_the_compiled_one_does() {
-    // ADR-0058 clause 6's second site, held to the first: the same three notes on a two-voice
+    // ADR-0058's second site, held to the first: the same three notes on a two-voice
     // plan — the third arriving with both voices held — render the same samples whether a
     // live producer offers them or a compiled stream states them. The compiled path stamps
     // the fade, the reset and the delayed start; the live path queues the fade and defers the

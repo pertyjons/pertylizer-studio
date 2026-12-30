@@ -432,7 +432,7 @@ fn the_observation_tap_reads_the_pitch_the_output_carries_under_nineteen_tet() {
 
 /// A seek past a note released before the destination, with automation opening the gate
 /// at the destination: what the catch-up restores is the last note's key, resolved through
-/// the tuning the plan states (ADR-0051 clause 1, `SOUND-INV-021`).
+/// the tuning the plan states (ADR-0051, `SOUND-INV-021`).
 fn render_after_seek(tuning: PreparedTuning) -> Vec<f32> {
     let plan = voice(tuning, common::compiled_notes(2));
     let (mut control, mut renderer) =

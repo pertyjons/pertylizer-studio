@@ -146,7 +146,7 @@ fn preparation_validates_values_and_not_definedness() {
     );
 }
 
-/// ADR-0026 clause 6: a lowered project's root and its notes resolve through V2's twelve-tone
+/// ADR-0026: a lowered project's root and its notes resolve through V2's twelve-tone
 /// table, which matches the `440 * 2^((key - 69) / 12)` `f32` formula bit for bit over every
 /// key.
 #[test]

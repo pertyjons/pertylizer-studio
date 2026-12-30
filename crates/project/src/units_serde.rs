@@ -1,6 +1,6 @@
 //! Field-level `serde` adapters for `perty_core` integer unit/identity types.
 //!
-//! `perty_core` intentionally carries no `serde` dependency (ADR-0104 clause 1).
+//! `perty_core` intentionally carries no `serde` dependency (ADR-0104).
 //! These helpers preserve the exact JSON wire format and validation domain of every
 //! native field in `perty_project`.
 

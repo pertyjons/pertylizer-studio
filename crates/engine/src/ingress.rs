@@ -10,13 +10,13 @@
 //!
 //! # What a note-on has to acquire, and why all three at once
 //!
-//! [ADR-0046](../../../docs/decisions/ADR-0046-destination-quantum-admission.md)
-//! clause 6 gives every non-compiled note-on a **release hold**, "because a future
-//! external note-off is not yet knowable", and clause 3 requires the hold to be acquired
+//! ADR-0046
+//! gives every non-compiled note-on a **release hold**, "because a future
+//! external note-off is not yet knowable", and the rule requires the hold to be acquired
 //! atomically with the event slot. `HOST-INV-009` adds the third: an identity from the
 //! producer's admitted range. Taking any one without the others is a defect with a name —
 //! a queued note-on with no hold is a note whose release can be dropped by queue pressure,
-//! which is exactly what clause 6 says holds exist to prevent; a hold with no identity is
+//! which is exactly what the rule says holds exist to prevent; a hold with no identity is
 //! an obligation nothing can discharge.
 //!
 //! So an offer decides the two cheap resources **before** minting,
@@ -67,10 +67,10 @@
 //! retired. The accepted cost is that a caller-assembled span carrying ingress provenance now
 //! meets only the span check.
 //!
-//! A stamp **behind** the clock is not refused here either. ADR-0032 clause 21 is explicit
+//! A stamp **behind** the clock is not refused here either. ADR-0032 is explicit
 //! that the backward direction has no budget: ADR-0043's preserving late clamp moves such an
 //! event to the first not-yet-rendered boundary and counts it, and dropping it here would be
-//! the one thing ADR-0001 clause 16 forbids.
+//! the one thing ADR-0001 forbids.
 
 use thiserror::Error;
 
@@ -93,7 +93,7 @@ pub use release::{ReleaseCause, ReleaseGroup};
 /// Strictly increasing and never reissued, the same shape `ArbiterId` uses and for the same
 /// reason: a stream must be able to tell "the store I have been serving" from "an equally
 /// valid store someone just built". Two stores for one producer each hold the producer's
-/// whole hold entitlement, so the pair can admit twice what ADR-0046 clause 6 partitioned —
+/// whole hold entitlement, so the pair can admit twice what ADR-0046 partitioned —
 /// and a release offered to the wrong one finds a live occurrence in the shared table,
 /// spends a reservation it never made, and leaves the store that minted the note holding a
 /// hold nothing can discharge. An independent review found that.
@@ -174,9 +174,9 @@ impl std::fmt::Display for ExhaustedResource {
 ///
 /// **There is no foreign-epoch variant, and its absence is checked rather than assumed.**
 /// A producer does not supply an epoch: [`PerformanceIngress::prepare`] takes the stream's,
-/// and every entry is stamped with it. ADR-0032 clause 20's stale-epoch filter still
+/// and every entry is stamped with it. ADR-0032's stale-epoch filter still
 /// applies where an epoch can differ — at publication, after a re-preparation — which is
-/// where ADR-0046 clause 3 already places it.
+/// where ADR-0046 already places it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum IngressRefused {
     /// Mono, legato and unison require a live owner tracking physical key occurrences.
@@ -232,7 +232,7 @@ pub enum IngressRefused {
     /// This stream is already served by another ingress store.
     ///
     /// The host-profile specification's registry has **one** live renderer-ingress row, and
-    /// ADR-0046 clause 6 partitions hold entitlements so that "no producer borrows another's
+    /// ADR-0046 partitions hold entitlements so that "no producer borrows another's
     /// unused holds". Two stores would each hold the producer's whole entitlement. A second
     /// live store is not forbidden in principle — it needs its own registry row and its own
     /// admitting ground first, which is the registry's own rule.
@@ -292,7 +292,7 @@ pub enum IngressRefused {
     ///
     /// Each candidate holds a snapshot of the minter that its promotion will install, so a
     /// mint committed in between would have its generation rewound by that promotion and a
-    /// later note could be handed an identity that is already live. ADR-0050 clause 8
+    /// later note could be handed an identity that is already live. ADR-0050
     /// scopes transport activation to a stream whose note producers are compiled, so this
     /// combination is out of scope rather than supported — refused by name here instead of
     /// left to corrupt the snapshot.
@@ -313,7 +313,7 @@ pub enum IngressRefused {
 /// What one queue entry is.
 ///
 /// A stamped [`TimedEvent`] plus whether it redeems a hold, which is the one thing the
-/// drain cannot recompute: ADR-0046 clause 6 charges a live note-on to the live share and
+/// drain cannot recompute: ADR-0046 charges a live note-on to the live share and
 /// its matching release to the guaranteed-release share, and the entry is the only place
 /// that pairing survives.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -429,13 +429,13 @@ impl IngressCounters {
         self.orphan_expressions
     }
 
-    /// Releases dropped because a steal had already ended their note (ADR-0058 clause 5).
+    /// Releases dropped because a steal had already ended their note (ADR-0058).
     pub const fn released_after_steal(&self) -> u64 {
         self.released_after_steal
     }
 
     /// Accepted displaced bends or expressions retired because a later steal ended their note
-    /// before their displaced timestamp was reached (ADR-0058 clause 5).
+    /// before their displaced timestamp was reached (ADR-0058).
     pub const fn expressions_after_steal(&self) -> u64 {
         self.expressions_after_steal
     }
@@ -454,7 +454,7 @@ impl IngressCounters {
 ///
 /// # A release always has room, and that is arithmetic rather than a promise
 ///
-/// ADR-0046 clause 6: "Once the note-on is published, its matching release cannot be
+/// ADR-0046: "Once the note-on is published, its matching release cannot be
 /// dropped by queue pressure." A store that merely wrote the release into whatever space
 /// was left would overwrite an undrained entry the moment the queue filled, which loses a
 /// different event to keep a promise about this one.
@@ -474,7 +474,7 @@ pub struct PerformanceIngress {
     len: usize,
     /// The producer whose range this store mints from and whose entitlement it spends.
     producer: ProducerId,
-    /// ADR-0046 clause 6's disjoint entitlement for this producer.
+    /// ADR-0046's disjoint entitlement for this producer.
     hold_entitlement: EventCount,
     /// How far past the drain's clock a stamp may be, from the profile this store prepared
     /// against. `HOST-INV-013`'s single evaluation is made against it in `admit`.
@@ -544,7 +544,7 @@ pub enum IngressPrepareError {
     },
     /// The plan also declares a compiled note producer.
     ///
-    /// ADR-0051 clause 6 leaves a scalar gate reached by more than one producer with no
+    /// ADR-0051 leaves a scalar gate reached by more than one producer with no
     /// ownership law, and ADR-0023 makes that the boundary bounding what may be built:
     /// ending one producer's note writes `ZERO` to a gate another holds and cuts its note
     /// with it. A live store beside a compiled producer is that plan, because nothing in a
@@ -564,7 +564,7 @@ pub enum IngressPrepareError {
     },
     /// The plan's compiled producer cannot own a live ingress store.
     ///
-    /// ADR-0046 clause 6: "Compiled releases use plan entitlements and need no hold", so a
+    /// ADR-0046: "Compiled releases use plan entitlements and need no hold", so a
     /// compiled producer declares none. Preparing a live store against it would give live
     /// note-ons an entitlement of zero and drop every one of them, which reports a
     /// shortage for what is really a plan that never declared a live producer.
@@ -624,7 +624,7 @@ pub enum IngressPrepareError {
     IdentitySpaceExhausted,
     /// The queue cannot reserve a release slot for every hold the producer may take.
     ///
-    /// ADR-0046 clause 6 promises that an accepted note-on's release cannot be dropped by
+    /// ADR-0046 promises that an accepted note-on's release cannot be dropped by
     /// queue pressure. This store keeps that promise by reserving a slot per outstanding
     /// hold, which is only possible while the depth covers the entitlement. Refused at
     /// preparation, where the profile and the plan can both still be changed.

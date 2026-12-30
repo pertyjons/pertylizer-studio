@@ -384,7 +384,7 @@ impl ResourceRow {
 
 /// Something that adds latency, named rather than implicit.
 ///
-/// ADR-0001 clause 7 charges a constant `Q` frames unconditionally and requires it
+/// ADR-0001 charges a constant `Q` frames unconditionally and requires it
 /// to be "a named contributor in the plan's latency accounting", because a latency
 /// that is implicit is a latency nobody compensates. Its risk control says so
 /// directly: the carry latency must appear in the report ADR-0022 consumes.

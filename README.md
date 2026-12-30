@@ -57,7 +57,7 @@ scripts/gate.sh full
 
 - [Architecture overview](docs/architecture/README.md)
 - [Normative specifications](docs/specs/README.md)
-- [Architecture decision records](docs/decisions/INDEX.md)
+- [Architecture decision records](docs/decisions/README.md)
 - [YAMS scripting guide](docs/yams.md)
 - [Studio user & developer guide](crates/studio/README.md)
 - [Active Studio work](plans/studio/NEXT.md)

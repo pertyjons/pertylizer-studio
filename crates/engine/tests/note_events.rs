@@ -1,7 +1,7 @@
 //! P02-T007's conformance check: a note edge at its declared sample, and the complete
 //! voice rendered from it.
 //!
-//! [ADR-0001](../../docs/decisions/ADR-0001-internal-render-quantum.md) clause 14 is
+//! ADR-0001 is
 //! what this file proves. A sample-positioned effect — note-on, note-off, gate,
 //! retrigger — occurs at *the offset its render position names within the quantum that
 //! renders it*, while a control-rate response begins at the first boundary at or after
@@ -380,7 +380,7 @@ fn a_note_edge_survives_any_host_block_partition() {
 
 #[test]
 fn a_gate_addressed_as_a_parameter_lands_on_the_same_sample_as_a_note() {
-    // ADR-0001 clause 14 splits on the **effect**, not on the message. A gate is
+    // ADR-0001 splits on the **effect**, not on the message. A gate is
     // sample-positioned, so addressing it as a parameter must not be a way to get the
     // boundary behaviour back — otherwise the clause is satisfiable by choosing a payload,
     // which is not a contract at all.

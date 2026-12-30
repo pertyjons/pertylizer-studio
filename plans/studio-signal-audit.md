@@ -127,7 +127,7 @@ cargo test -p pertylizer-studio --bin pertylizer-studio app::playback::live_edit
 
 ## Independent follow-up · 2026-12-23
 
-The [root instructions](../CLAUDE.md#shared-contract-ownership) link the
+The [root instructions](../CLAUDE.md#one-owner-for-each-rule) link the
 existing owners. The [static field source](../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv)
 has 558 distinct variant/path pairs across 73 variants at this baseline.
 The generator's `--check` is part of the V2 documentation check. Studio

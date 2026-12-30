@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn an_offer_is_refused_when_it_supersedes_a_state_no_longer_in_force() {
-    // ADR-0050 clause 6. Two candidates built against one in-force value are ordered rather
+    // ADR-0050. Two candidates built against one in-force value are ordered rather
     // than raced: the first adopted moves the value and the second is refused, so a
     // superseded intent can never activate after the intent that replaced it.
     let plan = plan();
@@ -14,7 +14,7 @@ fn an_offer_is_refused_when_it_supersedes_a_state_no_longer_in_force() {
     let mut scheduler =
         CompiledEventScheduler::prepare(&mut control, &quiet).expect("an empty stream prepares");
 
-    // **Both** built against the one value in force, which is what clause 6 deliberately
+    // **Both** built against the one value in force, which is what the rule deliberately
     // allows: building competing candidates is fine, and it is acceptance that orders them.
     let first = control
         .plan_activation(&quiet, request(Q, 0))
@@ -110,7 +110,7 @@ fn an_offer_is_refused_while_a_retired_activation_is_uncollected() {
     );
 
     // Deliberately **not** collected. Building a second candidate is still allowed —
-    // ADR-0050 clause 6 says "outstanding" means *accepted at the offer and not yet
+    // ADR-0050 says "outstanding" means *accepted at the offer and not yet
     // collected*, and it deliberately permits two candidates to be built against one
     // in-force value. An earlier revision refused the build instead, which removed the very
     // race the sequence exists to resolve; an independent review found it.
@@ -161,7 +161,7 @@ fn an_offer_is_refused_while_a_retired_activation_is_uncollected() {
 
 #[test]
 fn a_candidate_from_another_stream_is_refused_as_stale() {
-    // ADR-0032 clause 20's rule, applied to an activation: an epoch that is not this
+    // ADR-0032's rule, applied to an activation: an epoch that is not this
     // stream's names a stream that has ended, and adopting one would move this stream's
     // anchor to a position another stream chose.
     let plan = plan();
@@ -297,7 +297,7 @@ fn an_offer_paired_with_another_streams_renderer_counts_nothing() {
 
 #[test]
 fn a_release_with_no_note_on_at_all_is_refused_rather_than_absorbed() {
-    // ADR-0050 clause 5 omits a release whose note-on **precedes the anchor**. A release with
+    // ADR-0050 omits a release whose note-on **precedes the anchor**. A release with
     // no note-on on either side is a malformed timeline, and `AdmittedCompiledStream` does not
     // check pairing — so the history pass has to refuse it. An independent review found a
     // saturating subtraction absorbing it instead, which turned a malformed list into a
@@ -323,7 +323,7 @@ fn a_release_with_no_note_on_at_all_is_refused_rather_than_absorbed() {
 
 #[test]
 fn a_retirement_reports_the_cursor_and_anchor_it_replaced() {
-    // ADR-0050 clause 3 exchanges an atomic set. The allocations come back by being swapped;
+    // ADR-0050 exchanges an atomic set. The allocations come back by being swapped;
     // the anchor and cursor are values with nowhere to go, and an earlier revision simply
     // overwrote them — so a collected retirement could not describe the state it claimed to
     // return. An independent review found the hole.

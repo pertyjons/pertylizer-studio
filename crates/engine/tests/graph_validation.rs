@@ -357,7 +357,7 @@ fn the_empty_plan_stays_legal_and_says_nothing() {
 
 #[test]
 fn a_mono_source_into_a_stereo_output_is_converted_rather_than_refused() {
-    // ADR-0002 clause 6: mono into stereo is the one implicit conversion this phase
+    // ADR-0002: mono into stereo is the one implicit conversion this phase
     // inserts, and both channels must carry it.
     let ir = GraphIr::builder()
         .node(SOURCE, constant(0.25), ExecutionScope::Global)
@@ -833,7 +833,7 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
 
 #[test]
 fn every_kernel_admits_exactly_one_channel_on_every_port() {
-    // ADR-0041 clause 12's exemption, **checked** rather than assumed: a kernel whose
+    // ADR-0041's exemption, **checked** rather than assumed: a kernel whose
     // ports admit only one channel is tested at one, with a test asserting that its port
     // table admits only one. That is every authored kind but two — the compiler's own
     // widening is the one operation that writes more — so the obligation to test at two
@@ -1059,7 +1059,7 @@ fn a_gain_scales_the_signal_patched_into_it() {
 
 #[test]
 fn the_schedule_is_a_function_of_identity_not_declaration_order() {
-    // ADR-0005 clause 3 needs the assignment to be a pure function of the plan, and the
+    // ADR-0005 needs the assignment to be a pure function of the plan, and the
     // schedule is what it is computed from. Two declaration orders of one graph must
     // therefore render the same bytes.
     let forward = GraphIr::builder()

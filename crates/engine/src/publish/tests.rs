@@ -39,7 +39,7 @@ fn in_quantum(index: u64) -> TimedEvent {
 
 #[test]
 fn the_store_covers_the_cap_over_every_quantum_the_callback_renders() {
-    // ADR-0046 clause 1's sealed-batch relation, as an allocation rather than as prose.
+    // ADR-0046's sealed-batch relation, as an allocation rather than as prose.
     // A store smaller than this could be the thing that fails while every producer stayed
     // inside its own share, which is exactly the failure the partition exists to remove.
     for block in [64_u64, 256, 1_024, 4_096] {
@@ -230,12 +230,12 @@ fn a_window_that_does_not_start_at_zero_places_events_by_offset() {
         EventCount::NONE
     );
 
-    // **The two directions are not symmetric, and that is ADR-0032 clause 21.** Only
+    // **The two directions are not symmetric, and that is ADR-0032.** Only
     // forward has a budget. A destination past the window is refused and waits for the
     // call that can reach it. A destination *behind* the window is not outside it: ADR-0043's
     // preserving late clamp puts its render position at the first not-yet-rendered
     // boundary, which is this window's own first quantum, so row zero is where it belongs.
-    // Refusing it instead would drop an event ADR-0001 clause 16 forbids dropping and
+    // Refusing it instead would drop an event ADR-0001 forbids dropping and
     // would strand a live producer's late entry in its queue forever, because the window
     // only ever moves further away from it.
     publication
@@ -311,7 +311,7 @@ fn both_high_water_marks_survive_a_quieter_pass() {
 #[test]
 fn a_window_larger_than_the_prepared_store_is_refused() {
     // The store is prepared for the largest callback the profile admits. A window past it
-    // is a caller bypassing the publication contract, which clause 7 names as one of the
+    // is a caller bypassing the publication contract, which the rule names as one of the
     // three ways to reach a fault.
     let host = profile(256);
     let mut arbiter = PublicationArbiter::prepare(&host).expect("preparable");

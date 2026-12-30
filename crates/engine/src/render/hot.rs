@@ -119,7 +119,7 @@ impl PreparedRenderer {
         self.diagnostics.set_needs_reprepare();
     }
 
-    /// Take ADR-0046 clause 7's terminal response from outside the render loop.
+    /// Take ADR-0046's terminal response from outside the render loop.
     ///
     /// The publication arbiter detects a share overrun or an over-full batch *before* the
     /// renderer is called, so the response has to be reachable from there. It is the same
@@ -144,7 +144,7 @@ impl PreparedRenderer {
     /// **Its own counter**, because publication did not fail — the condition is detected
     /// before a window is even opened, and reporting it as a publication fault would tell a
     /// reader to look for a share overrun that never happened. An independent review found
-    /// the misattribution. The counter is attributable for the reason clause 7 gives, and
+    /// the misattribution. The counter is attributable for the reason the rule gives, and
     /// the condition is terminal because the shift is fixed at adoption and the event is
     /// fixed in the list: nothing a caller can do clears it.
     pub(crate) fn terminal_displacement_fault(&mut self, output: &mut AudioBlockMut<'_>) {
@@ -155,19 +155,19 @@ impl PreparedRenderer {
     /// Adopt an activation at `effective`, which must be a quantum boundary at or after the
     /// clock.
     ///
-    /// ADR-0050 clause 3: **an infallible move**. Everything that can refuse happened at the
+    /// ADR-0050: **an infallible move**. Everything that can refuse happened at the
     /// offer, so there is no branch here that can fail — a refusal discovered at the boundary
     /// would have to roll back a partly applied state set or fault the stream, and the atomic
     /// set exists to avoid the first while the second would turn a caller mistake into a
     /// terminal fault.
     ///
     /// Two things move: the anchor, which every quantum's plan position is derived from, and
-    /// the notes the replaced producers are sounding. Neither carry is touched (clause 2):
+    /// the notes the replaced producers are sounding. Neither carry is touched:
     /// the output carry holds audio for engine samples strictly before the clock, and
     /// `effective` is at or after it, so that audio was rendered under the mapping that was
     /// in force when it was rendered.
     ///
-    /// The mass release is clause 5's, and its registry half is here. It ends what is
+    /// The registry half of the mass release is here. It ends what is
     /// **sounding**; the allocator's own set is different and the control handled it before
     /// this candidate was stamped. Scoping the clear to a producer range is safe because the
     /// incoming schedule's events have reached no render call yet — not because of any order
@@ -181,7 +181,7 @@ impl PreparedRenderer {
         cursor: usize,
         shift: crate::time::FrameCount,
     ) {
-        // The scalars of clause 3's atomic set, which have no storage to be swapped into.
+        // The scalars of the atomic set, which have no storage to be swapped into.
         // Taken before the anchor moves, because the anchor is one of them.
         activation.retired = Some(crate::transport::RetiredState {
             anchor: self.anchor,
@@ -377,7 +377,7 @@ impl PreparedRenderer {
         for (index, event) in events.as_slice().iter().enumerate() {
             let envelope = event.envelope();
 
-            // ADR-0032 clause 20: an event from another epoch is discarded and
+            // ADR-0032: an event from another epoch is discarded and
             // counted, never interpreted in this one.
             if envelope.epoch() != self.epoch {
                 pending.stale_epoch = pending.stale_epoch.saturating_add(1);
@@ -456,7 +456,7 @@ impl PreparedRenderer {
             // bounded — an event outside the callback's window has no row to land in — but it
             // is not measured against the horizon.
             //
-            // ADR-0032 clause 21 is unaffected and is why the check was never applied to
+            // ADR-0032 is unaffected and is why the check was never applied to
             // compiled provenance: a compiled list spans the whole piece, and measuring it
             // against a horizon meant for live input would reject most of a song.
 
@@ -464,7 +464,7 @@ impl PreparedRenderer {
                 pending.arrival_stamped = pending.arrival_stamped.saturating_add(1);
             }
 
-            // ADR-0001 clause 16: an event whose timestamp falls in an
+            // ADR-0001: an event whose timestamp falls in an
             // already-rendered quantum is late. It is clamped forward to the first
             // not-yet-rendered quantum boundary — which is where the clock stands —
             // and counted. The stamp itself is untouched.
@@ -725,7 +725,7 @@ impl PreparedRenderer {
 
     /// Group this quantum's sample-positioned control changes by the node they move.
     ///
-    /// ADR-0001 clause 14 in one pass. `cursor` walks [`Self::event_scratch`] — which
+    /// ADR-0001 in one pass. `cursor` walks [`Self::event_scratch`] — which
     /// [`Self::resolve_events`] left sorted by `(position, arrival)` — and advances
     /// monotonically across the quanta of one call, so the total work is linear in the
     /// span rather than quadratic in it. Every admitted position is at or after the call's
@@ -1109,7 +1109,7 @@ impl PreparedRenderer {
                         }
                         let selected = self.plan.magnitude_value(&magnitude, key, velocity, lane);
                         let Some(value) = selected else {
-                            // ADR-0026 clause 2: a trigger the note's key or velocity does not
+                            // ADR-0026: a trigger the note's key or velocity does not
                             // select is written nothing and the note is counted as outside
                             // the zone; a pitch with no tuning cannot reach here, admission
                             // refused it.
@@ -1141,7 +1141,7 @@ impl PreparedRenderer {
                     }
                 }
             }
-            // ADR-0026 clause 5: the off edge reaches every trigger destination of the
+            // ADR-0026: the off edge reaches every trigger destination of the
             // note's scope at the release's own position, through the destination's slot as
             // the on edge did.
             if let EventPayload::Note {
@@ -1292,7 +1292,7 @@ impl PreparedRenderer {
     /// The voice instance a scheduled record belongs to, or `None` for a record outside
     /// every instance group — a node the plan renders once. One indexed read of the table
     /// preparation built from the plan's instance groups; the pre-pass uses it to hand a
-    /// modulator its instance's reset (ADR-0058 clause 4). An independent read found this
+    /// modulator its instance's reset (ADR-0058). An independent read found this
     /// as a bounded walk over the groups, which is a search the loop may not perform.
     fn instance_of(&self, node: usize) -> Option<usize> {
         let instance = self.record_instance.get(node).copied()?;
@@ -1329,7 +1329,7 @@ impl PreparedRenderer {
 
     /// [`Self::push_timed_control`], and with `fresh` the row's modulation layer returned to
     /// its law's identity first: a note-on's magnitudes start a new occurrence, whose
-    /// per-note expression is its own (`SOUND-INV-021`'s bend, ADR-0058 clause 5).
+    /// per-note expression is its own (`SOUND-INV-021`'s bend, ADR-0058).
     fn push_timed_write(
         &mut self,
         slot: usize,
@@ -1495,7 +1495,7 @@ impl PreparedRenderer {
                         rows: row.instances.get() as usize,
                     }),
                 EventPayload::ScopedRestore(restore) => self.scoped_target(restore),
-                // ADR-0058 clause 5: the taken note is ended as its fade begins. Its own
+                // ADR-0058: the taken note is ended as its fade begins. Its own
                 // release, should one reach the loop, is then an orphan; the compiled path
                 // drops it at preparation and counts it there. The fade and the reset land
                 // through the instance groups rather than a target, so neither has one.
@@ -1703,7 +1703,7 @@ impl PreparedRenderer {
             }
         }
 
-        // ADR-0058 clause 4 reaches a modulator here: its instance is reset at the frame the
+        // ADR-0058 reaches a modulator here: its instance is reset at the frame the
         // steal names, before that frame is written, exactly as the main walk's kernels are
         // reset through their runs. Two resets of one instance inside one quantum keep the
         // later, which is the one the new note starts after.
@@ -1948,7 +1948,7 @@ impl PreparedRenderer {
             match op {
                 // The whole schedule walk, for every node kind there will ever be. What
                 // runs is a function pointer the compiler resolved; this loop does not
-                // know what kind of node it just ran, which is ADR-0004 clause 2 — adding
+                // know what kind of node it just ran, which is ADR-0004 — adding
                 // a node adds a kernel and a registry entry, and adds nothing here.
                 PlanOp::Node(step) => {
                     let Some(prepared) = self.plan.prepared_nodes().get(step.prepared().index())
@@ -2072,7 +2072,7 @@ impl PreparedRenderer {
                     self.compose_modulation(step);
                 }
                 PlanOp::Output { source } => {
-                    // ADR-0041 clause 11: the plan's output signal already has the
+                    // ADR-0041: the plan's output signal already has the
                     // stream's layout and its arrangement, so the boundary is **one
                     // contiguous copy** rather than a channel-strided write per channel.
                     // The transpose the planar renderer performed here is what the
@@ -2287,7 +2287,7 @@ impl PreparedRenderer {
         for _ in 0..pending.foreign_slot {
             self.diagnostics.count_foreign_slot_event();
         }
-        // The identity is the most recent orphan's; ADR-0047 clause 4 wants one named, and
+        // The identity is the most recent orphan's; ADR-0047 wants one named, and
         // the count is what says how many there were.
         if let Some(identity) = pending.last_orphan_note {
             for _ in 0..pending.orphan_note {
@@ -2326,7 +2326,7 @@ impl PreparedRenderer {
                 return Err(error);
             }
             // `SOUND-INV-022`'s taps, read by `HOST-INV-023`'s subscribers: after the walk,
-            // the tapped regions hold this quantum, and ADR-0005 clause 6 kept them so.
+            // the tapped regions hold this quantum, and ADR-0005 kept them so.
             if let Some(observers) = observers.as_deref_mut() {
                 observers.push_quantum(
                     self.plan.id(),

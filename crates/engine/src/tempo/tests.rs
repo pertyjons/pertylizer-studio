@@ -291,7 +291,7 @@ fn a_change_past_exact_integer_range_is_refused_at_construction() {
 
 #[test]
 fn the_conversion_uses_only_the_four_operations() {
-    // ADR-0032 clause 15 requires the law to be "expressible in operations whose results are
+    // ADR-0032 requires the law to be "expressible in operations whose results are
     // identical on every supported target — the four IEEE-754 arithmetic operations,
     // comparison, and rounding", because a transcendental would make the frame a note lands
     // on depend on the platform's libm.
@@ -301,7 +301,7 @@ fn the_conversion_uses_only_the_four_operations() {
     // loop's purity scan, so a future ramp cannot arrive by quietly calling a library.
     // **Three regions rather than one**, because ADR-0049 spread the law across three
     // functions: the segment integral, the beat conversion both of the others call, and the
-    // reported tempo, which clause 7 makes the reciprocal of the interpolated period.
+    // reported tempo, which the rule makes the reciprocal of the interpolated period.
     // Scanning only the first would have let a ramp arrive through either of the others.
     let source = concat!(
         include_str!("../tempo.rs"),
@@ -454,7 +454,7 @@ fn the_conversion_uses_only_the_four_operations() {
         ] {
             assert!(
                 !body.contains(forbidden),
-                "`{marker}` calls `{forbidden}`, which clause 15 forbids"
+                "`{marker}` calls `{forbidden}`, which the rule forbids"
             );
         }
     }
@@ -500,7 +500,7 @@ fn the_four_operation_scan_does_not_strip_a_line_holding_a_string() {
 
 #[test]
 fn a_ramp_with_equal_endpoints_is_bit_identical_to_a_step() {
-    // ADR-0049 clause 3, and the property that removes V1's `1e-5` near-flat branch rather
+    // ADR-0049, and the property that removes V1's `1e-5` near-flat branch rather
     // than reproducing it: the quadratic term is a signed zero when the two periods are
     // equal, so the sum is the step law's own value bit for bit.
     //
@@ -542,7 +542,7 @@ fn a_ramp_with_equal_endpoints_is_bit_identical_to_a_step() {
 
 #[test]
 fn a_ramp_lasts_its_beats_times_the_mean_of_its_two_periods() {
-    // ADR-0049 clauses 1 and 2, on the fixture the corpus actually contains:
+    // ADR-0049, on the fixture the corpus actually contains:
     // `tempo-map-arrangement` ramps 90 to 180 BPM over two beats. The periods are 2/3 s and
     // 1/3 s, so the segment lasts `2 * (2/3 + 1/3) / 2` = 1.000 s exactly — 48 000 frames.
     //
@@ -585,9 +585,9 @@ fn a_ramp_lasts_its_beats_times_the_mean_of_its_two_periods() {
 
 #[test]
 fn a_ramp_does_not_move_a_position_backwards_over_a_musical_segment() {
-    // ADR-0049 clause 6, and the name says "over a musical segment" because the clause makes
+    // ADR-0049, and the name says "over a musical segment" because the clause makes
     // no unconditional claim: the property is checked rather than proved, and inversions are
-    // constructible far outside this domain. Equal positions are legitimate, because clause 5
+    // constructible far outside this domain. Equal positions are legitimate, because the rule
     // rounds to a frame and a fast segment can put two ticks on one.
     //
     // Both directions are covered: a steep acceleration and a steep deceleration, since a
@@ -619,10 +619,10 @@ fn a_ramp_does_not_move_a_position_backwards_over_a_musical_segment() {
 
 #[test]
 fn a_position_does_not_move_backwards_in_sampled_windows_of_a_steep_ramp() {
-    // ADR-0049 clause 6 **withdraws** the unconditional monotonicity guarantee rather than
+    // ADR-0049 **withdraws** the unconditional monotonicity guarantee rather than
     // claiming one this evaluation cannot keep. The accepted form subtracts a positive
     // quadratic from a positive linear term whenever the tempo rises, so it is not a
-    // composition of monotone operations — a form that *is* exists, and clause 6 records why
+    // composition of monotone operations — a form that *is* exists, and the rule records why
     // it is rejected on measurement rather than overlooked.
     //
     // What this checks is **sampled**, and the name and the record both say so: adjacent
@@ -776,7 +776,7 @@ fn chained_ramps_each_reach_the_next_declared_tempo() {
 
 #[test]
 fn a_ramp_with_no_change_after_it_is_a_step() {
-    // ADR-0049 clause 4, which is V1's rule kept: a ramp toward nothing has no second
+    // ADR-0049, which is V1's rule kept: a ramp toward nothing has no second
     // endpoint, so the map holds the declared tempo instead of inventing a destination.
     let ramped = TempoMap::new(
         bpm(120.0),
@@ -803,7 +803,7 @@ fn a_ramp_with_no_change_after_it_is_a_step() {
 
 #[test]
 fn the_tempo_inside_a_ramp_is_the_reciprocal_of_the_interpolated_period() {
-    // ADR-0049 clause 7, and the check exists because the plausible wrong answer is the one
+    // ADR-0049, and the check exists because the plausible wrong answer is the one
     // a reader expects: halfway through a 90-to-180 ramp the *period* is halfway between
     // 2/3 s and 1/3 s, which is 1/2 s — 120 BPM — not the 135 BPM a straight line between
     // the two tempo numbers would give.

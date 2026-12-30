@@ -1,12 +1,12 @@
 //! ADR-0047's contract at the seam: what a release names, and what happens when it names
 //! nothing.
 //!
-//! [ADR-0047](../../docs/decisions/ADR-0047-note-identity-in-the-event-contract.md)
+//! ADR-0047
 //! makes a note-on carry a node and an occurrence while a release carries the occurrence
 //! **alone** — `SOUND-INV-017`. `src/tests/identity.rs` already covers the table's own
 //! arithmetic. What is untested there is the wiring: that the renderer resolves a release
 //! through the occurrence rather than through anything it kept on the side, and that the
-//! three orphan cases ADR-0047 clause 4 admits move no node at all.
+//! three orphan cases ADR-0047 admits move no node at all.
 //!
 //! Every check below is written so that the obvious wrong implementation *fails* it. Two
 //! nodes at deliberately unequal levels are what make "the release ended the other note"
@@ -269,7 +269,7 @@ fn releases_interleaved_across_two_nodes_each_end_their_own_note() {
 
 #[test]
 fn a_release_replayed_after_its_note_ended_moves_no_node() {
-    // ADR-0047 clause 4's first orphan case: the index is free, so the occurrence names no
+    // ADR-0047's first orphan case: the index is free, so the occurrence names no
     // live note. The replayed release still *names the fast node* — that is what a bare
     // slot carried — and by the time it is replayed that node has a new note on it. An
     // implementation that resolved a release by node would cut the chain to silence here;
@@ -307,7 +307,7 @@ fn a_release_replayed_after_its_note_ended_moves_no_node() {
     .expect("the plan declares a compiled note producer");
     let orphaned = first[1].payload();
 
-    // ADR-0001 clause 11: the output carry is primed with `Q` frames of silence, so a call
+    // ADR-0001: the output carry is primed with `Q` frames of silence, so a call
     // has to ask for `2Q` frames before it renders a quantum at all. Asking for `Q` would
     // serve the carry and render nothing, and the events would fall outside the call span.
     let mut samples = vec![0.0_f32; 2 * QF];
@@ -352,7 +352,7 @@ fn a_release_replayed_after_its_note_ended_moves_no_node() {
     assert_eq!(
         renderer.diagnostics().foreign_slot_events(),
         0,
-        "an orphan from this table is not foreign — ADR-0047 clause 4 distinguishes them"
+        "an orphan from this table is not foreign — ADR-0047 distinguishes them"
     );
 }
 
@@ -910,7 +910,7 @@ fn a_refused_list_leaves_the_minter_as_it_found_it() {
 
 #[test]
 fn an_orphan_names_the_occurrence_it_refused() {
-    // ADR-0047 clause 4: an orphan is counted "against its offering producer with the
+    // ADR-0047: an orphan is counted "against its offering producer with the
     // identity named". Naming the identity names the producer — the ranges are disjoint and a
     // producer's position in the declaration is its `ProducerId`, so the index falls in
     // exactly one range. A bare count would say a release was refused and nothing about which.
@@ -1059,7 +1059,7 @@ fn stamping_uses_the_streams_own_epoch_and_a_foreign_renderer_refuses_the_schedu
     // signature no longer admits the mistake.
     //
     // The second half is what an earlier version of this test could not establish. Since
-    // ADR-0050 clause 9 the two halves of a stream are separate values, so a caller **can**
+    // ADR-0050 the two halves of a stream are separate values, so a caller **can**
     // pair a control with another stream's renderer. That pairing is refused where it becomes
     // wrong rather than at preparation: the stamp carries the control's epoch, and the
     // renderer refuses the whole schedule instead of silently discarding every event as

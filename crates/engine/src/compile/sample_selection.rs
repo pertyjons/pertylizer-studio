@@ -11,7 +11,7 @@ pub(super) struct SampleSelection {
 }
 impl SampleSelection {
     pub(super) fn new(ir: &GraphIr, plan: PlanId) -> Self {
-        // ADR-0026 clause 3: only references reached by sampler maps receive a slot.
+        // ADR-0026: only references reached by sampler maps receive a slot.
         // Compare by full content, never just digest. First reached IR order wins,
         // so equal references share the original plan-local slot and PCM Arc.
         let mut reached = vec![false; ir.samples().len()];

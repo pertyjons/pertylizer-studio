@@ -1,4 +1,4 @@
-//! ADR-0041 clause 16's acceptance check: the same audio, before and after the arena
+//! ADR-0041's acceptance check: the same audio, before and after the arena
 //! becomes interleaved.
 //!
 //! The conversion moves where samples live and changes no arithmetic, so every
@@ -8,7 +8,7 @@
 //! conversion. Generating them afterwards would be writing the answer down after seeing
 //! it, which is why the baselines land first, in their own commit.
 //!
-//! Every value below was read off the planar build rather than reasoned out — the clause
+//! Every value below was read off the planar build rather than reasoned out — the plan
 //! is explicit that a fixture whose parameters are left to its implementer is a different
 //! fixture in every hand.
 //!
@@ -208,7 +208,7 @@ fn reuse_graph() -> GraphIr {
         .expect("a disconnected constant beside the voice path is a readable plan")
 }
 
-/// Sine into two gains into the output: ADR-0005 clause 5's in-place path, taken twice.
+/// Sine into two gains into the output: ADR-0005's in-place path, taken twice.
 fn merged_graph() -> GraphIr {
     GraphIr::builder()
         .node(SINE, sine(), ExecutionScope::Voice)
@@ -309,7 +309,7 @@ const FIXTURES: [Fixture; 5] = [
         aliases: &[(0, 1), (0, 3)],
         distinct_storages: None,
     },
-    // ADR-0005 clause 5's in-place path, taken twice: one storage for all three.
+    // ADR-0005's in-place path, taken twice: one storage for all three.
     Fixture {
         name: "merged-chain",
         graph: merged_graph,

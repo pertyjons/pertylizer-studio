@@ -1,31 +1,29 @@
-# Core V2 Architecture
-
-These documents describe the target shape and dependency direction. They are
-explanatory, not normative: current implementation contracts live under
-[`../specs/`](../specs/README.md), and durable rationale lives in
-[`../decisions/`](../decisions/README.md).
-
-Start with:
-
-- [Project Core](project-core.md) — canonical authored state and assets;
-- [Application Core](application-core.md) — operations, revisions, history and saving;
-- [Sound Core](sound-core.md) — compiled plans and bounded rendering.
-
-Current priorities are in [`plans/ROADMAP.md`](../../plans/ROADMAP.md).
+# How Studio is built
 
 ```text
-GUI / MCP / CLI / importers -------.
-             |                     |
-             v                     v
-      Application Core          compiler
-      /       |                    |
-     v        v                    v
-Project Core                Sound Core plan
-     |                             |
-     v                             v
-Project I/O           host audio / offline output
+   Studio (views, MCP, command line)
+      |                      |
+      | edits                | plays
+      v                      v
+  perty-project  ----->  perty-render  ----->  perty-engine
+  the document           project to plan       plan to sound
+      |
+      v
+  perty-files
+  save, open, recovery
 ```
 
-Host configuration, runtime session state, exports, and telemetry are adjacent to
-the canonical project document; none becomes persisted truth merely because a
-frontend can observe it.
+- **The document** (`perty-project`) is the only truth about a song: notes, patches, routing, audio
+  and the layout of the editor. Every change is a typed operation on one revision and can be undone.
+  It knows nothing of devices, playback or windows.
+- **The renderer** (`perty-render`) turns one revision into a plan, and runs live playback, previews,
+  recording and export. If the new revision cannot play, the last good plan goes on.
+- **The engine** (`perty-engine`) prepares a plan off the audio thread and then renders it without
+  allocating, locking or looking things up. The same code renders live and offline.
+- **Files** (`perty-files`) save and open projects and keep recovery copies.
+- **Studio** (`pertylizer-studio`) owns the window, the audio device and the settings.
+- `perty-core` has the shared units, and `perty-script` the script language.
+
+What each part promises is in the [rules](../specs/README.md), and why in the
+[decisions](../decisions/README.md). Words are explained in the [glossary](glossary.md). What comes
+next is in the [roadmap](../../plans/ROADMAP.md).

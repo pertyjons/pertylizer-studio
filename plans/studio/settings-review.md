@@ -31,7 +31,7 @@ agy identified seven blockers. Several overlap with Claude's findings.
 
 | Draft lines | Finding |
 |---|---|
-| 16–18, 93–95, 133–138 | Reconcile the buffered PCM sink and [Linux callback custody](../../docs/decisions/ADR-0063-linux-cpal-callback-custody.md) with the host capability and lifetime requirements. |
+| 16–18, 93–95, 133–138 | Reconcile the buffered PCM sink and Linux callback custody (ADR-0063) with the host capability and lifetime requirements. |
 | 26–27 | Keep the existing transport switch operable. |
 | 10–11, 25–32 | Specify native versus in-workspace window ownership, layout changes, replacement and close handling. |
 | 45–46 | Resolve application command precedence while keeping Panic available. |

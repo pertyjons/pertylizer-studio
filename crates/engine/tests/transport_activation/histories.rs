@@ -50,7 +50,7 @@ fn a_history_that_steals_builds_and_counts_the_taken_notes_release() {
 
 #[test]
 fn a_seek_between_a_notes_edges_builds_and_counts_the_release_it_omits() {
-    // ADR-0050 clause 5. The commonest seek there is: land between a compiled note's on and
+    // ADR-0050. The commonest seek there is: land between a compiled note's on and
     // off edges. The suffix then begins with a release whose note-on the new stream never
     // plays, and stamping refuses a list like that — so without the omission this seek could
     // not produce a schedule at all. An independent review found the builder refusing it.
@@ -58,7 +58,7 @@ fn a_seek_between_a_notes_edges_builds_and_counts_the_release_it_omits() {
     // The falsifier is the build itself, and it is sharp: an earlier revision returned
     // `BeforeAnchor` for the note-on and `UnmatchedRelease` for the release, so *neither*
     // way of handing the list over worked. The count is what keeps the omission a named
-    // transformation rather than a silent drop, which ADR-0001 clause 16 forbids.
+    // transformation rather than a silent drop, which ADR-0001 forbids.
     let plan = plan();
     let (mut control, _renderer) =
         StreamControl::open(plan.clone(), ORIGIN).expect("the stream opens");
@@ -79,7 +79,7 @@ fn a_seek_between_a_notes_edges_builds_and_counts_the_release_it_omits() {
     assert_eq!(
         activation.events(),
         1,
-        "ADR-0051 clause 5: the omission drops the note contract, not the gate write the plan \
+        "ADR-0051: the omission drops the note contract, not the gate write the plan \
          authored — a bare gate-down takes the release's place, so automation raising that gate \
          after the destination still has something able to lower it"
     );
@@ -115,7 +115,7 @@ fn a_seek_between_a_notes_edges_does_not_reopen_the_gate() {
     // The commonest seek there is, and the one a repair broke. The suffix omits the crossing
     // release, and the pairing counter was decremented to do it — which erased the only
     // record that the note had been open at the anchor. The final pass then saw a depth of
-    // zero. The defect it caused belongs to clause 7's catch-up, which is not in this slice —
+    // zero. The defect it caused belongs to the catch-up, which is not in this slice —
     // but the counter itself is, and a seek through a held note must still end that note.
     //
     // The falsifier is audible: silence after the boundary, not full scale.
@@ -161,12 +161,12 @@ fn a_seek_between_a_notes_edges_does_not_reopen_the_gate() {
 
 #[test]
 fn a_locate_restores_the_pitch_the_last_note_before_it_carried() {
-    // ADR-0051 clause 1 over `SOUND-INV-021`'s magnitudes. A target with a write before the
+    // ADR-0051 over `SOUND-INV-021`'s magnitudes. A target with a write before the
     // destination carries it, and since a note-on writes more than its gate, its **key** is
     // one of those writes. Without that, seeking past a note restores the frequency the
     // oscillator was *prepared* with — a value no event in the stream ever wrote.
     //
-    // It is not audible through the note itself: ADR-0050 clause 5 cuts every crossing note's
+    // It is not audible through the note itself: ADR-0050 cuts every crossing note's
     // gate at the boundary, so nothing this restores is sounding. It becomes audible the
     // moment anything else opens the gate, which is what this drives — automation raising the
     // gate at the destination, with no note behind it.

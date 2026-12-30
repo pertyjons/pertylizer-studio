@@ -65,8 +65,8 @@ impl PerformanceIngress {
 
     /// Offer a parameter write.
     ///
-    /// It takes a slot and nothing else: a control write opens no obligation, so ADR-0046
-    /// clause 6's hold does not reach it.
+    /// It takes a slot and nothing else: a control write opens no obligation, so ADR-0046's
+    /// hold does not reach it.
     ///
     /// **Crate-private for the reason the note offers are**, although it needs no minter: the
     /// stream latches one store, and an offer that bypassed the latch would let a second
@@ -167,7 +167,7 @@ impl PerformanceIngress {
             Err(
                 IdentityError::ProducerOverEmitted { .. } | IdentityError::GroupCapacity { .. },
             ) if policy.steals() => {
-                // ADR-0058 clause 6 at the live boundary: every index is held, so the policy
+                // ADR-0058 at the live boundary: every index is held, so the policy
                 // names the note to take. The victim is released in the minter and the mint
                 // retried onto the index it freed — the only free one — and the note-on
                 // expands as the compiled path's does: a retrigger of a held note on the same
@@ -702,7 +702,7 @@ impl PerformanceIngress {
 
     /// Offer the release of a note this producer opened.
     ///
-    /// **It cannot be dropped for a full queue**, and that is ADR-0046 clause 6 rather
+    /// **It cannot be dropped for a full queue**, and that is ADR-0046 rather
     /// than a convenience: "Once the note-on is published, its matching release cannot be
     /// dropped by queue pressure." The hold acquired with the note-on is what reserves the
     /// room, so the release spends the hold and is written even when the queue is
@@ -768,10 +768,10 @@ impl PerformanceIngress {
         // accepts a release for a note some *other* store of the same producer opened: this
         // store would then saturate a zero hold count to zero and push without the room its
         // reservation was supposed to guarantee, while the store that minted the note kept a
-        // hold nothing can ever discharge. ADR-0046 clause 6 partitions entitlements so that
+        // hold nothing can ever discharge. ADR-0046 partitions entitlements so that
         // "no producer borrows another's unused holds", and an unowned release is exactly
         // that borrowing. An independent review found it.
-        // ADR-0058 clause 5: the release of a note a steal ended. Nothing to release — the
+        // ADR-0058: the release of a note a steal ended. Nothing to release — the
         // voice belongs to the note that took it — but the hold its note-on reserved is
         // discharged, and it is counted under its own name rather than as an orphan.
         if let Some(held_reservation) = self.take_stolen(identity) {

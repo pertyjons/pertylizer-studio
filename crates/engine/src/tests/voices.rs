@@ -288,7 +288,7 @@ fn a_new_occurrence_on_a_voice_starts_unbent() {
 
 #[test]
 fn the_envelope_scales_its_level_by_v1s_sensitivity_law() {
-    // ADR-0059 clause 2: the envelope's scale is V1's `1 − s × (1 − v)`, computed in the
+    // ADR-0059: the envelope's scale is V1's `1 − s × (1 − v)`, computed in the
     // kernel from the note's velocity and the authored sensitivity. With attack zero and
     // sustain full the envelope emits exactly that scale, and the amplifier multiplies the
     // full-velocity render by it, so the oracle is the same `f32` expression. Sensitivity
@@ -328,7 +328,7 @@ fn the_envelope_scales_its_level_by_v1s_sensitivity_law() {
 
 #[test]
 fn a_velocity_scaler_applies_v1s_output_law_after_the_envelope() {
-    // ADR-0059 clauses 3 and 4: with a scaler after the amplifier the note is scaled twice —
+    // ADR-0059: with a scaler after the amplifier the note is scaled twice —
     // the envelope's `1 − s_env × (1 − v)` and then the scaler's `(1 − s_out) + s_out × v` —
     // and at both defaults that is V1's `velocity²`. The oracle applies the two `f32` factors
     // to the full-velocity render in the order the graph applies them. A scaler declares a

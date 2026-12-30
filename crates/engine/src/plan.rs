@@ -20,8 +20,8 @@ use crate::time::FrameCount;
 /// One buffer in the plan's arena, by index.
 ///
 /// An **identity**, not a position: since
-/// [ADR-0041](../../docs/decisions/ADR-0041-interleaved-internal-channel-layout.md)
-/// clause 2 a signal occupies one region of `c * Q` samples, so slots are no longer
+/// ADR-0041
+/// a signal occupies one region of `c * Q` samples, so slots are no longer
 /// uniform and a slot's place in the arena is the offset and length the plan records
 /// for it — [`CompiledPlan::region`]. Multiplying this index by the quantum was the
 /// planar arithmetic and is gone.
@@ -43,7 +43,7 @@ impl BufferSlot {
 
 /// Where one slot's samples live: an offset and a length within the one allocation.
 ///
-/// ADR-0041 clause 13. Both are in **samples**, not frames: a region holds `c * Q`
+/// ADR-0041. Both are in **samples**, not frames: a region holds `c * Q`
 /// samples of one signal, and the kernel that reads it is told the channel count
 /// separately, so a length in frames would have to be multiplied back out at every
 /// binding.
@@ -104,7 +104,7 @@ impl BufferRegion {
 
     /// Whether two regions share any sample.
     ///
-    /// ADR-0041 clause 14 strengthens ADR-0005 clause 8's structural check to this:
+    /// ADR-0041 strengthens ADR-0005's structural check to this:
     /// with mixed widths, two *distinct* slots can still intersect, so identity is no
     /// longer the question and partial overlap is a defect the equal-slot arena could
     /// not represent.
@@ -288,7 +288,7 @@ impl NoteSlot {
 
 /// When a control a caller moves takes effect.
 ///
-/// ADR-0001 splits this deliberately, in clause 14 as ADR-0043 restated it:
+/// ADR-0001 splits this deliberately, as ADR-0043 restated it:
 /// *sample-positioned* effects — note-on, note-off, gate, retrigger — occur at the offset
 /// its **render position** names within the quantum that renders it, while the
 /// *control-rate* response begins at the first quantum boundary at or after that position. The split is a property of the **effect**, not of the message that carried
@@ -298,10 +298,10 @@ impl NoteSlot {
 #[must_use]
 pub enum ControlRate {
     /// Evaluated once per quantum, at the boundary at or after the event's render
-    /// position (clause 13).
+    /// position.
     Quantum,
     /// Applied at the offset the event's render position names inside the quantum that
-    /// renders it (clause 14, as ADR-0043 restated it).
+    /// renders it.
     Sample,
 }
 
@@ -401,7 +401,7 @@ pub(crate) enum NodeRole {
 
 /// One step of the schedule: which kernel runs, over which slots.
 ///
-/// This is what [ADR-0004](../../docs/decisions/ADR-0004-native-node-representation.md)
+/// This is what ADR-0004
 /// means by a prepared function table. The kernel is resolved from the node's kind once,
 /// at admission; the render loop calls through the pointer and never learns what kind of
 /// node it just ran. Adding a node kind adds a kernel and a registry entry, and adds
@@ -416,7 +416,7 @@ pub struct NodeStep {
     out: BufferSlot,
     /// The layout of the signal it writes.
     ///
-    /// ADR-0041 clause 4: a kernel is **told** how many channels it has, and this is
+    /// ADR-0041: a kernel is **told** how many channels it has, and this is
     /// where the count comes from — the node's own output port, resolved at admission,
     /// rather than the stream's layout or the width of the region divided by the quantum.
     out_layout: ChannelLayout,
@@ -725,7 +725,7 @@ impl PartialEq for NodeStep {
 /// Three variants, and none of them is a node kind: a node kernel, the renderer's own
 /// boundary, and — since `P07-S001` — the composition of one modulation edge into one
 /// parameter row. The Phase 1 shape had one variant per node kind, which is what ADR-0004
-/// clause 2 rejects: a node addition was a new arm inside the quantum loop.
+/// rejects: a node addition was a new arm inside the quantum loop.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanOp {
     /// Capture the last frame (`frame 63`) of a main-walk control output for the next
@@ -743,13 +743,13 @@ pub enum PlanOp {
     Modulate(ModulationStep),
     /// Write one region to the stream.
     ///
-    /// **One** operation, not one per channel: since ADR-0041 clause 11 a signal whose
+    /// **One** operation, not one per channel: since ADR-0041 a signal whose
     /// layout is the stream's occupies one interleaved region, and matching the host's
     /// arrangement is a contiguous copy rather than the per-channel strided writes the
     /// planar renderer performed. What made a conversion visible before was that a mono
     /// signal reaching a stereo output compiled to two of these; it is now the widening
     /// operation upstream that carries it, which is a scheduled node with an identity
-    /// under clause 9 rather than a shape the output happens to have.
+    /// under the rule rather than a shape the output happens to have.
     Output {
         /// The region to write out, `Q` frames of the stream's channels.
         source: BufferSlot,
@@ -925,7 +925,7 @@ impl TapSlot {
 /// What a declared tap names in the compiled plan: a stable signal point.
 ///
 /// `SOUND-INV-022`: present whether or not anything subscribes, and passive — it is the
-/// region the tapped node writes, read after the quantum renders. ADR-0005 clause 6 makes
+/// region the tapped node writes, read after the quantum renders. ADR-0005 makes
 /// it a **reader** of that region, so the arena keeps the region live to the end of the
 /// quantum rather than handing it to a later chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1243,7 +1243,7 @@ pub struct ParameterTarget {
     ///
     /// Compiled from what the node kind declares, so the renderer reads it rather than
     /// deciding it. A gate is [`ControlRate::Sample`] however it was addressed, which is
-    /// what keeps ADR-0001 clause 14 from being violable by choosing another payload.
+    /// what keeps ADR-0001 from being violable by choosing another payload.
     pub rate: ControlRate,
 }
 
@@ -1285,7 +1285,7 @@ impl TuningSlot {
     }
 }
 
-/// One prepared sample of a plan, by index (ADR-0026 clause 3).
+/// One prepared sample of a plan, by index (ADR-0026).
 ///
 /// The sampler's counterpart of [`TuningSlot`]: the sample's bytes are charged once to the
 /// plan and one of these is charged per sampler node, and it carries the plan identity for
@@ -1497,7 +1497,7 @@ pub struct CompiledPlan {
     ops: Vec<PlanOp>,
     /// Where each slot's samples live, indexed by [`BufferSlot`].
     ///
-    /// ADR-0041 clause 2: the plan records the position, because slot width is `c * Q`
+    /// ADR-0041: the plan records the position, because slot width is `c * Q`
     /// and multiplying an index by the quantum no longer describes anything.
     regions: Vec<BufferRegion>,
     prepared_scripts: Vec<crate::script::PreparedScript>,
@@ -1533,7 +1533,7 @@ pub struct CompiledPlan {
     /// scales colliding on one would silently share a table and resolve every key of the
     /// second through the first.
     prepared_tunings: Vec<crate::tuning::PreparedTuning>,
-    /// The distinct prepared samples this plan's samplers read (ADR-0026 clause 3).
+    /// The distinct prepared samples this plan's samplers read (ADR-0026).
     ///
     /// Deduplicated at admission by comparing the frames, as the tunings are; the frames
     /// sit behind an `Arc`, so a clone of the plan shares them.
@@ -1557,7 +1557,7 @@ pub struct CompiledPlan {
     predicted_quantum_cost_ratio: crate::quantities::CostRatio,
     /// The release-hold entitlement admitted to each note-on producer, in the same order.
     ///
-    /// ADR-0046 clause 6 partitions `release_hold_capacity` into disjoint per-producer
+    /// ADR-0046 partitions `release_hold_capacity` into disjoint per-producer
     /// entitlements at plan admission, and "no producer borrows another's unused holds".
     /// Carried beside the identity ranges rather than derived from them, because they
     /// bound different things: a range bounds occurrences, an entitlement bounds
@@ -2198,7 +2198,7 @@ impl CompiledPlan {
     ///
     /// A **count**, not a size: since ADR-0041 the buffers differ in width, so the
     /// memory the arena takes is [`Self::arena_samples`] and this is what the schedule
-    /// and the conversion accounting speak of — clause 9's "the plan's buffer count".
+    /// and the conversion accounting speak of — the "plan's buffer count".
     pub const fn buffer_count(&self) -> usize {
         self.regions.len()
     }
@@ -2219,7 +2219,7 @@ impl CompiledPlan {
 
     /// How many samples the arena holds: the greatest `offset + length` assigned.
     ///
-    /// ADR-0041 clause 13's **exclusive end**, which is the only reading that yields a
+    /// ADR-0041's **exclusive end**, which is the only reading that yields a
     /// sample count. The renderer allocates exactly this, and admission reports it.
     #[must_use]
     pub fn arena_samples(&self) -> usize {
@@ -2615,7 +2615,7 @@ impl CompiledPlan {
             NoteMagnitude::Lane => {
                 Some(crate::quantities::ParameterValue::saturating(lane.as_f32()))
             }
-            // ADR-0026 clause 2: the on edge, unless the destination is a sampler whose one
+            // ADR-0026: the on edge, unless the destination is a sampler whose one
             // zone the key or the velocity does not select — then nothing is written, the
             // note plays nothing on it, and the renderer counts the note as outside the
             // zone. Read from the prepared record the plan already holds, so the audio
@@ -2802,9 +2802,9 @@ impl CompiledPlan {
     ///
     /// Copied in at admission, like every other capacity the renderer's side needs, because
     /// `HOST-INV-001` keeps the profile away from the audio thread. It is not
-    /// [`Self::max_events_per_quantum`]: ADR-0046 clause 1 partitions that cap across four
+    /// [`Self::max_events_per_quantum`]: ADR-0046 partitions that cap across four
     /// producers, and the compiled class spends only its own share. Validating a schedule
-    /// against the cap would admit a plan that faults at publication, which clause 3 forbids
+    /// against the cap would admit a plan that faults at publication, which the rule forbids
     /// — a compiled runtime miss is a producer defect, so it has to be impossible for an
     /// admitted plan.
     pub const fn compiled_event_share(&self) -> EventCount {
@@ -2822,9 +2822,9 @@ impl CompiledPlan {
     /// The release-hold entitlement admitted to each note-on producer, in declaration
     /// order.
     ///
-    /// ADR-0046 clause 6's disjoint partition of `release_hold_capacity`. A compiled
-    /// producer's entry is zero: clause 6 gives a compiled release the plan entitlement
-    /// clause 4 established, so it needs no hold.
+    /// ADR-0046's disjoint partition of `release_hold_capacity`. A compiled
+    /// producer's entry is zero: the rule gives a compiled release the plan entitlement
+    /// the rule established, so it needs no hold.
     pub fn note_producer_holds(&self) -> &[EventCount] {
         &self.note_producer_holds
     }

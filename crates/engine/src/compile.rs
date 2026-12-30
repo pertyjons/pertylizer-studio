@@ -136,7 +136,7 @@ pub fn compile(ir: &GraphIr, config: &RenderConfig) -> CompileOutcome {
 
 /// Compile under a chosen arena policy.
 ///
-/// Crate-private, and [`ArenaPolicy::NoReuse`] exists for ADR-0005 clause 8's
+/// Crate-private, and [`ArenaPolicy::NoReuse`] exists for ADR-0005's
 /// behavioural check alone: the same plan compiled both ways must render bit-identical
 /// audio. It is not reachable from a host profile and is not a supported configuration.
 pub(crate) fn compile_with(
@@ -450,9 +450,9 @@ fn build_report(
 /// field never reaches an assignment, and still owes a scratch row. Once lowering has run,
 /// the exact figure is the assignment's own extent and this bound is not consulted.
 ///
-/// Samples rather than buffers since ADR-0041 clause 2: `Q` per producing node, plus
+/// Samples rather than buffers since ADR-0041: `Q` per producing node, plus
 /// `c * Q` for the widening a mono signal reaching a wider output needs — one operation,
-/// not one per channel, which is clause 8. Two earlier revisions of this bound were wrong
+/// not one per channel, which is the rule. Two earlier revisions of this bound were wrong
 /// in the same direction: one counted only the producing nodes, so a stereo plan was
 /// admitted against a budget it then allocated past, and one kept counting buffers after
 /// the report started reading samples, which understated a refused plan's scratch row by
@@ -479,7 +479,7 @@ fn arena_upper_bound(ir: &GraphIr, profile: &HostProfile) -> u64 {
                     .saturating_mul(u64::from(ir.scope_voice_instances(n.scope()).get())),
             )
         });
-    // **Samples**, not buffers, since ADR-0041 clause 2: an authored node writes `Q` and
+    // **Samples**, not buffers, since ADR-0041: an authored node writes `Q` and
     // the widening writes `c * Q`, so a count of regions no longer describes an amount of
     // memory. Reporting one where the other is expected is what makes a refused plan's
     // scratch row wrong by a factor of the quantum.
@@ -492,8 +492,8 @@ fn arena_upper_bound(ir: &GraphIr, profile: &HostProfile) -> u64 {
 
 /// How many operations the **compiler** adds beyond the authored nodes, at most.
 ///
-/// **One**, where a mono signal is widened at the output — ADR-0041 clause 8 makes the
-/// widening a single operation writing one `c * Q` region, where ADR-0002 clause 7 gave
+/// **One**, where a mono signal is widened at the output — ADR-0041 makes the
+/// widening a single operation writing one `c * Q` region, where ADR-0002 gave
 /// each further channel its own. It is both a buffer and a prepared record, so it costs
 /// what an operation costs. Only an output something reaches is widened: lowering skips
 /// one with no incoming edge, so charging it would refuse a plan that fits. An unreached
@@ -685,7 +685,7 @@ fn build_rows(
         ResourceAmount::Voices(limits.voices().max_active_voices()),
         IrObject::Plan,
     );
-    // ADR-0047 clause 3's identity partition covers a **superset** of the hold partition —
+    // ADR-0047's identity partition covers a **superset** of the hold partition —
     // every note-on needs an occurrence while only some need a hold — so it sums every
     // producer, compiled included. The plan's own `held_notes` is the larger of the two
     // claims it can make about itself, and a producer set that outran it would be a plan
@@ -803,7 +803,7 @@ fn build_rows(
     // statically knowable events, and data-dependent expansion is admitted separately — so
     // it is checked against the compiled producer's share rather than against the cap the
     // shares partition. Checking it against the cap would admit a plan that exceeds its
-    // entitlement and then faults at publication, which ADR-0046 clause 3 forbids: a
+    // entitlement and then faults at publication, which ADR-0046 forbids: a
     // compiled runtime miss is a producer defect, so an admitted plan must not reach one.
     let row_compiled_event_share = ResourceRow::new(
         ResourceField::CompiledEventShare,
@@ -812,7 +812,7 @@ fn build_rows(
         IrObject::Plan,
     );
 
-    // ADR-0051 clause 1's catch-up batch, which `HOST-INV-022` makes the session share's
+    // ADR-0051's catch-up batch, which `HOST-INV-022` makes the session share's
     // bounded contributor. A locate restores **every** prepared target at once, so the
     // batch's size *is* the plan's addressable-parameter count at every legal locate position
     // — one row per control per node, which is exactly how `parameter_addresses` is lowered
@@ -832,14 +832,14 @@ fn build_rows(
                 .count()
         }) as u64)
     });
-    // Plus **one** for ADR-0050 clause 5's boundary mass release, which ADR-0046 clause 6
+    // Plus **one** for ADR-0050's boundary mass release, which ADR-0046
     // charges to the same share as a single bounded operation rather than as one event per
     // voice. It is published into the same quantum as the batch, so a plan whose catch-up
     // exactly filled the share would overrun at the first seek — and a share overrun is a
     // contract violation that ends the stream, not a load condition it recovers from.
     //
     // Like the compiled row above, this one reports a plan-derived request rather than the
-    // profile's value on both sides, **and it is refused**. ADR-0046 clause 1 requires plan
+    // profile's value on both sides, **and it is refused**. ADR-0046 requires plan
     // admission to check "the maximum destination contribution of one complete eligible
     // session/transport snapshot, including the largest catch-up batch over every legal
     // locate position in that plan", and the paragraph above is why that maximum is one
@@ -853,7 +853,7 @@ fn build_rows(
         IrObject::Plan,
     );
 
-    // ADR-0046 clause 6's hold partition, summed across the plan's **non-compiled** note-on
+    // ADR-0046's hold partition, summed across the plan's **non-compiled** note-on
     // producers, and emitted here because `ResourceField::ALL` puts it after the release
     // share. Checking one source at a time is not admission: two that each fit can together
     // exceed the capacity. A compiled producer contributes nothing — its
@@ -1056,9 +1056,9 @@ impl ScratchWriteWidths {
 
 /// The arena and the carries this plan needs, in bytes.
 ///
-/// The carries are the one part that computes exactly: ADR-0001 clause 5 sizes both
-/// at `maximum_block_size + Q` frames, and clause 6 primes the output one. The arena is
-/// its **extent** in samples — ADR-0041 clause 13 — rather than a buffer count times the
+/// The carries are the one part that computes exactly: ADR-0001 sizes both
+/// at `maximum_block_size + Q` frames, and the rule primes the output one. The arena is
+/// its **extent** in samples — ADR-0041 — rather than a buffer count times the
 /// quantum, because since that record its regions differ in width.
 pub(crate) fn scratch_bytes(
     profile: &HostProfile,
@@ -1133,7 +1133,7 @@ pub(crate) fn scratch_bytes(
 /// It makes no *node* decisions either. What a kind declares — its ports, its controls,
 /// its prepared data, its kernel, whether it may run in place — comes from
 /// [`crate::node`], so this function is the same code for a plan of sines and a plan of
-/// filters. That is ADR-0004 clause 2 one layer below the render loop.
+/// filters. That is ADR-0004 one layer below the render loop.
 struct Lowered {
     id: crate::plan::PlanId,
     ops: Vec<PlanOp>,
@@ -1415,7 +1415,7 @@ fn lower(
         if let Some(authored) = ir.node(*id) {
             node_timings.push((*id, ir.timing(authored, rate)));
         }
-        // ADR-0041 clause 5: the channel count is a property of the port, so the width of
+        // ADR-0041: the channel count is a property of the port, so the width of
         // the region the node writes comes from the port table rather than from the
         // stream. Every authored kind declares a mono output today; asking the port is
         // what makes that a fact about the node rather than an assumption here.
@@ -2128,7 +2128,7 @@ fn lower(
     // ADR-0005: lowering emits one buffer per value; the arena decides which of them
     // share storage, once, here. The render loop reads slot indices and learns nothing
     // about it.
-    // ADR-0005 clause 6: a tapped value is read after the schedule, so its region stays
+    // ADR-0005: a tapped value is read after the schedule, so its region stays
     // live to the end of the quantum. The taps' virtual slots are what the arena pins.
     let tapped: Vec<usize> = taps.iter().map(|tap| tap.region.index()).collect();
     let assignment = arena::assign(&state.ops, &state.widths, policy, &tapped);
@@ -2283,10 +2283,10 @@ fn lower_output(
         })
         .copied();
 
-    // ADR-0041 clauses 2 and 8: a signal of `c` channels occupies **one** region of
+    // ADR-0041: a signal of `c` channels occupies **one** region of
     // `c * Q` samples, so a mono signal reaching a wider port is widened by one scheduled
     // operation that duplicates each sample into both channels of one wider region —
-    // not, as ADR-0002 clause 2 had it, by one buffer and one operation per channel.
+    // not, as ADR-0002 had it, by one buffer and one operation per channel.
     let out = match widening {
         Some(widening) => {
             let copy = node::copy_descriptor();

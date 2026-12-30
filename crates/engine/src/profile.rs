@@ -118,7 +118,7 @@ pub enum ProfileError {
 
     /// The four producer shares do not fit the per-quantum cap.
     ///
-    /// ADR-0046 clause 1. The shares partition `max_events_per_quantum`, and any
+    /// ADR-0046. The shares partition `max_events_per_quantum`, and any
     /// difference between their sum and the cap is unusable slack rather than an
     /// unnamed seventh share. A sum *above* the cap is the failure: it would let
     /// conforming producers jointly overfill a quantum that each of them fit.
@@ -132,7 +132,7 @@ pub enum ProfileError {
 
     /// The live share cannot cover a complete ingress snapshot.
     ///
-    /// ADR-0046 clause 3 says an accepted queue entry "waits only for its destination to
+    /// ADR-0046 says an accepted queue entry "waits only for its destination to
     /// enter the horizon" — never for publication capacity — and its failure-mode audit
     /// enumerates the case where every accepted entry is due at one boundary. The whole
     /// queue can therefore be eligible in one pass, so the live share must cover the
@@ -171,7 +171,7 @@ pub enum ProfileError {
 
     /// A checked event total that cannot be represented at all.
     ///
-    /// ADR-0046 clause 1 requires every multiplication and conversion to be checked.
+    /// ADR-0046 requires every multiplication and conversion to be checked.
     /// Reaching this is not a load condition: the profile asks for more events than an
     /// `EventCount` can name, so no capacity could satisfy it. The total is named
     /// because three different ones can arrive here, and reporting one of them as
@@ -184,7 +184,7 @@ pub enum ProfileError {
 
     /// The release share cannot redeem every hold it admits.
     ///
-    /// ADR-0046 clause 1's `release_event_share >= release_hold_capacity`. Every
+    /// ADR-0046's `release_event_share >= release_hold_capacity`. Every
     /// outstanding non-compiled hold must be able to redeem an individual release
     /// into one destination quantum, so a release share below the hold capacity
     /// admits an obligation it cannot discharge.
@@ -198,7 +198,7 @@ pub enum ProfileError {
 
     /// The scheduled-event window is below the compiled callback floor.
     ///
-    /// ADR-0046 clause 1: `max_scheduled_events_in_flight` covers
+    /// ADR-0046: `max_scheduled_events_in_flight` covers
     /// `compiled_event_share * max_quanta_per_callback`, so one callback's worth of
     /// compiled entitlement can always be published. Carry can reduce how many quanta
     /// a particular callback renders but cannot raise that maximum.
@@ -329,7 +329,7 @@ impl HostCapabilities {
     ) -> Result<Self, ProfileError> {
         // A device reporting a zero-frame maximum block can serve no callback.
         // There is deliberately **no upper bound and no lower bound in terms of
-        // `Q`**: the queried value sizes the carries, and ADR-0001 clause 6 primes
+        // `Q`**: the queried value sizes the carries, and ADR-0001 primes
         // the output carry so that a host whose largest block is smaller than one
         // quantum is supported unchanged.
         if maximum_block_size.as_u64() == 0 {
@@ -347,7 +347,7 @@ impl HostCapabilities {
 
     /// The most quanta one callback can render, `ceil(maximum_block_size / Q)`.
     ///
-    /// **Derived, never taken.** ADR-0046 clause 1 multiplies event capacities by this,
+    /// **Derived, never taken.** ADR-0046 multiplies event capacities by this,
     /// and requires it to be a `QuantumCount` rather than a raw count so the
     /// multiplication cannot silently mix units. It is a maximum: the renderer's carry
     /// can leave a particular call rendering fewer quanta, but nothing can make a call
@@ -506,7 +506,7 @@ impl VoiceLimits {
     }
 }
 
-/// ADR-0046 clause 1's disjoint producer shares, and the release-hold capacity.
+/// ADR-0046's disjoint producer shares, and the release-hold capacity.
 ///
 /// The shares **partition** `max_events_per_quantum`: every renderer event is charged
 /// to exactly one of them, no producer borrows another's unused entitlement, and any
@@ -643,7 +643,7 @@ impl EventLimits {
             u64::from(performance_ingress_capacity.get()),
         )?;
 
-        // ADR-0046 clause 1: the shares partition the cap. A sum above it would let
+        // ADR-0046: the shares partition the cap. A sum above it would let
         // four individually conforming producers jointly overfill one quantum, which is
         // the joint peak the partition exists to make safe.
         let sum = shares
@@ -658,7 +658,7 @@ impl EventLimits {
             });
         }
 
-        // ADR-0046 clause 3's live-share lower bound. The bound is the queue's **whole
+        // ADR-0046's live-share lower bound. The bound is the queue's **whole
         // depth**, not a typical occupancy, and that is not conservatism: the record's
         // failure-mode audit enumerates "every accepted ingress event is late and
         // converges on one boundary", and its producer table says an accepted entry
@@ -1011,7 +1011,7 @@ impl RenderLimits {
             block_floor
         };
 
-        // ADR-0046 clause 1's partition of `max_events_per_quantum`. The numbers are
+        // ADR-0046's partition of `max_events_per_quantum`. The numbers are
         // chosen (ADR-0116) and sum to the cap exactly. The session share covers ADR-0051's
         // catch-up, one event per addressable parameter plus one: twice the 64 a whole
         // project's mixer reached.
@@ -1023,7 +1023,7 @@ impl RenderLimits {
             EventCount::limit(40)?,
         )?;
 
-        // ADR-0046 clause 1: the window is the compiled floor **plus**
+        // ADR-0046: the window is the compiled floor **plus**
         // headroom, using checked addition. Taking the larger of the two instead would
         // leave zero headroom exactly when the compiled product reached the headroom's
         // own size. The 4,096 is a memory choice.
@@ -1212,7 +1212,7 @@ impl HostProfile {
             });
         }
 
-        // ADR-0046 clause 1's compiled floor. It spans both halves — the share is a
+        // ADR-0046's compiled floor. It spans both halves — the share is a
         // limit and the block size is a capability — so it belongs here rather than in
         // either group, for the same reason the horizon floor does.
         let quanta = capabilities.max_quanta_per_callback()?;
@@ -1232,7 +1232,7 @@ impl HostProfile {
             });
         }
 
-        // ADR-0046 clause 1 requires every product and conversion to be checked, and this
+        // ADR-0046 requires every product and conversion to be checked, and this
         // is the sealed batch's. It is **not** the relation requiring a store to cover
         // this extent: that store is the publication arbiter's, and its preparation is where
         // the coverage is asserted. The two stay separate because construction can only

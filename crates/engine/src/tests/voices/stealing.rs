@@ -95,7 +95,7 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
 
 #[test]
 fn a_full_producer_takes_the_oldest_voice_fades_it_and_starts_the_new_note_when_the_fade_ends() {
-    // ADR-0058 clauses 3 and 4 on a two-voice plan: A and B hold both voices when C arrives
+    // ADR-0058 on a two-voice plan: A and B hold both voices when C arrives
     // at `p`. A is the oldest, so A's voice fades linearly over 128 frames from `p` while B
     // plays on, and at `p + 128` the voice is reset and C starts on it as a fresh note. The
     // oracle is three single-note renders combined sample for sample — A alone scaled by
@@ -354,7 +354,7 @@ fn legato_counts_only_sounding_events_and_delivers_only_the_final_release_veloci
 
 #[test]
 fn a_same_note_policy_retriggers_the_held_key_at_once_and_without_a_fade() {
-    // ADR-0058 clause 4's retrigger: A holds key 60, B holds 67, and a second note on key 60
+    // ADR-0058's retrigger: A holds key 60, B holds 67, and a second note on key 60
     // arrives with the producer full. Under `SameNote` it takes A's voice at its own
     // position with no fade and no reset — the gate falls and rises before one frame is
     // written, so the envelope re-attacks from the level it stood at, here full — so the only
@@ -399,7 +399,7 @@ fn a_same_note_policy_retriggers_the_held_key_at_once_and_without_a_fade() {
 
 #[test]
 fn the_taken_voice_is_reset_so_the_new_note_attacks_from_silence() {
-    // ADR-0058 clause 4's reset, made audible by an attack: on the taken voice the new note
+    // ADR-0058's reset, made audible by an attack: on the taken voice the new note
     // must climb from zero as a fresh voice does. Without the reset the envelope would still
     // be held at full level and a gate re-asserted on it is not an edge, so the new note
     // would start at full level instead. The oracle is the same fresh-voice shift as above.
@@ -744,7 +744,7 @@ fn a_plan_declaring_no_stealing_refuses_a_full_producer_as_before() {
 
 #[test]
 fn a_steal_whose_expansion_overruns_the_compiled_share_is_refused_at_preparation() {
-    // ADR-0058 clause 7: the reset and the new note land `fade` frames after the note-on,
+    // ADR-0058: the reset and the new note land `fade` frames after the note-on,
     // and they are charged against the compiled share there. Fill that quantum with the
     // share's worth of writes and the source stream still admits — each quantum holds no
     // more than the share — but the expansion puts two more into it, and preparation

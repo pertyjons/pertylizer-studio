@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn the_boundary_release_reaches_only_the_producers_the_activation_names() {
-    // ADR-0046 clause 6's scope, which ADR-0050 clause 5 inherits: a seek moves plan time, it
+    // ADR-0046's scope, which ADR-0050 inherits: a seek moves plan time, it
     // does not lift a performer's finger. The plan here declares one producer, so the scope
     // is that one; the property under test is that the scope is *carried* rather than
     // assumed, which is what a later live producer will depend on.
@@ -355,11 +355,11 @@ fn compiled_and_live_producers() -> CompiledPlan {
 
 #[test]
 fn the_release_scope_is_the_compiled_producer_alone() {
-    // ADR-0050 clause 5 ends the notes of "a producer whose schedule the activation
+    // ADR-0050 ends the notes of "a producer whose schedule the activation
     // replaces", and an activation replaces an `AdmittedCompiledStream` — nothing else. A
     // scope naming every declared producer would, once a non-compiled one can sound a note,
     // cut a performer's note on a seek: a seek moves plan time, it does not lift a finger. An
-    // independent review found the over-wide scope, and clause 8 already puts a non-compiled
+    // independent review found the over-wide scope, and the rule already puts a non-compiled
     // producer out of this record's reach.
     let plan = compiled_and_live_producers();
     let (mut control, _renderer) =

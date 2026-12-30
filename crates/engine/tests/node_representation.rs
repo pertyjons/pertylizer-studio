@@ -1,7 +1,7 @@
 //! P02-T005: prepared data is separated from mutable state, and the loop dispatches.
 //!
-//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md) clause
-//! 5 is the claim under test: a kernel takes prepared data, mutable state, and slots, and
+//! ADR-0004
+//! is the claim under test: a kernel takes prepared data, mutable state, and slots, and
 //! **never `&self`**. Two consequences follow, and neither is visible in a render that
 //! uses one plan once — which is why they are checked here rather than assumed:
 //!
@@ -94,7 +94,7 @@ fn one_plan_serves_two_independent_states() {
     // this test on its own would also pass if the phase lived in that copied table.
     // What rules that out is the *pair*: `rendering_a_plan_does_not_change_the_plan`
     // fails the moment a kernel writes state into its prepared record, and this one
-    // fails if two streams share one. Neither is the zero-copy sharing ADR-0004 clause 5
+    // fails if two streams share one. Neither is the zero-copy sharing ADR-0004
     // points at — one prepared node serving many states without copying is Phase 6's
     // voice pool, and there is no pool here to check it with.
     let plan = admit(
@@ -247,7 +247,7 @@ fn a_gain_reading_its_own_slot_scales_rather_than_silences() {
          checks nothing about the in-place path"
     );
 
-    // Offline, so the `Q` frames of silence ADR-0001 clause 6 primes the carry with are
+    // Offline, so the `Q` frames of silence ADR-0001 primes the carry with are
     // trimmed by the alignment the offline path owns rather than counted as a result.
     let rendered = render_offline(
         plan,
@@ -264,7 +264,7 @@ fn a_gain_reading_its_own_slot_scales_rather_than_silences() {
 
 #[test]
 fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
-    // ADR-0002 clause 7's operation is a node step like any other after P02-T005: it has
+    // ADR-0002's operation is a node step like any other after P02-T005: it has
     // prepared data, a state record, and a kernel resolved from the same registry. What
     // it must not have is a special case in the loop.
     let plan = admit(

@@ -51,7 +51,7 @@ pub(super) fn compiled_only() -> PlanDeclarations {
         note_producers: vec![NoteProducerDeclaration {
             compiled: true,
             simultaneous_notes: HeldNoteCount::measured(4),
-            // ADR-0046 clause 6: a compiled release uses the plan entitlement clause 4
+            // ADR-0046: a compiled release uses the plan entitlement the rule
             // established, so a compiled producer declares no hold.
             simultaneous_holds: EventCount::NONE,
         }],
@@ -62,7 +62,7 @@ pub(super) fn compiled_only() -> PlanDeclarations {
 /// A plan whose only note producer is live.
 ///
 /// **Deliberately a different plan from [`compiled_only`], not a second producer inside
-/// one.** ADR-0051 clause 6 leaves a scalar gate reached by two producers with no ownership
+/// one.** ADR-0051 leaves a scalar gate reached by two producers with no ownership
 /// law: ending either producer's note writes `ZERO` to the gate they share and cuts the
 /// other's with it, and the rule forbids more than one producer *emitting* onto a gate
 /// rather than only both sounding at once. So no plan that a fixture here renders may carry

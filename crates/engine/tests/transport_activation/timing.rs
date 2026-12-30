@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn the_effective_point_is_the_same_under_every_host_partition() {
-    // ADR-0050 clause 1's central property: the boundary is a function of the requested time,
+    // ADR-0050's central property: the boundary is a function of the requested time,
     // `Q` and the clock alone, so it does not depend on how the host chops its callbacks.
     // The falsifier is direct — the same activation landing on a different output frame under
     // a different partition — and it is what rules out "the start of the next render call",
@@ -24,9 +24,9 @@ fn the_effective_point_is_the_same_under_every_host_partition() {
         );
     }
 
-    // And it landed where clause 1 says: the requested time is not on a boundary, so it
+    // And it landed where the rule says: the requested time is not on a boundary, so it
     // snapped forward to one, and the output shows it `Q` frames later than that — the
-    // stream's declared latency, which clause 2 leaves alone.
+    // stream's declared latency, which the rule leaves alone.
     let sounding = reference
         .iter()
         .position(|sample| *sample > 0.5)
@@ -40,7 +40,7 @@ fn the_effective_point_is_the_same_under_every_host_partition() {
 
 #[test]
 fn a_late_activation_takes_effect_at_the_clock_and_is_counted() {
-    // ADR-0050 clause 1's preserving clamp for an activation. Building is off-thread work of
+    // ADR-0050's preserving clamp for an activation. Building is off-thread work of
     // unbounded duration, so a candidate can be finished after its requested time has passed;
     // it then activates at the clock, and the counter is what makes that attributable rather
     // than leaving a seek that felt sluggish unexplained.
@@ -95,7 +95,7 @@ fn a_late_activation_takes_effect_at_the_clock_and_is_counted() {
 
 #[test]
 fn a_refused_call_adopts_nothing_even_when_the_boundary_is_the_clock() {
-    // ADR-0050 clause 3: a refusal leaves the stream exactly as it was. The boundary-at-the-
+    // ADR-0050: a refusal leaves the stream exactly as it was. The boundary-at-the-
     // clock branch used to adopt **before** the call was validated, so a caller that crossed
     // two streams' halves — or retried after a fault — got the error it deserved *and* a
     // stream that had already seeked. An independent review found it, and this is the shape
@@ -159,7 +159,7 @@ fn a_refused_call_adopts_nothing_even_when_the_boundary_is_the_clock() {
 #[test]
 fn a_fault_in_either_half_of_a_split_silences_the_whole_callback() {
     // The host-profile specification's terminal contract is silence over the **complete**
-    // current callback. ADR-0050 clause 4 renders a crossing block as two calls, and a
+    // current callback. ADR-0050 renders a crossing block as two calls, and a
     // sub-call can only silence its own span — so a fault in the tail used to leave the
     // already-rendered head audible in the same callback. An independent review found it.
     //
@@ -217,7 +217,7 @@ fn a_fault_in_either_half_of_a_split_silences_the_whole_callback() {
 
 #[test]
 fn a_withdrawn_candidate_leaves_the_partition_exactly_as_it_found_it() {
-    // ADR-0050 clause 3's withdrawal, and the property that makes "a failed or abandoned
+    // ADR-0050's withdrawal, and the property that makes "a failed or abandoned
     // build costs nothing" checkable rather than asserted. The candidate is stamped against a
     // **working copy** of the minter; withdrawing drops the copy, and the authoritative table
     // never saw the mints.
@@ -408,7 +408,7 @@ fn a_block_the_renderer_cannot_serve_adopts_nothing() {
 
 #[test]
 fn snapping_to_a_boundary_is_not_lateness() {
-    // ADR-0050 clause 1 defines a late activation as one whose requested time the clock has
+    // ADR-0050 defines a late activation as one whose requested time the clock has
     // already passed — the candidate was finished too slowly, which is the only thing the
     // counter is for. **Activating later than the requested time is not the same thing**:
     // every request that does not fall on a quantum boundary does that by construction.
@@ -460,7 +460,7 @@ fn an_adoption_never_happens_in_a_call_that_renders_no_quantum() {
     // publication pass. A call served entirely from the carry opens a window of no quanta,
     // which has no row for it — so adopting there leaves the debt owing, and a second
     // activation adopted at the same clock coalesces two release operations into one charge.
-    // An independent review found it, and clause 7's catch-up will owe its quantum the same
+    // An independent review found it, and the catch-up will owe its quantum the same
     // way.
     //
     // **The rule is that adoption waits for a quantum, not that it waits for the debt.** A
@@ -588,7 +588,7 @@ fn an_activation_offered_after_its_time_has_passed_is_late() {
 
 #[test]
 fn the_minter_stands_still_while_a_candidate_holds_a_snapshot_of_it() {
-    // ADR-0050 clause 3 stamps a candidate against a **copy** of the authoritative table and
+    // ADR-0050 stamps a candidate against a **copy** of the authoritative table and
     // promotes that copy at collection. A stamping committed in between advances generations
     // the copy has never seen, and the promotion would rewind them — after which a later note
     // could be handed an identity that is already live, which is exactly what

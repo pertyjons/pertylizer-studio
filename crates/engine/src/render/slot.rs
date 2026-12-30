@@ -146,7 +146,7 @@ impl SlotState {
 
     /// Re-derive the resolved value and make it the segment's target.
     ///
-    /// ADR-0006 clause 3: a retarget continues from the **current** value, never from the
+    /// ADR-0006: a retarget continues from the **current** value, never from the
     /// previous target, so a write mid-segment cannot jump. A seeded slot — one an adoption
     /// marked — takes the value as a step and clears the mark, which is what makes an
     /// activation's catch-up land in force on its first frame. The add per frame is fixed
@@ -264,7 +264,7 @@ impl SlotState {
     /// quantum's gathering from the law's identity.
     ///
     /// A sum equal to the one in force retargets nothing: the composition runs every
-    /// quantum, and ADR-0006 clause 3 restarts a segment from the current value on every
+    /// quantum, and ADR-0006 restarts a segment from the current value on every
     /// retarget, so a constant modulator under a smoothing policy would otherwise approach
     /// its target by halves and never reach it. Under a step policy the two are the same
     /// value either way.
@@ -370,7 +370,7 @@ impl ModulationLaw {
     /// Returns the raw intermediate: the type's clamp and the finite bound follow in
     /// [`SlotState::resolved`], which is the only caller.
     ///
-    /// Exactly the eight expressions ADR-0007 clause 1 states, in the order it states them,
+    /// Exactly the eight expressions ADR-0007 states, in the order it states them,
     /// and nothing else: no per-target scale, no second threshold, no smoothing. `resolve`
     /// is defined here rather than beside the enum so that the one place a law is applied is
     /// inside the scanned region, and the scan can hold that the kernels' file never calls

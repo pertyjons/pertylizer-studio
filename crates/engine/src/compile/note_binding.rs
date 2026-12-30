@@ -125,7 +125,7 @@ impl Inputs<'_> {
                             has_velocity = true;
                             None
                         }
-                        // ADR-0026 clause 5: an edge, resolved through nothing.
+                        // ADR-0026: an edge, resolved through nothing.
                         NoteMagnitude::KeyNumber
                         | NoteMagnitude::Lane
                         | NoteMagnitude::Trigger

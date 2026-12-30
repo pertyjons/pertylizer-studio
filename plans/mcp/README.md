@@ -5,7 +5,7 @@ The [Linux read-only service](../../crates/studio/README.md#read-a-v2-archive-ov
 is opt-in. The existing Studio and V1 endpoints are unchanged.
 The [lab UI host](../../crates/studio/README.md#let-an-mcp-client-operate-a-lab-window-on-linux)
 inspects and operates a visible lab window under
-[ADR-0110](../../docs/decisions/ADR-0110-lab-ui-automation.md). It has no access to user projects.
+ADR-0110. It has no access to user projects.
 The [Studio pilot](../ui-tooling/README.md) runs locally with the existing driver.
 
 A proposal to merge the three modes into [one MCP interface](single-interface.md) is
@@ -106,7 +106,7 @@ proceed under its other gates. SDK adoption does not enable new service features
 ### 2026-12-16 decision
 
 Upgrade both crates from 3.1.4 to 3.15.0 under the
-[approved negotiation and output schema changes](../../docs/decisions/ADR-0108-mcp-startup.md).
+approved negotiation and output schema changes (ADR-0108).
 The [compatibility record](sdk-compatibility.md) covers the client matrix,
 dependency diff, SDK audit and the limits of the probes. Keep stdio as
 the Studio transport. Recheck the matrix on future SDK changes.
@@ -117,7 +117,7 @@ the Studio transport. Recheck the matrix on future SDK changes.
 |---|---|---|
 | MCP-00 | Upgrade selected, 2026-12-16 | Evaluate the latest stable SDK pair and record the upgrade or deferral decision above. |
 | MCP-01 | [Workflow designed](oscillator.md), 2026-12-16 | Describe the oscillator workflow in UI-only, music-only and combined sessions. Reject any design requiring a window for music, exposing UI control by default or duplicating validation. Include direct and batch authorization. |
-| MCP-02 | [Local delivery prototype and mailbox tests](delivery.md), accepted [ADR-0109](../../docs/decisions/ADR-0109-local-mcp-delivery.md) | Decide host exposure, capabilities, client lifetime, bounded queues, overload, cancellation and ordering. Exercise disconnect, document replacement and a full queue. Distinguish cancellation before dispatch from an already committed edit. |
+| MCP-02 | [Local delivery prototype and mailbox tests](delivery.md), accepted ADR-0109 | Decide host exposure, capabilities, client lifetime, bounded queues, overload, cancellation and ordering. Exercise disconnect, document replacement and a full queue. Distinguish cancellation before dispatch from an already committed edit. |
 | MCP-03a | [In-process rmcp inspection checks](../../crates/studio/src/app/tests/ui_pilot/inspection.rs) pass on synthetic Studio data. Public exposure still requires host qualification and wire approval. | Expose read-only inspection. A music-only session cannot discover or invoke inspection. Querying the visible card leaves focus, scroll and document revision unchanged. |
 | MCP-03b | [Local input checks](../../crates/studio/src/app/tests/ui_pilot/inspection/editing.rs) using MCP-03a and UI-004. External input remains gated. | Enable input separately. Music-only and inspection-only sessions cannot discover or invoke input. Replace or hide the target before dispatch and verify rejection without delivery to another control. |
 | MCP-04 | [Local oscillator comparison](../../crates/studio/src/app/tests/ui_pilot/conformance.rs) passes. There is no headless service. | Run matching fresh fixtures through direct, Studio and headless musical edits. Compare canonical content, affected IDs, diagnostics, history and compile impact. Reject stale writes and exercise failed batch rollback. |
@@ -126,7 +126,7 @@ the Studio transport. Recheck the matrix on future SDK changes.
 
 Phase 10E (`pertylizer@3363410e:plans/v2/master-plan.md#phase-10e-v2-mcp-design-and-service-integration`)
 owns implementation readiness. ADR-0109 resolves the local client model. Preserve P10C-R001 for supported external writes and
-P10C-R003 for recovery consumers. Follow [ADR-0027](../../docs/decisions/ADR-0027-observation-and-analyzer-ownership.md)
+P10C-R003 for recovery consumers. Follow ADR-0027
 for observation. Use local stdio only. Public names and protocol changes still require
 explicit approval. A local
 test harness needs no new MCP contract.

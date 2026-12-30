@@ -1,7 +1,7 @@
-//! Test-only FTZ/DAZ guard verifying arithmetic-environment refusals (ADR-0104 clause 8).
+//! Test-only FTZ/DAZ guard verifying arithmetic-environment refusals (ADR-0104).
 #![allow(
     unsafe_code,
-    reason = "ADR-0104 clause 8: test-only FTZ/DAZ guard verifying arithmetic-environment refusal"
+    reason = "ADR-0104: test-only FTZ/DAZ guard verifying arithmetic-environment refusal"
 )]
 
 #[must_use]

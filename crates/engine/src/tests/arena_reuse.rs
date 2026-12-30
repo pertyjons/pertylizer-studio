@@ -1,5 +1,5 @@
-//! ADR-0005 clause 8's two checks, which are in-crate because one of them needs the
-//! arena policy that clause 9 keeps crate-private.
+//! ADR-0005's two checks, which are in-crate because one of them needs the
+//! arena policy that the rule keeps crate-private.
 //!
 //! The structural check reads the assignment and fails when two overlapping lives share
 //! a slot. The behavioural one compiles the same plan with reuse *disabled* and requires
@@ -90,7 +90,7 @@ fn no_two_overlapping_lives_share_a_slot() {
             // The **reuse** assignment, over the *virtual* operations. Compiling with
             // `NoReuse` produces exactly those, because its mapping is the identity —
             // so running `assign` over them with `Reuse` reproduces the assignment the
-            // compiler made, which is the thing clause 8 asks to be checked. Running it
+            // compiler made, which is the thing the rule asks to be checked. Running it
             // over already-rewritten operations would check a fresh identity mapping
             // against itself and could never fail.
             // Every region in the `NoReuse` plan is one signal's own, so its widths are
@@ -436,7 +436,7 @@ fn the_structural_check_can_fail() {
         "two lives sharing one region while both are live is what this check exists for"
     );
 
-    // ADR-0041 clause 14: identity is no longer the question. Two **distinct** regions
+    // ADR-0041: identity is no longer the question. Two **distinct** regions
     // that overlap in samples are the defect variable widths make possible, and equal
     // slots made unrepresentable — so the check has to catch a partial overlap too.
     let low = crate::plan::BufferRegion::raw(0, quantum * 2);
@@ -563,7 +563,7 @@ fn a_report_says_when_its_arena_row_is_an_upper_bound() {
     );
 }
 
-/// ADR-0005 clause 6, now with a reader to extend a live range through.
+/// ADR-0005, now with a reader to extend a live range through.
 ///
 /// The clause makes an observation tap a **reader**: a signal whose only remaining reader
 /// is a tap is still live, and its region may not be handed to a later chain. Until

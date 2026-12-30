@@ -1,308 +1,49 @@
-# SPEC: Application Operations and Revisions
+# Edits, undo and saving
 
-| Field | Value |
-|---|---|
-| Status | Current |
-| Created | 2026-10-21 |
-| Last reviewed | 2026-12-30 |
-| Based on | ADR-0035, ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0112, ADR-0113 |
-| Invariant prefix | APP |
-| Supersedes | — |
-| Superseded by | — |
+Every change to a project, from a view, MCP or a test, is a `ProjectOperation` in one document
+owner. The code is `crates/project/src/authoring/` and `crates/files/`.
 
-## Scope
+## Edits
 
-Canonical mutation preconditions, revision identity, atomic publication, truthful results and save/open boundaries.
+- **APP-INV-001** — `ProjectRevision` is a random 128-bit number for the opened document and a
+  counter that goes up with each change. It is never saved. As text it is 32 hex digits, `:` and
+  the counter.
+- **APP-INV-002** — A request names the revision it was made for. If the document has changed since,
+  it is refused. An edit is checked as a whole and then published; a refused edit changes nothing.
+- **APP-INV-003** — The result tells the old and the new revision, whether anything changed, the
+  problems, and what was created and affected. An edit that changes nothing makes no undo step.
+- **APP-INV-004** — A compound edit is one undo step or nothing. Deleting something that is still
+  used is refused, and the message names what uses it. An edit that is meant to remove the uses too
+  says so in its type.
+- **APP-INV-005** — An accepted edit is not a promise that it sounds. Studio compiles it separately
+  and shows what cannot play. Another project is read and checked completely before the open one is
+  closed. A project that cannot play still opens for editing and saving.
+- **APP-INV-007** — No operation does a part of its work and leaves out the rest.
 
-## Non-goals
+`SetSongName` sets the name of the song, which can be empty. `SetSongTempo` sets the tempo at the
+start; later tempo changes stay. A playing arrangement goes on from the same beat, and a playing
+pattern loop stops. `SetProjectSeed` sets the seed; a project without one plays with seed 1.
+`CreateSlot`, `BindSlot` and `DeleteSlot` handle the node slots of patterns: a slot has a binding,
+which can be empty, for each placement of its pattern.
 
-No concrete per-tool wire schema, general retry deduplication or durable history encoding.
+A script source and the names of its parameters are saved in one edit. Compilation reads those
+names and never invents new ones.
 
-## Terminology and accepted decisions
+## Undo
 
-OpenInstanceId identifies one admitted application document lifetime. ProjectRevision identifies an immutable
-snapshot in that lifetime. OperationId identifies one admitted operation independently of entities or audio
-sequence numbers.
+The history keeps the whole document before and after each edit; the audio is shared. Undo and
+redo publish such a document as a new revision. They never lower the highest number given out (see
+[Identity](spec-project-stable-identity.md)). A new edit removes what could be redone. Studio
+keeps at most 32 steps, and fewer when they need too much memory, but always one.
 
-The accepted ADRs in Based on own rationale; this specification owns the current
-contract.
+## Saving
 
-## Invariants
+- **APP-INV-006** — Save writes the revision it was asked for. The document counts as saved only
+  when the file is in place, and later edits are still unsaved. Undo back to the saved state counts
+  as saved. A failed save keeps the old file and path. Saves of one document happen in order.
+  Export Copy changes neither the path nor what counts as saved, and cannot write over an open
+  project.
 
-1. **APP-INV-001** — ProjectRevision is (OpenInstanceId, RevisionOrdinal).
-   OpenInstanceId is an application-minted random 128-bit token registered without
-   collision among admitted and retained lifetimes; use at most eight attempts,
-   fail on entropy/collision exhaustion. Reload and concurrent opens always mint
-   new instance tokens even for identical project namespaces. RevisionOrdinal is
-   a checked unsigned 64-bit counter starting at zero, increasing once per
-   canonical commit. Never persist/reuse it as the next open's precondition.
-   Equality identifies the same immutable snapshot within the application lifetime;
-   stale/foreign tokens never gain allocation authority. External token encoding
-   uses 32 lowercase hex instance digits, `:`, canonical decimal ordinal.
-2. **APP-INV-002** — Ordinary mutation requests contain an application-admitted
-   OperationId, instance-qualified ExpectedRevision, closed operation kind and
-   typed payload. OperationId is (OpenInstanceId, checked operation ordinal), a
-   separate newtype/counter starting at one. Validate service authority before
-   admitting a request; malformed/unauthorized requests are boundary rejections,
-   not fabricated document results. For admitted requests serialize expected-base
-   comparison, complete validation and publication. Stage content, allocation,
-   immutable assets and a history effect together; stale/invalid/exhausted work
-   changes none of the published state. Do not infer idempotence or retry safety.
-3. **APP-INV-003** — Every admitted mutation result has OperationId, actual base
-   and result revisions, effect Complete/Partial/None, ordered diagnostics,
-   created references and a deterministic unique
-   affected-reference list. Lists are explicitly empty when empty. Item results
-   exist only for an explicitly non-atomic bulk coordinator. Atomic operations
-   yield Complete on actual change or None on failure/no-op, never Partial.
-   Diagnostic severity does not erase a committed effect. No-op publishes no
-   history or IDs. A nonempty undo/redo history-position change is an actual
-   Application change even if floor reconciliation preserves identical document
-   bytes: it is Complete at a fresh revision, with empty affected/created lists
-   when no authored record changes. Affected references
-   are derived from the actual restored records, not copied
-   from the original receipt; restored identities are affected, not newly minted.
-4. **APP-INV-004** — A compound document operation validates its complete final
-   candidate and commits one revision/history unit or nothing. Every payload
-   schema must declare typed targets, expected ownership, validated values,
-   reference/asset/ID effects and history effect.
-   Creation returns committed IDs; ordinary deletion refuses referenced targets;
-   explicit typed cascades declare and validate affected content. References
-   include editor focus, group membership and exposed ports. A typed deletion
-   operation may explicitly clear/update those editor references atomically with
-   its history effect; ordinary deletion has no silent editor-reference exception.
-   Connection preview/admission share rules for unchanged state. Each concrete
-   operation has a typed payload in `ProjectOperation`, and tests of its admission,
-   refusal and history before a consumer uses it.
-   Session commands, performance events and jobs are separate operation classes.
-5. **APP-INV-005** — A committed edit does not claim to be audible. Studio compiles
-   the committed snapshot on its own. Failed compilation keeps the authored content
-   and shows the failure.
-   Opening another project validates the complete content and assets first.
-   Invalid input is refused and leaves the open project as it was. Valid content
-   that cannot be played still opens for editing and saving; Play then reports
-   why it cannot start. The new document is prepared beside the open one and
-   cannot save until the open one has closed. Studio
-   cancels the old playback when it replaces the document.
-6. **APP-INV-006** — Save captures a canonical revision and assets. Advance the
-   shared saved-revision marker only after successful atomic persistence of that
-   captured revision. Later edits stay dirty. Save As rebinds path only on success;
-   Export Copy changes neither active path nor saved marker. A failed save keeps
-   the previous valid file/path/marker. Serialize active-document save publication
-   in request order per document, preventing an older in-flight save from replacing
-   a newer successful save. Capture is immutable even while editing continues.
-7. **APP-INV-007** — Optional non-atomic bulk jobs declare stop/continue policy
-   and return ordered item outcomes, initial/final revisions and all committed IDs.
-   Their Partial effect means at least one actual commit and at least one failed
-   item; all-no-op is None. They cannot claim reconstruction rollback is atomic.
-   No non-atomic bulk operation exists, so no operation produces
-   `OperationEffect::Partial`. A bulk consumer must specify its
-   concurrency/interleaving and revision policy before introduction.
-
-## Types and ownership
-
-Application Core owns `OpenInstanceId`, `RevisionOrdinal`, `OperationId`, `OperationEffect`,
-`AffectedReference` and `OperationDiagnostic`. Canonical content uses Project Core newtypes. Token strings are
-boundary serialization, not primitive domain parameters. History records a committed change unit with
-base/result, affected identity closure and retained assets.
-
-## Lifecycle and timing
-
-Validate/admit off audio, stage and publish once. Output diagnostics are
-deterministic in validation traversal order. Session identity is checked separately from document identity.
-Undo/redo restores declared content/IDs as a new canonical revision without decreasing allocation high-water.
-Canonical Script name reservations are also non-decreasing allocation history:
-retain committed names, local IDs and cursor across content restoration, including
-while a node is absent from current content or its ScriptStateId changes.
-Conflicting histories refuse rather than renumber. An explicit Script source
-commit stages source text
-and ordered typed `reserve_names` authoring intent together before publication;
-runtime compilation never allocates saved parameter identities. Source-commit
-preparation may derive the explicit names deterministically from the submitted
-source text alone, independently of host/graph state. A parser used for that
-preparation must not publish partial name discovery on failure; preserve the
-text for editing and require explicit name intent or leave it unreserved until a
-later source commit. A canonical compiler reads that published history and
-refuses an unreserved name,
-without writing back a second document revision. Source text may remain valid
-editing-only content when syntax, resource limits or bindings prevent compilation.
-External adapters observe one revision stream.
-
-## Prepared publication
-
-Preparation admits one OperationId and stages all canonical effects without
-publication. A prepared operation is non-cloneable and bound to its actual owner
-and exact expected base. Final reservation rechecks both and holds exclusive
-publication authority; dropping it publishes nothing. Stale/foreign preparation
-cannot allocate committed IDs, append history or overwrite a later revision.
-All fallible canonical work precedes the reservation, which then publishes solely by
-infallible ownership movement. A recorded take is applied the same way, as one ordinary
-edit ([recording specification](spec-recording-takes-and-commit.md)).
-
-## Song name and tempo
-
-`SetSongName` sets the name of the song, which can be empty. `SetSongTempo` sets the tempo
-that the song starts with: the default tempo, and the change at tick zero when there is
-one. Later tempo changes stay. A playing arrangement goes on from the same beat in the new
-tempo. A playing pattern loop stops.
-
-## Project seed and node slots
-
-`SetProjectSeed` sets the project seed as one undoable operation. No operation
-removes a seed. Undo of the edit that set the first seed restores its absence.
-A project without a seed plays with seed 1
-([ADR-0112](../decisions/ADR-0112-setting-the-project-seed.md)).
-
-`CreateSlot` adds a node slot to a pattern with its first lane and exactly one
-binding for every placement of the pattern. A missing, repeated or unknown
-placement refuses. A binding may be explicitly empty. `BindSlot` sets one
-placement's binding to a module of the instrument its track plays; unbinding is
-always allowed. A module created earlier in the same edit cannot be bound.
-`DeleteSlot` removes a slot and its bindings, and refuses if a lane still uses
-the slot after the complete edit ([ADR-0113](../decisions/ADR-0113-node-slots-of-patterns.md)).
-
-## Failure and diagnostics
-
-StaleRevision, StalePreparation, ForeignInstance, InvalidOperation, ReferenceMissing,
-ReferenceInUse, ResourceLimit, CounterExhausted and InternalFailure return None
-after admission with the actual unchanged revision. StalePreparation means the
-history was trimmed after the preparation, even when the canonical
-revision did not change.
-ReferenceMissing means
-the requested typed, role- and owner-qualified target is unavailable, including an ordinal declared under
-another kind or an entity lacking the required role or owner. Use the requested typed target as its
-diagnostic path. ReferenceInUse identifies a retained dependency that prevents an explicitly requested
-ordinary deletion; its path names that target, and the refusal publishes no part of the edit. An editor layout
-that spans a deleted instrument is such a dependency; its path names the instrument.
-InternalFailure identifies preparation, encoding or capability failures which do not represent invalid
-caller intent. Declaration identities and ownership are prepared by the service rather than supplied
-by callers, so a declaration census failure is internal; user-supplied reference failures remain
-reference diagnostics.
-Pre-admission syntax/auth failures use separate boundary diagnostics.
-No success result may hide ignored I/O or
-sends.
-
-## Real-time and resource constraints
-
-Canonical work and history allocate only off audio under explicit application budgets. Prepared activation
-uses existing host limits and retirement. A document commit never waits for audio to take a blocking lock.
-Bounded operation record retention must precede any future retry deduplication promise.
-
-## Conformance tests
-
-| Invariant | Tests |
-|---|---|
-| APP-INV-001 | `a_reopened_identical_document_has_foreign_preconditions_and_separate_operation_ids`, `same_namespace_opens_have_distinct_instances_and_parsed_tokens_are_only_preconditions` |
-| APP-INV-002 | `invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids`, `stale_and_foreign_preconditions_report_actual_revision_without_publication` |
-| APP-INV-003 | `empty_equal_and_net_zero_edits_need_no_history_capacity`, `a_parameter_and_a_placement_each_report_only_what_they_change` |
-| APP-INV-004 | `connection_preview_and_real_admission_share_structural_ownership_and_revision_rules`, `instrument_deletion_refuses_editor_focus_until_explicit_clear`, `module_positions_share_one_instrument_layout_and_survive_undo`, `a_slot_its_lane_and_every_binding_are_one_edit`, `a_new_slot_refuses_missing_repeated_unknown_and_foreign_bindings`, `the_seed_is_set_kept_when_equal_and_absent_again_after_undo` |
-| APP-INV-005 | `a_demo_plays_without_a_script_that_cannot_run`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_retires_the_recovery` |
-| APP-INV-006 | `saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file`, `export_copy_refuses_every_live_active_alias_and_changes_no_marker` |
-| APP-INV-007 | None. No non-atomic bulk operation exists. |
-
-## Unresolved questions
-
-A bulk consumer needs its interleaving and revision policy before use (APP-INV-007).
-
-## Transaction history
-
-The Application boundary retains an ordered sequence of committed whole
-transactions and an applied-prefix `HistoryPosition`. The suffix is available
-for redo. [ADR-0015](../decisions/ADR-0015-history-representation.md) selects bounded
-complete-document snapshots: immutable before/after document captures share
-asset blobs. It introduces no persisted history representation.
-
-Undo restores the preceding transaction's before capture; redo restores the
-next transaction's after capture. Both use expected-revision admission and the
-ordinary prepared/reserved publication capability, mint an OperationId and
-publish a fresh canonical revision. They preserve allocation and Script-name
-floors, retain the original transaction records and derive affected references
-from the actual restored content. Content restoration therefore need not reproduce old allocator
-metadata or old revision labels. Empty undo/redo is None after revision checks.
-
-A successful new edit discards the redo suffix only at publication. Refusal,
-no-op, dropped preparation and stale/foreign capabilities preserve both position
-and suffix. Undo/redo never append another transaction or consume a history
-slot; they remain available at the retained-transaction limit. Restoration must
-satisfy the document, logical preparation and retained-asset budgets after floor
-reconciliation. `history_bytes` limits the estimated memory of the entries: for
-each of an entry's two snapshots, eight times the encoded document plus its audio
-([ADR-0015](../decisions/ADR-0015-history-representation.md)). A new edit counts
-the applied entries and itself; undo and redo count every entry.
-`restoration_bytes` limits the same estimate for the current project after floor
-reconciliation. Both are checked during preparation and reservation. A refusal
-changes neither canonical state, position nor redo, and a full history refuses new
-edits rather than removing undo data. All fallible work precedes the final
-publication capability.
-
-History-state identity is an open-instance/committed-operation pair, with ordinal
-zero naming the initial history root. It is independent of cursor indices and
-fresh undo/redo revision labels, and is not by itself opaque owner provenance.
-Explicit cold trim removes exactly an applied prefix, preserving canonical data,
-revision, identity floors, current state identity, redo and reserved array
-capacity. The base state identity survives trimming. Requests past the applied
-cursor and epoch exhaustion refuse without changes; zero trim is a no-op.
-Every actual trim advances a checked preparation epoch. Outstanding forward,
-undo/redo and no-op preparations from an older epoch are refused even
-when the canonical revision is unchanged. Foreign capabilities remain foreign
-and are returned unchanged before checking the epoch. This explicit metadata
-reclamation is non-undoable; it is not automatic eviction. Audio that no
-project content uses stays admitted until the project closes.
-A host may apply its own trim policy. After each successful edit Studio trims to
-at most 32 applied steps, and to fewer when its history byte target requires it,
-always keeping one. It gives no notice of the removed steps. Whether that bound
-and silence are right is an open owner decision.
-
-The save authority below owns saved markers. [ADR-0019](../decisions/ADR-0019-coherent-authored-history.md)
-gives every edit one shared history, whoever made it.
-
-## Canonical capture
-
-Application issues an opaque CanonicalCapture containing one immutable canonical
-ProjectSnapshot, its stable history-state identity and visible asset pins. A
-capture validates the expected revision without admitting an operation or changing
-history. It shares its memory with the project. Trusted hosts bound concurrent
-captures and any separately retained snapshot clones. Only Application constructs
-the capability; public revision fields do not confer source authority.
-
-The capture survives explicit history trim. It is the common source for save and
-recovery. It does not itself persist anything or update a saved marker.
-
-## Ordered save authority
-
-The cold SaveHost owns one bounded registry of private-lifetime sessions, FIFO
-request queues and recovery heads. Its exclusive mutable borrow covers protected
-saved/recovered loading and the backend's complete atomic write. Request admission
-captures the actual expected Application revision and history identity; callers
-cannot substitute a payload or complete a write with a different marker. Save
-resolves the active destination at its publication turn, after earlier Save As
-outcomes. Every admitted request is published, explicitly cancelled or returned
-with its failure identity. Closing refuses outstanding writes.
-
-Only successful manual publication updates the path and saved history marker.
-Edits after capture remain dirty; undo to saved is clean despite fresh revisions
-and raised allocation floors. Export Copy and autosave never mark a document
-saved. Export Copy refuses every active destination, including its own; Save As
-refuses another live owner. Backend normalization and fresh filesystem alias
-checks precede publication. External filesystem mutation outside this authority
-is not fenced. The backend must preserve the previous file on write failure.
-
-Recovery offers come only from the trusted backend. Each session owns one
-backend-minted recovery line with one tracked head incarnation. New successful
-captures supersede old retirement capabilities explicitly, and stale cleanup IDs
-cannot authorize deletion. FIFO provides sequence order; a defensive frontier
-consistency guard does not replace exact incarnation checks. Successful manual
-save may separately report failed/deferred cleanup. Close reports the outcome of
-retiring its own recovery head, and a cleanup failure does not reverse close.
-Pending cleanup stays under
-bounded root custody after close; clean-close cache snapshots release their RAM
-pins because successful persistence already transferred durable asset ownership
-to the backend. An unanswered offer does not stop autosave, and neither does a
-damaged older copy. Recovered sessions
-have no saved marker and preserve their original path when supplied by the codec.
-Reopen advances the head incarnation and reports any superseded retirement.
-
-The backend owns separate bounded buffers, errors and durable asset storage.
-The host limits the number of open documents, queued saves and recovery rows.
-Preflight failures precede file publication. Private-lifetime provenance refuses
-foreign or expired sessions independently of public namespace/revision fields.
-Closing refuses while a write is queued.
+Autosave writes recovery copies to Studio's own folder, never to the project file, and never marks
+the document as saved. A successful save or a clean close removes the copies that are no longer needed. A recovered
+document counts as unsaved.

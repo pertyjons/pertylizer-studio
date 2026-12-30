@@ -295,12 +295,12 @@ pub enum IrNodeKind {
     /// boundaries would step in 1.3 ms stairs at 48 kHz — audible on every note, and a
     /// difference from V1 that no record asks for.
     ///
-    /// Its gate is the phase's one **sample-positioned** control: ADR-0001 clause 14, as
+    /// Its gate is the phase's one **sample-positioned** control: ADR-0001, as
     /// ADR-0043 restated it, puts a note-on, note-off, gate or retrigger at the offset its
     /// render position names within the quantum that renders it — the declared sample
     /// unless the late clamp moved it — and since P02-T007 that is where it lands. The split is a property of the effect
     /// rather than of the message, so the gate behaves the same whether it is played as a
-    /// note or addressed as a parameter; clause 13's causality still governs every
+    /// note or addressed as a parameter; the causality still governs every
     /// *control-rate* change, which takes effect at the next boundary.
     Envelope {
         /// How long silence takes to reach full level.
@@ -1129,7 +1129,7 @@ pub enum LfoPolarity {
 
 /// The unit a modulation edge's depth is stated in — one per law with a unit
 /// (`SOUND-INV-023`), so that validation can hold an edge to its target's law by name
-/// rather than by trusting a bare number (ADR-0007 clause 5).
+/// rather than by trusting a bare number (ADR-0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModulationUnit {
     /// Normalized units, for a normalized-additive target.
@@ -1163,7 +1163,7 @@ impl std::fmt::Display for ModulationUnit {
 }
 
 /// How much a modulation edge moves its target per unit of its source, in the target law's
-/// units (ADR-0007 clause 3: the depth is the edge's, never a scale hidden in the target).
+/// units (ADR-0007: the depth is the edge's, never a scale hidden in the target).
 ///
 /// The unit and the amount are one value so a depth cannot be read in a unit it was not
 /// stated in, and the amount is finite by construction.
@@ -1316,9 +1316,9 @@ impl IrNodeKind {
 /// Parameter identities a node kind exposes.
 ///
 /// **When** moving one takes effect is the node kind's declaration rather than
-/// this module's: ADR-0001 clause 13 makes control evaluation causal, so a
+/// this module's: ADR-0001 makes control evaluation causal, so a
 /// control-rate change inside a quantum takes effect at the next boundary, while
-/// clause 14, as ADR-0043 restated it, puts a sample-positioned one — a gate — at
+/// the rule, as ADR-0043 restated it, a sample-positioned one — a gate — is put at
 /// the offset its render position names.
 /// [`crate::plan::ControlRate`] is where that is compiled, and the renderer reads
 /// it there rather than inferring it from the payload a caller chose.
@@ -1718,7 +1718,7 @@ impl IrProgram {
 /// them different owners. `simultaneous_notes` sizes the source's **identity range**, which
 /// every note-on consumes; `simultaneous_holds` sizes its **hold entitlement**, which only a
 /// note-on whose release is not already in the same sealed batch consumes. Holds are
-/// therefore at most notes, and a compiled source declares none at all — ADR-0046 clause 6:
+/// therefore at most notes, and a compiled source declares none at all — ADR-0046:
 /// "Compiled releases use plan entitlements and need no hold."
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -1745,7 +1745,7 @@ pub struct PlanDeclarations {
     /// Every source that can start a note, and what each may hold at once.
     ///
     /// ADR-0046 partitions hold entitlements "at plan admission" across "every admitted
-    /// non-compiled note-on producer", and ADR-0047 clause 3 partitions identity ranges
+    /// non-compiled note-on producer", and ADR-0047 partitions identity ranges
     /// across a **superset** of those — every note-on producer, compiled included, because
     /// every note-on needs an occurrence while only some need a hold. Neither partition can
     /// be computed from a plan that does not say who its producers are, which is what this

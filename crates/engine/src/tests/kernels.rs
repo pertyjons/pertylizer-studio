@@ -89,7 +89,7 @@ fn adsr(frames: u32, sustain: f32) -> PreparedNode {
 
 /// A gate edge at an offset inside the quantum about to be rendered.
 ///
-/// Since P02-T007 a gate is sample-positioned (ADR-0001 clause 14), so it reaches the
+/// Since P02-T007 a gate is sample-positioned (ADR-0001), so it reaches the
 /// kernel with the buffer rather than being set on the state beforehand. An edge at
 /// offset 0 is what the old boundary-applied gate was, and every test below that only
 /// cares about *whether* the gate is held uses that offset.
@@ -362,7 +362,7 @@ fn a_control_index_the_record_does_not_have_reads_as_nothing() {
 
 #[test]
 fn a_gate_edge_inside_a_quantum_takes_effect_at_its_own_sample() {
-    // ADR-0001 clause 14 at the kernel: an edge at offset `k` is applied before frame `k`
+    // ADR-0001 at the kernel: an edge at offset `k` is applied before frame `k`
     // is written and after frame `k - 1` was. With instantaneous segments the envelope is
     // at the sustain level from frame `k` onward and at zero before it, so the boundary is
     // one sample wide and a gate applied to the whole quantum — the behaviour before this
@@ -433,11 +433,11 @@ fn two_edges_in_one_quantum_each_take_effect_at_their_own_sample() {
 
 /// The widening kernel, at **every** channel count its port admits.
 ///
-/// ADR-0041 clause 12: an audio kernel is tested at every count its own ports admit, and
+/// ADR-0041: an audio kernel is tested at every count its own ports admit, and
 /// the compiler's copy is the one whose port follows the stream — so it is the one kernel
 /// in this phase that has two counts to be right at. At one channel it is a plain copy;
 /// at two it must write each source sample into both channels of a frame, which is
-/// clause 8's duplication.
+/// the duplication.
 #[test]
 fn the_widening_writes_every_channel_of_every_frame() {
     use crate::node::kernels::{InputBuffer, MAX_INPUTS, NodeIo, PreparedNode, copy};

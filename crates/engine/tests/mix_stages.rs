@@ -2,7 +2,7 @@
 //! output clamp — the four stereo stages a whole project's mix passes through beside the
 //! channel and the sum of `mix_channel`.
 //!
-//! Every kernel here is tested at two channels, which is the obligation ADR-0041 clause 12
+//! Every kernel here is tested at two channels, which is the obligation ADR-0041
 //! attaches to a port that admits more than one (`SOUND-INV-015`). The oracles are V1's
 //! own laws spelled term for term from V1's source — `apply_track_control` and `soft_clip`
 //! in `synth_engine::instrument` are private, so unlike the channel's `Gain::from_pan` they

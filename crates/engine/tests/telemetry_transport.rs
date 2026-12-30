@@ -245,7 +245,7 @@ fn telemetry_is_bit_invariant_and_allocation_free_on_audio_thread() {
     );
     assert_eq!(
         baseline, observed_out,
-        "ADR-0027 clause 3: telemetry must not alter any audio sample"
+        "ADR-0027: telemetry must not alter any audio sample"
     );
     assert_eq!(captured, baseline[Q..]);
 }

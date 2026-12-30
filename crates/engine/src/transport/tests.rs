@@ -7,7 +7,7 @@ use super::*;
 
 #[test]
 fn a_sequence_changes_only_by_being_taken_and_refuses_permanently_at_its_ceiling() {
-    // ADR-0050 clause 6: the value in force moves at adoption alone, and a reissued
+    // ADR-0050: the value in force moves at adoption alone, and a reissued
     // sequence would make a superseded candidate adoptable again — the one thing the type
     // exists to prevent. So exhaustion refuses rather than wraps.
     let first = ActivationSequence::INITIAL;

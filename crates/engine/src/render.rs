@@ -50,7 +50,7 @@ pub fn event_scratch_bytes(
 ///
 /// Both halves are sized by the same partition, and **both hold the ranges**: the minter has
 /// one slot and the registry one entry per admitted index, and each keeps its own copy of the
-/// per-producer spans. The registry needs them because ADR-0050 clause 5 scopes its mass
+/// per-producer spans. The registry needs them because ADR-0050 scopes its mass
 /// release by producer, and a budget that charged one copy would report a ceiling preparation
 /// then allocates past. It lives next to the allocation it describes for the reason
 /// [`event_scratch_bytes`] does — a budget computed anywhere else drifts from what
@@ -112,7 +112,7 @@ pub fn timed_control_scratch_bytes(
     // note whose scope declares a pitch and a velocity destination, so the worst case is
     // every event in the quantum being the plan's widest note-on.
     //
-    // ADR-0050 clause 5's mass release lowers a gate and every trigger destination of
+    // ADR-0050's mass release lowers a gate and every trigger destination of
     // each ended note. These writes land beside the quantum's own event writes, but are
     // charged to no event share. Reserve the entire adoption queue's worst-case width in
     // this scratch too, or the queue can accept gates that the node runs then drop.
@@ -179,7 +179,7 @@ pub struct AudioBlockMut<'a> {
 impl<'a> AudioBlockMut<'a> {
     /// Split the block at a frame, giving two blocks over the same buffer.
     ///
-    /// ADR-0050 clause 4's mechanism. A host block whose quanta straddle an activation
+    /// ADR-0050's mechanism. A host block whose quanta straddle an activation
     /// boundary is rendered as two calls, adopting between them, and this is what makes the
     /// two calls possible without copying: the same samples, described as two spans.
     ///
@@ -224,7 +224,7 @@ impl<'a> AudioBlockMut<'a> {
 
     /// Borrow the same block again, for a caller that must keep it after lending it.
     ///
-    /// ADR-0050 clause 4's split path needs both: it hands each half to a renderer call and
+    /// ADR-0050's split path needs both: it hands each half to a renderer call and
     /// must still be able to silence both if either call faults, because the terminal
     /// contract is silence over the **complete** callback rather than over the span the
     /// fault happened in.
@@ -306,7 +306,7 @@ impl<'a> AudioBlockMut<'a> {
 
 /// What every event carries in addition to its payload.
 ///
-/// ADR-0032 clause 17. It is `Copy` and fixed-size, so it crosses a lock-free queue
+/// ADR-0032. It is `Copy` and fixed-size, so it crosses a lock-free queue
 /// under the audio thread's rules, and the `epoch` is what makes an event from a dead
 /// stream detectable rather than merely unlikely.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -350,7 +350,7 @@ impl EventEnvelope {
 
 /// Which way a note edge goes.
 ///
-/// An **edge**, not a level: a note is played or let go, and ADR-0001 clause 14 names both
+/// An **edge**, not a level: a note is played or let go, and ADR-0001 names both
 /// as sample-positioned effects. Carrying a float here instead would invite the question
 /// of what a gate of `0.5` means, which no caller has ever needed to ask.
 ///
@@ -466,11 +466,11 @@ impl NoteEdge {
 
 /// What an event does.
 ///
-/// **When** it takes effect is not this enum's to say. ADR-0001 clause 14, as ADR-0043
+/// **When** it takes effect is not this enum's to say. ADR-0001, as ADR-0043
 /// restated it, splits on the *effect*: a sample-positioned one — note-on, note-off, gate,
 /// retrigger — occurs at the sample its **render position** names, while a control-rate
-/// response begins at the first quantum boundary at or after that position, under clause
-/// 13's causality rule. The render position is the declared sample unless the preserving
+/// response begins at the first quantum boundary at or after that position, by
+/// the causality rule. The render position is the declared sample unless the preserving
 /// late clamp moves a genuinely late event to the first not-yet-rendered boundary. The node
 /// kind declares which of the two each of its controls is, admission compiles that into the
 /// target, and the renderer reads it. So addressing a gate as a parameter and playing its
@@ -538,7 +538,7 @@ pub enum EventPayload {
         expression: crate::controller::NoteExpression,
     },
     /// `SOUND-INV-021`'s bend: move one occurrence's pitch by an offset in cents, after its
-    /// key has been resolved — the per-note expression event ADR-0047 clause 9 reserved. It
+    /// key has been resolved — the per-note expression event ADR-0047 reserved. It
     /// lands as the modulation layer of the occurrence's pitch destinations, composed in the
     /// slot under the semitone law, at this event's position; a new occurrence on the voice
     /// starts with the layer at identity. An identity naming no live note is an orphan.
@@ -750,7 +750,7 @@ pub struct PreparedRenderer {
     /// **The audio thread's half**, and separate from the minter for the reason
     /// [`crate::identity::LiveNotes`] gives: stamping runs ahead of the render, so the
     /// minter's state is not what is sounding when an event is applied. The minter itself
-    /// is [`crate::stream::StreamControl`]'s — ADR-0050 clause 9 gives the two halves
+    /// is [`crate::stream::StreamControl`]'s — ADR-0050 gives the two halves
     /// different owners so that a schedule can be built while this one renders.
     live_notes: crate::identity::LiveNotes,
     /// Host input folded to mono at ingress. All voice instances share each input quantum.
@@ -787,7 +787,7 @@ pub struct PreparedRenderer {
     delayed_modulations: Vec<f32>,
     /// The pre-pass's reset marks, one per voice instance: the quantum's steal reset for
     /// that instance, handed to each modulator step of the instance as its one positioned
-    /// control where `prepass_marks` says one is (ADR-0058 clause 4, `SOUND-INV-027`).
+    /// control where `prepass_marks` says one is (ADR-0058, `SOUND-INV-027`).
     /// Two vectors rather than one of options so the slice a kernel is handed is a
     /// bounds-checked `get` over this one.
     prepass_resets: Vec<TimedControl>,
@@ -822,7 +822,7 @@ pub struct PreparedRenderer {
     timed_controls: Vec<TimedControl>,
     /// The gate-downs an adopted activation owes, waiting for the quantum at its boundary.
     ///
-    /// ADR-0050 clause 5 applies the mass release as one bounded operation rather than as
+    /// ADR-0050 applies the mass release as one bounded operation rather than as
     /// one event per voice, so these never reach the arbiter and are charged to no share.
     /// They are written here at adoption and merged into the next quantum's controls, which
     /// is the only place a kernel reads a gate.
@@ -854,8 +854,8 @@ impl PreparedRenderer {
     /// Prepare an admitted plan for one already-issued stream epoch.
     ///
     /// Everything the render loop touches is allocated here. The output carry is
-    /// primed with `Q` frames of silence, which is ADR-0001 clause 6 and the reason
-    /// clause 5's loop can serve any `N` — including `N < Q` and any irregular
+    /// primed with `Q` frames of silence, which is ADR-0001 and the reason
+    /// the loop can serve any `N` — including `N < Q` and any irregular
     /// sequence — without rendering a quantum whose input has not arrived.
     ///
     /// **Crate-private, and it takes the epoch and the table identity rather than issuing
@@ -1063,7 +1063,7 @@ impl PreparedRenderer {
         let mut output_carry = vec![0.0; carry_samples];
         output_carry.fill(0.0);
 
-        // ADR-0047 clause 3's identity partition, from what admission copied in. A plan with
+        // ADR-0047's identity partition, from what admission copied in. A plan with
         // no note-on producers gets an empty partition, which is right: nothing can start a
         // note, so nothing can name an occurrence. The minting half is the control's; this
         // is the registry that answers to it.
@@ -1083,7 +1083,7 @@ impl PreparedRenderer {
                 });
 
         Ok(Self {
-            // ADR-0041 clause 13: the arena is one allocation of variable-width regions,
+            // ADR-0041: the arena is one allocation of variable-width regions,
             // sized by the extent the assignment reached rather than by a count of
             // uniform slots.
             buffers: vec![0.0; plan.arena_samples()],
@@ -1126,7 +1126,7 @@ impl PreparedRenderer {
             event_scratch: vec![DueEvent::FILL; shape.events],
             scratch_len: 0,
             quantum_counts: vec![0; shape.quanta],
-            // ADR-0001 clause 14's storage. One quantum at a time, because an edge is
+            // ADR-0001's storage. One quantum at a time, because an edge is
             // applied inside the quantum it falls in and nothing outlives that. Sized on
             // what a note-on **expands** to since `SOUND-INV-021`, from the plan's own
             // figure, so preparation takes exactly what admission charged.
@@ -1206,7 +1206,7 @@ impl PreparedRenderer {
     }
 
     /// One tap's samples as the last rendered quantum left them: the region the tapped
-    /// node wrote, which ADR-0005 clause 6 kept live to the end of the quantum.
+    /// node wrote, which ADR-0005 kept live to the end of the quantum.
     ///
     /// Test-only until `HOST-INV-023`'s subscription reads it; that consumer is Phase 9's
     /// live host or Phase 10E's facade, and this is the read it will make.
@@ -1274,7 +1274,7 @@ impl PreparedRenderer {
 
     /// How many rendered frames are waiting to be served.
     ///
-    /// Crate-private, and its one caller is ADR-0050 clause 4's split: the frame a crossing
+    /// Crate-private, and its one caller is ADR-0050's split: the frame a crossing
     /// host block is cut at is `carry + kQ`, which is the largest request that renders
     /// exactly `k` quanta. Between calls this is at most `Q` — a call renders the fewest
     /// quanta that cover its request, so the remainder is under one quantum, and the stream

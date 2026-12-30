@@ -165,7 +165,7 @@ impl IdentityTable {
     /// Release the note an identity names, freeing its index for reuse.
     ///
     /// Returns what the identity resolved to. Only [`Resolution::Live`] releases anything:
-    /// an orphan is refused, which is ADR-0046 clause 3's "counted rather than allowed to
+    /// an orphan is refused, which is ADR-0046's "counted rather than allowed to
     /// release another note" made executable.
     ///
     /// **Advancing the generation is what makes the released identity stale**, and it is
@@ -194,7 +194,7 @@ impl IdentityTable {
 
     /// Release the note an identity names, **only if that identity is the producer's**.
     ///
-    /// `SOUND-INV-017` gives every producer a disjoint index range, and ADR-0046 clause 6
+    /// `SOUND-INV-017` gives every producer a disjoint index range, and ADR-0046
     /// partitions hold entitlements so that "no producer borrows another's unused holds".
     /// [`Self::release`] enforces the first through the occurrence but not the second
     /// through the producer: a live source presenting a **compiled** occurrence releases a
@@ -243,11 +243,11 @@ impl IdentityTable {
 
     /// Release every live note, as a panic, transport stop or sustain lift does.
     ///
-    /// One bounded operation rather than one event per voice, per ADR-0046 clause 6. Every
+    /// One bounded operation rather than one event per voice, per ADR-0046. Every
     /// identity it ends becomes an orphan by the same rule an individual release uses, so a
     /// release arriving afterwards for a note this took is refused rather than double-freed.
     ///
-    /// **Scoped**, because clause 6 applies the operation "to owned voices within the source
+    /// **Scoped**, because the rule applies the operation "to owned voices within the source
     /// event". A panic or a transport stop reaches everything; a sustain lift or a
     /// script-driven mass release reaches one producer and must not end another's notes.
     pub fn release_all(&mut self, scope: ReleaseScope) -> HeldNoteCount {
@@ -376,8 +376,8 @@ impl LiveNotes {
 
     /// End the note an occurrence names, and say what it was.
     ///
-    /// Only a live occurrence clears anything: an orphan is refused, which is ADR-0046
-    /// clause 3's "counted rather than allowed to release another note" made executable at
+    /// Only a live occurrence clears anything: an orphan is refused, which is ADR-0046's
+    /// "counted rather than allowed to release another note" made executable at
     /// the point the release is applied.
     pub fn release(&mut self, identity: NoteIdentity) -> Option<crate::plan::NoteSlot> {
         let note = self.note_of(identity)?;
@@ -389,11 +389,11 @@ impl LiveNotes {
 
     /// End every note in `scope`, writing each one's node into `ended`.
     ///
-    /// The registry half of ADR-0046 clause 6's bounded mass release, and the half
-    /// [ADR-0050](../../../docs/decisions/ADR-0050-transport-activation.md) clause 5
+    /// The registry half of ADR-0046's bounded mass release, and the half
+    /// ADR-0050
     /// puts on the audio thread. The allocator half is the control's and runs elsewhere,
     /// against a different set: this clears what is **sounding**, while the table releases
-    /// what a retired schedule still **reserves**, and ADR-0050 clause 3 is explicit that
+    /// what a retired schedule still **reserves**, and ADR-0050 is explicit that
     /// those two sets overlap without containing each other.
     ///
     /// Returns how many notes it ended, and writes their nodes into `ended` so the caller can

@@ -1,6 +1,6 @@
 //! The buffer arena: which signals share storage, decided once at compile time.
 //!
-//! [ADR-0005](../../../docs/decisions/ADR-0005-buffer-liveness-strategy.md) is what
+//! ADR-0005 is what
 //! this module implements. Lowering emits operations over one buffer per producing
 //! node; this pass computes each buffer's **live range** over the schedule and lets two
 //! whose ranges do not overlap share one physical slot. Nothing here runs on the audio
@@ -9,7 +9,7 @@
 //! # Why an aliasing bug needs a check rather than an ear
 //!
 //! Assigning one slot to two signals that are both live produces plausible audio, not a
-//! panic. That is why clause 8 asks for two checks and this module provides both: the
+//! panic. That is why the rule asks for two checks and this module provides both: the
 //! structural one, which reads the assignment and fails when two overlapping ranges
 //! share a slot, and the behavioural one, which compiles the same plan with reuse
 //! *disabled* and requires bit-identical output.
@@ -22,7 +22,7 @@ use crate::plan::{BufferRegion, BufferSlot, PlanOp};
 
 /// Whether the arena reuses storage.
 ///
-/// [`ArenaPolicy::NoReuse`] exists for clause 8's behavioural check and for nothing
+/// [`ArenaPolicy::NoReuse`] exists for the behavioural check and for nothing
 /// else. It is not reachable from a host profile, is not a supported configuration, and
 /// would go with that check if the check ever went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,7 @@ pub(crate) struct Assignment {
 
 /// The free list: physical regions, ordered by ascending offset, coalescing on release.
 ///
-/// ADR-0041 clause 13 is what this implements, and it is a contract rather than an
+/// ADR-0041 is what this implements, and it is a contract rather than an
 /// adjective because mixed widths make every question equal slots answered implicitly —
 /// which hole, what happens to the remainder, what happens when none fits — change the
 /// memory a plan needs, and could change it between two compilations of the same plan.
@@ -121,7 +121,7 @@ impl FreeList {
     ///
     /// Coalescing is what makes the free list **canonical**: whatever order regions are
     /// released in, the result is the same set of maximal disjoint holes, so the
-    /// assignment stays a pure function of the plan — ADR-0005 clause 3, which a digest
+    /// assignment stays a pure function of the plan — ADR-0005, which a digest
     /// comparison depends on.
     fn release(&mut self, region: BufferRegion) {
         let at = self
@@ -199,7 +199,7 @@ const fn in_place_safe(op: &PlanOp) -> bool {
 /// Assign physical regions to `ops`' virtual buffers.
 ///
 /// `widths` is one entry per virtual buffer, in samples: `c * Q` for a signal of `c`
-/// channels, per ADR-0041 clause 2. A missing or zero width is treated as one quantum's
+/// channels, per ADR-0041. A missing or zero width is treated as one quantum's
 /// worth of nothing to assign, which cannot arise from lowering — every virtual buffer it
 /// emits has a layout — and is a compiler defect rather than a render-time condition.
 pub(crate) fn assign(
@@ -242,7 +242,7 @@ pub(crate) fn assign(
     }
 
     let mut ranges = live_ranges(ops, virtual_count);
-    // ADR-0005 clause 6: an observation tap is a reader, and it reads after the schedule
+    // ADR-0005: an observation tap is a reader, and it reads after the schedule
     // has run. A tapped value is therefore live to the end of the quantum — its region is
     // never handed to a later chain, and no in-place operation may write over it, which
     // the merge below sees because the range no longer ends at any operation.
@@ -266,7 +266,7 @@ pub(crate) fn assign(
         // that declares itself safe does not get in-place treatment where its input is
         // read again later.
         let input_ends_here = ranges.get(source).is_some_and(|(_, last)| *last == index);
-        // ADR-0041 clause 14's third condition: in-place processing now also requires the
+        // ADR-0041's third condition: in-place processing now also requires the
         // two layouts to be identical, which here is the one thing the widths say. A node
         // cannot write a stereo output over a mono input's region, and the compiler
         // allocates separately where the widths differ.
@@ -311,7 +311,7 @@ pub(crate) fn assign(
         }
     }
 
-    // ADR-0041 clause 13's **total** order: ascending index, in the compiled schedule, of
+    // ADR-0041's **total** order: ascending index, in the compiled schedule, of
     // the operation that writes each chain's first value. Every node operation writes one
     // output and no two chains begin at the same one, so the second key never decides
     // anything — it is there because a buffer nothing writes takes its start from its
@@ -341,7 +341,7 @@ pub(crate) fn assign(
         };
         let (first, last) = (chain.first, chain.last);
         // Every member of a chain has the same width: the merge above refuses to join two
-        // whose widths differ, which is what clause 14's in-place rule requires.
+        // whose widths differ, which is what the in-place rule requires.
         let length = chain
             .members
             .first()
@@ -492,7 +492,7 @@ pub(crate) fn rewrite(ops: &mut [PlanOp], mapping: &[BufferSlot], regions: &[Buf
 
 /// Two chains whose regions intersect while both are live, if the assignment has any.
 ///
-/// ADR-0005 clause 8's structural check, strengthened by ADR-0041 clause 14: slot
+/// ADR-0005's structural check, strengthened by ADR-0041: slot
 /// identity is no longer the question, because with mixed widths two *distinct* slots
 /// can still share samples, and partial overlap is a defect the equal-slot arena could
 /// not represent. It reads the assignment rather than the audio, so it fails on the
@@ -533,7 +533,7 @@ fn overlap_indices(assignment: &Assignment) -> Option<(usize, usize)> {
         let Some(chain) = assignment.chains.get(index) else {
             continue;
         };
-        // Live ranges are inclusive of both endpoints — ADR-0005 clause 1 — so a chain
+        // Live ranges are inclusive of both endpoints — ADR-0005 — so a chain
         // whose last read *is* this operation is still live here.
         live.retain(|(_, _, last, _)| *last >= chain.first);
 

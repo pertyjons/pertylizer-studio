@@ -1,6 +1,6 @@
 //! The prepared tuning a plan resolves a key through.
 //!
-//! [ADR-0025](../../docs/decisions/ADR-0025-tuning-representation-and-ownership.md) selects
+//! ADR-0025 selects
 //! a pre-tuning event contract: a note names a key, and what frequency that key is belongs
 //! here. `SOUND-INV-021` states what this must do.
 //!

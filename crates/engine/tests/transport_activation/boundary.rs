@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn a_note_the_replaced_schedule_started_is_cut_at_the_boundary() {
-    // ADR-0050 clause 5. The outgoing schedule plays a note that never ends inside its own
+    // ADR-0050. The outgoing schedule plays a note that never ends inside its own
     // list; the activation replaces that schedule, and the note is ended at the boundary
     // rather than left sounding forever.
     //
@@ -95,9 +95,9 @@ fn a_release_across_the_anchor_pairs_by_key_and_not_by_node() {
 
 #[test]
 fn the_boundary_mass_release_is_charged_to_the_session_share() {
-    // ADR-0046 clause 6, which ADR-0050 clause 5 inherits: the release is **one** operation
+    // ADR-0046, which ADR-0050 inherits: the release is **one** operation
     // charged to the session share, never one event per voice. It ran uncharged, which an
-    // independent review found — and it matters beyond tidiness, because clause 7's catch-up
+    // independent review found — and it matters beyond tidiness, because the catch-up
     // will share this row when it lands, so an uncharged operation would be exactly the
     // overrun admission was supposed to have refused.
     //
@@ -132,15 +132,15 @@ fn the_boundary_mass_release_is_charged_to_the_session_share() {
         arbiter.high_water(ProducerClass::Session),
         session_load(&plan),
         "the boundary quantum carries exactly one release **operation**, never one per voice, \
-         plus ADR-0051 clause 1's catch-up row per prepared target"
+         plus ADR-0051's catch-up row per prepared target"
     );
 }
 
 #[test]
 fn the_schedule_in_force_releases_its_index_to_the_one_replacing_it() {
-    // ADR-0050 clause 3 again, from the other side: the control releases the outgoing
+    // ADR-0050 again, from the other side: the control releases the outgoing
     // schedule's outstanding occurrences into the working copy **before** stamping the
-    // candidate, because clause 5's boundary release is what ends those notes. Without it a
+    // candidate, because the boundary release is what ends those notes. Without it a
     // producer whose declared polyphony the outgoing schedule already uses could not build
     // any replacement at all.
     //
@@ -168,14 +168,14 @@ fn the_schedule_in_force_releases_its_index_to_the_one_replacing_it() {
 
 #[test]
 fn a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it() {
-    // ADR-0051 clause 1, and this is the decision itself rather than a consequence of it.
+    // ADR-0051, and this is the decision itself rather than a consequence of it.
     //
     // A gate is edge-triggered, so automation writing a raised gate while a note already
     // holds it is **inert while playing through** — the kernel returns early on a re-asserted
     // level. The locate is where that stops being true: the boundary mass release lowers the
     // gate, and the catch-up publishes after those gate-downs, so a batch carrying the raised
     // value would make the pair a **rising edge** and re-attack an envelope with no note
-    // contract behind it. That is the note chasing ADR-0050 clause 5 declines.
+    // contract behind it. That is the note chasing ADR-0050 declines.
     //
     // Two falsifiers, and they catch different wrong implementations — which is why both are
     // asserted rather than one standing in for the other.
@@ -239,13 +239,13 @@ fn a_crossing_notes_gate_is_cut_whether_or_not_automation_touched_it() {
     let automated = render_seek(true);
     assert_eq!(
         plain, automated,
-        "ADR-0051 clause 1: a gate held open by a note contract at the destination is owed \
+        "ADR-0051: a gate held open by a note contract at the destination is owed \
          ZERO whatever the last write before it was, so an inert gate write cannot become \
          audible by seeking past it"
     );
     assert!(
         automated.iter().all(|sample| sample.abs() < 1e-6),
-        "and the note is cut rather than resumed: ADR-0050 clause 5's audible consequence, \
+        "and the note is cut rather than resumed: ADR-0050's audible consequence, \
          which a re-attack at the destination would contradict"
     );
 }

@@ -80,7 +80,7 @@ fn a_simulated_ingress_note_reaches_the_same_samples_as_the_compiled_one() {
 
 #[test]
 fn a_live_note_on_spends_the_live_share_and_its_release_the_guaranteed_one() {
-    // ADR-0046 clause 6: a live note-on is charged to the live share, and "when an
+    // ADR-0046: a live note-on is charged to the live share, and "when an
     // individual release becomes publishable it redeems one hold into the guaranteed-release
     // share". One producer, one queue, **two** classes.
     //
@@ -172,7 +172,7 @@ fn a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_n
 
 #[test]
 fn a_note_on_is_refused_when_the_queue_has_no_room_for_the_release_it_would_owe() {
-    // **The boundary case, and the one an easier test cannot see.** ADR-0046 clause 6
+    // **The boundary case, and the one an easier test cannot see.** ADR-0046
     // promises that an accepted note-on's release "cannot be dropped by queue pressure", so
     // the queue reserves a slot for every outstanding hold. A note-on therefore needs *two*
     // units of room: its own entry and that reservation.
@@ -408,7 +408,7 @@ fn a_note_and_its_release_at_one_render_position_apply_in_the_order_they_were_of
 
 #[test]
 fn an_entry_whose_destination_is_past_the_window_waits_for_the_call_that_reaches_it() {
-    // ADR-0046 clause 3: "an accepted queue entry waits only for its destination to enter
+    // ADR-0046: "an accepted queue entry waits only for its destination to enter
     // the horizon". A drain that charged everything it held would place a later note in this
     // call's window; one that charged nothing would strand it. The fixture renders one 64-
     // frame block and asserts the entry is still queued, then renders the rest and asserts

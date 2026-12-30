@@ -195,7 +195,7 @@ impl IdentityTable {
 
     /// Build the successor of this table, refusing while it still holds obligations.
     ///
-    /// `SOUND-INV-017`'s rebuild rule, and ADR-0046 clause 3 is why it is a refusal rather
+    /// `SOUND-INV-017`'s rebuild rule, and ADR-0046 is why it is a refusal rather
     /// than a reset: rejecting the eventual release would refuse an accepted obligation, and
     /// stranding it would leave a note nothing can release. Refusing the rebuild breaks
     /// neither. Compatible plan continuation retains this actual table; a whole-owner

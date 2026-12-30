@@ -36,7 +36,7 @@ impl PerformanceIngress {
     /// charges nothing, because the ordinary producing half does not own the render clock.
     /// `PerformanceIngress::admit` measures the forward horizon against this clock.
     ///
-    /// **Each entry is charged to the class ADR-0046 clause 6 assigns it**, not to one class
+    /// **Each entry is charged to the class ADR-0046 assigns it**, not to one class
     /// for the whole pass: a note-on spends the live share and its matching release redeems
     /// a hold into the guaranteed-release share. The pass's charges are therefore
     /// interleaved across two classes by design, and ADR-0023's producer-granular order is

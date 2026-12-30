@@ -9,13 +9,13 @@
 //!
 //! An earlier attempt at this gate moved a **sine's frequency** and displacing every
 //! ingress event by one frame did not fail it. A frequency is control-rate, so ADR-0001
-//! clause 14 makes it take effect at the next quantum boundary either way. Only a
+//! makes it take effect at the next quantum boundary either way. Only a
 //! sample-positioned payload — a note edge — makes a one-frame error observable, so a
 //! placement test built on a control-rate parameter measures nothing.
 //!
 //! # One producer per plan
 //!
-//! ADR-0051 clause 6 leaves a scalar gate reached by more than one producer with no
+//! ADR-0051 leaves a scalar gate reached by more than one producer with no
 //! ownership law, and the rule forbids two producers **emitting** onto a gate rather than
 //! only both sounding at once. The boundary is a check rather than a convention:
 //! `PerformanceIngress::prepare` refuses a plan that also declares a compiled producer, so

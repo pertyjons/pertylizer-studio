@@ -139,7 +139,7 @@ fn a_bend_reaches_only_the_occurrence_it_names() {
 
 #[test]
 fn a_bend_for_a_note_a_steal_ended_is_dropped_and_counted_with_its_release() {
-    // ADR-0058 clause 5: expression addressed to a taken note is an orphan. On the compiled
+    // ADR-0058: expression addressed to a taken note is an orphan. On the compiled
     // path preparation drops it, and counts it beside the taken note's release.
     let plan = admit(&voice_with(
         2,

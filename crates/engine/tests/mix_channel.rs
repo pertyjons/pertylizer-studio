@@ -6,7 +6,7 @@
 //! function**, `synth_core::Gain::from_pan`, called from the test rather than from the
 //! kernel (`SOUND-INV-013`), and the gain is formed as V1's channel stage forms it, so the
 //! comparison is bit for bit. Both kinds declare stereo on every port, so both kernels are
-//! tested at two channels here, which is the obligation ADR-0041 clause 12 attaches to a
+//! tested at two channels here, which is the obligation ADR-0041 attaches to a
 //! port that admits more than one (`SOUND-INV-015`); `graph_validation` holds every other
 //! kind to one.
 
@@ -662,7 +662,7 @@ fn a_channel_in_the_voice_scope_is_refused_by_name() {
 
 #[test]
 fn a_channel_and_a_sum_admit_exactly_two_channels_on_every_port() {
-    // ADR-0041 clause 12, in the direction `graph_validation` does not take: the kinds
+    // ADR-0041, in the direction `graph_validation` does not take: the kinds
     // whose kernels this file and `mix_stages` test at two channels declare exactly two on
     // every port, so the exemption every other kind takes cannot apply to them by mistake.
     use perty_engine::node::NodeKindId;

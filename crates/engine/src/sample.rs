@@ -1,6 +1,6 @@
 //! Prepared samples, sample zones and sample maps — ADR-0026.
 //!
-//! [ADR-0026](../../../docs/decisions/ADR-0026-minimum-sample-map-and-zone-model.md)
+//! ADR-0026
 //! separates three things V1 kept in one place: the **audio** a sampler plays, the
 //! **mapping** that says which audio a note selects and how it is played, and the
 //! **prepared** form the audio thread reads. This module holds the first two as the
@@ -21,7 +21,7 @@
 //!
 //! What this module does **not** decide is the persisted asset behind a prepared sample —
 //! its digest policy, its embedded-or-external form, its provenance. That is Phase 10A's and
-//! 10D's, and clause 4 of the record states the one constraint the prepared boundary places
+//! 10D's, and the rule of the record states the one constraint the prepared boundary places
 //! on it: a prepared sample is keyed by source digest plus preparation profile.
 
 use crate::quantities::{
@@ -162,7 +162,7 @@ impl std::fmt::Display for SampleDigest {
     }
 }
 
-/// Immutable PCM with its shape and digest — ADR-0026 clause 3.
+/// Immutable PCM with its shape and digest — ADR-0026.
 ///
 /// Interleaved `f32` frames, one or two channels, a frame count and the rate the audio was
 /// recorded at. Prepared off the audio thread, held once per plan, and read in the loop
@@ -532,7 +532,7 @@ impl VelocityRange {
     }
 }
 
-/// How a zone plays once triggered — V1's three modes, ADR-0026 clause 7.
+/// How a zone plays once triggered — V1's three modes, ADR-0026.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PlayMode {
     /// Plays the region out and ignores the off edge.
@@ -560,7 +560,7 @@ pub enum PlayDirection {
     PingPong,
 }
 
-/// One zone of a sample map — ADR-0026 clause 1.
+/// One zone of a sample map — ADR-0026.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct SampleZone {
@@ -681,7 +681,7 @@ pub enum SampleSelectionPolicy {
     FirstMatch,
 }
 
-/// An ordered list of zones — ADR-0026 clause 1.
+/// An ordered list of zones — ADR-0026.
 ///
 /// Phase 6 admits a map of exactly one zone and refuses a longer one by name; the type
 /// admits `N` so that extending the selection later changes no type.

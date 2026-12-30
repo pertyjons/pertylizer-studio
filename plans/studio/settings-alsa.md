@@ -11,7 +11,7 @@ bounded ring. The callback never executes a render plan. Keep the worker's
 block, the engine quantum and the device callback size separate.
 
 The version-specific basis for admitting an opened stream is
-[ADR-0063](../../docs/decisions/ADR-0063-linux-cpal-callback-custody.md).
+ADR-0063.
 The pinned CPAL 0.18.2 ALSA backend in src/host/alsa/mod.rs does the following.
 
 - Query stereo float32 output ranges and choose an advertised rate. ALSA

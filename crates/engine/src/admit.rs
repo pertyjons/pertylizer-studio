@@ -3,7 +3,7 @@
 //! [`AdmittedCompiledStream`](crate::schedule::AdmittedCompiledStream) is built on this scan,
 //! and preparation accepts that type, so the proof travels with the stream.
 //!
-//! ADR-0046 clause 4. A compiled plan is admitted against the compiled share, and the check
+//! ADR-0046. A compiled plan is admitted against the compiled share, and the check
 //! is not "how many events land in each absolute quantum" — that is the wrong question,
 //! because which quantum a frame belongs to depends on where the stream was anchored.
 //!

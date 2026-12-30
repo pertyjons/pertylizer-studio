@@ -70,7 +70,7 @@ impl StreamControl {
         }
         // The authoritative minter may not move while a candidate holds a snapshot of it,
         // and a mint is exactly a move. Refused rather than allowed to rewind: ADR-0050
-        // clause 8 scopes activation to a stream whose note producers are compiled, so a
+        // scopes activation to a stream whose note producers are compiled, so a
         // live producer beside a pending activation is out of scope, not supported.
         self.latch_store(store)?;
         let policy = self
@@ -172,7 +172,7 @@ impl StreamControl {
         // otherwise be checked in two places.** The authoritative minter may not move while a
         // candidate holds a snapshot of it, so a mint would have its generation rewound by
         // that candidate's promotion. And `plan_activation` refuses once a store is adopted,
-        // which is what keeps a live producer out of ADR-0050 clause 8's scope — but that
+        // which is what keeps a live producer out of ADR-0050's scope — but that
         // check runs when the candidate is *built*, so adopting a store afterwards walks
         // straight past it. An independent review found that ordering: a parameter offer,
         // which mints nothing and so had no reason of its own to refuse, adopted a store

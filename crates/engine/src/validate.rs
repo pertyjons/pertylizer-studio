@@ -67,7 +67,7 @@ pub enum FanIn {
 /// One port a node kind declares.
 ///
 /// The layout is a property of the **port**, never of the buffer it is assigned:
-/// ADR-0002 clause 2 makes an arena buffer always mono, so a stereo port occupies
+/// ADR-0002 makes an arena buffer always mono, so a stereo port occupies
 /// two of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
@@ -138,7 +138,7 @@ impl PortSpec {
 pub enum Conversion {
     /// One mono signal written to every channel of a wider port.
     ///
-    /// ADR-0002 clause 6: the only implicit conversion this phase inserts, and it is
+    /// ADR-0002: the only implicit conversion this phase inserts, and it is
     /// a *declared* operation in the schedule rather than something lowering does
     /// quietly. The reverse — stereo into mono — is refused, because picking a
     /// down-mix law would make a product decision by accident.
@@ -178,7 +178,7 @@ impl Validated {
     /// The order is a **function of node identity**, not of declaration position:
     /// nodes are visited in ascending identity, so reordering the node list cannot
     /// change the schedule. That is what keeps a render digest comparable across two
-    /// compilations of the same plan, which ADR-0005 clause 3 requires of the arena
+    /// compilations of the same plan, which ADR-0005 requires of the arena
     /// assignment computed from it.
     pub fn order(&self) -> &[NodeId] {
         &self.order

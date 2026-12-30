@@ -78,9 +78,8 @@ fn a_constant_source_renders_deterministically() {
     let second = render_live(admit(&ir, host), 512, 512);
     assert_eq!(first, second);
 
-    // The first `Q` frames are the priming silence of ADR-0001 clause 6; after them the
-    // constant is present. This is the live path, which carries the latency clause 7
-    // charges.
+    // The first `Q` frames are the priming silence of ADR-0001; after them the
+    // constant is present. This is the live path, which carries the latency.
     let quantum = QUANTUM_FRAMES as usize;
     assert!(first[..quantum * 2].iter().all(|sample| *sample == 0.0));
     assert!(
@@ -212,7 +211,7 @@ fn an_impulse_inside_the_range_lands_on_its_own_frame() {
 
 #[test]
 fn an_offline_range_starting_late_is_anchored_to_its_start() {
-    // ADR-0032 clause 27: the offline range's start is an anchor, and the engine clock
+    // ADR-0032: the offline range's start is an anchor, and the engine clock
     // still begins at zero. A harness that treated one as the other would reintroduce
     // the shift the test above exists to catch.
     let host = profile(256, ChannelLayout::Mono);
@@ -235,7 +234,7 @@ fn an_offline_range_starting_late_is_anchored_to_its_start() {
 
 #[test]
 fn offline_and_live_render_the_same_content_and_differ_only_by_the_carry_delay() {
-    // ADR-0001 clause 10. V1 cannot claim this: its offline path evaluates control at a
+    // ADR-0001. V1 cannot claim this: its offline path evaluates control at a
     // different rate than its live path, so the two are not the same signal at all.
     let host = profile(512, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
@@ -397,7 +396,7 @@ fn set_frequency(
 
 #[test]
 fn an_event_from_another_epoch_is_discarded_and_counted() {
-    // ADR-0032 clause 20. Without this, an event stamped microseconds before a
+    // ADR-0032. Without this, an event stamped microseconds before a
     // re-preparation is applied against a clock that restarted at zero.
     let (mut renderer, epoch) = sine_renderer(256);
     let stale = StreamEpoch::from_raw(epoch.as_u32().wrapping_sub(1));
@@ -463,7 +462,7 @@ fn the_renderer_no_longer_evaluates_the_forward_horizon() {
 
 #[test]
 fn an_arrival_stamped_event_is_counted_as_such() {
-    // ADR-0032 clause 19: an adapter with no hardware timestamp declares its fallback,
+    // ADR-0032: an adapter with no hardware timestamp declares its fallback,
     // and the declaration reaches the diagnostics report.
     let (mut renderer, epoch) = sine_renderer(256);
     let events = [set_frequency(
@@ -489,7 +488,7 @@ fn an_arrival_stamped_event_is_counted_as_such() {
 
 #[test]
 fn a_late_event_is_clamped_forward_and_counted() {
-    // ADR-0001 clause 16. The trigger is a *condition* — the timestamp fell in a
+    // ADR-0001. The trigger is a *condition* — the timestamp fell in a
     // quantum that has already rendered — and not a cause.
     let (mut renderer, epoch) = sine_renderer(256);
     let mut samples = vec![0.0_f32; 256];
@@ -599,7 +598,7 @@ fn a_late_note_edge_takes_effect_at_its_clamped_render_position() {
     let _epoch = renderer.epoch();
 
     // The first call renders with no events, so the clock passes sample 0 and anything
-    // stamped there is late by clause 16's condition.
+    // stamped there is late by the rule for late events.
     let mut samples = vec![0.0_f32; warm_up];
     let output =
         AudioBlockMut::new(&mut samples, warm_up, ChannelLayout::Mono).expect("shaped block");
@@ -611,7 +610,7 @@ fn a_late_note_edge_takes_effect_at_its_clamped_render_position() {
         "an ungated constant is silent"
     );
 
-    // ADR-0001 clause 11: the host's output position for input sample `S` is `S + Q`,
+    // ADR-0001: the host's output position for input sample `S` is `S + Q`,
     // because the output carry is primed with `Q` frames of silence. A warm-up that is not
     // a whole number of quanta therefore renders past what it emitted, and the surplus
     // waits in the output carry.
@@ -688,7 +687,7 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
     // partially render, or grow to absorb it.
     let host = profile(256, ChannelLayout::Mono);
     let mut limits = common::defaults_for(&host);
-    // Eight, not six and not four. ADR-0046 clause 1 partitions the cap into four positive
+    // Eight, not six and not four. ADR-0046 partitions the cap into four positive
     // producer shares, so no profile can represent a per-quantum cap below four — and since
     // the session snapshot became admission-checked, the share it is checked against must
     // cover this plan's prepared-target count plus the boundary mass release, which for a
@@ -779,7 +778,7 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
 
 #[test]
 fn a_parameter_change_takes_effect_at_the_next_quantum_boundary() {
-    // ADR-0001 clauses 13 and 14: control evaluation is causal, so an event inside a
+    // ADR-0001: control evaluation is causal, so an event inside a
     // quantum may not influence the value used from that quantum's offset 0. The
     // control-rate response begins at the next boundary.
     let host = profile(1_024, ChannelLayout::Mono);
@@ -843,7 +842,7 @@ fn a_parameter_change_takes_effect_at_the_next_quantum_boundary() {
 #[test]
 fn an_event_outside_the_quanta_a_call_renders_is_refused() {
     // Phase 1's span is prevalidated and bounded. The renderer owns no future-event
-    // store, and dropping an event silently is what ADR-0001 clause 16 forbids — so the
+    // store, and dropping an event silently is what ADR-0001 forbids — so the
     // contract is enforced rather than bent. Phase 3 presents only sealed, admitted
     // batches for the imminent call.
     let (mut renderer, epoch) = sine_renderer(256);

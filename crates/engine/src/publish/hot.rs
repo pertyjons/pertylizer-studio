@@ -108,13 +108,13 @@ impl PublicationArbiter {
     /// always its stamp's.
     ///
     /// The two directions are deliberately not symmetric, and
-    /// [ADR-0032](../../../docs/decisions/ADR-0032-sample-time-and-event-timestamps.md)
-    /// clause 21 is why: only the forward direction has a budget. A stamp beyond the open
+    /// ADR-0032
+    /// is why: only the forward direction has a budget. A stamp beyond the open
     /// window has a destination this call cannot reach, so it is refused and waits. A stamp
     /// **behind** the window start is not outside it — ADR-0043's preserving late clamp
     /// puts its render position at the first not-yet-rendered boundary, which is exactly
     /// this window's first quantum, so row zero *is* its destination. Refusing it would drop
-    /// an event ADR-0001 clause 16 forbids dropping, and would leave a live producer's late
+    /// an event ADR-0001 forbids dropping, and would leave a live producer's late
     /// entry stuck in its queue forever.
     ///
     /// The stamp itself is untouched: the envelope stays immutable, the renderer clamps the
@@ -160,7 +160,7 @@ impl<'a> Publication<'a> {
 
     /// Charge one event to one class, in the quantum the event itself names.
     ///
-    /// Refuses on the **class's own share**, never on the quantum total. ADR-0046 clause 7
+    /// Refuses on the **class's own share**, never on the quantum total. ADR-0046
     /// makes an over-emit a fault "even if unusable slack means the quantum total remains
     /// below `max_events_per_quantum`", so a ledger that checked the total would silently
     /// turn a declared share into a soft limit. The store's own capacity cannot be the
@@ -249,7 +249,7 @@ impl<'a> Publication<'a> {
     /// class's share for work the renderer performs itself rather than for an event the
     /// batch carries.
     ///
-    /// Its one caller is ADR-0050 clause 5's boundary mass release, which clause 6 of
+    /// Its one caller is ADR-0050's boundary mass release, which
     /// ADR-0046 requires to be "one operation ... charged to the session share, never
     /// expanded into one event per voice". Expanding it would make a seek's cost depend on
     /// how many notes happened to be sounding, which is exactly the unbounded quantity the
@@ -354,7 +354,7 @@ impl<'a> Publication<'a> {
 ///
 /// Read-only by construction. Producing one consumes the [`Publication`], so no path
 /// exists that writes into a batch after the renderer has been handed it — which is what
-/// "sealed" has to mean if clause 2's ordering guarantee is to survive a later edit.
+/// "sealed" has to mean if the ordering guarantee is to survive a later edit.
 #[derive(Debug)]
 #[must_use]
 pub struct SealedBatch<'a> {

@@ -447,7 +447,7 @@ for pert-ui findings, including the UI tooling plan exception.
 Track and pattern lanes have a curve editor in Arrangement and Patterns. See
 [Automate a parameter](../../crates/studio/README.md#automate-a-parameter) for use and
 limits. What the other crates lack is explained in the panel. Module lanes of patterns use
-the node slots of [ADR-0113](../../docs/decisions/ADR-0113-node-slots-of-patterns.md).
+the node slots of ADR-0113.
 
 - [Agreement tests](../../crates/studio/src/app/curves/targets/tests.rs) compare every
   offered or refused target with a compiled song, for tracks and for patterns.

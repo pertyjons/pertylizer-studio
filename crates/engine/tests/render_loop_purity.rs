@@ -11,8 +11,8 @@
 //!
 //! Phase 1's region was one file: `src/render/hot.rs`. Phase 2 dispatches through a
 //! prepared function table, so the loop reaches code that is not in it — and
-//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md) clause
-//! 4 makes that a hard requirement rather than a preference: **every callee reachable
+//! ADR-0004
+//! makes that a hard requirement rather than a preference: **every callee reachable
 //! from the loop must be enumerable from source**, because the phase's real-time
 //! guarantee is a source-level transitive check. A dispatch shape whose callee set could
 //! not be enumerated was excluded by that clause regardless of its speed.
@@ -665,7 +665,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "is_ok",
         "is_err",
         // `core::mem::take` and `core::mem::swap`: moves between values the caller already
-        // owns. ADR-0050 clause 3's adoption exchanges the candidate's vectors with the
+        // owns. ADR-0050's adoption exchanges the candidate's vectors with the
         // scheduler's live ones rather than building a second value, which is what keeps the
         // audio thread from allocating a retired container. Neither call touches the
         // allocator, and the counting-allocator test covers that behaviourally.
@@ -904,7 +904,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "new",
         // ADR-0050's adoption path, all `const fn` field reads or saturating counters.
         //
-        // `carry_frames` is how clause 4 finds where a crossing host block is cut, and
+        // `carry_frames` is how the rule finds where a crossing host block is cut, and
         // `split_at_frame` is the cut itself — one `split_at_mut` over the caller's own
         // buffer, describing the same samples as two spans rather than copying them.
         // `requested` is the candidate's immutable stamp. `count_late_activation` is a
@@ -917,7 +917,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // on the terminal path an activation displacement takes. It exists apart from the
         // publication counter so the two terminal conditions stay attributable.
         "count_displacement_fault",
-        // `reborrow` and `silence` are the other half of clause 4's split. A crossing block
+        // `reborrow` and `silence` are the other half of the split. A crossing block
         // is handed to two renderer calls, and the terminal contract is silence over the
         // **complete** callback rather than over the span a fault happened in — so the split
         // path has to keep both halves after lending them. `reborrow` is a shorter borrow of
@@ -957,7 +957,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // StreamAnchor::locate is checked integer subtraction/addition over Copy newtypes.
         "locate",
         "silence",
-        // `charge_operation` is ADR-0046 clause 6's bounded mass release charged as **one**
+        // `charge_operation` is ADR-0046's bounded mass release charged as **one**
         // unit of the session share. It is defined in `publish/hot.rs`, inside the scanned
         // region, and does the same index-checked ledger arithmetic `charge` does without
         // writing an event into the batch.
@@ -985,7 +985,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "max_events_per_quantum",
         "maximum_block_size",
         "ops",
-        // ADR-0041 clause 2: the plan **records** where each slot's samples live, so the
+        // ADR-0041: the plan **records** where each slot's samples live, so the
         // loop reads a region's offset and length where it used to multiply a slot index
         // by the quantum. Clause 4 adds the other two: a step carries the layout of the
         // signal it writes, and the binding hands the kernel its channel count. All are
@@ -1667,7 +1667,7 @@ fn the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel() {
             // A kernel is a **free function** with the kernel signature. Two things are
             // excluded and both are in this file: `bind`, which the loop calls directly
             // and which has a different signature, and `Kernel::run`, which takes `self`
-            // and *invokes* a kernel rather than being one. ADR-0004 clause 5 is what
+            // and *invokes* a kernel rather than being one. ADR-0004 is what
             // makes the `self` test decisive — a kernel never takes one.
             //
             // Matched with whitespace removed. `cargo fmt --check` is in the gate, so a

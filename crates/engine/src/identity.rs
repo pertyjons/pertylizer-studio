@@ -6,7 +6,7 @@
 //!
 //! # Why this exists at all
 //!
-//! ADR-0046 clause 3 already promises that an orphan note edge "is counted rather than
+//! ADR-0046 already promises that an orphan note edge "is counted rather than
 //! allowed to release another note". With `{ node, edge }` that sentence has no
 //! implementable meaning: a release whose note-on was dropped is indistinguishable from a
 //! legitimate one, so it releases whatever is sounding on that node. Identity is what makes
@@ -170,7 +170,7 @@ pub enum Resolution {
     /// The identity was minted by a different table.
     ///
     /// Not an orphan: it says nothing about whether the note it named is live, only that
-    /// this table cannot answer. ADR-0032 clause 20's epoch rejection is a separate and
+    /// this table cannot answer. ADR-0032's epoch rejection is a separate and
     /// earlier filter, so an event from a dead stream never reaches this at all.
     ForeignTable {
         /// The table this identity came from.
@@ -266,7 +266,7 @@ pub enum IdentityError {
 
     /// A table was rebuilt while it still held obligations.
     ///
-    /// `SOUND-INV-017`, and ADR-0046 clause 3's guarantee is why: rejecting the eventual
+    /// `SOUND-INV-017`, and ADR-0046's guarantee is why: rejecting the eventual
     /// release would refuse an accepted obligation, and stranding it would leave a note
     /// nothing can release. Refusing the *rebuild* is the only outcome that breaks neither.
     #[error("{outstanding} obligations are still outstanding in {table}")]
@@ -324,7 +324,7 @@ pub enum IdentityError {
 
 /// What a mass release reaches.
 ///
-/// ADR-0046 clause 6 says the allocator applies the operation "to owned voices within the
+/// ADR-0046 says the allocator applies the operation "to owned voices within the
 /// source event", so the scope is part of the operation rather than always everything. A
 /// sustain lift on one source must not end another source's notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -449,7 +449,7 @@ pub struct LiveNotes {
     ///
     /// Carried rather than derived, because a scope names a producer and this is the only
     /// thing on the audio thread that can turn one into a span of indices.
-    /// [`ADR-0050`](../../../docs/decisions/ADR-0050-transport-activation.md) clause 5
+    /// `ADR-0050`
     /// clears a retired schedule's producers here at an activation boundary, and a registry
     /// that could not resolve a producer would have to clear everything or nothing.
     pub(super) ranges: Vec<Range>,

@@ -15,7 +15,7 @@ Defer MIDI, inputs, recording preferences, engine budgets, shortcuts editor,
 file management, new backends, latency compensation and live device switching.
 No new shipping dependency, project format, MCP command or engine contract.
 
-Follow the [workspace spec](workspace-spec.md), [ADR-0036](../../docs/decisions/ADR-0036-audio-device-and-input-lifecycle.md)
+Follow the [workspace spec](workspace-spec.md), ADR-0036
 and [Host I/O lifecycle](../../docs/specs/spec-host-io-lifecycle.md), especially
 IO-INV-001 through 004 and 006. This draft grants no exception to them.
 

@@ -6,11 +6,11 @@
 //!
 //! - **No time type is a float, and none converts from one.** A `Seconds` may
 //!   describe a duration a user typed; it may never carry a position
-//!   (ADR-0032 clause 6).
+//!   (ADR-0032).
 //! - **Positions do not subtract into themselves.** The difference of two
 //!   positions is a signed [`FrameDelta`], because an event one frame early
 //!   becoming an event eighteen quintillion frames late is the classic form
-//!   this defect takes (clause 3).
+//!   this defect takes.
 
 mod assignments;
 mod timeline;
@@ -39,13 +39,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// naturally the wider type, and the width difference is what makes the assertion
 /// below a real constraint instead of a tautology. Declaring both the same width
 /// would make `Q <= QuantumOffset::MAX` unfailable, which is the opposite of what
-/// ADR-0032 clause 4 asks for.
+/// ADR-0032 asks for.
 pub const QUANTUM_FRAMES: u32 = 64;
 
 // One bit per sample in the voice assignment mask.
 const _: () = assert!(QUANTUM_FRAMES <= u64::BITS);
 
-/// ADR-0032 clause 4's compile-time assertion.
+/// ADR-0032's compile-time assertion.
 ///
 /// [`QuantumOffset`] is a `u16` so that raising `Q` past 256 does not silently
 /// truncate an offset. This fails the build instead, which is the point: the
@@ -55,7 +55,7 @@ const _: () = assert!(QUANTUM_FRAMES <= QuantumOffset::MAX as u32);
 
 /// Something a time type refused to represent.
 ///
-/// Every variant is a fault rather than a value to clamp: ADR-0032 clause 28
+/// Every variant is a fault rather than a value to clamp: ADR-0032
 /// makes exhaustion terminal for the epoch precisely so that an unreachable case
 /// cannot become a debug panic on the audio thread or a release wrap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -89,7 +89,7 @@ pub enum TimeError {
     },
     /// Two positions are further apart than a signed difference can hold.
     ///
-    /// ADR-0032 clause 3: a difference `FrameDelta` cannot represent is a **fault**, not
+    /// ADR-0032: a difference `FrameDelta` cannot represent is a **fault**, not
     /// a wrap. Unreachable inside one epoch by the margin in the range analysis — it
     /// takes positions more than nine quintillion frames apart — and refusing is what
     /// keeps the alternative from being a silent sign flip, where a forward position
@@ -103,7 +103,7 @@ pub enum TimeError {
     },
     /// The process has issued every [`StreamEpoch`] identifier.
     ///
-    /// ADR-0032 clause 12 requires identifiers to be strictly increasing and
+    /// ADR-0032 requires identifiers to be strictly increasing and
     /// never reused, so a preparation that would exhaust the space fails rather
     /// than wrapping into a live producer's epoch.
     #[error("stream epoch identifiers are exhausted for this process")]
@@ -112,7 +112,7 @@ pub enum TimeError {
 
 /// A non-negative duration in frames — a distance, a length, a horizon.
 ///
-/// ADR-0032 clause 2. This is what a quantum, a latency contribution, and a
+/// ADR-0032. This is what a quantum, a latency contribution, and a
 /// horizon are measured in. It is not a position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
@@ -186,7 +186,7 @@ impl std::fmt::Display for FrameCount {
 
 /// The signed difference of two positions of the same kind.
 ///
-/// ADR-0032 clause 3: this is the *only* way to subtract two [`SampleTime`]s or
+/// ADR-0032: this is the *only* way to subtract two [`SampleTime`]s or
 /// two [`PlanPosition`]s, and subtracting across the two kinds is not defined at
 /// all. Neither position type implements `Sub`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -221,7 +221,7 @@ impl std::fmt::Display for FrameDelta {
 
 /// The position within a quantum, `0 <= offset < Q`.
 ///
-/// ADR-0032 clause 4. Construction from an out-of-range value **fails rather
+/// ADR-0032. Construction from an out-of-range value **fails rather
 /// than clamping**, and the width is `u16` rather than `u8` so that the type is
 /// not sized to ADR-0037's `Q`. That was written while the value was
 /// provisional and it still holds now that it is not: a type sized to the
@@ -265,7 +265,7 @@ impl QuantumOffset {
 
 /// Which of the `Q` griddings of plan time an anchor establishes.
 ///
-/// ADR-0046 clause 4 admits a compiled stream "over all `Q` integer anchor phases": an
+/// ADR-0046 admits a compiled stream "over all `Q` integer anchor phases": an
 /// anchor fixes where quantum boundaries fall in **plan** time, and a window `[s, s + Q)`
 /// is a quantum exactly when `s` is congruent to that phase modulo `Q`.
 ///
@@ -274,7 +274,7 @@ impl QuantumOffset {
 /// phase is a property of an anchoring of plan time. The two disagree numerically whenever
 /// the anchor is not the identity — anchor plan position 1 to sample 0, and plan position
 /// 63 renders at quantum offset 62 while its phase is 63. Sharing one type would let that
-/// substitution type-check, which is exactly what ADR-0032 clause 27 keeps apart by making
+/// substitution type-check, which is exactly what ADR-0032 keeps apart by making
 /// the anchor the only crossing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
@@ -300,7 +300,7 @@ impl AnchorPhase {
 /// The engine's absolute time: input frames consumed since the stream was
 /// prepared.
 ///
-/// ADR-0032 clause 1 over ADR-0001 clause 11's epoch. It is advanced only by
+/// ADR-0032 over ADR-0001's epoch. It is advanced only by
 /// rendering — by `Q` per rendered quantum and by nothing else — and no musical
 /// operation moves it. It is never persisted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -323,7 +323,7 @@ impl SampleTime {
 
     /// This position plus a duration, or [`TimeError::ClockExhausted`].
     ///
-    /// ADR-0032 clause 28: checked, never wrapping, and never panicking, because
+    /// ADR-0032: checked, never wrapping, and never panicking, because
     /// both this and the per-quantum advance run on the audio thread.
     pub const fn checked_add(self, frames: FrameCount) -> Result<Self, TimeError> {
         match self.0.checked_add(frames.as_u64()) {
@@ -340,7 +340,7 @@ impl SampleTime {
         self.checked_add(FrameCount::QUANTUM)
     }
 
-    /// The signed difference `self - earlier`, per ADR-0032 clause 3.
+    /// The signed difference `self - earlier`, per ADR-0032.
     ///
     /// Fails rather than wrapping where the difference does not fit, which is the only
     /// way a `u64` pair can be subtracted without a sign flip at the extremes.
@@ -350,7 +350,7 @@ impl SampleTime {
 
     /// The index of the quantum containing this position.
     ///
-    /// Derived, never stored (ADR-0032 clause 16).
+    /// Derived, never stored (ADR-0032).
     pub const fn quantum_index(self) -> u64 {
         self.0 / QUANTUM_FRAMES as u64
     }
@@ -376,7 +376,7 @@ impl std::fmt::Display for SampleTime {
 
 /// Musical time resolved to frames, measured from plan sample zero.
 ///
-/// ADR-0032 clause 26. It says *where in the piece* an event is, not *when the
+/// ADR-0032. It says *where in the piece* an event is, not *when the
 /// renderer reaches it*, so it survives seek, loop wrap, and re-preparation —
 /// and it is valid only against the tempo map that produced it, which is why it
 /// is never persisted.
@@ -409,7 +409,7 @@ impl PlanPosition {
         }
     }
 
-    /// The signed difference `self - earlier`, per ADR-0032 clause 3.
+    /// The signed difference `self - earlier`, per ADR-0032.
     ///
     /// Fails rather than wrapping, for the reason [`SampleTime::difference`] gives.
     pub const fn difference(self, earlier: Self) -> Result<FrameDelta, TimeError> {
@@ -423,7 +423,7 @@ impl std::fmt::Display for PlanPosition {
     }
 }
 
-/// `later - earlier` as a signed difference, or the fault of ADR-0032 clause 3.
+/// `later - earlier` as a signed difference, or the fault of ADR-0032.
 ///
 /// Shared by both position types and by neither's `Sub`, because there is no `Sub`: the
 /// operator would have to pick between wrapping and panicking, and the contract wants
@@ -448,7 +448,7 @@ const fn signed_difference(later: u64, earlier: u64) -> Result<FrameDelta, TimeE
 
 /// The pair that relates plan time to engine time.
 ///
-/// ADR-0032 clause 27: anchoring is the **only** place the two vocabularies
+/// ADR-0032: anchoring is the **only** place the two vocabularies
 /// meet, and in Phase 1 the only anchor is the one preparation establishes.
 /// The session scheduler that re-anchors on play, seek, and loop wrap is
 /// Phase 3's.
@@ -479,7 +479,7 @@ impl StreamAnchor {
     /// this stream.
     ///
     /// A position before the anchor is a scheduler error rather than a clamp
-    /// (clause 27), so it has no time here; the loop wrap that would produce one
+    /// so it has no time here; the loop wrap that would produce one
     /// re-anchors instead.
     ///
     /// This collapses [`Located`]'s two failing answers into one, which is all a
@@ -497,7 +497,7 @@ impl StreamAnchor {
     ///
     /// The distinction is load-bearing wherever the caller's response differs. A
     /// position **before** the anchor is a position this stream does not render: the
-    /// stream starts at the anchor, and clause 27 makes answering with a number a
+    /// stream starts at the anchor, and the rule makes answering with a number a
     /// scheduler error rather than a clamp. A position whose engine time is **not
     /// representable** is a clock that has run out, which says nothing about whether the
     /// position belongs to the stream. Reporting the second as the first would send
@@ -544,7 +544,7 @@ pub enum Located {
 
 /// A prepared stream's identity.
 ///
-/// ADR-0032 clause 12: [`SampleTime`] restarts at zero in each epoch, so a time
+/// ADR-0032: [`SampleTime`] restarts at zero in each epoch, so a time
 /// without its epoch is ambiguous by construction. Identifiers are strictly
 /// increasing and never reused within a process, which is stronger than
 /// "different from the previous one" — that would permit `A -> B -> A` and let a
@@ -567,7 +567,7 @@ impl StreamEpoch {
     /// Name an identifier this process did not issue.
     ///
     /// Two callers need it and neither is [`issue_epoch`]'s job: a protocol
-    /// decoding an `(epoch, time)` pair it was published under ADR-0032 clause 7,
+    /// decoding an `(epoch, time)` pair it was published under ADR-0032,
     /// and a test that has to name an epoch which is deliberately *not* the
     /// renderer's. It allocates nothing and confers nothing — issuing is what
     /// keeps identifiers increasing, and this only spells one out.
@@ -589,7 +589,7 @@ static NEXT_EPOCH: AtomicU32 = AtomicU32::new(0);
 ///
 /// Called once per preparation, off the audio thread, including candidates later
 /// refused. The finite epoch space is not a lifetime qualification. Permanent
-/// refusal rather than wrapping keeps ADR-0032 clause 20's staleness check total.
+/// refusal rather than wrapping keeps ADR-0032's staleness check total.
 pub fn issue_epoch() -> Result<StreamEpoch, TimeError> {
     issue_epoch_from(&NEXT_EPOCH)
 }
@@ -605,7 +605,7 @@ fn issue_epoch_from(counter: &AtomicU32) -> Result<StreamEpoch, TimeError> {
 
 /// Where a timestamp came from.
 ///
-/// ADR-0032 clause 18. The distinction is what lets a report say how much a
+/// ADR-0032. The distinction is what lets a report say how much a
 /// timestamp is worth: a `Compiled` position is exact by construction, while an
 /// `Arrival` one carries error the adapter itself declares unmeasured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -619,13 +619,13 @@ pub enum TimeSource {
     /// Generated by a deterministic simulated ingress producer: engine-external, and
     /// exact by construction.
     ///
-    /// [ADR-0053](../../../docs/decisions/ADR-0053-simulated-ingress-provenance.md)
-    /// amends ADR-0032 clause 18 to add it, because each of the other three is wrong for
-    /// such a producer in its own way. `Compiled` is exempt from the forward horizon by
-    /// clause 21, so a fixture using it would assert a boundary it never crosses.
-    /// `Hardware` means a driver's timestamp bridged through clause 13, and
+    /// ADR-0053
+    /// amends ADR-0032 to add it, because each of the other three is wrong for
+    /// such a producer in its own way. `Compiled` is exempt from the forward horizon,
+    /// so a fixture using it would assert a boundary it never crosses.
+    /// `Hardware` means a driver's timestamp bridged to engine time, and
     /// EVD-0016's **F11** names labelling an unbridged clock that way a defect.
-    /// `Arrival` means the adapter had no timestamp, which clause 19 admits "only where
+    /// `Arrival` means the adapter had no timestamp, which ADR-0032 admits "only where
     /// the source genuinely has no timestamp" — reporting it would put a fallback
     /// measurement in the report for a fallback that does not exist.
     ///
@@ -638,7 +638,7 @@ pub enum TimeSource {
 impl TimeSource {
     /// Whether this provenance is external to the engine.
     ///
-    /// ADR-0032 clause 21 binds the forward horizon to ingress provenance only:
+    /// ADR-0032 binds the forward horizon to ingress provenance only:
     /// it exists to bound what an external producer can enqueue, and measuring
     /// the scheduler's own releases against it would reject most of a song.
     /// `Simulated` is ingress: ADR-0053 adds it precisely so the horizon binds a

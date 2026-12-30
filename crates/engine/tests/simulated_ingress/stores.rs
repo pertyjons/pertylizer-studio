@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn a_release_discharges_the_hold_when_it_takes_the_slot_that_hold_reserved() {
-    // ADR-0046 clause 6's hold is the room the queue keeps free for a release that is not
+    // ADR-0046's hold is the room the queue keeps free for a release that is not
     // knowable yet. So it is spent the moment the release **occupies** a slot, not when
     // that slot is later published: keeping it until publication would reserve a slot for an
     // event already sitting in one, shrinking the usable queue by one per note in flight.
@@ -65,7 +65,7 @@ fn a_simulated_producer_stamps_its_own_provenance_and_the_horizon_binds_it() {
     // horizon binds, and exact, so nothing declares an uncertainty.
     assert!(
         TimeSource::Simulated.is_ingress(),
-        "a simulated producer is external, so ADR-0032 clause 21's horizon reaches it"
+        "a simulated producer is external, so ADR-0032's horizon reaches it"
     );
     // The falsifier for that: `Compiled` is exempt, so a fixture stamping one would assert
     // a boundary it never crosses and would stay green with the horizon check removed.
@@ -75,7 +75,7 @@ fn a_simulated_producer_stamps_its_own_provenance_and_the_horizon_binds_it() {
 #[test]
 fn a_stream_is_served_by_one_ingress_store() {
     // Two stores for one producer each hold that producer's whole hold entitlement, so the
-    // pair admits twice what ADR-0046 clause 6 partitioned. Worse, a release offered to the
+    // pair admits twice what ADR-0046 partitioned. Worse, a release offered to the
     // store that did not mint the note finds a live occurrence in the shared minter, spends
     // a reservation it never made, and leaves the minting store holding a hold nothing can
     // ever discharge. An independent review found it.
@@ -116,8 +116,8 @@ fn a_stream_is_served_by_one_ingress_store() {
 
 #[test]
 fn the_compiled_producer_cannot_own_a_live_store() {
-    // ADR-0046 clause 6: a compiled producer declares no hold, because its releases use the
-    // plan entitlement clause 4 established. Preparing a live store against it would hand
+    // ADR-0046: a compiled producer declares no hold, because its releases use the
+    // plan entitlement the rule established. Preparing a live store against it would hand
     // every live note-on an entitlement of zero and drop all of them, reporting a shortage
     // for what is really a plan that never declared a live producer.
     let plan = plan();
@@ -134,11 +134,11 @@ fn the_compiled_producer_cannot_own_a_live_store() {
 
 #[test]
 fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
-    // ADR-0050 clause 8 scopes transport activation to a stream whose note producers are
+    // ADR-0050 scopes transport activation to a stream whose note producers are
     // compiled, and two things go wrong without the scope. Clause 5's boundary mass release
     // ends a live note by freeing its index, without passing through the store — so its
     // release hold is never discharged and the queue keeps a reservation for an event that
-    // can no longer exist. And ADR-0051 clause 6 leaves a gate reached by two producers with
+    // can no longer exist. And ADR-0051 leaves a gate reached by two producers with
     // no ownership law, so the catch-up's row can cut a live note the activation does not
     // own.
     //
@@ -169,7 +169,7 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
         .withdraw(candidate)
         .expect("the candidate withdraws");
 
-    // One offer adopts the store, and from there the stream is out of clause 8's scope.
+    // One offer adopts the store, and from there the stream is out of the scope of an activation.
     let identity = control
         .offer_note_on(
             &mut store,
@@ -401,7 +401,7 @@ fn a_refused_store_leaves_the_stream_able_to_use_its_own() {
 
 #[test]
 fn a_live_store_cannot_join_a_plan_that_also_declares_a_compiled_producer() {
-    // ADR-0023's boundary, enforced rather than asserted. ADR-0051 clause 6 leaves a gate
+    // ADR-0023's boundary, enforced rather than asserted. ADR-0051 leaves a gate
     // reached by more than one producer with no ownership law, and nothing in a declaration
     // says which nodes a producer plays — so a live store beside a compiled producer is the
     // construction the clause forbids, conservatively read.
@@ -442,7 +442,7 @@ fn a_live_store_cannot_join_a_plan_that_also_declares_a_compiled_producer() {
 fn a_store_cannot_be_adopted_between_a_candidates_build_and_its_offer() {
     // **The mirror image of the refusal above, and it needs its own fixture.**
     // `plan_activation` refuses once a store is adopted, which keeps a live producer out of
-    // ADR-0050 clause 8's scope — but that check runs when the candidate is *built*. Adopting
+    // ADR-0050's scope — but that check runs when the candidate is *built*. Adopting
     // a store afterwards walks straight past it: build the candidate while the stream has no
     // store, adopt one, then offer the candidate, and the activation proceeds over a live
     // producer with its catch-up free to cut a gate the live note holds.

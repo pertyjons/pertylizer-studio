@@ -124,8 +124,8 @@ fn a_slot_from_another_plan_is_refused_by_identity_rather_than_applied() {
 
 #[test]
 fn a_mono_source_into_a_stereo_stream_widens_into_one_wider_region() {
-    // ADR-0041 clauses 8 and 11. The widening is still a scheduled operation with an
-    // identity — that was ADR-0002 clause 7 and it survives — but what it writes is now
+    // ADR-0041. The widening is still a scheduled operation with an
+    // identity — that was ADR-0002 and it survives — but what it writes is now
     // **one** region of `c * Q` rather than one further buffer per channel, and the
     // boundary is one contiguous copy rather than a write per channel.
     let plan = admit(&source_plan(sine()), profile(256, ChannelLayout::Stereo));
@@ -180,12 +180,12 @@ fn a_mono_source_into_a_stereo_stream_widens_into_one_wider_region() {
     assert_eq!(
         source.length(),
         quantum,
-        "the mono signal is `Q` contiguous samples, which is clause 3"
+        "the mono signal is `Q` contiguous samples, which is the rule"
     );
     assert_eq!(
         widened.length(),
         quantum * 2,
-        "and the stereo signal is one region of `c * Q`, which is clause 2"
+        "and the stereo signal is one region of `c * Q`, which is the rule"
     );
     assert!(
         !source.intersects(widened),
@@ -406,7 +406,7 @@ fn an_unreached_stereo_output_is_charged_no_widening_buffer() {
 
 #[test]
 fn an_inserted_conversion_is_reported_and_not_only_scheduled() {
-    // ADR-0002 clause 7 asks for three things, and the third is the one a reader cannot
+    // ADR-0002 asks for three things, and the third is the one a reader cannot
     // recover from the other two: the schedule and the buffer count say what the plan
     // costs, while the diagnostic says what the compiler decided on the author's behalf.
     let outcome = compile(

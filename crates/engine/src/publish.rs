@@ -1,7 +1,7 @@
 //! The publication arbiter: the one normal writer of sealed renderer input.
 //!
-//! [ADR-0046](../../../docs/decisions/ADR-0046-destination-quantum-admission.md)
-//! clause 2 makes this the only path that constructs what a renderer call is presented
+//! ADR-0046
+//! makes this the only path that constructs what a renderer call is presented
 //! with. Producers write to their own bounded source storage; this module snapshots what
 //! is eligible, fills the preallocated external quantum batches for exactly the quanta the
 //! imminent call can render, and seals them before the first quantum begins.
@@ -24,7 +24,7 @@
 //! # What this module does not do
 //!
 //! It does not read ingress queues, evaluate scheduler work or drive the renderer. A
-//! detected fault is returned to the caller, and the renderer enacts clause 7's terminal response.
+//! detected fault is returned to the caller, and the renderer enacts the terminal response.
 
 use thiserror::Error;
 
@@ -130,7 +130,7 @@ impl ProducerClass {
 /// Why a publication could not be completed.
 ///
 /// Every variant is a contract violation rather than a load condition: after ADR-0046's
-/// clauses 1 to 6, no conforming producer can reach one. That is why they carry enough to
+/// the rules, no conforming producer can reach one. That is why they carry enough to
 /// attribute the defect rather than merely to report it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PublicationFault {
@@ -186,7 +186,7 @@ pub enum PublicationFault {
 
 /// One prepared arbiter's identity.
 ///
-/// ADR-0046 clause 2 admits **exactly one** arbiter per stream, and a parameter alone does
+/// ADR-0046 admits **exactly one** arbiter per stream, and a parameter alone does
 /// not establish that: a caller could hand each callback a fresh, equally sized store and
 /// every bound would still hold while the stream's high-water history silently restarted.
 /// A producer latches the first identity it publishes through and refuses another, which
@@ -238,7 +238,7 @@ fn issue_arbiter_id_from(counter: &std::sync::atomic::AtomicU64) -> Option<Arbit
 
 /// The preallocated publication store.
 ///
-/// Prepared once per stream and reused by every call. Its extent is exactly clause 1's
+/// Prepared once per stream and reused by every call. Its extent is exactly the rule's
 /// sealed-batch relation — `max_events_per_quantum * max_quanta_per_callback` — so the
 /// store cannot be the thing that fails when a conforming producer fills every share of
 /// every quantum the callback renders.
@@ -352,7 +352,7 @@ impl PublicationArbiter {
         })
     }
 
-    /// This store's identity, which a producer latches to keep clause 2's "exactly one".
+    /// This store's identity, which a producer latches to keep the "exactly one".
     pub const fn id(&self) -> ArbiterId {
         self.id
     }
@@ -366,13 +366,13 @@ impl PublicationArbiter {
     ///
     /// Recorded on **every** stream rather than only after a fault, because a partition
     /// that is never approached and one that is repeatedly grazed look identical in a
-    /// green run, and clause 1's numbers have to be measured.
+    /// green run, and the numbers have to be measured.
     ///
-    /// **The ledger counts charges, not batch entries.** ADR-0046 clause 6 charges a bounded
-    /// operation — clause 5's boundary mass release — to its class's share without expanding
+    /// **The ledger counts charges, not batch entries.** ADR-0046 charges a bounded
+    /// operation — the boundary mass release — to its class's share without expanding
     /// it into one event per voice, so an operation occupies the share while adding nothing
     /// the renderer is handed. A window can therefore report occupancy against an empty
-    /// batch. That is the share's own quantity: it is what clause 7 makes an overrun of a
+    /// batch. That is the share's own quantity: it is what the rule makes an overrun of a
     /// contract violation, and a ledger that counted only batch entries would leave part of
     /// the load it governs invisible. An independent review raised the divergence and the
     /// maintainer approved the redefinition on 2026-08-28.

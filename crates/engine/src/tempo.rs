@@ -1,6 +1,6 @@
 //! The tempo map: musical time to plan position, and nothing else.
 //!
-//! ADR-0032 clause 27 makes anchoring the only place plan time and engine time meet, so
+//! ADR-0032 makes anchoring the only place plan time and engine time meet, so
 //! this module has **no** `SampleTime` in its API. It converts a musical position into a
 //! [`PlanPosition`], and the session scheduler's anchor is what turns that into an engine
 //! time — the master plan's "the tempo map produces plan positions; it never produces
@@ -8,9 +8,9 @@
 //!
 //! # A ramp interpolates the beat's length, not the tempo number
 //!
-//! `SOUND-INV-019`, from [ADR-0049](../../../docs/decisions/ADR-0049-tempo-ramp-law.md).
+//! `SOUND-INV-019`, from ADR-0049.
 //! V1 ramps tempo linearly in tick space, which makes elapsed time the integral of
-//! `60/bpm` over a linear `bpm` — a logarithm. **ADR-0032 clause 15 forbids that**: the
+//! `60/bpm` over a linear `bpm` — a logarithm. **ADR-0032 forbids that**: the
 //! conversion law "must be expressible in operations whose results are identical on every
 //! supported target — the four IEEE-754 arithmetic operations, comparison, and rounding",
 //! because "a tempo ramp implemented through a transcendental function would make the
@@ -18,7 +18,7 @@
 //! cannot tolerate".
 //!
 //! A first draft of this module ported V1's `ln_1p` formula faithfully and was wrong for
-//! exactly that reason. ADR-0049 takes the other way clause 15 leaves open: the **period**
+//! exactly that reason. ADR-0049 takes the other way the rule leaves open: the **period**
 //! — seconds per beat — is what moves linearly, so elapsed time is a quadratic the four
 //! operations express exactly. The cost is delivered timing, and it is real rather than
 //! nominal: the reference corpus's `tempo-map-arrangement` ramps 90 to 180 BPM over two
@@ -72,7 +72,7 @@ const EXACT_INTEGER_LIMIT: u64 = 1 << 53;
 
 /// A musical position, in ticks from the start of the plan.
 ///
-/// **Not `synth_sequencer::Tick`.** V2 owns its own quantities, and ADR-0032 clause 5
+/// **Not `synth_sequencer::Tick`.** V2 owns its own quantities, and ADR-0032
 /// refused reusing a name whose other meaning is one import away. Not a [`PlanPosition`]
 /// either: that is frames, this is musical time, and the whole purpose of this module is
 /// that converting between them takes a tempo map.
@@ -124,7 +124,7 @@ impl TempoChange {
 
     /// A change that starts at `bpm` and ramps toward the **next** change's tempo.
     ///
-    /// ADR-0049 clause 4, and V1's declaration kept unchanged so that Phase 4's lowering
+    /// ADR-0049, and V1's declaration kept unchanged so that Phase 4's lowering
     /// translates nothing: the ramp reaches the next change's tempo exactly at that
     /// change, and a ramp with no change after it is a step at `bpm` rather than a ramp
     /// toward an invented destination.
@@ -191,12 +191,12 @@ struct Segment {
     start_tick: u64,
     bpm: Bpm,
     /// Seconds from the plan's start to this segment's start. Computed once, in `f64`, and
-    /// never rounded — clause 15 rounds once, at the query.
+    /// never rounded — the rule rounds once, at the query.
     start_seconds: f64,
     /// Where a ramp is heading, when this segment ramps.
     ///
     /// `None` is a step, and it is also what a declared ramp becomes when no change
-    /// follows it: ADR-0049 clause 4 refuses to invent a destination tempo, so the
+    /// follows it: ADR-0049 refuses to invent a destination tempo, so the
     /// distinction disappears here rather than being carried and re-decided at every
     /// query.
     ramp: Option<RampEnd>,
@@ -269,7 +269,7 @@ impl TempoMap {
         let mut seconds = 0.0_f64;
         for (index, point) in points.iter().enumerate() {
             let next = points.get(index + 1);
-            // ADR-0049 clause 4. A ramp needs a change after it to have a destination at
+            // ADR-0049. A ramp needs a change after it to have a destination at
             // all, so the last point is a step whatever it declared.
             let ramp = match (point.is_ramp(), next) {
                 (true, Some(next)) => Some(RampEnd {
@@ -301,7 +301,7 @@ impl TempoMap {
 
     /// The tempo in force at a tick, for a report or a display.
     ///
-    /// ADR-0049 clause 7: inside a ramp this is the **reciprocal of the interpolated
+    /// ADR-0049: inside a ramp this is the **reciprocal of the interpolated
     /// period**, not a straight line between the two declared tempi. What moves linearly
     /// is the beat's length, so the tempo curve is a hyperbola, and a display that drew a
     /// ramp as a straight line between two BPM values would be drawing something the

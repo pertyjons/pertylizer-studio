@@ -395,7 +395,7 @@ fn fade(frames_left: u32) -> f32 {
 
 #[test]
 fn a_note_at_the_root_plays_the_sample_at_its_recorded_rate_and_fades_on_release() {
-    // ADR-0026 clauses 6 and 7: at the root the ratio is exactly one, so every output frame
+    // ADR-0026: at the root the ratio is exactly one, so every output frame
     // is the sample's own frame; the off edge in `Sustain` mode starts V1's 512-frame linear
     // fade, after which the sampler is silent.
     let plan = admit(&voice_direct(
@@ -421,7 +421,7 @@ fn a_note_at_the_root_plays_the_sample_at_its_recorded_rate_and_fades_on_release
 
 #[test]
 fn a_key_above_the_root_reads_at_v1s_frequency_ratio() {
-    // ADR-0026 clause 6: the rate is the resolved frequency over the root's — V1's
+    // ADR-0026: the rate is the resolved frequency over the root's — V1's
     // `played / root` in `f64` over two `f32` frequencies — and the read at each fractional
     // position is V1's two-tap interpolation. A fifth above the root is not a dyadic ratio,
     // so every frame's weight is a real fraction and a wrong tap or a rounded rate fails.
@@ -449,7 +449,7 @@ fn a_key_above_the_root_reads_at_v1s_frequency_ratio() {
 
 #[test]
 fn a_stereo_sample_is_summed_to_mono_as_v1_sums_it() {
-    // ADR-0026 clause 7: `(left + right) × 0.5`, per frame, after each channel's own read.
+    // ADR-0026: `(left + right) × 0.5`, per frame, after each channel's own read.
     let left = mono_frames();
     let right: Vec<f32> = left.iter().map(|value| -value * 0.75).collect();
     let interleaved: Vec<f32> = left
@@ -482,7 +482,7 @@ fn a_stereo_sample_is_summed_to_mono_as_v1_sums_it() {
 
 #[test]
 fn one_shot_ignores_the_off_edge_and_plays_the_region_out() {
-    // ADR-0026 clause 7: `OneShot` plays to the region's end whatever the release does;
+    // ADR-0026: `OneShot` plays to the region's end whatever the release does;
     // the envelope's gate is transparent here, so the release changes nothing audible.
     let plan = admit(&voice_direct(
         vec![mono_sample()],
@@ -502,7 +502,7 @@ fn one_shot_ignores_the_off_edge_and_plays_the_region_out() {
 
 #[test]
 fn loop_mode_repeats_the_loop_while_held_and_fades_on_release_still_looping() {
-    // ADR-0026 clause 7: the loop region repeats, the second tap wraps into the loop's
+    // ADR-0026: the loop region repeats, the second tap wraps into the loop's
     // start at its end, and the fade runs over the still-looping read as V1's does.
     let loop_region = LoopRegion::new(
         SampleFrame::new(100),
@@ -550,7 +550,7 @@ fn loop_mode_repeats_the_loop_while_held_and_fades_on_release_still_looping() {
 
 #[test]
 fn a_start_offset_seeks_into_the_region_as_v1_does() {
-    // ADR-0026 clause 7: V1 starts at `crop_start + (crop_end − crop_start) × offset` when
+    // ADR-0026: V1 starts at `crop_start + (crop_end − crop_start) × offset` when
     // the offset is above `0.001`, and at the start otherwise.
     let plan = admit(&voice(
         vec![mono_sample()],
@@ -584,7 +584,7 @@ fn a_start_offset_seeks_into_the_region_as_v1_does() {
 
 #[test]
 fn velocity_scales_the_output_under_v1s_law() {
-    // ADR-0026 clause 8: `(1 − s) + s × v`, the sampler's own destination and sensitivity.
+    // ADR-0026: `(1 − s) + s × v`, the sampler's own destination and sensitivity.
     // With the envelope ignoring velocity the render isolates the sampler's factor.
     let frames = mono_frames();
     for (s, v) in [(1.0_f32, 0.5_f32), (0.0, 0.5), (0.5, 0.25)] {
@@ -610,7 +610,7 @@ fn velocity_scales_the_output_under_v1s_law() {
 
 #[test]
 fn a_note_outside_the_zone_plays_nothing_and_is_counted() {
-    // ADR-0026 clause 2: a range is the zone's, an unmatched key or velocity selects it
+    // ADR-0026: a range is the zone's, an unmatched key or velocity selects it
     // not, the sampler plays nothing for that note, and the report counts it.
     let narrow = SampleZone::new(SampleRef::new(0), key(60), region(0, FRAMES as u32))
         .selected_by_keys(KeyRange::new(key(60), key(64)).expect("a range"))
@@ -887,7 +887,7 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
 
 #[test]
 fn a_legacy_map_of_two_zones_is_refused_by_name() {
-    // ADR-0026 clauses 2 and 7: refused, not played from the first zone or forwards.
+    // ADR-0026: refused, not played from the first zone or forwards.
     let two = voice(
         vec![mono_sample()],
         SampleMap::new(vec![
@@ -907,7 +907,7 @@ fn a_legacy_map_of_two_zones_is_refused_by_name() {
 
 #[test]
 fn a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction() {
-    // ADR-0026 clause 1: validated where the sample is, before any record is prepared.
+    // ADR-0026: validated where the sample is, before any record is prepared.
     let past = SampleZone::new(SampleRef::new(0), key(60), region(0, FRAMES as u32 + 1));
     let built = GraphIr::builder()
         .sample(mono_sample())
@@ -971,7 +971,7 @@ fn a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction
 
 #[test]
 fn equal_samples_share_pcm_and_combined_map_charge_counts_each_address_once() {
-    // ADR-0026 clause 3: two references to one content are one entry, compared by the
+    // ADR-0026: two references to one content are one entry, compared by the
     // frames. The legacy sample attribution and additional map attribution together
     // count each zone address once, alongside the retained map headers and zone data.
     let ir = voice(
@@ -1013,7 +1013,7 @@ fn equal_samples_share_pcm_and_combined_map_charge_counts_each_address_once() {
 
 #[test]
 fn a_note_sent_to_the_sampler_itself_is_refused() {
-    // ADR-0026 clause 5: the sampler is never a note's address.
+    // ADR-0026: the sampler is never a note's address.
     let plan = admit(&plain_voice());
     assert!(plan.resolve_note(SAMPLER).is_none());
     assert!(plan.resolve_note(ENVELOPE).is_some());
@@ -1021,7 +1021,7 @@ fn a_note_sent_to_the_sampler_itself_is_refused() {
 
 #[test]
 fn the_second_note_on_the_voice_restarts_the_read() {
-    // ADR-0026 clause 9: one player state per instance, reset by the on edge. The second
+    // ADR-0026: one player state per instance, reset by the on edge. The second
     // note's first frame is the sample's first frame again, not a continuation.
     let plan = admit(&plain_voice());
     let frames = mono_frames();
@@ -1115,7 +1115,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
 
 #[test]
 fn a_regions_start_is_where_the_read_and_the_offset_begin() {
-    // ADR-0026 clause 7: the seek is `start + (end − start) × offset`, and with no offset
+    // ADR-0026: the seek is `start + (end − start) × offset`, and with no offset
     // the read begins at the region's start — an implementation computing `(end − start)
     // × offset` alone passes every test whose region starts at zero, which an independent
     // read pointed out.
@@ -1181,7 +1181,7 @@ fn a_sample_at_another_rate_and_loop_mode_without_a_loop_are_refused_by_name() {
 
 #[test]
 fn a_sample_no_sampler_reaches_is_not_prepared_into_the_plan() {
-    // ADR-0026 clause 3 and the charge: the IR holds two different samples and the one
+    // ADR-0026 and the charge: the IR holds two different samples and the one
     // zone plays the first, so the plan prepares one and the charge is that one. An
     // independent read found every IR sample prepared, paid for or not.
     let other: Vec<f32> = mono_frames().iter().map(|v| v * 0.5).collect();
@@ -1221,7 +1221,7 @@ fn a_sample_no_sampler_reaches_is_not_prepared_into_the_plan() {
 
 #[test]
 fn a_fine_tune_scales_the_rate_by_v1s_factor() {
-    // ADR-0026 clause 6: the rate carries `2^(fine_cents / 1200)`, V1's own factor, on top
+    // ADR-0026: the rate carries `2^(fine_cents / 1200)`, V1's own factor, on top
     // of the frequency ratio; at the root that factor alone is the rate.
     let zone = SampleZone::new(SampleRef::new(0), key(60), region(0, FRAMES as u32))
         .tuned_by(crate::quantities::Cents::new(50.0).expect("finite"));
@@ -1246,7 +1246,7 @@ fn a_fine_tune_scales_the_rate_by_v1s_factor() {
 
 #[test]
 fn the_rate_is_the_scopes_tunings_ratio_under_a_non_twelve_tone_scale() {
-    // `P06-S006` and ADR-0026 clause 6: the rate is the tuning's answer for the key over
+    // `P06-S006` and ADR-0026: the rate is the tuning's answer for the key over
     // its answer for the root, whichever tuning the scope states. Under nineteen-tone equal
     // temperament key 72 is not an octave above 60, so a kernel converting the key itself
     // would read at rate two and fail here; the oracle reads the ratio from the table.

@@ -5,7 +5,7 @@
 //!
 //! **Compiled events reach the renderer through the arbiter, not around it.** An earlier
 //! revision handed the renderer a borrowed slice of the prepared list directly. That made
-//! ADR-0046 clause 2's "the only normal path that constructs renderer input" false for the
+//! ADR-0046's "the only normal path that constructs renderer input" false for the
 //! one producer Phase 2 already had, and it made an equivalence test between this path and
 //! a published one meaningless — the two would not share a boundary. Every due event is now
 //! charged to `ProducerClass::Compiled` and the sealed batch is what the renderer sees.
@@ -45,7 +45,7 @@ fn boundary_quanta(clock: SampleTime, boundary: SampleTime) -> usize {
 impl CompiledEventScheduler {
     /// The placed event at `index`, displaced by the activation shift.
     ///
-    /// ADR-0050 clause 1's uniform offset, applied where an event is read rather than by
+    /// ADR-0050's uniform offset, applied where an event is read rather than by
     /// rewriting the list: the displacement is the same for every event, so reproducing it
     /// costs one addition and the audio thread never walks the schedule to re-place it.
     ///
@@ -99,7 +99,7 @@ impl CompiledEventScheduler {
 
     /// Render one actual host block with the prepared, bounded events its quanta contain.
     ///
-    /// The arbiter is a parameter rather than owned state because ADR-0046 clause 2 admits
+    /// The arbiter is a parameter rather than owned state because ADR-0046 admits
     /// exactly **one** of them: every producer for a stream publishes into the same store,
     /// and a scheduler holding its own would be a second arbiter wearing another name.
     pub fn render(
@@ -113,7 +113,7 @@ impl CompiledEventScheduler {
 
     /// Render one actual host block, draining a live ingress store into the same pass.
     ///
-    /// The store is a parameter for the reason the arbiter is: ADR-0046 clause 2 admits one
+    /// The store is a parameter for the reason the arbiter is: ADR-0046 admits one
     /// publication pass per call, and every producer for the stream publishes into it. A
     /// scheduler owning the live store would make the compiled producer the owner of
     /// another producer's storage.
@@ -234,7 +234,7 @@ impl CompiledEventScheduler {
                 .map_err(ScheduledRenderError::Render);
         }
 
-        // ADR-0050 clause 4. When a pending activation's boundary falls strictly inside the
+        // ADR-0050. When a pending activation's boundary falls strictly inside the
         // quanta this block would render, the block is rendered as **two** calls with the
         // adoption between them. That is free rather than clever: ADR-0001's partition
         // invariance is exactly the property that the same frames rendered as two calls
@@ -257,7 +257,7 @@ impl CompiledEventScheduler {
                     // publication pass, and a window of no quanta has no row for it; adopting
                     // anyway leaves it owing, and a second activation adopted at the same
                     // clock then coalesces two release operations into one charge. An
-                    // independent review found it, and clause 7's catch-up will owe its
+                    // independent review found it, and the catch-up will owe its
                     // quantum the same way.
                     //
                     // Waiting costs nothing observable, and — unlike the first repair, which
@@ -337,14 +337,14 @@ impl CompiledEventScheduler {
 
     /// The effective point of the pending activation, if there is one.
     ///
-    /// ADR-0050 clause 1: the first quantum boundary at or after `max(requested, clock)`. The
+    /// ADR-0050: the first quantum boundary at or after `max(requested, clock)`. The
     /// clock always stands on a boundary, so the result is never behind it — which is what
-    /// makes clause 2's statement about the carry true.
+    /// makes the statement about the carry true.
     /// Returns the point and whether the activation is **late**, which are two different
     /// questions decided from the same comparison.
     ///
     /// Lateness is **not** decided here: `offer` recorded it, because that is the moment
-    /// clause 1's rule is about and the only one at which it has a stable answer.
+    /// the rule is about and the only one at which it has a stable answer.
     fn pending_boundary(&self, renderer: &PreparedRenderer) -> Option<(SampleTime, bool)> {
         let crate::transport::Exchange::Pending(activation) = &self.exchange else {
             return None;
@@ -355,7 +355,7 @@ impl CompiledEventScheduler {
 
     /// Adopt the pending activation, putting the retired one in the slot it came from.
     ///
-    /// Infallible by construction (clause 3): the slot holds a candidate whose epoch and
+    /// Infallible by construction: the slot holds a candidate whose epoch and
     /// sequence were checked at the offer, and every allocation it needs travels with it.
     fn adopt_pending(&mut self, renderer: &mut PreparedRenderer, boundary: SampleTime, late: bool) {
         let crate::transport::Exchange::Pending(mut activation) =
@@ -371,7 +371,7 @@ impl CompiledEventScheduler {
         // value here would allocate, which the audio thread may not do — the purity scan
         // caught exactly that in the first version.
         //
-        // The arbiter identity is deliberately **kept**: ADR-0046 clause 2 admits exactly
+        // The arbiter identity is deliberately **kept**: ADR-0046 admits exactly
         // one per stream, so an adopted schedule inherits the latch rather than starting
         // unlatched. The candidate's **outstanding set and minter copy are not swapped
         // either**, for the opposite reason: they describe the schedule that is now in
@@ -509,7 +509,7 @@ impl CompiledEventScheduler {
                 }
             }
             self.session_operations = crate::quantities::EventCount::measured(0);
-            // ADR-0050 clause 5's boundary mass release: **one** operation charged to the
+            // ADR-0050's boundary mass release: **one** operation charged to the
             // session share, never one event per voice. It ended its notes inside `adopt`;
             // this is the accounting, and without it the share's occupancy and high-water
             // mark are blind to an operation that admission reserved room for.
@@ -521,7 +521,7 @@ impl CompiledEventScheduler {
                 self.owed_release_charge = false;
             }
 
-            // ADR-0051 clause 1's catch-up, **after** the boundary gate-downs and **before**
+            // ADR-0051's catch-up, **after** the boundary gate-downs and **before**
             // the new stream's own events at the same sample. The batch is the state already
             // in force at the destination; the stream is what happens from there, so the other
             // order would let a stale restoration overwrite the new timeline's first event.
@@ -649,7 +649,7 @@ impl CompiledEventScheduler {
             }
             return Err((activation, refusal));
         }
-        // ADR-0050 clause 1's lateness, decided **here**: the clock has already passed the
+        // ADR-0050's lateness, decided **here**: the clock has already passed the
         // time this candidate names, so building it took longer than the time it asked for.
         // This is the only moment the question has a stable answer — by the call that adopts,
         // the clock stands on the boundary and every off-grid request looks late.

@@ -28,7 +28,7 @@ impl TempoMap {
             return Err(TempoError::PositionNotExactlyRepresentable { tick });
         }
 
-        // `round` is round-half-away-from-zero, which clause 15 names. Truncation would
+        // `round` is round-half-away-from-zero, which the rule names. Truncation would
         // bias every position early, and a listener hears a uniform early bias as a drag.
         #[allow(
             clippy::cast_possible_truncation,
@@ -134,9 +134,9 @@ impl TempoMap {
 }
 /// Seconds from a segment's start to `tick`.
 ///
-/// `SOUND-INV-019`. Four operations and nothing else, which is what clause 15 requires of
-/// the conversion law. A step contributes `beats * 60 / bpm`; a ramp adds ADR-0049
-/// clause 1's quadratic term, which is the integral of a period moving linearly across the
+/// `SOUND-INV-019`. Four operations and nothing else, which is what the rule requires of
+/// the conversion law. A step contributes `beats * 60 / bpm`; a ramp adds ADR-0049's
+/// quadratic term, which is the integral of a period moving linearly across the
 /// segment.
 ///
 /// **Clause 3's bit-identity comes from `linear` being one value rather than two.** Both
@@ -145,7 +145,7 @@ impl TempoMap {
 /// second copy of the expression could disagree with the first by a rounding; the sharing,
 /// not any particular order, is the property under test.
 ///
-/// **The rounded conversion is not guaranteed monotone, and ADR-0049 clause 6 says so rather
+/// **The rounded conversion is not guaranteed monotone, and ADR-0049 says so rather
 /// than claiming otherwise.** The step law is non-decreasing by composition — every operation
 /// in it is monotone in its argument — and an accelerating ramp's is not: its exact function
 /// is a positive linear term minus a positive quadratic one, so adjacent ticks can convert to

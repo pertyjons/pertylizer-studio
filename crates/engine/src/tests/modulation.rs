@@ -728,7 +728,7 @@ fn assignments_on_one_replica_leave_other_instruments_clocks_running() {
 
 #[test]
 fn a_steal_resets_the_taken_voices_modulator_and_leaves_the_others() {
-    // ADR-0058 clause 4 reaches a modulator through the pre-pass's reset marks: after the
+    // ADR-0058 reaches a modulator through the pre-pass's reset marks: after the
     // third note takes the first voice, that voice's LFO restarts its cycle while the second
     // voice's runs on, so the two phases differ. With two notes and no steal they agree,
     // which is the control that says the difference is the reset and not the instancing.

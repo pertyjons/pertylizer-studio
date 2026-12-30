@@ -1,6 +1,6 @@
 //! The node kernels: the per-quantum work, and everything the render loop calls out to.
 //!
-//! [ADR-0004](../../../docs/decisions/ADR-0004-native-node-representation.md) is what
+//! ADR-0004 is what
 //! this file implements. A node kind contributes one free function with a single
 //! signature — prepared data, mutable state, and the arena slots it was assigned — and
 //! the compiler resolves it to a function pointer once, at admission. The render loop
@@ -10,7 +10,7 @@
 //! # Why this file is part of the checked region
 //!
 //! `tests/render_loop_purity.rs` scans `src/render/hot.rs` *and this file*, under the
-//! same rules. ADR-0004 clause 4 requires that every callee reachable from the loop be
+//! same rules. ADR-0004 requires that every callee reachable from the loop be
 //! enumerable from source, and a dispatch that reached code the scan could not see would
 //! cost the phase its real-time guarantee rather than merely some inlining. The callee
 //! set is the registry, the registry names functions defined here, and a test asserts
@@ -54,7 +54,7 @@ pub(crate) const fn pair_inputs(
 
 /// The one kernel signature.
 ///
-/// ADR-0004 clause 5: prepared data, mutable state, and the slots the arena assigned —
+/// ADR-0004: prepared data, mutable state, and the slots the arena assigned —
 /// **never `&self`**, so rendering a node cannot mutate its configuration and one
 /// prepared node can serve several states without copying.
 type KernelFn = fn(&PreparedNode, &mut NodeState, &mut NodeIo<'_>);
@@ -1353,7 +1353,7 @@ pub enum PreparedNode {
     Amplifier,
     /// One buffer copied into another.
     ///
-    /// The compiler's own operation rather than an authored node: ADR-0002 clause 7
+    /// The compiler's own operation rather than an authored node: ADR-0002
     /// makes a mono-to-stereo widening a scheduled operation with an identity, and this
     /// is the kernel that performs it.
     Copy,
@@ -1777,7 +1777,7 @@ pub enum NodeState {
     /// An LFO's phase and deterministic random state (`SOUND-INV-027`, ADR-0104 Stage 6).
     /// Its rate and depth are quantum-rate slots and are read from the ramps.
     Lfo(LfoState),
-    /// A sampler's playback, held between quanta (ADR-0026 clause 9).
+    /// A sampler's playback, held between quanta (ADR-0026).
     ///
     /// One record per voice instance, sized at preparation and reset by the on edge: what
     /// V1 allocated as a player per note retains effective pitch, position and rate here.
@@ -1920,7 +1920,7 @@ pub enum Segment {
     Release,
 }
 
-/// Where a sampler is in a note (ADR-0026 clause 7).
+/// Where a sampler is in a note (ADR-0026).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Playback {
     /// Nothing sounds.
@@ -2987,7 +2987,7 @@ pub const GRANULAR_FX_FREEZE: ControlIndex = ControlIndex::new(0);
 /// Three states, and they mean three different things — collapsing any two of them is a
 /// silent behaviour change. An unpatched input is silence the node must *produce*; an
 /// in-place input is a buffer the node must read **from its own output**, which is
-/// ADR-0005 clause 5's merge; a patched input is an ordinary distinct region.
+/// ADR-0005's merge; a patched input is an ordinary distinct region.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InputBuffer<'a> {
     /// Nothing is patched here.
@@ -3018,7 +3018,7 @@ pub struct NodeIo<'a> {
     pub out: &'a mut [f32],
     /// How many channels the output holds, frame-major.
     ///
-    /// ADR-0041 clause 4. A kernel is told its channel count and must be correct for
+    /// ADR-0041. A kernel is told its channel count and must be correct for
     /// every count its own ports admit; a mono-only kernel is told `Mono` and its port
     /// table says why that is the only value it can see.
     pub channels: ChannelLayout,
@@ -3028,7 +3028,7 @@ pub struct NodeIo<'a> {
     pub timeline: crate::time::QuantumTimeline<'a>,
     /// This node's sample-positioned control changes, due inside this quantum.
     ///
-    /// ADR-0001 clause 14, as ADR-0043 restated it: a note-on, note-off, gate or
+    /// ADR-0001, as ADR-0043 restated it: a note-on, note-off, gate or
     /// retrigger occurs at the offset its render position names rather than at the
     /// boundary that follows it, and a kernel is the only place that knows where its
     /// samples are. The renderer resolves that position before it builds this slice, so a
@@ -3036,8 +3036,8 @@ pub struct NodeIo<'a> {
     /// and every node kind that has none — which is all of them but the envelope today.
     ///
     /// The renderer resolves these once per quantum, so this is not a control-rate
-    /// evaluation happening more than once (ADR-0001 clause 4) and it is not the
-    /// event-boundary quantum split clause 15 reserves for Phase 3: the schedule is still
+    /// evaluation happening more than once (ADR-0001) and it is not the
+    /// event-boundary quantum split the rule reserves for Phase 3: the schedule is still
     /// walked exactly once, and only the node the edge names sees it.
     pub controls: &'a [TimedControl],
     /// This node's quantum-rate controls, one value per frame each, in the declaration's
@@ -3135,8 +3135,8 @@ impl TimedControl {
 /// chunk is reported as `None` rather than borrowed twice.
 ///
 /// `regions` is the plan's table: since
-/// [ADR-0041](../../../docs/decisions/ADR-0041-interleaved-internal-channel-layout.md)
-/// clause 2 a slot's place in the arena is an offset and a length the plan **records**,
+/// ADR-0041
+/// a slot's place in the arena is an offset and a length the plan **records**,
 /// because a signal occupies `c * Q` samples and multiplying a slot index by the quantum
 /// no longer describes anything.
 pub fn bind<'a>(
@@ -3333,7 +3333,7 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
         return;
     };
     // The amplitude is quantum-rate: a parameter event inside a quantum takes effect at
-    // the next boundary — ADR-0001 clause 13's causality made concrete — and from there
+    // the next boundary — ADR-0001's causality made concrete — and from there
     // the slot's segment (`SOUND-INV-024`) supplies one value per frame, read below. The
     // frequency is sample-positioned, and the loop says why.
     let peak = io.timeline.rate.ramp(io.ramps, 0);
@@ -3398,7 +3398,7 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
 /// When `synced_cycles_per_frame` is `Some` and `assignment_scope` is `None`, deterministic
 /// shapes lock phase strictly to the active transport `QuantumTimeline` while playing and
 /// continue smoothly at the synced rate while held; random shapes remain history-based per
-/// ADR-0008 clause 4 (seeks/loops draw fresh values on cycle-floor changes, and resuming from
+/// ADR-0008 (seeks/loops draw fresh values on cycle-floor changes, and resuming from
 /// held re-anchors `last_sync_cycle`). A steal reset (`ControlIndex::RESET`) restores the
 /// per-instance seeded state; an opted-in voice assignment restarts the cycle and advances
 /// random shapes once the voice has started.
@@ -3788,7 +3788,7 @@ pub fn gain(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>
                 *sample = *input * factor;
             }
         }
-        // In place, which is ADR-0005 clause 5: the arena gave this node its input's
+        // In place, which is ADR-0005: the arena gave this node its input's
         // slot because nothing reads that value again.
         InputBuffer::InPlace => {
             for sample in io.out.iter_mut() {
@@ -3896,7 +3896,7 @@ const fn ramp(from: f32, to: f32, frames: SegmentFrames) -> (f32, SegmentFrames)
 
 /// A four-segment envelope, one value per sample.
 ///
-/// Its gate is the phase's one sample-positioned control (ADR-0001 clause 14), so this is
+/// Its gate is the phase's one sample-positioned control (ADR-0001), so this is
 /// where a note edge takes effect: an edge at offset `k` is applied before frame `k` is
 /// written and after frame `k - 1` was, which is what makes the note start on the sample
 /// it named rather than on the quantum boundary that follows it.
@@ -7381,7 +7381,7 @@ pub fn copy(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
         sum_unison(*pan, state, io, false);
         return;
     }
-    // ADR-0041 clause 8: the one implicit conversion this phase inserts writes each
+    // ADR-0041: the one implicit conversion this phase inserts writes each
     // sample into **both channels of one wider region**, frame-major. At one channel it
     // is the plain copy it was, which is what a mono path renders through.
     //
@@ -7443,7 +7443,7 @@ pub fn copy(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
     (*fade_remaining, *fade_total) = (fade.remaining, fade.total);
 }
 
-/// A one-zone sampler — ADR-0026 clause 7, V1's playback law.
+/// A one-zone sampler — ADR-0026, V1's playback law.
 ///
 /// Per frame: every control due at the frame is applied first, as every kernel does; then
 /// one frame is read from the zone's region at the fractional position, two-tap linear with

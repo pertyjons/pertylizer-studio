@@ -214,7 +214,7 @@ counted_quantity!(TapCount, u32, "taps", "A number of observation taps.");
 impl EventCount {
     /// The sum, or `None` where it cannot be represented.
     ///
-    /// ADR-0046 clause 1 requires the producer-share sum to be checked. Four capacities
+    /// ADR-0046 requires the producer-share sum to be checked. Four capacities
     /// can sum past what one can hold, and a wrapped sum would report a fitting
     /// partition for one that does not fit — the exact failure the partition exists to
     /// prevent.
@@ -230,7 +230,7 @@ impl EventCount {
     ///
     /// Written as the unit equation rather than as a bare multiplication: a per-quantum
     /// count times a number of quanta is a number of events. That is the whole reason
-    /// [`QuantumCount`] exists — ADR-0046 clause 1 multiplies event capacities by it and
+    /// [`QuantumCount`] exists — ADR-0046 multiplies event capacities by it and
     /// requires the operand to carry its unit rather than arrive as a raw count.
     pub const fn checked_over(self, quanta: QuantumCount) -> Option<Self> {
         match self.0.checked_mul(quanta.0) {
@@ -244,7 +244,7 @@ counted_quantity!(
     QuantumCount,
     u32,
     "quanta",
-    "A number of render quanta.\n\nADR-0046 clause 1 requires the derived `max_quanta_per_callback` to be one of these rather than a raw count: it multiplies event capacities, and a bare integer there is the unit confusion `HOST-INV-018` exists to prevent. Distinct from [`EventCount`] and from [`crate::time::FrameCount`], and deliberately not convertible to either — a quantum is neither an event nor a frame."
+    "A number of render quanta.\n\nADR-0046 requires the derived `max_quanta_per_callback` to be one of these rather than a raw count: it multiplies event capacities, and a bare integer there is the unit confusion `HOST-INV-018` exists to prevent. Distinct from [`EventCount`] and from [`crate::time::FrameCount`], and deliberately not convertible to either — a quantum is neither an event nor a frame."
 );
 counted_quantity!(
     SlotCount,
@@ -262,7 +262,7 @@ counted_quantity!(
     MixChannelCount,
     u32,
     "mix channels",
-    "A number of mix channels.\n\nNot named `ChannelCount`: `synth_core::ChannelCount` already exists in this workspace and means a channel *layout*. Reusing the name is the hazard ADR-0032 clause 5 refused for `SampleOffset` — two unrelated meanings one import away."
+    "A number of mix channels.\n\nNot named `ChannelCount`: `synth_core::ChannelCount` already exists in this workspace and means a channel *layout*. Reusing the name is the hazard ADR-0032 refused for `SampleOffset` — two unrelated meanings one import away."
 );
 counted_quantity!(BusCount, u32, "buses", "A number of mix buses.");
 counted_quantity!(
@@ -1156,7 +1156,7 @@ impl ChannelLayout {
 ///
 /// Validated against the layout it indexes, so a channel a stream does not have is
 /// unrepresentable rather than silently dropped by a bounds-checked write. ADR-0002
-/// clause 4 makes ordering part of the layout — channel 0 of a stereo signal is the
+/// makes ordering part of the layout — channel 0 of a stereo signal is the
 /// left channel — which is why this is an index into an ordered set and not a count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]

@@ -64,7 +64,7 @@ pub enum ObservationTarget {
     },
 }
 
-/// Read-only authored presentation settings for an observer node (`ADR-0027` clause 2).
+/// Read-only authored presentation settings for an observer node (`ADR-0027`).
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub enum ObserverNodeIntent {

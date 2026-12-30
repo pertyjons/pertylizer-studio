@@ -294,7 +294,7 @@ Started 2026-12-28, in this order:
    leaves the loop on the notes it had. Record keeps to plain notes, because a take
    sounds beside the notes until it is applied and among them afterwards.
 2. **Project seed.** Done. A project without a seed plays with a fixed one
-   ([ADR-0112](../../docs/decisions/ADR-0112-setting-the-project-seed.md)).
+   (ADR-0112).
 3. **Edit expression.** Done. The Inspector sets accent, gate, ghost and probability
    through [actions that Tracker shares](../../crates/studio/src/app/roll/articulation.rs).
 4. **Tracker commands.** Done. The [command column](../../crates/studio/src/app/roll/tracker/commands.rs)

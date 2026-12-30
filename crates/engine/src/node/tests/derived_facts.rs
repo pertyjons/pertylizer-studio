@@ -566,7 +566,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             (prepares, keeps),
             "{kind:?}"
         );
-        // ADR-0005 clause 5's first condition, per kind: the three kinds that take an
+        // ADR-0005's first condition, per kind: the three kinds that take an
         // input each compute an output sample from that sample and their own state, so
         // writing over the input changes nothing; a source has no input to overwrite.
         // Flipping the flag is behaviour-preserving — the arena simply allocates — so

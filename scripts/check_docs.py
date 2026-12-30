@@ -4,20 +4,15 @@
 Checks every tracked Markdown file, and the identifiers cited by Rust sources:
 
 - relative links and their heading anchors resolve;
-- backticked repository paths exist, except in decision records, whose
-  reasoning is historical and names files as they were;
-- cited `ADR-NNNN` and `<PREFIX>-INV-NNN` identifiers are registered, and every
-  decision record agrees with its row in the index;
-- every invariant has a row under a conformance heading of its specification;
-- identifiers in backticks in a specification exist in the sources, outside
-  comments.
+- backticked repository paths exist;
+- cited `ADR-NNNN` are named in the decisions, and `<PREFIX>-INV-NNN` in the rules;
+- identifiers in backticks in the rules exist in the sources, outside comments.
 
 A path in the repository this workspace was split from is written
 `pertylizer@<commit>:<path>` and is not checked. A name that no longer exists is
 written without backticks. Fenced blocks and struck-out
 text are skipped, and so are paths in the font's README, which names files in
-the repository the font is built from. `--inventory` prints each
-invariant with the source files that cite it. Exits 1 on a violation.
+the repository the font is built from. Exits 1 on a violation.
 """
 
 import collections
@@ -28,9 +23,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPECS = "docs/specs/"
-RECORDS = "docs/decisions/ADR-"
-INDEX = "docs/decisions/INDEX.md"
-FORMER_PREFIXES = {"LOWER"}  # Named in decision records. Its specification stayed in the former repository.
+DECISIONS = "docs/decisions/README.md"
 OTHER_REPOSITORY = ("crates/studio/assets/pertylizer-font/",)
 
 SKIPPED = re.compile(r"^ *(`{3,}|~{3,}).*?^ *\1[`~]* *$|(?<!`)~~[^~\n]+?~~(?!`)", re.M | re.S)
@@ -42,11 +35,8 @@ PATH = re.compile(r"(?:crates|scripts|docs|plans|assets|fixtures|\.github)/[\w./
 HEADING = re.compile(r"^#{1,6} +(.+?) *#*$", re.M)
 SPAN = r"\d{3,}(?:(?:–|\.\.=?)(?:[A-Z]+-INV-)?\d{3,})?"
 INVARIANT = re.compile(rf"\b([A-Z]+)-INV-({SPAN}(?:(?:, ?|/){SPAN})*)")
-DEFINITION = re.compile(r"^(?:\d+\. \*\*|#{2,4} )([A-Z]+-INV-\d{3})\b", re.M)
-CONFORMANCE = re.compile(r"^(#{2,4}) [^\n]*conformance[^\n]*\n(.*?)(?=^#{1,2} |^\1 |\Z)", re.M | re.S | re.I)
+DEFINITION = re.compile(r"^- \*\*([A-Z]+-INV-\d{3})\b", re.M)
 ADR = re.compile(r"\bADR-(\d{4}(?:/\d{4})*)\b")
-ROW = re.compile(r"^\| (ADR-\d{4}) *\|[^|]*\| *(\w+)[^|]*\|[^|]*\| *([^|]*?) *\|", re.M)
-FIELD = r"^\| *{} *\| *([\w-]+)"
 IDENTIFIER = re.compile(r"(?:\w+(?:::|/))*[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?:\(\))?")
 
 
@@ -95,7 +85,7 @@ def cited(text):
                 yield f"{prefix}-INV-{number}", match.start()
 
 
-def check(root, inventory=False):
+def check(root):
     docs = {name: (root / name).read_text(encoding="utf-8") for name in tracked(root, "*.md")}
     rust = {name: (root / name).read_text(encoding="utf-8") for name in tracked(root, "*.rs")}
     prose = {name: blank(text) for name, text in docs.items()}
@@ -124,13 +114,9 @@ def check(root, inventory=False):
                 if match[1] in defined:
                     report(name, match.start(), f"{match[1]} is also defined in {defined[match[1]][0]}")
                 defined[match[1]] = (name, match.start())
-    if INDEX not in docs:
-        return [f"{INDEX} is missing"]
-    rows = {}
-    for match in ROW.finditer(prose[INDEX]):
-        if match[1] in rows:
-            report(INDEX, match.start(), f"{match[1]} has two rows")
-        rows[match[1]] = match
+    if DECISIONS not in docs:
+        return [f"{DECISIONS} is missing"]
+    decided = {number for match in ADR.finditer(prose[DECISIONS]) for number in match[1].split("/")}
 
     for name, text in prose.items():
         folder = pathlib.PurePosixPath(name).parent
@@ -150,7 +136,7 @@ def check(root, inventory=False):
         for match in CODE.finditer(text):
             code = match[1]
             path = PATH.fullmatch(re.sub(r":\d+(-\d+)?$", "", code))
-            if path and not name.startswith((RECORDS, *OTHER_REPOSITORY)):
+            if path and not name.startswith(OTHER_REPOSITORY):
                 file = root / path[0]
                 lines = re.search(r":(\d+)(?:-(\d+))?$", code)
                 if not file.exists():
@@ -167,53 +153,17 @@ def check(root, inventory=False):
 
     for name, text in {**prose, **rust}.items():
         for invariant, offset in cited(text):
-            former = name.startswith(RECORDS) and invariant.split("-")[0] in FORMER_PREFIXES
-            if invariant not in defined and not former:
-                report(name, offset, f"{invariant} is not defined in any specification")
+            if invariant not in defined:
+                report(name, offset, f"{invariant} is not defined in any rule")
         for match in ADR.finditer(text):
-            line = text[text.rfind("\n", 0, match.start()) + 1 : match.start()]
-            free = name == INDEX and "Next free identifier" in line
             for number in match[1].split("/"):
-                if f"ADR-{number}" not in rows and not free:
-                    report(name, match.start(), f"ADR-{number} is not in the decision index")
-
-    for name, text in prose.items():
-        if name.startswith(RECORDS):
-            file = pathlib.PurePath(name).name
-            number = file[:8]
-            if number not in rows:
-                report(name, 0, f"{number} has no row in the decision index")
-                continue
-            row = rows[number]
-            for field, expected in (("Status", row[2]), ("ID", number)):
-                value = re.search(FIELD.format(field), text, re.M)
-                if (field == "Status" and not value) or (value and value[1] != expected):
-                    offset = value.start() if value else 0
-                    report(name, offset, f"{field} differs from the index row, which says {expected}")
-            if f"]({file})" not in row[3]:
-                report(INDEX, row.start(), f"row does not link {name}")
-
-    conformance = set()
-    for name, text in prose.items():
-        if name.startswith(SPECS):
-            for _, section in CONFORMANCE.findall(text):
-                for row in re.findall(r"^\| *[*`]*([A-Z]+-INV-\d{3}[^|]*)\|", section, re.M):
-                    conformance.update(found for found, _ in cited(row) if defined.get(found, ("",))[0] == name)
-    for invariant in sorted(defined.keys() - conformance):
-        report(*defined[invariant], f"{invariant} has no conformance row")
-
-    if inventory:
-        sources = collections.defaultdict(list)
-        for name, text in rust.items():
-            for invariant in sorted({found for found, _ in cited(text)}):
-                sources[invariant].append(name)
-        for invariant in sorted(defined):
-            print(f"{invariant}: {', '.join(sources[invariant]) or '-'}")
+                if number not in decided:
+                    report(name, match.start(), f"ADR-{number} is not in the decisions")
     return list(dict.fromkeys(problems))
 
 
 if __name__ == "__main__":
-    found = check(ROOT, inventory="--inventory" in sys.argv[1:])
+    found = check(ROOT)
     for problem in found:
         print(problem, file=sys.stderr)
     if found:

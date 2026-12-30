@@ -157,7 +157,7 @@ fn locating_tells_a_pre_anchor_position_from_an_unnameable_one() {
 
     // **Ordered before subtracted.** This position is further behind the anchor than a
     // signed frame delta can express, so subtracting first would report the clearest
-    // pre-anchor case there is as a representation failure — and clause 27 asks for a
+    // pre-anchor case there is as a representation failure — and the rule asks for a
     // pre-anchor scheduler error here, not a shrug.
     let far = StreamAnchor::new(SampleTime::ZERO, PlanPosition::new(u64::MAX));
     assert_eq!(far.locate(PlanPosition::ZERO), Located::BeforeAnchor);

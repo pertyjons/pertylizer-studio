@@ -240,7 +240,7 @@ fn a_segment_reads_past_its_start_on_its_first_frame_and_exactly_its_target_on_i
 
 #[test]
 fn a_retarget_mid_segment_continues_from_the_current_value_not_the_previous_target() {
-    // ADR-0006 clause 3. Halfway toward 1.0 the slot is at 0.5; a write of 0.0 then starts
+    // ADR-0006. Halfway toward 1.0 the slot is at 0.5; a write of 0.0 then starts
     // from 0.5 and reaches 0.0 over a whole new segment, never from the 1.0 it was heading
     // for — which would have made the next frame jump to 0.9.
     let mut slot = SlotState::prepared(

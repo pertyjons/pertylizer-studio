@@ -183,7 +183,7 @@ fn an_out_of_domain_later_endpoint_refuses_the_entire_batch() {
 
 #[allow(
     unsafe_code,
-    reason = "ADR-0104 clause 8: test-only FTZ/DAZ guard verifying arithmetic-environment refusal"
+    reason = "ADR-0104: test-only FTZ/DAZ guard verifying arithmetic-environment refusal"
 )]
 mod test_denormal {
     #[must_use]

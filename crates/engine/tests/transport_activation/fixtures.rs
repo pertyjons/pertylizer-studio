@@ -75,7 +75,7 @@ pub(super) fn arbiter() -> PublicationArbiter {
 /// One catch-up row per addressable parameter, plus the boundary mass release's single
 /// operation.
 ///
-/// ADR-0051 clause 1 and clause 4: the batch covers every addressable parameter and the rule
+/// ADR-0051: the batch covers every addressable parameter and the rule
 /// decides a row's value, never whether it exists, so this is what the session share carries at
 /// a locate. The per-instance rows behind one address are the renderer's fan-out (`P06-S001`),
 /// not the batch's.

@@ -1,4 +1,4 @@
-//! Off-thread audio analyzers consuming raw observation taps or PCM buffers (`ADR-0027` clause 5).
+//! Off-thread audio analyzers consuming raw observation taps or PCM buffers (`ADR-0027`).
 //!
 //! Every analyzer runs strictly outside the audio thread, accepts mono or interleaved stereo
 //! samples from [`perty_engine::observe::TelemetryConsumer`] or offline renders, and

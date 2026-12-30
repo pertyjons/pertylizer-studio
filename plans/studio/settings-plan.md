@@ -92,7 +92,7 @@ available hardware. Mark absent hardware as unverified.
    ambiguous IDs and same-name replacements. Offer explicit selection only
    where stable resolution is demonstrated. Preserve System default as a
    deliberate choice resolved on each open.
-2. Check [ADR-0063](../../docs/decisions/ADR-0063-linux-cpal-callback-custody.md)
+2. Check ADR-0063
    against the pinned ALSA worker and Studio's buffered PCM callback.
    Verify the one-period delivery assumption, queried capabilities under
    [HOST-INV-003](../../docs/specs/spec-host-profile-and-render-limits.md),

@@ -17,8 +17,8 @@ building. Until it is, `--mcp`, `--mcp-ui` and `--mcp-read` stay as they are.
 | `--mcp-read` | Linux. Reads one project without a window: an overview, and an analysis of a pattern's notes. Needs flags that grant each. |
 
 The split comes from earlier decisions
-([ADR-0109](../../docs/decisions/ADR-0109-local-mcp-delivery.md),
-[ADR-0110](../../docs/decisions/ADR-0110-lab-ui-automation.md)), not from a known
+(ADR-0109,
+ADR-0110), not from a known
 technical limit.
 
 ## Proposal

@@ -40,7 +40,7 @@ fn build_script(
 /// A share partition that fits any cap of four or more.
 ///
 /// Four positive shares cannot fit a cap below four, which is a real consequence of
-/// ADR-0046 clause 1 rather than a test convenience: a profile whose per-quantum cap
+/// ADR-0046 rather than a test convenience: a profile whose per-quantum cap
 /// is smaller than the number of producer classes cannot represent the partition at
 /// all.
 fn minimal_shares() -> ProducerShares {
@@ -82,7 +82,7 @@ fn shares_summing_to(
 
 #[test]
 fn a_release_share_one_below_the_hold_capacity_is_refused_and_equality_is_accepted() {
-    // The exit gate names this pair explicitly. ADR-0046 clause 1 requires every
+    // The exit gate names this pair explicitly. ADR-0046 requires every
     // outstanding non-compiled hold to be able to redeem an individual release into
     // one destination quantum, so a release share below the hold capacity admits an
     // obligation it cannot discharge. The boundary is the whole content of the rule:
@@ -151,7 +151,7 @@ fn every_share_refuses_zero_under_its_own_name() {
 
 #[test]
 fn the_share_sum_may_equal_the_cap_but_not_exceed_it() {
-    // ADR-0046 clause 1: any difference between the sum and the cap is unusable
+    // ADR-0046: any difference between the sum and the cap is unusable
     // safety slack, so equality is legal and carries no slack at all. A sum *above*
     // the cap is the failure, because four individually conforming producers could
     // then jointly overfill one quantum — the joint peak the partition exists to
@@ -212,7 +212,7 @@ fn no_profile_can_carry_a_per_quantum_cap_below_the_number_of_producer_classes()
 
 #[test]
 fn the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy() {
-    // ADR-0046 clause 3's live-share lower bound, at its boundary. The bound is the
+    // ADR-0046's live-share lower bound, at its boundary. The bound is the
     // queue's whole depth: the record's failure-mode audit enumerates "every accepted
     // ingress event is late and converges on one boundary", and its producer table
     // says an accepted entry waits only for its destination — never for publication
@@ -258,7 +258,7 @@ fn the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy() {
 
 #[test]
 fn the_quanta_per_callback_is_derived_and_rounds_up() {
-    // ADR-0046 clause 1 requires a derived `QuantumCount` rather than a raw count.
+    // ADR-0046 requires a derived `QuantumCount` rather than a raw count.
     // The block below `Q` is the case a floor division would get wrong: it renders
     // one quantum, not zero, and a zero here would make every relation built on it
     // vacuous.
@@ -289,7 +289,7 @@ fn the_quanta_per_callback_is_derived_and_rounds_up() {
 
 #[test]
 fn the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary() {
-    // ADR-0046 clause 1: one callback's worth of compiled entitlement must always be
+    // ADR-0046: one callback's worth of compiled entitlement must always be
     // publishable. The boundary is where the rule lives — one below the product is
     // refused and the product itself is admitted — so a `>` written for a `>=` fails
     // here.
@@ -354,7 +354,7 @@ fn the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary() 
 
 #[test]
 fn a_window_that_overflows_is_reported_as_the_window_and_not_as_the_block() {
-    // ADR-0046 clause 1 requires every multiplication and conversion to be checked,
+    // ADR-0046 requires every multiplication and conversion to be checked,
     // and a checked failure is only useful if it names the right cause. These two
     // overflow for different reasons and must not be reported as one: at a compiled
     // share of 96, this block's 44,739,200 quanta fit a `QuantumCount` while the
@@ -574,7 +574,7 @@ fn the_default_horizon_clears_its_floor_at_every_admissible_block_size() {
 
 #[test]
 fn a_block_size_below_one_quantum_is_admitted() {
-    // `HOST-INV-012`: ADR-0001 clause 6 primes the output carry with `Q`
+    // `HOST-INV-012`: ADR-0001 primes the output carry with `Q`
     // frames of silence precisely so that any callback size works, so a
     // `maximum_block_size >= Q` clause would refuse a host the render model
     // was built for.

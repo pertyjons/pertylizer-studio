@@ -1,19 +1,19 @@
 //! Transport activation: moving a rendering stream to a new plan mapping.
 //!
-//! [ADR-0050](../../../docs/decisions/ADR-0050-transport-activation.md), and the types
+//! ADR-0050, and the types
 //! here are its clauses made constructible. A seek, a loop wrap or a tempo-map replacement
 //! is **one value**, built off the audio thread by
 //! [`StreamControl`](crate::stream::StreamControl) and adopted whole at a quantum boundary.
 //!
 //! # What the shapes are for
 //!
-//! **The effective point is quantum-granular** (clause 1). An activation names a requested
+//! **The effective point is quantum-granular**. An activation names a requested
 //! engine time; it takes effect at the first quantum boundary at or after `max(requested,
 //! clock)`. That is not merely what ADR-0001 permits — it is what keeps the junction
 //! admissible, because shares are charged per destination quantum and a boundary-aligned
 //! activation never puts two streams' events in one of them.
 //!
-//! **Adoption is an infallible move** (clause 3). Everything that can refuse happens while
+//! **Adoption is an infallible move**. Everything that can refuse happens while
 //! the candidate is built, or at the **offer**: renderer and candidate epoch/table pairing,
 //! stream faults, unsupported loops, occupied exchange slots and superseded sequences are
 //! checked before acceptance. Once an offer is accepted, nothing between it and
@@ -81,7 +81,7 @@ impl std::fmt::Display for ActivationSequence {
 /// Why an activation was not accepted at the offer.
 ///
 /// Every variant leaves the stream running on the state in force. None of them is a fault:
-/// ADR-0050 clause 3 puts every refusal here precisely so that adoption itself has no branch
+/// ADR-0050 puts every refusal here precisely so that adoption itself has no branch
 /// that can fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ActivationRefused {
@@ -195,19 +195,19 @@ pub struct TransportActivation {
     pub(crate) outstanding: Vec<crate::identity::NoteIdentity>,
     /// The working copy of the minter this candidate was stamped against.
     ///
-    /// ADR-0050 clause 3 stamps a candidate against a copy so that abandoning it costs
-    /// neither an index nor a generation, and clause 6 promotes that copy at **collection**
+    /// ADR-0050 stamps a candidate against a copy so that abandoning it costs
+    /// neither an index nor a generation, and the rule promotes that copy at **collection**
     /// rather than at acceptance, because collection is the first moment adoption is a fact.
     /// Carrying the copy here rather than in the control is what makes the two rules one
     /// mechanism: a candidate that is never adopted is dropped with its copy inside it, and
     /// nothing in the control has to be un-done. It also lets two candidates be built
-    /// against one in-force sequence, which clause 6 deliberately allows.
+    /// against one in-force sequence, which the rule deliberately allows.
     ///
     /// Never read on the audio thread.
     pub(crate) minter: IdentityTable,
     /// Releases the suffix omitted because their note-on lies before the new anchor.
     ///
-    /// ADR-0050 clause 5. Counted rather than dropped silently: ADR-0001 clause 16 forbids
+    /// ADR-0050. Counted rather than dropped silently: ADR-0001 forbids
     /// the second, and a named transformation is what tells a reader that a seek through a
     /// held note did something rather than nothing.
     pub(crate) omitted_releases: usize,
@@ -216,10 +216,10 @@ pub struct TransportActivation {
     pub(crate) omitted_expressions: usize,
     /// Bends the suffix's stamping dropped because a steal had ended their note.
     pub(crate) expressions_after_steal: usize,
-    /// ADR-0058 clause 5: releases the history or the suffix dropped because a steal had
+    /// ADR-0058: releases the history or the suffix dropped because a steal had
     /// already ended their note.
     pub(crate) released_after_steal: usize,
-    /// ADR-0051 clause 1's catch-up batch: one row per prepared target, restoring the
+    /// ADR-0051's catch-up batch: one row per prepared target, restoring the
     /// destination's control state before the new stream's own events at that sample.
     pub(crate) catch_up: Vec<crate::render::TimedEvent>,
     /// The producers whose sounding notes the boundary ends.
@@ -233,7 +233,7 @@ pub struct TransportActivation {
     pub(crate) ended: Vec<Option<crate::identity::EndedNote>>,
     /// Whether the clock had already passed [`Self::requested`] when the offer was accepted.
     ///
-    /// ADR-0050 clause 1's lateness, and it is decided **at the offer** because that is the
+    /// ADR-0050's lateness, and it is decided **at the offer** because that is the
     /// moment the rule is about: the candidate was finished after the time it named had
     /// passed. Deciding it at adoption cannot work — by the call that adopts, the clock has
     /// reached the boundary, so every request that does not fall on one looks late. Two
@@ -244,7 +244,7 @@ pub struct TransportActivation {
     pub(crate) effective: Option<SampleTime>,
     /// The state the activation replaced, filled at adoption.
     ///
-    /// The scalars of the atomic set clause 3 exchanges. The vectors travel by being swapped
+    /// The scalars of the atomic set the rule exchanges. The vectors travel by being swapped
     /// into the fields above; these have nowhere else to go, and a retirement that could not
     /// report the cursor it replaced would not be the state it claims to return.
     pub(crate) retired: Option<RetiredState>,
@@ -252,7 +252,7 @@ pub struct TransportActivation {
 
 /// What an adopted activation replaced, beyond the storage it swapped.
 ///
-/// ADR-0050 clause 3 exchanges an atomic set; the allocations come back by being swapped, and
+/// ADR-0050 exchanges an atomic set; the allocations come back by being swapped, and
 /// these are the members that are values rather than allocations. An independent review found
 /// the cursor being dropped instead of returned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -372,7 +372,7 @@ impl TransportActivation {
         self.expressions_after_steal
     }
 
-    /// How many releases named a note a steal had already ended (ADR-0058 clause 5).
+    /// How many releases named a note a steal had already ended (ADR-0058).
     pub const fn released_after_steal(&self) -> usize {
         self.released_after_steal
     }

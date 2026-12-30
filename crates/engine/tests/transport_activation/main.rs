@@ -43,7 +43,7 @@ const TOTAL: usize = 2_048;
 
 #[test]
 fn the_retired_schedule_comes_back_rather_than_being_dropped() {
-    // ADR-0050 clause 3: adoption **exchanges**. Every piece that owns an allocation moves
+    // ADR-0050: adoption **exchanges**. Every piece that owns an allocation moves
     // into the slot for the off-thread half to free, so nothing is deallocated in a callback.
     // That the outgoing schedule's events are still there when it is collected is what makes
     // that observable from outside.

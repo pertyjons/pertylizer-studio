@@ -156,7 +156,7 @@ fn observer_nodes_compile_passively_and_stream_live_telemetry_across_plan_replac
     let _ = playback.render(&mut observed_pcm, false).unwrap();
     assert_eq!(
         base_pcm, observed_pcm,
-        "ADR-0027 clause 3: observer nodes and active telemetry must not alter any audio sample"
+        "ADR-0027: observer nodes and active telemetry must not alter any audio sample"
     );
 
     // Drain telemetry and feed directly into our analyzers + 2D scene runtime.

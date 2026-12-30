@@ -24,7 +24,7 @@ fn table() -> IdentityTable {
 
 #[test]
 fn a_minted_identity_names_a_live_note_and_a_released_one_does_not() {
-    // The whole point in one case. ADR-0046 clause 3 promises an orphan edge "is counted
+    // The whole point in one case. ADR-0046 promises an orphan edge "is counted
     // rather than allowed to release another note", and with `{ node, edge }` that sentence
     // had no implementable meaning — a release whose note-on was dropped was
     // indistinguishable from a legitimate one.
@@ -192,7 +192,7 @@ fn an_eroded_range_is_not_reported_as_over_emission() {
 
 #[test]
 fn a_rebuild_is_refused_while_an_obligation_is_outstanding() {
-    // `SOUND-INV-017`, and ADR-0046 clause 3 is why it is a refusal rather than a reset:
+    // `SOUND-INV-017`, and ADR-0046 is why it is a refusal rather than a reset:
     // rejecting the eventual release would refuse an accepted obligation, and stranding it
     // would leave a note nothing can release. Refusing the rebuild breaks neither.
     let mut table = table();
@@ -247,7 +247,7 @@ fn a_rebuild_succeeds_once_the_obligations_are_gone() {
 
 #[test]
 fn a_scoped_mass_release_leaves_other_producers_alone() {
-    // ADR-0046 clause 6 applies the operation "to owned voices within the source event".
+    // ADR-0046 applies the operation "to owned voices within the source event".
     // A sustain lift on one source must not end another source's notes, and an earlier
     // revision ended everything unconditionally while its documentation claimed sustain
     // lift.
@@ -295,7 +295,7 @@ fn an_identity_from_another_table_is_not_an_orphan() {
 
 #[test]
 fn a_mass_release_ends_every_live_note_and_leaves_orphans_behind() {
-    // ADR-0046 clause 6: panic, transport stop and sustain lift are one bounded operation,
+    // ADR-0046: panic, transport stop and sustain lift are one bounded operation,
     // not one event per voice. A release arriving afterwards for a note the operation took
     // is refused by the ordinary orphan rule rather than double-freeing anything.
     let mut table = table();
@@ -432,9 +432,9 @@ fn the_occurrence_remembers_the_node_so_a_release_need_not_carry_one() {
 
 #[test]
 fn the_registry_scopes_a_mass_release_to_one_producer_and_names_what_it_ended() {
-    // The audio-thread half of ADR-0046 clause 6's bounded mass release, which ADR-0050
-    // clause 5 puts at an activation boundary. It clears what is **sounding**; the table
-    // clears what a retired schedule still **reserves**, and clause 3 is explicit that the
+    // The audio-thread half of ADR-0046's bounded mass release, which ADR-0050
+    // puts at an activation boundary. It clears what is **sounding**; the table
+    // clears what a retired schedule still **reserves**, and the rule is explicit that the
     // two sets overlap without containing each other.
     let minter = table();
     let mut registry =
@@ -635,7 +635,7 @@ fn the_admission_budget_covers_what_both_identity_halves_actually_allocate() {
 
 #[test]
 fn a_release_scoped_to_a_producer_refuses_another_producers_occurrence() {
-    // `SOUND-INV-017` gives every producer a disjoint index range, and ADR-0046 clause 6
+    // `SOUND-INV-017` gives every producer a disjoint index range, and ADR-0046
     // partitions holds so that "no producer borrows another's unused holds".
     // `IdentityTable::release` enforces the first through the occurrence but not the
     // second through the producer: one source presenting another's live occurrence ends
@@ -646,7 +646,7 @@ fn a_release_scoped_to_a_producer_refuses_another_producers_occurrence() {
     //
     // **Checked over a bare table rather than through a plan**, and that is not a
     // convenience: the end-to-end fixture would need one plan declaring two note
-    // producers, which is ADR-0051 clause 6's shared-gate construction, and
+    // producers, which is ADR-0051's shared-gate construction, and
     // `PROCESS.md` forbids building on an undecided coupled policy. A table's producer
     // ranges reach no gate.
     let partition = [HeldNoteCount::measured(2), HeldNoteCount::measured(2)];

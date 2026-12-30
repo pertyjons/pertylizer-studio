@@ -303,7 +303,7 @@ pub enum CompileError {
     /// A note-on producer declared more holds than notes.
     ///
     /// A hold is taken *by* a note-on, so a source cannot hold more obligations than it has
-    /// notes sounding. ADR-0046 clause 6 gives a hold only to a note-on "whose complete
+    /// notes sounding. ADR-0046 gives a hold only to a note-on "whose complete
     /// note-on/release pair is not already present in one indivisible materialized
     /// open-window batch", so holds are a subset of notes rather than a separate budget.
     #[error("note producer {index} declares {holds} holds against {notes} simultaneous notes")]
@@ -318,7 +318,7 @@ pub enum CompileError {
 
     /// A compiled note-on producer declared a hold.
     ///
-    /// ADR-0046 clause 6: "Compiled releases use plan entitlements and need no hold." A
+    /// ADR-0046: "Compiled releases use plan entitlements and need no hold." A
     /// compiled source that asked for one would consume `release_hold_capacity` that the
     /// non-compiled producers are entitled to, which is the partition this refusal keeps
     /// disjoint.
@@ -423,7 +423,7 @@ pub enum CompileError {
         node: crate::ir::NodeId,
     },
 
-    /// A sampler's map holds more zones than Phase 6 builds (ADR-0026 clause 2).
+    /// A sampler's map holds more zones than Phase 6 builds (ADR-0026).
     ///
     /// Refused by name rather than played from the first zone: which zone a key selects is
     /// the multi-zone slice's rule, and choosing one here would be deciding it by omission.
@@ -520,7 +520,7 @@ pub enum CompileError {
 
     /// An edge crosses two channel layouts with no conversion that resolves it.
     ///
-    /// ADR-0002 clause 6: mono into stereo is duplicated, and the reverse is refused
+    /// ADR-0002: mono into stereo is duplicated, and the reverse is refused
     /// rather than down-mixed, because choosing a summing law is a product decision
     /// with no caller in this phase.
     #[error(
@@ -678,7 +678,7 @@ pub enum CompileError {
 
     /// A modulation edge states its depth in a unit its target's law does not compose in.
     ///
-    /// ADR-0007 clause 5: validation refuses an edge whose units do not match the target's
+    /// ADR-0007: validation refuses an edge whose units do not match the target's
     /// law. A depth in decibels on a pitch would be read as semitones without a word.
     #[error(
         "{modulation} states its depth in {declared} units, and {node} {parameter} composes \
@@ -891,7 +891,7 @@ pub enum PreparationFault {
         /// The stream's rate.
         stream: crate::quantities::SampleRate,
     },
-    /// A sampler in `Loop` mode plays a zone that declares no loop (ADR-0026 clause 7).
+    /// A sampler in `Loop` mode plays a zone that declares no loop (ADR-0026).
     #[error("it plays in Loop mode and its zone declares no loop region")]
     LoopWithoutRegion,
     #[error("a segment of {duration} is more than the {limit} frames a segment can last")]
@@ -912,7 +912,7 @@ pub enum CompileWarning {
     },
     /// The compiler inserted an implicit conversion on an edge.
     ///
-    /// ADR-0002 clause 7 requires a conversion to appear in the schedule, in the
+    /// ADR-0002 requires a conversion to appear in the schedule, in the
     /// resource report's buffer count, **and** in a diagnostic. The first two say what
     /// the plan costs; this one says what the compiler decided on the author's behalf,
     /// which is the part a reader cannot recover from an operation list.
@@ -1078,7 +1078,7 @@ pub enum RenderError {
     ///
     /// Phase 1's event input is a **prevalidated bounded span** covering the quanta
     /// this call renders. The renderer owns no future-event store, and dropping an
-    /// out-of-span event silently is what ADR-0001 clause 16 forbids — so the span's
+    /// out-of-span event silently is what ADR-0001 forbids — so the span's
     /// contract is enforced instead of quietly bent. Phase 3 presents only the
     /// publication arbiter's sealed batches for the imminent call.
     #[error(
@@ -1098,7 +1098,7 @@ pub enum RenderError {
 
     /// The render clock cannot advance.
     ///
-    /// ADR-0032 clause 28's terminal fault, with the same shape as the oversized
+    /// ADR-0032's terminal fault, with the same shape as the oversized
     /// callback: silence, `needs_reprepare`, a counted diagnostic, and no panic —
     /// because a clock that cannot advance can no longer place an event, and
     /// continuing would break the monotonicity every other clause rests on.
@@ -1112,7 +1112,7 @@ pub enum RenderError {
 
 /// The counters a phase exit review inspects.
 ///
-/// This is the report ADR-0021 requires drop counts to reach and ADR-0001 clause 16
+/// This is the report ADR-0021 requires drop counts to reach and ADR-0001
 /// requires the late counter to reach. It exists because of a specific failure:
 /// `LIMIT-0013`'s per-priority drop counters were recorded as "published on OSC" for
 /// years, and the use-site audit found `get_dropped_counts` has no caller at all
@@ -1148,7 +1148,7 @@ pub struct DiagnosticsReport {
 impl DiagnosticsReport {
     /// Events whose timestamp fell in an already-rendered quantum.
     ///
-    /// ADR-0001 clause 16: such an event is clamped to the first not-yet-rendered
+    /// ADR-0001: such an event is clamped to the first not-yet-rendered
     /// quantum boundary and **counted**; it is never applied retroactively and never
     /// silently dropped. The counter's trigger is a *condition*, not a cause — it
     /// does not ask who was at fault.
@@ -1158,7 +1158,7 @@ impl DiagnosticsReport {
 
     /// Events discarded because their epoch is not the renderer's.
     ///
-    /// ADR-0032 clause 20. Without this an event stamped microseconds before a
+    /// ADR-0032. Without this an event stamped microseconds before a
     /// re-preparation would be applied against a clock that restarted at zero,
     /// producing a timing error bounded only by how long the previous stream ran.
     pub const fn stale_epoch_events(&self) -> u64 {
@@ -1167,7 +1167,7 @@ impl DiagnosticsReport {
 
     /// Ingress offers refused for being stamped beyond the forward horizon.
     ///
-    /// ADR-0032 clause 21. Holding one would pin a queue slot — and a note-on's hold — for an
+    /// ADR-0032. Holding one would pin a queue slot — and a note-on's hold — for an
     /// unbounded time. It binds ingress provenance only: a compiled list spans the whole
     /// piece, and measuring it against this horizon would reject most of a song.
     ///
@@ -1184,7 +1184,7 @@ impl DiagnosticsReport {
 
     /// Ingress timestamps clamped up to the start of the epoch.
     ///
-    /// ADR-0032 clause 22's counter. **Phase 1 publishes it and never increments
+    /// ADR-0032's counter. **Phase 1 publishes it and never increments
     /// it**, and that is deliberate rather than an omission: the envelope carries an
     /// unsigned `SampleTime`, so a pre-epoch stamp is unrepresentable by the time it
     /// reaches the renderer. The clamp belongs to the ingress mapper, which is Phase
@@ -1196,7 +1196,7 @@ impl DiagnosticsReport {
 
     /// Events whose provenance is `Arrival`.
     ///
-    /// ADR-0032 clause 19: an adapter with no hardware timestamp must declare its
+    /// ADR-0032: an adapter with no hardware timestamp must declare its
     /// arrival-time fallback, and that declaration reaches this report. The
     /// uncertainty is *reported*, never used to move an event — an adapter may not
     /// compensate its own unmeasured error.
@@ -1242,13 +1242,13 @@ impl DiagnosticsReport {
     }
 
     /// Releases the live boundary dropped because a steal had already ended their note
-    /// (ADR-0058 clause 5). Not orphans: the producer released a note it had opened.
+    /// (ADR-0058). Not orphans: the producer released a note it had opened.
     pub const fn ingress_released_after_steal(&self) -> u64 {
         self.ingress_released_after_steal
     }
 
     /// Displaced bends or expressions the live boundary retired because a subsequent steal
-    /// ended their note before their displaced timestamp was reached (ADR-0058 clause 5).
+    /// ended their note before their displaced timestamp was reached (ADR-0058).
     pub const fn ingress_expressions_after_steal(&self) -> u64 {
         self.ingress_expressions_after_steal
     }
@@ -1281,7 +1281,7 @@ impl DiagnosticsReport {
 
     /// Note edges whose occurrence named no live note.
     ///
-    /// `SOUND-INV-017`'s orphan, and ADR-0047 clause 4's three cases all land here: a free
+    /// `SOUND-INV-017`'s orphan, and ADR-0047's three cases all land here: a free
     /// index, a superseded generation, and a retired one. The renderer refuses such an edge
     /// rather than resolving it to another note, and counts it here so the refusal is
     /// observable instead of a silent skip. It is deliberately **not** a drop: `HOST-INV-009`
@@ -1295,7 +1295,7 @@ impl DiagnosticsReport {
     }
 
     /// Note-ons whose key or velocity selected no zone of a sampler they reached, so the
-    /// sampler played nothing for them (ADR-0026 clause 2). Counted, not refused: a range is
+    /// sampler played nothing for them (ADR-0026). Counted, not refused: a range is
     /// the zone's own, and silence is what an unmatched key is in every sampler.
     pub const fn notes_outside_zone(&self) -> u64 {
         self.notes_outside_zone
@@ -1303,7 +1303,7 @@ impl DiagnosticsReport {
 
     /// The most recent orphan's occurrence.
     ///
-    /// ADR-0047 clause 4 requires an orphan to be counted "against its offering producer with
+    /// ADR-0047 requires an orphan to be counted "against its offering producer with
     /// the identity named". **Naming the identity names the producer**: the ranges are
     /// disjoint by construction and a producer's position in the plan's declaration is its
     /// `ProducerId`, so the index this carries falls in exactly one producer's range. No
@@ -1317,7 +1317,7 @@ impl DiagnosticsReport {
     ///
     /// **It is not reachable here yet**, and the reason is a check rather than a habit:
     /// `PerformanceIngress::prepare` refuses a plan that also declares a compiled producer,
-    /// because ADR-0051 clause 6 leaves a gate reached by more than one with no ownership
+    /// because ADR-0051 leaves a gate reached by more than one with no ownership
     /// law. Plans declaring both do exist in this crate's fixtures and are harmless — none
     /// builds a live store, and without one a non-compiled declaration cannot emit.
     ///
@@ -1343,7 +1343,7 @@ impl DiagnosticsReport {
 
     /// Publications the arbiter could not seal.
     ///
-    /// ADR-0046 clause 7 requires the terminal response to increment an **attributable**
+    /// ADR-0046 requires the terminal response to increment an **attributable**
     /// counter, not merely to silence: a stream that ended for a contract violation and one
     /// that ended for any other reason are indistinguishable without it, and the violation
     /// is the only one of the two a producer can be told to fix.
@@ -1366,7 +1366,7 @@ impl DiagnosticsReport {
 
     /// Activations offered after the engine time they named had already passed.
     ///
-    /// ADR-0050 clause 1. Building a candidate is off-thread work of unbounded duration, so
+    /// ADR-0050. Building a candidate is off-thread work of unbounded duration, so
     /// one can be finished too late; it then activates at the clock, and this counter is what
     /// makes a seek that felt sluggish attributable rather than leaving a delay no one can
     /// see.
@@ -1388,7 +1388,7 @@ impl DiagnosticsReport {
     /// superseded sequence, or an occupied exchange slot. **A schedule paired with another
     /// stream's renderer refuses too and is deliberately not counted here**: these counters
     /// belong to the stream that was offered to, and that refusal has no such stream. None of
-    /// the counted ones is a fault — ADR-0050 clause 3 puts every refusal at the offer so
+    /// the counted ones is a fault — ADR-0050 puts every refusal at the offer so
     /// adoption has no branch that can fail — but a stream that silently refuses every seek and one
     /// that adopts them are indistinguishable without this.
     pub const fn refused_activations(&self) -> u64 {

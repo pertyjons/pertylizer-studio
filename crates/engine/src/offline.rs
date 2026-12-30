@@ -1,11 +1,11 @@
 //! Offline rendering: the same quanta, latency-compensated.
 //!
-//! ADR-0001 clause 9 is the whole of this module. An offline request for `N` frames
+//! ADR-0001 is the whole of this module. An offline request for `N` frames
 //! starting at plan sample `S` returns exactly `N` frames whose first sample **is**
 //! plan sample `S`: the renderer discards the `Q` priming frames from the head and
 //! drains `Q` frames past the end to fill the tail. The live path cannot do this —
-//! there is nothing to discard into — so live output carries the `Q`-frame latency of
-//! clause 7 while offline output carries none.
+//! there is nothing to discard into — so live output carries the `Q`-frame latency
+//! while offline output carries none.
 //!
 //! Clause 10 is what that buys: content is identical between live and offline, and
 //! only the real-time delay differs. That is a stricter requirement than V1 meets,
@@ -47,12 +47,12 @@ pub enum OfflineError {
 /// The epoch is deliberately absent. It is issued by preparation, which happens *inside*
 /// [`render_offline`], so a caller assembling `TimedEvent`s beforehand could not know the
 /// value to stamp them with — and an event carrying the wrong epoch is discarded as stale
-/// under ADR-0032 clause 20, which would have made every non-empty offline event list
+/// under ADR-0032, which would have made every non-empty offline event list
 /// silently do nothing. An earlier revision of this function took stamped events and had
 /// exactly that shape.
 ///
 /// Provenance is `Compiled` by construction: these events come from a plan and a
-/// timeline, where the timestamp is exact (ADR-0032 clause 18). An offline render has no
+/// timeline, where the timestamp is exact (ADR-0032). An offline render has no
 /// adapter, so nothing here could honestly be `Hardware` or `Arrival`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]

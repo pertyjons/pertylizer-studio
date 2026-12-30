@@ -87,17 +87,17 @@ still describe the former repository.
 | Id | Question |
 |---|---|
 | Q1 | The specification says that the headroom policy, which all playback and export use, keeps levels above full scale. In fact each voice is clipped at full scale when the Limiter of its Stereo Output is off, and limited when it is on. Following the specification changes how saved projects sound. |
-| Q2 | Keep or remove the mixed-producer route? **Answered 2026-12-29: removed**, see [ADR-0114](../docs/decisions/ADR-0114-removal-of-the-mixed-producer-route.md). |
-| Q3 | Connect, keep or remove voice continuation over a plan change? **Answered 2026-12-30: removed**, see [ADR-0115](../docs/decisions/ADR-0115-removal-of-unused-engine-hosts.md). |
-| Q4 | Keep or remove the engine's own Note scripts? **Answered 2026-12-30: removed**, see [ADR-0116](../docs/decisions/ADR-0116-removal-of-the-engine-note-source.md). |
+| Q2 | Keep or remove the mixed-producer route? **Answered 2026-12-29: removed**, see ADR-0114. |
+| Q3 | Connect, keep or remove voice continuation over a plan change? **Answered 2026-12-30: removed**, see ADR-0115. |
+| Q4 | Keep or remove the engine's own Note scripts? **Answered 2026-12-30: removed**, see ADR-0116. |
 | Q5 | Solo is an edit of the other tracks' mutes and is saved. The specification calls it runtime state. |
 | Q6 | A take that lost keys can only be discarded. record 0024 asks for a choice to keep the rest. |
-| Q7 | Playing keys over a loop shipped with provisional event capacities. **Answered 2026-12-30:** the values are the chosen ones, see [ADR-0116](../docs/decisions/ADR-0116-removal-of-the-engine-note-source.md). |
+| Q7 | Playing keys over a loop shipped with provisional event capacities. **Answered 2026-12-30:** the values are the chosen ones, see ADR-0116. |
 | Q8 | Accept the built rules as records: ADR-0003 (event segmentation), ADR-0012 (the latest automation value wins) and ADR-0020 (seven crates)? Close ADR-0010 and ADR-0030? Record the one-quantum modulation cut, which ADR-0033 rules out? |
 | Q9 | The sampler plays a loop crossfade that ADR-0026 calls unread, and the exclusive loop accepts voice stealing that record 0065 refuses. Both need a recorded decision. |
 | Q10 | Should Scripts be able to read `beat`, `age`, `gate` and the other names in C9 during playback, and write `out2` to `out4`? The bundled projects "YAMS Script Demo" and "YAMS Script Lab" use them, so neither plays today. |
 | Q11 | `--mcp` edits projects without the grants and frame limits that the MCP specification requires of the bounded hosts. |
-| Q12 | `ui_activity` was added to the lab without the decision that ADR-0109 asks for. **Answered 2026-12-29: approved** as `studio_activity`, see [ADR-0110](../docs/decisions/ADR-0110-lab-ui-automation.md). |
+| Q12 | `ui_activity` was added to the lab without the decision that ADR-0109 asks for. **Answered 2026-12-29: approved** as `studio_activity`, see ADR-0110. |
 | Q13 | `host::pulse` implements the count-in of record 0072, but Studio has its own metronome and nothing uses the engine's. Keep or remove? |
 | Q14 | A take that becomes full is labelled `Complete`. record 0024 asks for `Partial`. |
 | Q15 | ADR-0013 makes the keyboard octave a saved preference. Studio forgets it when it closes. |
