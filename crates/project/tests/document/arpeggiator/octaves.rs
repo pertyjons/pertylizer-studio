@@ -129,11 +129,8 @@ fn requested_octave_aliases_keep_physical_and_named_clock_articulation() {
 }
 
 #[test]
-fn requested_octaves_survive_validated_root_reload_and_independent_owned_copy() {
-    use perty_project::{
-        authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
-        note_grid::{ArpVelocity, NoteGridConfig},
-    };
+fn requested_octaves_survive_validated_root_reload() {
+    use perty_project::note_grid::{ArpVelocity, NoteGridConfig};
     for raw in u8::MIN..=u8::MAX {
         let (document, assets, _) = arp_fixture(vec![requested_octave_config(
             "up",
@@ -145,45 +142,12 @@ fn requested_octaves_survive_validated_root_reload_and_independent_owned_copy() 
         let candidate: ProjectCandidate = serde_json::from_slice(&bytes).unwrap();
         let reloaded = candidate.validate(&assets).unwrap();
         assert_eq!(document, reloaded);
-        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
-        let owner = registry
-            .open_with(reloaded.candidate(), assets, |b| {
-                b.fill(1);
-                Ok(())
-            })
-            .unwrap();
-        let source = owner.snapshot();
-        let copied = registry
-            .copy_independent_with(
-                source.clone(),
-                &[],
-                complete_copy_conformance::limits(),
-                |b| {
-                    b.fill(42);
-                    Ok(())
-                },
-                |b| {
-                    b.fill(2);
-                    Ok(())
-                },
-            )
-            .unwrap();
-        let snapshot = copied.snapshot();
-        assert_ne!(
-            source.document().data().allocation.namespace(),
-            snapshot.document().data().allocation.namespace()
-        );
-        assert_ne!(
-            source.document().data().note_graphs[0].id,
-            snapshot.document().data().note_graphs[0].id
-        );
-        for root in [source.document(), snapshot.document()] {
+        for root in [&document, &reloaded] {
             let NoteGridConfig::Arpeggiator(ref arp) = root.data().note_graphs[0].nodes[0].config
             else {
                 panic!()
             };
             assert_eq!(arp.octaves.requested(), raw);
         }
-        assert!(owner.is_current(&source));
     }
 }

@@ -350,10 +350,7 @@ fn limits() -> SaveLimits {
     }
 }
 fn application_limits() -> crate::authoring::operations::ApplicationLimits {
-    use crate::authoring::{
-        copy::{CopyChoiceCount, CopyEntityCount},
-        operations::*,
-    };
+    use crate::authoring::operations::*;
     ApplicationLimits {
         operations: OperationCount::new(8),
         document_bytes: DocumentByteCount::new(1_000_000),
@@ -362,8 +359,6 @@ fn application_limits() -> crate::authoring::operations::ApplicationLimits {
         restoration_bytes: HistoryByteCount::new(1 << 30),
         retained_asset_bytes: RetainedAssetByteCount::new(32 * 1024 * 1024),
         preparation_bytes: PreparationByteCount::new(128 * 1024 * 1024),
-        copy_entities: CopyEntityCount::new(4096),
-        copy_choices: CopyChoiceCount::new(4096),
     }
 }
 fn application() -> ApplicationService<()> {

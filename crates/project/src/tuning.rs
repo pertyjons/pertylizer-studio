@@ -419,41 +419,6 @@ impl TryFrom<TuningFields> for TuningDefinition {
 }
 
 impl TuningDefinition {
-    pub(crate) fn copied_with_identities(
-        &self,
-        copied_id: TuningId,
-        copied_mapping: KeyboardMappingId,
-    ) -> Result<Self, TuningError> {
-        let Self {
-            id: _,
-            name,
-            scale,
-            mapping,
-            reference_key,
-            reference_frequency,
-            provenance,
-        } = self;
-        let ScaleDefinition {
-            period: _,
-            degrees: _,
-        } = scale;
-        let KeyboardMapping { id: _, degrees } = mapping;
-        if let Some(provenance) = provenance {
-            let TuningProvenance {
-                scala_text: _,
-                keyboard_mapping_text: _,
-            } = provenance;
-        }
-        Self::new(
-            copied_id,
-            name.clone(),
-            scale.clone(),
-            KeyboardMapping::new(copied_mapping, *degrees),
-            *reference_key,
-            *reference_frequency,
-            provenance.clone(),
-        )
-    }
     pub fn new(
         id: TuningId,
         name: String,

@@ -26,8 +26,6 @@ fn limits() -> ApplicationLimits {
         restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
         retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
         preparation_bytes: PreparationByteCount::new(4_000_000),
-        copy_entities: perty_project::authoring::copy::CopyEntityCount::new(4096),
-        copy_choices: perty_project::authoring::copy::CopyChoiceCount::new(4096),
     }
 }
 fn open(
@@ -306,8 +304,6 @@ fn preparation_budget_counts_documents_even_for_noop_and_initial_assets_are_boun
         assets,
         ApplicationLimits {
             preparation_bytes: PreparationByteCount::new(0),
-            copy_entities: perty_project::authoring::copy::CopyEntityCount::new(4096),
-            copy_choices: perty_project::authoring::copy::CopyChoiceCount::new(4096),
             ..limits()
         },
     );

@@ -16,7 +16,7 @@ instruments and details. No bottom panel is planned, because the global tools ar
    is no New project.
 2. The bundled examples, and opening on Start when no project is given.
 
-Instruments from other projects need preset import first. Studio only exports presets.
+Instruments from other projects need copying between projects first, which does not exist (ADR-0118).
 
 ## Tracker
 

@@ -49,6 +49,7 @@ pub(in crate::app) struct Finished {
 }
 
 /// The recorder's end. It sees nothing until the worker has let go.
+#[must_use]
 pub(in crate::app) struct TakeSource(Shared);
 
 impl TakeSource {

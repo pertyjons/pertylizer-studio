@@ -194,7 +194,6 @@ pub enum ProjectOperation {
         map: crate::identity::SampleMapId,
         action: crate::authoring::sample_map_editor::SampleMapAction,
     },
-    ForkInstrument(ForkInstrument),
     BindSamplerMap {
         graph: GraphId,
         node: NodeId,

@@ -67,18 +67,6 @@ impl LoopPassSelection {
     pub fn as_slice(&self) -> &[RecordedPassId] {
         &self.passes
     }
-
-    pub fn len(&self) -> usize {
-        self.passes.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.passes.is_empty()
-    }
-
-    pub fn contains(&self, pass: RecordedPassId) -> bool {
-        self.passes.contains(&pass)
-    }
 }
 
 /// Explicit policy for a selected note that carries out past the last contiguous selected pass.

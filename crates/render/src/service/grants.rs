@@ -229,13 +229,6 @@ impl ServiceGrants {
             | ProjectOperation::Delete(DeleteEntity::Track(_) | DeleteEntity::Return(_)) => {
                 Self::require(self.effects.edit_tracks)
             }
-            ProjectOperation::ForkInstrument(fork) => {
-                Self::require(self.effects.edit_instruments)?;
-                if !fork.rebind_tracks.is_empty() {
-                    Self::require(self.effects.edit_tracks)?;
-                }
-                Ok(())
-            }
             ProjectOperation::Instrument(_)
             | ProjectOperation::CreateInstrument(_)
             | ProjectOperation::ReplaceInstrumentPatch { .. }

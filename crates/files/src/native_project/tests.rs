@@ -2,11 +2,7 @@ use super::*;
 use crate::native_test_support::sample_fixture;
 use perty_project::{
     archive,
-    authoring::{
-        copy::{CopyChoiceCount, CopyEntityCount},
-        operations::*,
-        revision::OpenInstanceCount,
-    },
+    authoring::{operations::*, revision::OpenInstanceCount},
     format::{ByteLength, FormatReadLimits},
 };
 use std::{fs, io::Cursor, path::Path};
@@ -41,8 +37,6 @@ fn limits() -> NativeFileLimits {
             restoration_bytes: HistoryByteCount::new(128 * 1024 * 1024),
             retained_asset_bytes: RetainedAssetByteCount::new(32 * 1024 * 1024),
             preparation_bytes: PreparationByteCount::new(128 * 1024 * 1024),
-            copy_entities: CopyEntityCount::new(4096),
-            copy_choices: CopyChoiceCount::new(4096),
         },
         saves: SaveLimits {
             sessions: SaveSessionCount::new(4),

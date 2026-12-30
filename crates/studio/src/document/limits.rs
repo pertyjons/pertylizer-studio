@@ -20,7 +20,5 @@ pub(crate) fn application_limits() -> Result<ApplicationLimits, Error> {
         restoration_bytes: HistoryByteCount::new(snapshot_budget),
         retained_asset_bytes: RetainedAssetByteCount::new(format.total_decoded_bytes.get()),
         preparation_bytes: PreparationByteCount::new(4 * envelope_bytes),
-        copy_entities: CopyEntityCount::new(0),
-        copy_choices: CopyChoiceCount::new(0),
     })
 }

@@ -2,10 +2,7 @@
 use super::*;
 
 impl Files {
-    pub(in crate::app) fn menu(
-        &self,
-        instruments: &context::Instruments,
-    ) -> Result<Vec<MenuItem>, RuntimeError> {
+    pub(in crate::app) fn menu(&self) -> Vec<MenuItem> {
         let items = vec![
             ("open", "Open…", Action::Open),
             ("save", "Save…", Action::Save),
@@ -21,64 +18,20 @@ impl Files {
                 Action::Portable,
             ),
         ];
-        let basic = items.len();
         let mut menu: Vec<_> = items
             .into_iter()
-            .map(|(key, label, action)| (key.to_owned(), pert_ui::TextSource::from(label), action))
-            .chain(self.packages(instruments)?)
             .map(|(key, label, action)| self.item(key, label, action))
             .collect();
-        let package_items = menu.split_off(basic);
-        if !package_items.is_empty() {
-            menu.push(MenuItem::submenu(
-                "export-package",
-                "Export preset or template",
-                package_items,
-            ));
-        }
         menu.push(MenuItem::submenu(
             "render-job",
             "WAV export job",
             self.render_items(),
         ));
-        Ok(menu)
-    }
-
-    /// One entry for every instrument and every group of modules.
-    fn packages(
-        &self,
-        instruments: &context::Instruments,
-    ) -> Result<Vec<(String, pert_ui::TextSource, Action)>, RuntimeError> {
-        let snapshot = self.owner.borrow().core.snapshot();
-        let data = snapshot.document().data();
-        let names = instruments.names();
-        let mut packages = Vec::new();
-        for instrument in &data.instruments {
-            let id = instrument.id;
-            let label = names.map(move |names| match names.get(&id) {
-                Some(name) => format!("Export preset {name}…"),
-                None => format!("Export preset {id}…"),
-            })?;
-            packages.push((
-                format!("preset-{id}"),
-                pert_ui::TextSource::from(label),
-                Action::Package(Selection::Instrument(id)),
-            ));
-        }
-        packages.extend(data.editor.layouts.iter().flat_map(|layout| {
-            layout.groups.iter().map(move |group| {
-                (
-                    format!("template-{}", group.id),
-                    format!("Export template {}…", group.name).into(),
-                    Action::Package(Selection::Group(layout.id, group.id)),
-                )
-            })
-        }));
-        Ok(packages)
+        menu
     }
 
     /// A menu item that opens the file dialog for `action`.
-    fn item(&self, key: String, label: pert_ui::TextSource, action: Action) -> MenuItem {
+    fn item(&self, key: &str, label: &str, action: Action) -> MenuItem {
         let (dialog, selected, path) =
             (self.dialog.clone(), self.action.clone(), self.path.clone());
         let (owner, replacing) = (self.owner.clone(), self.replacing.clone());
@@ -94,10 +47,7 @@ impl Files {
                 .title(title)
                 .filters([filter.map_err(pert_ui::ApplicationError::new)?])
                 .map_err(pert_ui::ApplicationError::new)?;
-            if matches!(
-                action,
-                Action::Portable | Action::Render | Action::Package(_)
-            ) {
+            if matches!(action, Action::Portable | Action::Render) {
                 replacing.set(Some(owner.borrow().core.snapshot().revision()));
             }
             if !save {
@@ -199,10 +149,6 @@ impl Action {
                 "Import a WAV file as a sample",
                 pert_ui::FileFilter::new("wav", "WAV audio", ["wav"]),
             ),
-            Self::Package(_) => (
-                "Export a portable package",
-                pert_ui::FileFilter::new("package", "Pertylizer package", ["zip"]),
-            ),
             Self::Render => (
                 "Export arrangement to a new stereo WAV",
                 pert_ui::FileFilter::new("wav", "Stereo float WAV", ["wav"]),
@@ -221,7 +167,6 @@ impl Action {
     /// The name of the current project file is the default for saving it.
     fn suggested_name(self, path: Option<&std::path::Path>) -> Option<&str> {
         match self {
-            Self::Package(_) => Some("Package.zip"),
             Self::Portable => Some("Portable copy.ptz.zip"),
             Self::Import | Self::Render => None,
             Self::Open | Self::Save => path.and_then(|p| p.file_name()).and_then(|p| p.to_str()),

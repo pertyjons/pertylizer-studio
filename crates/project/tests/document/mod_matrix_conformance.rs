@@ -1,15 +1,9 @@
 use super::*;
 use perty_project::choices::{MacroSource, ModMatrixGridSize};
 use perty_project::{
-    authoring::{
-        copy::{
-            CopyPolicies, DefaultTuningCopy, EditorProjectIntentCopy, MasterBusCopy,
-            RootProjectIntentCopy, TransportClockCopy,
-        },
-        revision::{
-            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, RevisionError,
-            SnapshotEffect,
-        },
+    authoring::revision::{
+        DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, RevisionError,
+        SnapshotEffect,
     },
     mod_matrix::*,
     scripts::{ScriptDefinition, ScriptDomain, ScriptParameterHistory},
@@ -54,7 +48,7 @@ fn edit(graph: &mut GraphDefinition, change: impl FnOnce(&mut Vec<ModMatrixSlot>
     ));
 }
 fn fixture() -> (ProjectCandidate, CanonicalAssets) {
-    let (candidate, assets) = complete_copy_conformance::all_fixture();
+    let (candidate, assets) = full_fixture::all_fixture();
     enrich(candidate, assets)
 }
 pub(super) fn enrich(
@@ -330,197 +324,6 @@ fn hidden_disabled_and_script_unused_references_still_validate_graph_role_and_id
             ))
         ));
     }
-}
-fn assert_values(old: &ModMatrixDefinition, new: &ModMatrixDefinition) {
-    assert_eq!(old.grid_size(), new.grid_size());
-    for (a, b) in old.slots().iter().zip(new.slots()) {
-        assert_eq!(a.position, b.position);
-        assert_eq!(a.amount, b.amount);
-        assert_eq!(a.enabled, b.enabled);
-        let a = a.script.as_ref().unwrap();
-        let b = b.script.as_ref().unwrap();
-        assert_eq!(a.description(), b.description());
-        assert_eq!(a.definition().source(), b.definition().source());
-        assert_eq!(a.definition().parameters(), b.definition().parameters());
-        assert_eq!(
-            a.definition().parameter_state(),
-            b.definition().parameter_state()
-        );
-    }
-}
-#[test]
-fn aggregate_import_rewrites_every_slot_reference_and_owned_child_through_one_plan() {
-    let (candidate, assets) = fixture();
-    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
-    let source_owner = open(&mut registry, 1, candidate, assets);
-    let source = source_owner.snapshot();
-    let (candidate, assets) =
-        fixture_with_allocation(AllocationState::new(ProjectNamespace::from_bytes([9; 16])));
-    let mut destination = open(&mut registry, 2, candidate, assets);
-    let plan = destination
-        .plan_copy_identities(
-            source.clone(),
-            complete_copy_conformance::all_roots(source.document().data()),
-        )
-        .unwrap();
-    let mut bindings = plan.model_bindings().unwrap();
-    for instrument in &source.document().data().instruments {
-        if matches!(
-            instrument.performance.tuning,
-            TuningSelection::ProjectDefault {}
-        ) {
-            bindings
-                .bind_default_tuning(instrument.id, DefaultTuningCopy::FollowDestinationDefault)
-                .unwrap();
-        }
-    }
-    let prepared = destination
-        .prepare_copy(
-            &plan,
-            &bindings,
-            CopyPolicies {
-                project: RootProjectIntentCopy::CopySource,
-                master: MasterBusCopy::ReplaceSelectedSource,
-                clock: TransportClockCopy::CopySource,
-                editor: EditorProjectIntentCopy::CopySource,
-            },
-            complete_copy_conformance::limits(),
-        )
-        .unwrap();
-    let result = destination.commit(prepared).unwrap();
-    let target = result.snapshot().document().data();
-    let mut checked_root_scripts = 0;
-    let mut checked_root_scripts_with_values = 0;
-    for old in graphs(source.document().data()) {
-        let graph_id = plan
-            .remap_owned(&plan.qualify_owned(old.id).unwrap())
-            .unwrap();
-        let new = target
-            .instruments
-            .iter()
-            .flat_map(|i| [&i.patch.graph, &i.channel.inserts])
-            .chain([&target.master.effects])
-            .chain(target.returns.iter().map(|b| &b.effects))
-            .find(|g| g.id == graph_id)
-            .unwrap();
-        for node in &old.nodes {
-            if let NodeDefinition::Script(a) = &node.definition {
-                let id = plan
-                    .remap_owned(&plan.qualify_owned(node.id).unwrap())
-                    .unwrap();
-                let b = new.nodes.iter().find(|node| node.id == id).unwrap();
-                let NodeDefinition::Script(b) = &b.definition else {
-                    panic!("root Script kind changed")
-                };
-                assert_eq!(a.parameter_state(), b.parameter_state());
-                checked_root_scripts += 1;
-                if !a.parameter_state().values().is_empty() {
-                    checked_root_scripts_with_values += 1;
-                }
-            }
-        }
-        let old = matrix(old).1;
-        let new = matrix(new).1;
-        assert_values(old, new);
-        for (a, b) in old.slots().iter().zip(new.slots()) {
-            let remap = |id: NodeId| plan.remap_owned(&plan.qualify_owned(id).unwrap()).unwrap();
-            assert_eq!(
-                b.destination.as_ref().unwrap().node,
-                remap(a.destination.as_ref().unwrap().node)
-            );
-            match (&a.source, &b.source) {
-                (
-                    Some(ModulationSource::Signal { node: a, port: ap }),
-                    Some(ModulationSource::Signal { node: b, port: bp }),
-                ) => {
-                    assert_eq!(*b, remap(*a));
-                    assert_eq!(ap, bp);
-                }
-                (
-                    Some(ModulationSource::Parameter {
-                        address: a,
-                        layer: al,
-                    }),
-                    Some(ModulationSource::Parameter {
-                        address: b,
-                        layer: bl,
-                    }),
-                ) => {
-                    assert_eq!(b.node, remap(a.node));
-                    assert_eq!(a.parameter, b.parameter);
-                    assert_eq!(al, bl);
-                }
-                (Some(ModulationSource::Macro(a)), Some(ModulationSource::Macro(b))) => {
-                    assert_eq!(a, b)
-                }
-                (None, None) => {}
-                _ => panic!("source kind changed"),
-            }
-            let a = a.script.as_ref().unwrap();
-            let b = b.script.as_ref().unwrap();
-            assert_eq!(b.id(), remap(a.id()));
-            assert_eq!(
-                b.definition().state(),
-                plan.remap_owned(&plan.qualify_owned(a.definition().state()).unwrap())
-                    .unwrap()
-            );
-        }
-    }
-    assert!(checked_root_scripts > 0);
-    assert!(checked_root_scripts_with_values > 0);
-    assert!(source_owner.is_current(&source));
-}
-#[test]
-fn independent_copy_allocates_all_hidden_children_and_preserves_their_histories() {
-    let (candidate, assets) = fixture();
-    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(8));
-    let source_owner = open(&mut registry, 1, candidate, assets);
-    let source = source_owner.snapshot();
-    let copied = registry
-        .copy_independent_with(
-            source.clone(),
-            &[],
-            complete_copy_conformance::limits(),
-            |b| {
-                b.fill(42);
-                Ok(())
-            },
-            |b| {
-                b.fill(2);
-                Ok(())
-            },
-        )
-        .unwrap();
-    let result = copied.snapshot();
-    assert_ne!(
-        source.document().data().allocation.namespace(),
-        result.document().data().allocation.namespace()
-    );
-    let census = result.document().identity_table().unwrap();
-    for (old, new) in graphs(source.document().data())
-        .into_iter()
-        .zip(graphs(result.document().data()))
-    {
-        let (_, old) = matrix(old);
-        let (parent, new) = matrix(new);
-        assert_values(old, new);
-        for slot in new.slots() {
-            let child = slot.script.as_ref().unwrap();
-            census
-                .require_owner(
-                    child.id(),
-                    EntityOwner::Entity(EntityIdentity::of(parent.id)),
-                )
-                .unwrap();
-            census
-                .require_owner(
-                    child.definition().state(),
-                    EntityOwner::Entity(EntityIdentity::of(child.id())),
-                )
-                .unwrap();
-        }
-    }
-    assert!(source_owner.is_current(&source));
 }
 #[test]
 fn absent_and_repositioned_child_histories_restore_by_node_not_parent_or_position() {

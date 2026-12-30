@@ -2,6 +2,7 @@
 use super::*;
 
 /// Held by whoever keeps a take. The document cannot close until it is dropped.
+#[must_use]
 pub(crate) struct OpenTake(Rc<std::cell::Cell<bool>>);
 
 impl Drop for OpenTake {
@@ -19,7 +20,13 @@ impl Document {
     }
 
     pub(super) fn check_take(&self) -> Result<(), Error> {
-        if self.workspace.open_take.get() {
+        self.workspace.check_take()
+    }
+}
+
+impl Workspace {
+    pub(super) fn check_take(&self) -> Result<(), Error> {
+        if self.open_take.get() {
             return Err("Apply or discard the recorded take first".into());
         }
         Ok(())

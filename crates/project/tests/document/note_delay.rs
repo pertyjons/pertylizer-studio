@@ -2,11 +2,8 @@
 use super::*;
 
 #[test]
-fn note_delay_request_copy_retains_maximum_raw_values_and_checked_version() {
-    use perty_project::{
-        authoring::revision::{OpenInstanceCount, OpenInstanceRegistry},
-        note_grid::*,
-    };
+fn note_delay_request_retains_maximum_raw_values_and_checked_version() {
+    use perty_project::note_grid::*;
     let (mut candidate, assets) = note_grid_fixture();
     candidate.note_graphs[0].nodes[10].config = NoteGridConfig::Delay {
         version: NoteDelayVersion,
@@ -21,35 +18,7 @@ fn note_delay_request_copy_retains_maximum_raw_values_and_checked_version() {
         .validate(&assets)
         .unwrap();
     assert_eq!(document, restored);
-    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(3));
-    let owner = registry
-        .open_with(restored.candidate(), assets, |bytes| {
-            bytes.fill(1);
-            Ok(())
-        })
-        .unwrap();
-    let source = owner.snapshot();
-    let copied = registry
-        .copy_independent_with(
-            source.clone(),
-            &[],
-            complete_copy_conformance::limits(),
-            |bytes| {
-                bytes.fill(42);
-                Ok(())
-            },
-            |bytes| {
-                bytes.fill(2);
-                Ok(())
-            },
-        )
-        .unwrap();
-    let copied = copied.snapshot();
-    assert_ne!(
-        source.document().data().allocation.namespace(),
-        copied.document().data().allocation.namespace()
-    );
-    for document in [source.document(), copied.document()] {
+    for document in [&document, &restored] {
         let NoteGridConfig::Delay {
             version: NoteDelayVersion,
             delay,
@@ -64,7 +33,6 @@ fn note_delay_request_copy_retains_maximum_raw_values_and_checked_version() {
         assert_eq!(delay.effective_spacing(), None);
         assert_eq!(repeats.effective().get(), 16);
     }
-    assert!(owner.is_current(&source));
 }
 
 #[test]

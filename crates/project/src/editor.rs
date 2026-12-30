@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 use crate::{
     document::{DocumentError, DocumentWalk, InstrumentInstance},
     identity::{EditorLayoutId, GraphId, GroupId, InstrumentId, NodeId},
-    identity_table::EntityIdentity,
     schema::required_option,
     values::{CanvasCoordinate, PortKey, ProjectColor, ViewZoom},
 };
@@ -87,12 +86,6 @@ impl EditorLayoutScope {
         match self {
             Self::Graph { graph } => Some(graph),
             Self::Instrument { .. } => None,
-        }
-    }
-    pub(crate) fn root(self) -> EntityIdentity {
-        match self {
-            Self::Graph { graph } => EntityIdentity::of(graph),
-            Self::Instrument { instrument } => EntityIdentity::of(instrument),
         }
     }
     pub(crate) fn graphs(

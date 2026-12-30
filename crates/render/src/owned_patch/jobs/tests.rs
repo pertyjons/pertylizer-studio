@@ -39,7 +39,6 @@ use perty_engine::host::session::{SessionCommandCapacity, SessionLimits};
 use perty_project::{
     assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate},
     authoring::{
-        copy::{CopyChoiceCount, CopyEntityCount},
         operations::*,
         revision::{OpenInstanceCount, OpenInstanceRegistry},
     },
@@ -79,8 +78,6 @@ fn service_from_candidate(
                 ),
                 retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
                 preparation_bytes: PreparationByteCount::new(4_000_000),
-                copy_entities: CopyEntityCount::new(1024),
-                copy_choices: CopyChoiceCount::new(1024),
             },
         )
         .unwrap(),

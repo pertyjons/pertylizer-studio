@@ -6,7 +6,6 @@ pub(super) struct OperationState {
     pub(super) touched: BTreeSet<EditedEntity>,
     tracks: Vec<Option<TrackId>>,
     pub(super) samples: samples::SampleState,
-    pub(super) additional_preparation_bytes: u64,
     factories: factories::FactoryState,
 }
 impl OperationState {
@@ -16,7 +15,6 @@ impl OperationState {
             touched: BTreeSet::new(),
             tracks: vec![],
             samples: samples::SampleState::new(assets),
-            additional_preparation_bytes: 0,
             factories: factories::FactoryState::new(),
         }
     }
@@ -299,9 +297,6 @@ pub(super) fn apply_operation(
             factories::script_bindings(candidate, graph, node, bindings, touched)?;
             Ok(None)
         }
-        ProjectOperation::ForkInstrument(_) => Err(EditError::Invalid(
-            "instrument fork must be the sole atomic operation",
-        )),
         ProjectOperation::SetSampleDefaults { sample, defaults } => {
             samples::defaults(candidate, base, sample, defaults)?;
             touched.insert(EditedEntity::Sample(sample));

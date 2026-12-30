@@ -1664,9 +1664,7 @@ may be applied, and the panel says the Script will not run until it does.
 **Revert** reads the Script from the project again.
 
 Run `cargo run --locked -- --connection-lab` from this directory
-for a smaller starting patch. Use File → Save to write a native project archive. File → Export
-preset or template writes the selected instrument or module group with its
-declared audio assets.
+for a smaller starting patch. Use File → Save to write a native project archive.
 
 File → Export arrangement as WAV renders the current revision at 48 kHz. The
 command line also accepts the sample rate and exclusive end tick. For example,

@@ -5,7 +5,6 @@ mod open;
 pub(super) mod recent;
 pub(super) mod recovery;
 use super::*;
-use crate::document::packages::Selection;
 use crate::song::Song;
 pub(super) use open::Opener;
 use pert_ui::{
@@ -25,7 +24,6 @@ enum Action {
     Import,
     Portable,
     Render,
-    Package(Selection),
 }
 
 pub(super) struct Files {
@@ -140,13 +138,6 @@ impl Files {
                     match result {
                         Ok(report) => self.status.set(format!("Exported {} · {} provenance entries removed", path.display(), report.len())),
                         Err(error) => self.status.error(format!("Export failed: {error}")),
-                    }?;
-                } else if let Action::Package(selection) = action {
-                    let expected = self.replacing.take().ok_or(RuntimeError::Unmounted)?.expected();
-                    let result = self.owner.borrow().core.export_package(expected, selection, &path);
-                    match result {
-                        Ok(message) => self.status.set(message),
-                        Err(error) => self.status.error(format!("Package export failed: {error}")),
                     }?;
                 } else if action == Action::Render {
                     let expected = self.replacing.take().ok_or(RuntimeError::Unmounted)?.expected();

@@ -286,7 +286,8 @@ impl Recorder {
     fn preview(&self, take: &Take, base: ProjectSnapshot) -> Result<LoopCommitPreview, Error> {
         let projection = take.projection.as_ref().ok_or("No take")?;
         let preview = preview_loop_commit(&self.draft(take, base)?, projection)?;
-        if preview.inserted_notes.is_empty() && preview.replaced_notes.is_empty() {
+        // Replace would only remove notes.
+        if preview.inserted_notes.is_empty() {
             return Err("The chosen passes have no notes".into());
         }
         Ok(preview)

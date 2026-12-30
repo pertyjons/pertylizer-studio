@@ -102,51 +102,6 @@ fn near(a: Point, b: Point) -> bool {
 }
 
 #[test]
-fn preset_export_follows_rename_and_undo() -> TestResult {
-    let mut lab = Lab::open(false)?;
-    let original = lab.instrument()?.name;
-    let check = |lab: &mut Lab, name: &str| -> TestResult {
-        let mut driver = Driver::new(&mut lab.ui);
-        driver.key(KeyCode::F10)?;
-        driver.key(KeyCode::ArrowDown)?;
-        driver.settle()?;
-        let menu = lab.ui.focused().ok_or("File menu")?;
-        let mut driver = Driver::new(&mut lab.ui);
-        let row = driver
-            .semantics(&menu)?
-            .items
-            .iter()
-            .position(|item| item.name.as_deref() == Some("Export preset or template"))
-            .ok_or("Export submenu")?;
-        driver.key(KeyCode::Home)?;
-        for _ in 0..row {
-            driver.key(KeyCode::ArrowDown)?;
-        }
-        driver.key(KeyCode::ArrowRight)?;
-        driver.settle()?;
-        let submenu = lab.ui.focused().ok_or("Preset menu")?;
-        let mut driver = Driver::new(&mut lab.ui);
-        let expected = format!("Export preset {name}…");
-        let items = driver.semantics(&submenu)?.items;
-        assert!(
-            items
-                .iter()
-                .any(|item| item.name.as_deref() == Some(expected.as_str())),
-            "{items:?}"
-        );
-        for _ in 0..3 {
-            driver.key(KeyCode::Escape)?;
-        }
-        driver.settle()?;
-        Ok(())
-    };
-    lab.set(InstrumentProperty::Name("Glass Bell".into()))?;
-    check(&mut lab, "Glass Bell")?;
-    lab.history(KeyChord::primary('z'))?;
-    check(&mut lab, &original)
-}
-
-#[test]
 fn inspector_edits_an_instrument_and_its_name_follows_everywhere() -> TestResult {
     let mut lab = Lab::open(false)?;
     let before = lab.instrument()?;

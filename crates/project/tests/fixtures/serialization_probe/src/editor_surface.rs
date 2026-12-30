@@ -1,21 +1,11 @@
 //! Normal-dependency witnesses for one mixed voice/effect editor surface.
 use perty_project::{
     assets::CanonicalAssets,
-    authoring::{
-        AllocationAuthority, AllocationBatch,
-        copy::{
-            CopyByteCount, CopyChoiceCount, CopyEntityCount, CopyLimits, CopyModelError,
-            EditorProjectIntentCopy,
-        },
-        revision::{
-            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
-        },
-    },
+    authoring::{AllocationAuthority, AllocationBatch},
     document::{DocumentError, ProjectCandidate, ProjectDocument},
     editor::{EditorLayoutScope, GraphLayout},
     graph::{GraphNode, NodeDefinition},
     identity::{EditorLayoutId, GroupId, InstrumentId, NodeId, PersistentId},
-    identity_table::EntityIdentity,
 };
 use serde_json::json;
 fn mint<I: PersistentId>(batch: &mut AllocationBatch) -> I {
@@ -79,27 +69,6 @@ fn surface(data: &ProjectCandidate) -> &GraphLayout {
         .iter()
         .find(|layout| matches!(layout.scope, EditorLayoutScope::Instrument { .. }))
         .unwrap()
-}
-fn registry() -> OpenInstanceRegistry {
-    OpenInstanceRegistry::new(OpenInstanceCount::new(16))
-}
-fn open(registry: &mut OpenInstanceRegistry) -> DocumentRevisionOwner {
-    let (document, assets) = fixture();
-    registry
-        .open_with(document.candidate(), assets, |bytes| {
-            bytes.fill(1);
-            Ok(())
-        })
-        .unwrap()
-}
-fn limits() -> CopyLimits {
-    CopyLimits {
-        selected_entities: CopyEntityCount::new(10000),
-        binding_choices: CopyChoiceCount::new(10000),
-        captured_document_bytes: CopyByteCount::new(10_000_000),
-        prepared_document_bytes: CopyByteCount::new(10_000_000),
-        referenced_asset_bytes: CopyByteCount::new(10_000_000),
-    }
 }
 #[test]
 fn mixed_surface_roundtrip_preserves_one_group_and_all_presentation_intent() {
@@ -225,180 +194,6 @@ fn required_version_and_closed_scope_refuse_old_or_ambiguous_input() {
     let bytes = serde_json::to_string(layout).unwrap();
     let duplicate = bytes.replacen("\"version\":2", "\"version\":2,\"version\":2", 1);
     assert!(serde_json::from_str::<GraphLayout>(&duplicate).is_err());
-}
-#[test]
-fn complete_instrument_copy_keeps_one_fresh_mixed_group_and_owned_scope() {
-    let mut registry = registry();
-    let mut owner = open(&mut registry);
-    let source = owner.snapshot();
-    let original = surface(source.document().data());
-    let instrument = source.document().data().instruments[0].id;
-    let plan = owner
-        .plan_instrument_copy(source.clone(), instrument)
-        .unwrap();
-    let map_node = |id| plan.remap_owned(&plan.qualify_owned(id).unwrap()).unwrap();
-    let copied = plan
-        .copy_instrument(instrument, &plan.model_bindings().unwrap())
-        .unwrap();
-    assert_eq!(copied.layouts().len(), 1);
-    let layout = &copied.layouts()[0];
-    assert_eq!(
-        layout.scope,
-        EditorLayoutScope::Instrument {
-            instrument: copied.instrument().id
-        }
-    );
-    assert_ne!(layout.id, original.id);
-    assert_eq!(layout.groups.len(), 1);
-    let group = &layout.groups[0];
-    let old = &original.groups[0];
-    assert_ne!(group.id, old.id);
-    assert_eq!(group.name, old.name);
-    assert_eq!(group.color, old.color);
-    assert_eq!(group.position, old.position);
-    assert_eq!(group.collapsed, old.collapsed);
-    assert_eq!(layout.viewport, original.viewport);
-    assert_eq!(
-        group.members,
-        old.members
-            .iter()
-            .copied()
-            .map(map_node)
-            .collect::<Vec<_>>()
-    );
-    for (new, old) in group
-        .inputs
-        .iter()
-        .chain(&group.outputs)
-        .zip(old.inputs.iter().chain(&old.outputs))
-    {
-        assert_eq!(new.node, map_node(old.node));
-        assert_eq!(new.label, old.label);
-        assert_eq!(new.port, old.port);
-    }
-    for old in &original.nodes {
-        assert_eq!(
-            layout
-                .nodes
-                .iter()
-                .find(|new| new.node == map_node(old.node))
-                .unwrap()
-                .position,
-            old.position
-        );
-    }
-    let (instance, layouts) = copied.into_parts();
-    let mut candidate = source.document().candidate();
-    candidate.allocation = plan.candidate_allocation().clone();
-    candidate.instruments.push(instance);
-    candidate.editor.layouts.extend(layouts);
-    plan.check_destination(&owner).unwrap();
-    let prepared = owner
-        .prepare(
-            source.revision().expected(),
-            candidate,
-            source.assets().clone(),
-        )
-        .unwrap();
-    let published = owner.commit(prepared).unwrap();
-    assert_eq!(published.effect(), SnapshotEffect::Published);
-    assert_eq!(surface(source.document().data()), original);
-    assert_eq!(
-        source.document().data().instruments.len() + 1,
-        published.snapshot().document().data().instruments.len()
-    );
-}
-#[test]
-fn partial_graph_or_layout_selection_refuses_without_allocating_in_live_owner() {
-    let mut registry = registry();
-    let owner = open(&mut registry);
-    let source = owner.snapshot();
-    let layout = surface(source.document().data());
-    let instrument = &source.document().data().instruments[0];
-    let before = serde_json::to_vec(source.document()).unwrap();
-    for graph in [instrument.patch.graph.id, instrument.channel.inserts.id] {
-        for selected in [
-            vec![EntityIdentity::of(graph)],
-            vec![EntityIdentity::of(graph), EntityIdentity::of(layout.id)],
-            vec![EntityIdentity::of(layout.id)],
-        ] {
-            let plan = owner
-                .plan_copy_identities(source.clone(), selected)
-                .unwrap();
-            let bindings = plan.model_bindings().unwrap();
-            assert!(matches!(
-                plan.copy_editor(&bindings, EditorProjectIntentCopy::KeepDestination),
-                Err(CopyModelError::LayoutNotSelected(_)
-                    | CopyModelError::EditorInstrumentNotSelected { .. })
-            ));
-            assert_eq!(
-                serde_json::to_vec(owner.snapshot().document()).unwrap(),
-                before
-            );
-            assert_eq!(owner.snapshot().revision(), source.revision());
-        }
-    }
-}
-#[test]
-fn independent_document_copy_remaps_mixed_scope_and_members_to_one_new_namespace() {
-    let mut registry = registry();
-    let owner = open(&mut registry);
-    let source = owner.snapshot();
-    let old = surface(source.document().data());
-    let copy = registry
-        .copy_independent_with(
-            source.clone(),
-            &[],
-            limits(),
-            |bytes| {
-                bytes.fill(42);
-                Ok(())
-            },
-            |bytes| {
-                bytes.fill(2);
-                Ok(())
-            },
-        )
-        .unwrap();
-    let snapshot = copy.snapshot();
-    let new = surface(snapshot.document().data());
-    assert_ne!(new.id, old.id);
-    assert_ne!(new.groups[0].id, old.groups[0].id);
-    assert_ne!(
-        snapshot.document().data().allocation.namespace(),
-        source.document().data().allocation.namespace()
-    );
-    assert_eq!(new.groups.len(), 1);
-    assert_eq!(new.viewport, old.viewport);
-    assert_eq!(new.groups[0].name, old.groups[0].name);
-    let EditorLayoutScope::Instrument { instrument } = new.scope else {
-        panic!("instrument scope")
-    };
-    let instance = snapshot
-        .document()
-        .data()
-        .instruments
-        .iter()
-        .find(|instance| instance.id == instrument)
-        .unwrap();
-    for node in &new.groups[0].members {
-        assert!(!old.groups[0].members.contains(node));
-        assert!(
-            instance
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .chain(&instance.channel.inserts.nodes)
-                .any(|candidate| candidate.id == *node)
-        );
-    }
-    let roundtrip: ProjectCandidate =
-        serde_json::from_slice(&serde_json::to_vec(snapshot.document()).unwrap()).unwrap();
-    assert_eq!(
-        roundtrip.validate(snapshot.assets()).unwrap(),
-        *snapshot.document()
-    );
 }
 #[test]
 fn source_collection_order_does_not_change_instrument_scope_ownership() {

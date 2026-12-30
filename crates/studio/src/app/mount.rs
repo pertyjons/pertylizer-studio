@@ -218,7 +218,7 @@ pub(super) fn mount_with_commands(
         recovery_status.clone(),
         mcp_document.clone(),
     )?;
-    let mut file_items = files.menu(&session.instruments)?;
+    let mut file_items = files.menu();
     if owner.borrow().core.workspace.has_recovery() {
         file_items.push(files::recovery::menu(
             &owner,

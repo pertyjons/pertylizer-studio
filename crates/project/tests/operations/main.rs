@@ -31,8 +31,6 @@ fn limits() -> ApplicationLimits {
         restoration_bytes: HistoryByteCount::new(1 << 30),
         retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
         preparation_bytes: PreparationByteCount::new(4_000_000),
-        copy_entities: perty_project::authoring::copy::CopyEntityCount::new(4096),
-        copy_choices: perty_project::authoring::copy::CopyChoiceCount::new(4096),
     }
 }
 
@@ -304,8 +302,6 @@ fn empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work() {
         restoration_bytes: HistoryByteCount::new(1 << 30),
         retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
         preparation_bytes: PreparationByteCount::new(4_000_000),
-        copy_entities: perty_project::authoring::copy::CopyEntityCount::new(4096),
-        copy_choices: perty_project::authoring::copy::CopyChoiceCount::new(4096),
         ..limits()
     });
     let before = core.snapshot();

@@ -9,7 +9,7 @@ use thiserror::Error;
 
 use crate::{
     document::DocumentWalk,
-    identity::{GraphId, NodeId, ScriptStateId},
+    identity::{GraphId, NodeId},
     identity_table::{EntityIdentity, EntityOwner},
     parameter_reference::ParameterSelector,
     schema::required_option,
@@ -294,53 +294,6 @@ impl ModMatrixDefinition {
             }
         }
         Ok(())
-    }
-
-    /// Exhaustive field classification; ordinary references and owned children
-    /// use separate callbacks from the shared operation's one typed mapping.
-    pub(crate) fn rewrite<E>(
-        &self,
-        mut reference: impl FnMut(NodeId) -> Result<NodeId, E>,
-        mut node: impl FnMut(NodeId) -> Result<NodeId, E>,
-        mut state: impl FnMut(ScriptStateId) -> Result<ScriptStateId, E>,
-    ) -> Result<Self, E> {
-        let Self { grid_size, slots } = self;
-        let mut slots = slots.clone();
-        for slot in &mut slots {
-            let ModMatrixSlot {
-                position: _,
-                source,
-                destination,
-                amount: _,
-                enabled: _,
-                script,
-            } = slot;
-            match source {
-                Some(ModulationSource::Signal { node, port: _ }) => *node = reference(*node)?,
-                Some(ModulationSource::Parameter { address, layer: _ }) => {
-                    let ModulationParameter { node, parameter: _ } = address;
-                    *node = reference(*node)?;
-                }
-                Some(ModulationSource::Macro(_)) | None => {}
-            }
-            if let Some(ModulationParameter { node, parameter: _ }) = destination {
-                *node = reference(*node)?;
-            }
-            if let Some(child) = script {
-                let ControlScriptNode {
-                    id,
-                    description: _,
-                    definition,
-                } = child;
-                *id = node(*id)?;
-                *definition =
-                    definition.with_copied_state(state(definition.state())?, &mut node)?;
-            }
-        }
-        Ok(Self {
-            grid_size: *grid_size,
-            slots,
-        })
     }
 }
 

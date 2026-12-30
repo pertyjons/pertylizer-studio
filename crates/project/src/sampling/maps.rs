@@ -102,31 +102,6 @@ pub struct SampleZone {
 }
 
 impl SampleZone {
-    pub(crate) fn copied_with_references(
-        self,
-        copied_id: SampleZoneId,
-        copied_sample: SampleId,
-    ) -> Self {
-        let Self {
-            id: _,
-            sample: _,
-            settings,
-        } = self;
-        let SampleZoneSettings {
-            keys: _,
-            velocities: _,
-            root_key: _,
-            fine_tune: _,
-            region: _,
-            loop_region: _,
-            gain: _,
-        } = settings;
-        Self {
-            id: copied_id,
-            sample: copied_sample,
-            settings,
-        }
-    }
     pub const fn new(id: SampleZoneId, sample: SampleId, settings: SampleZoneSettings) -> Self {
         Self {
             id,
@@ -178,19 +153,6 @@ impl TryFrom<MapFields> for SampleMap {
 }
 
 impl SampleMap {
-    pub(crate) fn copied_with_zones(
-        &self,
-        copied_id: SampleMapId,
-        copied_zones: Vec<SampleZone>,
-    ) -> Result<Self, SamplingError> {
-        let Self {
-            id: _,
-            name,
-            selection,
-            zones: _,
-        } = self;
-        Self::new(copied_id, name.clone(), *selection, copied_zones)
-    }
     pub fn new(
         id: SampleMapId,
         name: String,

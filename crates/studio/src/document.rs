@@ -8,7 +8,6 @@ use history::reclaim;
 pub(crate) use limits::application_limits;
 use limits::snapshot_budget;
 pub(crate) use workspace::Workspace;
-pub(crate) mod packages;
 mod recovery;
 mod takes;
 pub(crate) use takes::OpenTake;
@@ -16,11 +15,7 @@ pub(crate) mod render;
 use pert_ui::{ApplicationError, RuntimeError};
 use perty_project::{
     assets::CanonicalAssets,
-    authoring::{
-        copy::{CopyChoiceCount, CopyEntityCount},
-        operations::*,
-        revision::OpenInstanceCount,
-    },
+    authoring::{operations::*, revision::OpenInstanceCount},
 };
 
 /// The most operations one edit may hold. Saving a canvas layout for the first

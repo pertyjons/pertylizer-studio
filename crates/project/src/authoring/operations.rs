@@ -19,7 +19,6 @@ pub use grids::GridEdit;
 mod edits;
 pub use editing::{EditorEdit, GroupProperty, MusicalEdit, PatternProperties, ScriptValue};
 mod factories;
-mod fork;
 mod locals;
 mod note_commit;
 pub use locals::{
@@ -48,7 +47,6 @@ pub use edits::{
     GraphConnection, GraphEdit, InstrumentEdit, InstrumentProperty, NodeSlotDraft, RoutingEdit,
     SlotBinding, TrackEdit,
 };
-pub use fork::ForkInstrument;
 pub use preparation::{OperationReservation, PreparedOperation, ReservedOperation};
 pub use samples::{
     OneZoneMapDraft, PcmSampleImport, SampleImportError, SampleImportMetadata, SampleMapTarget,
@@ -247,13 +245,7 @@ impl ApplicationCore {
         }
         let mut candidate = before.document().candidate();
         let mut state = OperationState::new(self.owner.admitted_assets().clone());
-        let operations = match edit.0.as_slice() {
-            [ProjectOperation::ForkInstrument(request)] => {
-                candidate = fork::prepare(&self.owner, &before, request, self.limits, &mut state)?;
-                vec![]
-            }
-            _ => edit.0,
-        };
+        let operations = edit.0;
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         for (position, operation) in operations.into_iter().enumerate() {
@@ -303,8 +295,7 @@ impl ApplicationCore {
                         .and_then(|after_bytes| {
                             before_bytes
                                 .checked_add(after_bytes)?
-                                .checked_add(state.samples.incoming_bytes)?
-                                .checked_add(state.additional_preparation_bytes)
+                                .checked_add(state.samples.incoming_bytes)
                         })
                 });
         if asset_byte_length(prepared.admitted_assets())
