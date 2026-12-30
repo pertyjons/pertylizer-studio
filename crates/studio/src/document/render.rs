@@ -154,13 +154,9 @@ impl Workspace {
                 .as_ref()
                 .ok_or("No WAV export is running")?
                 .result(observation.id)?;
-            if let Some(payload) = result.payload
-                && let perty_render::owned_patch::jobs::NativeJobResult::Audio(audio) =
-                    payload.as_ref()
-            {
+            if let Some(audio) = result.payload {
                 message.push_str(&format!(
-                    " · renderer {:?} · rate {} Hz · qualifications {:?}",
-                    audio.renderer,
+                    " · rate {} Hz · qualifications {:?}",
                     audio.shape.rate().as_device_rate().as_u32(),
                     audio.qualifications
                 ));
@@ -194,8 +190,7 @@ impl Workspace {
         let (mut level, mut message) = outcome(&observation, current);
         let mut retained = self.renders.borrow_mut();
         let jobs = retained.as_mut().ok_or("No WAV export is running")?;
-        if let Some(payload) = jobs.result(observation.id)?.payload
-            && let perty_render::owned_patch::jobs::NativeJobResult::Audio(audio) = payload.as_ref()
+        if let Some(audio) = jobs.result(observation.id)?.payload
             && let Some(missing) = audio.missing()
         {
             if level == Level::Info {

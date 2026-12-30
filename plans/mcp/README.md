@@ -117,7 +117,7 @@ the Studio transport. Recheck the matrix on future SDK changes.
 | MCP-02 | [Local delivery prototype and mailbox tests](delivery.md), accepted [ADR-0109](../../docs/decisions/ADR-0109-local-mcp-delivery.md) | Decide host exposure, capabilities, client lifetime, bounded queues, overload, cancellation and ordering. Exercise disconnect, document replacement and a full queue. Distinguish cancellation before dispatch from an already committed edit. |
 | MCP-03a | [In-process rmcp inspection checks](../../crates/studio/src/app/tests/ui_pilot/inspection.rs) pass on synthetic Studio data. Public exposure still requires host qualification and wire approval. | Expose read-only inspection. A music-only session cannot discover or invoke inspection. Querying the visible card leaves focus, scroll and document revision unchanged. |
 | MCP-03b | [Local input checks](../../crates/studio/src/app/tests/ui_pilot/inspection/editing.rs) using MCP-03a and UI-004. External input remains gated. | Enable input separately. Music-only and inspection-only sessions cannot discover or invoke input. Replace or hide the target before dispatch and verify rejection without delivery to another control. |
-| MCP-04 | [Local oscillator comparison](../../crates/studio/src/app/tests/ui_pilot/conformance.rs) passes. Headless service writes remain gated. | Run matching fresh fixtures through direct, Studio and headless musical edits. Compare canonical content, affected IDs, diagnostics, history and compile impact. Reject stale writes and exercise failed batch rollback. |
+| MCP-04 | [Local oscillator comparison](../../crates/studio/src/app/tests/ui_pilot/conformance.rs) passes. There is no headless service. | Run matching fresh fixtures through direct, Studio and headless musical edits. Compare canonical content, affected IDs, diagnostics, history and compile impact. Reject stale writes and exercise failed batch rollback. |
 | MCP-05 | [Local V2 phrase and audio tests](#local-mcp-05-checks). External jobs and live streams remain gated. | Compose a phrase, analyze its notes and render revision A while editing B. Results must identify A. Cancel a second job while inspection stays responsive. Verify loss reporting for live observation. |
 | MCP-06 | [Linux read-only stdio host](delivery.md#linux-read-only-host) | Expose project discovery and authored pattern analysis on a fresh immutable snapshot. Reject unauthorized calls, stale pages, replacement sessions and unbounded output. |
 
@@ -147,7 +147,7 @@ A separate test pauses arrangement preview at a cancellation checkpoint
 while Studio inspects the frequency control, edits the project and inspects
 again. Cancellation must return no preview and preserve the edit. The
 [native job tests](../../crates/render/src/owned_patch/jobs.rs)
-cover queued and running cancellation. Run them separately with
+cover cancellation of a queued and a running export. Run them separately with
 `cargo test --locked -p perty-render --lib owned_patch::jobs::tests::`.
 The [observation tests](../../crates/project/tests/observation_digest.rs)
 in `cargo test-v2` check dropped frames under saturation without changing

@@ -2,8 +2,7 @@
 //!
 //! Every analyzer runs strictly outside the audio thread, accepts mono or interleaved stereo
 //! samples from [`perty_engine::observe::TelemetryConsumer`] or offline renders, and
-//! produces deterministic, finite analysis frames suitable for headless inspection, CLI/MCP
-//! reporting, or the renderer-agnostic 2D visualization runtime in [`crate::viz`].
+//! produces finite, deterministic frames that [`crate::viz`] can draw.
 
 pub mod fft;
 pub mod level;
@@ -21,7 +20,7 @@ pub use spectrogram::{SpectrogramAnalyzer, SpectrogramConfig, SpectrogramSlice};
 pub use spectrum::{SpectrumAnalyzer, SpectrumConfig, SpectrumReference};
 pub use tuner::{PitchEstimate, TunerAnalyzer, TunerConfig};
 pub use vectorscope::{StereoMetrics, VectorscopeAnalyzer, VectorscopeConfig, VectorscopePoint};
-pub use waveform::{WaveformBucket, WaveformMipmap, WaveformOverview};
+pub use waveform::{WaveformBucket, WaveformMipmap};
 
 use thiserror::Error;
 
@@ -117,16 +116,6 @@ impl TriggerLevel {
             });
         }
         Ok(Self(level))
-    }
-
-    /// Convert a persisted normalized `[0.0, 1.0]` trigger (`0.5` = zero crossing) into bipolar.
-    pub fn from_unit(unit: f32) -> Result<Self, AnalysisError> {
-        if !unit.is_finite() || !(0.0..=1.0).contains(&unit) {
-            return Err(AnalysisError::OutOfDomain {
-                field: "trigger_level",
-            });
-        }
-        Self::new(unit * 2.0 - 1.0)
     }
 
     /// Bipolar trigger threshold.

@@ -102,15 +102,6 @@ impl<O: JobMaterial, R: JobMaterial> JobRegistry<O, R> {
     pub const fn instance_id(&self) -> JobRegistryInstanceId {
         self.identity
     }
-    /// Whether normal shutdown (`close`) has been initiated on this registry.
-    pub const fn is_closing(&self) -> bool {
-        self.closing
-    }
-    /// Number of retained job records currently owned by this registry (non-blocking,
-    /// independent of per-record locks).
-    pub fn retained_count(&self) -> usize {
-        self.entries.len()
-    }
     fn entry(&self, id: JobId) -> Result<&Entry<O, R>, JobError> {
         if id.registry != self.identity
             || id.ordinal.as_u64() == 0

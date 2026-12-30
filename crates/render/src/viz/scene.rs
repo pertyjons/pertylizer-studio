@@ -1,7 +1,4 @@
-//! Renderer-agnostic 2D scene primitives and deterministic SVG export for headless testing.
-mod svg;
-
-use std::fmt::Write as _;
+//! Renderer-agnostic 2D scene primitives.
 
 /// Normalized 2D viewport point in `[0.0, 1.0] × [0.0, 1.0]` (`(0, 0)` = top-left).
 #[derive(Debug, Clone, Copy, PartialEq)]

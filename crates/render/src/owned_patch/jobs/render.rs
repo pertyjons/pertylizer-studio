@@ -102,22 +102,13 @@ pub(super) fn run_audio(
     let total = usize::try_from(options.shape.frames().as_u64())
         .map_err(|_| JobError::Limit("offline frame address"))?;
     let mut samples = Vec::new();
-    if matches!(
-        options.kind,
-        AudioJobKind::Render | AudioJobKind::ExportWav | AudioJobKind::ExportNewWav
-    ) {
-        samples
-            .try_reserve_exact(
-                total
-                    .checked_mul(2)
-                    .ok_or(JobError::Limit("offline samples"))?,
-            )
-            .map_err(preparation)?;
-    }
-    let mut hash = Sha256::new();
-    let mut peak = 0_f64;
-    let mut squares = 0_f64;
-    let mut sample_count = 0_f64;
+    samples
+        .try_reserve_exact(
+            total
+                .checked_mul(2)
+                .ok_or(JobError::Limit("offline samples"))?,
+        )
+        .map_err(preparation)?;
     let mut completed = 0;
     let mut buffer = [0_f32; 512];
     context.progress(JobProgress {
@@ -134,19 +125,7 @@ pub(super) fn run_audio(
         let frames = (total - completed).min(block_limit);
         let block = &mut buffer[..frames * 2];
         render_block(&mut audio, block)?;
-        for sample in block.iter().copied() {
-            hash.update(sample.to_le_bytes());
-            let sample = f64::from(sample);
-            peak = peak.max(sample.abs());
-            squares += sample * sample;
-            sample_count += 1.0;
-        }
-        if matches!(
-            options.kind,
-            AudioJobKind::Render | AudioJobKind::ExportWav | AudioJobKind::ExportNewWav
-        ) {
-            samples.extend_from_slice(block);
-        }
+        samples.extend_from_slice(block);
         completed += frames;
         context.progress(JobProgress {
             stage: JobStage::Rendering,
@@ -164,36 +143,10 @@ pub(super) fn run_audio(
     drop(audio);
     drop(control);
     context.checkpoint()?;
-    if matches!(options.kind, AudioJobKind::Analyze) {
-        context.progress(JobProgress {
-            stage: JobStage::Analysis,
-            unit: WorkUnit::Frames,
-            completed: WorkCount::new(total),
-            total: Some(WorkCount::new(total)),
-        })?;
-    }
-    let output = match options.kind {
-        AudioJobKind::Render => NativeJobOutput::Render(samples),
-        AudioJobKind::ExportWav | AudioJobKind::ExportNewWav => {
-            NativeJobOutput::Export(wav::publish(
-                context,
-                options.shape,
-                &samples,
-                matches!(options.kind, AudioJobKind::ExportNewWav),
-            )?)
-        }
-        AudioJobKind::Analyze => NativeJobOutput::Analysis {
-            peak: SignalMagnitude::new(peak)?,
-            rms: SignalMagnitude::new(libm::sqrt(squares / sample_count))?,
-        },
-    };
     Ok(NativeAudioResult {
         revision: snapshot.revision(),
-        renderer: OfflineRenderer::NativeExact,
         shape: options.shape,
-        mix: options.mix,
-        digest: OutputDigest::from_sha256(hash.finalize().into()),
+        artifact: wav::publish(context, options.shape, &samples)?,
         qualifications,
-        output,
     })
 }

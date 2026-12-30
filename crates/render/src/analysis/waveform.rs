@@ -42,54 +42,6 @@ impl MipBucket {
     }
 }
 
-/// Fixed-resolution waveform summary across one channel.
-#[derive(Debug, Clone, PartialEq)]
-#[must_use]
-pub struct WaveformOverview {
-    pub total_frames: usize,
-    pub frames_per_bucket: usize,
-    pub buckets: Vec<WaveformBucket>,
-}
-
-impl WaveformOverview {
-    /// Build a single-level overview over mono samples with `frames_per_bucket` frames per entry.
-    #[allow(clippy::cast_precision_loss)]
-    pub fn build_mono(samples: &[f32], frames_per_bucket: usize) -> Result<Self, AnalysisError> {
-        if frames_per_bucket == 0 {
-            return Err(AnalysisError::InvalidSize {
-                field: "frames_per_bucket",
-            });
-        }
-        let mut buckets = Vec::with_capacity(samples.len().div_ceil(frames_per_bucket));
-        for chunk in samples.chunks(frames_per_bucket) {
-            let mut min = f32::INFINITY;
-            let mut max = f32::NEG_INFINITY;
-            let mut sum_sq = 0.0_f64;
-            for &raw in chunk {
-                let s = clean_sample(raw);
-                if s < min {
-                    min = s;
-                }
-                if s > max {
-                    max = s;
-                }
-                sum_sq += f64::from(s) * f64::from(s);
-            }
-            if !min.is_finite() {
-                min = 0.0;
-                max = 0.0;
-            }
-            let rms = (sum_sq / chunk.len() as f64).sqrt() as f32;
-            buckets.push(WaveformBucket { min, max, rms });
-        }
-        Ok(Self {
-            total_frames: samples.len(),
-            frames_per_bucket,
-            buckets,
-        })
-    }
-}
-
 #[derive(Debug, Clone)]
 struct MipLevel {
     frames_per_bucket: usize,
@@ -201,12 +153,6 @@ impl WaveformMipmap {
     #[must_use]
     pub const fn channels(&self) -> usize {
         self.channels
-    }
-
-    /// Number of pyramid levels per channel.
-    #[must_use]
-    pub fn level_count(&self) -> usize {
-        self.levels.first().map_or(0, Vec::len)
     }
 
     /// Query exact `[start_frame, end_frame)` of `channel` resampled into `target_buckets` buckets.

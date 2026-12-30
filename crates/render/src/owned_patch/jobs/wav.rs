@@ -23,7 +23,6 @@ pub(super) fn publish(
     context: &Context,
     shape: PcmShape,
     samples: &[f32],
-    create_new: bool,
 ) -> Result<WavArtifact, JobError> {
     context.progress(JobProgress {
         stage: JobStage::Finalization,
@@ -44,11 +43,6 @@ pub(super) fn publish(
         u128::from_le_bytes(random)
     ));
     let mut file = context.create_temporary(temporary.clone())?;
-    match std::fs::metadata(output) {
-        Ok(metadata) => file.set_permissions(metadata.permissions())?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
     let mut buffered = BufWriter::new(&mut file);
     let mut writer = hound::WavWriter::new(
         &mut buffered,
@@ -94,28 +88,18 @@ pub(super) fn publish(
     })?;
     context.begin_publication()?;
     context.publication_started(output)?;
-    let published = if create_new {
-        std::fs::hard_link(&temporary, output)
-    } else {
-        std::fs::rename(&temporary, output)
-    };
-    if let Err(error) = published {
+    // A link never replaces a file that is there already.
+    if let Err(error) = std::fs::hard_link(&temporary, output) {
         context.publication_observed(output, PublicationOutcome::Failed(error.to_string()))?;
         return Err(error.into());
     }
-    let unlink_error = if create_new {
-        context.publication_observed(output, PublicationOutcome::Published)?;
-        match std::fs::remove_file(&temporary) {
-            Ok(()) => {
-                context.temporary_published(&temporary)?;
-                None
-            }
-            Err(error) => Some(error),
+    context.publication_observed(output, PublicationOutcome::Published)?;
+    let unlink_error = match std::fs::remove_file(&temporary) {
+        Ok(()) => {
+            context.temporary_published(&temporary)?;
+            None
         }
-    } else {
-        context.temporary_published(&temporary)?;
-        context.publication_observed(output, PublicationOutcome::Published)?;
-        None
+        Err(error) => Some(error),
     };
     context.publication_durability_started(output)?;
     let parent = output.parent().ok_or(JobError::State)?;

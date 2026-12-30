@@ -27,29 +27,14 @@ pub fn admit_wav<P>(
     if snapshot.revision().expected() != expected {
         return Err(JobError::Revision);
     }
-    let (_, mut request) = request(snapshot, rate, end)?;
-    request.destination = Some(destination.as_path().into());
-    admit(jobs, service, expected, request)
-}
-
-/// Render and measure peak/RMS/PCM digest from project tick zero through the
-/// requested exclusive end without writing any output file.
-pub fn admit_arrangement_analysis<P>(
-    jobs: &mut NativeJobs,
-    service: &ApplicationService<P>,
-    expected: ExpectedRevision,
-    rate: DeviceSampleRate,
-    end: SongTick,
-) -> std::result::Result<JobId, JobError> {
-    let read = service.read();
-    let snapshot = read.snapshot();
-    if snapshot.revision().expected() != expected {
-        return Err(JobError::Revision);
-    }
-    let (_, mut request) = request(snapshot, rate, end)?;
-    request.kind = AudioJobKind::Analyze;
-    request.destination = None;
-    admit(jobs, service, expected, request)
+    let (_, request) = request(snapshot, rate, end)?;
+    admit(
+        jobs,
+        service,
+        expected,
+        request,
+        destination.as_path().into(),
+    )
 }
 
 /// Compiles the arrangement without an audio device. Returns what it plays without.
@@ -120,7 +105,6 @@ pub(super) fn request(
         .position_of(perty_engine::tempo::MusicalTick::new(end.as_u64()))
         .map_err(preparation)?;
     let request = NativeJobRequest {
-        kind: AudioJobKind::ExportNewWav,
         shape: PcmShape::new(
             source_rate,
             channels,
@@ -138,7 +122,6 @@ pub(super) fn request(
             control_bytes: PreparedBytes::limit(128 << 20).map_err(preparation)?,
         },
         qualifications: ResultQualificationCount::new(4096),
-        destination: None,
         #[cfg(test)]
         probe: NativeJobProbe::None,
     };

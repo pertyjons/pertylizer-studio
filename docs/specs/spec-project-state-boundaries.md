@@ -115,7 +115,7 @@ not project grants.
 | STATE-INV-002 | `module_positions_share_one_instrument_layout_and_survive_undo`, `editor_history_reports_actual_effects_without_requesting_compilation` |
 | STATE-INV-003 | `mixer_solo_restores_mutes_and_tracks_follow_history`, `analyzer_authoring_has_exactly_the_pinned_fields_and_refuses_runtime_state`, `labs_never_read_or_update_user_appearance`. Gap: no test covers the full list of session and preference state. |
 | STATE-INV-004 | `shared_instance_tracks_compose_distinct_exact_occurrences_and_keep_stage_identity_on_reorder`, `separate_saved_gains_keep_the_declared_float_order_across_the_voice_sum`, `review_regression_automation_bounds_endpoints_origins_and_shared_tracks`, `a_track_has_its_own_volume_pan_and_mute`, `a_track_sends_only_itself_through_the_effects`, `automation_of_the_instrument_reaches_the_sends` |
-| STATE-INV-005 | `mcp_inv_002_route_effect_separation_nested_classification_asset_refusal_revocation_and_batches`, `appearance_file_rejects_unknown_missing_and_invalid_values_without_overwriting`, `rejects_partial_unknown_and_invalid_output_files` |
+| STATE-INV-005 | `discovery_and_calls_obey_launch_grants`, `appearance_file_rejects_unknown_missing_and_invalid_values_without_overwriting`, `rejects_partial_unknown_and_invalid_output_files` |
 | STATE-INV-006 | `opening_reading_saturating_closing_and_reopening_observation_changes_no_project_digest_or_audio` |
 
 ## Unresolved questions

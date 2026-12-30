@@ -5,7 +5,7 @@
 | Status | Current |
 | Phase | 10E |
 | Created | 2026-12-16 |
-| Last reviewed | 2026-12-29 |
+| Last reviewed | 2026-12-30 |
 | Based on | ADR-0109, ADR-0110, ADR-0101, ADR-0038, ADR-0108, ADR-0112, ADR-0113 |
 | Invariant prefix | MCP |
 | Supersedes | — |
@@ -24,9 +24,8 @@ covers `--mcp-ui`.
 
 As built, `--mcp` does not follow this contract. It edits the open document for
 a trusted development client, without grants or bounded frames, and refuses a
-request when its queue is full. `LocalServiceHost` in `perty-render` implements
-the grants, batches and slots, but only tests use it. Whether `--mcp` must
-follow this contract is an open decision.
+request when its queue is full. No host has grants for edits. Whether `--mcp`
+must follow this contract is an open decision.
 
 ## Startup negotiation
 
@@ -65,38 +64,16 @@ project changes. Only Studio resolves live UI handles on its UI thread.
 
 ### MCP-INV-002 — Authorization and atomicity
 
-A headless host initially admits only read-only work on preexisting
-sources. Before enabling headless changes, qualify independent custody
-of unsaved edits and an operator reconciliation path. Exercise headless edits
-only in local conformance tests until then.
+A host without a window admits only reads of existing sources. Edits need
+separate custody of unsaved work and a way for the operator to reconcile it.
 
-The operator selects grants at startup and can revoke them. Default to
-none. Distinguish project discovery, project reads, direct edit access,
-batch submission, inspection, capture and input. Separately grant the
-permitted effects (specific edits, save, export, audition, job submission
-and result access). Filter listing and direct lookup alike. Check the
-route and every consequence. A UI frequency edit requires input and the
-frequency effect. A direct edit requires direct edit access and that
-effect. A batch additionally requires batch submission, even for one
-member. No effect grant implies a route. Refuse unclassified effects
-and unknown actions. UI grants are unavailable on a music-only host.
+The operator selects grants at startup. Default to none. Distinguish project
+discovery from project reads, and filter listing and direct lookup alike. Refuse
+unknown actions. Check the grants at admission and immediately before the effect.
 
-Creating or deleting a node slot needs the arrangement effect and either
-patterns or notes. Binding a slot needs arrangement. Setting the project seed
-needs notes, grids and instruments.
-
-Undo and redo act on the shared history in order. A session may undo or redo
-only an entry whose origin is External, and only when its grants cover every
-affected entity. It never skips a local entry.
-
-Authorize at admission, dispatch and immediately before effects on the
-owner. Recheck session, document lifetime, required revision, grants
-and any UI incarnation. A GUI edit ahead of a queued write makes the
-old revision stale. Authorize the batch envelope and all members before
-any effect. Only 1 to 32 compatible project edits share an atomic batch and a
-single Application transaction. One stale or forbidden member refuses
-the whole request. No UI, jobs, playback or external side effects inside
-that transaction. A grant cannot enable an unsupported operation.
+No host grants edits. Whoever adds that decides which effects are granted
+separately, also for undo and redo, and lets a batch be one Application
+transaction that is refused as a whole.
 
 ### MCP-INV-003 — Ordered admission, timing and resource bounds
 
@@ -337,16 +314,15 @@ ADR-0109 requires one combined test of a stalled writer, a refused second client
 operator's edit on each host before that host is exposed. No such test exists for the
 `--mcp` process with edits; the rows below cover the parts separately.
 
-Rows that name `mcp_inv_*` tests or grants for undo, slots and the seed use
-`LocalServiceHost`. The snapshot host has no shared GUI owner, edits or recovery
-effects.
+The rows for the invariants test the snapshot host. It has no shared GUI owner,
+edits or recovery effects.
 
 | Invariant | Tests |
 |---|---|
-| MCP-INV-001 | `mcp_inv_001_single_client_refuses_second_attachment_allows_local_edits_and_rejects_foreign_handles`, `inline_catalog_is_private_and_session_cannot_be_replaced`. Gap: identity exhaustion. |
-| MCP-INV-002 | `mcp_inv_002_route_effect_separation_nested_classification_asset_refusal_revocation_and_batches`, `the_project_seed_needs_the_same_grants_in_history_as_in_an_edit`, `a_node_slot_needs_the_same_grants_in_history_as_in_an_edit`, `discovery_and_calls_obey_launch_grants` |
-| MCP-INV-003 | `mcp_inv_003_hard_ceilings_heap_budget_two_phase_reply_custody_staging_denial_and_stall_expiry`, `stalled_pipeline_resumes_in_order_or_terminates_on_hangup`, `stalled_output_expires_even_with_a_slow_reader`, `unterminated_oversized_input_closes_without_a_reply`, `stale_and_malformed_selections_cannot_read_notes` |
-| MCP-INV-004 | `mcp_inv_004_short_write_disconnect_after_peek_preserves_commit_and_reconciliation_state`, `abandoned_partial_request_is_reported_separately`. Gap: reconciliation with older and newer recovery copies. |
+| MCP-INV-001 | `inline_catalog_is_private_and_session_cannot_be_replaced`. Gap: identity exhaustion. |
+| MCP-INV-002 | `discovery_and_calls_obey_launch_grants` |
+| MCP-INV-003 | `stalled_pipeline_resumes_in_order_or_terminates_on_hangup`, `stalled_output_expires_even_with_a_slow_reader`, `unterminated_oversized_input_closes_without_a_reply`, `stale_and_malformed_selections_cannot_read_notes` |
+| MCP-INV-004 | `abandoned_partial_request_is_reported_separately`. Gap: reconciliation with older and newer recovery copies. |
 | Startup negotiation | `initialize_with_a_newer_version_is_answered_with_the_session_version` |
 | Lab startup and profile | `every_other_flag_combination_is_refused_before_a_window`, `a_project_is_opened_as_a_copy`, `a_project_that_a_start_would_remove_is_recognized`, `copied_text_returns_from_the_clipboard_in_memory`, `the_lab_can_import_a_wav_outside_its_working_directory` |
 | Lab session and activity | `the_catalog_has_the_tools_of_both`, `the_tools_follow_an_opened_project`, `a_client_that_left_changes_nothing`, `playback_stops_when_the_client_leaves`, `a_disconnected_client_leaves_the_window_open`, `a_broken_frame_ends_the_stream_but_not_the_window`, `activity_paging_preserves_escaped_messages_and_rejects_bad_offsets` |

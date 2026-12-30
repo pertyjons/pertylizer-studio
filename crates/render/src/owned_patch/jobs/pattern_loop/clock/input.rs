@@ -98,19 +98,6 @@ impl LoopClock {
         })
     }
 
-    /// Check whether an onset at `onset_tick` can still be scheduled in the currently
-    /// rendering pass or has already been passed by the producer render frontier.
-    pub fn check_render_deadline(
-        &self,
-        onset_tick: ClipTick,
-    ) -> Result<RenderDeadlineCheck, JobError> {
-        if onset_tick < self.window.start() || onset_tick >= self.window.end() {
-            return Err(preparation("Onset tick lies outside half-open loop window"));
-        }
-        let onset_frame = self.tick_to_frame(onset_tick)?;
-        self.check_frame_deadline(onset_frame)
-    }
-
     pub(in super::super) fn check_frame_deadline(
         &self,
         onset_frame: FrameCount,

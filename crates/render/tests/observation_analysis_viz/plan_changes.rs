@@ -165,7 +165,6 @@ fn namespace_fences_remap_cloned_spectrogram_gets_fresh_id_flush_no_decay_and_fr
         trigger: TriggerMode::FreeRun,
         hysteresis: 0.0,
         gain: DisplayGain::UNITY,
-        initially_frozen: false,
     })
     .unwrap();
     let samples = vec![0.42_f32; 16];
@@ -180,7 +179,6 @@ fn namespace_fences_remap_cloned_spectrogram_gets_fresh_id_flush_no_decay_and_fr
         trigger: trig,
         hysteresis: 0.0,
         gain: DisplayGain::new(2.0).unwrap(),
-        initially_frozen: false,
     })
     .unwrap();
     let mut ramp = vec![0.4_f32; 17];

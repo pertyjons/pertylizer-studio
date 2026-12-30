@@ -97,29 +97,6 @@ mod native_kinds;
 mod scripts;
 pub use scripts::script_parameter_binding;
 
-#[allow(dead_code)]
-pub(crate) fn is_control_modulation_source_for_probe(def: &NodeDefinition) -> bool {
-    modulation::is_control_modulation_source(def)
-}
-
-#[cfg(test)]
-#[allow(dead_code)]
-pub(crate) fn refuses_unavailable_parameter_routes(node: &perty_project::graph::GraphNode) -> bool {
-    matches!(
-        simple_kind(node),
-        Err(Fault::Unsupported {
-            field: "node kind",
-            ..
-        })
-    ) && matches!(
-        effects::kind(node),
-        Err(Fault::Unsupported {
-            field: "effect node kind",
-            ..
-        })
-    )
-}
-
 fn compile_route(
     snapshot: &ProjectSnapshot,
     route: GraphRoute<'_>,

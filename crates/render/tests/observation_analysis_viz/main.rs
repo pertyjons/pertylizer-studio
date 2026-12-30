@@ -3,7 +3,7 @@
 //!    and Track/Return/Master tap resolution + live cross-thread telemetry in `ArrangementPlayback`
 //!    and `Audition` (including running plan replacement handoff and ADR-0027 audio invariance).
 //! 2. All 7 off-thread audio analyzers in `perty_render::analysis`.
-//! 3. Renderer-agnostic 2D audio visualization scales, scene builders, and SVG export in
+//! 3. Renderer-agnostic 2D audio visualization scales and scene builders in
 //!    `perty_render::viz`.
 
 mod hub;
@@ -45,13 +45,11 @@ use perty_render::owned_patch::jobs::{
     PreparedArrangementProgram, ReplaceAttempt, ReplacementStatus,
 };
 use perty_render::viz::{
-    AxisScale, DecibelScale, LevelMeterViewSpec, LinearScale, LogFrequencyScale,
-    OscilloscopeViewSpec, ResponseCurvePoint, ResponseCurveSpec, SpectrogramRows,
-    SpectrogramViewSpec, SpectrumViewMode, SpectrumViewSpec, TimeScale, TimeUnit,
-    VectorscopeViewSpec, VizError, VizPrimitive, VizScene, WaveformBucketCount, WaveformChannel,
-    WaveformFrame, WaveformViewSpec, build_level_meter_scene, build_oscilloscope_scene,
-    build_response_curve_scene, build_spectrogram_scene, build_spectrum_scene, build_tuner_scene,
-    build_vectorscope_scene, build_waveform_overview_scene,
+    DecibelScale, LevelMeterViewSpec, LinearScale, LogFrequencyScale, OscilloscopeViewSpec,
+    SpectrogramRows, SpectrogramViewSpec, SpectrumViewMode, SpectrumViewSpec, VectorscopeViewSpec,
+    VizError, VizPrimitive, VizScene, WaveformBucketCount, WaveformChannel, WaveformFrame,
+    WaveformViewSpec, build_level_meter_scene, build_oscilloscope_scene, build_spectrogram_scene,
+    build_spectrum_scene, build_vectorscope_scene, build_waveform_overview_scene,
 };
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;

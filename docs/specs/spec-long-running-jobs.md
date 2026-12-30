@@ -5,7 +5,7 @@
 | Status | Current |
 | Phase | 10B/10E |
 | Created | 2026-10-27 |
-| Last reviewed | 2026-12-29 |
+| Last reviewed | 2026-12-30 |
 | Based on | ADR-0028, ADR-0027, ADR-0032, ADR-0035 |
 | Invariant prefix | JOB |
 | Supersedes | — |
@@ -20,6 +20,8 @@ EVD-0028 (`pertylizer@3363410e:plans/v2/evidence/phase-10b/EVD-0028-external-mcp
 Application-owned immutable job capture, admission, worker custody, progress,
 cancellation, publication, truthful results, retention and internal adapters.
 Every job captures a canonical project snapshot.
+
+Studio's WAV export is the only job.
 
 ## Non-goals
 
@@ -128,9 +130,8 @@ records later custody observations/actions without rewriting an uncertain past.
     checks occur between render calls, outside DSP callbacks.
 12. **JOB-INV-012** — A terminal typed envelope retains JobId, captured input
     identity, actual terminal state, ordered diagnostics, exact typed options,
-    payload and artifact/custody facts. Render payloads name renderer identity,
-    output digest/shape and effective mix. Analysis and conversion use domain
-    payloads. Completion never changes a canonical revision, history, active
+    payload and artifact/custody facts. The export names its shape, the digest of
+    its file and what it plays without. Completion never changes a canonical revision, history, active
     path or saved marker. Stale results are labelled and remain retrievable.
 13. **JOB-INV-013** — Retired: it governed the V1 command-line render receipt.
     Jobs publish WAV only and keep their typed result in memory. A serialized
@@ -276,7 +277,7 @@ The callback receives prepared bounded engine data, not a registry or sink.
 |---|---|
 | JOB-INV-001 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody` checks increasing ordinals. Gaps: identity collision, ordinal exhaustion, and the open decision above. |
 | JOB-INV-002 | `failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_retry`, `invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage` |
-| JOB-INV-003 | `real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release`, `actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm`, `queued_native_render_cancels_without_output_and_stale_start_refuses` |
+| JOB-INV-003 | `real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release`, `actual_running_render_keeps_its_capture_while_editing_and_cancels_without_a_file`, `queued_native_render_cancels_without_output_and_stale_start_refuses` |
 | JOB-INV-004 | Retired. |
 | JOB-INV-005 | `worker_uses_admitted_paths_when_requested_output_parent_is_a_symlink`, `actual_publication_barriers_order_cancel_and_hold_destination_lease_through_result_release`. The registry uses the global destination lease. |
 | JOB-INV-006, 007 | `queued_native_render_cancels_without_output_and_stale_start_refuses`, `cancellation_at_each_worker_boundary_stays_cancelled_and_cleans_real_temporaries`, `cancellation_after_worker_outcome_is_fixed_is_too_late_before_join`, `only_actual_join_publishes_terminal_including_late_host_destructor_panic` |
@@ -284,16 +285,16 @@ The callback receives prepared bounded engine data, not a registry or sink.
 | JOB-INV-009 | `real_wav_export_keeps_pinned_pcm_and_records_actual_publication_and_sync`, `failed_directory_durability_keeps_known_replaced_artifact_and_failed_result` |
 | JOB-INV-010 | `failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution` |
 | JOB-INV-011 | `result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry` refuses progress beyond the admitted work. Gap: no test reports decreasing work within a stage. |
-| JOB-INV-012 | `actual_render_and_analysis_keep_captured_audio_after_later_edits`, `conversion_and_render_share_the_registry_and_keep_original_assets_after_edits`, `typed_failure_stage_survives_different_last_progress_stage` |
+| JOB-INV-012 | `an_export_keeps_the_captured_audio_after_later_edits`, `typed_failure_stage_survives_different_last_progress_stage` |
 | JOB-INV-013 | Retired. |
 | JOB-INV-014 | Gap: no job test asserts the stream epoch or zero-based sample time of a child render. |
-| JOB-INV-015 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody`, `disconnect_preserves_jobs_accounts_uncertain_submission_and_nonblocking_close` |
+| JOB-INV-015 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody` |
 | JOB-INV-016 | `failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution` |
 | JOB-INV-017 | `real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release` checks AlreadyReleased. Gap: no test presents a foreign registry identity. |
 | JOB-INV-018 | `finite_retention_and_nonblocking_close_keep_real_running_worker_custody`. Studio only asks whether it can quit and leaves admission open: `a_finished_export_makes_way_for_the_next_and_for_quitting` |
-| JOB-INV-019 | `result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry`, `exported_capture_options_and_result_keep_their_registry_byte_charges_until_released`, `bound_diagnostic_text_unconditionally_marks_truncation_for_ascii_and_utf8` |
+| JOB-INV-019 | `result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry`, `exported_capture_options_and_result_keep_their_registry_byte_charges_until_released` |
 | JOB-INV-020 | `invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage`, `occupied_repeat_passes_match_explicit_requests_and_limit_refuses` |
-| JOB-INV-021 | `grants_revocation_operator_isolation_custody_stale_revision_and_lease_refusals`, `disconnect_preserves_jobs_accounts_uncertain_submission_and_nonblocking_close`. Both use the conformance host of the [MCP specification](spec-mcp-delivery.md). |
+| JOB-INV-021 | Gap: only Studio's window starts jobs. |
 
 ## Unresolved questions
 

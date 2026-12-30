@@ -51,67 +51,26 @@ fn export_at_rate(rate: SourceSampleRate) {
         .bytes()
         .to_vec();
     let mut jobs = registry();
-    let mut token = [0_u8; 16];
-    getrandom::fill(&mut token).unwrap();
-    let directory = std::env::temp_dir().join(format!(
-        "pertylizer-native-wav-{:032x}",
-        u128::from_le_bytes(token)
-    ));
-    std::fs::create_dir(&directory).unwrap();
-    let destination = directory.join("render.wav");
-    std::fs::write(&destination, b"previous output").unwrap();
-    let mut mismatched = options(AudioJobKind::ExportWav);
-    mismatched.shape = PcmShape::new(
-        SourceSampleRate::try_from(DeviceSampleRate::DVD_QUALITY).unwrap(),
-        mismatched.shape.channels(),
-        mismatched.shape.frames(),
-    );
-    mismatched.destination = Some(destination.clone());
-    assert!(
-        matches!(admit(&mut jobs, &service, snapshot.revision().expected(), mismatched), Err(JobError::Preparation(reason)) if reason.contains("compiler PCM profile mismatch"))
-    );
-    assert!(jobs.list().unwrap().is_empty());
-    assert_eq!(std::fs::read(&destination).unwrap(), b"previous output");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o640)).unwrap();
-    }
-    let mut export_options = options(AudioJobKind::ExportWav);
-    export_options.shape = PcmShape::new(
-        rate,
-        export_options.shape.channels(),
-        export_options.shape.frames(),
-    );
-    export_options.limits.pcm_profile =
-        perty_project::assets::PcmPreparationProfile::linear_clamped_v1(rate.as_device_rate())
-            .unwrap();
-    export_options.destination = Some(destination.clone());
+    let output = Output::new();
+    let destination = output.wav();
+    let settings = || {
+        let mut settings = options();
+        settings.shape = PcmShape::new(rate, settings.shape.channels(), settings.shape.frames());
+        settings.limits.pcm_profile =
+            perty_project::assets::PcmPreparationProfile::linear_clamped_v1(rate.as_device_rate())
+                .unwrap();
+        settings
+    };
     let export = admit(
         &mut jobs,
         &service,
         snapshot.revision().expected(),
-        export_options,
-    )
-    .unwrap();
-    let mut render_options = options(AudioJobKind::Render);
-    render_options.shape = PcmShape::new(
-        rate,
-        render_options.shape.channels(),
-        render_options.shape.frames(),
-    );
-    render_options.limits.pcm_profile =
-        perty_project::assets::PcmPreparationProfile::linear_clamped_v1(rate.as_device_rate())
-            .unwrap();
-    let render = admit(
-        &mut jobs,
-        &service,
-        snapshot.revision().expected(),
-        render_options,
+        settings(),
+        destination.clone(),
     )
     .unwrap();
     silence(&mut service);
-    assert_eq!(std::fs::read(&destination).unwrap(), b"previous output");
+    assert!(output.is_empty());
     jobs.dispatch().unwrap();
     let observation = finish(&mut jobs, export);
     assert_eq!(
@@ -132,42 +91,28 @@ fn export_at_rate(rate: SourceSampleRate) {
         observation.temporaries[0].outcome,
         TemporaryOutcome::Removed
     );
-    jobs.dispatch().unwrap();
-    assert_eq!(finish(&mut jobs, render).state, JobState::Succeeded);
-    let exported = jobs.result(export).unwrap();
-    let rendered = jobs.result(render).unwrap();
-    let result = audio(&exported);
+    let retained = jobs.result(export).unwrap();
+    let result = retained.payload.as_ref().unwrap();
     assert_eq!(result.revision, snapshot.revision());
     assert_eq!(result.shape.rate(), rate);
-    let NativeJobOutput::Export(artifact) = &result.output else {
-        panic!()
-    };
     let bytes = std::fs::read(&destination).unwrap();
-    assert_eq!(artifact.bytes.get(), bytes.len());
+    assert_eq!(result.artifact.bytes.get(), bytes.len());
     assert_eq!(
-        artifact.digest,
+        result.artifact.digest,
         OutputDigest::from_sha256(Sha256::digest(&bytes).into())
     );
     assert_eq!(
         observation.publications[0].prepared_digest,
-        Some(artifact.digest)
+        Some(result.artifact.digest)
     );
-    let mut wav = hound::WavReader::open(&destination).unwrap();
-    assert_eq!(wav.spec().channels, 2);
-    assert_eq!(wav.spec().sample_rate, rate.as_device_rate().as_u32());
-    assert_eq!(wav.spec().bits_per_sample, 32);
-    assert_eq!(wav.spec().sample_format, hound::SampleFormat::Float);
-    let samples = wav
-        .samples::<f32>()
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .unwrap();
+    let spec = hound::WavReader::open(&destination).unwrap().spec();
+    assert_eq!(spec.channels, 2);
+    assert_eq!(spec.sample_rate, rate.as_device_rate().as_u32());
+    assert_eq!(spec.bits_per_sample, 32);
+    assert_eq!(spec.sample_format, hound::SampleFormat::Float);
+    let samples = samples(&destination);
     assert_eq!(samples.len(), 8192 * 2);
-    let NativeJobOutput::Render(reference) = &audio(&rendered).output else {
-        panic!()
-    };
-    assert!(samples.iter().eq(reference.iter()));
     assert!(samples.iter().any(|sample| *sample != 0.0));
-    assert_eq!(result.digest, audio(&rendered).digest);
     let original = snapshot
         .assets()
         .get(pcm, perty_project::assets::AssetEncoding::PcmF32LeV1)
@@ -178,44 +123,28 @@ fn export_at_rate(rate: SourceSampleRate) {
         original.pcm_shape().unwrap().rate().as_device_rate(),
         DeviceSampleRate::CD_QUALITY
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            std::fs::metadata(&destination)
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o640
-        );
-    }
-    let export_token = exported.observation.token.unwrap();
-    let render_token = rendered.observation.token.unwrap();
-    drop(exported);
-    drop(rendered);
-    jobs.forget(export_token).unwrap();
-    jobs.forget(render_token).unwrap();
-    let mut cancelled = options(AudioJobKind::ExportNewWav);
-    cancelled.shape = PcmShape::new(rate, cancelled.shape.channels(), cancelled.shape.frames());
-    cancelled.limits.pcm_profile =
-        perty_project::assets::PcmPreparationProfile::linear_clamped_v1(rate.as_device_rate())
-            .unwrap();
-    cancelled.destination = Some(destination.clone());
+    let token = retained.observation.token.unwrap();
+    drop(retained);
+    jobs.forget(token).unwrap();
+    // The file is there already, so the next export leaves it alone.
     let id = admit(
         &mut jobs,
         &service,
         service.read().snapshot().revision().expected(),
-        cancelled,
+        settings(),
+        destination.clone(),
     )
     .unwrap();
-    assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::Requested);
-    let cancelled = finish(&mut jobs, id);
-    assert_eq!(cancelled.state, JobState::Cancelled);
+    jobs.dispatch().unwrap();
+    let refused = finish(&mut jobs, id);
+    assert_eq!(refused.state, JobState::Failed);
+    assert!(matches!(
+        refused.publications[0].outcome,
+        PublicationOutcome::Failed(_)
+    ));
     assert_eq!(std::fs::read(&destination).unwrap(), bytes);
-    jobs.forget(cancelled.token.unwrap()).unwrap();
-    drop(wav);
-    std::fs::remove_dir_all(directory).unwrap();
+    assert_eq!(std::fs::read_dir(&output.0).unwrap().count(), 1);
+    jobs.forget(refused.token.unwrap()).unwrap();
 }
 
 #[test]

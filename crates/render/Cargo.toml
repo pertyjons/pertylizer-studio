@@ -12,7 +12,6 @@ description = "Project compiler, live playback, observation, and offline renderi
 [dependencies]
 getrandom.workspace = true
 hound.workspace = true
-libm.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 perty-core = { path = "../core" }

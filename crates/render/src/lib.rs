@@ -3,7 +3,6 @@
 pub mod analysis;
 pub mod owned_patch;
 pub mod sampler_core_bridge;
-pub mod service;
 pub mod viz;
 
 #[cfg(test)]

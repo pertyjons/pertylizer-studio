@@ -1,8 +1,8 @@
-mod convert;
 mod export;
 mod render;
 
 use super::*;
+use sha2::{Digest, Sha256};
 use std::sync::{Condvar, Mutex};
 struct RenderProbeState {
     reached: bool,
@@ -44,14 +44,37 @@ use perty_project::{
     },
 };
 use std::time::{Duration, Instant};
-fn audio(result: &RetainedResult<NativeJobResult>) -> &NativeAudioResult {
-    let Some(payload) = &result.payload else {
-        panic!("missing audio result")
-    };
-    let NativeJobResult::Audio(result) = payload.as_ref() else {
-        panic!("wrong job result kind")
-    };
-    result
+/// A folder for the exported file, removed at the end.
+struct Output(std::path::PathBuf);
+impl Output {
+    fn new() -> Self {
+        let mut token = [0_u8; 16];
+        getrandom::fill(&mut token).unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "pertylizer-native-wav-{:032x}",
+            u128::from_le_bytes(token)
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        Self(directory)
+    }
+    fn wav(&self) -> std::path::PathBuf {
+        self.0.join("render.wav")
+    }
+    fn is_empty(&self) -> bool {
+        std::fs::read_dir(&self.0).unwrap().next().is_none()
+    }
+}
+impl Drop for Output {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+fn samples(path: &std::path::Path) -> Vec<f32> {
+    hound::WavReader::open(path)
+        .unwrap()
+        .samples::<f32>()
+        .collect::<std::result::Result<_, _>>()
+        .unwrap()
 }
 
 fn service() -> ApplicationService<()> {
@@ -100,9 +123,8 @@ fn registry() -> NativeJobs {
     )
     .unwrap()
 }
-fn options(kind: AudioJobKind) -> NativeJobRequest {
+fn options() -> NativeJobRequest {
     NativeJobRequest {
-        kind,
         shape: PcmShape::new(
             SourceSampleRate::try_from(DeviceSampleRate::new(44_100).unwrap()).unwrap(),
             SourceChannelCount::try_from(2).unwrap(),
@@ -129,7 +151,6 @@ fn options(kind: AudioJobKind) -> NativeJobRequest {
             control_bytes: PreparedBytes::limit(1_000_000).unwrap(),
         },
         qualifications: ResultQualificationCount::new(256),
-        destination: None,
         probe: NativeJobProbe::None,
     }
 }

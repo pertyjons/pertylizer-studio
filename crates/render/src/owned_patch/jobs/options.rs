@@ -6,14 +6,6 @@ use perty_engine::{
 };
 
 #[derive(Clone, Copy)]
-pub enum AudioJobKind {
-    Render,
-    Analyze,
-    ExportWav,
-    ExportNewWav,
-}
-
-#[derive(Clone, Copy)]
 #[must_use]
 pub struct ResultQualificationCount(usize);
 
@@ -144,7 +136,6 @@ impl NativeHostSettings {
 }
 
 pub struct NativeJobRequest {
-    pub kind: AudioJobKind,
     pub shape: PcmShape,
     pub source_stop: SongTick,
     pub host: NativeHostSettings,
@@ -152,7 +143,6 @@ pub struct NativeJobRequest {
     pub mix: MixPolicy,
     pub transfers: SessionTransferLimits,
     pub qualifications: ResultQualificationCount,
-    pub destination: Option<std::path::PathBuf>,
     #[cfg(test)]
     pub(super) probe: NativeJobProbe,
 }
@@ -168,43 +158,8 @@ pub struct NativeAudioOptions {
     pub(super) host: HostProfile,
 }
 
-impl NativeAudioOptions {
-    pub const fn kind(&self) -> AudioJobKind {
-        self.request.kind
-    }
-
-    pub const fn source_stop(&self) -> SongTick {
-        self.request.source_stop
-    }
-}
-
-pub enum NativeJobOptions {
-    Audio(Box<NativeAudioOptions>),
-    WaveConversion(conversion::WaveConversionRequest),
-    PatternAnalysis(pattern_jobs::PatternAudioJobRequest),
-    PatternSvg(pattern_jobs::PatternSvgJobRequest),
-}
-
-impl JobMaterial for NativeJobOptions {
+impl JobMaterial for NativeAudioOptions {
     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
-        let (body, path_bytes) = match self {
-            Self::Audio(options) => (
-                size_of::<NativeAudioOptions>(),
-                options
-                    .request
-                    .destination
-                    .as_ref()
-                    .map_or(0, |path| path.as_os_str().len()),
-            ),
-            Self::WaveConversion(_) => (0, 0),
-            Self::PatternAnalysis(req) => (req.retained_bytes()?.get(), 0),
-            Self::PatternSvg(req) => (req.retained_bytes()?.get(), 0),
-        };
-        size_of::<Self>()
-            .checked_add(body)
-            .ok_or(JobError::Limit("native options bytes"))?
-            .checked_add(path_bytes)
-            .map(JobBytes::new)
-            .ok_or(JobError::Limit("native options bytes"))
+        Ok(JobBytes::new(size_of::<Self>()))
     }
 }

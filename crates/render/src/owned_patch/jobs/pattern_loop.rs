@@ -227,10 +227,6 @@ impl PatternLoopPlayback {
         self.active_monitor.values().sum()
     }
 
-    pub fn pending_release_count(&self) -> usize {
-        self.pending_seq_releases.len() + self.pending_monitor_releases.len()
-    }
-
     /// Arm lock-free cross-thread telemetry streaming over this session's declared taps.
     pub fn enable_telemetry(
         &mut self,

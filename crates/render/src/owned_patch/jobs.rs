@@ -1,4 +1,4 @@
-//! Revision-pinned native render, analysis, WAV export and conversion jobs.
+//! Compiling and playing the arrangement, and exporting it to a WAV file as a job.
 mod grid_refusal;
 pub(super) use grid_refusal::compilation as explain;
 mod options;
@@ -10,14 +10,10 @@ use super::*;
 #[cfg(test)]
 use options::NativeJobProbe;
 pub use options::{
-    AudioJobKind, NativeAudioOptions, NativeHostSettings, NativeJobOptions, NativeJobRequest,
-    ResultQualificationCount,
+    NativeAudioOptions, NativeHostSettings, NativeJobRequest, ResultQualificationCount,
 };
 use render::{render_block, run_audio, start_exact};
-pub use result::{
-    NativeAudioResult, NativeJobOutput, NativeJobResult, OfflineRenderer, SignalMagnitude,
-};
-pub mod conversion;
+pub use result::NativeAudioResult;
 pub mod wav;
 use perty_core::DeviceSampleRate;
 use perty_engine::{
@@ -38,11 +34,10 @@ use perty_project::{
     occurrence::{PlacementPass, TransportPass},
     timeline::Placement,
 };
-use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
-pub type NativeJobs = JobRegistry<NativeJobOptions, NativeJobResult>;
-type Context = WorkerContext<NativeJobOptions, NativeJobResult>;
+pub type NativeJobs = JobRegistry<NativeAudioOptions, NativeAudioResult>;
+type Context = WorkerContext<NativeAudioOptions, NativeAudioResult>;
 
 fn preparation(error: impl std::fmt::Display) -> JobError {
     JobError::Preparation(error.to_string())
@@ -122,21 +117,13 @@ fn selected_sources(
     }
     Ok(requests)
 }
-pub fn admit<P>(
+fn admit<P>(
     jobs: &mut NativeJobs,
     service: &ApplicationService<P>,
     expected: ExpectedRevision,
     options: NativeJobRequest,
+    destination: std::path::PathBuf,
 ) -> std::result::Result<JobId, JobError> {
-    match (options.kind, &options.destination) {
-        (AudioJobKind::ExportWav | AudioJobKind::ExportNewWav, Some(_))
-        | (AudioJobKind::Render | AudioJobKind::Analyze, None) => {}
-        _ => {
-            return Err(JobError::Preparation(
-                "only WAV export requires an output destination".into(),
-            ));
-        }
-    }
     let frames = usize::try_from(options.shape.frames().as_u64())
         .map_err(|_| JobError::Limit("offline frame address"))?;
     let current = service.read();
@@ -164,79 +151,45 @@ pub fn admit<P>(
     let pcm_bytes = samples
         .checked_mul(size_of::<f32>())
         .ok_or(JobError::Limit("offline PCM bytes"))?;
-    if matches!(
-        options.kind,
-        AudioJobKind::ExportWav | AudioJobKind::ExportNewWav
-    ) {
-        let riff_bytes = pcm_bytes
-            .checked_add(128)
-            .ok_or(JobError::Limit("WAV RIFF bytes"))?;
-        u32::try_from(riff_bytes).map_err(|_| JobError::Limit("WAV RIFF bytes"))?;
-    }
+    let riff_bytes = pcm_bytes
+        .checked_add(128)
+        .ok_or(JobError::Limit("WAV RIFF bytes"))?;
+    u32::try_from(riff_bytes).map_err(|_| JobError::Limit("WAV RIFF bytes"))?;
     let qualifications = options
         .qualifications
         .get()
         .checked_mul(size_of::<Disposition>())
         .ok_or(JobError::Limit("native result qualifications"))?;
-    let retained = size_of::<NativeJobResult>()
-        .checked_add(size_of::<NativeAudioResult>())
-        .ok_or(JobError::Limit("offline result bytes"))?
+    // The samples are held in memory until the file is written.
+    let retained = size_of::<NativeAudioResult>()
         .checked_add(qualifications)
-        .ok_or(JobError::Limit("offline result bytes"))?
-        .checked_add(match options.kind {
-            AudioJobKind::Render | AudioJobKind::ExportWav | AudioJobKind::ExportNewWav => {
-                pcm_bytes
-            }
-            AudioJobKind::Analyze => 0,
-        })
+        .and_then(|bytes| bytes.checked_add(pcm_bytes))
         .ok_or(JobError::Limit("offline result bytes"))?;
-    let outputs = options.destination.iter().cloned().collect();
     jobs.admit_canonical(
         service,
         expected,
         JobRequest {
-            options: NativeJobOptions::Audio(Box::new(NativeAudioOptions {
+            options: NativeAudioOptions {
                 request: options,
                 host,
-            })),
+            },
             result_reservation: JobBytes::new(retained),
             items: WorkCount::new(0),
             frames: WorkCount::new(frames),
-            outputs,
+            outputs: vec![destination],
         },
         run,
     )
 }
 
-fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
+fn run(context: Context) -> std::result::Result<NativeAudioResult, JobError> {
     context.checkpoint()?;
-    let admitted = context.options()?;
-    match admitted.as_ref() {
-        NativeJobOptions::Audio(options) => {
-            run_audio(&context, &options.request, options.host).map(NativeJobResult::Audio)
-        }
-        NativeJobOptions::WaveConversion(request) => {
-            conversion::run(&context, *request).map(NativeJobResult::WaveConversion)
-        }
-        NativeJobOptions::PatternAnalysis(request) => {
-            pattern_jobs::run_pattern_analysis(&context, *request)
-                .map(NativeJobResult::PatternAnalysis)
-        }
-        NativeJobOptions::PatternSvg(request) => {
-            pattern_jobs::run_pattern_svg(&context, *request).map(NativeJobResult::PatternSvg)
-        }
-    }
+    let options = context.options()?;
+    run_audio(&context, &options.request, options.host)
 }
 
 pub(crate) mod offline_export;
-pub use offline_export::admit_arrangement_analysis;
 pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
-pub mod pattern_jobs;
-pub use pattern_jobs::{
-    MAX_PATTERN_JOB_DIAGNOSTICS, MAX_PATTERN_JOB_FRAMES, MAX_SVG_JOB_BYTES, PatternAudioJobRequest,
-    PatternAudioJobResult, PatternJobFrameLimit, PatternSvgJobRequest, PatternSvgJobResult,
-    PatternVizView, admit_pattern_analysis, admit_pattern_svg,
-};
 pub mod live_parameters;
 pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
 pub mod observation;

@@ -34,8 +34,6 @@ pub struct OscilloscopeConfig {
     pub hysteresis: f32,
     /// Display amplitude multiplier (`> 0.0`), never alters audio.
     pub gain: DisplayGain,
-    /// Start paused (matches persisted `initially_frozen`).
-    pub initially_frozen: bool,
 }
 
 impl OscilloscopeConfig {
@@ -49,7 +47,6 @@ impl OscilloscopeConfig {
             trigger: TriggerMode::default(),
             hysteresis: 0.01,
             gain: DisplayGain::UNITY,
-            initially_frozen: false,
         }
     }
 
@@ -83,8 +80,6 @@ pub struct OscilloscopeFrame {
     pub triggered: bool,
     /// Fractional sample offset `[0.0, 1.0)` interpolated at the trigger crossing.
     pub sub_sample_offset: f32,
-    /// Whether capture is currently frozen.
-    pub frozen: bool,
 }
 
 /// Streaming triggered oscilloscope consuming mono or stereo tap frames off the audio thread.
@@ -97,7 +92,6 @@ pub struct OscilloscopeAnalyzer {
     has_stereo: bool,
     write_pos: usize,
     filled: usize,
-    frozen: bool,
     last_frame: OscilloscopeFrame,
 }
 
@@ -121,10 +115,8 @@ impl OscilloscopeAnalyzer {
             right: None,
             triggered: false,
             sub_sample_offset: 0.0,
-            frozen: config.initially_frozen,
         };
         Ok(Self {
-            frozen: config.initially_frozen,
             config,
             ring_l: vec![0.0; ring_len],
             ring_r: vec![0.0; ring_len],
@@ -135,31 +127,9 @@ impl OscilloscopeAnalyzer {
         })
     }
 
-    /// Freeze or resume capture without losing the current displayed frame.
-    pub fn set_frozen(&mut self, frozen: bool) {
-        self.frozen = frozen;
-        self.last_frame.frozen = frozen;
-    }
-
-    /// Whether the oscilloscope is currently frozen.
-    #[must_use]
-    pub const fn is_frozen(&self) -> bool {
-        self.frozen
-    }
-
-    /// Update the trigger mode dynamically.
-    pub fn set_trigger(&mut self, trigger: TriggerMode) {
-        self.config.trigger = trigger;
-    }
-
-    /// Update the display gain multiplier dynamically.
-    pub fn set_gain(&mut self, gain: DisplayGain) {
-        self.config.gain = gain;
-    }
-
     /// Push mono samples from a tap read.
     pub fn push_mono(&mut self, samples: &[f32]) {
-        if self.frozen || samples.is_empty() {
+        if samples.is_empty() {
             return;
         }
         let len = self.ring_l.len();
@@ -176,7 +146,7 @@ impl OscilloscopeAnalyzer {
 
     /// Push interleaved stereo `[L0, R0, L1, R1, ...]` samples from a tap read.
     pub fn push_interleaved_stereo(&mut self, samples: &[f32]) {
-        if self.frozen || samples.len() < 2 {
+        if samples.len() < 2 {
             return;
         }
         let len = self.ring_l.len();
@@ -267,7 +237,6 @@ impl OscilloscopeAnalyzer {
         self.last_frame.gain = self.config.gain;
         self.last_frame.triggered = triggered;
         self.last_frame.sub_sample_offset = frac;
-        self.last_frame.frozen = self.frozen;
     }
 
     fn find_trigger(

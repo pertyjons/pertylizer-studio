@@ -54,18 +54,6 @@ impl NativeModulationIdentity {
             parameter,
         }
     }
-    pub const fn matrix_owner(self) -> Option<LogicalNodeIdentity> {
-        match self {
-            Self::Matrix { owner, .. } => Some(owner),
-            Self::ModGrid { .. } => None,
-        }
-    }
-    pub const fn matrix_position(self) -> Option<ModMatrixPosition> {
-        match self {
-            Self::Matrix { position, .. } => Some(position),
-            Self::ModGrid { .. } => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

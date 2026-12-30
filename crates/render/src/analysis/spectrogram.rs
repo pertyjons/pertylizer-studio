@@ -223,18 +223,6 @@ impl SpectrogramAnalyzer {
         })
     }
 
-    /// Iterate only slices produced strictly after `last_seen_written` for incremental uploads.
-    pub fn slices_since(
-        &self,
-        last_seen_written: u64,
-    ) -> impl Iterator<Item = SpectrogramSlice<'_>> {
-        let retained = self.retained_slices();
-        let oldest_seq = self.slices_written - retained as u64;
-        let first_needed = last_seen_written.max(oldest_seq);
-        let skip = usize::try_from(first_needed.saturating_sub(oldest_seq)).unwrap_or(retained);
-        (skip..retained).filter_map(move |i| self.slice(i))
-    }
-
     /// Reset all spectrogram history to floor.
     pub fn reset(&mut self) {
         self.input_ring.fill(0.0);

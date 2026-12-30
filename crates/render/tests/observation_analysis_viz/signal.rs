@@ -6,7 +6,7 @@ use super::*;
 // ============================================================================
 
 #[test]
-fn oscilloscope_triggers_with_subsample_alignment_and_respects_freeze() {
+fn oscilloscope_triggers_with_subsample_alignment() {
     let sr = DeviceSampleRate::DVD_QUALITY;
     let cfg = OscilloscopeConfig {
         sample_rate: sr,
@@ -14,7 +14,6 @@ fn oscilloscope_triggers_with_subsample_alignment_and_respects_freeze() {
         trigger: TriggerMode::RisingEdge(TriggerLevel::ZERO),
         hysteresis: 0.02,
         gain: DisplayGain::UNITY,
-        initially_frozen: false,
     };
     let mut scope = OscilloscopeAnalyzer::new(cfg).unwrap();
 
@@ -33,11 +32,6 @@ fn oscilloscope_triggers_with_subsample_alignment_and_respects_freeze() {
         frame.left[1] > frame.left[0],
         "rising edge should ascend immediately after trigger"
     );
-
-    // Freeze holds the captured frame even when silence arrives.
-    scope.set_frozen(true);
-    scope.push_mono(&vec![0.0; 1024]);
-    assert_eq!(scope.frame().left, frame.left);
 }
 
 #[test]
@@ -86,7 +80,7 @@ fn spectrum_calibrates_0dbfs_tone_and_computes_exact_ab_delta() {
 }
 
 #[test]
-fn spectrogram_tracks_frequency_sweep_and_incremental_slices() {
+fn spectrogram_tracks_frequency_sweep() {
     let sr = DeviceSampleRate::DVD_QUALITY;
     let cfg = SpectrogramConfig::default_for(sr);
     let mut sg = SpectrogramAnalyzer::new(cfg).unwrap();
@@ -100,9 +94,6 @@ fn spectrogram_tracks_frequency_sweep_and_incremental_slices() {
     sg.push_mono(&high);
     let rev2 = sg.slices_written();
     assert!(rev2 > rev1);
-
-    let incremental: Vec<_> = sg.slices_since(rev1).collect();
-    assert_eq!(incremental.len() as u64, rev2 - rev1);
 
     let argmax = |vals: &[f32]| -> usize {
         vals.iter()
@@ -244,7 +235,6 @@ fn oscilloscope_triggers_at_exact_window_plus_one_and_spectrogram_revision_inval
         trigger: TriggerMode::RisingEdge(TriggerLevel::ZERO),
         hysteresis: 0.0,
         gain: DisplayGain::UNITY,
-        initially_frozen: false,
     };
     let mut scope = OscilloscopeAnalyzer::new(cfg).unwrap();
     let mut exact = vec![0.5_f32; 17];

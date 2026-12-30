@@ -7,7 +7,6 @@ fn waveform_mipmap_preserves_isolated_transient_across_coarse_zoom() {
     pcm[50_000] = 0.95;
     pcm[50_001] = -0.85;
     let mipmap = WaveformMipmap::build(&pcm, 1).unwrap();
-    assert!(mipmap.level_count() > 5);
 
     let mut buckets = Vec::new();
     mipmap

@@ -43,15 +43,6 @@ impl TimeScale {
         self.unit
     }
 
-    /// Map time value to normalized `[0.0, 1.0]`.
-    #[must_use]
-    pub fn time_to_norm(self, value: f64) -> f32 {
-        if !value.is_finite() {
-            return 0.0;
-        }
-        ((value - self.start) / (self.end - self.start)).clamp(0.0, 1.0) as f32
-    }
-
     /// Map normalized `[0.0, 1.0]` back to domain time units.
     #[must_use]
     pub fn norm_to_time(self, norm: f32) -> f64 {

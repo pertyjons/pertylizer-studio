@@ -210,11 +210,6 @@ impl SpectrumAnalyzer {
         Ok(())
     }
 
-    /// Reset peak-hold curve to the current smoothed spectrum.
-    pub fn reset_peaks(&mut self) {
-        self.peak_db.copy_from_slice(&self.smoothed_db);
-    }
-
     /// Reset all buffers and history to floor.
     pub fn reset(&mut self) {
         let floor = self.config.floor.as_f32();
