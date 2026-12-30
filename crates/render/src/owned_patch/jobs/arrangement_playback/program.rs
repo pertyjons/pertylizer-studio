@@ -60,9 +60,6 @@ impl PreparedArrangementProgram {
             MixPolicy::FloatHeadroom,
         )
         .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
-        if program.dispositions().len() > request.qualifications.get() {
-            return Err(JobError::Limit("native result qualifications"));
-        }
         let clock = sources::tempo(snapshot, host, request.limits.clock).map_err(preparation)?;
         let end_frame = FrameCount::new(
             clock

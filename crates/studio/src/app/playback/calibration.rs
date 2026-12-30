@@ -10,12 +10,10 @@ use super::{
 use perty_engine::time::FrameCount;
 use perty_project::{
     archive::DecodedArchive,
-    authoring::{
-        jobs::JobError,
-        revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
-    },
+    authoring::revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
 };
 use perty_render::owned_patch::jobs::ArrangementPlayback;
+use perty_render::owned_patch::jobs::JobError;
 use std::{
     sync::Arc,
     time::{Duration, Instant},

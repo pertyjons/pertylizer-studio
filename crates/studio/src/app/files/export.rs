@@ -1,4 +1,4 @@
-//! Follows a WAV export until it ends, reports the outcome and releases the job.
+//! Follows a WAV export until it ends and reports the outcome.
 use crate::app::*;
 use std::{
     cell::RefCell,
@@ -23,7 +23,7 @@ impl Watch {
         status: &crate::console::Status,
     ) -> Result<Self, RuntimeError> {
         let workspace = owner.borrow().core.workspace.clone();
-        let running = workspace.has_render().map_err(crate::document::app_error)?;
+        let running = workspace.has_render();
         let stop: Rc<RefCell<Option<Sender<()>>>> = Rc::default();
         let (ending, status) = (stop.clone(), status.clone());
         let mut shown = STARTED.to_owned();
@@ -32,37 +32,17 @@ impl Watch {
             if ending.borrow().is_none() {
                 return Ok(());
             }
-            let outcome = match workspace.has_render() {
-                // The menu released it first.
-                Ok(false) => {
-                    ending.take();
-                    shown = STARTED.to_owned();
-                    return Ok(());
-                }
-                Ok(true) => workspace.settle_render(current.borrow().core.snapshot().revision()),
-                Err(error) => Err(error),
-            };
-            match outcome {
-                Ok(None) => {
-                    let next = workspace
-                        .render_summary(current.borrow().core.snapshot().revision())
-                        .map_err(crate::document::app_error)?;
-                    if status.advance(&shown, next.clone())? {
-                        shown = next;
-                    }
-                    Ok(())
-                }
-                Ok(Some((level, message))) => {
-                    ending.take();
-                    shown = STARTED.to_owned();
-                    status.announce(level, message)
-                }
-                Err(error) => {
-                    ending.take();
-                    shown = STARTED.to_owned();
-                    status.error(format!("WAV export: {error}"))
-                }
+            let revision = current.borrow().core.snapshot().revision();
+            if let Some((level, message)) = workspace.settle_render(revision) {
+                ending.take();
+                shown = STARTED.to_owned();
+                return status.announce(level, message);
             }
+            let next = workspace.render_summary();
+            if status.advance(&shown, next.clone())? {
+                shown = next;
+            }
+            Ok(())
         })?;
         let watch = Self { ticks, stop };
         if running {

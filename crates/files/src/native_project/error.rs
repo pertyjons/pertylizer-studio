@@ -23,8 +23,6 @@ pub enum NativeServiceError {
     IncumbentPresent,
     #[error("native document is not open in this file service")]
     ClosedDocument,
-    #[error("a retained WAV job owns the requested output")]
-    JobOutputOwned,
     #[error("native document capacity is exhausted")]
     Capacity,
     #[error("accepted synchronous save has no publication receipt")]

@@ -20,12 +20,12 @@ GUI / MCP / CLI / importers -------.
       Application Core          compiler
       /       |                    |
      v        v                    v
-Project Core  jobs          Sound Core plan
+Project Core                Sound Core plan
      |                             |
      v                             v
 Project I/O           host audio / offline output
 ```
 
-Host configuration, runtime session state, jobs, and telemetry are adjacent to
+Host configuration, runtime session state, exports, and telemetry are adjacent to
 the canonical project document; none becomes persisted truth merely because a
 frontend can observe it.

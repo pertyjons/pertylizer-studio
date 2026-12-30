@@ -6,7 +6,6 @@ use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::notes::{ClipTick, NoteVelocity};
 use perty_project::{
     authoring::{
-        jobs::JobError,
         presentation::{node_title, note_grid},
         revision::{ProjectRevision, ProjectSnapshot},
     },
@@ -14,6 +13,7 @@ use perty_project::{
     note_grid::NoteGridConfig,
     note_script::NoteScriptDiagnostic,
 };
+use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
     MonitorDispatchOutcome, OverlayNote, OverlayTakeId, PatternLoopPlayback,
     PatternPlaybackDiagnostic, PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck,

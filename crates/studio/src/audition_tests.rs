@@ -269,14 +269,11 @@ fn headless_clip_uses_the_named_instrument_and_preserves_existing_files() -> Res
     assert_eq!(&data[8..12], b"WAVE");
     assert!(data.len() > 96_000 * 2 * 4);
     let collision = crate::cli::audition_file(&file, id, MidiNote::new(64)?, &wav).unwrap_err();
-    assert_eq!(
-        collision
-            .downcast_ref::<tempfile::PersistError>()
-            .ok_or("expected file collision")?
-            .error
-            .kind(),
-        std::io::ErrorKind::AlreadyExists
-    );
+    assert!(matches!(
+        collision.downcast_ref(),
+        Some(perty_render::owned_patch::jobs::JobError::Io(error))
+            if error.kind() == std::io::ErrorKind::AlreadyExists
+    ));
     assert_eq!(std::fs::read(&wav)?, data);
     Ok(())
 }

@@ -16,9 +16,7 @@ Canonical mutation preconditions, revision identity, atomic publication, truthfu
 
 ## Non-goals
 
-No concrete per-tool wire schema, general retry deduplication, durable history encoding or shared streaming-job
-implementation.
-Shared jobs are governed by ADR-0028 and the JOB specification.
+No concrete per-tool wire schema, general retry deduplication or durable history encoding.
 
 ## Terminology and accepted decisions
 

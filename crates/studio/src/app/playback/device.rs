@@ -13,7 +13,7 @@ use negotiate::candidates;
 use negotiate::negotiate;
 use perty_core::DeviceSampleRate;
 use perty_engine::{quantities::EventCount, time::FrameCount};
-use perty_project::authoring::jobs::{JobError, JobStage};
+use perty_render::owned_patch::jobs::{JobError, JobStage};
 pub(super) use policy::RenderAheadPolicy;
 use ringbuf::{
     HeapCons, HeapProd, HeapRb,

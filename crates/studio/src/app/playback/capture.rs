@@ -9,7 +9,6 @@ use perty_core::MidiNote;
 use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::{
     authoring::{
-        jobs::JobError,
         operations::NoteCommitMode,
         recording::{
             LoopNoteArmContext, OwnedLoopNoteProjection, ProjectedLoopSegment, RecordedNoteCount,
@@ -21,6 +20,7 @@ use perty_project::{
     identity::PatternId,
     notes::{ClipTick, NoteVelocity, TickSpan},
 };
+use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
     CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, LoopPassIndex,
     LoopRecordConfig, MonitorDispatchOutcome, PatternLoopPlayback, RecordingSourceId,

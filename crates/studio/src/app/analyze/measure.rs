@@ -59,7 +59,7 @@ impl Interval {
 
     pub(crate) fn wav(&self) -> Result<Vec<u8>, Error> {
         let mut file = std::io::Cursor::new(Vec::new());
-        perty_render::owned_patch::jobs::wav::write_preview(
+        perty_render::owned_patch::jobs::wav::write(
             &mut file,
             self.selection.clip.rate,
             self.selection.samples()?,

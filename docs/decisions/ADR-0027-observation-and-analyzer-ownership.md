@@ -33,7 +33,7 @@ made observation taps a `HostProfile` capacity (`max_observation_taps`, `LIMIT-0
 exhaustion is a compile error rather than a silent drop, and left to this record *what a tap is
 for*. [ADR-0038](ADR-0038-engine-egress-queue-classification.md) removed V1's prioritized
 event channel and its OSC-published drop counters, and left the same question here.
-[ADR-0028](ADR-0028-long-running-job-contract.md) stays `Deferred` with its three standing
+ADR-0028 stays `Deferred` with its three standing
 constraints, and whether job progress is telemetry or a delivered value is its question; this
 record does not answer it. This record decides what ADR-0021 and ADR-0038 delegated, and
 nothing they decided.

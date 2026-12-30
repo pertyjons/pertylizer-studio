@@ -23,7 +23,6 @@ sources that cite it. On 2026-12-28 the ten specifications in this repository de
 - `FORMAT`: 0 of 7 cited
 - `HOST`: 22 of 23 cited; not cited: 008
 - `IO`: 6 of 6 cited
-- `JOB`: 21 of 21 cited
 - `MCP`: 4 of 4 cited
 - `PID`: 1 of 6 cited; not cited: 001, 002, 003, 004, 006
 - `SOUND`: 26 of 38 cited; not cited: 002, 004, 005, 006, 009, 010, 011, 028, 029, 030, 036, 038

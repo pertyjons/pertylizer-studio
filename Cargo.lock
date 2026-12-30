@@ -2247,7 +2247,6 @@ name = "perty-render"
 version = "0.0.0"
 dependencies = [
  "allocation-counter",
- "getrandom 0.4.4",
  "hound",
  "perty-core",
  "perty-engine",
@@ -2255,7 +2254,6 @@ dependencies = [
  "perty-script",
  "serde",
  "serde_json",
- "sha2",
  "thiserror 2.0.24",
 ]
 

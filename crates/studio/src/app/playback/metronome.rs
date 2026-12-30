@@ -1,6 +1,7 @@
 //! Clicks on every beat of a loop, mixed on the worker after the project audio.
 use perty_engine::time::FrameCount;
-use perty_project::{authoring::jobs::JobError, automation::SongTick, notes::ClipTick};
+use perty_project::{automation::SongTick, notes::ClipTick};
+use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::LoopClock;
 
 const SECONDS: f32 = 0.04;

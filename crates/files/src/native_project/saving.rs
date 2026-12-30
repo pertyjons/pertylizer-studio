@@ -1,33 +1,7 @@
-//! Destination admission, saves and job output leases.
+//! Saves and their destinations.
 use super::*;
 
 impl NativeProjectFiles {
-    /// Apply project, source and recovery-root ownership checks before a worker
-    /// registers an output. The worker must publish with no-clobber semantics.
-    pub fn reserve_job_export(
-        &mut self,
-        id: &NativeDocumentId,
-        path: SavePath,
-    ) -> Result<Arc<SavePath>, NativeServiceError> {
-        if self.job_output.strong_count() != 0 {
-            return Err(NativeServiceError::JobOutputOwned);
-        }
-        self.check_job_destination(&path)?;
-        self.root.check_export(&id.0, &path)?;
-        let lease = Arc::new(path);
-        self.job_output = Arc::downgrade(&lease);
-        Ok(lease)
-    }
-    pub(super) fn check_job_destination(&self, path: &SavePath) -> Result<(), NativeServiceError> {
-        if let Some(leased) = self.job_output.upgrade()
-            && crate::io::native_project::same_destination(&leased, path)
-                .map_err(SaveError::Backend)?
-        {
-            return Err(NativeServiceError::JobOutputOwned);
-        }
-        Ok(())
-    }
-
     /// Publish to the exact destination. Before Save As/Export Copy, use
     /// `native_destination` and confirm that resulting path with the caller.
     pub fn save(
@@ -46,16 +20,6 @@ impl NativeProjectFiles {
             && !has_native_suffix(path.as_path())
         {
             return Err(NativeServiceError::NativeExtensionRequired);
-        }
-        let target = match &intent {
-            SaveIntent::Save => self.root.files().active_path(&id.0)?,
-            SaveIntent::SaveAs(path)
-            | SaveIntent::ExportCopy(path)
-            | SaveIntent::ExportPortable(path, _) => Some(path),
-            SaveIntent::Autosave => None,
-        };
-        if let Some(target) = target {
-            self.check_job_destination(target)?;
         }
         let request = self
             .root

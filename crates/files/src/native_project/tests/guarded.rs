@@ -91,30 +91,6 @@ fn guarded_save_as_retries_only_the_visible_uncertain_publication() {
 }
 
 #[test]
-fn leased_missing_wav_allows_a_distinct_save_but_refuses_the_reserved_name() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut files = NativeProjectFiles::guarded(limits(), recovery_root(&dir)).unwrap();
-    let id = files.create().unwrap();
-    let revision = files.snapshot(&id).unwrap().revision().expected();
-    let reserved = path(&dir.path().join("output.ptz.zip"));
-    let lease = files
-        .reserve_job_export(&id, path(reserved.as_path()))
-        .unwrap();
-    assert!(matches!(
-        files.save(&id, revision, SaveIntent::SaveAs(path(reserved.as_path()))),
-        Err(NativeServiceError::JobOutputOwned)
-    ));
-    let separate = path(&dir.path().join("session.ptz.zip"));
-    let _saved = files
-        .save(&id, revision, SaveIntent::SaveAs(separate))
-        .unwrap();
-    drop(lease);
-    let _released = files
-        .save(&id, revision, SaveIntent::SaveAs(reserved))
-        .unwrap();
-}
-
-#[test]
 fn successive_uncertain_files_remain_fenced_until_each_retry_confirms_its_name() {
     fn fail_twice(dir: &fs::File) -> std::io::Result<()> {
         thread_local! { static REMAINING: std::cell::Cell<u8> = const {std::cell::Cell::new(2)}; }

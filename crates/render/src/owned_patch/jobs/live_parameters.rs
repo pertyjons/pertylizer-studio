@@ -10,6 +10,7 @@ use super::super::{
     LogicalInstrumentIdentity, LogicalPatchIdentity, LogicalTrackIdentity, NodeDefinition,
     namespace,
 };
+use super::{JobError, JobStage};
 use crate::owned_patch::send_chains;
 use perty_core::DeviceSampleRate;
 pub use perty_engine::quantities::ParameterValue;
@@ -20,10 +21,7 @@ use perty_engine::{
     quantities::CutoffFrequency,
 };
 use perty_project::{
-    authoring::{
-        jobs::{JobError, JobStage},
-        revision::ProjectSnapshot,
-    },
+    authoring::revision::ProjectSnapshot,
     document::{InstrumentInstance, Track},
     graph::GraphNode,
     identity::{BusId, ChannelId, InstrumentId, NodeId, PatchId, TrackId},

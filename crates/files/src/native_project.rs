@@ -30,7 +30,7 @@ use perty_project::{
     },
 };
 pub use saving::native_destination;
-use std::{collections::TryReserveError, sync::Arc};
+use std::collections::TryReserveError;
 
 #[derive(Debug, Clone, Copy)]
 pub struct NativeFileLimits {
@@ -53,7 +53,6 @@ struct ColdDocument {
 /// Keep one instance for the application lifetime. All file authority and
 /// document mutation stay here. Callers may inspect the application by shared reference.
 pub struct NativeProjectFiles {
-    job_output: std::sync::Weak<SavePath>,
     root: ProjectFileRoot<NativeFileBackend>,
     documents: Vec<Option<ColdDocument>>,
     application_limits: ApplicationLimits,
@@ -116,7 +115,6 @@ impl NativeProjectFiles {
         let root = ProjectFileRoot::new(backend, limits.saves, limits.instances)
             .map_err(|error| NativeServiceError::Save(error.cause))?;
         Ok(Self {
-            job_output: Default::default(),
             root,
             documents,
             application_limits: limits.application,

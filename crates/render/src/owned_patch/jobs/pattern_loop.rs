@@ -46,7 +46,7 @@ use schedule::{
 pub use schedule::{OverlayNote, OverlayTakeId};
 
 use super::{
-    MidiVelocityByte, grid_refusal,
+    JobError, JobStage, MidiVelocityByte, grid_refusal,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
     loop_record::{
         ActiveLoopRecorder, CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState,
@@ -81,10 +81,7 @@ use perty_engine::{
     time::{FrameCount, FrameDelta, PlanPosition, QUANTUM_FRAMES, SampleTime},
 };
 use perty_project::{
-    authoring::{
-        jobs::{JobError, JobStage},
-        revision::{ProjectRevision, ProjectSnapshot},
-    },
+    authoring::revision::{ProjectRevision, ProjectSnapshot},
     automation::SongTick,
     identity::{GraphId, InstrumentId, NoteId, PatternId},
     note_grid::NoteGridConfig,

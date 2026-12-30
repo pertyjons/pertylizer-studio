@@ -205,7 +205,7 @@ impl Disposition {
     /// Tells what is missing and why.
     pub(super) fn left_out(snapshot: &ProjectSnapshot, what: &str, fault: &Fault) -> Self {
         let reason = match jobs::explain(snapshot, fault) {
-            perty_project::authoring::jobs::JobError::Preparation(reason) => reason,
+            super::jobs::JobError::Preparation(reason) => reason,
             error => error.to_string(),
         };
         Self::LeftOut(format!("{what}: {reason}"))

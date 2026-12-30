@@ -243,11 +243,9 @@ pub(crate) fn audition_file(
     )?;
     let voices = preview.voices();
     let destination = std::path::absolute(output)?;
-    let directory = destination.parent().ok_or("Invalid audition destination")?;
-    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
-    preview.write_note(std::io::BufWriter::new(temporary.as_file_mut()))?;
-    temporary.as_file().sync_all()?;
-    temporary.persist_noclobber(&destination)?;
+    crate::new_file::write::<perty_render::owned_patch::jobs::JobError>(&destination, |file| {
+        preview.write_note(file)
+    })?;
     println!(
         "Instrument {} · MIDI {} · {} preview voices · no track mix · {}",
         instrument.as_u64(),
@@ -264,28 +262,19 @@ pub(crate) fn render_file(
     rate: perty_core::DeviceSampleRate,
     end_tick: perty_project::automation::SongTick,
 ) -> Result<(), document::Error> {
-    use perty_project::authoring::jobs::JobState;
     let song = song::Song::open_native(project)?;
-    let _job = song.core.render_wav(
-        output,
-        song.core.snapshot().revision().expected(),
-        rate,
-        end_tick,
-    )?;
-    // Wait for worker retirement so a slow render cannot lose publication
-    // or temporary-file diagnostics to an arbitrary wall-clock timeout.
+    let revision = song.core.snapshot().revision();
+    song.core
+        .render_wav(output, revision.expected(), rate, end_tick)?;
     loop {
-        let observed = song.core.workspace.render_status()?;
-        if observed.joined {
-            let message = song.core.workspace.render_report()?;
-            if observed.state != JobState::Succeeded {
-                return Err(message.into());
+        match song.core.workspace.settle_render(revision) {
+            Some((crate::console::Level::Error, message)) => return Err(message.into()),
+            Some((_, message)) => {
+                println!("{message}");
+                return Ok(());
             }
-            println!("{message}");
-            let _released = song.core.workspace.forget_render(observed.input)?;
-            return Ok(());
+            None => std::thread::sleep(std::time::Duration::from_millis(20)),
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 

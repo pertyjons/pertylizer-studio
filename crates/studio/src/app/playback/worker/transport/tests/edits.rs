@@ -43,7 +43,7 @@ impl LiveParameters for Plan {
                 UpdateVersion::new(9).map_err(|_| JobError::State)
             }
             Some(Refusal::Value) => Err(JobError::Execution {
-                stage: perty_project::authoring::jobs::JobStage::Rendering,
+                stage: perty_render::owned_patch::jobs::JobStage::Rendering,
                 message: "refused".into(),
             }),
             Some(Refusal::Fatal) => Err(JobError::Limit("versions")),

@@ -1,18 +1,15 @@
-//! Compiling and playing the arrangement, and exporting it to a WAV file as a job.
+//! Compiling, playing and exporting the arrangement.
+mod error;
+pub use error::{JobError, JobStage};
 mod grid_refusal;
 pub(super) use grid_refusal::compilation as explain;
 mod options;
 mod velocity;
 pub use velocity::MidiVelocityByte;
 mod render;
-mod result;
 use super::*;
-pub use options::NativeAudioOptions;
-#[cfg(test)]
-use options::NativeJobProbe;
-use options::{NativeHostSettings, NativeJobRequest, ResultQualificationCount};
-use render::{render_block, run_audio, start_exact};
-pub use result::NativeAudioResult;
+use options::{NativeHostSettings, RenderRequest};
+use render::render;
 pub mod wav;
 use perty_core::DeviceSampleRate;
 use perty_engine::{
@@ -23,20 +20,12 @@ use perty_engine::{
 };
 use perty_project::{
     assets::PcmShape,
-    authoring::{
-        jobs::*,
-        operations::ApplicationCore,
-        revision::{ExpectedRevision, ProjectRevision},
-    },
     automation::SongTick,
     identity::PlacementId,
     occurrence::{PlacementPass, TransportPass},
     timeline::Placement,
 };
 use std::collections::BTreeSet;
-
-pub type NativeJobs = JobRegistry<NativeAudioOptions, NativeAudioResult>;
-type Context = WorkerContext<NativeAudioOptions, NativeAudioResult>;
 
 fn preparation(error: impl std::fmt::Display) -> JobError {
     JobError::Preparation(error.to_string())
@@ -81,7 +70,7 @@ pub fn mod_grid_reach(
 
 fn selected_sources(
     snapshot: &ProjectSnapshot,
-    options: &NativeJobRequest,
+    options: &RenderRequest,
 ) -> std::result::Result<Vec<PlacementSourceRequest>, JobError> {
     let data = snapshot.document().data();
     let mut requests = Vec::new();
@@ -116,77 +105,10 @@ fn selected_sources(
     }
     Ok(requests)
 }
-fn admit(
-    jobs: &mut NativeJobs,
-    service: &ApplicationCore,
-    expected: ExpectedRevision,
-    options: NativeJobRequest,
-    destination: std::path::PathBuf,
-) -> std::result::Result<JobId, JobError> {
-    let frames = usize::try_from(options.shape.frames().as_u64())
-        .map_err(|_| JobError::Limit("offline frame address"))?;
-    let snapshot = service.snapshot();
-    if snapshot.revision().expected() != expected {
-        return Err(JobError::Revision);
-    }
-    let host = options.host.prepare(options.shape)?;
-    check_pcm_profile(host, &options.limits).map_err(preparation)?;
-    let _requests = selected_sources(&snapshot, &options)?;
-    let map = sources::tempo(&snapshot, host, options.limits.clock).map_err(preparation)?;
-    let stop = map
-        .position_of(perty_engine::tempo::MusicalTick::new(
-            options.source_stop.as_u64(),
-        ))
-        .map_err(preparation)?;
-    if stop.as_u64() < options.shape.frames().as_u64() {
-        return Err(JobError::Preparation(
-            "offline source stop does not cover requested render".into(),
-        ));
-    }
-    let samples = frames
-        .checked_mul(2)
-        .ok_or(JobError::Limit("offline samples"))?;
-    let pcm_bytes = samples
-        .checked_mul(size_of::<f32>())
-        .ok_or(JobError::Limit("offline PCM bytes"))?;
-    let riff_bytes = pcm_bytes
-        .checked_add(128)
-        .ok_or(JobError::Limit("WAV RIFF bytes"))?;
-    u32::try_from(riff_bytes).map_err(|_| JobError::Limit("WAV RIFF bytes"))?;
-    let qualifications = options
-        .qualifications
-        .get()
-        .checked_mul(size_of::<Disposition>())
-        .ok_or(JobError::Limit("native result qualifications"))?;
-    // The samples are held in memory until the file is written.
-    let retained = size_of::<NativeAudioResult>()
-        .checked_add(qualifications)
-        .and_then(|bytes| bytes.checked_add(pcm_bytes))
-        .ok_or(JobError::Limit("offline result bytes"))?;
-    jobs.admit_canonical(
-        service,
-        expected,
-        JobRequest {
-            options: NativeAudioOptions {
-                request: options,
-                host,
-            },
-            result_reservation: JobBytes::new(retained),
-            frames: WorkCount::new(frames),
-            outputs: vec![destination],
-        },
-        run,
-    )
-}
-
-fn run(context: Context) -> std::result::Result<NativeAudioResult, JobError> {
-    context.checkpoint()?;
-    let options = context.options()?;
-    run_audio(&context, &options.request, options.host)
-}
-
 pub(crate) mod offline_export;
-pub use offline_export::{ArrangementPreview, admit_wav, arrangement_end, inspect_arrangement};
+pub use offline_export::{
+    ArrangementExport, ArrangementPreview, arrangement_end, inspect_arrangement,
+};
 pub mod live_parameters;
 pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
 pub mod observation;

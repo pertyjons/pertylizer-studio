@@ -323,7 +323,7 @@ fn tone(t: f64) -> f32 {
     (0.1 * fade * (std::f64::consts::TAU * 440. * t).sin()) as f32
 }
 fn probe(gate: Arc<Gate>, audible: bool) -> ResultMessageJob {
-    use perty_project::authoring::jobs::JobError;
+    use perty_render::owned_patch::jobs::JobError;
     let mut device = device::Device::open(gate.clone(), Generation::FIRST)?;
     let rate = device.rate;
     let tone_frames = u64::from(rate.as_u32()) / 2;
@@ -350,7 +350,7 @@ fn probe(gate: Arc<Gate>, audible: bool) -> ResultMessageJob {
     }
     Ok(report)
 }
-type ResultMessageJob = Result<String, perty_project::authoring::jobs::JobError>;
+type ResultMessageJob = Result<String, perty_render::owned_patch::jobs::JobError>;
 
 #[cfg(test)]
 mod tests;

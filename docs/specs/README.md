@@ -59,7 +59,7 @@ when its display title changes.
 | [Project state boundaries](spec-project-state-boundaries.md) | `STATE` | Current | Canonical authored/editor ownership, track/source/channel bindings and separate runtime/service state |
 | [Application operations](spec-application-operations.md) | `APP` | Current | Atomic mutation, instance-qualified revisions, operation results and save/open boundaries |
 | [Project format envelope](spec-project-format-envelope.md) | `FORMAT` | Current | All-project ZIP compression, strict version dispatch, canonical assets and conversion/open policy |
-| [Long-running jobs](spec-long-running-jobs.md) | `JOB` | Current | Immutable job capture, shared lifecycle/progress, cancellation, publication, custody resolution and retained results under ADR-0028 |
+| Long-running jobs (`pertylizer@3363410e:plans/v2/specs/spec-long-running-jobs.md`) | `JOB` | Retired | A job service with custody of its results. Studio has none: a WAV export runs on one thread and writes one new file |
 | [Local MCP delivery](spec-mcp-delivery.md) | `MCP` | Current | Single-client service authority, bounded delivery and disconnect behavior |
 
 Add a row when creating a specification and check that its prefix is unique

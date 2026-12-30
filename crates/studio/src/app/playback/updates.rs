@@ -63,11 +63,11 @@ impl ArrangementUpdates {
     pub(in crate::app) fn push_if_latest(
         &self,
         snapshot: ProjectSnapshot,
-    ) -> Result<bool, perty_project::authoring::jobs::JobError> {
+    ) -> Result<bool, perty_render::owned_patch::jobs::JobError> {
         let mut slot = self
             .pending
             .lock()
-            .map_err(|_| perty_project::authoring::jobs::JobError::Poisoned)?;
+            .map_err(|_| perty_render::owned_patch::jobs::JobError::Poisoned)?;
         let ordinal = snapshot.revision().ordinal().as_u64();
         if slot.is_none() && ordinal >= self.latest_ordinal.load(Ordering::Acquire) {
             *slot = Some(snapshot);
@@ -81,11 +81,11 @@ impl ArrangementUpdates {
     pub(in crate::app) fn take_or_wait(
         &self,
         stopped: impl Fn() -> bool,
-    ) -> Result<Option<ProjectSnapshot>, perty_project::authoring::jobs::JobError> {
+    ) -> Result<Option<ProjectSnapshot>, perty_render::owned_patch::jobs::JobError> {
         let mut slot = self
             .pending
             .lock()
-            .map_err(|_| perty_project::authoring::jobs::JobError::Poisoned)?;
+            .map_err(|_| perty_render::owned_patch::jobs::JobError::Poisoned)?;
         loop {
             if let Some(snapshot) = slot.take() {
                 return Ok(Some(snapshot));
@@ -96,7 +96,7 @@ impl ArrangementUpdates {
             let (guard, _) = self
                 .wake
                 .wait_timeout(slot, std::time::Duration::from_millis(25))
-                .map_err(|_| perty_project::authoring::jobs::JobError::Poisoned)?;
+                .map_err(|_| perty_render::owned_patch::jobs::JobError::Poisoned)?;
             slot = guard;
         }
     }

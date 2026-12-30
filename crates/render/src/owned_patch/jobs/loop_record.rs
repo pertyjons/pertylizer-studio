@@ -28,19 +28,17 @@ use input::{RawCapturedEvent, RawEventKind};
 pub use take::{LiveHeldNote, LiveTakePreview, LoopRecordSealReason, SealedLoopTake};
 
 use super::{
+    JobError,
     pattern_loop::{LoopClock, LoopPassIndex, MonitorDispatchOutcome},
     preparation,
 };
 use perty_core::MidiNote;
 use perty_engine::time::{FrameCount, SampleTime};
 use perty_project::{
-    authoring::{
-        jobs::JobError,
-        recording::{
-            LoopNoteArmContext, OwnedLoopNoteProjection, ProjectedLoopSegment, RecordedNoteCount,
-            RecordedOccurrence, RecordedOccurrenceOrdinal, RecordedPassId,
-            RecordedSourceGeneration, RecordingQuantization,
-        },
+    authoring::recording::{
+        LoopNoteArmContext, OwnedLoopNoteProjection, ProjectedLoopSegment, RecordedNoteCount,
+        RecordedOccurrence, RecordedOccurrenceOrdinal, RecordedPassId, RecordedSourceGeneration,
+        RecordingQuantization,
     },
     automation::SongTick,
     notes::NoteVelocity,

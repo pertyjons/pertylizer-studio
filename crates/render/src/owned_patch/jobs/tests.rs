@@ -1,138 +1,21 @@
-mod export;
-mod render;
-
 use super::*;
-use sha2::{Digest, Sha256};
-use std::sync::{Condvar, Mutex};
-struct RenderProbeState {
-    reached: bool,
-    released: bool,
-}
-static RENDER_PROBE: (Mutex<RenderProbeState>, Condvar) = (
-    Mutex::new(RenderProbeState {
-        reached: false,
-        released: false,
-    }),
-    Condvar::new(),
-);
-pub(super) fn pause_after_first_block() {
-    let (lock, changed) = &RENDER_PROBE;
-    let mut state = lock.lock().unwrap();
-    state.reached = true;
-    changed.notify_all();
-    while !state.released {
-        state = changed.wait(state).unwrap();
-    }
-}
-struct ReleaseRenderProbe;
-impl Drop for ReleaseRenderProbe {
-    fn drop(&mut self) {
-        let (lock, changed) = &RENDER_PROBE;
-        let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
-        state.released = true;
-        changed.notify_all();
-    }
-}
 use crate::tests::owned_patch_cases::{fixture, limits, profile};
 use perty_core::DeviceSampleRate;
 use perty_engine::host::session::{SessionCommandCapacity, SessionLimits};
 use perty_project::{
-    assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate},
-    authoring::{
-        operations::*,
-        revision::{OpenInstanceCount, OpenInstanceRegistry},
+    assets::{
+        CanonicalAsset, CanonicalAssets, SourceChannelCount, SourceFrameCount, SourceSampleRate,
     },
+    sampling::{SampleAsset, SamplingData},
 };
-use std::time::{Duration, Instant};
-/// A folder for the exported file, removed at the end.
-struct Output(std::path::PathBuf);
-impl Output {
-    fn new() -> Self {
-        let mut token = [0_u8; 16];
-        getrandom::fill(&mut token).unwrap();
-        let directory = std::env::temp_dir().join(format!(
-            "pertylizer-native-wav-{:032x}",
-            u128::from_le_bytes(token)
-        ));
-        std::fs::create_dir(&directory).unwrap();
-        Self(directory)
-    }
-    fn wav(&self) -> std::path::PathBuf {
-        self.0.join("render.wav")
-    }
-    fn is_empty(&self) -> bool {
-        std::fs::read_dir(&self.0).unwrap().next().is_none()
-    }
-}
-impl Drop for Output {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-fn samples(path: &std::path::Path) -> Vec<f32> {
-    hound::WavReader::open(path)
-        .unwrap()
-        .samples::<f32>()
-        .collect::<std::result::Result<_, _>>()
-        .unwrap()
-}
+use std::cell::Cell;
 
-fn service() -> ApplicationCore {
-    let (data, assets) = fixture();
-    service_from_candidate(data, assets)
-}
-fn service_from_candidate(
-    data: perty_project::document::ProjectCandidate,
-    assets: perty_project::assets::CanonicalAssets,
-) -> ApplicationCore {
-    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
-        .open(data, assets)
-        .unwrap();
-    ApplicationCore::new(
-        owner,
-        ApplicationLimits {
-            operations: OperationCount::new(8),
-            document_bytes: DocumentByteCount::new(1_000_000),
-            history_units: HistoryUnitCount::new(16),
-            history_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
-            restoration_bytes: perty_project::authoring::operations::HistoryByteCount::new(1 << 30),
-            retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
-            preparation_bytes: PreparationByteCount::new(4_000_000),
-        },
-    )
-    .unwrap()
-}
-fn registry() -> NativeJobs {
-    NativeJobs::new(JobLimits {
-        records: JobCount::new(4),
-        queued: JobCount::new(4),
-        workers: JobCount::new(1),
-        captured_bytes: JobBytes::new(4_000_000),
-        result_bytes: JobBytes::new(4_000_000),
-        frames_per_job: WorkCount::new(32768),
-        artifacts_per_job: JobCount::new(1),
-        path_bytes: JobBytes::new(4096),
-    })
-    .unwrap()
-}
-fn options() -> NativeJobRequest {
-    NativeJobRequest {
-        shape: PcmShape::new(
-            SourceSampleRate::try_from(DeviceSampleRate::new(44_100).unwrap()).unwrap(),
-            SourceChannelCount::try_from(2).unwrap(),
-            SourceFrameCount::try_from(8192).unwrap(),
-        ),
+const FRAMES: u64 = 8192;
+
+fn options() -> RenderRequest {
+    RenderRequest {
+        frames: FrameCount::new(FRAMES),
         source_stop: SongTick::new(1000),
-        host: NativeHostSettings {
-            maximum_block_size: FrameCount::new(256),
-            selection: SelectionLimits::new(
-                SamplerZoneCount::measured(64),
-                SamplerSelectionWork::measured(100_000_000),
-                PreparedBytes::measured(1_000_000),
-                PreparedBytes::measured(8_000_000),
-            )
-            .unwrap(),
-        },
         limits: limits(),
         mix: MixPolicy::FloatHeadroom,
         transfers: SessionTransferLimits {
@@ -142,40 +25,191 @@ fn options() -> NativeJobRequest {
             },
             control_bytes: PreparedBytes::limit(1_000_000).unwrap(),
         },
-        qualifications: ResultQualificationCount::new(256),
-        probe: NativeJobProbe::None,
     }
 }
-fn finish(jobs: &mut NativeJobs, id: JobId) -> JobObservation {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    loop {
-        jobs.poll().unwrap();
-        let observation = jobs.status(id).unwrap();
-        if observation.state.is_terminal() && observation.joined {
-            return observation;
-        }
-        assert!(Instant::now() < deadline, "native audio job did not finish");
-        std::thread::sleep(Duration::from_millis(1));
+
+fn snapshot() -> ProjectSnapshot {
+    let (data, assets) = fixture();
+    crate::tests::owned_patch_cases::capture(data, assets)
+}
+
+#[test]
+fn offline_rendering_runs_on_an_offline_host_and_refuses_other_rates() {
+    let (_, host, _) = offline_export::settings(DeviceSampleRate::CD_QUALITY).unwrap();
+    assert_eq!(
+        host.capabilities().source(),
+        perty_engine::profile::CapabilitySource::Offline
+    );
+    for rate in [4_000, 384_000] {
+        let rate = DeviceSampleRate::new(rate).unwrap();
+        let Err(JobError::Preparation(reason)) = offline_export::settings(rate) else {
+            panic!("{rate:?} was not refused")
+        };
+        assert!(reason.contains("LIMIT-0004"));
+        assert!(reason.contains(&rate.as_u32().to_string()) && reason.contains("8000..=192000"));
     }
 }
-fn silence(service: &mut ApplicationCore) {
-    let snapshot = service.snapshot();
-    let edits = snapshot
-        .document()
-        .data()
-        .patterns
-        .iter()
-        .flat_map(|pattern| {
-            pattern.notes.iter().map(|note| {
-                ProjectOperation::Delete(DeleteEntity::Note {
-                    pattern: pattern.id,
-                    note: note.id,
-                })
-            })
-        })
-        .collect();
-    let result = service
-        .execute(snapshot.revision().expected(), AtomicEdit::new(edits))
+
+#[test]
+fn a_render_is_the_compiled_program_after_one_silent_quantum() {
+    let snapshot = snapshot();
+    let rendered = render::render(&snapshot, profile(), &options(), None, |_| true)
+        .unwrap()
         .unwrap();
-    assert_eq!(result.effect(), OperationEffect::Complete);
+    let placements = selected_sources(&snapshot, &options()).unwrap();
+    let program = compile(
+        &snapshot,
+        &placements,
+        profile(),
+        limits(),
+        MixPolicy::FloatHeadroom,
+    )
+    .unwrap();
+    assert_eq!(rendered.missing, missing(program.dispositions()));
+    let count = usize::try_from(FRAMES).unwrap();
+    assert_eq!(rendered.samples.len(), count * 2);
+    let (silence, sound) = rendered
+        .samples
+        .split_at(usize::try_from(perty_engine::time::QUANTUM_FRAMES).unwrap() * 2);
+    assert!(silence.iter().all(|sample| *sample == 0.0));
+    assert!(sound.iter().any(|sample| *sample != 0.0));
+    let reference = crate::tests::owned_patch_cases::render(&program, count);
+    assert!(sound.iter().eq(reference.iter()));
+}
+
+#[test]
+fn an_export_reports_its_progress_and_stops_when_told() {
+    let snapshot = snapshot();
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let end = arrangement_end(&snapshot).unwrap();
+    let last = Cell::new(0);
+    let export = ArrangementExport::render(&snapshot, rate, end, |percent| {
+        assert!(percent >= last.get() && percent < 100);
+        last.set(percent);
+        true
+    })
+    .unwrap()
+    .unwrap();
+    assert!(last.get() > 50);
+    assert!(export.stereo().iter().flatten().any(|v| *v != 0.));
+    for stop in [0, 50] {
+        let stopped = ArrangementExport::render(&snapshot, rate, end, |percent| percent < stop);
+        assert!(stopped.unwrap().is_none());
+    }
+    for end in [0, u64::from(u32::MAX)] {
+        assert!(matches!(
+            ArrangementExport::render(&snapshot, rate, SongTick::new(end), |_| true),
+            Err(JobError::Preparation(_))
+        ));
+    }
+}
+
+/// One canonical 44.1 kHz sample plays at both output rates and is not changed.
+#[test]
+fn an_export_converts_a_sample_to_the_output_rate() {
+    let (mut data, _) = fixture();
+    let mut assets = CanonicalAssets::default();
+    let shape = PcmShape::new(
+        SourceSampleRate::try_from(DeviceSampleRate::CD_QUALITY).unwrap(),
+        SourceChannelCount::try_from(1).unwrap(),
+        SourceFrameCount::try_from(4096).unwrap(),
+    );
+    let ramp: Vec<_> = (0..4096_u16)
+        .map(|frame| f32::from(frame) / 4096.0)
+        .collect();
+    let pcm = assets
+        .insert(CanonicalAsset::from_pcm(shape, &ramp).unwrap())
+        .unwrap();
+    let source = &data.sampling.samples()[0];
+    let sample = SampleAsset::new(
+        source.id(),
+        source.name().into(),
+        source.description().into(),
+        pcm,
+        source.defaults(),
+        source.source().clone(),
+    );
+    data.sampling = SamplingData::new(vec![sample], data.sampling.maps().to_vec()).unwrap();
+    let snapshot = crate::tests::owned_patch_cases::capture(data, assets);
+    let end = arrangement_end(&snapshot).unwrap();
+    let lengths = [DeviceSampleRate::CD_QUALITY, DeviceSampleRate::DVD_QUALITY].map(|rate| {
+        let export = ArrangementExport::render(&snapshot, rate, end, |_| true)
+            .unwrap()
+            .unwrap();
+        assert!(export.stereo().iter().flatten().any(|v| *v != 0.));
+        export.stereo().len()
+    });
+    assert_eq!(lengths[0] * 480 / 441, lengths[1]);
+}
+
+#[test]
+fn occupied_repeat_passes_match_explicit_requests_and_limit_refuses() {
+    use perty_project::{authoring::AllocationAuthority, notes::TickSpan, timeline::LoopMode};
+    let (mut data, assets) = fixture();
+    let length = data.patterns[0].length.as_u64();
+    let authority = AllocationAuthority::open(data.allocation.clone());
+    let mut batch = authority.begin();
+    let Placement::Pattern(first) = &mut data.placements[0] else {
+        panic!()
+    };
+    first.loop_mode = LoopMode::Repeat;
+    first.length_override = Some(TickSpan::new(length * 2));
+    let first_id = first.id;
+    let mut second = first.clone();
+    second.id = batch.allocate().unwrap();
+    second.start = SongTick::new(length * 3);
+    second.loop_mode = LoopMode::Clip;
+    second.length_override = None;
+    let second_id = second.id;
+    data.placements.push(Placement::Pattern(second));
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let snapshot = crate::tests::owned_patch_cases::capture(data, assets);
+    let mut settings = options();
+    settings.source_stop = SongTick::new(length * 8);
+    let expected = [
+        PlacementSourceRequest::new(
+            first_id,
+            PlacementPass::new(0),
+            TransportPass::new(0),
+            settings.source_stop,
+        ),
+        PlacementSourceRequest::new(
+            first_id,
+            PlacementPass::new(1),
+            TransportPass::new(0),
+            settings.source_stop,
+        ),
+        PlacementSourceRequest::new(
+            second_id,
+            PlacementPass::new(0),
+            TransportPass::new(0),
+            settings.source_stop,
+        ),
+    ];
+    assert_eq!(selected_sources(&snapshot, &settings).unwrap(), expected);
+    settings.limits.passes = SourcePassCount::new(2);
+    assert!(matches!(
+        selected_sources(&snapshot, &settings),
+        Err(JobError::Limit("offline placement passes"))
+    ));
+}
+
+#[test]
+fn a_wav_keeps_float_headroom_and_rejects_nonfinite_samples()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    let rate = DeviceSampleRate::CD_QUALITY;
+    wav::write(&mut buffer, rate, &[[1.25, -1.5]])?;
+    buffer.set_position(0);
+    let mut reader = hound::WavReader::new(buffer)?;
+    assert_eq!(reader.spec().sample_rate, rate.as_u32());
+    assert_eq!(reader.spec().channels, 2);
+    assert_eq!(
+        reader
+            .samples::<f32>()
+            .collect::<std::result::Result<Vec<_>, _>>()?,
+        [1.25, -1.5]
+    );
+    assert!(wav::write(std::io::Cursor::new(Vec::new()), rate, &[[0., f32::NAN]]).is_err());
+    Ok(())
 }

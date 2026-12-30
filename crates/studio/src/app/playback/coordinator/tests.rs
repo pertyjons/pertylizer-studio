@@ -33,7 +33,7 @@ fn replacement_waits_for_the_matching_probe_and_rejects_late_reports() -> Result
 #[test]
 #[cfg(target_os = "linux")]
 #[ignore = "uses the default output with silent samples"]
-fn silent_settings_probe_retires_output() -> Result<(), perty_project::authoring::jobs::JobError> {
+fn silent_settings_probe_retires_output() -> Result<(), perty_render::owned_patch::jobs::JobError> {
     let _guard = super::super::DEVICE_TEST.lock().unwrap();
     let gate = Arc::new(Gate::default());
     let status = probe(gate.clone(), false)?;

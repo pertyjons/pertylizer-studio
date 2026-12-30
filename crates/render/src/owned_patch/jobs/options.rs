@@ -1,22 +1,9 @@
-//! What a job renders and the host it runs on.
+//! What is rendered offline and the host it runs on.
 use super::*;
 use perty_engine::{
     profile::{HostCapabilities, RenderLimits},
     quantities::EventCount,
 };
-
-#[derive(Clone, Copy)]
-#[must_use]
-pub(super) struct ResultQualificationCount(usize);
-
-impl ResultQualificationCount {
-    pub const fn new(value: usize) -> Self {
-        Self(value)
-    }
-    pub(super) const fn get(self) -> usize {
-        self.0
-    }
-}
 
 #[derive(Clone, Copy)]
 pub(crate) struct NativeHostSettings {
@@ -135,31 +122,10 @@ impl NativeHostSettings {
     }
 }
 
-pub(super) struct NativeJobRequest {
-    pub shape: PcmShape,
+pub(super) struct RenderRequest {
+    pub frames: FrameCount,
     pub source_stop: SongTick,
-    pub host: NativeHostSettings,
     pub limits: NativeLimits,
     pub mix: MixPolicy,
     pub transfers: SessionTransferLimits,
-    pub qualifications: ResultQualificationCount,
-    #[cfg(test)]
-    pub(super) probe: NativeJobProbe,
-}
-
-#[cfg(test)]
-pub(super) enum NativeJobProbe {
-    None,
-    PauseAfterFirstBlock,
-}
-
-pub struct NativeAudioOptions {
-    pub(super) request: NativeJobRequest,
-    pub(super) host: HostProfile,
-}
-
-impl JobMaterial for NativeAudioOptions {
-    fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
-        Ok(JobBytes::new(size_of::<Self>()))
-    }
 }

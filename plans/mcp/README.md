@@ -138,9 +138,9 @@ with `cargo test --locked -p pertylizer-studio --bin pertylizer-studio audition_
 
 The windowless test connects the sine patch and adds A4, C5 and E4 in one
 operation. Symbolic analysis of the authored pattern must include A minor.
-Studio submits a native 48 kHz WAV job for revision A and changes the
+Studio submits a native 48 kHz WAV export of revision A and changes the
 oscillator through its in-process MCP operation adapter before collecting A.
-The job must identify A even if the worker has already finished. Render B
+The export must be of A even if it has already finished. Render B
 separately. Check the three held pitches within 0.1 Hz using rising zero
 crossings, including the first tone at 440 Hz and then 512.5 Hz. Check
 peak, RMS, rests and the first three harmonic magnitudes. Undo must reproduce
@@ -149,9 +149,9 @@ every stereo sample at a fresh revision.
 A separate test pauses arrangement preview at a cancellation checkpoint
 while Studio inspects the frequency control, edits the project and inspects
 again. Cancellation must return no preview and preserve the edit. The
-[native job tests](../../crates/render/src/owned_patch/jobs.rs)
-cover cancellation of a queued and a running export. Run them separately with
-`cargo test --locked -p perty-render --lib owned_patch::jobs::tests::`.
+[export tests](../../crates/studio/src/document/render/tests.rs)
+cover cancellation of a running export. Run them separately with
+`cargo test --locked -p pertylizer-studio --bins document::render::`.
 The [observation tests](../../crates/project/tests/observation_digest.rs)
 in `cargo test-v2` check dropped frames under saturation without changing
 audio or project content. These checks do not qualify a public MCP

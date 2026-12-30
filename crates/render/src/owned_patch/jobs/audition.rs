@@ -5,7 +5,7 @@ mod prepare;
 mod render;
 mod samplers;
 use super::{
-    grid_refusal,
+    JobError, JobStage, grid_refusal,
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
     observation::ObservationMap,
     offline_export, preparation,
@@ -26,10 +26,7 @@ use perty_engine::{
     render::AudioBlockMut,
 };
 use perty_project::{
-    authoring::{
-        jobs::{JobError, JobStage},
-        revision::ProjectSnapshot,
-    },
+    authoring::revision::ProjectSnapshot,
     identity::{InstrumentId, NodeId},
     sampling::KeyRange,
     values::Frequency,

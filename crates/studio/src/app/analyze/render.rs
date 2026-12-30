@@ -255,30 +255,18 @@ impl Clip {
             .extension()
             .and_then(|ext| ext.to_str())
             .ok_or("Enter a new .wav or .json path")?;
-        use std::io::{BufWriter, Write};
         let wav = ext.eq_ignore_ascii_case("wav");
         if !wav && !ext.eq_ignore_ascii_case("json") {
             return Err("Use .wav or .json".into());
         }
-        let parent = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or_else(|| std::path::Path::new("."));
-        let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
-        if wav {
-            let mut writer = BufWriter::new(tmp.as_file_mut());
-            perty_render::owned_patch::jobs::wav::write_preview(
-                &mut writer,
-                self.rate,
-                &self.samples,
-            )?;
-            writer.flush()?;
-        } else {
-            tmp.write_all(self.json()?.as_bytes())?;
-        }
-        tmp.as_file_mut().sync_all()?;
-        tmp.persist_noclobber(path)?;
-        Ok(())
+        crate::new_file::write(path, |file| {
+            if wav {
+                perty_render::owned_patch::jobs::wav::write(file, self.rate, &self.samples)?;
+            } else {
+                std::io::Write::write_all(file, self.json()?.as_bytes())?;
+            }
+            Ok(())
+        })
     }
     pub(super) fn excerpt(self: &Arc<Self>, start: &str, end: &str) -> Result<Excerpt, Error> {
         let frames = |ms: &str| -> Result<usize, Error> {

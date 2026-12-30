@@ -64,7 +64,7 @@ Check raw Analyze capture for equality with meters on and off.
 
 Count half-open output frame intervals within each generation and loop pass.
 Align upstream taps with the output carry as in
-[offline tap capture](../../crates/render/src/owned_patch/jobs/offline_export/tap.rs).
+[offline tap capture](../../crates/render/src/owned_patch/jobs/render/tap.rs).
 Carry pending samples across calls. Only count frames returned for playback.
 Discard overshoot and padding. Finalize the last partial interval before
 the end reset even if no UI tick displays it. Split at wraps. During plan

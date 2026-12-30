@@ -1,5 +1,5 @@
-//! Build a bounded stereo WAV request at the requested device rate.
-mod tap;
+//! The arrangement rendered to memory, for export and for preview.
+use super::render::Rendered;
 use super::*;
 use perty_core::DeviceSampleRate;
 use perty_engine::{
@@ -11,30 +11,6 @@ use perty_project::{
     assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate},
     note_grid::NoteGridAnalysisLimits,
 };
-
-/// Render from project tick zero through the requested exclusive end. The
-/// destination is acquired by the registry and published only if still vacant.
-pub fn admit_wav(
-    jobs: &mut NativeJobs,
-    service: &ApplicationCore,
-    expected: ExpectedRevision,
-    destination: &perty_project::authoring::save::SavePath,
-    rate: DeviceSampleRate,
-    end: SongTick,
-) -> std::result::Result<JobId, JobError> {
-    let snapshot = service.snapshot();
-    if snapshot.revision().expected() != expected {
-        return Err(JobError::Revision);
-    }
-    let (_, request) = request(&snapshot, rate, end)?;
-    admit(
-        jobs,
-        service,
-        expected,
-        request,
-        destination.as_path().into(),
-    )
-}
 
 /// Compiles the arrangement without an audio device. Returns what it plays without.
 pub fn inspect_arrangement(
@@ -94,23 +70,16 @@ pub(super) fn request(
     snapshot: &ProjectSnapshot,
     rate: DeviceSampleRate,
     end: SongTick,
-) -> std::result::Result<(HostProfile, NativeJobRequest), JobError> {
-    let (host, profile, limits) = settings(rate)?;
-    let source_rate = SourceSampleRate::try_from(rate).map_err(preparation)?;
-    let channels = SourceChannelCount::try_from(2).map_err(preparation)?;
+) -> std::result::Result<(HostProfile, RenderRequest), JobError> {
+    let (_, profile, limits) = settings(rate)?;
     let clock = limits.clock;
     let frames = sources::tempo(snapshot, profile, clock)
         .map_err(preparation)?
         .position_of(perty_engine::tempo::MusicalTick::new(end.as_u64()))
         .map_err(preparation)?;
-    let request = NativeJobRequest {
-        shape: PcmShape::new(
-            source_rate,
-            channels,
-            SourceFrameCount::try_from(frames.as_u64()).map_err(preparation)?,
-        ),
+    let request = RenderRequest {
+        frames: FrameCount::new(frames.as_u64()),
         source_stop: end,
-        host,
         limits,
         mix: MixPolicy::FloatHeadroom,
         transfers: SessionTransferLimits {
@@ -120,9 +89,6 @@ pub(super) fn request(
             },
             control_bytes: PreparedBytes::limit(128 << 20).map_err(preparation)?,
         },
-        qualifications: ResultQualificationCount::new(4096),
-        #[cfg(test)]
-        probe: NativeJobProbe::None,
     };
     Ok((profile, request))
 }
@@ -184,6 +150,44 @@ pub(crate) fn settings(
     Ok((host, profile, limits))
 }
 
+/// Two hours at 48 kHz. The song is held in memory until it is written.
+const EXPORT_FRAMES: u64 = 2 * 60 * 60 * 48_000;
+
+/// The arrangement from tick zero to an exclusive end, ready to be written.
+pub struct ArrangementExport(Rendered);
+
+impl ArrangementExport {
+    /// Calls `keep_going` with the percent that is done, and returns `None` when it
+    /// answers no.
+    pub fn render(
+        snapshot: &ProjectSnapshot,
+        rate: DeviceSampleRate,
+        end: SongTick,
+        keep_going: impl Fn(u8) -> bool,
+    ) -> std::result::Result<Option<Self>, JobError> {
+        let (host, options) = request(snapshot, rate, end)?;
+        match options.frames.as_u64() {
+            0 => return Err(preparation("The export has no length")),
+            1..=EXPORT_FRAMES => {}
+            _ => {
+                return Err(preparation(
+                    "The song is too long to export. The longest is two hours at 48 kHz",
+                ));
+            }
+        }
+        Ok(render(snapshot, host, &options, None, keep_going)?.map(Self))
+    }
+
+    pub fn stereo(&self) -> &[[f32; 2]] {
+        self.0.samples.as_chunks::<2>().0
+    }
+
+    /// What the export plays without, or none when everything plays.
+    pub fn missing(&self) -> Option<&str> {
+        self.0.missing.as_deref()
+    }
+}
+
 /// Cold, bounded capture of one pass. Uses the same stereo blocks, clock and
 /// exclusive end as WAV export. Playback can wrap without rebuilding the graph.
 pub struct ArrangementPreview {
@@ -221,46 +225,16 @@ impl ArrangementPreview {
     ) -> std::result::Result<Option<Self>, JobError> {
         let end = arrangement_end(snapshot)?;
         let (host, options) = request(snapshot, rate, end)?;
-        let frames = options.shape.frames().as_u64();
+        let frames = options.frames.as_u64();
         if frames == 0 || frames > (128 << 20) / 8 {
             return Err(JobError::Limit(
                 "arrangement preview requires 1 frame to 128 MiB of stereo audio",
             ));
         }
-        let count = usize::try_from(frames * 2).map_err(preparation)?;
-        let placements = selected_sources(snapshot, &options)?;
-        if cancelled() {
-            return Ok(None);
-        }
-        let program = compile(snapshot, &placements, host, options.limits, options.mix)
-            .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
-        if program.dispositions().len() > options.qualifications.get() {
-            return Err(JobError::Limit("native result qualifications"));
-        }
-        if cancelled() {
-            return Ok(None);
-        }
         let clock = sources::tempo(snapshot, host, options.limits.clock).map_err(preparation)?;
-        let (_control, mut audio) = start_exact(&program, host, options.transfers)?;
-        let mut tap = target
-            .map(|target| tap::Tap::prepare(snapshot, &program, &host, target))
-            .transpose()?;
-        let mut samples = Vec::new();
-        samples.try_reserve_exact(count).map_err(preparation)?;
-        let mut buffer = [0.; 512];
-        while samples.len() < count {
-            if cancelled() {
-                return Ok(None);
-            }
-            let n = (count - samples.len()).min(buffer.len());
-            match &mut tap {
-                Some(tap) => tap.render(&mut audio, &mut buffer[..n])?,
-                None => render_block(&mut audio, &mut buffer[..n])?,
-            }
-            samples.extend_from_slice(&buffer[..n]);
-        }
-        Ok(Some(Self {
-            samples,
+        let rendered = render(snapshot, host, &options, target, |_| !cancelled())?;
+        Ok(rendered.map(|rendered| Self {
+            samples: rendered.samples,
             clock,
             end,
         }))

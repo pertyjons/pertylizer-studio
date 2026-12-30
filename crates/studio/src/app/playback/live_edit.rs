@@ -12,10 +12,7 @@ pub(super) use messages::{format_applied, format_rejection};
 use nodes::{collect_node_edits, push_if_changed, pv};
 use perty_engine::host::live::UpdateVersion;
 use perty_project::{
-    authoring::{
-        jobs::{JobError, JobStage},
-        revision::{ProjectRevision, ProjectSnapshot},
-    },
+    authoring::revision::{ProjectRevision, ProjectSnapshot},
     document::Track,
     graph::{GraphNode, NodeDefinition},
     identity::InstrumentId,
@@ -24,6 +21,7 @@ use perty_project::{
 use perty_render::owned_patch::jobs::{
     ArrangementPlayback, LiveParameterTarget, ParameterValue, SendParameter, live_parameters,
 };
+use perty_render::owned_patch::jobs::{JobError, JobStage};
 use std::{
     collections::BTreeMap,
     sync::{

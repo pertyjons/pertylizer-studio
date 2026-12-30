@@ -90,7 +90,7 @@ They are initial service ceilings and do not limit editable project size.
 | Framing, startup, discovery, cancellation and other control | Custodial | One reader with one staging frame of at most 64 KiB. Close on malformed framing, oversize or unrepresentable errors. Handle one-way control locally in bounded space. Reply-bearing control uses the same slots as commands. |
 | Commands, reads and UI actions | Custodial | One owner FIFO, at most 32 slots including execution and unsent replies. One 64 KiB request per slot (2 MiB total). A batch occupies one slot. Finish or refuse each action before advancing ordered work. No coalescing. |
 | Replies including denials | Custodial | Reserve 16 KiB per slot through complete write (512 KiB total). One outcome per admitted request. Bound output before effects. Refuse an operation whose receipt cannot fit. Never evict a committed outcome. |
-| Jobs, terminal receipts, assets, captures and retained results | Custodial, disabled | Zero slots and bytes. No worker, retained handle or binary transfer until separately qualified under [JOB](spec-long-running-jobs.md) and asset limits. |
+| Jobs, terminal receipts, assets, captures and retained results | Custodial, disabled | Zero slots and bytes. No worker, retained handle or binary transfer until separately qualified. |
 | Replaceable progress and sampled telemetry | Observational, disabled | Zero slots and bytes. Any later coalescing requires explicit attribution and gap reporting under ADR-0027 and ADR-0038. |
 
 Reserve the request and its reply together before admitting a frame,

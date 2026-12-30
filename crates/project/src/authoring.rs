@@ -196,9 +196,6 @@ pub mod revision;
 /// Typed atomic application mutations over one privately owned document lifetime.
 pub mod operations;
 
-/// Bounded cold jobs with immutable captures and supervised worker custody.
-pub mod jobs;
-
 /// Serial capture custody and atomic canonical recording transactions.
 pub mod recording;
 

@@ -5,9 +5,8 @@ use super::*;
 pub(crate) struct Workspace {
     pub(super) files: Rc<RefCell<NativeProjectFiles>>,
     pub(super) offer: Rc<RefCell<Option<RecoveryId>>>,
-    pub(super) render_output: Rc<RefCell<Option<std::sync::Arc<SavePath>>>>,
     pub(super) feedback: Rc<RefCell<Option<crate::console::Status>>>,
-    pub(super) renders: Rc<RefCell<Option<perty_render::owned_patch::jobs::NativeJobs>>>,
+    pub(super) render: Rc<RefCell<Option<render::Export>>>,
     /// A recorded take is neither applied nor discarded.
     pub(super) open_take: Rc<std::cell::Cell<bool>>,
 }
@@ -48,9 +47,8 @@ impl Workspace {
         Self {
             files: Rc::new(RefCell::new(files)),
             offer: Rc::default(),
-            render_output: Rc::default(),
             feedback: Rc::default(),
-            renders: Rc::default(),
+            render: Rc::default(),
             open_take: Rc::default(),
         }
     }

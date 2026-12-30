@@ -1,7 +1,8 @@
 //! Renders an arrangement offline.
 use super::*;
+mod tap;
 
-pub(super) fn start_exact(
+fn start_exact(
     program: &NativeProgram,
     host: HostProfile,
     transfers: SessionTransferLimits,
@@ -53,97 +54,56 @@ pub(super) fn render_block(
     Ok(())
 }
 
-pub(super) fn run_audio(
-    context: &Context,
-    options: &NativeJobRequest,
+/// What one pass of the arrangement gave.
+pub(super) struct Rendered {
+    pub(super) samples: Vec<f32>,
+    /// What it plays without, or none when everything plays.
+    pub(super) missing: Option<String>,
+}
+
+/// Renders the arrangement, or one signal of it, to stereo. Calls `keep_going` with the
+/// percent that is done, and returns `None` when it answers no.
+pub(super) fn render(
+    snapshot: &ProjectSnapshot,
     host: HostProfile,
-) -> std::result::Result<NativeAudioResult, JobError> {
-    let capture = context.capture()?;
-    let snapshot = capture.as_ref();
-    context.progress(JobProgress {
-        stage: JobStage::Preparation,
-        completed: WorkCount::new(0),
-        total: Some(WorkCount::new(
-            usize::try_from(options.shape.frames().as_u64())
-                .map_err(|_| JobError::Limit("offline frame address"))?,
-        )),
-    })?;
-    let requests = selected_sources(snapshot, options)?;
-    context.checkpoint()?;
-    let program = compile(snapshot, &requests, host, options.limits, options.mix)
+    options: &RenderRequest,
+    target: Option<&ObservationTarget>,
+    keep_going: impl Fn(u8) -> bool,
+) -> std::result::Result<Option<Rendered>, JobError> {
+    let count = usize::try_from(options.frames.as_u64())
+        .ok()
+        .and_then(|frames| frames.checked_mul(2))
+        .ok_or(JobError::Limit("offline samples"))?;
+    let placements = selected_sources(snapshot, options)?;
+    if !keep_going(0) {
+        return Ok(None);
+    }
+    let program = compile(snapshot, &placements, host, options.limits, options.mix)
         .map_err(|fault| grid_refusal::compilation(snapshot, &fault))?;
-    if program.dispositions().len() > options.qualifications.get() {
-        return Err(JobError::Limit("native result qualifications"));
+    if !keep_going(0) {
+        return Ok(None);
     }
-    let mut qualifications = Vec::new();
-    qualifications
-        .try_reserve_exact(program.dispositions().len())
-        .map_err(preparation)?;
-    if qualifications.capacity() > options.qualifications.get() {
-        return Err(JobError::Limit("native result qualifications"));
-    }
-    qualifications.extend_from_slice(program.dispositions());
-    let stop = program
-        .notes()
-        .projection()
-        .tempo_map()
-        .position_of(perty_engine::tempo::MusicalTick::new(
-            options.source_stop.as_u64(),
-        ))
-        .map_err(preparation)?;
-    if stop.as_u64() < options.shape.frames().as_u64() {
-        return Err(JobError::Preparation(
-            "offline source stop does not cover requested render".into(),
-        ));
-    }
-    context.checkpoint()?;
-    let (control, mut audio) = start_exact(&program, host, options.transfers)?;
-    let total = usize::try_from(options.shape.frames().as_u64())
-        .map_err(|_| JobError::Limit("offline frame address"))?;
+    let (_control, mut audio) = start_exact(&program, host, options.transfers)?;
+    let mut tap = target
+        .map(|target| tap::Tap::prepare(snapshot, &program, &host, target))
+        .transpose()?;
     let mut samples = Vec::new();
-    samples
-        .try_reserve_exact(
-            total
-                .checked_mul(2)
-                .ok_or(JobError::Limit("offline samples"))?,
-        )
-        .map_err(preparation)?;
-    let mut completed = 0;
-    let mut buffer = [0_f32; 512];
-    context.progress(JobProgress {
-        stage: JobStage::Rendering,
-        completed: WorkCount::new(0),
-        total: Some(WorkCount::new(total)),
-    })?;
-    let block_limit = usize::try_from(host.capabilities().maximum_block_size().as_u64())
-        .map_err(|_| JobError::Limit("offline block size"))?
-        .min(buffer.len() / 2);
-    while completed < total {
-        context.checkpoint()?;
-        let frames = (total - completed).min(block_limit);
-        let block = &mut buffer[..frames * 2];
-        render_block(&mut audio, block)?;
-        samples.extend_from_slice(block);
-        completed += frames;
-        context.progress(JobProgress {
-            stage: JobStage::Rendering,
-            completed: WorkCount::new(completed),
-            total: Some(WorkCount::new(total)),
-        })?;
-        #[cfg(test)]
-        if completed == frames && matches!(options.probe, NativeJobProbe::PauseAfterFirstBlock) {
-            tests::pause_after_first_block();
+    samples.try_reserve_exact(count).map_err(preparation)?;
+    let mut buffer = [0.; 512];
+    while samples.len() < count {
+        let percent = u8::try_from(samples.len().saturating_mul(100) / count).unwrap_or(100);
+        if !keep_going(percent) {
+            return Ok(None);
         }
+        let n = (count - samples.len()).min(buffer.len());
+        match &mut tap {
+            Some(tap) => tap.render(&mut audio, &mut buffer[..n])?,
+            None => render_block(&mut audio, &mut buffer[..n])?,
+        }
+        samples.extend_from_slice(&buffer[..n]);
     }
-    // Cold owners retire outside every DSP call. The registry owns the captured
-    // canonical assets independently of this child stream's fresh engine epoch.
-    drop(audio);
-    drop(control);
-    context.checkpoint()?;
-    Ok(NativeAudioResult {
-        revision: snapshot.revision(),
-        shape: options.shape,
-        artifact: wav::publish(context, options.shape, &samples)?,
-        qualifications,
-    })
+    Ok(Some(Rendered {
+        samples,
+        missing: missing(program.dispositions()),
+    }))
 }

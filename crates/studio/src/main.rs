@@ -11,6 +11,7 @@ mod icons;
 #[cfg(target_os = "linux")]
 mod isolation;
 mod mcp;
+mod new_file;
 mod scripting;
 mod song;
 #[cfg(test)]

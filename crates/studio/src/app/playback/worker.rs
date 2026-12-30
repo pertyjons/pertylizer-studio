@@ -7,7 +7,8 @@ use super::{
 use pattern::pattern;
 use pert_ui::{SendError, UiSender};
 use perty_core::DeviceSampleRate;
-use perty_project::authoring::{jobs::JobError, revision::ProjectRevision};
+use perty_project::authoring::revision::ProjectRevision;
+use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
     PatternLoopPlayback,
     audition::{Audition, CutoffControls},

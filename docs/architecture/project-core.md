@@ -6,7 +6,7 @@ automation, routing, asset references, and intentionally persisted editor
 metadata.
 
 It does not own device configuration, playback position, live voices, meters,
-job progress, frontend interaction state, or prepared DSP caches.
+export progress, frontend interaction state, or prepared DSP caches.
 
 Project I/O is a separate boundary that decodes a versioned envelope, converts
 formats, validates references and invariants, and opens a document. Source

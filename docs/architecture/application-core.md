@@ -7,7 +7,7 @@ commands.
 
 An operation reports its resulting revision, effect, diagnostics, compile
 impact, and affected stable identities. Transactions, optimistic concurrency,
-history, dirty state, save coordination, jobs, and compilation all use the same
+history, dirty state, save coordination, exports, and compilation all use the same
 revision stream.
 
 Runtime session commands and telemetry remain separate from project operations.

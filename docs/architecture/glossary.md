@@ -16,7 +16,7 @@ persisted editor metadata.
 
 **Application Core V2**
 
-The mutation and coordination boundary shared by GUI, MCP, CLI, importers, undo, save, recovery, and jobs. It owns
+The mutation and coordination boundary shared by GUI, MCP, CLI, importers, undo, save, recovery, and exports. It owns
 operations, validation, transactions, revisions, history, and concurrency rules.
 
 **Sound Core V2**
@@ -120,7 +120,7 @@ semantics.
 **Project revision**
 
 A stable version of the canonical document used by history, save, compilation, optimistic concurrency, and
-revision-pinned jobs.
+exports of one revision.
 
 **Runtime session**
 
@@ -134,11 +134,6 @@ A timestamped live or sequenced event such as note, controller, expression, or p
 **Runtime telemetry**
 
 Lossy observations such as meters, scopes, CPU reports, and analyzer output. It must not become persisted project truth.
-
-**Runtime job**
-
-A revision-pinned, cancellable operation such as render, export, or analysis, with progress, diagnostics, and a result
-receipt.
 
 **Semantic project digest**
 

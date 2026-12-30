@@ -24,7 +24,7 @@ impl Files {
             .collect();
         menu.push(MenuItem::submenu(
             "render-job",
-            "WAV export job",
+            "WAV export",
             self.render_items(),
         ));
         menu
@@ -89,33 +89,24 @@ impl Files {
     }
 
     fn render_items(&self) -> Vec<MenuItem> {
-        let mut menu = Vec::new();
-        for (key, label) in [
-            ("render-status", "Show status"),
-            ("render-cancel", "Cancel"),
-            ("render-resolve", "Confirm that leftover files are removed"),
-            ("render-forget", "Release finished job"),
-        ] {
-            let owner = self.owner.clone();
-            let status = self.status.clone();
-            menu.push(MenuItem::new(key, label, move |_| {
-                let (workspace, current) = {
-                    let core = &owner.borrow().core;
-                    (core.workspace.clone(), core.snapshot().revision())
-                };
-                let result = match key {
-                    "render-status" => workspace.render_summary(current),
-                    "render-resolve" => workspace.resolve_render(),
-                    "render-cancel" => workspace.cancel_render(current),
-                    _ => workspace.forget_render(current),
-                };
-                match result {
-                    Ok(message) => status.set(message),
-                    Err(error) => status.error(error.to_string()),
-                }
-            }));
-        }
-        menu
+        type Ask = fn(&crate::document::Workspace) -> String;
+        let items: [(&str, &str, Ask); 2] = [
+            ("render-status", "Show status", |workspace| {
+                workspace.render_summary()
+            }),
+            ("render-cancel", "Cancel", |workspace| {
+                workspace.cancel_render().into()
+            }),
+        ];
+        items
+            .into_iter()
+            .map(|(key, label, ask)| {
+                let (owner, status) = (self.owner.clone(), self.status.clone());
+                MenuItem::new(key, label, move |_| {
+                    status.set(ask(&owner.borrow().core.workspace))
+                })
+            })
+            .collect()
     }
 }
 

@@ -16,7 +16,7 @@ pub use replace::{ReplaceAttempt, ReplaceCompiledAttempt, ReplacementStatus};
 
 use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue};
 use super::observation::ObservationMap;
-use super::{grid_refusal, offline_export, preparation, selected_sources};
+use super::{JobError, JobStage, grid_refusal, offline_export, preparation, selected_sources};
 use crate::owned_patch::{MixPolicy, NativeProgram, compile, missing, sources};
 use perty_core::DeviceSampleRate;
 use perty_engine::{
@@ -44,13 +44,7 @@ use perty_engine::{
     tempo::{MusicalTick, TempoMap},
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime},
 };
-use perty_project::{
-    authoring::{
-        jobs::{JobError, JobStage},
-        revision::ProjectSnapshot,
-    },
-    automation::SongTick,
-};
+use perty_project::{authoring::revision::ProjectSnapshot, automation::SongTick};
 use std::collections::BTreeMap;
 
 const PARAM_BUDGET: PreparedBytes = PreparedBytes::measured(4 << 20);

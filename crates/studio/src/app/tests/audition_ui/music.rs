@@ -1,4 +1,4 @@
-//! Local MCP-05 exercise through the Studio operation adapter and native V2 jobs.
+//! Local MCP-05 exercise through the Studio operation adapter and native WAV exports.
 //! No audio device, external MCP connection or V1 project is involved.
 use super::wav_pcm;
 use crate::{
@@ -9,7 +9,6 @@ use crate::{
 use perty_core::{DeviceSampleRate, Hertz, MidiNote};
 use perty_project::{
     authoring::{
-        jobs::{JobId, JobState},
         operations::{AtomicEdit, HistoryDirection, PatternTarget, ProjectOperation},
         revision::ProjectRevision,
         symbolic::{AuthoredNoteCount, ChordQuality, SymbolicLimits, analyze_pattern},
@@ -85,34 +84,23 @@ fn compose() -> Result<Song, Error> {
     Ok(song)
 }
 
-fn start(song: &Song, path: &Path) -> Result<(JobId, ProjectRevision), Error> {
+fn start(song: &Song, path: &Path) -> Result<ProjectRevision, Error> {
     let revision = song.core.snapshot().revision();
-    let job = song
-        .core
+    song.core
         .render_wav(path, revision.expected(), RATE, SongTick::new(BAR.as_u64()))?;
-    Ok((job, revision))
+    Ok(revision)
 }
 
-fn finish(song: &Song, path: &Path, job: (JobId, ProjectRevision)) -> Result<Vec<u8>, Error> {
-    let workspace = &song.core.workspace;
+fn finish(song: &Song, path: &Path, exported: ProjectRevision) -> Result<Vec<u8>, Error> {
     let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let status = workspace.render_status()?;
-        assert_eq!(status.id, job.0);
-        assert_eq!(status.input, job.1);
-        if status.joined {
-            assert_eq!(
-                status.state,
-                JobState::Succeeded,
-                "{:?}",
-                status.diagnostics
-            );
-            break;
+    let message = loop {
+        if let Some((_, message)) = song.core.workspace.settle_render(exported) {
+            break message;
         }
-        assert!(Instant::now() < deadline, "WAV job timed out");
+        assert!(Instant::now() < deadline, "WAV export timed out");
         std::thread::sleep(Duration::from_millis(5));
-    }
-    workspace.forget_render(workspace.render_status()?.input)?;
+    };
+    assert_eq!(message, format!("Exported {}", path.display()));
     wav_pcm(&std::fs::read(path)?)
 }
 
@@ -194,12 +182,12 @@ fn captured_phrase_follows_mcp_frequency_and_undo() -> Result<(), Error> {
     let node = NodeId::try_from(42_u64)?;
     let receipt = crate::mcp::write_for_test(owner.clone(), node, "/frequency", "512.5")?;
     let second = owner.borrow().core.snapshot().revision();
-    assert_ne!(first.1, second);
+    assert_ne!(first, second);
     assert_eq!(receipt["revision"], second.to_string());
     let a = finish(&owner.borrow(), &original, first)?;
     analyze(&a, Hertz::A4)?;
     let changed = start(&owner.borrow(), &edited)?;
-    assert_eq!(changed.1, second);
+    assert_eq!(changed, second);
     let b = finish(&owner.borrow(), &edited, changed)?;
     analyze(&b, Hertz::new(512.5)?)?;
     assert_ne!(a, b);
@@ -208,8 +196,8 @@ fn captured_phrase_follows_mcp_frequency_and_undo() -> Result<(), Error> {
         .core
         .change_history(second.expected(), HistoryDirection::Undo)?;
     let undo = start(&owner.borrow(), &restored)?;
-    assert_ne!(undo.1, first.1);
-    assert_ne!(undo.1, second);
+    assert_ne!(undo, first);
+    assert_ne!(undo, second);
     let c = finish(&owner.borrow(), &restored, undo)?;
     assert!(a == c, "Undo changed the rendered PCM");
     analyze(&c, Hertz::A4)?;
