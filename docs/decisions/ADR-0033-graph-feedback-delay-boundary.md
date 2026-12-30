@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 8/9 |
 | Created | 2026-09-10 |
-| Last reviewed | 2026-09-10 |
+| Last reviewed | 2026-12-30 |
 | Related | ADR-0001, ADR-0005, ADR-0037, ADR-0050, SOUND-INV-036 |
 | Supersedes | — |
 | Superseded by | — |
@@ -114,8 +114,13 @@ transport/voice lifetime checks passed before the implementation commit.
 
 Clause 3 says that modulation bindings cannot acquire a cut. They have since acquired one.
 A modulation route with the `PreviousQuantum` timing reads its source one quantum later, and
-project lowering chooses it when a route would close a cycle. It is separate from the
-`FeedbackDelay` boundary. Audio, gate and control cables still need that boundary, and the
-prepass of modulation still cannot follow it, because no source there may read audio. The
+project lowering chooses it when a route would close a cycle. The
 [Sound Core specification](../specs/spec-sound-core-render-contract.md) states the rule.
 No record decided it.
+
+## Amendment, 2026-12-30
+
+The `FeedbackDelay` node is removed. Only engine tests ever built one: no module, project or
+view could make a loop of cables. Every cycle of cables is refused, as clause 1 says for
+ordinary cables. Clauses 2 to 6 no longer apply. Whoever adds feedback between modules can
+start from them.

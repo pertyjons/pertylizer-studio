@@ -1674,13 +1674,9 @@ fn lower(
                 .iter()
                 .filter(|port| port.direction() == crate::validate::PortDirection::Input);
             for (index, port) in declared.enumerate() {
-                let arrivals = if matches!(kind, IrNodeKind::FeedbackDelay) {
-                    &[][..]
-                } else {
-                    edges_into
-                        .get(&(*id, port.id()))
-                        .map_or(&[][..], Vec::as_slice)
-                };
+                let arrivals = edges_into
+                    .get(&(*id, port.id()))
+                    .map_or(&[][..], Vec::as_slice);
                 let mut source = None;
                 for (edge, from, outlet) in arrivals {
                     if let Some(buffer) = aligned
@@ -2232,41 +2228,6 @@ fn lower(
         fault: routing_fault,
     } = routing.finish(ir, plan_id);
     fault = fault.or(routing_fault);
-
-    // Capture boundaries after every graph read. The arena includes these reads when
-    // deciding liveness and in-place reuse; history itself is outside the arena.
-    for id in &order {
-        if ir.node(*id).map(|node| node.kind()) != Some(IrNodeKind::FeedbackDelay) {
-            continue;
-        }
-        let Some((edge, from, outlet)) = edges_into
-            .get(&(*id, PortId::FIRST))
-            .and_then(|arrivals| arrivals.first())
-        else {
-            continue;
-        };
-        let (Some(mut source), Some(node)) = (
-            slots
-                .get(from)
-                .copied()
-                .and_then(|base| ir.routed_output(*from, *outlet, base)),
-            node_slots.get(id).copied(),
-        ) else {
-            fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id }));
-            continue;
-        };
-        if let Some(conversion) = converted.get(edge) {
-            source = state.widen(
-                source,
-                ChannelLayout::Stereo,
-                *edge,
-                *conversion,
-                NodeRole::Global,
-                warnings,
-            );
-        }
-        state.ops.push(PlanOp::FeedbackWrite { node, source });
-    }
 
     let mut delayed_modulation_voices = Vec::new();
     let mut next_delayed_slot = 0_usize;

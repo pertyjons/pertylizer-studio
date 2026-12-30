@@ -81,7 +81,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0030 | Public facade and compatibility surface | Deferred | Before 10E | — | First consumer 10E; Approved audited removals in ADR-0101; exact facade exports before accepting adapter |
 | ADR-0031 | Supported build and release matrix | Deferred | 0B/12 | — | First consumer 12; Existing matrix retained; Linux priority; ratify cutover packaging and physical qualification before Phase 12 |
 | ADR-0032 | Sample-time and event-timestamp model | Accepted | 0A/3 | [ADR](ADR-0032-sample-time-and-event-timestamps.md) | Engine time, plan position, epoch and provenance; amended by ADR-0043 and ADR-0053 |
-| ADR-0033 | Graph feedback and delay-boundary rule | Accepted | 8/9 | [Record](ADR-0033-graph-feedback-delay-boundary.md) | A cycle needs an explicit one-quantum feedback node; `SOUND-INV-036` |
+| ADR-0033 | Graph feedback and delay-boundary rule | Accepted | 8/9 | [Record](ADR-0033-graph-feedback-delay-boundary.md) | Amended: every cycle of cables is refused. |
 | ADR-0034 | Track, source, and channel ownership | Accepted | 0B/10A | [ADR](ADR-0034-track-source-channel-ownership.md) | Explicit typed bindings; STATE contract |
 | ADR-0035 | Transaction and concurrency semantics | Accepted | 0B/10B | [ADR](ADR-0035-atomic-application-operations.md) | Atomic mutation and instance-qualified revision/result contract; APP contract |
 | ADR-0036 | Audio device and input lifecycle | Accepted | 0B/9 | [ADR](ADR-0036-audio-device-and-input-lifecycle.md) | Device lifecycle per connection generation, stopped-only reconfiguration and explicit recovery; IO contract; production timing remains gated |

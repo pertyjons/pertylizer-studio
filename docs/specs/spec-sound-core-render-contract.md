@@ -91,8 +91,7 @@ storage assigned to compiled signal lifetimes.
    decided by what it moves rather than by which payload carried it, per
    SOUND-INV-016.
 7. **SOUND-INV-007 — Graph validation.** Compilation refuses unknown nodes or
-   ports, wrong directions/domains, illegal fan-in, cycles without an explicit
-   feedback boundary (`SOUND-INV-036`), missing required
+   ports, wrong directions/domains, illegal fan-in, cycles, missing required
    output structure, and any channel-layout mismatch no permitted conversion
    resolves, with path-local structured diagnostics. Layout refusal happens
    before admission reports resources, so the renderer never receives a plan
@@ -1558,8 +1557,8 @@ A node kind's declaration carries a **latency**, a **tail** and a **history**, e
 of the kind's authored values and the stream's rate, in frames of plan time and independent of
 the host's block. The latency is the lookahead the kind imposes on every path through it,
 which `SOUND-INV-035` compensates. `Latency` declares its authored frames, `Limiter` its
-look-ahead line, `Convolver` its fixed partition latency, `PhaseVocoder` and `SpectralBlur`
-their FFT size minus one, and `FeedbackDelay` one quantum. Every other kind declares zero. The
+look-ahead line, `Convolver` its fixed partition latency, and `PhaseVocoder` and `SpectralBlur`
+their FFT size minus one. Every other kind declares zero. The
 tail is how long the kind's output outlasts its audio input — the frames after the input falls
 silent within which the kind's own rule says its output has decayed below −60 dB of what it
 was — and it is `Some(0)` for a kind whose output is a function of its input frame or which
@@ -1867,7 +1866,7 @@ For each supported factor, these hold against the base sample rate, fs.
 - Exercise unsupported crossings, excessive rates, arithmetic overflow and resource
   budget refusals before rendering.
 
-### SOUND-INV-036 — Sidechains and explicit feedback boundaries
+### SOUND-INV-036 — Sidechains and cycles
 
 A compressor has stereo main input at port 0 and stereo detector input at port 1. Its authored
 settings validate their threshold, ratio, attack, release, makeup, mix and detector-filter
@@ -1894,39 +1893,12 @@ automation lane, a Mod Matrix row, a Mod Grid module or cable, or a sidechain. E
 named in the program's dispositions. A project where nothing can play is refused with the
 first reason.
 
-The explicit native `FeedbackDelay` boundary follows
-[ADR-0033](../decisions/ADR-0033-graph-feedback-delay-boundary.md). Its node and sole input
-source are shared, outside voice scope, and its ports carry stereo; a mono source receives the
-normal explicit widening. The compiler validates every cable but cuts incoming boundary cables
-from current-quantum ordering. The node reads its previous quantum's history; a deferred
-`FeedbackWrite` captures its input only after the graph's reads. That capture is an arena
-read, so liveness and the last-read condition prohibit earlier in-place mutation of its
-source. History and capture metadata are admitted before rendering. No topology work or
-allocation runs in either phase of the boundary.
-
-A modulation route has a cut of its own. Lowering gives a route the
+Every cycle of cables is refused. Lowering gives a route the
 `ModulationTiming::PreviousQuantum` timing when it would close a cycle of current-quantum
 routes, so its target reads the source one quantum later.
 
-Every remaining cycle is refused. A boundary in a modulation source's transitive prepass
-dependencies is refused. The boundary is exactly `Q` plan frames and requires explicit
-`Decline`; automatic compensation is refused rather than changing loop travel. Its node timing
-reports `Q`, and `feedback_boundaries()` identifies these boundaries separately. When that
-list is nonempty, path bounds describe one traversal of the cut graph, rooted at zero on each
-boundary output. They do not claim a finite age bound for recurring signal. `added_latency`
-retains the adapter `Q` plus the maximum current-traversal output path; `offline_trim()`
-remains adapter `Q`. The tail is unknown. A host must not treat traversal diagnostics as an
-overall recurrence or automatic host compensation claim.
-
-Fresh renderers have zero history. Shared boundary history survives voice steals,
-releases and same-plan transport relocation; suspending advancement retains it,
-and replacing the renderer starts fresh. A future live flush or panic operation
-must explicitly define shared-state clearing rather than treating a seek as one.
-
-Falsifiers include a detector reading the previous callback, callback-dependent
-recurrence, an implicit cut through an ordinary delay, an overwritten capture source,
-a silent cable selecting the unpatched fallback, a charge below allocated history,
-or a finite composed-tail claim for a recurrence.
+Falsifiers include a detector reading the previous callback, an accepted cycle of cables,
+or a silent cable selecting the unpatched fallback.
 
 ### SOUND-INV-037 — Terminating stages, master inserts and meter taps
 
@@ -2044,7 +2016,7 @@ explicit activation.
 | SOUND-INV-033 | `only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames` (every kind's latency and tail), `a_distortion_shapes_each_sample_by_v1s_law_bit_for_bit`, `a_delay_reads_writes_and_blends_by_v1s_law_bit_for_bit` (Mono), `delay_impulses_reach_the_authored_frame_and_channel`, `a_delay_decays_below_60_db_within_its_declared_tail`, `an_instrument_scope_delays_line_survives_a_stolen_voice`, `a_delays_history_is_charged_as_the_renderer_allocates_it`. |
 | SOUND-INV-034 | `a_post_fader_send_forms_v1s_gain_in_v1s_order_bit_for_bit`, `a_pre_fader_send_is_the_signal_times_the_level_and_its_mute_silences_it_from_its_sample`, `a_bus_send_taps_the_clipped_output_and_a_chain_renders_v1s_laws_in_order`, `two_buses_sending_into_each_other_are_refused_naming_a_closing_cable`, `the_mixer_scopes_are_held_to_their_shape_by_name`, `admission_counts_buses_and_the_busiest_channels_sends_from_the_plan`, `slice2_return_buses_sends_and_return_sidechains` (lowering, with a muted channel). |
 | SOUND-INV-035 | `unequal_paths_arrive_aligned_and_report_the_scheduled_delay`, `declining_compensation_preserves_and_reports_the_skew`, `serial_latencies_sum_and_an_unconnected_latency_does_not_reach_output`, `path_latency_overflow_is_refused_by_node`, `compensation_charges_its_stereo_history_and_inserted_record`, `a_steal_resets_authored_and_inserted_latency_histories_for_only_the_taken_instance`, `a_latency_reset_invalidates_history_without_clearing_the_line`, `every_decimation_phase_meets_the_delay_tail_dc_and_alias_contract` (oversampling). |
-| SOUND-INV-036 | `detector_changes_gain_without_becoming_an_audible_input`, `detector_latency_aligns_main_audio_and_is_independent_of_callback_size`, `a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_reset`, `muted_source_changes_a_second_channels_detector_between_pre_and_post_fader`, `recurrence_has_exact_quantum_delay_under_every_partition_and_declaration_order`, `automatic_compensation_and_unbroken_cycles_are_refused_by_identity`. `compressor_follows_its_gain_law_with_both_detectors` compares every sample with the written law. |
+| SOUND-INV-036 | `detector_changes_gain_without_becoming_an_audible_input`, `detector_latency_aligns_main_audio_and_is_independent_of_callback_size`, `a3_10_compressor_has_zero_gain_reduction_on_quiet_audio_after_startup_and_reset`, `muted_source_changes_a_second_channels_detector_between_pre_and_post_fader`, `a_cycle_is_refused_and_the_closing_edge_is_named`. `compressor_follows_its_gain_law_with_both_detectors` compares every sample with the written law. |
 | SOUND-INV-037 | `voice_amplifier_uses_unity_for_unpatched_cv_and_clamps_negative_cv`, `voice_amplifier_stereo_inlets_preserve_channels_with_unpatched_mono_in`, `control_mixer_sums_control_channels_and_applies_optional_limiter`, `voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets`, `channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant`, `b5_per_instance_voice_taps_stream_distinct_voices_across_1x_2x_4x_zero_alloc`. `voice_output_limits_by_its_declared_law` compares the three limiting laws with expected values. |
 | SOUND-INV-038 | `literal_frames_pin_half_sum_headroom_subnormals_and_channel_symmetry_without_heap`, `unpatched_input_writes_defined_silence`, `mono_audio_is_identical_under_whole_and_irregular_host_partitions`, `a_stereo_edge_without_the_explicit_fold_still_refuses`. |
 

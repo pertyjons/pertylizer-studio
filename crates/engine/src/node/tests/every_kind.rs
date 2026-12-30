@@ -759,7 +759,6 @@ pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::Compressor {
             settings: crate::dynamics::CompressorSettings::default(),
         },
-        IrNodeKind::FeedbackDelay,
         IrNodeKind::Amplifier,
         IrNodeKind::Monitor,
         IrNodeKind::VoiceAmplifier {

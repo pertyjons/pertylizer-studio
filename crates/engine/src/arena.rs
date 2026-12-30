@@ -172,9 +172,9 @@ fn accesses(op: &PlanOp) -> ([Option<usize>; MAX_INPUTS], Option<usize>) {
             (*step.inputs()).map(|slot| slot.map(BufferSlot::index)),
             Some(step.out().index()),
         ),
-        PlanOp::Output { source }
-        | PlanOp::FeedbackWrite { source, .. }
-        | PlanOp::CaptureModulation { source, .. } => (single(source.index()), None),
+        PlanOp::Output { source } | PlanOp::CaptureModulation { source, .. } => {
+            (single(source.index()), None)
+        }
         PlanOp::Modulate(step) => match step.source() {
             Some(source) => (single(source.index()), None),
             None => ([None; MAX_INPUTS], None),
@@ -192,10 +192,7 @@ fn accesses(op: &PlanOp) -> ([Option<usize>; MAX_INPUTS], Option<usize>) {
 const fn in_place_safe(op: &PlanOp) -> bool {
     match op {
         PlanOp::Node(step) => step.in_place_safe(),
-        PlanOp::Output { .. }
-        | PlanOp::Modulate(_)
-        | PlanOp::FeedbackWrite { .. }
-        | PlanOp::CaptureModulation { .. } => false,
+        PlanOp::Output { .. } | PlanOp::Modulate(_) | PlanOp::CaptureModulation { .. } => false,
     }
 }
 
@@ -481,9 +478,9 @@ pub(crate) fn rewrite(ops: &mut [PlanOp], mapping: &[BufferSlot], regions: &[Buf
                 step.remap_auxiliary(step.auxiliary().map(|slot| slot.map(physical)));
                 step.remap(physical(step.out()), inputs, regions);
             }
-            PlanOp::Output { source }
-            | PlanOp::FeedbackWrite { source, .. }
-            | PlanOp::CaptureModulation { source, .. } => *source = physical(*source),
+            PlanOp::Output { source } | PlanOp::CaptureModulation { source, .. } => {
+                *source = physical(*source)
+            }
             PlanOp::Modulate(step) => {
                 if let Some(source) = step.source() {
                     step.remap(physical(source));

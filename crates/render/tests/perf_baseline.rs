@@ -32,7 +32,6 @@ struct PlanMetrics {
     node_ops: usize,
     modulate_ops: usize,
     capture_ops: usize,
-    feedback_ops: usize,
     prepared_nodes: usize,
     instance_groups: usize,
     sum_groups: usize,
@@ -59,7 +58,6 @@ impl PlanMetrics {
         let mut node_ops = 0_usize;
         let mut modulate_ops = 0_usize;
         let mut capture_ops = 0_usize;
-        let mut feedback_ops = 0_usize;
         let mut kernel_counts: BTreeMap<String, usize> = BTreeMap::new();
         let prepared = plan.prepared_nodes();
         for op in plan.ops() {
@@ -72,7 +70,6 @@ impl PlanMetrics {
                 }
                 PlanOp::Modulate(_) => modulate_ops += 1,
                 PlanOp::CaptureModulation { .. } => capture_ops += 1,
-                PlanOp::FeedbackWrite { .. } => feedback_ops += 1,
                 PlanOp::Output { .. } => {}
             }
         }
@@ -83,7 +80,6 @@ impl PlanMetrics {
             node_ops,
             modulate_ops,
             capture_ops,
-            feedback_ops,
             prepared_nodes: prepared.len(),
             instance_groups: plan.instance_groups().len(),
             sum_groups: plan.sum_groups().len(),
@@ -481,14 +477,13 @@ fn corpus_and_scaling_baseline_benchmark() -> Result<(), Box<dyn std::error::Err
 
         let pred = program.plan().predicted_quantum_cost_ratio().as_f32();
         println!(
-            "{label:24} | voices={:3} grants={:2} ops={:5} node_ops={:5} mod={:4} cap={:4} fb={:2} prep={:3} inst_g={:3} sums={:3} params={:5}({:3}a) taps={:4}({:3}a) arena={:8} bufs={:5} pred={:4.2}xRT",
+            "{label:24} | voices={:3} grants={:2} ops={:5} node_ops={:5} mod={:4} cap={:4} prep={:3} inst_g={:3} sums={:3} params={:5}({:3}a) taps={:4}({:3}a) arena={:8} bufs={:5} pred={:4.2}xRT",
             metrics.voice_instances,
             metrics.voice_group_grants,
             metrics.total_ops,
             metrics.node_ops,
             metrics.modulate_ops,
             metrics.capture_ops,
-            metrics.feedback_ops,
             metrics.prepared_nodes,
             metrics.instance_groups,
             metrics.sum_groups,

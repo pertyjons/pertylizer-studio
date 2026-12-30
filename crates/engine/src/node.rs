@@ -1829,7 +1829,6 @@ pub enum NodeKindId {
     /// Stereo dynamics with a current-quantum sidechain input.
     Compressor,
     /// Explicit shared feedback history.
-    FeedbackDelay,
     /// An amplifier driven by a control input.
     Amplifier,
     /// A low-pass filter.
@@ -2942,7 +2941,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 115] = [
+static DECLARED: [&NodeDeclaration; 114] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &MONO_SUM,
@@ -3046,7 +3045,6 @@ static DECLARED: [&NodeDeclaration; 115] = [
     &DELAY,
     &LATENCY,
     &COMPRESSOR,
-    &FEEDBACK_DELAY,
     &SAMPLER,
     &NOTE_SAMPLER,
     &LFO,
@@ -7667,7 +7665,6 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Delay { .. } => Some(&DELAY),
         IrNodeKind::Latency { .. } => Some(&LATENCY),
         IrNodeKind::Compressor { .. } => Some(&COMPRESSOR),
-        IrNodeKind::FeedbackDelay => Some(&FEEDBACK_DELAY),
         IrNodeKind::Sampler { .. } => Some(&SAMPLER),
         IrNodeKind::NoteSampler { .. } => Some(&NOTE_SAMPLER),
         IrNodeKind::Filter { .. } => Some(&FILTER),
@@ -7818,7 +7815,6 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Latency { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor),
-        IrNodeKind::FeedbackDelay => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Sampler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::NoteSampler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
@@ -8174,7 +8170,6 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
-        IrNodeKind::FeedbackDelay => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Filter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -8353,7 +8348,6 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.state_bytes),
-        IrNodeKind::FeedbackDelay => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Envelope { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -8427,49 +8421,6 @@ fn prepare_compressor(
         release,
         high_pass,
     })
-}
-
-/// An explicit state boundary. Input is captured by a deferred plan operation.
-static FEEDBACK_DELAY: NodeDeclaration = NodeDeclaration {
-    id: NodeKindId::FeedbackDelay,
-    name: "feedback_delay",
-    kernel: kernels::FEEDBACK_READ,
-    ports: &[
-        PortSpec::new(
-            crate::ir::PortId::FIRST,
-            PortDirection::Input,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-        PortSpec::new(
-            crate::ir::PortId::FIRST,
-            PortDirection::Output,
-            SignalDomain::Audio,
-            ChannelLayout::Stereo,
-        ),
-    ],
-    controls: &[],
-    in_place_safe: false,
-    note_control: None,
-    taps: &[],
-    prepare: prepare_feedback,
-    timing: feedback_timing,
-    prepared_bytes: 0,
-    state_bytes: 0,
-};
-fn prepare_feedback(
-    _: NodeId,
-    _: IrNodeKind,
-    _: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    Ok(PreparedNode::FeedbackDelay)
-}
-fn feedback_timing(_: IrNodeKind, _: SampleRate) -> NodeTiming {
-    NodeTiming {
-        latency: FrameCount::QUANTUM,
-        tail: None,
-        history: FrameCount::QUANTUM,
-    }
 }
 
 /// Stereo observation uses the same copy kernel and host subscription as the mono tap.

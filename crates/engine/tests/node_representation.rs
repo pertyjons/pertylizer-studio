@@ -239,10 +239,7 @@ fn a_gain_reading_its_own_slot_scales_rather_than_silences() {
             .copied()
             .flatten()
             .is_some_and(|input| input == step.out()),
-        PlanOp::Output { .. }
-        | PlanOp::Modulate(_)
-        | PlanOp::FeedbackWrite { .. }
-        | PlanOp::CaptureModulation { .. } => false,
+        PlanOp::Output { .. } | PlanOp::Modulate(_) | PlanOp::CaptureModulation { .. } => false,
     });
     assert!(
         merged,
@@ -328,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 107] = [
+    const DECLARED: [(&str, &str); 106] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("Lfo { .. }", "LFO"),
@@ -415,7 +412,6 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Delay { .. }", "DELAY"),
         ("Latency { .. }", "LATENCY"),
         ("Compressor { .. }", "COMPRESSOR"),
-        ("FeedbackDelay", "FEEDBACK_DELAY"),
         ("Sampler { .. }", "SAMPLER"),
         ("NoteSampler { .. }", "NOTE_SAMPLER"),
         ("Envelope { .. }", "ENVELOPE"),
@@ -1315,7 +1311,6 @@ fn discovery_and_validation_describe_the_same_ports() {
                 play_mode: perty_engine::sample::PlayMode::Sustain,
                 direction: perty_engine::sample::PlayDirection::Forward,
             },
-            NodeKindId::FeedbackDelay => IrNodeKind::FeedbackDelay,
             NodeKindId::Compressor => IrNodeKind::Compressor {
                 settings: perty_engine::dynamics::CompressorSettings::default(),
             },
@@ -1376,7 +1371,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        115,
+        114,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

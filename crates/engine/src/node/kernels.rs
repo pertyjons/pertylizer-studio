@@ -483,8 +483,6 @@ pub fn decimator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
 }
 /// Stereo compressor with explicit detector routing.
 pub const COMPRESSOR: Kernel = Kernel(compressor);
-/// Read a shared boundary's previous quantum.
-pub const FEEDBACK_READ: Kernel = Kernel(feedback_read);
 /// The low-frequency oscillator's kernel (`SOUND-INV-027`).
 pub const LFO: Kernel = Kernel(lfo);
 /// The bounded, prepared YAMS VM.
@@ -525,7 +523,6 @@ pub enum PreparedNode {
     },
 
     /// An explicit quantum feedback boundary.
-    FeedbackDelay,
     /// Immutable VM code, identity seed and evaluation rate.
     Script {
         program: crate::script::ScriptSlot,
@@ -2205,7 +2202,7 @@ impl NodeState {
                     held: false,
                 }
             }
-            PreparedNode::FeedbackDelay | PreparedNode::VoiceAmplifier { .. } => Self::Stateless,
+            PreparedNode::VoiceAmplifier { .. } => Self::Stateless,
             PreparedNode::VoiceOutput { .. } => Self::VoiceOutput(Default::default()),
             PreparedNode::Silence
             | PreparedNode::Amplifier
@@ -2528,7 +2525,6 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         PreparedNode::Decimator(rate) => rate.history(),
         PreparedNode::Latency { frames } => *frames,
         PreparedNode::Script { delay_frames, .. } => *delay_frames,
-        PreparedNode::FeedbackDelay => crate::time::QUANTUM_FRAMES as usize,
         _ => 0,
     }
 }
@@ -2824,7 +2820,6 @@ pub(crate) fn authored_value(
         | PreparedNode::Amplifier
         | PreparedNode::UnisonSum { .. }
         | PreparedNode::Copy
-        | PreparedNode::FeedbackDelay
         | PreparedNode::VoiceOutput { .. }
         | PreparedNode::Compressor { .. }
         | PreparedNode::Script { .. } => None,
@@ -8224,15 +8219,6 @@ pub fn compressor(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         if let Some(out) = io.out.get_mut(index..index + 2) {
             out[0] = finite_or_zero(left * (1.0 - mix) + (left * gain) * mix);
             out[1] = finite_or_zero(right * (1.0 - mix) + (right * gain) * mix);
-        }
-    }
-}
-
-/// Read all old history before any boundary writes this quantum's signal.
-pub fn feedback_read(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
-    for index in 0..io.out.len() {
-        if let Some(out) = io.out.get_mut(index) {
-            *out = io.history.get(index).copied().unwrap_or(0.0);
         }
     }
 }

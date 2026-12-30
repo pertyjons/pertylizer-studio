@@ -63,7 +63,6 @@ impl EdgeLatency {
 #[must_use]
 pub struct PathLatencies {
     policy: CompensationPolicy,
-    feedback: Vec<NodeId>,
     paths: Vec<PathLatency>,
     edges: Vec<EdgeLatency>,
     output: FrameCount,
@@ -76,7 +75,6 @@ impl Default for PathLatencies {
     fn default() -> Self {
         Self {
             policy: CompensationPolicy::default(),
-            feedback: Vec::new(),
             paths: Vec::new(),
             edges: Vec::new(),
             output: FrameCount::ZERO,
@@ -90,11 +88,6 @@ impl Default for PathLatencies {
 impl PathLatencies {
     pub const fn policy(&self) -> CompensationPolicy {
         self.policy
-    }
-    /// Explicit Q-frame boundaries. With any boundary, paths describe one cut-graph
-    /// traversal, not the age of recurring content (ADR-0033).
-    pub fn feedback_boundaries(&self) -> &[NodeId] {
-        &self.feedback
     }
     pub fn paths(&self) -> &[PathLatency] {
         &self.paths
@@ -116,14 +109,10 @@ impl PathLatencies {
         self.compensation_history
     }
     pub(crate) fn prepared_bytes(&self) -> u64 {
-        (self.feedback.len() as u64)
-            .saturating_mul((size_of::<NodeId>() + size_of::<crate::plan::PlanOp>()) as u64)
+        (self.paths.len() as u64)
+            .saturating_mul(size_of::<PathLatency>() as u64)
             .saturating_add(
-                (self.paths.len() as u64)
-                    .saturating_mul(size_of::<PathLatency>() as u64)
-                    .saturating_add(
-                        (self.edges.len() as u64).saturating_mul(size_of::<EdgeLatency>() as u64),
-                    ),
+                (self.edges.len() as u64).saturating_mul(size_of::<EdgeLatency>() as u64),
             )
     }
 }
@@ -221,10 +210,7 @@ pub(crate) fn analyze(
                 compensation: if align { skew } else { FrameCount::ZERO },
             });
         }
-        let own = if matches!(kind, IrNodeKind::FeedbackDelay) {
-            result.feedback.push(*id);
-            FrameCount::ZERO
-        } else {
+        let own = {
             let factor = ir.scope_rate(node.scope());
             let effective = factor.effective(rate).unwrap_or(rate);
             let frames = crate::node::timing_of(kind, effective).latency.as_u64();
@@ -284,7 +270,6 @@ pub(crate) fn analyze(
             bytes: crate::quantities::PreparedBytes::measured(history),
         });
     }
-    result.feedback.sort_unstable();
     for (_, position) in &index.nodes {
         if let Some(path) = index.paths.get(*position).copied().flatten() {
             result.paths.push(path);
@@ -314,11 +299,7 @@ impl<'a> LatencyIndex<'a> {
             paths: vec![None; ir.nodes().len()],
         };
         for (position, edge) in ir.edges().iter().enumerate() {
-            if edge.domain() != SignalDomain::Event
-                && !out
-                    .node(edge.to().0)
-                    .is_some_and(|node| matches!(node.kind(), IrNodeKind::FeedbackDelay))
-            {
+            if edge.domain() != SignalDomain::Event {
                 out.incoming.push((position, edge));
             }
         }

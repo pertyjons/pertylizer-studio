@@ -57,13 +57,11 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
             IrNodeKind::SpectralBlur { settings } => {
                 FrameCount::new((settings.fft_size.size() - 1) as u64)
             }
-            IrNodeKind::FeedbackDelay => FrameCount::QUANTUM,
             _ => FrameCount::ZERO,
         };
         assert_eq!(timing.latency, expected_latency, "{kind:?}");
         let expected_tail = match kind {
-            IrNodeKind::FeedbackDelay
-            | IrNodeKind::Filter { .. }
+            IrNodeKind::Filter { .. }
             | IrNodeKind::Envelope { .. }
             | IrNodeKind::AuxEnvelope { .. }
             | IrNodeKind::Sampler { .. }
@@ -166,7 +164,6 @@ fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
                 | IrNodeKind::PadSynth { .. }
                 | IrNodeKind::Fooglers { .. }
                 | IrNodeKind::AdditiveOsc { .. }
-                | IrNodeKind::FeedbackDelay
         );
         assert_eq!(timing.history > FrameCount::ZERO, keeps_history, "{kind:?}");
     }

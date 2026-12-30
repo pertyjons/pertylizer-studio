@@ -225,9 +225,7 @@ fn one_over_subscribed_input_produces_one_diagnostic() {
 
 #[test]
 fn a_cycle_is_refused_and_the_closing_edge_is_named() {
-    // Two gains feeding each other. ADR-0033 owns the delay-boundary rule that would
-    // let a cycle be scheduled; it is `Proposed`, so every cycle is refused and the
-    // diagnostic promises nothing about breaking it.
+    // Two gains feeding each other. Every cycle is refused (ADR-0033).
     let ir = GraphIr::builder()
         .node(
             GAIN,
@@ -825,7 +823,6 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
         tempo_sync: None,
         seed: None,
     } => IrNodeKind::Lfo { .. },
-    IrNodeKind::FeedbackDelay => IrNodeKind::FeedbackDelay,
     IrNodeKind::VoiceAmplifier { level: perty_engine::quantities::Amplitude::UNITY, pan: perty_engine::controller::BipolarValue::ZERO, cv_bipolar: false } => IrNodeKind::VoiceAmplifier { .. },
     IrNodeKind::VoiceOutput { master: perty_engine::quantities::NormalizedValue::FULL, pan: perty_engine::controller::BipolarValue::ZERO, muted: false, limiting: perty_engine::output::OutputLimiting::SoftKnee, dither: false } => IrNodeKind::VoiceOutput { .. },
     IrNodeKind::StereoVelocityScaler { sensitivity: perty_engine::quantities::NormalizedValue::FULL } => IrNodeKind::StereoVelocityScaler { .. },
@@ -931,7 +928,6 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::VariableDistortion { .. }
                 | IrNodeKind::Delay { .. }
                 | IrNodeKind::Compressor { .. }
-                | IrNodeKind::FeedbackDelay
                 | IrNodeKind::StereoMonitor
                 | IrNodeKind::StereoVelocityScaler { .. }
                 | IrNodeKind::LaneGate { .. }

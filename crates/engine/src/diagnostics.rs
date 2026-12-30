@@ -88,12 +88,6 @@ pub enum CompileError {
     /// No process-local plan identity remains; no plan may alias an older one.
     #[error("plan identity space is exhausted")]
     PlanIdentityExhausted,
-    /// An explicit feedback boundary violates its admitted ownership or timing rule.
-    #[error("feedback boundary {node}: {reason}")]
-    FeedbackBoundary {
-        node: crate::ir::NodeId,
-        reason: &'static str,
-    },
     #[error("{node} script source at {span:?}: {reason}")]
     ScriptBinding {
         node: crate::ir::NodeId,
@@ -552,9 +546,7 @@ pub enum CompileError {
 
     /// The graph has a cycle.
     ///
-    /// Phase 2 refuses every cycle rather than scheduling one. ADR-0033 owns the
-    /// delay-boundary rule that would relax this and is `Proposed`, so the message
-    /// deliberately promises no way to break the cycle: there is not one yet.
+    /// Every cycle is refused (ADR-0033).
     ///
     /// It names the edge that closes the cycle and the node re-entered rather than
     /// listing the whole cycle, because this error is `Copy` and a list would put an

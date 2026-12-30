@@ -914,8 +914,6 @@ pub enum IrNodeKind {
         /// The feedback high cut, `0` at a 200 Hz corner through `1` at 20 kHz.
         tone: NormalizedValue,
     },
-    /// Explicit shared stereo history boundary of one quantum (ADR-0033).
-    FeedbackDelay,
     /// Stereo compressor with a separately routed detector.
     Compressor {
         /// Validated authored dynamics and detector configuration.
@@ -3222,7 +3220,6 @@ impl GraphIr {
             | IrNodeKind::ControlSum
             | IrNodeKind::StereoToMono
             | IrNodeKind::Latency { .. }
-            | IrNodeKind::FeedbackDelay
             | IrNodeKind::Monitor
             | IrNodeKind::StereoMonitor
             | IrNodeKind::AudioInput { .. }

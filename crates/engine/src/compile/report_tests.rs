@@ -26,7 +26,7 @@ fn profile(layout: ChannelLayout, hz: f32, advisory: bool) -> HostProfile {
     .unwrap();
     HostProfile::new(p.capabilities(), l).unwrap()
 }
-fn feedback(bad_filter: bool) -> GraphIr {
+fn latency(bad_filter: bool) -> GraphIr {
     let mut b = GraphIr::builder().declaring(PlanDeclarations {
         compensation: CompensationPolicy::Decline,
         ..PlanDeclarations::default()
@@ -38,7 +38,6 @@ fn feedback(bad_filter: bool) -> GraphIr {
                 level: Amplitude::UNITY,
             },
         ),
-        (2, IrNodeKind::FeedbackDelay),
         (3, IrNodeKind::Mix),
         (4, IrNodeKind::Output),
         (
@@ -57,7 +56,7 @@ fn feedback(bad_filter: bool) -> GraphIr {
     ] {
         b = b.node(NodeId::new(id), kind, ExecutionScope::Global);
     }
-    for (a, z) in [(1, 5), (5, 3), (2, 3), (3, 2), (3, 4)] {
+    for (a, z) in [(1, 5), (5, 3), (3, 4)] {
         b = b.connect(
             (NodeId::new(a), PortId::FIRST),
             (NodeId::new(z), PortId::FIRST),
@@ -165,8 +164,8 @@ fn fixed_rows_match_all_original_formulas_and_complete_reports() {
         .build()
         .unwrap();
     let graphs = [
-        feedback(false),
-        feedback(true),
+        latency(false),
+        latency(true),
         sample,
         empty,
         voice(),
@@ -216,7 +215,7 @@ fn fixed_rows_match_all_original_formulas_and_complete_reports() {
 }
 #[test]
 fn custom_rows_and_duplicate_latency_contributors_preserve_sequence_and_equality() {
-    let ir = feedback(false);
+    let ir = latency(false);
     let p = profile(ChannelLayout::Mono, 48_000.0, false);
     let inline = build_report(&ir, &p, 0, 0, 0, None, 0);
     let custom = ResourceReport::new(

@@ -487,3 +487,58 @@ fn yams_audio_allocates_nothing_at_the_profiles_voice_and_block_maximum() {
     assert_eq!(allocations, 0);
     assert!(samples.iter().any(|value| *value > 0.0));
 }
+
+#[test]
+fn a_compressor_allocates_nothing_from_the_first_callback() {
+    let [source, compressor, output] = [1, 2, 3].map(NodeId::new);
+    let mut graph = GraphIr::builder();
+    for (id, kind) in [
+        (
+            source,
+            IrNodeKind::Constant {
+                level: Amplitude::UNITY,
+            },
+        ),
+        (
+            compressor,
+            IrNodeKind::Compressor {
+                settings: crate::dynamics::CompressorSettings::default(),
+            },
+        ),
+        (output, IrNodeKind::Output),
+    ] {
+        graph = graph.node(id, kind, ExecutionScope::Global);
+    }
+    for (from, to) in [(source, compressor), (compressor, output)] {
+        graph = graph.connect(
+            (from, PortId::FIRST),
+            (to, PortId::FIRST),
+            SignalDomain::Audio,
+        );
+    }
+    let profile = HostProfile::harness(
+        SampleRate::new(48_000.0).unwrap(),
+        FrameCount::new(256),
+        ChannelLayout::Stereo,
+    )
+    .unwrap();
+    let outcome = compile(&graph.build().unwrap(), &RenderConfig::new(profile));
+    let (_, mut renderer) = StreamControl::open(
+        outcome.plan().unwrap().clone(),
+        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+    )
+    .unwrap();
+    let mut buffer = [0.0; 512];
+    let allocations = count_allocs(|| {
+        for _ in 0..20 {
+            renderer
+                .render(
+                    AudioBlockMut::new(&mut buffer, 256, ChannelLayout::Stereo).unwrap(),
+                    TimedEvents::EMPTY,
+                )
+                .unwrap();
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(buffer.iter().any(|sample| *sample != 0.0));
+}

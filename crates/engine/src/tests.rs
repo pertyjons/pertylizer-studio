@@ -2,7 +2,6 @@
 
 mod arena_reuse;
 mod envelope;
-mod feedback;
 mod filter;
 mod glide;
 mod inserts;

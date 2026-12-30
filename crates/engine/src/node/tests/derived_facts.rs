@@ -401,7 +401,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     IrNodeKind::Compressor { .. },
                     PreparedNode::Compressor { .. }
                 )
-                | (IrNodeKind::FeedbackDelay, PreparedNode::FeedbackDelay)
                 | (IrNodeKind::Amplifier, PreparedNode::Amplifier)
                 | (
                     IrNodeKind::Monitor | IrNodeKind::StereoMonitor | IrNodeKind::StereoToMono,
@@ -557,7 +556,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::ControlSum
             | IrNodeKind::SoftClip
             | IrNodeKind::HardClamp
-            | IrNodeKind::FeedbackDelay
             | IrNodeKind::StereoMonitor
             | IrNodeKind::StereoToMono
             | IrNodeKind::Monitor => (false, false),

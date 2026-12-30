@@ -728,13 +728,6 @@ impl PartialEq for NodeStep {
 /// clause 2 rejects: a node addition was a new arm inside the quantum loop.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlanOp {
-    /// Capture one shared source after all current-quantum reads (ADR-0033).
-    FeedbackWrite {
-        /// The boundary's history owner.
-        node: NodeSlot,
-        /// Stereo source kept live until this operation.
-        source: BufferSlot,
-    },
     /// Capture the last frame (`frame 63`) of a main-walk control output for the next
     /// quantum's pre-pass (`SOUND-INV-027`, ADR-0104 Stage 8).
     CaptureModulation {

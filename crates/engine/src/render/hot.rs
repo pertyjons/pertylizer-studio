@@ -2054,21 +2054,6 @@ impl PreparedRenderer {
                         });
                     step.kernel().run(prepared, state, &mut io);
                 }
-                PlanOp::FeedbackWrite { node, source } => {
-                    let (Some(history), Some(region)) = (
-                        self.history.get_mut(node.index()),
-                        self.plan.regions().get(source.index()),
-                    ) else {
-                        continue;
-                    };
-                    let Some(input) = self
-                        .buffers
-                        .get(region.offset()..region.offset().saturating_add(history.len()))
-                    else {
-                        continue;
-                    };
-                    history.copy_from_slice(input);
-                }
                 PlanOp::CaptureModulation { slot, source } => {
                     let (Some(target), Some(region)) = (
                         self.delayed_modulations.get_mut(slot.index()),

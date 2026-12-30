@@ -376,10 +376,7 @@ fn in_place_is_declined_where_the_input_is_read_again() {
                 .copied()
                 .flatten()
                 .map(|source| (step.out().index(), source.index())),
-            PlanOp::Output { .. }
-            | PlanOp::Modulate(_)
-            | PlanOp::FeedbackWrite { .. }
-            | PlanOp::CaptureModulation { .. } => None,
+            PlanOp::Output { .. } | PlanOp::Modulate(_) | PlanOp::CaptureModulation { .. } => None,
         })
         .expect("the plan has a gain");
     assert_ne!(
@@ -679,10 +676,7 @@ fn a_tapped_signal_stays_live_to_the_end_of_the_quantum() {
         .iter()
         .any(|op| match op {
             PlanOp::Node(step) => unpinned.mapping[step.out().index()] == monitor_physical,
-            PlanOp::Output { .. }
-            | PlanOp::Modulate(_)
-            | PlanOp::FeedbackWrite { .. }
-            | PlanOp::CaptureModulation { .. } => false,
+            PlanOp::Output { .. } | PlanOp::Modulate(_) | PlanOp::CaptureModulation { .. } => false,
         });
     assert!(
         reused_later,
