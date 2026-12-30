@@ -148,7 +148,60 @@ fn placed_lane(snapshot: &ProjectSnapshot, placed: &PatternPlacement) -> Result<
     track_lane(snapshot, track)
 }
 
+/// Compiles everything that can play. An instrument or a clip that cannot is left out
+/// and named in the dispositions. A project where nothing can play fails.
 pub(super) fn compile(
+    snapshot: &ProjectSnapshot,
+    requests: &[PlacementSourceRequest],
+    host: HostProfile,
+    limits: NativeLimits,
+    policy: MixPolicy,
+) -> Result<NativeProgram> {
+    let data = snapshot.document().data();
+    let mut requests = requests.to_vec();
+    let mut left_out = Vec::new();
+    let mut first = None;
+    loop {
+        let (part, fault) = match compile_all(snapshot, &requests, host, limits, policy) {
+            Ok(mut program) => {
+                program.dispositions.extend(left_out);
+                return Ok(program);
+            }
+            Err(Fault::Part { part, source }) => (part, source),
+            Err(fault) => return Err(fault),
+        };
+        let before = requests.len();
+        let name = match part {
+            Part::Instrument(id) => {
+                requests.retain(|request| {
+                    !project_graph::requested_instance(snapshot, request)
+                        .is_ok_and(|instrument| instrument == id)
+                });
+                let instrument = data.instruments.iter().find(|entry| entry.id == id);
+                instrument.map_or_else(String::new, |entry| entry.name.to_string())
+            }
+            Part::Clip(id) => {
+                requests.retain(|request| request.placement() != id);
+                let pattern = data.placements.iter().find_map(|placed| match placed {
+                    Placement::Pattern(placed) if placed.id == id => Some(placed.pattern),
+                    _ => None,
+                });
+                let pattern = data.patterns.iter().find(|entry| Some(entry.id) == pattern);
+                pattern.map_or_else(String::new, |entry| format!("a clip of {}", entry.name))
+            }
+        };
+        if requests.is_empty() || requests.len() == before {
+            return Err(first.unwrap_or(*fault));
+        }
+        note(
+            &mut left_out,
+            Disposition::left_out(snapshot, &name, &fault),
+        );
+        first.get_or_insert(*fault);
+    }
+}
+
+fn compile_all(
     snapshot: &ProjectSnapshot,
     requests: &[PlacementSourceRequest],
     host: HostProfile,
@@ -158,14 +211,12 @@ pub(super) fn compile(
     check_pcm_profile(host, &limits)?;
     let bindings = compiler_bindings(snapshot, requests, &limits)?;
     let mut graph = match bindings {
-        CompilerBindings::Single(binding) => {
-            lower_graph(snapshot, &binding, host, &limits, policy)?.map_target(|slot| {
-                InstrumentTargets::Single {
-                    instrument: binding.instance.id,
-                    slot,
-                }
-            })
-        }
+        CompilerBindings::Single(binding) => lower_graph(snapshot, &binding, host, &limits, policy)
+            .map_err(|fault| fault.in_part(Part::Instrument(binding.instance.id)))?
+            .map_target(|slot| InstrumentTargets::Single {
+                instrument: binding.instance.id,
+                slot,
+            }),
         CompilerBindings::Project => {
             project_graph::compile(snapshot, requests, host, &limits, policy)?
                 .map_target(InstrumentTargets::Project)
@@ -193,11 +244,14 @@ pub(super) fn compile(
         let lane = placed_lane(snapshot, placed)?;
         let source = snapshot
             .prepare_placement_source(*request, limits.source, limits.clock)
-            .map_err(|source| Fault::Source {
-                placement: request.placement(),
-                source,
+            .map_err(|source| {
+                let placement = request.placement();
+                Fault::Source { placement, source }.in_part(Part::Clip(placement))
             })?;
-        native_timing_sites.extend(note_timing_sites(snapshot, placed, &limits)?);
+        native_timing_sites.extend(
+            note_timing_sites(snapshot, placed, &limits)
+                .map_err(|fault| fault.in_part(Part::Clip(placed.id)))?,
+        );
         let clock = checked(
             snapshot
                 .document()
@@ -249,7 +303,8 @@ pub(super) fn compile(
         dispositions.push(Disposition::V1InertPlacementGain(placed.id));
         contexts.push(context);
         for body in bodies {
-            let payload = NativeIntent::prepare(body, placed, instance, target, lane)?;
+            let payload = NativeIntent::prepare(body, placed, instance, target, lane)
+                .map_err(|fault| fault.in_part(Part::Clip(placed.id)))?;
             let input = match (&payload.source, payload.filter) {
                 (NoteIntervalDisposition::Interval(note), None) => {
                     let tick = |local: LocalNoteTick| -> Result<MusicalTick> {
@@ -298,6 +353,7 @@ pub(super) fn compile(
         requests.iter().map(|r| r.stop()).max(),
         limits.notes.events,
         reserved_note_events,
+        &mut dispositions,
     )?;
     let notes = if controls.is_empty() {
         admit_projected_notes(&graph.plan, projection, limits.notes)?

@@ -209,6 +209,7 @@ fn voice_nodes(
         namespace(snapshot),
         limits,
         EdgeCount::NONE,
+        &mut modulation::BrokenRows::default(),
     )?;
     Ok(graph
         .nodes

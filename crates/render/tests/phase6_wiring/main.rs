@@ -219,6 +219,18 @@ fn build_sampler_snapshot(
     registry.open(candidate, assets).unwrap().snapshot()
 }
 
+/// Plays the arrangement and checks what it says that it plays without.
+fn plays_without(snapshot: &perty_project::authoring::revision::ProjectSnapshot, reason: &str) {
+    let rate = perty_core::DeviceSampleRate::DVD_QUALITY;
+    let playback =
+        perty_render::owned_patch::jobs::arrangement_playback::ArrangementPlayback::prepare(
+            snapshot, rate,
+        )
+        .unwrap();
+    let warning = playback.parameter_warning().unwrap_or_default().to_owned();
+    assert!(warning.contains(reason), "{warning:?}");
+}
+
 fn rms(frames: &[[f32; 2]]) -> f32 {
     if frames.is_empty() {
         return 0.0;

@@ -191,9 +191,18 @@ impl Workspace {
         let Some(token) = observation.token.filter(|_| observation.joined) else {
             return Ok(None);
         };
-        let (level, message) = outcome(&observation, current);
+        let (mut level, mut message) = outcome(&observation, current);
         let mut retained = self.renders.borrow_mut();
         let jobs = retained.as_mut().ok_or("No WAV export is running")?;
+        if let Some(payload) = jobs.result(observation.id)?.payload
+            && let perty_render::owned_patch::jobs::NativeJobResult::Audio(audio) = payload.as_ref()
+            && let Some(missing) = audio.missing()
+        {
+            if level == Level::Info {
+                level = Level::Warning;
+            }
+            message.push_str(&format!(" · {missing}"));
+        }
         match jobs.forget(token) {
             Ok(()) => {
                 self.render_output.take();

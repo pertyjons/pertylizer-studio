@@ -167,43 +167,25 @@ pub(super) fn compiler_bindings<'a>(
                 "program stop disagreement",
             ));
         }
-        let placed = source_placement(snapshot, request)?;
-        let track = data
-            .tracks
-            .iter()
-            .find_map(|track| match track {
-                Track::Instrument(track) if track.id == placed.track => Some(track),
-                _ => None,
-            })
-            .ok_or_else(|| unsupported(placed.id, "instrument track binding"))?;
-        let id = track
-            .instrument
-            .ok_or_else(|| unsupported(track.id, "unbound instrument"))?;
+        let id = project_graph::checked_request(snapshot, request)?;
         if instance.is_some_and(|previous| previous != id) {
             multiple = true;
         }
         instance = Some(id);
-        if placed.transpose.as_semitones().as_f32().abs() > 127.0 {
-            return Err(unsupported(
-                placed.id,
-                "transpose outside supported keyboard-offset domain",
-            ));
-        }
-        let _pattern = data
-            .patterns
-            .iter()
-            .find(|pattern| pattern.id == placed.pattern)
-            .ok_or_else(|| unsupported(placed.id, "pattern"))?;
     }
     let id = instance.ok_or(Fault::Project {
         namespace: data.allocation.namespace(),
         field: "missing instance",
     })?;
-    if multiple || !data.returns.is_empty() || mod_grids::has_general_mod_grids(snapshot) {
-        Ok(CompilerBindings::Project)
-    } else {
-        Ok(CompilerBindings::Single(bind_instance(snapshot, id)?))
+    if multiple || !data.returns.is_empty() || !data.mod_grids.is_empty() {
+        return Ok(CompilerBindings::Project);
     }
+    let binding = bind_instance(snapshot, id)?;
+    Ok(if effects::listens_outside(binding.instance) {
+        CompilerBindings::Project
+    } else {
+        CompilerBindings::Single(binding)
+    })
 }
 
 pub(super) fn bind_instance(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Binding<'_>> {
@@ -234,118 +216,7 @@ pub(super) fn validate_settings(
     Ok(())
 }
 
-/// Constant-fold only the closed static Macro-to-master shape for whole-project compilation
-/// (leaving general Mod Grids for runtime emission).
-pub(super) fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposition>)> {
-    master_gain_for_route(snapshot, true)
-}
-
-/// Constant-fold only the closed static Macro-to-master shape. When `allow_runtime_mod_grids`
-/// is true (whole-project compilation), general Mod Grids are left for runtime emission; when
-/// false (single-instrument audition), non-foldable Mod Grids are explicitly refused rather than
-/// silently omitted.
-pub(super) fn master_gain_for_route(
-    snapshot: &ProjectSnapshot,
-    allow_runtime_mod_grids: bool,
-) -> Result<(Amplitude, Option<Disposition>)> {
-    use perty_project::{
-        automation::TargetOwner,
-        mod_grid::{ModCombine, ModGridConfig, ModGridScope, ModGridTarget},
-        parameter_reference::ParameterSelector,
-    };
-    let data = snapshot.document().data();
-    let base = data.master.volume.as_gain().as_f32();
-    if data.mod_grids.is_empty()
-        || (allow_runtime_mod_grids && mod_grids::has_general_mod_grids(snapshot))
-    {
-        return Ok((amplitude(base)?, None));
-    }
-    // This route folds one closed static shape and leaves out every other one.
-    let general = || Fault::ModGrid {
-        graph: data.mod_grids[0].data().id,
-        node: None,
-        refusal: ModGridRefusal::ArrangementOnly,
-    };
-    // V1 bounds its stored fader before composing the grid offset. Qualify
-    // only bases already inside that domain; retain other native gain intent.
-    if !(0.0..=2.0).contains(&base) {
-        return Err(Fault::ModGrid {
-            graph: data.mod_grids[0].data().id,
-            node: None,
-            refusal: ModGridRefusal::MasterVolume,
-        });
-    }
-    let [grid] = data.mod_grids.as_slice() else {
-        return Err(general());
-    };
-    let grid = grid.data();
-    if grid.scope != ModGridScope::Global
-        || !grid.assigned_tracks.is_empty()
-        || grid.nodes.len() != 2
-    {
-        return Err(general());
-    }
-    let macro_node = grid.nodes.iter().find_map(|node| match &node.config {
-        ModGridConfig::Macro { value, .. } => Some((node.id, *value)),
-        _ => None,
-    });
-    let target_node = grid.nodes.iter().find_map(|node| match &node.config {
-        ModGridConfig::Target {
-            target: ModGridTarget::Absolute(target),
-            amount,
-            combine: ModCombine::Add,
-        } if target.owner == TargetOwner::Bus(data.master.id)
-            && matches!(&target.parameter, ParameterSelector::Native(key) if key.as_str() == "volume") =>
-        {
-            Some((node.id, *amount))
-        }
-        _ => None,
-    });
-    let (Some((source, value)), Some((target, amount))) = (macro_node, target_node) else {
-        return Err(general());
-    };
-    let [edge] = grid.edges.as_slice() else {
-        return Err(general());
-    };
-    if edge.from.node != source
-        || edge.from.port.as_str() != "out"
-        || edge.to.node != target
-        || edge.to.port.as_str() != "in"
-    {
-        return Err(general());
-    }
-    let refuse = || Fault::ModGrid {
-        graph: grid.id,
-        node: Some(target),
-        refusal: ModGridRefusal::TinyValue,
-    };
-    let value = value.as_normalized().as_f32();
-    let amount = amount.as_f32();
-    if base.is_subnormal() || value.is_subnormal() || amount.is_subnormal() {
-        return Err(refuse());
-    }
-    // Admission must not depend on the caller's flush-to-zero flags. Widen
-    // only the cold underflow check; the admitted coefficient uses f32 steps.
-    let tiny = |value: f64| value != 0.0 && value.abs() < f64::from(f32::MIN_POSITIVE);
-    if tiny(f64::from(value) * f64::from(amount)) {
-        return Err(refuse());
-    }
-    // Finite unit value, finite depth and bounded base cannot overflow here.
-    let contribution = value * amount;
-    // V1 starts each block at positive zero and skips zero contributions.
-    let mut offset = 0.0_f32;
-    if contribution != 0.0 {
-        offset += contribution;
-    }
-    if tiny(f64::from(base) + f64::from(offset)) {
-        return Err(refuse());
-    }
-    let effective = base + offset;
-    Ok((
-        amplitude(effective.clamp(0.0, 2.0))?,
-        Some(Disposition::StaticMasterModGrid {
-            graph: grid.id,
-            target,
-        }),
-    ))
+/// The authored volume of the master.
+pub(super) fn master_gain(snapshot: &ProjectSnapshot) -> Result<Amplitude> {
+    amplitude(snapshot.document().data().master.volume.as_gain().as_f32())
 }

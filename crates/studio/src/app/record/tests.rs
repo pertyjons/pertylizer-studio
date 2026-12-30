@@ -271,7 +271,12 @@ fn step_record_leaves_the_keys_of_a_take_alone_from_the_start() -> TestResult {
 /// A Mod Grid keeps this pattern from looping on its own.
 #[test]
 fn recording_ends_when_the_loop_cannot_start() -> TestResult {
-    let mut lab = Lab::of(Song::mod_grid_lab().map_err(app_error)?)?;
+    let song = tracker_lab().map_err(app_error)?;
+    let mut project = song.core.snapshot().document().candidate();
+    for instrument in &mut project.instruments {
+        instrument.patch.graph.edges.clear();
+    }
+    let mut lab = Lab::of(Song::of(project).map_err(app_error)?)?;
     let before = lab.notes();
     for _ in 0..2 {
         lab.click("record")?;

@@ -37,10 +37,11 @@ fn open(name: &str) -> Checked<Song> {
 fn refused(song: &mut Song, ops: Vec<Op>) -> Checked<Option<String>> {
     song.apply_all(AtomicEdit::new(ops))?;
     let snapshot = song.core.snapshot();
-    let reason = inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY).err();
+    let reason = inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY)
+        .unwrap_or_else(|error| Some(error.to_string()));
     let revision = snapshot.revision().expected();
     song.core.change_history(revision, HistoryDirection::Undo)?;
-    Ok(reason.map(|error| error.to_string()))
+    Ok(reason)
 }
 
 /// An edit that gives the owner a lane with one point.

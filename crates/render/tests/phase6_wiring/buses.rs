@@ -261,22 +261,34 @@ fn slice2_return_buses_sends_and_return_sidechains() {
         .open(self_cycle, sc_assets.clone())
         .unwrap()
         .snapshot();
-    assert!(
-        ArrangementPreview::prepare(&self_cycle_snap, DeviceSampleRate::DVD_QUALITY, || false)
-            .is_err(),
-        "instrument sending to return bus and sidechaining from it must refuse"
-    );
+    plays_without(&self_cycle_snap, "it listens to something that listens to");
 
-    // Master sidechain from an instrument must refuse explicitly.
-    let mut master_sc = sc_cand;
+    // An instrument cannot listen to the master, which it is a part of.
+    let mut master_sc = sc_cand.clone();
     let master_id = master_sc.master.id;
     master_sc.instruments[1].performance.sidechain = Some(AudioTap {
         owner: AudioTapOwner::Bus(master_id),
         position: TapPosition::PostFader,
     });
-    let master_sc_snap = registry.open(master_sc, sc_assets).unwrap().snapshot();
-    let err = ArrangementPreview::prepare(&master_sc_snap, DeviceSampleRate::DVD_QUALITY, || false)
-        .err()
-        .expect("master sidechain from instrument must refuse");
-    assert!(err.to_string().contains("master sidechain"));
+    let master_sc_snap = registry
+        .open(master_sc, sc_assets.clone())
+        .unwrap()
+        .snapshot();
+    plays_without(&master_sc_snap, "master sidechain");
+
+    // A patch that cannot play is silent. The other instrument plays.
+    let mut broken = sc_cand.clone();
+    broken.instruments[0].patch.graph.edges.clear();
+    let name = broken.instruments[0].name.to_string();
+    let broken = registry.open(broken, sc_assets.clone()).unwrap().snapshot();
+    plays_without(&broken, &name);
+
+    // So does a song with a clip on a track without an instrument.
+    let mut unbound = sc_cand;
+    let Track::Instrument(track) = &mut unbound.tracks[0] else {
+        panic!("an instrument track");
+    };
+    track.instrument = None;
+    let unbound = registry.open(unbound, sc_assets).unwrap().snapshot();
+    plays_without(&unbound, "unbound instrument");
 }

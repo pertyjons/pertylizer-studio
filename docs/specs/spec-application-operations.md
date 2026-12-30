@@ -207,7 +207,7 @@ Bounded operation record retention must precede any future retry deduplication p
 | APP-INV-002 | `invalid_last_item_rolls_back_content_history_and_ids_and_retry_reuses_only_uncommitted_ids`, `stale_and_foreign_preconditions_report_actual_revision_without_publication` |
 | APP-INV-003 | `empty_equal_and_net_zero_edits_need_no_history_capacity_or_compile_work`, `editor_history_reports_actual_effects_without_requesting_compilation` |
 | APP-INV-004 | `connection_preview_and_real_admission_share_structural_ownership_and_revision_rules`, `instrument_deletion_refuses_editor_focus_until_explicit_clear`, `module_positions_share_one_instrument_layout_and_survive_undo`, `a_slot_its_lane_and_every_binding_are_one_edit`, `a_new_slot_refuses_missing_repeated_unknown_and_foreign_bindings`, `the_seed_is_set_kept_when_equal_and_absent_again_after_undo` |
-| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `original_demos_report_unsupported_playback`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_waits_for_playback_to_end_and_then_retires_the_recovery` |
+| APP-INV-005 | `superseded_compilation_is_not_installed_and_failure_preserves_prior_audible_revision`, `a_demo_plays_without_a_script_that_cannot_run`, `same_path_successor_can_be_aborted_or_adopted_after_the_incumbent_closes`, `close_waits_for_playback_to_end_and_then_retires_the_recovery` |
 | APP-INV-006 | `saved_marker_tracks_captured_identity_through_edits_undo_redo_branch_and_trim`, `save_as_then_save_resolves_the_new_path_and_failed_saves_keep_path_marker_and_file`, `export_copy_refuses_every_live_active_alias_and_changes_no_marker` |
 | APP-INV-007 | None. No non-atomic bulk operation exists. |
 

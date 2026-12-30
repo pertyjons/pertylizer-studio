@@ -128,6 +128,7 @@ impl PreparedPatternLoopProgram {
             }
         };
 
+        let param_warning = missing(&graph.dispositions).or(param_warning);
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
         Ok(Box::new(Self {
             snapshot: snapshot.clone(),

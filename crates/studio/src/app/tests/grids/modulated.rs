@@ -496,7 +496,7 @@ fn changes_only_its_own_tracks(shared: bool) -> Checked {
 
 /// The reason names the card and says what to change.
 #[test]
-fn unplayable_modules_are_refused_by_name() -> Checked {
+fn unplayable_modules_are_left_out_by_name() -> Checked {
     let one = |source, target| grid(300, &[TRACK], &[source], target, 0.5);
     let global = |source, target| grid(300, &[], &[source], target, 0.5);
     let macro_to = |target| one(constant(1.), target);
@@ -533,7 +533,26 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
         relative("pan"),
         0.5,
     );
+    let mut circle = grid(
+        300,
+        &[TRACK],
+        &[
+            (lfo(3., false), "", "out"),
+            (lfo(2., false), "rate_cv", "out"),
+        ],
+        relative("volume"),
+        0.5,
+    );
+    let mut back = circle["edges"][0].clone();
+    back["id"] = json!("360");
+    back["from"]["node"] = json!("302");
+    back["to"]["node"] = json!("301");
+    circle["edges"].as_array_mut().ok_or("edges")?.push(back);
     for (project, expected) in [
+        (
+            project(&[circle])?,
+            "LFO · 301 in Motion: has a cable that leads back to itself",
+        ),
         (
             project(&[macro_to(pitch)])?,
             "Target · 302 in Motion: cannot modulate track pitch yet",
@@ -550,7 +569,10 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
             quiet,
             "Target · 302 in Motion: points at something that does not play in the arrangement",
         ),
-        (loud, "Motion: needs a master volume of at most +6 dB"),
+        (
+            loud,
+            "Target · 302 in Motion: needs a master volume of at most +6 dB",
+        ),
         (
             meters,
             "Transport · 301 in Motion: cannot follow the bar in a song that changes meter",
@@ -571,8 +593,13 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
             "Follower · 302 in Motion: needs an Audio Tap connected to in",
         ),
     ] {
-        let error = render(project).err().ok_or(expected)?.to_string();
-        assert_eq!(error, expected);
+        let song = Song::of(serde_json::from_value(project)?)?;
+        let missing = perty_render::owned_patch::jobs::inspect_arrangement(
+            &song.core.snapshot(),
+            DeviceSampleRate::DVD_QUALITY,
+        )?
+        .ok_or(expected)?;
+        assert!(missing.contains(expected), "{missing}, not {expected}");
     }
 
     let song = Song::of(serde_json::from_value(project(&[macro_to(relative(
@@ -580,18 +607,13 @@ fn unplayable_modules_are_refused_by_name() -> Checked {
     ))])?)?)?;
     let snapshot = song.core.snapshot();
     let data = snapshot.document().data();
+    // A loop plays without the grids of the song.
     let looped = PatternLoopPlayback::prepare_pattern(
         &snapshot,
         data.patterns[0].id,
         data.instruments[0].id,
         DeviceSampleRate::DVD_QUALITY,
-    )
-    .err()
-    .ok_or("the loop played")?;
-    assert_eq!(
-        looped.to_string(),
-        "Motion: plays only in the arrangement. Pattern loops and single instruments cannot be \
-         played with it"
-    );
+    )?;
+    looped.interrupt()?;
     Ok(())
 }

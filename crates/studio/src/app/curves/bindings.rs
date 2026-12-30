@@ -198,7 +198,7 @@ pub(in crate::app) fn missing(
                 "Its track has no instrument"
             };
             return format!(
-                "Placement {} has no module for {}, so the arrangement cannot play. {advice}",
+                "Placement {} has no module for {}, so the arrangement plays without that automation. {advice}",
                 clip.id.as_u64(),
                 slot.name
             );

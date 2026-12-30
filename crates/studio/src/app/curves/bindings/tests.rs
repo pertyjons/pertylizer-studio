@@ -20,8 +20,8 @@ struct Lab {
 
 fn plays(song: &Song) -> Option<String> {
     let snapshot = song.core.snapshot();
-    (inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY).err())
-        .map(|error| error.to_string())
+    inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY)
+        .unwrap_or_else(|error| Some(error.to_string()))
 }
 
 impl Lab {
@@ -365,6 +365,9 @@ fn a_slot_is_not_shared_with_a_module_that_lacks_the_parameter() -> Checked {
     assert!(lab.missing(other).contains("has no module"));
     assert!(plays(&lab.song).is_some());
     assert!(matches!(target(&lab)?, Target::Module(_)));
+    // The lane of a later clip still plays.
+    let _ = lab.place(0, 2)?;
+    assert!(plays(&lab.song).is_some_and(|line| line.contains("automation lane")));
     Ok(())
 }
 

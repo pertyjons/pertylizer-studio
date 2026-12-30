@@ -57,8 +57,7 @@ impl Demo {
         let snapshot = self.song(grids)?.core.snapshot();
         Ok(
             inspect_arrangement(&snapshot, DeviceSampleRate::DVD_QUALITY)
-                .err()
-                .map(|error| error.to_string()),
+                .unwrap_or_else(|error| Some(error.to_string())),
         )
     }
 

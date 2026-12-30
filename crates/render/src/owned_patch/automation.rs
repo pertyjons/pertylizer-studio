@@ -34,97 +34,6 @@ use values::{ValueMap, evaluate_curve, find_authored_node, node_parameter};
 /// turns, so that they stay cheap to play.
 const RAMP_EVENTS_PER_QUANTUM: usize = 48;
 
-pub(super) fn automates_master_volume(snapshot: &ProjectSnapshot) -> bool {
-    let data = snapshot.document().data();
-    let master_id = data.master.id;
-    let is_master_vol = |target: &AbsoluteTarget| {
-        target.owner == TargetOwner::Bus(master_id)
-            && matches!(&target.parameter, ParameterSelector::Native(k) if k.as_str() == "volume")
-    };
-    if data
-        .automation
-        .iter()
-        .any(|l| !l.points.is_empty() && is_master_vol(&l.target))
-    {
-        return true;
-    }
-    for track in &data.tracks {
-        match track {
-            Track::Instrument(t) => {
-                if t.automation.iter().any(|l| {
-                    !l.points.is_empty()
-                        && matches!(&l.target, TrackLaneTarget::Absolute(abs) if is_master_vol(abs))
-                }) {
-                    return true;
-                }
-            }
-            Track::Automation(t) if t.enabled => {
-                for lane in &t.automation {
-                    if lane.points.is_empty() {
-                        continue;
-                    }
-                    let hits = match &lane.target {
-                        TrackLaneTarget::Absolute(abs) => is_master_vol(abs),
-                        TrackLaneTarget::ThisTarget(param) => t
-                            .target
-                            .as_ref()
-                            .is_some_and(|owner| {
-                                *owner == TargetOwner::Bus(master_id)
-                                    && matches!(param, ParameterSelector::Native(k) if k.as_str() == "volume")
-                            }),
-                    };
-                    if hits {
-                        return true;
-                    }
-                }
-            }
-            Track::Automation(_) => {}
-        }
-    }
-    for placement in &data.placements {
-        let (placement_id, lanes): (perty_project::identity::PlacementId, &[ClipLane]) =
-            match placement {
-                Placement::Pattern(pp) => {
-                    let Some(pattern) = data.patterns.iter().find(|p| p.id == pp.pattern) else {
-                        continue;
-                    };
-                    (pp.id, &pattern.automation)
-                }
-                Placement::Automation(ap) => {
-                    let enabled = data.tracks.iter().find_map(|t| match t {
-                        Track::Automation(at) if at.id == ap.track => Some(at.enabled),
-                        Track::Instrument(it) if it.id == ap.track => Some(true),
-                        _ => None,
-                    });
-                    if !enabled.unwrap_or(false) {
-                        continue;
-                    }
-                    let Some(clip) = data.automation_clips.iter().find(|c| c.id == ap.clip) else {
-                        continue;
-                    };
-                    (ap.id, &clip.lanes)
-                }
-            };
-        for lane in lanes {
-            if lane.points.is_empty() {
-                continue;
-            }
-            if let Ok(ClipTargetResolution::Resolved(ResolvedClipTarget::BoundTarget {
-                owner,
-                parameter,
-            })) = snapshot
-                .document()
-                .resolve_clip_target(placement_id, lane.id)
-                && owner == TargetOwner::Bus(master_id)
-                && matches!(parameter, ParameterSelector::Native(k) if k.as_str() == "volume")
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 pub(super) fn has_automation(snapshot: &ProjectSnapshot) -> bool {
     let data = snapshot.document().data();
     !data.automation.is_empty()
@@ -152,6 +61,7 @@ pub(super) fn collect_events(
     stop_tick: Option<SongTick>,
     limit: ExactNoteEventCount,
     reserved_note_events: usize,
+    dispositions: &mut Vec<Disposition>,
 ) -> Result<Vec<ExactPlanEvent>> {
     if !has_automation(snapshot) {
         return Ok(Vec::new());
@@ -160,6 +70,16 @@ pub(super) fn collect_events(
     let mut lanes: Vec<ExpandedLane> = Vec::new();
     let mut all_slots: Vec<(ParameterSlot, ValueMap)> = Vec::new();
     let mut all_segments: Vec<AutomationSegment> = Vec::new();
+    // A lane that points at something that does not play is left out.
+    let mut playable = |slots: &mut Vec<_>, start: usize, resolved: Result<usize>| match resolved {
+        Ok(count) => Some(count),
+        Err(fault) => {
+            slots.truncate(start);
+            let item = Disposition::left_out(snapshot, "an automation lane", &fault);
+            note(dispositions, item);
+            None
+        }
+    };
 
     // 1. Project-level automation lanes.
     for lane in &data.automation {
@@ -167,14 +87,17 @@ pub(super) fn collect_events(
             continue;
         }
         let slot_start = all_slots.len();
-        let slot_len = resolve_absolute_target(
+        let resolved = resolve_absolute_target(
             snapshot,
             plan,
             authored,
             derived,
             &lane.target,
             &mut all_slots,
-        )?;
+        );
+        let Some(slot_len) = playable(&mut all_slots, slot_start, resolved) else {
+            continue;
+        };
         let seg_start = all_segments.len();
         let seg_len = expand_absolute_segments(&lane.points, &mut all_segments, limit)?;
         lanes.push(ExpandedLane {
@@ -202,14 +125,17 @@ pub(super) fn collect_events(
                         },
                     };
                     let slot_start = all_slots.len();
-                    let slot_len = resolve_absolute_target(
+                    let resolved = resolve_absolute_target(
                         snapshot,
                         plan,
                         authored,
                         derived,
                         &target,
                         &mut all_slots,
-                    )?;
+                    );
+                    let Some(slot_len) = playable(&mut all_slots, slot_start, resolved) else {
+                        continue;
+                    };
                     let seg_start = all_segments.len();
                     let seg_len = expand_absolute_segments(&lane.points, &mut all_segments, limit)?;
                     lanes.push(ExpandedLane {
@@ -232,9 +158,12 @@ pub(super) fn collect_events(
                     let target = match &lane.target {
                         TrackLaneTarget::Absolute(abs) => abs.clone(),
                         TrackLaneTarget::ThisTarget(param) => {
-                            let owner = t.target.clone().ok_or_else(|| {
-                                unsupported(t.id, "unbound automation track target")
-                            })?;
+                            let Some(owner) = t.target.clone() else {
+                                let fault = unsupported(t.id, "unbound automation track target");
+                                let slots = all_slots.len();
+                                let _none = playable(&mut all_slots, slots, Err(fault));
+                                continue;
+                            };
                             AbsoluteTarget {
                                 owner,
                                 parameter: param.clone(),
@@ -242,14 +171,17 @@ pub(super) fn collect_events(
                         }
                     };
                     let slot_start = all_slots.len();
-                    let slot_len = resolve_absolute_target(
+                    let resolved = resolve_absolute_target(
                         snapshot,
                         plan,
                         authored,
                         derived,
                         &target,
                         &mut all_slots,
-                    )?;
+                    );
+                    let Some(slot_len) = playable(&mut all_slots, slot_start, resolved) else {
+                        continue;
+                    };
                     let seg_start = all_segments.len();
                     let seg_len = expand_absolute_segments(&lane.points, &mut all_segments, limit)?;
                     lanes.push(ExpandedLane {
@@ -299,7 +231,7 @@ pub(super) fn collect_events(
                         continue;
                     }
                     let slot_start = all_slots.len();
-                    let slot_len = resolve_clip_lane(
+                    let resolved = resolve_clip_lane(
                         snapshot,
                         plan,
                         authored,
@@ -307,7 +239,11 @@ pub(super) fn collect_events(
                         pp.id,
                         lane,
                         &mut all_slots,
-                    )?;
+                    );
+                    let Some(slot_len) = playable(&mut all_slots, slot_start, resolved) else {
+                        all_segments.truncate(seg_start);
+                        continue;
+                    };
                     lanes.push(ExpandedLane {
                         slot_start,
                         slot_len,
@@ -354,7 +290,7 @@ pub(super) fn collect_events(
                         continue;
                     }
                     let slot_start = all_slots.len();
-                    let slot_len = resolve_clip_lane(
+                    let resolved = resolve_clip_lane(
                         snapshot,
                         plan,
                         authored,
@@ -362,7 +298,11 @@ pub(super) fn collect_events(
                         ap.id,
                         lane,
                         &mut all_slots,
-                    )?;
+                    );
+                    let Some(slot_len) = playable(&mut all_slots, slot_start, resolved) else {
+                        all_segments.truncate(seg_start);
+                        continue;
+                    };
                     lanes.push(ExpandedLane {
                         slot_start,
                         slot_len,

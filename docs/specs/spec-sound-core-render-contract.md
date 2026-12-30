@@ -2097,8 +2097,14 @@ compensation follow `SOUND-INV-035`, including alignment with the main input.
 Project lowering resolves a saved sidechain tap on a channel or a return bus at its
 saved position: PreEffects, PostEffects, PreFader or PostFader. PostEffects and PreFader
 both read the last insert. It connects every compressor in the instrument's insert chain
-whose sidechain is enabled. A missing source is refused by identity, the master bus is
-refused as a source, and a cyclic tap is refused rather than given an inferred delay.
+whose sidechain is enabled. A source that does not play, the master bus, the
+instrument's own output and a tap that closes a circle are left unconnected and reported.
+No delay is inferred.
+
+Lowering leaves out what cannot play and compiles the rest: an instrument, a clip, an
+automation lane, a Mod Matrix row, a Mod Grid module or cable, or a sidechain. Each one is
+named in the program's dispositions. A project where nothing can play is refused with the
+first reason.
 
 The explicit native `FeedbackDelay` boundary follows
 [ADR-0033](../decisions/ADR-0033-graph-feedback-delay-boundary.md). Its node and sole input

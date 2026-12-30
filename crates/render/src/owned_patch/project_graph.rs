@@ -4,7 +4,7 @@ mod ir;
 mod limits;
 mod pcm;
 use super::*;
-pub(super) use bindings::{ProjectBindings, requested_instance};
+pub(super) use bindings::{ProjectBindings, checked_request, requested_instance};
 pub(crate) use ir::prepare;
 use limits::check_project;
 use pcm::check_pcm_upper_bound;
@@ -22,9 +22,20 @@ fn sum(a: usize, b: usize, field: &'static str) -> Result<usize> {
 #[cfg(test)]
 mod tests;
 
+/// What a compilation tries to include besides the sound itself.
+pub(crate) struct Extras {
+    /// The signals of Mod Grids.
+    pub(crate) watched: bool,
+    /// Instruments whose external sidechain is not connected.
+    pub(crate) unheard: BTreeSet<InstrumentId>,
+}
+
 /// Observation must never cost a project its playback. If the plan does not fit with
 /// the Mod Grid signals, it is compiled without any of them. That depends on the
 /// project and the host alone, never on whether someone observes.
+///
+/// Sidechains that listen to each other in a circle cannot play. They are left out, one
+/// at a time, until the rest can.
 pub(super) fn compile(
     snapshot: &ProjectSnapshot,
     requests: &[PlacementSourceRequest],
@@ -32,11 +43,50 @@ pub(super) fn compile(
     limits: &NativeLimits,
     policy: MixPolicy,
 ) -> Result<GraphProduct<BTreeMap<InstrumentId, NoteSlot>>> {
-    let watched = mod_grids::signals(snapshot).next().is_some();
-    match compile_with(snapshot, requests, host, limits, policy, watched) {
-        Err(_) if watched => compile_with(snapshot, requests, host, limits, policy, false),
-        compiled => compiled,
+    let mut extras = Extras {
+        watched: mod_grids::signals(snapshot).next().is_some(),
+        unheard: BTreeSet::new(),
+    };
+    let compile = |extras: &Extras| compile_with(snapshot, requests, host, limits, policy, extras);
+    let instruments = &snapshot.document().data().instruments;
+    let mut sidechains = instruments
+        .iter()
+        .filter(|entry| effects::listens_outside(entry));
+    let mut product = loop {
+        match compile(&extras) {
+            Ok(product) => break product,
+            Err(fault) => {
+                if matches!(fault, Fault::Core(CompileError::Cycle { .. }))
+                    && let Some(instance) = sidechains.next()
+                {
+                    extras.unheard.insert(instance.id);
+                } else if extras.watched {
+                    extras.watched = false;
+                } else {
+                    return Err(fault);
+                }
+            }
+        }
+    };
+    // Those that were not in the circle listen again.
+    for id in extras.unheard.clone() {
+        extras.unheard.remove(&id);
+        match compile(&extras) {
+            Ok(better) => product = better,
+            Err(_) => {
+                extras.unheard.insert(id);
+            }
+        }
     }
+    for instance in instruments {
+        if extras.unheard.contains(&instance.id) {
+            let name = &instance.name;
+            product.dispositions.push(Disposition::LeftOut(format!(
+                "the sidechain of {name}: it listens to something that listens to {name}"
+            )));
+        }
+    }
+    Ok(product)
 }
 
 /// The actual whole-project compiler enters Core once, then resolves a bounded
@@ -47,10 +97,25 @@ fn compile_with(
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-    watched: bool,
+    extras: &Extras,
 ) -> Result<GraphProduct<BTreeMap<InstrumentId, NoteSlot>>> {
-    let raw = prepare(snapshot, requests, host, limits, policy, watched)?;
-    let plan = compile_core(&raw.ir, &RenderConfig::new(host)).into_plan()?;
+    let raw = prepare(snapshot, requests, host, limits, policy, extras)?;
+    let config = RenderConfig::new(host);
+    let plan = match compile_core(&raw.ir, &config).into_plan() {
+        Ok(plan) => plan,
+        Err(error) => {
+            // The whole graph does not say which patch is wrong, so ask each alone.
+            for binding in ProjectBindings::prepare(snapshot, requests, limits)?.iter() {
+                let binding = binding?;
+                let alone = lower_graph_ir(snapshot, &binding, host, limits, policy)?;
+                if let Err(error) = compile_core(&alone.ir, &config).into_plan() {
+                    let part = Part::Instrument(binding.instance.id);
+                    return Err(Fault::from(error).in_part(part));
+                }
+            }
+            return Err(error.into());
+        }
+    };
     let mut targets = BTreeMap::new();
     for (instrument, gate) in raw.gates.iter() {
         let slot = plan

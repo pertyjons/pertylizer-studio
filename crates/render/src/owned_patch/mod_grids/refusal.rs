@@ -20,8 +20,6 @@ pub enum ModGridRefusal {
     TapSource,
     #[error("needs a master volume of at most +6 dB")]
     MasterVolume,
-    #[error("combines values too small to play exactly")]
-    TinyValue,
     #[error("cannot run in a Mod Grid yet")]
     ModuleKind,
     #[error("cannot use a grid seed")]
@@ -34,12 +32,10 @@ pub enum ModGridRefusal {
     Output(PortKey),
     #[error("has no playable input named {}", .0.as_str())]
     Input(PortKey),
+    #[error("has a cable that leads back to itself")]
+    Circle,
     #[error("needs an Audio Tap connected to {}", .0.as_str())]
     AudioInput(PortKey),
-    #[error(
-        "plays only in the arrangement. Pattern loops and single instruments cannot be played with it"
-    )]
-    ArrangementOnly,
 }
 
 /// A refusal that has not met its module yet, or a failure that has none.
@@ -67,7 +63,7 @@ impl LowerError {
         match self {
             Self::Refused(refusal) => Fault::ModGrid {
                 graph,
-                node: Some(node),
+                node,
                 refusal,
             },
             Self::Fault(fault) => fault,

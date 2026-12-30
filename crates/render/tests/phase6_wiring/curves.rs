@@ -414,7 +414,7 @@ fn review_reread_filter_resonance_curves_tick_ramps_and_bar_phase_meter() {
         "BarPhase in 3/4 must lower TransportClock with bar_beats == 3.0"
     );
 
-    // Adding a dynamic meter change must be explicitly refused for BarPhase.
+    // The bar of a song that changes meter is left out.
     bar_cand.transport.meter_changes.push(MeterChange {
         at: SongTick::new(960),
         meter: Meter {
@@ -423,9 +423,5 @@ fn review_reread_filter_resonance_curves_tick_ramps_and_bar_phase_meter() {
         },
     });
     let bar_dyn_snap = registry.open(bar_cand, assets).unwrap().snapshot();
-    assert!(
-        ArrangementPreview::prepare(&bar_dyn_snap, DeviceSampleRate::DVD_QUALITY, || false)
-            .is_err(),
-        "BarPhase with dynamic meter_changes must be explicitly refused"
-    );
+    plays_without(&bar_dyn_snap, "changes meter");
 }

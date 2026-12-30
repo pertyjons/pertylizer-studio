@@ -416,7 +416,7 @@ pub(super) fn resolve_mod_target(
                     DerivedNodeRole::MasterFader { owner },
                 ))?)
                 .ok_or(ModGridRefusal::Destination)?;
-            // Linear-additive law on MasterGain matching static master_gain() folding.
+            // Adds to the volume instead of scaling it.
             out.push((
                 core,
                 parameters::TRIM_LEVEL,

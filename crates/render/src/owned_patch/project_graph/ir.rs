@@ -34,14 +34,13 @@ fn relocated_map(map: &SampleMap, samples: &BTreeMap<SampleRef, SampleRef>) -> R
 }
 
 /// Builds one IR only. No Core compilation, renderer, minter or source execution.
-/// `watched` adds the observation points of Mod Grids. They change no audio.
 pub(crate) fn prepare(
     snapshot: &ProjectSnapshot,
     requests: &[PlacementSourceRequest],
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-    watched: bool,
+    extras: &Extras,
 ) -> Result<ProjectGraphIr> {
     check_pcm_profile(host, limits)?;
     if host.capabilities().channel_layout() != ChannelLayout::Stereo {
@@ -70,7 +69,8 @@ pub(crate) fn prepare(
     let mut payload_bytes = 0u64;
     for (ordinal, binding) in input.iter().enumerate() {
         let binding = binding?;
-        let part = lower_graph_ir(snapshot, &binding, host, limits, policy)?;
+        let part = lower_graph_ir(snapshot, &binding, host, limits, policy)
+            .map_err(|fault| fault.in_part(Part::Instrument(binding.instance.id)))?;
         let instrument =
             LogicalInstrumentIdentity::new(namespace(snapshot), binding.instance.id.as_u64())?;
         let scope = ExecutionScope::InstrumentVoice(instrument);
@@ -319,9 +319,7 @@ pub(crate) fn prepare(
             part.ir.scope_allocation(ExecutionScope::Voice),
         );
         for disposition in part.dispositions {
-            if !dispositions.contains(&disposition) {
-                dispositions.push(disposition);
-            }
+            note(&mut dispositions, disposition);
         }
         map_base = sum(map_base, part.ir.maps().len(), "project sampler map base")?;
     }
@@ -547,6 +545,9 @@ pub(crate) fn prepare(
     }
     for binding in input.iter() {
         let instance = binding?.instance;
+        if extras.unheard.contains(&instance.id) {
+            continue;
+        }
         if instance.performance.sidechain.as_ref().is_some_and(|tap| {
             tap.owner != perty_project::document::AudioTapOwner::Channel(instance.channel.id)
         }) {
@@ -557,6 +558,7 @@ pub(crate) fn prepare(
                 &authored,
                 &derived,
                 effects::Detectors::Instrument,
+                &mut dispositions,
             )?;
         }
         builder = effects::connect_detectors(
@@ -566,6 +568,7 @@ pub(crate) fn prepare(
             &authored,
             &derived,
             effects::Detectors::Sends,
+            &mut dispositions,
         )?;
     }
     let master = LogicalBusIdentity::new(
@@ -616,8 +619,8 @@ pub(crate) fn prepare(
         snapshot,
         &authored,
         &mut derived,
-        &mut modulations,
-        watched,
+        (&mut modulations, &mut dispositions),
+        extras.watched,
     )?;
     let producers = vec![NoteProducerDeclaration {
         compiled: true,
@@ -688,13 +691,10 @@ fn empty_master(
         namespace(snapshot),
     )?;
     let (mut builder, mut previous) = chain.emit(builder, input, next, authored)?;
-    let (gain, disposition) = master_gain(snapshot)?;
+    let gain = master_gain(snapshot)?;
     dispositions.push(Disposition::UnqualifiedWholePerformance);
     for item in chain.dispositions() {
         dispositions.push(item.clone());
-    }
-    if let Some(item) = disposition {
-        dispositions.push(item);
     }
     for stage in performance_stages(policy) {
         let (role, kind) = match stage {

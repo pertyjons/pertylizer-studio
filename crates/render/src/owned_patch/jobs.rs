@@ -1,5 +1,6 @@
 //! Revision-pinned native render, analysis, WAV export and conversion jobs.
 mod grid_refusal;
+pub(super) use grid_refusal::compilation as explain;
 mod options;
 mod velocity;
 pub use velocity::MidiVelocityByte;

@@ -37,6 +37,8 @@ pub struct PreparedArrangementProgram {
     pub(super) params: LiveParameterTable,
     pub(super) observation: ObservationMap,
     pub(super) lfos: GridLfos,
+    /// What the arrangement plays without.
+    pub(super) missing: Option<String>,
     pub(super) host: HostProfile,
     pub(super) rate: DeviceSampleRate,
 }
@@ -85,6 +87,7 @@ impl PreparedArrangementProgram {
             params,
             observation,
             lfos,
+            missing: missing(program.dispositions()),
             host,
             rate,
         }))

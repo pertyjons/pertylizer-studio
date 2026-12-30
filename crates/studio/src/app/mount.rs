@@ -181,7 +181,8 @@ pub(super) fn mount_with_commands(
         &snapshot,
         perty_core::DeviceSampleRate::DVD_QUALITY,
     ) {
-        Ok(()) => (Level::Info, "Arrangement ready for WAV export".to_owned()),
+        Ok(Some(missing)) => (Level::Warning, missing),
+        Ok(None) => (Level::Info, "Arrangement ready for WAV export".to_owned()),
         Err(reason) => {
             eprintln!("[studio] arrangement inspection failed: {reason}");
             (Level::Warning, format!("Editing only · {reason}"))

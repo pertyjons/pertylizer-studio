@@ -63,10 +63,12 @@ fn a_grid_moves_between_the_project_and_its_tracks() -> TestResult {
     };
 
     check(&lab, ModGridScope::Global, &[])?;
-    assert!(heard(&lab).is_err(), "a track target needs a track");
+    // A track target does nothing without a track.
+    let still = heard(&lab)?;
     lab.scope("Second")?;
     check(&lab, ModGridScope::Track, &[second])?;
     let one = heard(&lab)?;
+    assert!((still - one).abs() > 1e-3);
     lab.scope("Imported track")?;
     check(&lab, ModGridScope::Track, &[second, first])?;
     assert!(heard(&lab)? < one * 0.5);

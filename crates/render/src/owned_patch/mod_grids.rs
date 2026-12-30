@@ -37,23 +37,8 @@ use targets::{
     unknown_parameter,
 };
 
-/// Returns `true` when `snapshot` has Mod Grids that require general runtime lowering
-/// (i.e. anything other than empty or the exact closed static `Macro -> Master.volume` fold
-/// without concurrent master-volume automation).
-pub(super) fn has_general_mod_grids(snapshot: &ProjectSnapshot) -> bool {
-    let data = snapshot.document().data();
-    if data.mod_grids.is_empty() {
-        return false;
-    }
-    !is_static_master_shape(snapshot) || automation::automates_master_volume(snapshot)
-}
-
-/// Returns `true` when general Mod Grid lowering targets `Master.volume` at runtime and
-/// therefore requires the linear-additive clamped `MasterGain` stage matching the static fold.
+/// Whether a Mod Grid changes the master volume, which then needs a stage that adds it.
 pub(super) fn targets_master_volume_runtime(snapshot: &ProjectSnapshot) -> bool {
-    if !has_general_mod_grids(snapshot) {
-        return false;
-    }
     let data = snapshot.document().data();
     data.mod_grids.iter().any(|grid| {
         grid.data().nodes.iter().any(|node| {
@@ -69,49 +54,6 @@ pub(super) fn targets_master_volume_runtime(snapshot: &ProjectSnapshot) -> bool 
             )
         })
     })
-}
-
-/// Exact structural check for the closed single-grid `Macro -> Master.volume` constant fold.
-pub(super) fn is_static_master_shape(snapshot: &ProjectSnapshot) -> bool {
-    let data = snapshot.document().data();
-    if data.mod_grids.len() != 1 {
-        return false;
-    }
-    let grid = data.mod_grids[0].data();
-    if grid.scope != ModGridScope::Global
-        || !grid.assigned_tracks.is_empty()
-        || grid.nodes.len() != 2
-        || grid.edges.len() != 1
-    {
-        return false;
-    }
-    let mut macro_id = None;
-    let mut target_id = None;
-    for node in &grid.nodes {
-        match &node.config {
-            ModGridConfig::Macro { .. } if macro_id.is_none() => macro_id = Some(node.id),
-            ModGridConfig::Target {
-                target:
-                    ModGridTarget::Absolute(AbsoluteTarget {
-                        owner: TargetOwner::Bus(bus),
-                        parameter: ParameterSelector::Native(key),
-                    }),
-                combine: ModCombine::Add,
-                ..
-            } if *bus == data.master.id && key.as_str() == "volume" && target_id.is_none() => {
-                target_id = Some(node.id);
-            }
-            _ => return false,
-        }
-    }
-    let (Some(m), Some(t)) = (macro_id, target_id) else {
-        return false;
-    };
-    let edge = &grid.edges[0];
-    edge.from.node == m
-        && edge.from.port.as_str() == "out"
-        && edge.to.node == t
-        && edge.to.port.as_str() == "in"
 }
 
 /// A grid module in the graph being built.
@@ -211,22 +153,102 @@ fn resolve_transport_bar_beats(
     Ok(checked(perty_engine::ir::BarBeats::new(num * 4.0 / den))?)
 }
 
+/// Whether a signal from one module arrives at the other.
+fn leads_to(cables: &[(NodeId, NodeId)], from: NodeId, to: NodeId) -> bool {
+    let mut reached = vec![from];
+    let mut at = 0;
+    while let Some(&node) = reached.get(at) {
+        if node == to {
+            return true;
+        }
+        for (_, next) in cables.iter().filter(|(source, _)| *source == node) {
+            if !reached.contains(next) {
+                reached.push(*next);
+            }
+        }
+        at += 1;
+    }
+    false
+}
+
+/// How the engine runs a module, and the signal that an audio tap follows. A target is
+/// no module of its own.
+fn module(
+    snapshot: &ProjectSnapshot,
+    node: &ModGridNode,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
+) -> Lowered<Option<(IrNodeKind, Option<CoreNode>)>> {
+    let data = snapshot.document().data();
+    Ok(Some(match &node.config {
+        ModGridConfig::Macro { value, .. } => (
+            IrNodeKind::ControlConstant {
+                value: checked(NormalizedValue::new(value.as_normalized().as_f32()))?,
+            },
+            None,
+        ),
+        ModGridConfig::Transport { source } => {
+            let src = match source {
+                ModTransportSource::BeatPhase => TransportClockSource::BeatPhase,
+                ModTransportSource::BarPhase => TransportClockSource::BarPhase,
+                ModTransportSource::Tempo => TransportClockSource::Tempo,
+                ModTransportSource::PositionBeats => TransportClockSource::PositionBeats,
+            };
+            let tempo = clock_tempo(&data.transport, node.id)?;
+            let bar_beats = resolve_transport_bar_beats(snapshot, *source)?;
+            (
+                IrNodeKind::TransportClock {
+                    source: src,
+                    tempo,
+                    bar_beats,
+                },
+                None,
+            )
+        }
+        ModGridConfig::MidiCc { cc, channel, .. } => {
+            require_omni(channel)?;
+            (
+                IrNodeKind::Controller {
+                    kind: ControllerKind::MidiCc(*cc),
+                },
+                None,
+            )
+        }
+        ModGridConfig::AudioTap { source } => {
+            let tapped = resolve_audio_tap(snapshot, source, authored, derived)?;
+            let settings = perty_engine::voice::EnvelopeFollowerSettings {
+                attack: checked(perty_engine::quantities::Milliseconds::new(10.0))?,
+                release: checked(perty_engine::quantities::Milliseconds::new(50.0))?,
+                sensitivity: NormalizedValue::FULL,
+            };
+            (IrNodeKind::EnvelopeFollower { settings }, Some(tapped))
+        }
+        ModGridConfig::Module { definition, seed } => (
+            lower_module_kind(snapshot, definition, *seed, node.id)?,
+            None,
+        ),
+        ModGridConfig::Target { .. } => return Ok(None),
+    }))
+}
+
 pub(super) fn emit(
     mut builder: perty_engine::ir::GraphIrBuilder,
     next: &mut u32,
     snapshot: &ProjectSnapshot,
     authored: &BTreeMap<NodeId, CoreNode>,
     derived: &mut BTreeMap<DerivedNodeIdentity, CoreNode>,
-    modulations: &mut Vec<NativeModulationIdentity>,
+    (modulations, dispositions): (&mut Vec<NativeModulationIdentity>, &mut Vec<Disposition>),
     watched: bool,
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
-    if !has_general_mod_grids(snapshot) {
-        return Ok(builder);
-    }
     let data = snapshot.document().data();
     let mut local_nodes: Vec<LocalNode> = Vec::new();
     let mut delayed: Vec<NodeId> = Vec::new();
     let mut targets: ResolvedTargetList = Vec::new();
+    // A module or a cable that cannot run is left out, and so is what it feeds.
+    let mut skip = |fault: &Fault| {
+        let item = Disposition::left_out(snapshot, "a part of a Mod Grid", fault);
+        note(dispositions, item);
+    };
     for grid in &data.mod_grids {
         let candidate = grid.data();
         for (assigned_track, first) in signals::runs(grid) {
@@ -234,59 +256,13 @@ pub(super) fn emit(
             local_nodes.clear();
             delayed.clear();
             for node in &candidate.nodes {
-                let (kind, tap_source) = match &node.config {
-                    ModGridConfig::Macro { value, .. } => (
-                        IrNodeKind::ControlConstant {
-                            value: checked(NormalizedValue::new(value.as_normalized().as_f32()))?,
-                        },
-                        None,
-                    ),
-                    ModGridConfig::Transport { source } => {
-                        let src = match source {
-                            ModTransportSource::BeatPhase => TransportClockSource::BeatPhase,
-                            ModTransportSource::BarPhase => TransportClockSource::BarPhase,
-                            ModTransportSource::Tempo => TransportClockSource::Tempo,
-                            ModTransportSource::PositionBeats => {
-                                TransportClockSource::PositionBeats
-                            }
-                        };
-                        let tempo = clock_tempo(&data.transport, node.id)?;
-                        let bar_beats = resolve_transport_bar_beats(snapshot, *source)
-                            .map_err(|error| error.at(candidate.id, node.id))?;
-                        (
-                            IrNodeKind::TransportClock {
-                                source: src,
-                                tempo,
-                                bar_beats,
-                            },
-                            None,
-                        )
+                let (kind, tap_source) = match module(snapshot, node, authored, derived) {
+                    Ok(Some(module)) => module,
+                    Ok(None) => continue,
+                    Err(error) => {
+                        skip(&error.at(candidate.id, node.id));
+                        continue;
                     }
-                    ModGridConfig::MidiCc { cc, channel, .. } => {
-                        require_omni(channel).map_err(|error| error.at(candidate.id, node.id))?;
-                        (
-                            IrNodeKind::Controller {
-                                kind: ControllerKind::MidiCc(*cc),
-                            },
-                            None,
-                        )
-                    }
-                    ModGridConfig::AudioTap { source } => {
-                        let tapped = resolve_audio_tap(snapshot, source, authored, derived)
-                            .map_err(|error| error.at(candidate.id, node.id))?;
-                        let settings = perty_engine::voice::EnvelopeFollowerSettings {
-                            attack: checked(perty_engine::quantities::Milliseconds::new(10.0))?,
-                            release: checked(perty_engine::quantities::Milliseconds::new(50.0))?,
-                            sensitivity: NormalizedValue::FULL,
-                        };
-                        (IrNodeKind::EnvelopeFollower { settings }, Some(tapped))
-                    }
-                    ModGridConfig::Module { definition, seed } => (
-                        lower_module_kind(snapshot, definition, *seed, node.id)
-                            .map_err(|error| error.at(candidate.id, node.id))?,
-                        None,
-                    ),
-                    ModGridConfig::Target { .. } => continue,
                 };
                 let core_id = CoreNode::new(*next);
                 *next = next
@@ -351,15 +327,20 @@ pub(super) fn emit(
                 }
             }
 
+            let mut cables = Vec::new();
             for edge in &candidate.edges {
                 let src = endpoint(candidate, edge.from.node)?;
                 let dst = endpoint(candidate, edge.to.node)?;
-                let (src_port, src_domain) =
-                    outlet(src, &edge.from.port).map_err(|error| error.at(candidate.id, src.id))?;
-                let source = local_nodes
-                    .iter()
-                    .find(|node| node.id == src.id)
-                    .ok_or(Fault::ProjectGraph("Mod Grid cable source"))?;
+                let Some(source) = local_nodes.iter().find(|node| node.id == src.id) else {
+                    continue;
+                };
+                let (src_port, src_domain) = match outlet(src, &edge.from.port) {
+                    Ok(outlet) => outlet,
+                    Err(error) => {
+                        skip(&error.at(candidate.id, src.id));
+                        continue;
+                    }
+                };
                 let src_core = source.core;
                 match &dst.config {
                     ModGridConfig::Target {
@@ -367,17 +348,24 @@ pub(super) fn emit(
                         amount,
                         combine: ModCombine::Add,
                     } => {
-                        target_inlet(&edge.to.port)
-                            .map_err(|error| error.at(candidate.id, dst.id))?;
-                        resolve_mod_target(
-                            snapshot,
-                            target,
-                            assigned_track,
-                            authored,
-                            derived,
-                            &mut targets,
-                        )
-                        .map_err(|error| error.at(candidate.id, dst.id))?;
+                        let resolved = target_inlet(&edge.to.port)
+                            .and_then(|()| {
+                                size::target_slot_count(snapshot, target, assigned_track)
+                            })
+                            .and_then(|_| {
+                                resolve_mod_target(
+                                    snapshot,
+                                    target,
+                                    assigned_track,
+                                    authored,
+                                    derived,
+                                    &mut targets,
+                                )
+                            });
+                        if let Err(error) = resolved {
+                            skip(&error.at(candidate.id, dst.id));
+                            continue;
+                        }
                         let timing = if delayed.contains(&src.id) {
                             ModulationTiming::PreviousQuantum
                         } else {
@@ -402,8 +390,19 @@ pub(super) fn emit(
                         }
                     }
                     _ => {
-                        let (dst_port, dst_domain) = inlet(dst, &edge.to.port)
-                            .map_err(|error| error.at(candidate.id, dst.id))?;
+                        let Some(dst_core) = local_nodes
+                            .iter()
+                            .find_map(|node| (node.id == dst.id).then_some(node.core))
+                        else {
+                            continue;
+                        };
+                        let (dst_port, dst_domain) = match inlet(dst, &edge.to.port) {
+                            Ok(inlet) => inlet,
+                            Err(error) => {
+                                skip(&error.at(candidate.id, dst.id));
+                                continue;
+                            }
+                        };
                         // An audio input hears the tapped signal itself, not its level.
                         let (src_core, src_port, src_domain) = match source.heard {
                             Some(heard) if dst_domain == SignalDomain::Audio => {
@@ -413,12 +412,16 @@ pub(super) fn emit(
                         };
                         if src_domain != dst_domain {
                             let refusal = ModGridRefusal::AudioInput(edge.to.port.clone());
-                            return Err(LowerError::from(refusal).at(candidate.id, dst.id));
+                            skip(&LowerError::from(refusal).at(candidate.id, dst.id));
+                            continue;
                         }
-                        let dst_core = local_nodes
-                            .iter()
-                            .find_map(|node| (node.id == dst.id).then_some(node.core))
-                            .ok_or(Fault::ProjectGraph("Mod Grid cable target"))?;
+                        if leads_to(&cables, dst.id, src.id) {
+                            skip(
+                                &LowerError::from(ModGridRefusal::Circle).at(candidate.id, dst.id),
+                            );
+                            continue;
+                        }
+                        cables.push((src.id, dst.id));
                         builder =
                             builder.connect((src_core, src_port), (dst_core, dst_port), dst_domain);
                     }

@@ -225,7 +225,7 @@ pub(crate) fn execute_on_owner<P>(
         } => {
             let snap = owner.read().snapshot().clone();
             let outcome = check_revision(&snap, expected).and_then(|revision| {
-                offline_export::inspect_arrangement(&snap, sample_rate)
+                let _missing = offline_export::inspect_arrangement(&snap, sample_rate)
                     .map_err(|e| ServiceError::Execution(bounded_error_text(e.to_string())))?;
                 Ok(ServiceResponse::ArrangementInspected {
                     document: DocumentHandle::from_revision(revision),

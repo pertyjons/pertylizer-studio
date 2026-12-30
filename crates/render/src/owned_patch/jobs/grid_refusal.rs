@@ -20,7 +20,7 @@ use perty_project::{
 use perty_script::span::LineCol;
 
 /// Explains why notes or modulation in `snapshot` could not be compiled.
-pub(super) fn compilation(snapshot: &ProjectSnapshot, fault: &Fault) -> JobError {
+pub(in super::super) fn compilation(snapshot: &ProjectSnapshot, fault: &Fault) -> JobError {
     if let Fault::ModGrid {
         graph,
         node,
@@ -51,7 +51,7 @@ pub(super) fn compilation(snapshot: &ProjectSnapshot, fault: &Fault) -> JobError
 fn modulation(
     snapshot: &ProjectSnapshot,
     graph: GraphId,
-    node: Option<NodeId>,
+    node: NodeId,
     refusal: &ModGridRefusal,
 ) -> Option<JobError> {
     let data = snapshot.document().data();
@@ -60,14 +60,9 @@ fn modulation(
         .iter()
         .map(|grid| grid.data())
         .find(|grid| grid.id == graph)?;
-    let module = match node {
-        Some(id) => {
-            let node = grid.nodes.iter().find(|node| node.id == id)?;
-            let name = GridSource::Mod(&node.config).short_name().ok()?;
-            format!("{} in {}", node_title(name, id), grid.name)
-        }
-        None => grid.name.clone(),
-    };
+    let module = grid.nodes.iter().find(|entry| entry.id == node)?;
+    let name = GridSource::Mod(&module.config).short_name().ok()?;
+    let module = format!("{} in {}", node_title(name, node), grid.name);
     let reason = refusal.to_string();
     Some(JobError::GridModule { module, reason })
 }
