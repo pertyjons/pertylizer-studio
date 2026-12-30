@@ -1,4 +1,5 @@
 //! Add a return with a first effect, or remove one together with the sends to it.
+//! The same button removes a selected track.
 use super::{
     strips::{StripId, all, bus},
     *,
@@ -66,16 +67,6 @@ pub(super) fn removal(snapshot: &ProjectSnapshot, id: BusId) -> Result<Vec<Op>, 
     Ok(ops)
 }
 
-/// Why a return stays. What still points at it is not a send, since those go with it.
-pub(super) fn refusal(error: &Error) -> String {
-    if chain::in_use(error) {
-        "This return is still used by automation, a Mod Grid or a sidechain. Remove that first."
-            .to_owned()
-    } else {
-        error.to_string()
-    }
-}
-
 pub(super) fn tools(ui: &Runtime, session: &Session) -> Result<[Element; 2], RuntimeError> {
     let bank = &session.mixer;
     let items = [
@@ -118,22 +109,28 @@ pub(super) fn tools(ui: &Runtime, session: &Session) -> Result<[Element; 2], Run
         "Add a return that tracks can send to, such as a shared reverb",
     );
     let selected = session.nav.objects.strip()?;
-    let enabled = selected.map(|strip| matches!(strip, Some(StripId::Return(_))))?;
+    let enabled = selected.map(Option::is_some)?;
     let (views, status) = (session.views(), bank.status.clone());
     let remove = toolbar::action(
-        "remove-return",
+        "remove-strip",
         Icon::Delete,
-        "Remove return",
-        "Remove the selected return, its effects and the sends to it",
+        "Remove track or return",
+        "Remove the selected track with its clips, or the selected return with the sends to it",
         enabled,
         move |cx| {
-            let Some(StripId::Return(id)) = selected.get()? else {
-                return status.set("Select a return".into());
+            let Some(id) = selected.get()? else {
+                return status.set("Select a track or a return".into());
             };
             let (views, status) = (views.clone(), status.clone());
             cx.defer(move |ui| {
-                let result = removal(&views.snapshot(), id).and_then(|ops| views.apply(ui, ops));
-                status.set(result.err().map_or_else(String::new, |e| refusal(&e)))
+                let snapshot = views.snapshot();
+                let (what, ops) = match id {
+                    StripId::Track(id) => ("track", Ok(crate::app::removal::track(&snapshot, id))),
+                    StripId::Return(id) => ("return", removal(&snapshot, id)),
+                };
+                let result = ops.and_then(|ops| views.apply(ui, ops));
+                let refusal = |e| crate::app::removal::refusal(what, &e);
+                status.set(result.err().map_or_else(String::new, refusal))
             })?;
             Ok(())
         },

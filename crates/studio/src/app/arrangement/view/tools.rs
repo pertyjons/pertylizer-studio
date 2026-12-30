@@ -20,6 +20,7 @@ pub(super) fn header(
         .subject(nav.objects.navigator(nav, view)?)?
         .group([
             add_track(session, shared)?,
+            remove_track(session, shared)?,
             remove_placement(session, shared, observed)?,
         ])
         .group(source::pattern(session, shared, source, inspector)?)
@@ -119,6 +120,40 @@ fn add_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError
                 || "Added track".to_owned(),
                 |i| format!("Added track for {}", i.name),
             ))
+        },
+    ))
+}
+
+fn remove_track(session: &Session, shared: &Shared) -> Result<Element, RuntimeError> {
+    let selected = session.nav.objects.track();
+    let enabled = selected.map(Option::is_some)?;
+    let views = session.views();
+    let (feedback, page) = (shared.message.clone(), shared.offset.clone());
+    Ok(toolbar::action(
+        "remove-track",
+        Icon::Delete,
+        "Remove track",
+        "Remove the track you clicked, with its clips. The patterns stay in the project",
+        enabled,
+        move |cx| {
+            let Some(id) = selected.get()? else {
+                return feedback.set("Click a track's name first".into());
+            };
+            let (views, feedback, page) = (views.clone(), feedback.clone(), page.clone());
+            cx.defer(move |ui| {
+                let ops = crate::app::removal::track(&views.snapshot(), id);
+                if let Err(error) = views.apply(ui, ops) {
+                    return feedback.set(crate::app::removal::refusal("track", &error));
+                }
+                // The page can have lost its only track.
+                let last = edit::tracks(&views.snapshot()).count().saturating_sub(1);
+                let first = last / usize::from(ROWS) * usize::from(ROWS);
+                if page.get()? > first {
+                    page.set(first)?;
+                }
+                feedback.set("Track removed. Patterns retained".into())
+            })?;
+            Ok(())
         },
     ))
 }

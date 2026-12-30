@@ -5,6 +5,7 @@ use pert_ui::prelude::*;
 use perty_project::identity::InstrumentId;
 pub(super) use selector::group;
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
@@ -13,7 +14,7 @@ pub(super) type Names = BTreeMap<InstrumentId, String>;
 
 #[derive(Clone)]
 pub(super) struct Instruments {
-    ids: Rc<BTreeSet<InstrumentId>>,
+    ids: Rc<RefCell<BTreeSet<InstrumentId>>>,
     names: Signal<Names>,
     /// The latest choice in an editor, which Patch Editor shows.
     chosen: Signal<Option<InstrumentId>>,
@@ -32,7 +33,7 @@ impl Instruments {
             playing: ui.signal(initial),
             pinned: ui.signal(false),
             recent: ui.signal(initial.into_iter().collect()),
-            ids: Rc::new(names.keys().copied().collect()),
+            ids: Rc::new(RefCell::new(names.keys().copied().collect())),
             names: ui.signal(names),
         }
     }
@@ -43,19 +44,36 @@ impl Instruments {
 
     pub(super) fn resolve(&self, key: Option<&str>) -> Option<InstrumentId> {
         let id = key?.strip_prefix("instrument-")?.parse().ok()?;
-        self.ids.contains(&id).then_some(id)
+        self.ids.borrow().contains(&id).then_some(id)
     }
 
-    /// The project's instrument names, which follow renaming and history.
+    /// The project's instrument names, which follow every edit and history.
     pub(super) fn names(&self) -> ReadSignal<Names> {
         self.names.read_only()
     }
 
-    pub(super) fn rename(&self, names: Names) -> Result<(), RuntimeError> {
-        if self.names.get()? != names {
-            self.names.set(names)?;
+    /// Takes the project's instruments. A removed one gives way to the instrument that
+    /// was chosen before it, or else the first, and loses its pin.
+    pub(super) fn follow(&self, names: Names) -> Result<(), RuntimeError> {
+        if self.names.get()? == names {
+            return Ok(());
         }
-        Ok(())
+        self.ids.replace(names.keys().copied().collect());
+        let mut recent = self.recent.get()?;
+        recent.retain(|id| names.contains_key(id));
+        let missing = |id: Option<InstrumentId>| id.is_none_or(|id| !names.contains_key(&id));
+        if missing(self.chosen.get()?) {
+            let next = recent.first().or_else(|| names.keys().next()).copied();
+            self.chosen.set(next)?;
+        }
+        if missing(self.playing.get()?) {
+            self.pinned.set(false)?;
+        }
+        if !self.pinned.get()? {
+            self.playing.set(self.chosen.get()?)?;
+        }
+        self.recent.set(recent)?;
+        self.names.set(names)
     }
 
     /// Takes a choice made in an editor. A pin keeps what the keys play.
@@ -96,7 +114,7 @@ impl Instruments {
     /// Every instrument, the latest chosen first and the rest in project order.
     pub(super) fn by_recency(&self) -> Result<Vec<InstrumentId>, RuntimeError> {
         let mut ids = self.recent.get()?;
-        let rest: Vec<_> = (self.ids.iter().copied())
+        let rest: Vec<_> = (self.ids.borrow().iter().copied())
             .filter(|id| !ids.contains(id))
             .collect();
         ids.extend(rest);

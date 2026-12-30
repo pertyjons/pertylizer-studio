@@ -2,7 +2,7 @@
 use super::*;
 
 impl Palette {
-    /// Brings instrument names and settings to the project's values.
+    /// Brings the instruments, their names and settings to the project's values.
     pub(in crate::app) fn follow(&self, snapshot: &ProjectSnapshot) -> Result<(), RuntimeError> {
         let data = snapshot.document().data();
         let instruments = &data.instruments;
@@ -15,10 +15,10 @@ impl Palette {
         {
             self.maps.set(map_choices(data))?;
         }
-        self.roster
-            .context
-            .rename(instruments.iter().map(|i| (i.id, i.name.clone())).collect())?;
-        let mut regrouped = false;
+        let context = &self.roster.context;
+        let before = context.chosen().get()?;
+        context.follow(instruments.iter().map(|i| (i.id, i.name.clone())).collect())?;
+        let mut items = Vec::new();
         // Refresh every editor even if a control fails. Report the first
         // failure to the caller, just as each instrument does for its controls.
         let mut outcome = Ok(());
@@ -26,17 +26,23 @@ impl Palette {
             let key = crate::app::context::Instruments::key(instance.id);
             if let Some(editor) = self.instruments.get(&key) {
                 outcome = outcome.and(editor.settings.follow(instance));
-            }
-            let mut items = self.roster.items.borrow_mut();
-            if let Some(item) = items.iter_mut().find(|item| item.key == key)
-                && (item.name != instance.name || item.category != instance.category)
-            {
-                item.name.clone_from(&instance.name);
-                item.category = instance.category;
-                regrouped = true;
+                items.push(crate::views::outline::BrowserInstrument {
+                    key,
+                    name: instance.name.clone(),
+                    category: instance.category,
+                    modules: editor.modules.clone(),
+                });
             }
         }
-        if regrouped {
+        let row = |item: &crate::views::outline::BrowserInstrument| {
+            (item.key.clone(), item.name.clone(), item.category)
+        };
+        let shown = self.roster.items.replace(items);
+        if !shown
+            .iter()
+            .map(row)
+            .eq(self.roster.items.borrow().iter().map(row))
+        {
             let outline =
                 crate::views::outline::instruments(&self.icons, &self.roster.items.borrow());
             let groups = pert_ui::TreeItems::roots(&outline);
@@ -47,6 +53,12 @@ impl Palette {
             for group in groups.iter().filter(|group| !present.contains(group)) {
                 self.roster.tree.set_expanded(group, true)?;
             }
+        }
+        let chosen = context.chosen().get()?;
+        if chosen != before {
+            let key = chosen.map(crate::app::context::Instruments::key);
+            self.roster.tree.selection().set_active(key.clone())?;
+            self.show_instrument(key.as_deref())?;
         }
         outcome
     }
@@ -83,7 +95,12 @@ impl Palette {
                 let saved = crate::views::patch::saved_positions(data, instance);
                 Some((instance.clone(), saved))
             };
-            let (current, positions) = instance(&new).ok_or("Missing instrument")?;
+            let Some((current, positions)) = instance(&new) else {
+                if instance(old).is_some() {
+                    self.retire(ui, key, editor, &root, old)?;
+                }
+                continue;
+            };
             let (graphs, moved) = match instance(old) {
                 Some((prior, saved)) => (
                     prior.patch.graph != current.patch.graph
@@ -117,6 +134,55 @@ impl Palette {
             || data.note_graphs != prior.note_graphs
         {
             refresh_parameters(ui, owner, &root)?;
+        }
+        Ok(())
+    }
+
+    /// Removes the instrument on the canvas, unless something still uses it.
+    pub(in crate::app) fn remove_instrument(
+        &self,
+        ui: &mut Runtime,
+        instrument: &str,
+    ) -> Result<(), Error> {
+        let editor = (self.instruments.get(instrument)).ok_or("Select an instrument first")?;
+        let owner = &editor.song;
+        let old = owner.borrow().core.snapshot();
+        let edits = crate::app::removal::instrument(&old, editor.id)?;
+        if owner.borrow().script_differs(editor.id, &old)? {
+            return Err("Apply or revert the text in the Script editor first".into());
+        }
+        owner.borrow_mut().apply_all(AtomicEdit::new(edits))?;
+        let Err(error) = self.project_history(ui, owner, &old) else {
+            return Ok(());
+        };
+        let new = owner.borrow().core.snapshot();
+        let restored = crate::song::restore(&mut owner.borrow_mut(), new.revision());
+        restored.and_then(|()| self.project_history(ui, owner, &new))?;
+        Err(error)
+    }
+
+    /// Empties the canvas of a removed instrument. Its place stays, because undo
+    /// brings the instrument back.
+    fn retire(
+        &self,
+        ui: &mut Runtime,
+        key: &str,
+        editor: &InstrumentEditor,
+        root: &WidgetId,
+        old: &ProjectSnapshot,
+    ) -> Result<(), Error> {
+        let host = ui
+            .find_descendant(root, &format!("slot-{key}"))?
+            .ok_or("Missing canvas")?;
+        ui.reconcile_children(&host, vec![Label::new("").key("removed")])?;
+        // Redo can remove an instrument whose Script has unapplied text. Keep that text.
+        let shown = self.editing.get()?;
+        if shown.is_some_and(|shown| shown.instrument == key)
+            && !editor.song.borrow().script_differs(editor.id, old)?
+        {
+            self.editing.set(None)?;
+            self.feedback.set(None)?;
+            editor.song.borrow().script_draft.replace(None);
         }
         Ok(())
     }

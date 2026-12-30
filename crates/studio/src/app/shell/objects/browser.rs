@@ -63,6 +63,17 @@ impl Browser {
             if let Err(error) = status.set(String::new()) {
                 failure.get_or_insert(error);
             }
+            let tracks = &snapshot.document().data().tracks;
+            let gone = |id: TrackId| !tracks.iter().any(|track| track.id() == id);
+            if let Err(error) = track
+                .get()
+                .and_then(|chosen| match chosen.filter(|id| gone(*id)) {
+                    Some(_) => track.set(None),
+                    None => Ok(()),
+                })
+            {
+                failure.get_or_insert(error);
+            }
             let mut missing = Vec::new();
             for (view, signal) in &selections {
                 let mut refresh = || -> Result<(), RuntimeError> {

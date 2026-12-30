@@ -156,7 +156,7 @@ fn the_selector_works_in_arrangement_and_follows_a_rename() -> TestResult {
 
     let mut names = lab.session.instruments.names().get()?;
     names.insert(second, "Renamed".to_owned());
-    lab.session.instruments.rename(names)?;
+    lab.session.instruments.follow(names)?;
     Driver::new(&mut lab.ui).settle()?;
     let selector = lab
         .ui

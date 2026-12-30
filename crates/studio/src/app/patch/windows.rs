@@ -129,6 +129,11 @@ impl canvas::Palette {
         }
         self.roster.context.choose(active)?;
         self.action_status.set(String::new())?;
+        self.show_instrument(active)
+    }
+
+    /// Lists the modules of the instrument on the canvas, with none of them selected.
+    pub(super) fn show_instrument(&self, active: Option<&str>) -> Result<(), RuntimeError> {
         self.selection.clear()?;
         self.navigation.trace.set(None)?;
         self.navigation.locate.set(None)?;

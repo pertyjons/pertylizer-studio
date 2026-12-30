@@ -2,6 +2,7 @@
 use crate::{scripting::script::bound, views::module::script_editor::Bindings};
 use pert_ui::{ReadSignal, RuntimeError, Signal, StateOwner};
 use perty_project::{
+    authoring::revision::ProjectSnapshot,
     graph::NodeDefinition,
     identity::{InstrumentId, NodeId},
 };
@@ -51,7 +52,7 @@ impl crate::song::Song {
         if let Some(draft) = &*self.script_draft.borrow() {
             let shown = (draft.text.get()?, draft.bindings.get()?);
             // Undo changes or removes the project's Script but leaves the editor's text.
-            if self.script(draft).as_ref() != Some(&shown) {
+            if script(&self.core.snapshot(), draft).as_ref() != Some(&shown) {
                 let (text, bindings) = shown;
                 unapplied.push(Unapplied {
                     node: draft.node,
@@ -63,18 +64,31 @@ impl crate::song::Song {
         Ok(unapplied)
     }
 
-    /// The project's version of the Script, unless it has been removed.
-    fn script(&self, draft: &ScriptDraft) -> Option<(String, Bindings)> {
-        let snapshot = self.core.snapshot();
-        let instruments = &snapshot.document().data().instruments;
-        let instance = instruments.iter().find(|i| i.id == draft.instrument)?;
-        let mut nodes = (instance.patch.graph.nodes.iter()).chain(&instance.channel.inserts.nodes);
-        match &nodes.find(|node| node.id == draft.node)?.definition {
-            NodeDefinition::Script(script) => {
-                Some((script.source().as_str().to_owned(), bound(script)))
-            }
-            _ => None,
+    /// Whether the Script editor holds text for the instrument that `snapshot` lacks.
+    pub(crate) fn script_differs(
+        &self,
+        instrument: InstrumentId,
+        snapshot: &ProjectSnapshot,
+    ) -> Result<bool, RuntimeError> {
+        let draft = self.script_draft.borrow();
+        let Some(draft) = draft.as_ref().filter(|d| d.instrument == instrument) else {
+            return Ok(false);
+        };
+        let shown = (draft.text.get()?, draft.bindings.get()?);
+        Ok(script(snapshot, draft) != Some(shown))
+    }
+}
+
+/// The project's version of the Script, unless it has been removed.
+fn script(snapshot: &ProjectSnapshot, draft: &ScriptDraft) -> Option<(String, Bindings)> {
+    let instruments = &snapshot.document().data().instruments;
+    let instance = instruments.iter().find(|i| i.id == draft.instrument)?;
+    let mut nodes = (instance.patch.graph.nodes.iter()).chain(&instance.channel.inserts.nodes);
+    match &nodes.find(|node| node.id == draft.node)?.definition {
+        NodeDefinition::Script(script) => {
+            Some((script.source().as_str().to_owned(), bound(script)))
         }
+        _ => None,
     }
 }
 

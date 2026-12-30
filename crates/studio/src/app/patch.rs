@@ -96,14 +96,9 @@ pub(super) fn build(
     // A category row in the tree can be selected without closing the instrument.
     let chosen = context.chosen();
     let active = chosen.map(|id| id.map(Instruments::key))?;
-    let fallback = if inventory.is_empty() {
-        "No instruments"
-    } else {
-        "Select an instrument"
-    };
     let heading = ReadSignal::combine((&chosen, &context.names()), move |(id, names)| {
         id.and_then(|id| names.get(&id))
-            .map_or(fallback, String::as_str)
+            .map_or("No instruments", String::as_str)
             .to_owned()
     })?;
     let projection = Rc::new(canvas::Palette {

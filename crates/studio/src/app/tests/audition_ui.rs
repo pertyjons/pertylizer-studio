@@ -8,6 +8,7 @@ mod module_inspector;
 mod music;
 mod note_labs;
 mod phrase_edits;
+mod removals;
 mod settings;
 mod song_playback;
 use super::*;

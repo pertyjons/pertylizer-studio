@@ -1,0 +1,180 @@
+//! What goes together with something the user removes, and why it has to stay.
+//!
+//! The document refuses an edit that leaves a reference behind. These edits take along
+//! what belongs to the removed object, and name the ordinary uses that keep it.
+use super::mixer::chain::in_use;
+use crate::document::Error;
+use perty_project::{
+    authoring::{
+        operations::{DeleteEntity, EditorEdit, GridEdit, ProjectOperation as Op},
+        revision::ProjectSnapshot,
+    },
+    document::Track,
+    editor::EditorLayoutScope,
+    graph::NodeDefinition,
+    identity::{InstrumentId, PatternId, SampleId, SampleMapId, TrackId},
+    mod_grid::ModGridScope,
+    timeline::Placement,
+};
+use std::collections::BTreeSet;
+
+/// How many names a message lists.
+const NAMES: usize = 3;
+
+/// Removes a track with its clips and takes it out of the Mod Grids that run for it.
+/// The clips' patterns stay.
+pub(super) fn track(snapshot: &ProjectSnapshot, id: TrackId) -> Vec<Op> {
+    let data = snapshot.document().data();
+    let clips = data.placements.iter().filter(|clip| clip.track() == id);
+    let mut ops: Vec<_> = clips
+        .map(|clip| Op::Delete(DeleteEntity::Placement(clip.id())))
+        .collect();
+    for grid in &data.mod_grids {
+        let grid = grid.data();
+        if !grid.assigned_tracks.contains(&id) {
+            continue;
+        }
+        let mut tracks = grid.assigned_tracks.clone();
+        // A global grid ignores any tracks that a loaded project lists for it.
+        tracks.retain(|track| *track != id && grid.scope == ModGridScope::Track);
+        ops.push(Op::Grid(GridEdit::Scope {
+            graph: grid.id,
+            scope: grid.scope,
+            tracks,
+        }));
+    }
+    ops.push(Op::Delete(DeleteEntity::Track(id)));
+    ops
+}
+
+/// Removes a pattern that no clip plays. Its Note Grids stay.
+pub(super) fn pattern(snapshot: &ProjectSnapshot, id: PatternId) -> Result<Vec<Op>, Error> {
+    let data = snapshot.document().data();
+    let pattern = (data.patterns.iter().find(|p| p.id == id)).ok_or("Pattern removed")?;
+    let tracks: BTreeSet<_> = (data.placements.iter())
+        .filter_map(|clip| match clip {
+            Placement::Pattern(clip) if clip.pattern == id => Some(clip.track),
+            _ => None,
+        })
+        .collect();
+    let named = data.tracks.iter().filter(|t| tracks.contains(&t.id()));
+    unused(
+        "pattern",
+        "clips on",
+        named.map(track_name),
+        "Remove those clips first",
+    )?;
+    let notes: BTreeSet<_> = pattern.notes.iter().map(|note| note.id).collect();
+    let lanes = data.editor.note_lanes.iter();
+    let mut ops: Vec<_> = lanes
+        .filter(|lane| notes.contains(&lane.note))
+        .map(|lane| {
+            Op::Editor(EditorEdit::SetNoteLane {
+                note: lane.note,
+                lane: None,
+            })
+        })
+        .collect();
+    ops.push(Op::Delete(DeleteEntity::Pattern(id)));
+    Ok(ops)
+}
+
+/// Removes an instrument that no track plays, with its saved module positions.
+pub(super) fn instrument(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Vec<Op>, Error> {
+    let data = snapshot.document().data();
+    let instance = (data.instruments.iter().find(|i| i.id == id)).ok_or("Instrument removed")?;
+    let players = (data.tracks.iter())
+        .filter(|track| matches!(track, Track::Instrument(track) if track.instrument == Some(id)));
+    unused(
+        "instrument",
+        "the tracks",
+        players.map(track_name),
+        "Remove them or give them another instrument first",
+    )?;
+    let graphs = [instance.patch.graph.id, instance.channel.inserts.id];
+    let layouts = data
+        .editor
+        .layouts
+        .iter()
+        .filter(|layout| match layout.scope {
+            EditorLayoutScope::Graph { graph } => graphs.contains(&graph),
+            EditorLayoutScope::Instrument { instrument } => instrument == id,
+        });
+    let mut ops: Vec<_> = layouts
+        .map(|layout| Op::Delete(DeleteEntity::EditorLayout(layout.id)))
+        .collect();
+    if data.editor.focused_instrument == Some(id) {
+        ops.push(Op::Editor(EditorEdit::SetFocusedInstrument(None)));
+    }
+    ops.push(Op::Delete(DeleteEntity::Instrument(id)));
+    Ok(ops)
+}
+
+/// Removes a sample that no sample map uses.
+pub(super) fn sample(snapshot: &ProjectSnapshot, id: SampleId) -> Result<Op, Error> {
+    let maps = snapshot.document().data().sampling.maps().iter();
+    let users = maps.filter(|map| map.zones().iter().any(|zone| zone.sample() == id));
+    unused(
+        "sample",
+        "the sample maps",
+        users.map(|map| map.name().to_owned()),
+        "Remove its zones or the maps first",
+    )?;
+    Ok(Op::Delete(DeleteEntity::Sample(id)))
+}
+
+/// Removes a sample map that no Sampler plays. Its samples stay.
+pub(super) fn sample_map(snapshot: &ProjectSnapshot, id: SampleMapId) -> Result<Op, Error> {
+    let instruments = snapshot.document().data().instruments.iter();
+    let users = instruments.filter(|instrument| {
+        let nodes = &instrument.patch.graph.nodes;
+        (nodes.iter().chain(&instrument.channel.inserts.nodes)).any(
+            |node| matches!(&node.definition, NodeDefinition::Sampler(sampler) if sampler.map == id),
+        )
+    });
+    unused(
+        "sample map",
+        "a Sampler in",
+        users.map(|instrument| instrument.name.clone()),
+        "Remove that module first",
+    )?;
+    Ok(Op::Delete(DeleteEntity::SampleMap(id)))
+}
+
+/// Why the document kept something for a use that the edits above do not name.
+pub(super) fn refusal(what: &str, error: &Error) -> String {
+    if in_use(error) {
+        format!(
+            "This {what} is still used by automation, a Mod Grid or a sidechain. Remove that first."
+        )
+    } else {
+        error.to_string()
+    }
+}
+
+/// Refuses when anything uses the object, and names the first few.
+fn unused(
+    what: &str,
+    where_: &str,
+    users: impl Iterator<Item = String>,
+    advice: &str,
+) -> Result<(), Error> {
+    let mut names: Vec<_> = users.collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+    let more = names.len().saturating_sub(NAMES);
+    names.truncate(NAMES);
+    let mut list = names.join(", ");
+    if more > 0 {
+        list.push_str(&format!(" and {more} more"));
+    }
+    Err(format!("This {what} is used by {where_} {list}. {advice}.").into())
+}
+
+fn track_name(track: &Track) -> String {
+    match track {
+        Track::Instrument(track) => track.metadata.name.clone(),
+        Track::Automation(track) => track.metadata.name.clone(),
+    }
+}

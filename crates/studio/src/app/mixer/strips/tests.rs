@@ -101,7 +101,9 @@ fn a_return_in_use_is_kept_and_says_why() -> Result<(), Error> {
     }))?;
     let ops = returns::removal(&song.core.snapshot(), bus)?;
     let error = (song.apply_all(AtomicEdit::new(ops)).err()).ok_or("removed")?;
-    assert!(returns::refusal(&error).starts_with("This return is still used by"));
+    assert!(
+        crate::app::removal::refusal("return", &error).starts_with("This return is still used by")
+    );
     assert_eq!(all(&song.core.snapshot()).count(), 3);
     Ok(())
 }

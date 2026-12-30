@@ -173,6 +173,8 @@ fn arrange_two_instruments_with_links_and_an_independent_copy() -> TestResult {
         assert!(audio[range.clone()].iter().any(|b| *b != 0));
         assert_eq!(audio[range.clone()] != changed[range], i < 2, "bar {i}");
     }
+    // Room for every button. In a narrow window a click first closes the More menu.
+    lab.ui.set_viewport(Viewport::new(1500., 820., 1.)?)?;
     lab.click("later")?;
     lab.click("remove-placement")?;
     assert_eq!(lab.revision(), after.revision(), "offscreen removal");

@@ -158,7 +158,7 @@ fn a_track_sends_to_a_new_return_until_the_return_is_removed() -> TestResult {
     // One step removes the return and the send. Undo brings both back.
     let sending = lab.snapshot();
     press(&mut lab, &format!("mixer-{}", strip.key()))?;
-    press(&mut lab, "remove-return")?;
+    press(&mut lab, "remove-strip")?;
     assert_eq!(buses(&lab).len(), 1);
     assert!(track.sends(&lab.snapshot()).map_err(app_error)?.is_empty());
     assert_eq!(selected.get()?, None);

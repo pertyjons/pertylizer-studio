@@ -1111,12 +1111,13 @@ document stops playback. Removing the last pattern from the arrangement also
 stops playback.
 
 **Next pattern** changes the source for subsequent clicks. Placing a copy
-keeps the original as source until you click the copy. **Remove placement**
+keeps the original as source until you click the copy. **Remove clip**
 removes the selected visible clip and keeps its pattern. Double-click a clip
 or press Enter on the selected clip to open Patterns. **Earlier** and **Later** move four bars at a time.
 **More tracks** cycles through bound tracks. **Add track** uses the active
 instrument. Click **M** to mute a track or click its level strip to set
-the track volume. Click a track name to select its clips. The timeline extends beyond the last placement.
+the track volume. Click a track name to select its clips. **Remove track** then
+removes that track. The timeline extends beyond the last placement.
 
 Drag a clip between bars or tracks. Shift-click to toggle group membership.
 Delete removes the visible selection in one edit. Ctrl/Cmd-drag creates a
@@ -1140,6 +1141,21 @@ Manual panning or zooming disables following. Reduced motion suppresses automati
 scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
+
+### Remove parts of a project
+
+Each editor's toolbar has a bin for what is selected there. Every removal is one undo step.
+
+| Bin | Removes | Stays while |
+|---|---|---|
+| **Remove track** in Arrangement, **Remove track or return** in Mixer | The track, its clips and its place in Mod Grids. The patterns stay. | Automation, a Mod Grid module or a sidechain points at it |
+| **Remove pattern** in Patterns | The pattern and its notes. Its Note Grids stay. | A clip plays it |
+| **Remove instrument** in Patch Editor | The instrument on the canvas | A track plays it, or the Script editor holds text for it that is not applied |
+| **Remove sample** beside a waveform | The sample | A zone in a sample map plays it |
+| **Remove sample map** in Sample Map Editor | The map and its zones. The samples stay. | A Sampler plays it |
+
+When something has to stay, the line below the editor tells what uses it. To take an
+instrument from a track instead, drag another instrument onto the track's name.
 
 ## Automate a parameter
 
@@ -1252,9 +1268,9 @@ the sound before the fader of the instrument's channel. The volume, pan and mute
 of the track always come first, so the notes of a
 muted track are not sent either way.
 A return can send to another return unless that would lead back to itself.
-**Remove return** in the toolbar removes the selected return and every send to it
-as one undo step. It is refused while automation, a Mod Grid or a sidechain still
-points at the return.
+**Remove track or return** in the toolbar removes the selected track, or the selected
+return and every send to it, as one undo step. It is refused while automation, a Mod Grid or a sidechain still
+points at it.
 
 Tracks that play the same instrument share its voices and effects, but each has
 its own volume, pan, mute and sends. What a track sends passes its own copy of

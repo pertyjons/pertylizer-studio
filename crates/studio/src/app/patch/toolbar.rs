@@ -46,8 +46,29 @@ pub(super) fn patch_toolbar(
         }
         Ok(())
     };
+    let doomed = palette.clone();
+    let remove = toolbar::action(
+        "remove-instrument",
+        pert_ui::Icon::Delete,
+        "Remove instrument",
+        "Remove this instrument from the project. Tracks that play it have to go first",
+        shown.clone(),
+        move |cx| {
+            let palette = doomed.clone();
+            cx.defer(move |ui| {
+                let Some(key) = palette.active.get()? else {
+                    return Ok(());
+                };
+                let result = palette.remove_instrument(ui, &key);
+                let refusal = |e| crate::app::removal::refusal("instrument", &e);
+                (palette.action_status).set(result.err().map_or_else(String::new, refusal))
+            })?;
+            Ok(())
+        },
+    );
     tools
         .essential([actions])
+        .group([remove])
         .group(view_tools(icons, "patch", shown, arrange, send))
         .build(ui, "patch-tools")
 }

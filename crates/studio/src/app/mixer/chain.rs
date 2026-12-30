@@ -188,7 +188,7 @@ impl<'a> Chain<'a> {
 }
 
 /// Whether an edit was refused because something still refers to what it removes.
-pub(super) fn in_use(error: &Error) -> bool {
+pub(in crate::app) fn in_use(error: &Error) -> bool {
     matches!(
         error.downcast_ref::<NativeServiceError>(),
         Some(NativeServiceError::IncompleteEdit(diagnostics))

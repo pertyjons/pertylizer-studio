@@ -47,7 +47,7 @@ fn the_master_is_selected_in_every_way() -> TestResult {
     assert_eq!(lab.revision(), before, "selecting is no edit");
     // Nothing treats it as a return.
     assert_eq!(lab.session.nav.objects.strip()?.get()?, None);
-    let remove = within_mix(&lab, "remove-return")?;
+    let remove = within_mix(&lab, "remove-strip")?;
     assert!(Driver::new(&mut lab.ui).semantics(&remove)?.disabled);
     Ok(())
 }

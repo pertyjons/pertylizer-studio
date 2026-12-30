@@ -187,7 +187,7 @@ fn an_edit_that_a_view_cannot_show_is_taken_back() -> TestResult {
     for removal in [false, true] {
         FAIL_NEXT.set(true);
         if removal {
-            press(&mut lab, "remove-return")?;
+            press(&mut lab, "remove-strip")?;
         } else {
             add(&mut lab, "Tilt")?;
         }

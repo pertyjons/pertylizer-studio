@@ -52,6 +52,27 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         next.pattern(p.id)?;
         feedback.set(String::new())
     });
+    let (views, doomed, feedback) = (session.views(), selected.clone(), message.clone());
+    let remove = toolbar::action(
+        "remove-pattern",
+        Icon::Delete,
+        "Remove pattern",
+        "Remove this pattern from the project. Clips that play it have to go first",
+        selected.map(Option::is_some)?,
+        move |cx| {
+            let Some(id) = doomed.get()? else {
+                return feedback.set("Select a pattern first".into());
+            };
+            let (views, feedback) = (views.clone(), feedback.clone());
+            cx.defer(move |ui| {
+                let result = crate::app::removal::pattern(&views.snapshot(), id)
+                    .and_then(|ops| views.apply(ui, ops));
+                let refusal = |e| crate::app::removal::refusal("pattern", &e);
+                feedback.set(result.err().map_or_else(String::new, refusal))
+            })?;
+            Ok(())
+        },
+    );
     let target = session.instruments.target();
     let names = session.instruments.names();
     let name = ReadSignal::combine((&target, &names), |(id, names)| {
@@ -115,6 +136,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let bar = toolbar::Tools::default()
         .subject(nav.objects.navigator(nav, Workspace::Patterns)?)?
         .group([new, play, stop])
+        .secondary([remove])
         .secondary([instrument])
         .links([
             nav.objects.related(nav, Workspace::Patterns),

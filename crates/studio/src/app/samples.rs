@@ -18,7 +18,7 @@ mod process;
 mod tests;
 mod wave;
 
-use super::{SongOwner, playback};
+use super::{SongOwner, playback, removal};
 use crate::components::{status, toolbar};
 use crate::document::{Error, app_error};
 pub(super) use audio::Preview;
@@ -157,6 +157,36 @@ impl Editor {
         })
     }
 
+    /// Removes the sample map in the map editor, and the sample beside its waveform.
+    fn removal(self: &Rc<Self>, state: Selection) -> Element {
+        let (key, name, help, enabled) = if state.mapping {
+            (
+                "remove-sample-map",
+                "Remove sample map",
+                "Remove this sample map from the project. A Sampler that plays it has to go first",
+                state.map.is_some(),
+            )
+        } else {
+            (
+                "remove-sample",
+                "Remove sample",
+                "Remove this sample from the project. Zones that play it have to go first",
+                state.sample.is_some(),
+            )
+        };
+        let remove = self.run(move |editor, snapshot| {
+            editor.check_draft()?;
+            let (what, op) = match (state.mapping, state.map, state.sample) {
+                (true, Some(id), _) => ("sample map", removal::sample_map(snapshot, id)),
+                (false, _, Some(id)) => ("sample", removal::sample(snapshot, id)),
+                _ => return Err("Select a sample or a sample map first".into()),
+            };
+            op.and_then(|op| editor.owner.borrow_mut().apply(op))
+                .map_err(|error| removal::refusal(what, &error).into())
+        });
+        toolbar::action(key, Icon::Delete, name, help, enabled, remove)
+    }
+
     fn body(self: &Rc<Self>, ui: &Runtime) -> Result<Element, Error> {
         let snap = self.owner.borrow().core.snapshot();
         let data = &snap.document().data().sampling;
@@ -222,6 +252,7 @@ impl Editor {
             true,
             self.run(|e, _| Ok(e.playback.stop()?)),
         ));
+        tools.controls.push(self.removal(state));
         let tools = toolbar::Tools::default()
             .group([self.import_tool()])
             .group(tools.controls)
