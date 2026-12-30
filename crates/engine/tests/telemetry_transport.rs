@@ -50,7 +50,6 @@ fn profile(layout: ChannelLayout, ring_frames: u64) -> HostProfile {
     let observation = ObservationLimits::new(
         limits.observation().max_observation_taps(),
         FrameCount::new(ring_frames),
-        limits.observation().analyzer_fft_size(),
     )
     .unwrap();
     let updated = RenderLimits::new(

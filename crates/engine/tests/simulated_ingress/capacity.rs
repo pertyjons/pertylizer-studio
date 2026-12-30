@@ -31,7 +31,7 @@ fn with_release_share(original: HostProfile, release_share: EventCount) -> HostP
         events.max_note_expansion_per_tick(),
         events.max_scheduled_events_in_flight(),
         events.forward_event_horizon(),
-        events.queues(),
+        events.performance_ingress_capacity(),
         shares,
     )
     .unwrap();
@@ -66,11 +66,7 @@ fn no_stealing_ingress_refuses_a_release_share_below_its_queue_depth() {
     .into_plan()
     .unwrap();
     let (_, renderer) = StreamControl::open(plan.clone(), ORIGIN).unwrap();
-    let capacity = profile
-        .limits()
-        .events()
-        .queues()
-        .performance_ingress_capacity();
+    let capacity = profile.limits().events().performance_ingress_capacity();
     assert_eq!(capacity, EventCount::measured(32));
     assert!(matches!(
         PerformanceIngress::prepare(&profile, &plan, ONLY_PRODUCER, &renderer),
@@ -100,11 +96,7 @@ fn stealing_ingress_reserves_release_share_for_deferred_indices() {
         ChannelLayout::Mono,
     )
     .unwrap();
-    let capacity = original
-        .limits()
-        .events()
-        .queues()
-        .performance_ingress_capacity();
+    let capacity = original.limits().events().performance_ingress_capacity();
     let range = HeldNoteCount::measured(2);
     let plan_for = |profile| {
         compile(
@@ -294,7 +286,6 @@ fn loaded(profile: HostProfile, releases: bool) {
     let depth = profile
         .limits()
         .events()
-        .queues()
         .performance_ingress_capacity()
         .get();
     let held = if releases { NOTES.get() } else { 0 };

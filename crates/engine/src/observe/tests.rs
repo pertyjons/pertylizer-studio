@@ -313,12 +313,9 @@ fn profile_with_ring(ring: FrameCount) -> HostProfile {
     // A four-quantum telemetry window, so a saturated reader is observable in a short render;
     // every other group keeps the profile's defaults.
     let limits = base.limits();
-    let observation = crate::profile::ObservationLimits::new(
-        limits.observation().max_observation_taps(),
-        ring,
-        limits.observation().analyzer_fft_size(),
-    )
-    .expect("the overridden capacities are above zero");
+    let observation =
+        crate::profile::ObservationLimits::new(limits.observation().max_observation_taps(), ring)
+            .expect("the overridden capacities are above zero");
     let limits = crate::profile::RenderLimits::new(
         limits.stream(),
         limits.graph(),
@@ -654,7 +651,6 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
     let observation = crate::profile::ObservationLimits::new(
         crate::quantities::TapCount::limit(3).expect("cap"),
         limits.observation().telemetry_ring_frames(),
-        limits.observation().analyzer_fft_size(),
     )
     .expect("limits");
     let limited = crate::profile::RenderLimits::new(

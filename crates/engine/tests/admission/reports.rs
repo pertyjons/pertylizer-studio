@@ -90,7 +90,7 @@ fn every_limit_a_plan_can_exceed_has_a_refusal_case() {
 
     let mut checked: Vec<ResourceField> = ResourceField::ALL
         .into_iter()
-        .filter(|field| field.is_admission_checked())
+        .filter(|field| !field.is_advisory())
         .collect();
     checked.sort_unstable();
 
@@ -98,8 +98,6 @@ fn every_limit_a_plan_can_exceed_has_a_refusal_case() {
         covered, checked,
         "the refusal cases and the admission-checked set have diverged"
     );
-    // A field joins when a plan can state what its limit bounds.
-    assert_eq!(checked.len(), 34, "the admission-checked set changed size");
 }
 
 #[test]

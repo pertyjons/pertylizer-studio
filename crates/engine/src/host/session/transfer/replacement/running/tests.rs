@@ -388,7 +388,7 @@ fn exact_reset_refuses_an_incoming_play_cost_above_the_session_share() {
         events.max_note_expansion_per_tick(),
         events.max_scheduled_events_in_flight(),
         events.forward_event_horizon(),
-        events.queues(),
+        events.performance_ingress_capacity(),
         shares,
     )
     .unwrap();

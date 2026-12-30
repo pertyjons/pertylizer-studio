@@ -1,7 +1,7 @@
 //! The resource report: what a plan asked for, what was available, and who asked.
 //!
 //! `HOST-INV-006` is the whole of this module. Compilation returns a report naming,
-//! **for every field**, the requested amount, the available amount, and the dominant
+//! **for every limit a plan can exceed**, the requested amount, the available amount, and the dominant
 //! contributor to the request — and it returns one whether admission succeeded or
 //! failed, because a refusal is a report plus an error, never an error alone.
 //!
@@ -17,29 +17,15 @@
 
 use crate::ir::IrObject;
 use crate::quantities::{
-    BusCount, ChannelLayout, CostRatio, EdgeCount, EventCount, FanOut, HeldNoteCount,
-    InstructionCount, MixChannelCount, NodeCount, PreparedBytes, SampleRate, SampleRateRange,
-    ScriptWorkPerQuantum, SendCount, SlotCount, TapCount, VoiceCount,
+    BusCount, CostRatio, EdgeCount, EventCount, FanOut, HeldNoteCount, InstructionCount,
+    MixChannelCount, NodeCount, PreparedBytes, ScriptWorkPerQuantum, SendCount, SlotCount,
+    TapCount, VoiceCount,
 };
 use crate::time::FrameCount;
 
-/// Every profile field that carries an amount.
-///
-/// The three queried capabilities and all forty-one limits are here. The fourth
-/// `HostCapabilities` member, the capability source, is **not** a row: it is a
-/// provenance tag with no requested amount to compare, so it is carried in the
-/// report's header by [`ResourceReport::capability_source`] instead. Reporting it
-/// as a row would mean inventing an amount for a label.
+/// Every limit that a plan can exceed, and the advisory cost budget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ResourceField {
-    /// The prepared sample rate.
-    SampleRate,
-    /// The largest callback the host may deliver.
-    MaximumBlockSize,
-    /// The stream's channel layout.
-    ChannelLayout,
-    /// The range of rates a stream may be prepared at.
-    AcceptedSampleRates,
     /// Nodes in one prepared plan.
     MaxNodes,
     /// Edges in one prepared plan.
@@ -56,34 +42,22 @@ pub enum ResourceField {
     MaxActiveVoices,
     /// Notes held at once.
     MaxHeldNotes,
-    /// Frames a retiring voice crossfades over.
-    RetirementCrossfade,
-    /// Voices retiring at once.
-    MaxConcurrentRetiringVoices,
-    /// Events one quantum may be presented with.
-    MaxEventsPerQuantum,
     /// Events one tick's note expansion may produce.
     MaxNoteExpansionPerTick,
     /// The scheduler's release window.
     MaxScheduledEventsInFlight,
-    /// How far ahead an ingress event may be stamped.
-    ForwardEventHorizon,
-    /// The live command queue's depth.
-    CommandQueueCapacity,
-    /// The engine-to-GUI event ring's depth.
-    EventEgressCapacity,
     /// Observation taps one plan may register.
     MaxObservationTaps,
-    /// The telemetry window, in frames.
-    TelemetryRingFrames,
-    /// The analyzer's resolution.
-    AnalyzerFftSize,
     /// Mix channels in one plan.
     MaxMixChannels,
     /// Buses in one plan.
     MaxBuses,
     /// Sends from one channel.
     MaxSendsPerChannel,
+    SamplerSelectionZones,
+    SamplerSelectionWork,
+    SamplerSelectionPreparedBytes,
+    SamplerSelectionScratchBytes,
     /// Immutable prepared bytes.
     PreparedImmutableBytes,
     /// Mutable state bytes.
@@ -114,32 +88,18 @@ pub enum ResourceField {
     PredictedQuantumCostRatio,
     /// ADR-0046's compiled timeline and automation share.
     CompiledEventShare,
-    /// ADR-0046's live ingress share.
-    LiveEventShare,
     /// ADR-0046's session and transport share.
     SessionEventShare,
-    /// ADR-0046's guaranteed release share.
-    ReleaseEventShare,
     /// ADR-0046's outstanding non-compiled release obligations.
     ReleaseHoldCapacity,
-    /// The live performance-event ingress queue's depth.
-    PerformanceIngressCapacity,
-    SamplerSelectionZones,
-    SamplerSelectionWork,
-    SamplerSelectionPreparedBytes,
-    SamplerSelectionScratchBytes,
 }
 
 impl ResourceField {
     /// How many fields carry an amount.
-    pub const COUNT: usize = 50;
+    pub const COUNT: usize = 35;
 
     /// Every field, once.
     pub const ALL: [Self; Self::COUNT] = [
-        Self::SampleRate,
-        Self::MaximumBlockSize,
-        Self::ChannelLayout,
-        Self::AcceptedSampleRates,
         Self::MaxNodes,
         Self::MaxEdges,
         Self::MaxFanOutPerPort,
@@ -148,21 +108,12 @@ impl ResourceField {
         Self::VoicesPerInstrument,
         Self::MaxActiveVoices,
         Self::MaxHeldNotes,
-        Self::RetirementCrossfade,
-        Self::MaxConcurrentRetiringVoices,
-        Self::MaxEventsPerQuantum,
         Self::MaxNoteExpansionPerTick,
         Self::MaxScheduledEventsInFlight,
-        Self::ForwardEventHorizon,
-        Self::CommandQueueCapacity,
-        Self::EventEgressCapacity,
         Self::MaxObservationTaps,
-        Self::TelemetryRingFrames,
-        Self::AnalyzerFftSize,
         Self::MaxMixChannels,
         Self::MaxBuses,
         Self::MaxSendsPerChannel,
-        // Exact selector bounds must refuse before lowering performs their work.
         Self::SamplerSelectionZones,
         Self::SamplerSelectionWork,
         Self::SamplerSelectionPreparedBytes,
@@ -182,11 +133,8 @@ impl ResourceField {
         Self::ScriptHostSlotsPerVoice,
         Self::PredictedQuantumCostRatio,
         Self::CompiledEventShare,
-        Self::LiveEventShare,
         Self::SessionEventShare,
-        Self::ReleaseEventShare,
         Self::ReleaseHoldCapacity,
-        Self::PerformanceIngressCapacity,
     ];
 
     /// This field's position in [`Self::ALL`].
@@ -196,68 +144,13 @@ impl ResourceField {
     /// Between them a new field cannot reach the profile without reaching the report.
     #[must_use]
     pub const fn index(self) -> usize {
-        match self {
-            Self::SampleRate => 0,
-            Self::MaximumBlockSize => 1,
-            Self::ChannelLayout => 2,
-            Self::AcceptedSampleRates => 3,
-            Self::MaxNodes => 4,
-            Self::MaxEdges => 5,
-            Self::MaxFanOutPerPort => 6,
-            Self::MaxModGraphNodes => 7,
-            Self::MaxNoteGraphNodes => 8,
-            Self::VoicesPerInstrument => 9,
-            Self::MaxActiveVoices => 10,
-            Self::MaxHeldNotes => 11,
-            Self::RetirementCrossfade => 12,
-            Self::MaxConcurrentRetiringVoices => 13,
-            Self::MaxEventsPerQuantum => 14,
-            Self::MaxNoteExpansionPerTick => 15,
-            Self::MaxScheduledEventsInFlight => 16,
-            Self::ForwardEventHorizon => 17,
-            Self::CommandQueueCapacity => 18,
-            Self::EventEgressCapacity => 19,
-            Self::MaxObservationTaps => 20,
-            Self::TelemetryRingFrames => 21,
-            Self::AnalyzerFftSize => 22,
-            Self::MaxMixChannels => 23,
-            Self::MaxBuses => 24,
-            Self::MaxSendsPerChannel => 25,
-            Self::PreparedImmutableBytes => 30,
-            Self::MutableStateBytes => 31,
-            Self::BufferScratchBytes => 32,
-            Self::MaxInstructionsPerProgram => 33,
-            Self::MaxSourcesPerProgram => 34,
-            Self::MaxStateSlotsPerProgram => 35,
-            Self::MaxLocalsPerProgram => 36,
-            Self::MaxEvalStackDepth => 37,
-            Self::MaxArraysPerProgram => 38,
-            Self::MaxArrayElements => 39,
-            Self::MaxEmitsPerProgram => 40,
-            Self::ModMatrixSlotsPerVoice => 41,
-            Self::ScriptHostSlotsPerVoice => 42,
-            Self::PredictedQuantumCostRatio => 43,
-            Self::CompiledEventShare => 44,
-            Self::LiveEventShare => 45,
-            Self::SessionEventShare => 46,
-            Self::ReleaseEventShare => 47,
-            Self::ReleaseHoldCapacity => 48,
-            Self::PerformanceIngressCapacity => 49,
-            Self::SamplerSelectionZones => 26,
-            Self::SamplerSelectionWork => 27,
-            Self::SamplerSelectionPreparedBytes => 28,
-            Self::SamplerSelectionScratchBytes => 29,
-        }
+        self as usize
     }
 
     /// The field's name, for a diagnostic a reader has to act on.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::SampleRate => "sample_rate",
-            Self::MaximumBlockSize => "maximum_block_size",
-            Self::ChannelLayout => "channel_layout",
-            Self::AcceptedSampleRates => "accepted_sample_rates",
             Self::MaxNodes => "max_nodes",
             Self::MaxEdges => "max_edges",
             Self::MaxFanOutPerPort => "max_fan_out_per_port",
@@ -266,17 +159,9 @@ impl ResourceField {
             Self::VoicesPerInstrument => "voices_per_instrument",
             Self::MaxActiveVoices => "max_active_voices",
             Self::MaxHeldNotes => "max_held_notes",
-            Self::RetirementCrossfade => "retirement_crossfade",
-            Self::MaxConcurrentRetiringVoices => "max_concurrent_retiring_voices",
-            Self::MaxEventsPerQuantum => "max_events_per_quantum",
             Self::MaxNoteExpansionPerTick => "max_note_expansion_per_tick",
             Self::MaxScheduledEventsInFlight => "max_scheduled_events_in_flight",
-            Self::ForwardEventHorizon => "forward_event_horizon",
-            Self::CommandQueueCapacity => "command_queue_capacity",
-            Self::EventEgressCapacity => "event_egress_capacity",
             Self::MaxObservationTaps => "max_observation_taps",
-            Self::TelemetryRingFrames => "telemetry_ring_frames",
-            Self::AnalyzerFftSize => "analyzer_fft_size",
             Self::MaxMixChannels => "max_mix_channels",
             Self::MaxBuses => "max_buses",
             Self::MaxSendsPerChannel => "max_sends_per_channel",
@@ -295,11 +180,8 @@ impl ResourceField {
             Self::ScriptHostSlotsPerVoice => "script_host_slots_per_voice",
             Self::PredictedQuantumCostRatio => "predicted_quantum_cost_ratio",
             Self::CompiledEventShare => "compiled_event_share",
-            Self::LiveEventShare => "live_event_share",
             Self::SessionEventShare => "session_event_share",
-            Self::ReleaseEventShare => "release_event_share",
             Self::ReleaseHoldCapacity => "release_hold_capacity",
-            Self::PerformanceIngressCapacity => "performance_ingress_capacity",
             Self::SamplerSelectionZones => "sampler_selection_zones",
             Self::SamplerSelectionWork => "sampler_selection_work",
             Self::SamplerSelectionPreparedBytes => "sampler_selection_prepared_bytes",
@@ -316,66 +198,6 @@ impl ResourceField {
     #[must_use]
     pub const fn is_advisory(self) -> bool {
         matches!(self, Self::PredictedQuantumCostRatio)
-    }
-
-    /// Whether a *plan* can exceed this field at admission.
-    ///
-    /// `HOST-INV-007` binds the limits a plan can exceed, and its conformance row asks
-    /// for one refusal case per such limit — so this predicate has to be exactly the
-    /// set those cases can be written for. Thirty-four fields qualify. The remaining fields
-    /// do not take that refusal, each excluded for its own
-    /// reason:
-    ///
-    /// - **The three queried capabilities.** A capability describes what the plan is
-    ///   *prepared against*, not a budget it spends.
-    /// - **`accepted_sample_rates`.** The named exception: no plan carries a rate, so
-    ///   the rate and the range can only disagree inside one profile, which
-    ///   construction refuses before any plan is compiled.
-    /// - **The sizing fields** — `retirement_crossfade`, `telemetry_ring_frames`,
-    ///   `analyzer_fft_size`. They bound nothing, so asking which behaviour they take
-    ///   is a category error.
-    /// - **The capacities a plan does not request**: `forward_event_horizon`, the three
-    ///   queue depths, and `max_concurrent_retiring_voices`, which is derived so that it
-    ///   cannot bind. Their rows report the profile's own value, so exceeding is not
-    ///   reachable.
-    /// - **The advisory cost budget.** `predicted_quantum_cost_ratio` may be exceeded,
-    ///   but `HOST-INV-015` makes that a `CompileWarning` rather than a `CompileError`,
-    ///   which is the same rule [`Self::is_advisory`] states.
-    /// - **`max_events_per_quantum`**, which a plan no longer requests directly. Its
-    ///   statically knowable declaration is compiled work and is checked against
-    ///   `compiled_event_share`; the cap cannot be exceeded without a share being exceeded
-    ///   first, because the shares sum to at most the cap.
-    /// - **The live and release shares**: they bound a runtime queue rather than a plan. ADR-0046 clause 6 charges
-    ///   them at publication, where `Publication::charge` refuses above the share. That is
-    ///   not plan admission, so claiming a plan can exceed them would leave
-    ///   `HOST-INV-007`'s conformance row asking for a refusal case that cannot be written.
-    ///
-    /// An earlier revision of this predicate excluded only eight fields, which made
-    /// `HOST-INV-007`'s conformance row unsatisfiable: six of the remaining fields
-    /// compare a value against itself, and no plan can be built that exceeds one.
-    ///
-    /// Sixteen of the fifty fields are excluded and thirty-four qualify.
-    #[must_use]
-    pub const fn is_admission_checked(self) -> bool {
-        !matches!(
-            self,
-            Self::SampleRate
-                | Self::MaximumBlockSize
-                | Self::ChannelLayout
-                | Self::AcceptedSampleRates
-                | Self::RetirementCrossfade
-                | Self::MaxConcurrentRetiringVoices
-                | Self::ForwardEventHorizon
-                | Self::CommandQueueCapacity
-                | Self::EventEgressCapacity
-                | Self::TelemetryRingFrames
-                | Self::AnalyzerFftSize
-                | Self::PredictedQuantumCostRatio
-                | Self::MaxEventsPerQuantum
-                | Self::LiveEventShare
-                | Self::ReleaseEventShare
-                | Self::PerformanceIngressCapacity
-        )
     }
 }
 
@@ -406,8 +228,6 @@ pub enum ResourceAmount {
     HeldNotes(HeldNoteCount),
     /// A number of events.
     Events(EventCount),
-    /// A number of frames.
-    Frames(FrameCount),
     /// A number of taps.
     Taps(TapCount),
     /// A number of slots.
@@ -424,12 +244,6 @@ pub enum ResourceAmount {
     Sends(SendCount),
     /// A dimensionless ratio.
     Ratio(CostRatio),
-    /// A channel layout.
-    Layout(ChannelLayout),
-    /// A sample rate.
-    Rate(SampleRate),
-    /// A range of sample rates.
-    RateRange(SampleRateRange),
 }
 
 /// How a requested amount stands against an available one.
@@ -475,7 +289,6 @@ impl ResourceAmount {
             }
             (Self::HeldNotes(a), Self::HeldNotes(b)) => a <= b,
             (Self::Events(a), Self::Events(b)) => a <= b,
-            (Self::Frames(a), Self::Frames(b)) => a <= b,
             (Self::Taps(a), Self::Taps(b)) => a <= b,
             (Self::Slots(a), Self::Slots(b)) => a <= b,
             (Self::Instructions(a), Self::Instructions(b)) => a <= b,
@@ -485,10 +298,6 @@ impl ResourceAmount {
             (Self::Sends(a), Self::Sends(b)) => a <= b,
             (Self::Ratio(a), Self::Ratio(b)) => a.as_f32() <= b.as_f32(),
             // A kind either matches or does not; there is no ordering.
-            (Self::Layout(a), Self::Layout(b)) => a == b,
-            (Self::Rate(a), Self::Rate(b)) => a.as_f32() <= b.as_f32(),
-            (Self::Rate(rate), Self::RateRange(range)) => range.contains(rate),
-            (Self::RateRange(a), Self::RateRange(b)) => a == b,
             _ => return Fit::UnitMismatch,
         };
         if within { Fit::Within } else { Fit::Exceeds }
@@ -511,7 +320,6 @@ impl std::fmt::Display for ResourceAmount {
             Self::VoiceRange(low, high) => write!(f, "{low} to {high}"),
             Self::HeldNotes(v) => write!(f, "{v}"),
             Self::Events(v) => write!(f, "{v}"),
-            Self::Frames(v) => write!(f, "{v}"),
             Self::Taps(v) => write!(f, "{v}"),
             Self::Slots(v) => write!(f, "{v}"),
             Self::Instructions(v) => write!(f, "{v}"),
@@ -520,9 +328,6 @@ impl std::fmt::Display for ResourceAmount {
             Self::Buses(v) => write!(f, "{v}"),
             Self::Sends(v) => write!(f, "{v}"),
             Self::Ratio(v) => write!(f, "{v}"),
-            Self::Layout(v) => write!(f, "{v}"),
-            Self::Rate(v) => write!(f, "{v}"),
-            Self::RateRange(v) => write!(f, "{v}"),
         }
     }
 }
@@ -749,7 +554,7 @@ struct ReportRows {
     caller: Option<Vec<ResourceRow>>,
 }
 const UNUSED_ROW: ResourceRow = ResourceRow::new(
-    ResourceField::SampleRate,
+    ResourceField::MaxNodes,
     ResourceAmount::SamplerPreparationUnavailable,
     ResourceAmount::SamplerPreparationUnavailable,
     IrObject::Plan,

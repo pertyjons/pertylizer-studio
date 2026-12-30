@@ -22,7 +22,6 @@ pub(super) fn profile_with_voices(voices: u32) -> HostProfile {
         v.maximum_voices_per_instrument(),
         crate::quantities::VoiceCount::limit(voices).expect("positive"),
         v.max_held_notes(),
-        v.retirement_crossfade(),
     )
     .expect("the overridden capacities are above zero");
     let limits = crate::profile::RenderLimits::new(

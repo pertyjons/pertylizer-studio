@@ -450,7 +450,7 @@ impl GraphLimits {
     }
 }
 
-/// Polyphony and retirement.
+/// Polyphony.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct VoiceLimits {
@@ -458,28 +458,15 @@ pub struct VoiceLimits {
     maximum_voices_per_instrument: VoiceCount,
     max_active_voices: VoiceCount,
     max_held_notes: HeldNoteCount,
-    retirement_crossfade: FrameCount,
-    max_concurrent_retiring_voices: VoiceCount,
 }
 
 impl VoiceLimits {
     /// Voice limits.
-    ///
-    /// `max_concurrent_retiring_voices` is **derived** from `max_active_voices`
-    /// rather than taken, so that it cannot bind. How many voices retire at once
-    /// is a runtime quantity — a plan swap retires whatever is sounding — and a
-    /// voice cannot be refused retirement, so a smaller budget would be a field
-    /// enforced at runtime with no defined behaviour on reaching it. These fields
-    /// remain compiler-reported profile values. The implemented whole-owner reset
-    /// instead budgets both complete renderers and uses one secondary owner slot
-    /// with ADR-0009's Q-frame fade. A new consumer of the per-voice fields must
-    /// define its actual storage and behavior at the bound before using them.
     pub fn new(
         minimum_voices_per_instrument: VoiceCount,
         maximum_voices_per_instrument: VoiceCount,
         max_active_voices: VoiceCount,
         max_held_notes: HeldNoteCount,
-        retirement_crossfade: FrameCount,
     ) -> Result<Self, ProfileError> {
         nonzero(
             "minimum_voices_per_instrument",
@@ -497,7 +484,6 @@ impl VoiceLimits {
                 available: crate::identity::INDEX_SPACE,
             });
         }
-        nonzero("retirement_crossfade", retirement_crossfade.as_u64())?;
         if minimum_voices_per_instrument > maximum_voices_per_instrument {
             return Err(ProfileError::InvertedVoiceRange {
                 minimum: minimum_voices_per_instrument,
@@ -509,8 +495,6 @@ impl VoiceLimits {
             maximum_voices_per_instrument,
             max_active_voices,
             max_held_notes,
-            retirement_crossfade,
-            max_concurrent_retiring_voices: max_active_voices,
         })
     }
 
@@ -519,8 +503,6 @@ impl VoiceLimits {
         maximum_voices_per_instrument: VoiceCount, "Most voices an instrument may declare.";
         max_active_voices: VoiceCount, "Voices sounding across the whole plan.";
         max_held_notes: HeldNoteCount, "Notes held across the whole plan.";
-        retirement_crossfade: FrameCount, "Reported retirement frames; whole-owner reset uses its own Q-frame fade.";
-        max_concurrent_retiring_voices: VoiceCount, "Reported retiring-voice count, derived from max_active_voices.";
     }
 }
 
@@ -621,63 +603,6 @@ impl ProducerShares {
     }
 }
 
-/// The fixed-capacity event queues, and what each one is allowed to do when full.
-///
-/// Grouped because they answer one question — how deep is each queue — and because
-/// keeping them apart from the per-quantum capacities keeps `EventLimits`' constructor
-/// honest about how many independent things it takes. They are **not** interchangeable:
-/// each carries its own loss classification, and the registry rather than this struct is
-/// where that classification lives.
-///
-/// - `performance_ingress_capacity` is the one live renderer-ingress store, marked
-///   *Live bounded queue* in the closed registry, so `HOST-INV-009` licenses its
-///   counted boundary drop. ADR-0046 clause 3 bounds it from above by the live share.
-/// - `command_queue_capacity` is the legacy engine-command queue, also a *Live bounded
-///   queue*, and deliberately **not** ADR-0046's Phase 3 session/transport store, whose
-///   contract is non-dropping.
-/// - `event_egress_capacity` is engine egress and is outside `HOST-INV-009` entirely;
-///   ADR-0038 part 1 licenses its loss under three separate conditions.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[must_use]
-pub struct QueueCapacities {
-    performance_ingress_capacity: EventCount,
-    command_queue_capacity: EventCount,
-    event_egress_capacity: EventCount,
-}
-
-impl QueueCapacities {
-    /// The queue depths. Each is a capacity, so none may be zero.
-    pub fn new(
-        performance_ingress_capacity: EventCount,
-        command_queue_capacity: EventCount,
-        event_egress_capacity: EventCount,
-    ) -> Result<Self, ProfileError> {
-        nonzero(
-            "performance_ingress_capacity",
-            u64::from(performance_ingress_capacity.get()),
-        )?;
-        nonzero(
-            "command_queue_capacity",
-            u64::from(command_queue_capacity.get()),
-        )?;
-        nonzero(
-            "event_egress_capacity",
-            u64::from(event_egress_capacity.get()),
-        )?;
-        Ok(Self {
-            performance_ingress_capacity,
-            command_queue_capacity,
-            event_egress_capacity,
-        })
-    }
-
-    accessors! {
-        performance_ingress_capacity: EventCount, "The live performance-event ingress queue's depth.";
-        command_queue_capacity: EventCount, "The legacy live command queue's depth.";
-        event_egress_capacity: EventCount, "The engine-to-GUI event ring's depth.";
-    }
-}
-
 /// Event capacities.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
@@ -686,22 +611,18 @@ pub struct EventLimits {
     max_note_expansion_per_tick: EventCount,
     max_scheduled_events_in_flight: EventCount,
     forward_event_horizon: FrameCount,
-    queues: QueueCapacities,
+    performance_ingress_capacity: EventCount,
     shares: ProducerShares,
 }
 
 impl EventLimits {
     /// Event limits.
-    ///
-    /// `event_egress_capacity` is **one** capacity, not two: ADR-0038 part 4 split
-    /// `LIMIT-0014`'s single constant, and the OSC ring it also sized became
-    /// `LIMIT-0076`, owned by the protocol contract rather than by this profile.
     pub fn new(
         max_events_per_quantum: EventCount,
         max_note_expansion_per_tick: EventCount,
         max_scheduled_events_in_flight: EventCount,
         forward_event_horizon: FrameCount,
-        queues: QueueCapacities,
+        performance_ingress_capacity: EventCount,
         shares: ProducerShares,
     ) -> Result<Self, ProfileError> {
         nonzero(
@@ -717,6 +638,10 @@ impl EventLimits {
             u64::from(max_scheduled_events_in_flight.get()),
         )?;
         nonzero("forward_event_horizon", forward_event_horizon.as_u64())?;
+        nonzero(
+            "performance_ingress_capacity",
+            u64::from(performance_ingress_capacity.get()),
+        )?;
 
         // ADR-0046 clause 1: the shares partition the cap. A sum above it would let
         // four individually conforming producers jointly overfill one quantum, which is
@@ -743,10 +668,10 @@ impl EventLimits {
         //
         // One consequence is worth stating where it bites: the live share is therefore a
         // ceiling on how deep any live queue can be, not merely a per-quantum budget.
-        if shares.live_event_share() < queues.performance_ingress_capacity() {
+        if shares.live_event_share() < performance_ingress_capacity {
             return Err(ProfileError::LiveShareBelowIngressCapacity {
                 share: shares.live_event_share(),
-                capacity: queues.performance_ingress_capacity(),
+                capacity: performance_ingress_capacity,
             });
         }
 
@@ -755,7 +680,7 @@ impl EventLimits {
             max_note_expansion_per_tick,
             max_scheduled_events_in_flight,
             forward_event_horizon,
-            queues,
+            performance_ingress_capacity,
             shares,
         })
     }
@@ -765,7 +690,7 @@ impl EventLimits {
         max_note_expansion_per_tick: EventCount, "Events one tick's note expansion may produce.";
         max_scheduled_events_in_flight: EventCount, "The scheduler's release window.";
         forward_event_horizon: FrameCount, "How far ahead an ingress event may be stamped.";
-        queues: QueueCapacities, "The fixed queue depths and their loss classifications.";
+        performance_ingress_capacity: EventCount, "The live performance-event ingress queue's depth.";
         shares: ProducerShares, "ADR-0046's producer partition of the per-quantum cap.";
     }
 }
@@ -776,7 +701,6 @@ impl EventLimits {
 pub struct ObservationLimits {
     max_observation_taps: TapCount,
     telemetry_ring_frames: FrameCount,
-    analyzer_fft_size: FrameCount,
 }
 
 impl ObservationLimits {
@@ -784,25 +708,21 @@ impl ObservationLimits {
     pub fn new(
         max_observation_taps: TapCount,
         telemetry_ring_frames: FrameCount,
-        analyzer_fft_size: FrameCount,
     ) -> Result<Self, ProfileError> {
         nonzero(
             "max_observation_taps",
             u64::from(max_observation_taps.get()),
         )?;
         nonzero("telemetry_ring_frames", telemetry_ring_frames.as_u64())?;
-        nonzero("analyzer_fft_size", analyzer_fft_size.as_u64())?;
         Ok(Self {
             max_observation_taps,
             telemetry_ring_frames,
-            analyzer_fft_size,
         })
     }
 
     accessors! {
         max_observation_taps: TapCount, "Taps one plan may register. V1 lost meters past 128 silently.";
         telemetry_ring_frames: FrameCount, "The telemetry window, in frames. Lossy by design.";
-        analyzer_fft_size: FrameCount, "The analyzer's resolution budget.";
     }
 }
 
@@ -1063,8 +983,7 @@ impl RenderLimits {
 
     /// The specification's defaults, for a stream at these capabilities.
     ///
-    /// Two fields depend on the capability half and are computed here rather than
-    /// carried as constants:
+    /// One field depends on the capability half and is computed here:
     ///
     /// - `forward_event_horizon` takes `max(one second at the prepared rate,
     ///   maximum_block_size + Q)`. A flat second was a default that could fail its
@@ -1072,7 +991,6 @@ impl RenderLimits {
     ///   compiled-in ceiling: a device reporting a block above a second's worth of
     ///   frames would produce a profile refused at construction. Deriving the floor
     ///   removes the case instead of relying on nobody meeting it.
-    /// - `max_concurrent_retiring_voices` is derived inside [`VoiceLimits::new`].
     ///
     /// Every other value is the specification's, and each carries its basis there
     /// — queried, derived, carried over from V1, or chosen. None may be tuned to
@@ -1141,7 +1059,6 @@ impl RenderLimits {
                 VoiceCount::limit(128)?,
                 VoiceCount::limit(512)?,
                 HeldNoteCount::limit(512)?,
-                FrameCount::new(128),
             )?,
             EventLimits::new(
                 // The sum of the four shares.
@@ -1149,26 +1066,11 @@ impl RenderLimits {
                 EventCount::limit(128)?,
                 scheduled_window,
                 horizon,
-                QueueCapacities::new(
-                    // The largest depth the live share admits, since ADR-0046
-                    // clause 3 makes the share cover the queue's whole depth. Taking the
-                    // maximum is a choice and not a forced value: the relation is
-                    // one-sided, so a larger share stays legal while a deeper queue alone
-                    // is refused. A 32-entry live queue is shallow for real MIDI, which is
-                    // the tension ADR-0046 names when it says 256 "may be too small once
-                    // live snapshots, release holds and internal production receive hard
-                    // guarantees".
-                    EventCount::limit(32)?,
-                    EventCount::limit(16_384)?,
-                    EventCount::limit(256)?,
-                )?,
+                // The live share covers the whole queue, so it can be no deeper than that.
+                EventCount::limit(32)?,
                 shares,
             )?,
-            ObservationLimits::new(
-                TapCount::limit(128)?,
-                FrameCount::new(4_096),
-                FrameCount::new(2_048),
-            )?,
+            ObservationLimits::new(TapCount::limit(128)?, FrameCount::new(4_096))?,
             MixingLimits::new(
                 MixChannelCount::limit(256)?,
                 BusCount::limit(64)?,
@@ -1198,7 +1100,7 @@ impl RenderLimits {
     accessors! {
         stream: StreamLimits, "Which streams may be prepared.";
         graph: GraphLimits, "Graph extents.";
-        voices: VoiceLimits, "Polyphony and retirement.";
+        voices: VoiceLimits, "Polyphony.";
         events: EventLimits, "Event capacities.";
         observation: ObservationLimits, "Observation and analysis.";
         mixing: MixingLimits, "Mixing extents.";
@@ -1243,7 +1145,6 @@ impl HostProfile {
         let shares = events.shares();
         let current_release = shares.release_event_share().get();
         let needed = events
-            .queues()
             .performance_ingress_capacity()
             .get()
             .checked_add(voice_range.get())
@@ -1274,7 +1175,7 @@ impl HostProfile {
             events.max_note_expansion_per_tick,
             events.max_scheduled_events_in_flight,
             events.forward_event_horizon,
-            events.queues,
+            events.performance_ingress_capacity,
             new_shares,
         )?;
         self.limits.events = new_events;

@@ -86,7 +86,6 @@ fn profile(minimum: u32, maximum: u32) -> HostProfile {
         VoiceCount::measured(maximum),
         voices.max_active_voices(),
         voices.max_held_notes(),
-        voices.retirement_crossfade(),
     )
     .unwrap();
     let limits = RenderLimits::new(

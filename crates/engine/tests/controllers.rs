@@ -678,12 +678,7 @@ fn delayed_expressions_and_controllers_cannot_borrow_the_reserved_release_slot()
     use perty_engine::stream::StreamControl;
     use perty_engine::time::StreamAnchor;
     let host = common::profile(FRAMES as u64, ChannelLayout::Mono);
-    let capacity = host
-        .limits()
-        .events()
-        .queues()
-        .performance_ingress_capacity()
-        .get() as usize;
+    let capacity = host.limits().events().performance_ingress_capacity().get() as usize;
     let live = || PlanDeclarations {
         stealing: StealingPolicy::Oldest {
             fade: FrameCount::new((2 * Q) as u64),

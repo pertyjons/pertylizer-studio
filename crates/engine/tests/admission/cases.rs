@@ -373,7 +373,6 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
             VoiceCount::limit(high).expect("positive"),
             VoiceCount::limit(active).expect("positive"),
             HeldNoteCount::limit(held).expect("positive"),
-            FrameCount::new(128),
         )
         .expect("a consistent voice range");
         groups.build(host)
@@ -386,8 +385,7 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
             events(expansion),
             events(in_flight),
             horizon,
-            QueueCapacities::new(events(1), events(16_384), events(256))
-                .expect("the overridden capacities are above zero"),
+            events(1),
             minimal_shares(),
         )
         .expect("the overridden capacities are above zero");
@@ -398,7 +396,6 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
         groups.observation = ObservationLimits::new(
             TapCount::limit(limit).expect("positive"),
             FrameCount::new(4_096),
-            FrameCount::new(2_048),
         )
         .expect("the overridden capacities are above zero");
         groups.build(host)
@@ -539,8 +536,7 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
                     events(128),
                     events(4_096),
                     horizon,
-                    QueueCapacities::new(one, events(16_384), events(256))
-                        .expect("the overridden capacities are above zero"),
+                    one,
                     ProducerShares::new(events(8), one, one, events(40), events(40))
                         .expect("a valid partition"),
                 )
@@ -575,8 +571,7 @@ pub(super) fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, 
                     events(128),
                     events(4_096),
                     horizon,
-                    QueueCapacities::new(one, events(16_384), events(256))
-                        .expect("the overridden capacities are above zero"),
+                    one,
                     ProducerShares::new(events(8), one, events(2), events(40), one)
                         .expect("a valid partition"),
                 )

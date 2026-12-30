@@ -945,7 +945,7 @@ mod live_ingress_endurance {
     use perty_engine::controller::NoteExpression;
     use perty_engine::ingress::{ExhaustedResource, IngressRefused, PerformanceIngress};
     use perty_engine::ir::parameters;
-    use perty_engine::profile::{EventLimits, ProducerShares, QueueCapacities, RenderLimits};
+    use perty_engine::profile::{EventLimits, ProducerShares, RenderLimits};
     use perty_engine::quantities::{Cents, ParameterValue};
 
     const ONLY_PRODUCER: ProducerId = ProducerId::new(0);
@@ -972,12 +972,7 @@ mod live_ingress_endurance {
         )
         .unwrap();
         let total_cap = new_shares.share_sum().unwrap();
-        let queues = QueueCapacities::new(
-            EventCount::limit(queue_cap).unwrap(),
-            events.queues().command_queue_capacity(),
-            events.queues().event_egress_capacity(),
-        )
-        .unwrap();
+        let queues = EventCount::limit(queue_cap).unwrap();
         let new_events = EventLimits::new(
             total_cap,
             events.max_note_expansion_per_tick(),
@@ -1077,7 +1072,6 @@ mod live_ingress_endurance {
             base_profile
                 .limits()
                 .events()
-                .queues()
                 .performance_ingress_capacity(),
             EventCount::measured(32)
         );

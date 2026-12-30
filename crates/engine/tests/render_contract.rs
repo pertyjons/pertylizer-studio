@@ -704,12 +704,7 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
             limits.events().max_note_expansion_per_tick(),
             limits.events().max_scheduled_events_in_flight(),
             limits.events().forward_event_horizon(),
-            perty_engine::profile::QueueCapacities::new(
-                perty_engine::quantities::EventCount::limit(1).expect("positive"),
-                limits.events().queues().command_queue_capacity(),
-                limits.events().queues().event_egress_capacity(),
-            )
-            .expect("the overridden capacities are above zero"),
+            perty_engine::quantities::EventCount::limit(1).expect("positive"),
             perty_engine::profile::ProducerShares::new(
                 perty_engine::quantities::EventCount::limit(1).expect("positive"),
                 perty_engine::quantities::EventCount::limit(1).expect("positive"),

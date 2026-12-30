@@ -686,7 +686,7 @@ fn narrow_compiled_share() -> HostProfile {
         defaults.events().max_note_expansion_per_tick(),
         defaults.events().max_scheduled_events_in_flight(),
         defaults.events().forward_event_horizon(),
-        defaults.events().queues(),
+        defaults.events().performance_ingress_capacity(),
         shares,
     )
     .expect("only the compiled share changed");

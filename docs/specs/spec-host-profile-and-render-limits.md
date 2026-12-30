@@ -99,19 +99,9 @@ refusing it with an attributable diagnostic.
    The capabilities are a closed set of three: `sample_rate`, `maximum_block_size` and `channel_layout`. The fourth
    member of `HostCapabilities`, `source`, records which constructor was used. HOST-INV-003 admits it.
 
-   A `RenderLimits` field is admitted on the first of these grounds that applies:
-
-   1. a ledger entry owned by `HostProfile`;
-   2. an accepted ADR that creates it: ADR-0032 for `forward_event_horizon`, ADR-0046 for the event shares and
-      `release_hold_capacity`, and ADR-0026 for the four
-      sampler-selection fields;
-   3. this closed list: `max_active_voices`, `max_scheduled_events_in_flight`, `max_mix_channels`, `max_buses`,
-      `max_concurrent_retiring_voices`, `predicted_quantum_cost_ratio`, `max_held_notes`, `max_events_per_quantum` and
-      `performance_ingress_capacity`.
-
-   Adding a capability or a field to the list is a change to this specification. A capacity with another owner may not
-   enter on any ground.
-6. **HOST-INV-006.** Compilation returns a `ResourceReport` that gives, for every field, the requested amount, the
+   A `RenderLimits` field is there because something reads it. A limit that nothing enforces and a size that nothing uses
+   do not belong in the profile.
+6. **HOST-INV-006.** Compilation returns a `ResourceReport` that gives, for every limit a plan can exceed, the requested amount, the
    available amount and the dominant contributor. The report exists whether admission succeeded or failed.
 
    `IrObject::Plan` is the contributor only when no single object dominates. The row for `max_sends_per_channel` names
@@ -119,18 +109,8 @@ refusing it with an attributable diagnostic.
 7. **HOST-INV-007.** A plan that exceeds a render limit is refused with a `CompileError` that names the field, both
    amounts and the responsible object. Admission never truncates, clamps or drops to make a plan fit.
 
-   This binds the limits a plan can exceed. The report has **50** fields, and **34** of them are admission-checked. The
-   other **16** are:
-
-   - the three capabilities, which a plan is prepared against;
-   - `accepted_sample_rates`, because no plan carries a rate. HOST-INV-016 refuses the profile instead;
-   - three sizing fields that no plan can exceed: `retirement_crossfade`, `telemetry_ring_frames`, which sizes the lossy
-     observation rings, and `analyzer_fft_size`;
-   - five capacities a plan does not request: `forward_event_horizon`, the three queue depths and
-     `max_concurrent_retiring_voices`;
-   - `predicted_quantum_cost_ratio`, which only warns;
-   - `max_events_per_quantum`, which cannot be exceeded without exceeding a share first;
-   - the live and release shares, which are enforced at publication.
+   The report also has `predicted_quantum_cost_ratio`, which only warns. The live and release shares are enforced at
+   publication. HOST-INV-016 refuses a rate outside `accepted_sample_rates` before any plan exists.
 
    Script program counts come from the compiled program, so a caller cannot understate them.
 
@@ -169,8 +149,7 @@ refusing it with an attributable diagnostic.
 11. **HOST-INV-011.** A budget whose meaning is a duration is evaluated in seconds at the prepared rate, not in frames.
     `forward_event_horizon` defaults to a second at the prepared rate, and the cost ratio compares times.
 
-    `retirement_crossfade` and `telemetry_ring_frames` are flat frame counts. They bound no plan, so this rule does not
-    reach them. `max_events_per_quantum` counts events and is not rescaled with the rate. The same music may therefore
+    `telemetry_ring_frames` is a flat frame count. It bounds no plan, so this rule does not reach it. `max_events_per_quantum` counts events and is not rescaled with the rate. The same music may therefore
     request more events per quantum at a lower rate and be refused.
 12. **HOST-INV-012.** Both carries hold `maximum_block_size + Q` frames and are allocated at preparation.
     `maximum_block_size` has no lower bound in terms of `Q`: a host with a smaller block, and any callback of `N < Q`
@@ -419,8 +398,6 @@ limits therefore refuse nothing in a real project. Note racks are bounded by the
 | `voices_per_instrument` range | `VoiceCount` pair | 1 to 128 | Carried over. A refusal, not a clamp | `LIMIT-0056` |
 | `max_active_voices` | `VoiceCount` | 512 | Chosen | — |
 | `max_held_notes` | `HeldNoteCount` | 512 | Chosen. Equal to `max_active_voices` by coincidence only | `LIMIT-0031` |
-| `retirement_crossfade` | `FrameCount` | 128 | Carried over. Reported only, no consumer | `LIMIT-0030` |
-| `max_concurrent_retiring_voices` | `VoiceCount` | `max_active_voices` | Derived so that it cannot bind. Reported only, no consumer | — |
 
 A voice count is not a CPU budget. The same voices cost more than four times as much per second at 192 kHz as at
 44.1 kHz, and the [cost ratio](#cost) is what shows that.
@@ -429,8 +406,7 @@ More notes can be held than sounded, for example under a sustain pedal, so `max_
 is not the voice ceiling of one instrument. A plan can bind on held notes, compiled events or release holds, and the
 report says which.
 
-A reset fades for `Q` frames under ADR-0009 and does not read `retirement_crossfade`. A future consumer of either
-retirement field must define its behaviour first.
+A reset fades for `Q` frames under ADR-0009.
 
 ### Events
 
@@ -446,12 +422,6 @@ retirement field must define its behaviour first.
 | `max_scheduled_events_in_flight` | `EventCount` | `compiled_event_share * max_quanta_per_callback + 4 096` | Derived floor plus chosen headroom | — |
 | `forward_event_horizon` | `FrameCount` | `max(one second, maximum_block_size + Q)` | Chosen, with a derived floor | — |
 | `performance_ingress_capacity` | `EventCount` | 32 | Chosen. The one live ingress store | — |
-| `command_queue_capacity` | `EventCount` | 16 384 | Carried over. Reported only, no consumer | `LIMIT-0012` |
-| `event_egress_capacity` | `EventCount` | 256 | Carried over. Reported only, no consumer | `LIMIT-0014` |
-
-No command queue and no engine-to-GUI event ring exists. The two last fields size nothing, and neither carries a
-licence to drop. A queue that starts to use one of them must first be classified: live input needs a row in the
-registry below, and egress must meet ADR-0038. Custodial results may not share the egress capacity.
 
 The preparation of event scratch allocates one quantum more than `max_quanta_per_callback`. The slack is charged to
 `buffer_scratch_bytes`. The sealed-batch store uses the exact extent.
@@ -480,7 +450,6 @@ pressure cannot drop it. Expressions are not coalesced, and they stay ahead of a
 |-------|------|---------|-------|----------|
 | `max_observation_taps` | `TapCount` | 128 | Carried over. An excess is a compile error | `LIMIT-0020`, `LIMIT-0062` |
 | `telemetry_ring_frames` | `FrameCount` | 4 096 | Carried over. Lossy under HOST-INV-019 | `LIMIT-0021` |
-| `analyzer_fft_size` | `FrameCount` | 2 048 | Carried over. Reported only, no consumer | `LIMIT-0022` |
 
 Studio's Analyze view shows a gap and the number of lost frames.
 
@@ -655,10 +624,10 @@ A gap means that no test covers that part of the rule.
 |-----------|----------------|
 | HOST-INV-001, HOST-INV-002 | `a_prepared_plan_renders_after_its_profile_is_dropped` |
 | HOST-INV-003 | `the_report_says_whether_the_capabilities_were_queried_or_declared` (declared only). Gap: no test checks the source that `offline` or `from_device` reports |
-| HOST-INV-004 | `no_profile_field_carries_a_quantum`, and a compile-time assertion that `QUANTUM_FRAMES` fits `QuantumOffset`. Whether a default was reasoned from the number is a review check |
-| HOST-INV-005 | `every_field_is_admitted_by_exactly_one_rule` |
+| HOST-INV-004 | A compile-time assertion that `QUANTUM_FRAMES` fits `QuantumOffset`. Whether a default was reasoned from the number is a review check |
+| HOST-INV-005 | Gap: a review check |
 | HOST-INV-006 | `each_refusal_names_its_field_both_amounts_and_the_responsible_object`, `a_memory_refusal_names_the_node_rather_than_the_plan` |
-| HOST-INV-007 | `every_limit_a_plan_can_exceed_has_a_refusal_case` requires the cases to equal the 34 checked fields |
+| HOST-INV-007 | `every_limit_a_plan_can_exceed_has_a_refusal_case` requires a case for each field but the advisory one |
 | HOST-INV-008 | Gap: no test raises every profile field against a node's own bound |
 | HOST-INV-009 | `a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_named`, `the_live_boundary_s_drops_reach_the_structured_report_with_the_cause_kept`, `an_orphan_release_reaches_the_structured_report_and_not_the_drop_count`, `a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name`, `late_live_input_keeps_actual_time_and_refused_on_tombstones_do_not_release_another_note`. Gap: ADR-0047's never-minted counter |
 | HOST-INV-010 | `engine_depends_only_on_core_script_and_thiserror` keeps serialization out of the profile's crate. Gap: no test loads one project under two profiles |

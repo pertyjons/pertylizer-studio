@@ -90,14 +90,13 @@ impl NativeHostSettings {
             events_default.max_note_expansion_per_tick(),
             scheduled,
             events_default.forward_event_horizon(),
-            events_default.queues(),
+            events_default.performance_ingress_capacity(),
             shares,
         )
         .map_err(preparation)?;
         let observation = perty_engine::profile::ObservationLimits::new(
             perty_engine::quantities::TapCount::limit(2_048).map_err(preparation)?,
             defaults.observation().telemetry_ring_frames(),
-            defaults.observation().analyzer_fft_size(),
         )
         .map_err(preparation)?;
         // The room for events above needs more scratch than the default too.

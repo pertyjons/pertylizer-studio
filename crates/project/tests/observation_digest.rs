@@ -82,7 +82,6 @@ fn profile(rate: SampleRate) -> HostProfile {
     let observation = ObservationLimits::new(
         limits.observation().max_observation_taps(),
         FrameCount::new(4 * u64::from(QUANTUM_FRAMES)),
-        limits.observation().analyzer_fft_size(),
     )
     .unwrap();
     let limits = RenderLimits::new(

@@ -332,7 +332,6 @@ fn a_profile_holding_more_notes_than_an_identity_can_name_is_refused() {
     // only the table while the claim was about the profile.
     use crate::profile::{ProfileError, VoiceLimits};
     use crate::quantities::VoiceCount;
-    use crate::time::FrameCount;
 
     let voices = |held_notes: u32| {
         VoiceLimits::new(
@@ -340,7 +339,6 @@ fn a_profile_holding_more_notes_than_an_identity_can_name_is_refused() {
             VoiceCount::limit(128).expect("positive"),
             VoiceCount::limit(512).expect("positive"),
             HeldNoteCount::limit(held_notes).expect("positive"),
-            FrameCount::new(128),
         )
     };
 

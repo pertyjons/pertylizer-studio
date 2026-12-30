@@ -55,12 +55,7 @@ fn the_scratch_budget_counts_what_preparation_actually_allocates() {
             groups.events.max_note_expansion_per_tick(),
             groups.events.max_scheduled_events_in_flight(),
             horizon,
-            QueueCapacities::new(
-                events(1),
-                groups.events.queues().command_queue_capacity(),
-                groups.events.queues().event_egress_capacity(),
-            )
-            .expect("the overridden capacities are above zero"),
+            events(1),
             minimal_shares(),
         )
         .expect("the overridden capacities are above zero");

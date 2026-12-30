@@ -20,7 +20,7 @@ impl Shape {
             plan.maximum_block_size()
                 .as_usize()
                 .ok_or(CompileError::ReportUnitMismatch {
-                    field: crate::report::ResourceField::MaximumBlockSize,
+                    field: crate::report::ResourceField::BufferScratchBytes,
                 })?;
         let records = plan
             .ops()

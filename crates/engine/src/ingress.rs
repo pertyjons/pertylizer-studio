@@ -737,11 +737,7 @@ impl PerformanceIngress {
             return Err(IngressPrepareError::MixedProducerPlan { compiled });
         }
 
-        let capacity = profile
-            .limits()
-            .events()
-            .queues()
-            .performance_ingress_capacity();
+        let capacity = profile.limits().events().performance_ingress_capacity();
         let Some(depth) = capacity.as_usize() else {
             return Err(IngressPrepareError::CapacityUnrepresentable { capacity });
         };

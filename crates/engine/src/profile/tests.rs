@@ -53,16 +53,13 @@ fn build_events(
     expansion: EventCount,
     in_flight: EventCount,
     horizon: FrameCount,
-    command: EventCount,
-    egress: EventCount,
 ) -> EventLimits {
     EventLimits::new(
         per_quantum,
         expansion,
         in_flight,
         horizon,
-        QueueCapacities::new(EventCount::limit(1).expect("positive"), command, egress)
-            .expect("valid queue depths"),
+        EventCount::limit(1).expect("positive"),
         minimal_shares(),
     )
     .expect("valid event limits")
@@ -167,7 +164,7 @@ fn the_share_sum_may_equal_the_cap_but_not_exceed_it() {
             one,
             one,
             horizon,
-            QueueCapacities::new(one, one, one).expect("valid queue depths"),
+            one,
             shares,
         )
     };
@@ -204,7 +201,7 @@ fn no_profile_can_carry_a_per_quantum_cap_below_the_number_of_producer_classes()
                 one,
                 one,
                 FrameCount::new(4_096),
-                QueueCapacities::new(one, one, one).expect("valid queue depths"),
+                one,
                 shares,
             )
             .is_err(),
@@ -236,8 +233,7 @@ fn the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy() {
             one,
             one,
             horizon,
-            QueueCapacities::new(EventCount::limit(ingress).expect("positive"), one, one)
-                .expect("valid queue depths"),
+            EventCount::limit(ingress).expect("positive"),
             shares,
         )
     };
@@ -258,32 +254,6 @@ fn the_live_share_must_cover_the_whole_ingress_queue_not_a_typical_occupancy() {
         build(9, 8).is_ok(),
         "a larger share is admitted while it still fits the sum"
     );
-}
-
-#[test]
-fn every_queue_depth_refuses_zero_under_its_own_name() {
-    // A queue that admits nothing is not a bounded queue, it is an absent one, and a
-    // profile carrying one would report input refused against a budget of nothing. One
-    // case per depth, so a queue added to the group without its guard fails here.
-    let one = EventCount::limit(1).expect("positive");
-    let names = [
-        "performance_ingress_capacity",
-        "command_queue_capacity",
-        "event_egress_capacity",
-    ];
-    for (index, expected) in names.into_iter().enumerate() {
-        let mut values = [one; 3];
-        values[index] = EventCount::NONE;
-        match QueueCapacities::new(values[0], values[1], values[2]) {
-            Err(ProfileError::Quantity(QuantityError::ZeroCapacity { quantity })) => {
-                assert_eq!(
-                    quantity, expected,
-                    "the refusal names the field that was zero"
-                );
-            }
-            other => panic!("expected {expected} to refuse zero, got {other:?}"),
-        }
-    }
 }
 
 #[test]
@@ -343,7 +313,7 @@ fn the_scheduled_window_must_cover_the_compiled_floor_exactly_at_the_boundary() 
             defaults.events().max_note_expansion_per_tick(),
             EventCount::limit(window).expect("positive"),
             defaults.events().forward_event_horizon(),
-            defaults.events().queues(),
+            defaults.events().performance_ingress_capacity(),
             shares,
         )
         .expect("only the window changed");
@@ -466,7 +436,7 @@ fn the_default_partition_satisfies_every_relation_at_every_admissible_block_size
             "the default release share must cover its hold capacity"
         );
         assert!(
-            shares.live_event_share() >= limits.events().queues().performance_ingress_capacity(),
+            shares.live_event_share() >= limits.events().performance_ingress_capacity(),
             "the default live share must cover the default ingress queue"
         );
         assert!(
@@ -554,8 +524,6 @@ fn a_horizon_below_the_block_plus_quantum_floor_fails_naming_both_fields() {
         defaults.events().max_scheduled_events_in_flight(),
         // One frame below the floor.
         FrameCount::new(1_024 + u64::from(QUANTUM_FRAMES) - 1),
-        defaults.events().queues().command_queue_capacity(),
-        defaults.events().queues().event_egress_capacity(),
     );
     let limits = RenderLimits::new(
         defaults.stream(),
@@ -724,19 +692,12 @@ fn a_zero_capacity_is_refused_by_the_group_constructor_and_named_by_field() {
             EventCount::limit(1).expect("positive"),
             EventCount::limit(1).expect("positive"),
             FrameCount::new(1),
-            QueueCapacities::new(
-                EventCount::limit(1).expect("positive"),
-                EventCount::limit(1).expect("positive"),
-                EventCount::limit(1).expect("positive"),
-            )
-            .expect("valid queue depths"),
+            EventCount::limit(1).expect("positive"),
             minimal_shares(),
         )
         .is_err()
     );
-    assert!(
-        ObservationLimits::new(TapCount::NONE, FrameCount::new(1), FrameCount::new(1)).is_err()
-    );
+    assert!(ObservationLimits::new(TapCount::NONE, FrameCount::new(1)).is_err());
     assert!(
         MixingLimits::new(
             MixChannelCount::NONE,
@@ -760,8 +721,7 @@ fn a_zero_capacity_is_refused_by_the_group_constructor_and_named_by_field() {
             VoiceCount::NONE,
             VoiceCount::limit(1).expect("positive"),
             VoiceCount::limit(1).expect("positive"),
-            HeldNoteCount::limit(1).expect("positive"),
-            FrameCount::new(1),
+            HeldNoteCount::limit(1).expect("positive")
         )
         .is_err()
     );
@@ -785,24 +745,13 @@ fn build_script_is_err() -> bool {
 }
 
 #[test]
-fn the_retirement_budget_is_derived_and_cannot_bind() {
-    let profile = harness_profile();
-    assert_eq!(
-        profile.limits().voices().max_concurrent_retiring_voices(),
-        profile.limits().voices().max_active_voices(),
-        "a plan swap retires whatever is sounding, so this budget must not bind"
-    );
-}
-
-#[test]
 fn an_inverted_voice_range_is_refused() {
     assert!(matches!(
         VoiceLimits::new(
             VoiceCount::limit(128).expect("valid"),
             VoiceCount::limit(1).expect("valid"),
             VoiceCount::limit(512).expect("valid"),
-            HeldNoteCount::limit(512).expect("valid"),
-            FrameCount::new(128),
+            HeldNoteCount::limit(512).expect("valid")
         ),
         Err(ProfileError::InvertedVoiceRange { .. })
     ));

@@ -395,7 +395,7 @@ fn first_refusal(
                         permitted: row.available(),
                         contributor: row.contributor(),
                     });
-                } else if field.is_admission_checked() && may_refuse {
+                } else if may_refuse {
                     refusal = refusal.or(Some(CompileError::LimitExceeded {
                         field,
                         requested: row.requested(),
@@ -625,41 +625,6 @@ fn build_rows(
         .unwrap_or(u32::MAX),
     );
 
-    // Capability rows report what the stream was prepared against. A capability is
-    // not a budget a plan spends, so requested and available are the same queried
-    // value; the row exists because `HOST-INV-006` covers every field, and because a
-    // reader of a refusal needs to see what the plan was measured against.
-    let row_sample_rate = ResourceRow::new(
-        ResourceField::SampleRate,
-        ResourceAmount::Rate(capabilities.sample_rate()),
-        ResourceAmount::Rate(capabilities.sample_rate()),
-        IrObject::Plan,
-    );
-    let row_maximum_block_size = ResourceRow::new(
-        ResourceField::MaximumBlockSize,
-        ResourceAmount::Frames(capabilities.maximum_block_size()),
-        ResourceAmount::Frames(capabilities.maximum_block_size()),
-        IrObject::Plan,
-    );
-    // Phase 1's only output operation writes whatever layout the stream has, so this
-    // row reports and cannot fail. A plan that declares a layout of its own — and
-    // the mismatch that becomes possible with it — arrives with ADR-0002.
-    let row_channel_layout = ResourceRow::new(
-        ResourceField::ChannelLayout,
-        ResourceAmount::Layout(capabilities.channel_layout()),
-        ResourceAmount::Layout(capabilities.channel_layout()),
-        output_object(ir),
-    );
-    // The informative form of the rate limit: the prepared rate against the range.
-    // Construction already refused a rate outside it, so this row can only report —
-    // which is `HOST-INV-007`'s narrowing, made visible in the report.
-    let row_accepted_sample_rates = ResourceRow::new(
-        ResourceField::AcceptedSampleRates,
-        ResourceAmount::Rate(capabilities.sample_rate()),
-        ResourceAmount::RateRange(limits.stream().accepted_sample_rates()),
-        IrObject::Plan,
-    );
-
     let row_max_nodes = ResourceRow::new(
         ResourceField::MaxNodes,
         ResourceAmount::Nodes(node_count),
@@ -741,31 +706,6 @@ fn build_rows(
         ResourceAmount::HeldNotes(limits.voices().max_held_notes()),
         IrObject::Plan,
     );
-    let row_retirement_crossfade = ResourceRow::new(
-        ResourceField::RetirementCrossfade,
-        ResourceAmount::Frames(limits.voices().retirement_crossfade()),
-        ResourceAmount::Frames(limits.voices().retirement_crossfade()),
-        IrObject::Plan,
-    );
-    // A plan swap retires whatever is sounding, so the request is the plan's own
-    // voice count. The budget is derived from `max_active_voices` precisely so this
-    // row cannot exceed: a voice cannot be refused retirement.
-    let row_max_concurrent_retiring_voices = ResourceRow::new(
-        ResourceField::MaxConcurrentRetiringVoices,
-        ResourceAmount::Voices(voices),
-        ResourceAmount::Voices(limits.voices().max_concurrent_retiring_voices()),
-        IrObject::Plan,
-    );
-
-    // The cap itself is now reported rather than requested: no plan asks for it directly,
-    // and it cannot be exceeded without a share being exceeded first, since the shares sum
-    // to at most the cap.
-    let row_max_events_per_quantum = ResourceRow::new(
-        ResourceField::MaxEventsPerQuantum,
-        ResourceAmount::Events(limits.events().max_events_per_quantum()),
-        ResourceAmount::Events(limits.events().max_events_per_quantum()),
-        IrObject::Plan,
-    );
     let row_max_note_expansion_per_tick = ResourceRow::new(
         ResourceField::MaxNoteExpansionPerTick,
         ResourceAmount::Events(declarations.note_expansion_per_tick),
@@ -798,44 +738,12 @@ fn build_rows(
         ResourceAmount::Events(limits.events().max_scheduled_events_in_flight()),
         IrObject::Plan,
     );
-    let row_forward_event_horizon = ResourceRow::new(
-        ResourceField::ForwardEventHorizon,
-        ResourceAmount::Frames(limits.events().forward_event_horizon()),
-        ResourceAmount::Frames(limits.events().forward_event_horizon()),
-        IrObject::Plan,
-    );
-    let row_command_queue_capacity = ResourceRow::new(
-        ResourceField::CommandQueueCapacity,
-        ResourceAmount::Events(limits.events().queues().command_queue_capacity()),
-        ResourceAmount::Events(limits.events().queues().command_queue_capacity()),
-        IrObject::Plan,
-    );
-    let row_event_egress_capacity = ResourceRow::new(
-        ResourceField::EventEgressCapacity,
-        ResourceAmount::Events(limits.events().queues().event_egress_capacity()),
-        ResourceAmount::Events(limits.events().queues().event_egress_capacity()),
-        IrObject::Plan,
-    );
-
     let row_max_observation_taps = ResourceRow::new(
         ResourceField::MaxObservationTaps,
         ResourceAmount::Taps(tap_count),
         ResourceAmount::Taps(limits.observation().max_observation_taps()),
         IrObject::Plan,
     );
-    let row_telemetry_ring_frames = ResourceRow::new(
-        ResourceField::TelemetryRingFrames,
-        ResourceAmount::Frames(limits.observation().telemetry_ring_frames()),
-        ResourceAmount::Frames(limits.observation().telemetry_ring_frames()),
-        IrObject::Plan,
-    );
-    let row_analyzer_fft_size = ResourceRow::new(
-        ResourceField::AnalyzerFftSize,
-        ResourceAmount::Frames(limits.observation().analyzer_fft_size()),
-        ResourceAmount::Frames(limits.observation().analyzer_fft_size()),
-        IrObject::Plan,
-    );
-
     // `SOUND-INV-031`: the channels a plan renders are its `Channel` nodes, counted from the
     // IR rather than taken from a declaration that could disagree with what is compiled.
     let row_max_mix_channels = ResourceRow::new(
@@ -904,18 +812,6 @@ fn build_rows(
         IrObject::Plan,
     );
 
-    // ADR-0046's producer partition. Each row reports the profile's own value on both
-    // sides, as the other construction-checked capacities do: a plan does not request a
-    // share, so there is no requested amount that could differ. What the rows carry is
-    // the partition itself, so a report shows which class a later admission refusal was
-    // charged against rather than only the cap it summed to.
-    let row_live_event_share = ResourceRow::new(
-        ResourceField::LiveEventShare,
-        ResourceAmount::Events(limits.events().shares().live_event_share()),
-        ResourceAmount::Events(limits.events().shares().live_event_share()),
-        IrObject::Plan,
-    );
-
     // ADR-0051 clause 1's catch-up batch, which `HOST-INV-022` makes the session share's
     // bounded contributor. A locate restores **every** prepared target at once, so the
     // batch's size *is* the plan's addressable-parameter count at every legal locate position
@@ -949,23 +845,11 @@ fn build_rows(
     // locate position in that plan", and the paragraph above is why that maximum is one
     // number rather than a search: a locate restores every addressable parameter at once, so
     // the batch's size *is* the address count at every legal position.
-    //
-    // It did not refuse until this slice. `SessionEventShare` was excluded from
-    // `ResourceField::is_admission_checked`, so a plan whose catch-up exceeded the share
-    // compiled and faulted at its **first locate** — a share overrun is a contract violation
-    // that ends the stream, which is a bad way to learn that a plan was never admissible.
     let session = catch_up.saturating_add(1);
     let row_session_event_share = ResourceRow::new(
         ResourceField::SessionEventShare,
         events_requested(session),
         ResourceAmount::Events(limits.events().shares().session_event_share()),
-        IrObject::Plan,
-    );
-
-    let row_release_event_share = ResourceRow::new(
-        ResourceField::ReleaseEventShare,
-        ResourceAmount::Events(limits.events().shares().release_event_share()),
-        ResourceAmount::Events(limits.events().shares().release_event_share()),
         IrObject::Plan,
     );
 
@@ -989,18 +873,7 @@ fn build_rows(
         ResourceAmount::Events(limits.events().shares().release_hold_capacity()),
         IrObject::Plan,
     );
-    let row_performance_ingress_capacity = ResourceRow::new(
-        ResourceField::PerformanceIngressCapacity,
-        ResourceAmount::Events(limits.events().queues().performance_ingress_capacity()),
-        ResourceAmount::Events(limits.events().queues().performance_ingress_capacity()),
-        IrObject::Plan,
-    );
-
     std::array::from_fn(|index| match ResourceField::ALL[index] {
-        ResourceField::SampleRate => row_sample_rate,
-        ResourceField::MaximumBlockSize => row_maximum_block_size,
-        ResourceField::ChannelLayout => row_channel_layout,
-        ResourceField::AcceptedSampleRates => row_accepted_sample_rates,
         ResourceField::MaxNodes => row_max_nodes,
         ResourceField::MaxEdges => row_max_edges,
         ResourceField::MaxFanOutPerPort => row_max_fan_out_per_port,
@@ -1009,17 +882,9 @@ fn build_rows(
         ResourceField::VoicesPerInstrument => row_voices_per_instrument,
         ResourceField::MaxActiveVoices => row_max_active_voices,
         ResourceField::MaxHeldNotes => row_max_held_notes,
-        ResourceField::RetirementCrossfade => row_retirement_crossfade,
-        ResourceField::MaxConcurrentRetiringVoices => row_max_concurrent_retiring_voices,
-        ResourceField::MaxEventsPerQuantum => row_max_events_per_quantum,
         ResourceField::MaxNoteExpansionPerTick => row_max_note_expansion_per_tick,
         ResourceField::MaxScheduledEventsInFlight => row_max_scheduled_events_in_flight,
-        ResourceField::ForwardEventHorizon => row_forward_event_horizon,
-        ResourceField::CommandQueueCapacity => row_command_queue_capacity,
-        ResourceField::EventEgressCapacity => row_event_egress_capacity,
         ResourceField::MaxObservationTaps => row_max_observation_taps,
-        ResourceField::TelemetryRingFrames => row_telemetry_ring_frames,
-        ResourceField::AnalyzerFftSize => row_analyzer_fft_size,
         ResourceField::MaxMixChannels => row_max_mix_channels,
         ResourceField::MaxBuses => row_max_buses,
         ResourceField::MaxSendsPerChannel => row_max_sends_per_channel,
@@ -1028,11 +893,8 @@ fn build_rows(
         ResourceField::BufferScratchBytes => row_buffer_scratch_bytes,
         ResourceField::PredictedQuantumCostRatio => row_predicted_quantum_cost_ratio,
         ResourceField::CompiledEventShare => row_compiled_event_share,
-        ResourceField::LiveEventShare => row_live_event_share,
         ResourceField::SessionEventShare => row_session_event_share,
-        ResourceField::ReleaseEventShare => row_release_event_share,
         ResourceField::ReleaseHoldCapacity => row_release_hold_capacity,
-        ResourceField::PerformanceIngressCapacity => row_performance_ingress_capacity,
         ResourceField::SamplerSelectionZones => sampler_rows[0],
         ResourceField::SamplerSelectionWork => sampler_rows[1],
         ResourceField::SamplerSelectionPreparedBytes => sampler_rows[2],
@@ -1260,14 +1122,6 @@ pub(crate) fn scratch_bytes(
             .saturating_add(controls)
             .saturating_add(identities),
     )
-}
-
-/// The output node, if the plan has one, for attributing a layout row.
-fn output_object(ir: &GraphIr) -> IrObject {
-    ir.nodes()
-        .iter()
-        .find(|node| matches!(node.kind(), IrNodeKind::Output))
-        .map_or(IrObject::Plan, |node| IrObject::Node(node.id()))
 }
 
 /// Turn a validated IR into the operations the renderer executes.

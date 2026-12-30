@@ -185,12 +185,7 @@ fn a_note_on_is_refused_when_the_queue_has_no_room_for_the_release_it_would_owe(
     let plan = plan();
     let (mut control, renderer) = StreamControl::open(plan.clone(), ORIGIN).expect("preparation");
     let host = common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono);
-    let depth = host
-        .limits()
-        .events()
-        .queues()
-        .performance_ingress_capacity()
-        .get() as usize;
+    let depth = host.limits().events().performance_ingress_capacity().get() as usize;
     let mut store = PerformanceIngress::prepare(&host, &plan, ONLY_PRODUCER, &renderer)
         .expect("the live producer has a store");
     let note = plan.resolve_note(ENVELOPE).expect("the envelope plays");
@@ -497,12 +492,7 @@ fn the_ring_wraps_and_delivers_every_entry_exactly_once() {
     let mut scheduler =
         CompiledEventScheduler::prepare(&mut control, &empty).expect("the schedule is valid");
     let host = common::profile(TOTAL_FRAMES as u64, ChannelLayout::Mono);
-    let depth = host
-        .limits()
-        .events()
-        .queues()
-        .performance_ingress_capacity()
-        .get() as usize;
+    let depth = host.limits().events().performance_ingress_capacity().get() as usize;
     let mut store = PerformanceIngress::prepare(&host, &plan, ONLY_PRODUCER, &renderer)
         .expect("the live producer has a store");
     let param = plan
