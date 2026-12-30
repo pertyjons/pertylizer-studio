@@ -76,17 +76,18 @@ pub(super) fn shown(
 }
 
 /// Describes the picked project. Whether its file still exists shows when it is opened,
-/// because asking a slow disk here would hold up Studio.
-pub(super) fn describe(opener: &Opener, project: &Project, open: bool) -> Vec<Element> {
+/// because asking a slow disk here would hold up Studio. `name` edits the name of the
+/// project when it is the open one.
+pub(super) fn describe(opener: &Opener, project: &Project, name: Option<Element>) -> Vec<Element> {
     let mut rows = Vec::new();
-    if open {
+    if name.is_some() {
         rows.push(Label::new("This project is open.").key("note"));
     } else {
         rows.push(actions(opener, project));
     }
     rows.extend(details::project(
         &project.summary,
-        details::heading(&project.summary.name),
+        name.unwrap_or_else(|| details::heading(&project.summary.name)),
     ));
     rows.push(pert_ui::Divider::new().key("divider"));
     rows.push(

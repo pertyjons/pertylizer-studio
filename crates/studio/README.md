@@ -274,7 +274,7 @@ applied.
 this session first. The order is set each time Start is opened. Clicking an instrument makes it
 active, as in the other lists. **Details** then shows its category, its number of modules and the
 tracks that use it, with a link to Patch Editor, followed by the project's name, author, contents and
-description. Click the name to rename the song.
+description. Double-click the name to rename the song.
 
 Studio keeps the list in `recent.json` beside [`appearance.json`](#appearance-and-panels). It
 holds each project's path, when it was last opened or saved, and a summary from then, so Studio

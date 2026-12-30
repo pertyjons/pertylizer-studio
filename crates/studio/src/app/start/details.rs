@@ -43,11 +43,12 @@ pub(super) fn window(
         let Some((_, chosen, picked)) = state else {
             return Label::new("").key("closed");
         };
-        if let Some((project, open)) = picked {
-            return panels::form(recent::describe(&opener, project, *open));
-        }
         let snapshot = owner.borrow().core.snapshot();
         let data = snapshot.document().data();
+        let name = || song_name(&owner, &status, &data.metadata.name);
+        if let Some((project, open)) = picked {
+            return panels::form(recent::describe(&opener, project, open.then(name)));
+        }
         let mut rows = Vec::new();
         // The choice comes first, because a project's description can be long.
         if let Some(instrument) = chosen.and_then(|id| find(data, id)) {
@@ -61,10 +62,7 @@ pub(super) fn window(
             rows.push(Row::new([link]).key("open"));
             rows.push(pert_ui::Divider::new().key("divider"));
         }
-        rows.extend(project(
-            &Summary::of(data),
-            song_name(&owner, &status, &data.metadata.name),
-        ));
+        rows.extend(project(&Summary::of(data), name()));
         panels::form(rows)
     });
     Ok(ToolWindow::new(
@@ -81,7 +79,7 @@ fn find(data: &ProjectCandidate, id: InstrumentId) -> Option<&InstrumentInstance
     data.instruments.iter().find(|entry| entry.id == id)
 }
 
-/// The name of the open project, which a click opens for editing.
+/// The name of the open project, which a double click opens for editing.
 fn song_name(owner: &SongOwner, status: &Signal<String>, name: &str) -> Element {
     let (owner, status) = (owner.clone(), status.clone());
     let field = InlineText::controlled(name, move |_, name| {
@@ -94,7 +92,7 @@ fn song_name(owner: &SongOwner, status: &Signal<String>, name: &str) -> Element 
     .style(TextStyle::Heading)
     .placeholder(UNTITLED);
     let field = field.key("project-name").with_label("Song name");
-    pert_ui::Tooltip::new(field, "Click to rename the song").key("project-name-help")
+    pert_ui::Tooltip::new(field, "Double-click to rename the song").key("project-name-help")
 }
 
 /// The name of a project that is not open.
