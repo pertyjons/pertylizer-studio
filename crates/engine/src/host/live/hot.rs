@@ -1016,7 +1016,7 @@ impl LiveInputStream {
                                         clock,
                                         crate::time::TimeSource::Arrival,
                                     ),
-                                    EventPayload::SetParameter {
+                                    EventPayload::SetSetting {
                                         slot: cell.slot,
                                         value,
                                     },

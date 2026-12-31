@@ -344,12 +344,13 @@ impl TransportActivation {
         }
         let mut updated = false;
         for event in &mut self.catch_up {
-            if let crate::render::EventPayload::SetParameter { slot: target, .. } = event.payload()
+            if let crate::render::EventPayload::SetParameter { slot: target, .. }
+            | crate::render::EventPayload::SetSetting { slot: target, .. } = event.payload()
                 && target == slot
             {
                 *event = crate::render::TimedEvent::new(
                     event.envelope(),
-                    crate::render::EventPayload::SetParameter { slot, value },
+                    crate::render::EventPayload::SetSetting { slot, value },
                 );
                 updated = true;
             }

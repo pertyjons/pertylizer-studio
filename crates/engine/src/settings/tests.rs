@@ -153,8 +153,6 @@ fn an_echo_in_the_delay_line_survives_a_change() {
 fn a_value_with_a_slot_changes_in_the_slot_too() {
     let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.0)));
     let after = chain(sine(), delay(0.5, 1.0));
-    let update = playing.update(&after).unwrap();
-    assert_eq!(update.rows.len(), 1);
     playing.change(&after);
     let _ = playing.render(200);
     let mut fresh = Playing::start(&after);
@@ -222,40 +220,83 @@ fn the_exchange_neither_allocates_nor_frees() {
 }
 
 #[test]
-fn an_override_left_by_a_start_or_a_drag_follows_the_new_base() {
+fn only_automation_masks_a_new_setting() {
     use crate::{
         ir::parameters,
         quantities::ParameterValue,
         render::{EventEnvelope, EventPayload, TimedEvent},
         time::TimeSource,
     };
-    let write = |playing: &mut Playing, value: f32| {
-        let slot = playing
+    for (automated, heard) in [(true, 0.25), (false, 1.0)] {
+        let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.25)));
+        let _ = playing.render(1);
+        let address = playing
             .plan
-            .resolve_parameter(SUBJECT, parameters::DELAY_MIX)
-            .unwrap();
+            .resolve_parameter(SUBJECT, parameters::DELAY_MIX);
+        let slot = address.unwrap();
         let envelope = EventEnvelope::new(
             playing.renderer.epoch(),
             playing.renderer.clock(),
             TimeSource::Compiled,
         );
-        let value = ParameterValue::new(value).unwrap();
-        let events = [TimedEvent::new(
-            envelope,
-            EventPayload::SetParameter { slot, value },
-        )];
+        // Equal to the setting that is about to change.
+        let value = ParameterValue::new(0.25).unwrap();
+        let payload = if automated {
+            EventPayload::SetParameter { slot, value }
+        } else {
+            EventPayload::SetSetting { slot, value }
+        };
         let mut block = [0.0; 128];
         let output = AudioBlockMut::new(&mut block, 64, ChannelLayout::Stereo).unwrap();
+        let events = [TimedEvent::new(envelope, payload)];
         let events = TimedEvents::new(&events);
         playing.renderer.render(output, events).unwrap();
-    };
-    for (written, heard) in [(0.25, 1.0), (0.5, 0.5)] {
-        let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.25)));
-        let _ = playing.render(1);
-        write(&mut playing, written);
         playing.change(&chain(sine(), delay(0.5, 1.0)));
         let mut expected = Playing::start(&chain(sine(), delay(0.5, heard)));
         let _ = (playing.render(200), expected.render(202));
-        assert_eq!(playing.render(4), expected.render(4), "written {written}");
+        assert_eq!(playing.render(4), expected.render(4));
     }
+}
+
+#[test]
+fn an_update_serves_one_renderer() {
+    let mut first = Playing::start(&chain(sine(), eq(440.0)));
+    let anchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
+    let (_, mut second) = StreamControl::open_shared(Arc::clone(&first.plan), anchor).unwrap();
+    let mut update = first.update(&chain(sine(), eq(500.0))).unwrap();
+    first.renderer.adopt_settings(&mut update).unwrap();
+    assert_eq!(second.adopt_settings(&mut update), Err(StaleSettings));
+}
+
+/// A voice module that sounds by itself or filters the sine, changed while it plays.
+fn settles_as_if_fresh(before: IrNodeKind, after: IrNodeKind) {
+    let mut changed = Playing::start(&chain(sine(), before));
+    let mut fresh = Playing::start(&chain(sine(), after));
+    let _ = (changed.render(400), fresh.render(400));
+    changed.change(&chain(sine(), after));
+    let _ = (changed.render(400), fresh.render(400));
+    let (changed, fresh) = (changed.render(8), fresh.render(8));
+    let pairs = changed.iter().zip(&fresh);
+    let distance = pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    assert!(distance < 1e-3, "{before:?} to {after:?}: {distance}");
+}
+
+#[test]
+fn what_a_module_derives_from_its_settings_is_derived_again() {
+    let mut covered = 0;
+    for kind in every_kind() {
+        let mut other = kind;
+        match &mut other {
+            IrNodeKind::MultimodeFilter { settings } => {
+                settings.model = crate::voice::FilterModel::Karlsen;
+            }
+            IrNodeKind::ModalResonator { settings } => {
+                settings.mix = NormalizedValue::new(0.9).unwrap();
+            }
+            _ => continue,
+        }
+        settles_as_if_fresh(kind, other);
+        covered += 1;
+    }
+    assert_eq!(covered, 2);
 }

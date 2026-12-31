@@ -850,7 +850,8 @@ impl CompiledEventScheduler {
             }
             if matches!(
                 event.payload(),
-                crate::render::EventPayload::SetParameter { slot: target, .. } if target == slot
+                crate::render::EventPayload::SetParameter { slot: target, .. }
+                | crate::render::EventPayload::SetSetting { slot: target, .. } if target == slot
             ) {
                 return false;
             }
@@ -859,7 +860,8 @@ impl CompiledEventScheduler {
         self.catch_up[..len].iter().any(|event| {
             matches!(
                 event.payload(),
-                crate::render::EventPayload::SetParameter { slot: target, .. } if target == slot
+                crate::render::EventPayload::SetParameter { slot: target, .. }
+                | crate::render::EventPayload::SetSetting { slot: target, .. } if target == slot
             )
         })
     }
@@ -881,12 +883,13 @@ impl CompiledEventScheduler {
         let mut updated = false;
         let len = self.catch_up_len.min(self.catch_up.len());
         for event in &mut self.catch_up[..len] {
-            if let crate::render::EventPayload::SetParameter { slot: target, .. } = event.payload()
+            if let crate::render::EventPayload::SetParameter { slot: target, .. }
+            | crate::render::EventPayload::SetSetting { slot: target, .. } = event.payload()
                 && target == slot
             {
                 *event = crate::render::TimedEvent::new(
                     event.envelope(),
-                    crate::render::EventPayload::SetParameter { slot, value },
+                    crate::render::EventPayload::SetSetting { slot, value },
                 );
                 updated = true;
             }

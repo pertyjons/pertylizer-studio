@@ -34,6 +34,11 @@ pub(crate) struct SessionParameters {
 }
 
 impl SessionParameters {
+    /// Whether a written value has not reached its slot yet.
+    pub(super) const fn has_unapplied(&self) -> bool {
+        self.has_pending || self.has_staged
+    }
+
     pub(super) fn empty() -> Self {
         Self {
             cells: Box::new([]),

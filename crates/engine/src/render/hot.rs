@@ -399,7 +399,9 @@ impl PreparedRenderer {
                 EventPayload::Controller(change) => {
                     change.slot().parameter().plan() != self.plan.id()
                 }
-                EventPayload::SetParameter { slot, .. } => slot.plan() != self.plan.id(),
+                EventPayload::SetParameter { slot, .. } | EventPayload::SetSetting { slot, .. } => {
+                    slot.plan() != self.plan.id()
+                }
                 EventPayload::ScopedRestore(restore) => self.scoped_target(restore).is_none(),
                 EventPayload::Note {
                     identity,
@@ -422,7 +424,8 @@ impl PreparedRenderer {
             }
 
             let write = match event.payload() {
-                EventPayload::SetParameter { slot, value } => {
+                EventPayload::SetParameter { slot, value }
+                | EventPayload::SetSetting { slot, value } => {
                     Some((slot, value != crate::quantities::ParameterValue::ZERO))
                 }
                 EventPayload::Controller(change) => Some((change.slot().parameter(), true)),
@@ -695,7 +698,9 @@ impl PreparedRenderer {
                     }
                 }
             }
-            EventPayload::SetParameter { slot, value } => {
+            EventPayload::SetParameter { slot, value }
+            | EventPayload::SetSetting { slot, value } => {
+                let setting = matches!(payload, EventPayload::SetSetting { .. });
                 // A slot indexes **one** plan's target table, and one from another plan
                 // was already refused and counted during resolution — before it could
                 // reach a capacity check. Nothing that arrives here belongs to another
@@ -716,7 +721,11 @@ impl PreparedRenderer {
                 let rows = target.instances.get() as usize;
                 for row in slot.index()..slot.index().saturating_add(rows) {
                     if let Some(composed) = self.parameter_slots.get_mut(row) {
-                        let _ = composed.write_override(value);
+                        let _ = if setting {
+                            composed.write_setting(value)
+                        } else {
+                            composed.write_override(value)
+                        };
                     }
                 }
             }
@@ -1520,7 +1529,9 @@ impl PreparedRenderer {
                         .and_then(|mark| mark.faded_note.take());
                     None
                 }
-                EventPayload::Controller(_) | EventPayload::RestoreController(_) => None,
+                EventPayload::SetSetting { .. }
+                | EventPayload::Controller(_)
+                | EventPayload::RestoreController(_) => None,
                 // `SOUND-INV-017`: an expression event naming no live note is an orphan,
                 // refused and counted. It lands through the magnitudes, so it has no target.
                 EventPayload::Bend { identity, .. } | EventPayload::Expression { identity, .. } => {
@@ -1609,6 +1620,7 @@ impl PreparedRenderer {
             EventPayload::SetParameter { value, .. } => Some(value),
             EventPayload::ScopedRestore(_) => Some(crate::quantities::ParameterValue::ZERO),
             EventPayload::ReleaseGroup(_)
+            | EventPayload::SetSetting { .. }
             | EventPayload::RestoreController(_)
             | EventPayload::Controller(_)
             | EventPayload::Expression { .. }

@@ -101,7 +101,7 @@ impl SessionParameters {
                         ProducerClass::Session,
                         TimedEvent::new(
                             EventEnvelope::new(epoch, clock, TimeSource::Arrival),
-                            EventPayload::SetParameter {
+                            EventPayload::SetSetting {
                                 slot: cell.slot,
                                 value,
                             },
@@ -131,7 +131,7 @@ impl SessionParameters {
                     ProducerClass::Session,
                     TimedEvent::new(
                         EventEnvelope::new(epoch, clock, TimeSource::Arrival),
-                        EventPayload::SetParameter {
+                        EventPayload::SetSetting {
                             slot: cell.slot,
                             value,
                         },

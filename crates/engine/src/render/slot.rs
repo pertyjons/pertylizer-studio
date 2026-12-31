@@ -57,6 +57,8 @@ pub(crate) struct SlotState {
     /// `SetParameter`, a note's gate or magnitude, and `SOUND-INV-018`'s catch-up all
     /// write here, and only here: none of them is a modulator.
     override_value: Option<ParameterValue>,
+    /// Whether the override came from [`Self::write_setting`].
+    setting: bool,
     /// The declared controller replacement, masking the override until explicitly cleared.
     controller: Option<ParameterValue>,
     /// The modulation sum `m`, in the law's units; the law's identity until a modulator
@@ -104,6 +106,7 @@ impl SlotState {
             seed_prepass: false,
             base,
             override_value: None,
+            setting: false,
             controller: None,
             modulation: law.identity(),
             expression: law.identity(),
@@ -124,19 +127,23 @@ impl SlotState {
     /// automated pitch still bends under.
     pub(crate) fn write_override(&mut self, value: ParameterValue) -> ParameterValue {
         self.override_value = Some(value);
+        self.setting = false;
         self.retarget()
     }
 
-    /// Replace the stored base. An override or a controller still masks it.
-    ///
-    /// An override equal to the old base follows it. A transport start writes the base of
-    /// every slot that nothing automates as an override, and a dragged dial leaves its last
-    /// value as one, which would otherwise hide every later edit.
+    /// An override that no timeline wrote, which the next [`Self::set_base`] ends.
+    pub(crate) fn write_setting(&mut self, value: ParameterValue) -> ParameterValue {
+        let current = self.write_override(value);
+        self.setting = true;
+        current
+    }
+
+    /// Replace the stored base. Automation still masks it.
     pub(crate) fn set_base(&mut self, base: ParameterValue) {
-        if self.override_value == Some(self.base) {
-            self.override_value = Some(base);
-        }
         self.base = base;
+        if core::mem::take(&mut self.setting) {
+            self.override_value = None;
+        }
         let _current = self.retarget();
     }
 
@@ -153,6 +160,7 @@ impl SlotState {
         controller: Option<ParameterValue>,
     ) -> ParameterValue {
         self.override_value = Some(override_value);
+        self.setting = false;
         self.controller = controller;
         self.retarget()
     }

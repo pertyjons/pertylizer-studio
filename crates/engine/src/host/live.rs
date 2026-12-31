@@ -291,9 +291,17 @@ impl LiveInputStream {
     pub fn adopt_settings(
         &mut self,
         update: &mut crate::settings::SettingsUpdate,
-    ) -> Result<(), crate::settings::StaleSettings> {
+    ) -> Result<(), crate::settings::SettingsNotTaken> {
+        let mut cells = self.parameters.iter();
+        if cells.any(|cell| cell.pending.is_some() || cell.staged.is_some()) {
+            return Err(crate::settings::SettingsNotTaken::Busy);
+        }
+        if !self.renderer.plays(update) {
+            return Err(crate::settings::StaleSettings.into());
+        }
         self.control.adopt_settings(update)?;
-        self.renderer.adopt_settings(update)
+        self.renderer.adopt_settings(update)?;
+        Ok(())
     }
 
     /// Queue a MIDI 1 event, stamped as an arrival, with optional per-note articulation (`legato`,

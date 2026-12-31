@@ -1595,6 +1595,8 @@ pub enum NodeState {
     /// Mutable ModalResonator state.
     ModalResonator {
         seed: crate::dsp::NoiseState,
+        /// The seed before the detuning set that sounds, so that new settings keep the set.
+        drawn: crate::dsp::NoiseState,
         dirty: bool,
     },
     /// Mutable BbdDelay state.
@@ -1942,11 +1944,43 @@ impl NodeState {
         )
     }
 
+    /// Whether a state begun under `old` means the same under `new`, where neither the
+    /// first state nor the size of the memory tells.
+    pub(crate) fn serves(old: &PreparedNode, new: &PreparedNode) -> bool {
+        match (old, new) {
+            // The origin of a synchronized cycle is counted in cycles of its division.
+            (
+                PreparedNode::Lfo {
+                    sync_division: old,
+                    synced_cycles_per_frame: old_step,
+                    ..
+                },
+                PreparedNode::Lfo {
+                    sync_division: new,
+                    synced_cycles_per_frame: new_step,
+                    ..
+                },
+            ) => old == new && old_step == new_step,
+            // The sums of the window that runs hold one lag for each coefficient.
+            (
+                PreparedNode::Vocoder { settings: old, .. },
+                PreparedNode::Vocoder { settings: new, .. },
+            ) => old.order == new.order,
+            _ => true,
+        }
+    }
+
     /// Forget what was derived from the settings and kept, after they have changed.
     pub(crate) fn settings_changed(&mut self) {
         match self {
-            Self::ModalResonator { dirty, .. } => *dirty = true,
+            // A state that is dirty already has not drawn the set that will sound.
+            Self::ModalResonator { seed, drawn, dirty } if !*dirty => {
+                *seed = *drawn;
+                *dirty = true;
+            }
             Self::SpatialPanner(state) => state.settings_changed(),
+            Self::MultimodeFilter(state) => state.settings_changed(),
+            Self::VocalTract(state) => state.settings_changed(),
             _ => {}
         }
     }
@@ -2048,6 +2082,7 @@ impl NodeState {
             },
             PreparedNode::ModalResonator { .. } => Self::ModalResonator {
                 seed: crate::dsp::NoiseState::DEFAULT,
+                drawn: crate::dsp::NoiseState::DEFAULT,
                 dirty: true,
             },
             PreparedNode::BbdDelay { .. } => Self::BbdDelay {
@@ -5581,7 +5616,7 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             root,
             custom_tuned,
         },
-        NodeState::ModalResonator { seed, dirty },
+        NodeState::ModalResonator { seed, drawn, dirty },
     ) = (prepared, state)
     else {
         return;
@@ -5612,6 +5647,7 @@ pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             *dirty = true;
         }
         if *dirty {
+            *drawn = *seed;
             for i in 0..16 {
                 let detune = 1.0
                     + settings.spread.as_f32() * crate::dsp::NoiseState::next_bipolar(seed) * 0.02;

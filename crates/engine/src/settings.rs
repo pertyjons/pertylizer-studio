@@ -9,7 +9,7 @@ use crate::{
     diagnostics::CompileError,
     ir::GraphIr,
     node::kernels::{NodeState, PreparedNode, history_frames},
-    plan::{CompiledPlan, ControlRate, PlanOp},
+    plan::{CompiledPlan, ControlRate, PlanOp, VoiceInstanceIndex},
     quantities::ChannelLayout,
 };
 use std::sync::Arc;
@@ -34,6 +34,16 @@ pub enum SettingsRefusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("the settings were prepared for another plan than the one that plays")]
 pub struct StaleSettings;
+
+/// Why checked settings do not play yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum SettingsNotTaken {
+    /// Something that was sent before must reach the renderer first.
+    #[error("an earlier change is on its way to the renderer")]
+    Busy,
+    #[error(transparent)]
+    Stale(#[from] StaleSettings),
+}
 
 /// The kind of a prepared node, for a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,8 +74,6 @@ pub struct SettingsUpdate {
     to: Arc<CompiledPlan>,
     /// The count of `to` that the renderer takes, against its count of `from`.
     pub(crate) exchanged: Arc<CompiledPlan>,
-    /// Rows of the target table whose stored base differs.
-    pub(crate) rows: Box<[usize]>,
     /// State records whose prepared record differs.
     pub(crate) states: Box<[usize]>,
 }
@@ -102,25 +110,19 @@ impl SettingsUpdate {
             }
             states.push(step.node().index());
         }
-        let mut rows = Vec::new();
         let targets = running.parameter_targets().iter();
-        for (row, (old, new)) in targets.zip(next.parameter_targets()).enumerate() {
-            if old.base == new.base {
-                continue;
-            }
+        for (old, new) in targets.zip(next.parameter_targets()) {
             // A kernel keeps such a value in its state from the last edge that wrote it.
-            if new.rate == ControlRate::Sample {
+            if old.base != new.base && new.rate == ControlRate::Sample {
                 let node = next.prepared_for_node(new.node);
                 return Err(node.map_or(SettingsRefusal::Structure, |node| {
                     SettingsRefusal::SampleControl(NodeName::of(node))
                 }));
             }
-            rows.push(row);
         }
         let to = Arc::new(next);
         Ok(Self {
             states: states.into(),
-            rows: rows.into(),
             from: Arc::clone(running),
             exchanged: Arc::clone(&to),
             to,
@@ -133,14 +135,16 @@ impl SettingsUpdate {
         &self.to
     }
 
+    /// Whether `plan` is the one to replace, and the exchange has not been made yet.
     pub(crate) fn replaces(&self, plan: &Arc<CompiledPlan>) -> bool {
-        Arc::ptr_eq(&self.from, plan)
+        Arc::ptr_eq(&self.from, plan) && Arc::ptr_eq(&self.to, &self.exchanged)
     }
 }
 
 /// Whether the state and history that `old` built still serve `new`.
 ///
-/// Both questions are answered by building them, so a new node kind needs no entry here.
+/// Building both answers it for a new node kind too. A value that a voice takes when its
+/// note starts, such as the pan of a key, changes with the next note.
 fn check_node(
     old: &PreparedNode,
     new: &PreparedNode,
@@ -153,11 +157,19 @@ fn check_node(
     if tables.is_none() || tables != history(old, layout) {
         return Err(SettingsRefusal::History(NodeName::of(new)));
     }
-    let state = NodeState::initial(new);
-    if state != NodeState::initial(old) && !state.follows_slots() {
+    let state = first_state(new);
+    let same = state == first_state(old) || state.follows_slots();
+    if !same || !NodeState::serves(old, new) {
         return Err(SettingsRefusal::State(NodeName::of(new)));
     }
     Ok(())
+}
+
+/// The state of the second voice, which also shows a seed that only later voices use.
+fn first_state(node: &PreparedNode) -> NodeState {
+    let mut state = NodeState::initial(node);
+    state.initialize_noise_instance(node, VoiceInstanceIndex::measured(1));
+    state
 }
 
 /// The memory a node starts with, or `None` where it cannot be built.

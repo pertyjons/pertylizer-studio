@@ -240,6 +240,11 @@ impl MultimodeFilterState {
         self.last_st_mult = 1.0;
     }
 
+    /// Derive the coefficient again at the next frame.
+    pub(crate) const fn settings_changed(&mut self) {
+        self.last_cutoff_hz = 0.0;
+    }
+
     /// Flush decaying subnormal integrator values to zero once per quantum.
     #[inline]
     pub(crate) fn flush_subnormals(&mut self) {

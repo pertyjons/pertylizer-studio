@@ -1312,6 +1312,8 @@ impl StreamControl {
             } else {
                 values.get(index).copied().flatten().unwrap_or(target.base)
             };
+            let settled = target.rate == crate::plan::ControlRate::Quantum
+                && values.get(index).copied().flatten().is_none();
             batch.push(crate::render::TimedEvent::new(
                 crate::render::EventEnvelope::new(
                     self.epoch,
@@ -1319,9 +1321,16 @@ impl StreamControl {
                     crate::time::TimeSource::Compiled,
                 ),
                 self.plan.resolve_controller(address.node).map_or(
-                    crate::render::EventPayload::SetParameter {
-                        slot: address.slot,
-                        value,
+                    if settled {
+                        crate::render::EventPayload::SetSetting {
+                            slot: address.slot,
+                            value,
+                        }
+                    } else {
+                        crate::render::EventPayload::SetParameter {
+                            slot: address.slot,
+                            value,
+                        }
                     },
                     |slot| {
                         crate::render::EventPayload::RestoreController(

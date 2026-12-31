@@ -498,6 +498,15 @@ pub enum EventPayload {
         /// The new value, validated where it was built.
         value: ParameterValue,
     },
+    /// Set one quantum-rate slot to a value that no timeline wrote: what an activation
+    /// restores where nothing automates, or a dial the listener holds. New settings
+    /// replace it, which they must not do with automation.
+    SetSetting {
+        /// Which compiled parameter.
+        slot: crate::plan::ParameterSlot,
+        /// The new value, validated where it was built.
+        value: ParameterValue,
+    },
     /// Play or let go of one compiled node.
     ///
     /// The note-side twin of [`Self::SetParameter`], resolved by

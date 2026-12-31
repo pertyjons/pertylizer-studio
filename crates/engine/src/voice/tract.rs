@@ -159,6 +159,12 @@ pub(crate) fn prepare_anti_alias(rate: crate::quantities::SampleRate) -> Option<
     Some(stages)
 }
 impl VocalTractState {
+    /// Build the area profile again at the next frame.
+    pub(crate) const fn settings_changed(&mut self) {
+        self.tongue = -1.0;
+        self.lips = -1.0;
+    }
+
     pub(crate) fn start(&mut self) {
         *self = Self {
             playing: true,

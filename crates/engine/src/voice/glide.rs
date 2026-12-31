@@ -98,7 +98,8 @@ impl PitchGlideState {
             self.remaining_log2 = 0.0;
             self.current_hz = target;
             self.initialized = true;
-            self.explicit_synced = false;
+            // A glide switched on later starts from here.
+            self.explicit_synced = true;
             return;
         }
         let new_log2 = f64::from(hz).log2();
