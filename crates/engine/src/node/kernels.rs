@@ -2915,6 +2915,22 @@ impl ControlIndex {
         Self(index)
     }
 
+    /// The control of a setting that the prepared record holds. It has a slot only in a plan
+    /// where something moves it.
+    pub(crate) const fn driven(index: u8) -> Self {
+        Self(Self::FIRST_DRIVEN + index)
+    }
+
+    /// The place of a driven control in the table of its kind.
+    pub(crate) const fn as_driven(self) -> Option<u8> {
+        if self.0 < Self::FIRST_DRIVEN || self.0 >= Self::RESERVED_FLOOR.0 {
+            return None;
+        }
+        Some(self.0 - Self::FIRST_DRIVEN)
+    }
+
+    const FIRST_DRIVEN: u8 = 128;
+
     /// The raw index.
     pub const fn as_u8(self) -> u8 {
         self.0

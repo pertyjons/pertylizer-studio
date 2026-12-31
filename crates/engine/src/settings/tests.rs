@@ -26,15 +26,22 @@ fn config() -> RenderConfig {
 
 /// `source` through `subject` into the output.
 fn chain(source: IrNodeKind, subject: IrNodeKind) -> GraphIr {
+    moving(source, subject, &[])
+}
+
+/// The same, where the schedule moves these parameters of `subject`.
+fn moving(source: IrNodeKind, subject: IrNodeKind, moved: &[crate::ir::ParameterId]) -> GraphIr {
     let first = PortId::FIRST;
-    GraphIr::builder()
+    let mut builder = GraphIr::builder()
         .node(SOURCE, source, ExecutionScope::Global)
         .node(SUBJECT, subject, ExecutionScope::Global)
         .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
         .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
-        .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio)
-        .build()
-        .unwrap()
+        .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio);
+    for parameter in moved {
+        builder = builder.moves(SUBJECT, *parameter);
+    }
+    builder.build().unwrap()
 }
 
 /// A sine into the output, and `subject` connected to nothing.
@@ -294,7 +301,7 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
     settings.mid_q = crate::quantities::Resonance::new(32.0).unwrap();
     let field = crate::node::driven::field(crate::node::NodeKindId::Eq, "mid_frequency");
     let (parameter, _) = field.unwrap();
-    let mut playing = Playing::start(&chain(sine(), kind));
+    let mut playing = Playing::start(&moving(sine(), kind, &[parameter]));
     let _ = playing.render(1);
     let mut peak = 0.0_f32;
     for turn in 0..60 {
@@ -303,6 +310,35 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
         peak = heard.iter().fold(peak, |peak, v| peak.max(v.abs()));
     }
     assert!(peak > 0.0 && peak < 8.0, "{peak}");
+}
+
+#[test]
+fn a_setting_has_a_place_only_where_something_moves_it() {
+    let field = |name| {
+        let field = crate::node::driven::field(crate::node::NodeKindId::Eq, name);
+        field.unwrap().0
+    };
+    let (frequency, gain) = (field("mid_frequency"), field("mid_gain"));
+    let resting = Playing::start(&chain(sine(), eq(440.0)));
+    let one = moving(sine(), eq(440.0), &[frequency]);
+    let mut playing = Playing::start(&one);
+    let places = |playing: &Playing| playing.plan.parameter_targets().len();
+    assert_eq!(places(&playing), places(&resting) + 1);
+    assert_eq!(resting.plan.resolve_parameter(SUBJECT, frequency), None);
+    assert_eq!(playing.plan.resolve_parameter(SUBJECT, gain), None);
+    let _ = playing.render(4);
+    for other in [&[][..], &[gain], &[frequency, gain]] {
+        let next = moving(sine(), eq(440.0), other);
+        let refused = playing.update(&next).unwrap_err();
+        assert!(matches!(refused, SettingsRefusal::Structure));
+    }
+    assert!(resting.update(&one).is_err());
+    playing.change(&moving(sine(), eq(3_000.0), &[frequency]));
+    let mut fresh = Playing::start(&chain(sine(), eq(3_000.0)));
+    let _ = (playing.render(400), fresh.render(404));
+    for (moved, fresh) in playing.render(8).iter().zip(fresh.render(8)) {
+        assert!((moved - fresh).abs() < 1e-5);
+    }
 }
 
 #[test]

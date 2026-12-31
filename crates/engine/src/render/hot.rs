@@ -2064,10 +2064,19 @@ impl PreparedRenderer {
                         .map_or(crate::time::VoiceAssignments::default(), |mark| {
                             mark.assignments
                         });
+                    let (Some(first), Some(end)) = (
+                        self.driven_starts.get(node).copied(),
+                        self.driven_starts.get(node + 1).copied(),
+                    ) else {
+                        continue;
+                    };
+                    let rows = self.driven_rows.get(first..end).unwrap_or(&[]);
                     let driven = crate::node::driven::hot::record(
                         prepared,
-                        ramps,
-                        step.processing_rate.quantum(),
+                        rows.iter().filter_map(|driven| {
+                            let slot = self.parameter_slots.get(driven.row)?;
+                            Some((driven.control, slot.current()))
+                        }),
                     );
                     let prepared = driven.as_ref().unwrap_or(prepared);
                     step.kernel().run(prepared, state, &mut io);

@@ -837,13 +837,7 @@ fn build_rows(
     // Over the controls that **admit a write**: `SOUND-INV-023`'s not-modulatable control
     // compiles to no target, so the batch has no row for it and the charge must not either.
     let catch_up = ir.nodes().iter().fold(0_u64, |total, node| {
-        total.saturating_add(ir.descriptor(node.kind()).map_or(0, |descriptor| {
-            descriptor
-                .controls
-                .iter()
-                .filter(|control| control.law.admits_writes())
-                .count()
-        }) as u64)
+        total.saturating_add(ir.controls(node).count() as u64)
     });
     // Plus **one** for ADR-0050's boundary mass release, which ADR-0046
     // charges to the same share as a single bounded operation rather than as one event per
@@ -1757,10 +1751,7 @@ fn lower(
         // deferred and spliced in after the last source.
         let is_source = ir.is_modulation_source(*id);
         let mut own_modulation_at = state.ops.len().saturating_sub(instances);
-        for spec in &descriptor.controls {
-            if !spec.law.admits_writes() {
-                continue;
-            }
+        for spec in ir.node(*id).into_iter().flat_map(|node| ir.controls(node)) {
             let slot = ParameterSlot::new(plan_id, parameter_targets.len());
             let landing: Vec<_> = ir
                 .modulations()
@@ -2242,15 +2233,9 @@ fn parameter_row_base(
     let mut base = 0_usize;
     for &id in order {
         let node = ir.node(id)?;
-        let Some(descriptor) = ir.descriptor(node.kind()) else {
-            continue;
-        };
         let instances =
             usize::try_from(ir.scope_voice_instances(node.scope()).get()).unwrap_or(usize::MAX);
-        for spec in &descriptor.controls {
-            if !spec.law.admits_writes() {
-                continue;
-            }
+        for spec in ir.controls(node) {
             if id == target_node && spec.parameter == target_param {
                 return Some(base);
             }

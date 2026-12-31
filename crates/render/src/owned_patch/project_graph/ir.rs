@@ -618,6 +618,7 @@ pub(crate) fn prepare(
         (&mut modulations, &mut dispositions),
         extras.watched,
     )?;
+    builder = automation::declare(builder, snapshot, &authored, &derived)?;
     let producers = vec![NoteProducerDeclaration {
         compiled: true,
         simultaneous_notes: HeldNoteCount::measured(voices),

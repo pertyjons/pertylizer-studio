@@ -7,22 +7,10 @@ use crate::{
     voice::FormantFilterSettings,
 };
 
-/// The values that the parameters of one node reach in this quantum.
-struct Moved<'a> {
-    ramps: &'a [f32],
-    quantum: usize,
-    rate: SampleRate,
-}
-
-impl Moved<'_> {
-    fn reached<T: Quantity>(&self, control: usize, base: T, low: f32, high: f32) -> T {
-        let end = control.saturating_add(1).saturating_mul(self.quantum);
-        let Some(value) = self.ramps.get(end.saturating_sub(1)) else {
-            return base;
-        };
-        let high = high.min(T::highest(self.rate));
-        T::held(value.max(low).min(high)).unwrap_or(base)
-    }
+/// The value of a slot inside what the kernel can take, or `base` where it is no number.
+fn held<T: Quantity>(value: f32, base: T, low: f32, high: f32, rate: SampleRate) -> T {
+    let high = high.min(T::highest(rate));
+    T::held(value.max(low).min(high)).unwrap_or(base)
 }
 
 /// The settings that every source can move, with one row for each: its place among the
@@ -44,17 +32,23 @@ macro_rules! driven {
             }
         }
 
-        /// The record for this quantum, or `None` while every parameter rests on its setting.
+        /// The record for this quantum, or `None` while every slot rests on its setting.
         pub(crate) fn record(
             prepared: &PreparedNode,
-            ramps: &[f32],
-            quantum: usize,
+            slots: impl Iterator<Item = (ControlIndex, ParameterValue)>,
         ) -> Option<PreparedNode> {
             match prepared {
                 $(PreparedNode::$kind { settings, rate, .. } => {
-                    let moved = Moved { ramps, quantum, rate: *rate };
                     let mut next: $settings = *settings;
-                    $(next.$field = moved.reached($index, settings.$field, $low, $high);)+
+                    for (control, value) in slots {
+                        match control.as_driven() {
+                            $(Some($index) => {
+                                let value = value.as_f32();
+                                next.$field = held(value, settings.$field, $low, $high, *rate);
+                            })+
+                            _ => {}
+                        }
+                    }
                     if next == *settings {
                         None
                     } else {
@@ -71,8 +65,8 @@ macro_rules! driven {
             control: ControlIndex,
         ) -> Option<ParameterValue> {
             match prepared {
-                $(PreparedNode::$kind { settings, .. } => match control.as_u8() {
-                    $($index => Some(settings.$field.parameter()),)+
+                $(PreparedNode::$kind { settings, .. } => match control.as_driven() {
+                    $(Some($index) => Some(settings.$field.parameter()),)+
                     _ => None,
                 },)+
                 _ => None,

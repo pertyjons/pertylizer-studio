@@ -52,6 +52,85 @@ pub(super) fn has_automation(snapshot: &ProjectSnapshot) -> bool {
         })
 }
 
+/// Tells the graph which parameters of modules the lanes write, before it is compiled.
+/// It may name more than what plays.
+pub(super) fn declare(
+    mut builder: perty_engine::ir::GraphIrBuilder,
+    snapshot: &ProjectSnapshot,
+    authored: &BTreeMap<NodeId, CoreNode>,
+    derived: &BTreeMap<DerivedNodeIdentity, CoreNode>,
+) -> Result<perty_engine::ir::GraphIrBuilder> {
+    let document = snapshot.document();
+    let data = document.data();
+    let mut named: Vec<(TargetOwner, ParameterSelector)> = Vec::new();
+    let project = data.automation.iter().map(|lane| &lane.target);
+    named.extend(project.map(|target| (target.owner.clone(), target.parameter.clone())));
+    for track in &data.tracks {
+        let (lanes, owner) = match track {
+            Track::Instrument(track) => (&track.automation, None),
+            Track::Automation(track) => (&track.automation, track.target.as_ref()),
+        };
+        for lane in lanes {
+            match (&lane.target, owner) {
+                (TrackLaneTarget::Absolute(target), _) => {
+                    named.push((target.owner.clone(), target.parameter.clone()));
+                }
+                (TrackLaneTarget::ThisTarget(parameter), Some(owner)) => {
+                    named.push((owner.clone(), parameter.clone()));
+                }
+                (TrackLaneTarget::ThisTarget(_), None) => {}
+            }
+        }
+    }
+    for placement in &data.placements {
+        let lanes = match placement {
+            Placement::Pattern(placed) => data
+                .patterns
+                .iter()
+                .find(|pattern| pattern.id == placed.pattern)
+                .map(|pattern| &pattern.automation),
+            Placement::Automation(placed) => data
+                .automation_clips
+                .iter()
+                .find(|clip| clip.id == placed.clip)
+                .map(|clip| &clip.lanes),
+        };
+        for lane in lanes.into_iter().flatten() {
+            // `collect_events` reports a lane that points at nothing.
+            let Ok(ClipTargetResolution::Resolved(target)) =
+                document.resolve_clip_target(placement.id(), lane.id)
+            else {
+                continue;
+            };
+            match target {
+                ResolvedClipTarget::Node { node, parameter } => {
+                    named.push((TargetOwner::Node(node), parameter));
+                }
+                ResolvedClipTarget::BoundTarget { owner, parameter } => {
+                    named.push((owner, parameter));
+                }
+                _ => {}
+            }
+        }
+    }
+    for (owner, selector) in named {
+        let TargetOwner::Node(id) = owner else {
+            continue;
+        };
+        let Some(node) = find_authored_node(snapshot, id) else {
+            continue;
+        };
+        let Ok((parameter, _)) = node_parameter(node, &selector) else {
+            continue;
+        };
+        let copies = send_chains::inserts(snapshot, derived, id)?;
+        for core in authored.get(&id).copied().into_iter().chain(copies) {
+            builder = builder.moves(core, parameter);
+        }
+    }
+    Ok(builder)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn collect_events(
     snapshot: &ProjectSnapshot,

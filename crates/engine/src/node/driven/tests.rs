@@ -1,8 +1,12 @@
 use super::hot;
 use crate::{
     ir::NodeId,
-    node::{PrepareContext, kernels::PreparedNode, tests::every_kind},
-    quantities::SampleRate,
+    node::{
+        PrepareContext,
+        kernels::{ControlIndex, PreparedNode},
+        tests::every_kind,
+    },
+    quantities::{ParameterValue, SampleRate},
     tests::render_allocation::count_allocs,
 };
 use std::time::Instant;
@@ -16,8 +20,9 @@ fn eq_settings() -> crate::inserts::EqSettings {
     found.unwrap()
 }
 
-fn ramps(values: [f32; 8]) -> Vec<f32> {
-    values.iter().flat_map(|value| [*value; 64]).collect()
+fn slots(values: [f32; 8]) -> impl Iterator<Item = (ControlIndex, ParameterValue)> {
+    let controls = hot::EQ.iter().map(|spec| spec.control);
+    controls.zip(values.map(|value| ParameterValue::new(value).unwrap()))
 }
 
 #[test]
@@ -35,20 +40,17 @@ fn a_moved_parameter_gives_the_record_of_that_setting() {
         settings.mix.as_f32(),
     ];
     let resting = hot::eq(settings, rate);
-    assert_eq!(hot::record(&resting, &ramps(values), 64), None);
+    assert_eq!(hot::record(&resting, slots(values)), None);
     values[2] = 2_000.0;
     let mut expected = settings;
     expected.mid_frequency = crate::quantities::Hertz::new(2_000.0).unwrap();
-    let moving = ramps(values);
+    let moving = slots(values);
     let mut found = None;
-    assert_eq!(
-        count_allocs(|| found = hot::record(&resting, &moving, 64)),
-        0
-    );
+    assert_eq!(count_allocs(|| found = hot::record(&resting, moving)), 0);
     assert_eq!(found, Some(hot::eq(expected, rate)));
     // Far outside, it stays a filter.
     values[2] = 1e9;
-    let Some(PreparedNode::Eq { sections, .. }) = hot::record(&resting, &ramps(values), 64) else {
+    let Some(PreparedNode::Eq { sections, .. }) = hot::record(&resting, slots(values)) else {
         panic!("a record");
     };
     let all = [&sections.low[..], &sections.mid, &sections.high].concat();

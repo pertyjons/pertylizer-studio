@@ -11,7 +11,7 @@
 //! prepared/mutable state separation are Phase 2's, and nothing here should
 //! anticipate them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 mod resources;
 pub(crate) mod unison;
 pub(crate) mod voice_groups;
@@ -1969,6 +1969,8 @@ pub struct GraphIr {
     modulations: Vec<IrModulation>,
     scripts: Vec<crate::script::ScriptProgram>,
     prepass_nodes: Vec<(NodeId, ModulationId)>,
+    /// The driven settings that something moves or reads.
+    moved: BTreeSet<(NodeId, ParameterId)>,
     resources: resources::Resources,
 }
 
@@ -1983,6 +1985,7 @@ impl PartialEq for GraphIr {
             && self.modulations == other.modulations
             && self.scripts == other.scripts
             && self.prepass_nodes == other.prepass_nodes
+            && self.moved == other.moved
     }
 }
 impl std::fmt::Debug for GraphIr {
@@ -1997,6 +2000,7 @@ impl std::fmt::Debug for GraphIr {
             .field("modulations", &self.modulations)
             .field("scripts", &self.scripts)
             .field("prepass_nodes", &self.prepass_nodes)
+            .field("moved", &self.moved)
             .finish()
     }
 }
@@ -2140,21 +2144,63 @@ impl GraphIr {
             .busiest_send
             .map_or(IrObject::Plan, IrObject::Node)
     }
-    fn slot_bytes(&self, kind: IrNodeKind) -> u64 {
-        self.descriptor(kind).map_or(0, |descriptor| {
-            let mut bytes = crate::node::control_slot_bytes(descriptor.controls);
-            if !self.scripts.is_empty() {
-                bytes = bytes.saturating_add(
-                    (descriptor
-                        .controls
-                        .iter()
-                        .filter(|c| c.law.admits_writes())
-                        .count() as u64)
-                        .saturating_mul(size_of::<crate::script::ParameterLayers>() as u64),
-                );
-            }
-            bytes
+    /// The controls of a node that have a slot in this plan: all that its kind declares, but
+    /// of its driven settings only those that something moves or reads.
+    pub(crate) fn controls(
+        &self,
+        node: &IrNode,
+    ) -> impl Iterator<Item = crate::node::ControlSpec<'_>> {
+        let id = node.id();
+        let declared = self.descriptor(node.kind()).map(|found| found.controls);
+        declared.into_iter().flatten().filter(move |control| {
+            control.law.admits_writes()
+                && (control.control.as_driven().is_none()
+                    || self.moved.contains(&(id, control.parameter)))
         })
+    }
+
+    /// The driven settings among all that an edge, a script or the schedule names.
+    fn driven_settings(&self) -> BTreeSet<(NodeId, ParameterId)> {
+        let edges = self.modulations.iter().flat_map(|edge| {
+            let read = match edge.source_kind() {
+                IrModulationSource::Parameter {
+                    node, parameter, ..
+                } => Some((node, parameter)),
+                IrModulationSource::Signal { .. } => None,
+            };
+            read.into_iter().chain([edge.target()])
+        });
+        let inputs = self.scripts.iter().flat_map(|program| &program.inputs);
+        let scripts = inputs.filter_map(|input| match input {
+            crate::script::ProgramInput::External(crate::script::ScriptSource::Parameter {
+                node,
+                parameter,
+                ..
+            }) => Some((*node, *parameter)),
+            _ => None,
+        });
+        let driven = |(node, parameter): &(NodeId, ParameterId)| {
+            self.node(*node)
+                .and_then(|node| self.descriptor(node.kind()))
+                .is_some_and(|found| {
+                    found.controls.iter().any(|control| {
+                        control.parameter == *parameter && control.control.as_driven().is_some()
+                    })
+                })
+        };
+        let named = self.moved.iter().copied().chain(edges).chain(scripts);
+        named.filter(driven).collect()
+    }
+
+    fn slot_bytes(&self, node: &IrNode) -> u64 {
+        let layers = if self.scripts.is_empty() {
+            0
+        } else {
+            size_of::<crate::script::ParameterLayers>() as u64
+        };
+        let count = self.controls(node).count() as u64;
+        crate::node::control_slot_bytes(self.controls(node))
+            .saturating_add(count.saturating_mul(layers))
     }
     pub(crate) fn script_bytes(&self) -> u64 {
         self.scripts.iter().fold(0u64, |total, program| {
@@ -2189,6 +2235,7 @@ impl GraphIr {
     /// Start building.
     pub fn builder() -> GraphIrBuilder {
         GraphIrBuilder {
+            moved: BTreeSet::new(),
             nodes: Vec::new(),
             edges: Vec::new(),
             declarations: PlanDeclarations::default(),
@@ -2436,7 +2483,7 @@ impl GraphIr {
     pub fn prepared_bytes(&self, inserted: u64) -> (PreparedBytes, IrObject) {
         let (records, owner) = self.aggregate_bytes(
             crate::node::prepared_bytes_per_node(),
-            crate::node::prepared_payload_bytes,
+            |node| crate::node::prepared_payload_bytes(node.kind()),
             inserted,
         );
         let inputs = u64::from(self.state_records(inserted).get())
@@ -2640,7 +2687,9 @@ impl GraphIr {
         // what the renderer allocates one of per voice instance (`P06-S001`).
         let (_, dominant) = self.aggregate_bytes(
             crate::node::state_bytes_per_node(),
-            |kind| crate::node::state_payload_bytes(kind).saturating_add(self.slot_bytes(kind)),
+            |node| {
+                crate::node::state_payload_bytes(node.kind()).saturating_add(self.slot_bytes(node))
+            },
             inserted,
         );
         let records = u64::from(self.state_records(inserted).get());
@@ -2650,18 +2699,13 @@ impl GraphIr {
         let slots = self.nodes.iter().fold(0_u64, |total, node| {
             let rate = self.scope_rate(node.scope());
             let extra = (u64::from(rate.multiplier()) - 1) * crate::render::slot::RAMP_BUFFER_BYTES;
-            let quantum_rows = self.descriptor(node.kind()).map_or(0, |descriptor| {
-                descriptor
-                    .controls
-                    .iter()
-                    .filter(|control| {
-                        control.law.admits_writes()
-                            && matches!(control.rate, crate::plan::ControlRate::Quantum)
-                    })
-                    .count() as u64
-            });
+            let ramped = |control: &crate::node::ControlSpec<'_>| {
+                control.control.as_driven().is_none()
+                    && matches!(control.rate, crate::plan::ControlRate::Quantum)
+            };
+            let quantum_rows = self.controls(node).filter(ramped).count() as u64;
             let per_instance = self
-                .slot_bytes(node.kind())
+                .slot_bytes(node)
                 .saturating_add(quantum_rows.saturating_mul(extra));
             let instances = u64::from(self.scope_voice_instances(node.scope()).get());
             total.saturating_add(per_instance.saturating_mul(instances))
@@ -2908,14 +2952,14 @@ impl GraphIr {
     fn aggregate_bytes(
         &self,
         per_node: u64,
-        payload: impl Fn(IrNodeKind) -> u64,
+        payload: impl Fn(&IrNode) -> u64,
         inserted: u64,
     ) -> (PreparedBytes, IrObject) {
         let records = u64::from(self.scheduled_records(inserted).get());
         let total = records.saturating_mul(per_node);
         let mut dominant = (0_u64, IrObject::Plan);
         for node in &self.nodes {
-            let bytes = payload(node.kind());
+            let bytes = payload(node);
             if bytes > dominant.0 {
                 dominant = (bytes, IrObject::Node(node.id()));
             }
@@ -3230,11 +3274,19 @@ pub struct GraphIrBuilder {
     maps: Vec<SampleMap>,
     modulations: Vec<IrModulation>,
     scripts: Vec<crate::script::ScriptProgram>,
+    moved: BTreeSet<(NodeId, ParameterId)>,
     next_edge: u32,
     next_modulation: u32,
 }
 
 impl GraphIrBuilder {
+    /// Says that events of the schedule move a driven setting. Modulation edges and scripts
+    /// say it by themselves.
+    pub fn moves(mut self, node: NodeId, parameter: ParameterId) -> Self {
+        self.moved.insert((node, parameter));
+        self
+    }
+
     /// Whether the lowered graph needs the project tempo at render time.
     pub fn needs_delay_clock(&self) -> bool {
         self.nodes.iter().any(|node| {
@@ -3696,6 +3748,7 @@ impl GraphIrBuilder {
         let mut graph = GraphIr {
             resources: resources::Resources::default(),
             prepass_nodes,
+            moved: self.moved,
             nodes: self.nodes,
             edges: self.edges,
             declarations: self.declarations,
@@ -3706,6 +3759,7 @@ impl GraphIrBuilder {
             scripts: self.scripts,
         };
         graph.resources = resources::Resources::build(&graph);
+        graph.moved = graph.driven_settings();
         Ok(graph)
     }
 }

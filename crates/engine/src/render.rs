@@ -627,6 +627,13 @@ pub trait Renderer {
     ) -> Result<(), RenderError>;
 }
 
+/// The slot of one driven setting, and which setting of its node it is.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DrivenRow {
+    control: crate::node::kernels::ControlIndex,
+    row: usize,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct PrepassMarks {
     /// Voice group whose deferred reset follows an earlier fade.
@@ -784,6 +791,11 @@ pub struct PreparedRenderer {
     /// Where each node's run of buffers starts, plus a terminator — the slice a kernel is
     /// handed as its ramps, in its declaration's control order.
     ramp_starts: Vec<usize>,
+    /// The slots of the driven settings, grouped by node. They have no buffer: the record of
+    /// their node is built from one value of each.
+    driven_rows: Vec<DrivenRow>,
+    /// Where each node's run of [`Self::driven_rows`] starts, plus a terminator.
+    driven_starts: Vec<usize>,
     /// One owned history buffer per scheduled state record. Preparation allocates
     /// payloads off-thread; compatible readmission transfers each owner in O(1).
     history: Vec<Box<[f32]>>,
@@ -965,7 +977,7 @@ impl PreparedRenderer {
         let records = node_states.len();
         let mut per_node = vec![0_usize; records];
         for target in plan.parameter_targets() {
-            if matches!(target.rate, crate::plan::ControlRate::Quantum)
+            if target.is_ramped()
                 && let Some(count) = per_node.get_mut(target.node.index())
             {
                 *count += target.processing_rate.factor();
@@ -982,19 +994,31 @@ impl PreparedRenderer {
         let mut placed = vec![0_usize; records];
         let mut ramp_offsets = Vec::new();
         for target in plan.parameter_targets() {
-            match target.rate {
-                crate::plan::ControlRate::Quantum => {
-                    let node = target.node.index();
-                    let start = ramp_starts.get(node).copied().unwrap_or(0);
-                    let already = placed.get(node).copied().unwrap_or(0);
-                    ramp_offsets.push(start + already * quantum);
-                    if let Some(count) = placed.get_mut(node) {
-                        *count += target.processing_rate.factor();
-                    }
-                }
-                crate::plan::ControlRate::Sample => ramp_offsets.push(usize::MAX),
+            if !target.is_ramped() {
+                ramp_offsets.push(usize::MAX);
+                continue;
+            }
+            let node = target.node.index();
+            let start = ramp_starts.get(node).copied().unwrap_or(0);
+            let already = placed.get(node).copied().unwrap_or(0);
+            ramp_offsets.push(start + already * quantum);
+            if let Some(count) = placed.get_mut(node) {
+                *count += target.processing_rate.factor();
             }
         }
+        // The driven settings of each node, in the order of the nodes.
+        let mut driven: Vec<(usize, DrivenRow)> = Vec::new();
+        for (row, target) in plan.parameter_targets().iter().enumerate() {
+            if target.control.as_driven().is_some() {
+                let control = target.control;
+                driven.push((target.node.index(), DrivenRow { control, row }));
+            }
+        }
+        driven.sort_by_key(|(node, _)| *node);
+        let driven_starts = (0..=records)
+            .map(|node| driven.partition_point(|(owner, _)| *owner < node))
+            .collect();
+        let driven_rows = driven.into_iter().map(|(_, row)| row).collect();
         let ramp_buffers = vec![0.0_f32; running];
         // One owner per scheduled step, including empty buffers for stateless
         // nodes. Unlike an offset table, an owner table needs no terminator.
@@ -1120,6 +1144,8 @@ impl PreparedRenderer {
             ramp_offsets,
             history,
             ramp_starts,
+            driven_rows,
+            driven_starts,
             modulated,
             delayed_modulations: vec![0.0; plan.delayed_modulation_voices().len()],
             prepass_resets,
@@ -1206,6 +1232,11 @@ impl PreparedRenderer {
             .saturating_mul(size_of::<slot::SlotState>())
             .saturating_add(self.ramp_buffers.len().saturating_mul(size_of::<f32>()))
             .saturating_add(self.ramp_offsets.len().saturating_mul(size_of::<usize>()))
+            .saturating_add(
+                self.driven_rows
+                    .len()
+                    .saturating_mul(size_of::<DrivenRow>()),
+            )
             .saturating_add(self.modulated.len().saturating_mul(size_of::<bool>()))
             .saturating_add(
                 self.script_values
@@ -1262,7 +1293,7 @@ impl PreparedRenderer {
     /// The bytes preparation holds for the per-node run table of those buffers.
     #[cfg(test)]
     pub(crate) fn ramp_table_bytes_held(&self) -> usize {
-        self.ramp_starts.len().saturating_mul(size_of::<usize>())
+        (self.ramp_starts.len() + self.driven_starts.len()).saturating_mul(size_of::<usize>())
     }
 
     /// History payload and owner-cell bytes; allocator-internal headers are not payload.

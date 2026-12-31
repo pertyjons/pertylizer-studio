@@ -1082,6 +1082,10 @@ fn lower_rows(
             &mut dispositions,
         )?;
     }
+    // Keys and loops play no lanes.
+    if matches!(route, GraphRoute::Arrangement(_)) {
+        builder = automation::declare(builder, snapshot, &authored, &derived)?;
+    }
     let voices = route.voices();
     let mut declarations = match route {
         GraphRoute::Arrangement(_) => declarations(voices, stealing_policy(instance)?),

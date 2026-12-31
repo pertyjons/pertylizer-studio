@@ -57,6 +57,14 @@ fn open(song: &Value) -> Result<ProjectSnapshot, Failure> {
     Ok(registry.open(song, CanonicalAssets::default())?.snapshot())
 }
 
+/// How many parameters of the plan an event can name.
+fn addresses(song: &Value) -> Result<usize, Failure> {
+    let playback = ArrangementPlayback::prepare(&open(song)?, RATE)?;
+    let count = playback.plan().parameter_addresses().len();
+    playback.stop()?;
+    Ok(count)
+}
+
 fn play(song: &Value) -> Result<Vec<f32>, Failure> {
     let mut playback = ArrangementPlayback::prepare(&open(song)?, RATE)?;
     let pcm = render(&mut playback, 300)?;
@@ -87,6 +95,8 @@ fn every_kind_of_source_moves_a_setting() -> Test {
         ],
     }]);
     assert!(resting != play(&automated)?, "automation");
+    // Only the setting that the lane moves can be named.
+    assert_eq!(addresses(&automated)?, addresses(&still)? + 1);
 
     let mut grid = still.clone();
     grid["mod_grids"] = json!([{

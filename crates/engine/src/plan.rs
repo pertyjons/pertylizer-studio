@@ -1247,6 +1247,13 @@ pub struct ParameterTarget {
     pub rate: ControlRate,
 }
 
+impl ParameterTarget {
+    /// Whether a kernel reads this value for every frame, from a buffer.
+    pub(crate) const fn is_ramped(&self) -> bool {
+        matches!(self.rate, ControlRate::Quantum) && self.control.as_driven().is_none()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub(crate) enum SamplerTransportCut {

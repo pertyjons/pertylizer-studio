@@ -7870,6 +7870,10 @@ pub(crate) fn control_slot_bytes<'a>(controls: impl IntoIterator<Item = ControlS
         .filter(|control| control.law.admits_writes());
     writable.fold(0_u64, |total, control| {
         let buffer = match control.rate {
+            // One value a quantum, and an entry in the list of its node.
+            _ if control.control.as_driven().is_some() => {
+                size_of::<crate::render::DrivenRow>() as u64
+            }
             ControlRate::Quantum => crate::render::slot::RAMP_BUFFER_BYTES,
             ControlRate::Sample => 0,
         };
@@ -8197,10 +8201,10 @@ pub fn history_bytes(kind: IrNodeKind, rate: SampleRate) -> u64 {
 /// The bytes the renderer keeps per scheduled record beside its state: the entry of the
 /// per-node run table that hands a kernel its quantum-rate buffers (`SOUND-INV-024`).
 /// One `usize` per record plus a terminator, which [`crate::ir::GraphIr::mutable_bytes`]
-/// charges with the records.
+/// charges with the records, and as much again for the run of its driven settings.
 #[must_use]
 pub const fn ramp_table_bytes_per_record() -> u64 {
-    size_of::<usize>() as u64
+    2 * size_of::<usize>() as u64
 }
 
 /// The history owner cell for one scheduled state record (`SOUND-INV-033`).

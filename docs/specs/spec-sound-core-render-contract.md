@@ -107,7 +107,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   pressure, release velocity) belong to the voice of the occurrence and change at quantum
   boundaries. Where the kernel reads its settings from the prepared record (`Eq` and
   `FormantFilter`), a moved parameter gives one voice a record of its own for the quantum, made
-  from the last frame of each ramp. At rest it reads the shared record.
+  from one value of each slot. At rest it reads the shared record. Such a setting has a slot
+  only in a plan where an edge, a script or the schedule names it.
 - **SOUND-INV-024 — Ramps.** A ramp is a straight line from the current value to the target. Its
   last frame is exactly the target. A new write starts from the current value. A gate and a seek
   never ramp. Only `VOICE_AMPLIFIER_LEVEL` is smoothed, over 64 frames.

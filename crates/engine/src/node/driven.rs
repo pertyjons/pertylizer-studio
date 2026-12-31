@@ -2,7 +2,7 @@
 //!
 //! A kernel reads its settings from the prepared record. The renderer builds that record
 //! again for one quantum of one voice while a source moves one of them, so the kernel is the
-//! same, moved or not. The table in `driven/hot.rs` has one row for each setting.
+//! same, moved or not. A setting has a slot only in a plan where something moves or reads it. The table in `driven/hot.rs` has one row for each setting.
 pub(crate) mod hot;
 
 use super::{
@@ -79,15 +79,18 @@ impl Quantity for NormalizedValue {
     }
 }
 
+/// Above every parameter that a kind declares by itself.
+const FIRST_PARAMETER: u16 = 1 << 15;
+
 const fn control<Q: Quantity>(index: u8, name: &'static str) -> ControlSpec<'static> {
     ControlSpec {
         controller: false,
-        control: ControlIndex::new(index),
-        parameter: ParameterId::new(index as u16),
+        control: ControlIndex::driven(index),
+        parameter: ParameterId::new(FIRST_PARAMETER + index as u16),
         name,
         default: Q::DEFAULT,
         law: Q::LAW,
-        // The record is built once a quantum, so a ramp inside one is never read.
+        // The record is built once a quantum, from one value of each slot.
         smoothing: Smoothing::None,
         rate: ControlRate::Quantum,
         magnitude: None,
