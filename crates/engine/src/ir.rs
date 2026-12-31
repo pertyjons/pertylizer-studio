@@ -2193,7 +2193,17 @@ impl GraphIr {
     }
 
     fn slot_bytes(&self, node: &IrNode) -> u64 {
-        let layers = if self.scripts.is_empty() {
+        // As `CompiledPlan::needs_parameter_layers`, before there is a plan.
+        let previous = |edge: &IrModulation| {
+            matches!(
+                edge.source_kind(),
+                IrModulationSource::Parameter {
+                    read: crate::script::ParameterRead::PreviousResolved,
+                    ..
+                }
+            )
+        };
+        let layers = if self.scripts.is_empty() && !self.modulations.iter().any(previous) {
             0
         } else {
             size_of::<crate::script::ParameterLayers>() as u64

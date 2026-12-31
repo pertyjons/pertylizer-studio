@@ -2602,6 +2602,9 @@ pub(crate) fn authored_value(
     prepared: &PreparedNode,
     control: ControlIndex,
 ) -> Option<ParameterValue> {
+    if control.as_driven().is_some() {
+        return crate::node::driven::hot::base(prepared, control);
+    }
     match prepared {
         PreparedNode::Sine {
             frequency,
@@ -2756,9 +2759,6 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
-        PreparedNode::Eq { .. } | PreparedNode::FormantFilter { .. } => {
-            crate::node::driven::hot::base(prepared, control)
-        }
         PreparedNode::Reverb { settings, .. } => {
             (control == REVERB_MIX).then_some(ParameterValue::from_level(settings.mix))
         }
@@ -2796,6 +2796,8 @@ pub(crate) fn authored_value(
             })
         }
         PreparedNode::TransientShaper { .. }
+        | PreparedNode::Eq { .. }
+        | PreparedNode::FormantFilter { .. }
         | PreparedNode::CrossoverSplitter { .. }
         | PreparedNode::FrequencyShifter { .. }
         | PreparedNode::ModalResonator { .. }

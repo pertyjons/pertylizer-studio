@@ -312,6 +312,69 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
     assert!(peak > 0.0 && peak < 8.0, "{peak}");
 }
 
+/// An edge that reads what a parameter was keeps a snapshot of every row, with no script.
+#[test]
+fn the_snapshots_of_an_edge_are_charged() {
+    use crate::{ir::parameters, report::ResourceField, script::ParameterRead};
+    let mix = crate::node::driven::field(crate::node::NodeKindId::Eq, "mix");
+    let mix = mix.unwrap().0;
+    let first = PortId::FIRST;
+    let charged = |read| {
+        let ir = GraphIr::builder()
+            .node(SOURCE, sine(), ExecutionScope::Global)
+            .node(SUBJECT, eq(440.0), ExecutionScope::Global)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
+            .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio)
+            .modulate_from_parameter(
+                (SOURCE, parameters::SINE_AMPLITUDE),
+                read,
+                (SUBJECT, mix),
+                crate::ir::ModulationDepth::new(crate::ir::ModulationUnit::Normalized, 0.5)
+                    .unwrap(),
+            )
+            .build()
+            .unwrap();
+        let outcome = compile(&ir, &config());
+        let row = outcome.report().row(ResourceField::MutableStateBytes);
+        let crate::report::ResourceAmount::Bytes(bytes) = row.unwrap().requested() else {
+            panic!("bytes");
+        };
+        let held = Playing::start(&ir).renderer.slot_bytes_held() as u64;
+        (bytes.get(), held)
+    };
+    let (base, previous) = (
+        charged(ParameterRead::Base),
+        charged(ParameterRead::PreviousResolved),
+    );
+    assert!(previous.1 > base.1);
+    assert_eq!(previous.0 - base.0, previous.1 - base.1);
+}
+
+/// A source that has not moved yet leaves the setting where it was, and so does an exchange.
+#[test]
+fn a_place_starts_from_the_setting_itself() {
+    let mut covered = 0;
+    for kind in every_kind() {
+        let Some(declared) = crate::node::descriptor(kind) else {
+            continue;
+        };
+        let controls = declared.controls.iter();
+        let driven = controls.filter(|spec| spec.control.as_driven().is_some());
+        let all: Vec<_> = driven.map(|spec| spec.parameter).collect();
+        if all.is_empty() {
+            continue;
+        }
+        covered += 1;
+        let mut free = Playing::start(&chain(sine(), kind));
+        let mut held = Playing::start(&moving(sine(), kind, &all));
+        assert_eq!(free.render(40), held.render(40), "{kind:?}");
+        held.change(&moving(sine(), kind, &all));
+        assert_eq!(free.render(40), held.render(40), "{kind:?}");
+    }
+    assert_eq!(covered, 9);
+}
+
 /// Every setting of the generated table, thrown from one end of its range to the other.
 #[test]
 fn every_driven_setting_is_heard_and_never_runs_away() {

@@ -48,7 +48,7 @@ macro_rules! driven {
                         match control.as_driven() {
                             $(Some($index) => {
                                 let value = value.as_f32();
-                                next.$field = held(value, settings.$field, $low, $high, rate);
+                                next.$field = held::<$quantity>(value, settings.$field, $low, $high, rate);
                             })+
                             _ => {}
                         }
