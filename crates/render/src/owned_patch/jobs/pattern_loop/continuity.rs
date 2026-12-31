@@ -197,7 +197,7 @@ impl PatternLoopPlayback {
                 range: self.range,
                 transpose: self.transpose,
                 tuning: &self.tuning,
-                sample_rate: self.plan.sample_rate(),
+                sample_rate: self.plan().sample_rate(),
             },
             snapshot,
             pass,

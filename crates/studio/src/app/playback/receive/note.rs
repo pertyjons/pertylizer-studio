@@ -83,6 +83,11 @@ impl State {
                     None => place,
                 });
             }
+            Event::SettingsTaken(snapshot) => {
+                let revision = snapshot.revision().ordinal().as_u64();
+                self.running_snapshot.replace(Some(snapshot));
+                return self.live.set(format!("Settings · revision {revision}"));
+            }
             Event::KeyRefused(reason) => return self.warning.set(reason),
             Event::Prepared(rate, targets, warning) => {
                 self.apply_prepared_targets(press, rate, targets)?;

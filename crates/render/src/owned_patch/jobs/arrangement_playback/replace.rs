@@ -34,6 +34,7 @@ pub(super) struct PendingReplacement {
     /// Position in the new plan, which starts where the fade does.
     pub(super) fade_musical_pos: u64,
     pub(super) plan: std::sync::Arc<CompiledPlan>,
+    settings: SettingsBase,
     pub(super) clock: TempoMap,
     pub(super) end_tick: SongTick,
     pub(super) end_frame: FrameCount,
@@ -108,6 +109,7 @@ impl ArrangementPlayback {
         }
         let PreparedArrangementProgram {
             plan,
+            settings,
             stream,
             clock: new_clock,
             end_tick: new_end_tick,
@@ -234,6 +236,7 @@ impl ArrangementPlayback {
             fade_remaining: 0,
             fade_musical_pos: start.as_u64(),
             plan: next_plan,
+            settings,
             clock: new_clock,
             end_tick: new_end_tick,
             end_frame: new_end_frame,
@@ -255,6 +258,7 @@ impl ArrangementPlayback {
             meters,
             candidate,
             plan,
+            settings,
             clock,
             end_tick,
             end_frame,
@@ -276,6 +280,7 @@ impl ArrangementPlayback {
         match receipt.outcome {
             PlanReplacementOutcome::Installed(snapshot) => {
                 self.plan = plan;
+                self.settings = settings;
                 self.clock = clock;
                 self.end_tick = end_tick;
                 self.end_frame = end_frame;

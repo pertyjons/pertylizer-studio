@@ -123,7 +123,7 @@ fn document_change_and_replacement_retire_the_voice() -> TestResult {
     }
     lab.wait("release 0.1 applied")?;
     assert!(lab.session.audition.held().is_some());
-    // Structural edits (like changing oscillator waveform) still retire the voice.
+    // A choice changes under the held voice too.
     {
         let mut song = lab.session.owner.borrow_mut();
         let revision = song.core.snapshot().revision();
@@ -135,9 +135,8 @@ fn document_change_and_replacement_retire_the_voice() -> TestResult {
         )
         .map_err(app_error)?;
     }
-    lab.stopped()?;
-    lab.wait("Project changed")?;
-    lab.latch()?;
+    lab.wait("Settings · revision")?;
+    assert!(lab.session.audition.held().is_some());
     replace_document(&mut lab)?;
     lab.stopped()?;
     lab.wait("stopped")?;
@@ -204,7 +203,7 @@ fn new_press_consumes_cancel_before_the_mailbox_wakes() -> TestResult {
 }
 
 #[test]
-fn unavailable_edit_stops_cleanly_and_next_press_rebuilds() -> TestResult {
+fn a_filter_without_a_live_slot_changes_under_a_held_key() -> TestResult {
     let candidate =
         serde_json::from_value(crate::audition_tests::spare_filters().map_err(app_error)?)?;
     let mut lab = Lab::mount(Song::of(candidate).map_err(app_error)?)?;
@@ -230,9 +229,8 @@ fn unavailable_edit_stops_cleanly_and_next_press_rebuilds() -> TestResult {
         )
         .map_err(app_error)?;
     }
-    lab.wait("Press again to rebuild")?;
-    lab.stopped()?;
-    lab.latch()?;
+    lab.wait("Settings · revision")?;
+    assert!(lab.session.audition.held().is_some());
     lab.cutoff("784")?;
     lab.wait("Cutoff 784 Hz applied")
 }

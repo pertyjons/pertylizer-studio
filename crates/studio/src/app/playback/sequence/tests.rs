@@ -37,28 +37,28 @@ fn loop_monitor_resets_and_consumed_time_tracks_queue_depth() -> Result<(), Erro
         source.monitor(MidiNote::new(key)?, Some(velocity), None);
     }
     let mut pcm = [0.; 512];
-    cursor.render(&source, &mut plan, &mut pcm)?;
+    cursor.block(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 3);
     assert_eq!(
         Cursor::consumed(&mut plan, FrameCount::new(256))?,
         Some(ClipTick::new(0))
     );
     source.monitor(MidiNote::C4, None, None);
-    cursor.render(&source, &mut plan, &mut pcm)?;
+    cursor.block(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 2);
     Cursor::consumed(&mut plan, FrameCount::new(128))?;
     assert_eq!(plan.clock().consumed_frames(), FrameCount::new(384));
     source.release_keys(None);
-    cursor.render(&source, &mut plan, &mut pcm)?;
+    cursor.block(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 0);
     assert!(plan.is_playing());
     for _ in 0..=MONITOR_CAPACITY {
         source.monitor(MidiNote::C4, Some(velocity), None);
     }
-    cursor.render(&source, &mut plan, &mut pcm)?;
+    cursor.block(&source, &mut plan, &mut pcm)?;
     assert_eq!(plan.active_monitored_notes(), 0);
     source.monitor(MidiNote::C4, None, None);
-    cursor.render(&source, &mut plan, &mut pcm)?;
+    cursor.block(&source, &mut plan, &mut pcm)?;
     let warning = cursor.warnings.summary().ok_or("lost warning")?;
     assert_eq!(warning, "Monitor input full · released all keys");
     Ok(())
@@ -112,7 +112,7 @@ fn piano_roll_late_edit_changes_the_next_pass_without_rewriting_rendered_audio()
             if i == hz / 200 {
                 lane.update(&snapshot, &edited)?;
             }
-            cursor.render(&lane, &mut voice, block)?;
+            cursor.block(&lane, &mut voice, block)?;
             Cursor::consumed(&mut voice, FrameCount::ZERO)?;
             if starts.last() != Some(&voice.snapshot_revision()) {
                 starts.push(voice.snapshot_revision());
@@ -169,7 +169,7 @@ fn piano_roll_adjacent_steps_retrigger_across_wrap() -> Result<(), Error> {
 
     for _ in 0..740 {
         let mut pcm = [0.; 480];
-        cursor.render(&source, &mut voice, &mut pcm)?;
+        cursor.block(&source, &mut voice, &mut pcm)?;
         Cursor::consumed(&mut voice, FrameCount::ZERO)?;
     }
     assert_eq!(voice.clock().producer_position()?.pass().as_u64(), 2);
@@ -213,7 +213,7 @@ fn piano_roll_chord_releases_and_wraps_at_pattern_length() -> Result<(), Error> 
 
     for i in 0..210 {
         let mut pcm = [0.; 480];
-        cursor.render(&source, &mut voice, &mut pcm)?;
+        cursor.block(&source, &mut voice, &mut pcm)?;
         Cursor::consumed(&mut voice, FrameCount::ZERO)?;
         if i == 10 {
             assert!(pcm.iter().any(|v| v.abs() > 0.001));
@@ -265,7 +265,7 @@ fn piano_roll_seek_retires_same_pitch_before_retrigger() -> Result<(), Error> {
         // The old gate releases for 250 ms. Check the new gate after 300 ms,
         // still before the release of the note chased at tick 1200.
         let mut pcm = vec![0.; 2 * 15_000];
-        cursor.render(&source, &mut voice, &mut pcm)?;
+        cursor.block(&source, &mut voice, &mut pcm)?;
         assert_eq!(voice.active_sequenced_notes() == 0, tick == 1921);
         if tick != 1921 {
             assert!(
@@ -291,7 +291,7 @@ fn play(
     until: u64,
 ) -> Result<(), Error> {
     while plan.clock().consumed_frames().as_u64() < until {
-        cursor.render(source, plan, &mut [0.; 512])?;
+        cursor.block(source, plan, &mut [0.; 512])?;
         let _tick = Cursor::consumed(plan, FrameCount::new(256))?;
         source.played.advance(plan.clock().consumed_frames());
     }
@@ -487,4 +487,17 @@ fn a_loss_of_warnings_or_shown_keys_is_told() -> Result<(), Error> {
     cursor.told();
     assert!(!cursor.has_news());
     Ok(())
+}
+
+impl Cursor {
+    /// One turn of the worker.
+    fn block(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        samples: &mut [f32],
+    ) -> Result<(), JobError> {
+        self.follow(source, plan)?;
+        self.render(source, plan, samples)
+    }
 }

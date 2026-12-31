@@ -30,6 +30,7 @@ impl GridLfos {
 #[must_use]
 pub struct PreparedArrangementProgram {
     pub(super) plan: std::sync::Arc<CompiledPlan>,
+    pub(super) settings: SettingsBase,
     pub(super) stream: AdmittedExactCompiledStream,
     pub(super) clock: TempoMap,
     pub(super) end_tick: SongTick,
@@ -74,9 +75,17 @@ impl PreparedArrangementProgram {
         let observation = ObservationMap::for_program(snapshot, &program);
         let lfos = GridLfos::for_program(&program);
         let plan = std::sync::Arc::clone(program.shared_plan());
+        let settings = SettingsBase {
+            snapshot: snapshot.clone(),
+            plan: std::sync::Arc::clone(&plan),
+            recipe: std::sync::Arc::clone(program.recipe()),
+            host,
+            limits: std::sync::Arc::new(request.limits),
+        };
         let stream = program.notes().stream().clone();
         Ok(Box::new(Self {
             plan,
+            settings,
             stream,
             clock,
             end_tick,

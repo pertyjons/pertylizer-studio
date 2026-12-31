@@ -199,16 +199,27 @@ fn compile_all(
 ) -> Result<NativeProgram> {
     check_pcm_profile(host, &limits)?;
     let bindings = compiler_bindings(snapshot, requests, &limits)?;
-    let mut graph = match bindings {
-        CompilerBindings::Single(binding) => lower_graph(snapshot, &binding, host, &limits, policy)
-            .map_err(|fault| fault.in_part(Part::Instrument(binding.instance.id)))?
-            .map_target(|slot| InstrumentTargets::Single {
-                instrument: binding.instance.id,
-                slot,
-            }),
+    let (mut graph, recipe) = match bindings {
+        CompilerBindings::Single(binding) => {
+            let instrument = binding.instance.id;
+            let graph = lower_graph(snapshot, &binding, host, &limits, policy)
+                .map_err(|fault| fault.in_part(Part::Instrument(instrument)))?
+                .map_target(|slot| InstrumentTargets::Single { instrument, slot });
+            let arranged = true;
+            let recipe = settings::Recipe::Single {
+                instrument,
+                arranged,
+            };
+            (graph, recipe)
+        }
         CompilerBindings::Project => {
-            project_graph::compile(snapshot, requests, host, &limits, policy)?
-                .map_target(InstrumentTargets::Project)
+            let (graph, extras) =
+                project_graph::compile(snapshot, requests, host, &limits, policy)?;
+            let requests = requests.to_vec();
+            (
+                graph.map_target(InstrumentTargets::Project),
+                settings::Recipe::Project { requests, extras },
+            )
         }
     };
     let map = tempo(snapshot, host, limits.clock)?;
@@ -363,6 +374,7 @@ fn compile_all(
         plan: std::sync::Arc::new(graph.plan),
         #[cfg(test)]
         target: graph.target.live_target(),
+        recipe: std::sync::Arc::new(recipe),
         notes,
         contexts,
         authored: graph.authored,

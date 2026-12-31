@@ -57,6 +57,8 @@ pub(super) struct Pending {
 #[derive(Default)]
 pub(in crate::app::playback) struct Lane {
     pub(super) pending: Mutex<Pending>,
+    /// The newest project whose settings a held key plays on with.
+    settings: Mutex<Option<ProjectSnapshot>>,
     pub(super) receipt: Mutex<Option<Publication>>,
     /// Highest confirmed `Phase::Committed` publication ID, tracked independently of the
     /// single-slot UI status receipt so newer previews can never hide a committed confirmation.
@@ -78,6 +80,15 @@ pub(super) fn lane_error<T>(_: std::sync::PoisonError<T>) -> JobError {
 }
 
 impl Lane {
+    pub fn change_settings(&self, snapshot: ProjectSnapshot) -> Result<(), JobError> {
+        *self.settings.lock().map_err(lane_error)? = Some(snapshot);
+        Ok(())
+    }
+
+    pub fn take_settings(&self) -> Result<Option<ProjectSnapshot>, JobError> {
+        Ok(self.settings.lock().map_err(lane_error)?.take())
+    }
+
     pub fn record_committed(&self, id: PublicationId) {
         self.last_committed.fetch_max(id.0, Ordering::AcqRel);
     }

@@ -28,15 +28,16 @@ fn compiled(snapshot: &ProjectSnapshot) -> CompiledCandidate {
         observation: None,
         snapshot: snapshot.clone(),
         outcome: PreparedArrangementProgram::compile(snapshot, DeviceSampleRate::DVD_QUALITY)
+            .map(Compiled::Plan)
             .map_err(|error| error.to_string()),
     }
 }
 
-fn queue(_: Box<PreparedArrangementProgram>) -> Result<ReplaceCompiledAttempt, JobError> {
-    Ok(ReplaceCompiledAttempt::Queued)
+fn queue(_: Compiled) -> Result<Offer, JobError> {
+    Ok(Offer::Queued)
 }
 
-fn unexpected(_: Box<PreparedArrangementProgram>) -> Result<ReplaceCompiledAttempt, JobError> {
+fn unexpected(_: Compiled) -> Result<Offer, JobError> {
     unreachable!("nothing may be offered to the renderer")
 }
 
@@ -49,9 +50,7 @@ fn a_busy_renderer_gets_the_same_plan_again() -> TestResult {
         None
     );
     for _ in 0..3 {
-        let warning = replacement.submit(&edit.updates, |program| {
-            Ok(ReplaceCompiledAttempt::Busy(program))
-        });
+        let warning = replacement.submit(&edit.updates, |program| Ok(Offer::Busy(program)));
         assert_eq!(warning, None);
         assert!(replacement.installed().is_none());
     }

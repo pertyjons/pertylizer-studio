@@ -13,7 +13,8 @@ use perty_project::{
     note_grid::NoteGridConfig,
     note_script::NoteScriptDiagnostic,
 };
-use perty_render::owned_patch::jobs::JobError;
+use perty_render::owned_patch::jobs::settings::take_settings;
+use perty_render::owned_patch::jobs::{JobError, JobStage};
 use perty_render::owned_patch::jobs::{
     MonitorDispatchOutcome, OverlayNote, OverlayTakeId, PatternLoopPlayback,
     PatternPlaybackDiagnostic, PatternUpdateOutcome, PatternUpdateReport, RenderDeadlineCheck,
@@ -174,7 +175,7 @@ impl Sequence {
         Ok(self.next.lock().map_err(|_| JobError::Poisoned)?.revision != revision)
     }
 
-    // Accept note edits, Note Grid edits, lane hints and new identities. Keep instrument and
+    // Accept note edits, Note Grid edits, settings, lane hints and new identities. Keep
     // transport changes out.
     pub fn update(
         &self,
@@ -197,6 +198,7 @@ impl Sequence {
         };
         let mut prior = before.document().candidate();
         let data = after.document().data();
+        take_settings(&mut prior, data);
         // Which Note Grids other patterns use does not concern this loop.
         for (old, new) in prior.patterns.iter_mut().zip(&data.patterns) {
             if old.id == new.id && old.id != self.id {
@@ -217,11 +219,9 @@ impl Sequence {
         if old.length != new.length {
             return Err("Playing pattern length changed");
         }
-        prior.editor.clone_from(&data.editor);
         old.notes.clone_from(&new.notes);
         old.note_order.clone_from(&new.note_order);
         old.note_graph = new.note_graph;
-        prior.allocation.clone_from(&data.allocation);
         prior.seed = data.seed;
         // Core leaves the notes alone when the pattern does not use the changed grid.
         prior.note_graphs.clone_from(&data.note_graphs);
@@ -702,7 +702,7 @@ impl Cursor {
             if withdrawn {
                 self.set_layer(plan, None)?;
             }
-            plan.apply_sequencer_update(&self.installed, after)?
+            plan.apply_snapshot_update(&self.installed, after)?
         };
         match update.outcome {
             // Left to the caller, which has to end this program.
@@ -887,11 +887,12 @@ impl Cursor {
         ended.and(kept)
     }
 
-    pub fn render(
+    /// Takes over what changed since the last block. New settings end the values of the
+    /// live lane, so this comes before them.
+    pub fn follow(
         &mut self,
         source: &Sequence,
         plan: &mut PatternLoopPlayback,
-        samples: &mut [f32],
     ) -> Result<(), JobError> {
         let Next {
             bar,
@@ -907,12 +908,13 @@ impl Cursor {
         self.adopting = (self.adopting || applied) && self.layer.is_some() && layer.is_none();
         let tried = self.refused.as_ref().map(|refused| refused.revision);
         if self.installed.revision() != revision && tried != Some(revision) {
-            // Controller::changed stops playback on structural edits. Live instrument
-            // edits travel independently through controls.submit on this same worker.
             match self.take_over(plan, &bar.source, layer.is_none()) {
                 Ok(update) => {
                     if let PatternUpdateOutcome::RequiresRecompile { reason } = update.outcome {
-                        return Err(JobError::Limit(reason));
+                        return Err(JobError::Execution {
+                            stage: JobStage::Preparation,
+                            message: format!("{reason} · Press again to rebuild"),
+                        });
                     }
                     self.installed = bar.source.clone();
                     self.refused = None;
@@ -949,6 +951,15 @@ impl Cursor {
             plan.seek(tick)?;
             self.sought = true;
         }
+        Ok(())
+    }
+
+    pub fn render(
+        &mut self,
+        source: &Sequence,
+        plan: &mut PatternLoopPlayback,
+        samples: &mut [f32],
+    ) -> Result<(), JobError> {
         self.input(source, plan)?;
         let progress = plan.render(samples)?;
         self.passes(&progress.pass_diagnostics);

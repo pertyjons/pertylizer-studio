@@ -19,7 +19,7 @@ use super::super::{
 use super::{Device, Event, Press, Report, Source, live_edit, send};
 use crate::app::analyze::{Clock as AnalysisClock, Replacement as AnalysisPlan};
 use clock::Clock;
-use compiler::{CompiledCandidate, CompilerShutdown, compile_updates};
+use compiler::{Compiled, CompiledCandidate, CompilerShutdown, compile_updates};
 use edits::Edits;
 use notifications::PendingNotifications;
 use pert_ui::{SendError, UiSender};
@@ -29,9 +29,9 @@ use perty_project::{authoring::revision::ProjectSnapshot, automation::SongTick};
 use perty_render::owned_patch::jobs::JobError;
 use perty_render::owned_patch::jobs::{
     ArrangementPlayback, LiveParameterTarget, ParameterValue, PreparedArrangementProgram,
-    ReplaceCompiledAttempt, ReplacementStatus,
+    PreparedSettings, ReplaceCompiledAttempt, ReplacementStatus, SettingsAttempt, SettingsBase,
 };
-use replacement::Replacement;
+use replacement::{Offer, Replacement};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
@@ -76,10 +76,11 @@ pub(super) fn play(
 
     let stop_compiler = AtomicBool::new(false);
     let ready: Mutex<Option<CompiledCandidate>> = Mutex::new(None);
+    let playing = Mutex::new(playback.settings_base().clone());
 
     let result = std::thread::scope(|scope| -> Result<(), JobError> {
         let _compiler = scope.spawn(|| {
-            compile_updates(updates, &ready, rate, observing, || {
+            compile_updates(updates, &ready, &playing, rate, observing, || {
                 stop_compiler.load(Ordering::Acquire) || stopped()
             });
         });
@@ -116,6 +117,7 @@ pub(super) fn play(
             seek,
             updates,
             ready: &ready,
+            playing: &playing,
             playback: &mut playback,
             device: &mut device,
             notifications: PendingNotifications::default(),

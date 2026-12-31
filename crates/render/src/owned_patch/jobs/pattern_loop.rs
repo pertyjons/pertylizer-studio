@@ -23,10 +23,10 @@ mod report;
 mod schedule;
 mod transport;
 mod update;
-use classify::{InstrumentUpdates, classify_update, pattern_is_pass_varying};
 pub use classify::{
     PatternUpdateClassification, classify_pattern_update, instrument_compiles_seed,
 };
+use classify::{pattern_is_pass_varying, settings_changed};
 pub use clock::LoopClock;
 pub use position::{
     LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, PatternLoopWindow,
@@ -55,6 +55,7 @@ use super::{
     },
     observation::ObservationMap,
     offline_export, preparation,
+    settings::SettingsBase,
 };
 use crate::owned_patch::{GraphRoute, MixPolicy, NativeLimits, compile_route, sources};
 use perty_core::{
@@ -121,7 +122,7 @@ fn rendering(reason: impl std::fmt::Display) -> JobError {
 #[must_use]
 pub struct PatternLoopPlayback {
     stream: LiveInputStream,
-    plan: CompiledPlan,
+    settings: SettingsBase,
     host: HostProfile,
     limits: NativeLimits,
     observation: ObservationMap,
@@ -197,7 +198,7 @@ impl PatternLoopPlayback {
 
     #[must_use]
     pub fn plan(&self) -> &CompiledPlan {
-        &self.plan
+        self.stream.shared_plan()
     }
 
     pub fn observation(&self) -> &ObservationMap {
@@ -232,10 +233,10 @@ impl PatternLoopPlayback {
         &mut self,
         slot_capacity: TapCount,
     ) -> Result<TelemetryConsumer, JobError> {
-        let mut store =
-            ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
+        let mut store = ObservationSubscriptions::prepare(&self.host, self.stream.shared_plan())
+            .map_err(preparation)?;
         let (producer, consumer) =
-            TelemetryTransport::prepare(&self.host, &self.plan, slot_capacity)
+            TelemetryTransport::prepare(&self.host, self.stream.shared_plan(), slot_capacity)
                 .map_err(preparation)?;
         store.attach_telemetry(producer);
         self.observers = Some(store);

@@ -605,6 +605,7 @@ fn a_take_waits_until_a_seek_is_heard() -> Result<(), Error> {
     assert!(bench.cursor.recording.is_none());
     let boundary = bench.plan.clock().rendered_frames().as_u64();
     let mut buffer = vec![0.; 512];
+    bench.cursor.follow(&bench.sequence, &mut bench.plan)?;
     bench
         .cursor
         .render(&bench.sequence, &mut bench.plan, &mut buffer)?;

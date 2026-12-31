@@ -9,6 +9,8 @@ pub(super) struct Stream<'a> {
     pub(super) seek: &'a Mutex<Option<SongTick>>,
     pub(super) updates: &'a ArrangementUpdates,
     pub(super) ready: &'a Mutex<Option<CompiledCandidate>>,
+    /// What the compiler compares an edit with.
+    pub(super) playing: &'a Mutex<SettingsBase>,
     pub(super) playback: &'a mut ArrangementPlayback,
     pub(super) device: &'a mut Option<Device>,
     pub(super) notifications: PendingNotifications,
@@ -41,8 +43,9 @@ impl Stream<'_> {
                 break;
             }
             if !self.clock.ended() {
-                self.take_edits()?;
+                // New settings wait for every live value that was sent, so they come first.
                 self.take_replacement()?;
+                self.take_edits()?;
                 self.take_seek()?;
             }
             let mut block = [0.0_f32; BLOCK * 2];
@@ -139,12 +142,47 @@ impl Stream<'_> {
     fn take_replacement(&mut self) -> Result<(), JobError> {
         let candidate = try_take(self.ready)?;
         self.arrive(candidate);
-        let warning = self.replacement.submit(self.updates, |program| {
-            self.playback
-                .replace_running_compiled(program, &self.edits.previews)
+        let mut settled = None;
+        let warning = self.replacement.submit(self.updates, |compiled| {
+            let previews = &self.edits.previews;
+            match compiled {
+                Compiled::Plan(program) => {
+                    let attempt = self.playback.replace_running_compiled(program, previews)?;
+                    Ok(match attempt {
+                        ReplaceCompiledAttempt::Queued => Offer::Queued,
+                        ReplaceCompiledAttempt::Busy(program) => {
+                            Offer::Busy(Compiled::Plan(program))
+                        }
+                    })
+                }
+                Compiled::Settings(settings) => {
+                    // These are taken at once, or not at all.
+                    settled = Some(match self.playback.change_settings(*settings, previews)? {
+                        SettingsAttempt::Taken => ReplacementStatus::Installed,
+                        SettingsAttempt::Stale => ReplacementStatus::Refused,
+                        SettingsAttempt::Busy(settings) => {
+                            return Ok(Offer::Busy(Compiled::Settings(Box::new(settings))));
+                        }
+                    });
+                    Ok(Offer::Queued)
+                }
+            }
         });
         if let Some(warning) = warning {
             self.notifications.set_warning(warning);
+        }
+        self.settle_replacement(settled)
+    }
+
+    fn settle_replacement(&mut self, status: Option<ReplacementStatus>) -> Result<(), JobError> {
+        match status {
+            Some(ReplacementStatus::Installed) => self.install()?,
+            Some(ReplacementStatus::Refused) => {
+                if let Some(warning) = self.replacement.refused(self.updates)? {
+                    self.notifications.set_warning(warning);
+                }
+            }
+            None => {}
         }
         Ok(())
     }
@@ -206,15 +244,7 @@ impl Stream<'_> {
         }
         self.underruns.record_render(elapsed);
         self.press.load.record(elapsed, self.period);
-        match progress.replacement {
-            Some(ReplacementStatus::Installed) => self.install()?,
-            Some(ReplacementStatus::Refused) => {
-                if let Some(warning) = self.replacement.refused(self.updates)? {
-                    self.notifications.set_warning(warning);
-                }
-            }
-            None => {}
-        }
+        self.settle_replacement(progress.replacement)?;
         let confirmed = live_edit::confirm_arrangement(self.playback, &mut self.edits.in_flight);
         if let Some(committed) = confirmed.latest_committed {
             self.press.controls.record_committed(committed);
@@ -235,6 +265,8 @@ impl Stream<'_> {
         self.clock.retire_meter();
         self.press.controls.supersede_confirmed();
         self.next_meter = Instant::now();
+        *self.playing.lock().map_err(|_| JobError::Poisoned)? =
+            self.playback.settings_base().clone();
         let Some(snapshot) = self.replacement.installed() else {
             return Ok(());
         };

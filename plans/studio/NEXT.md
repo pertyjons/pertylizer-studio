@@ -168,7 +168,8 @@ Hold, Panic, release and cancellation in [Connection Lab](../../crates/studio/RE
 The footer reports signal and refusal.
 
 D1.3 applies eligible filter cutoff edits to the held voice and its release
-tail, including undo, redo and MCP edits. Other project changes stop preview.
+tail, including undo, redo and MCP edits. Other settings of the instrument and the
+master are exchanged under the held voice. Other project changes stop preview.
 D1.4 adds Linux ALSA playback with the workspace cpal and ringbuf dependencies.
 Check the [device tests](audition-plan.md#d14--connect-a-device-after-the-headless-checks)
 and listen to a held saw patch with a cutoff sweep and envelope release before
@@ -393,11 +394,10 @@ a format change and needs approval.
   (such as `sampler/direction = PingPong`).
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
-- **Real-time structural live reload.** Arrangement playback streams live
-  parameter, drag-preview, and mixer edits on the audio thread (`ed21933c`,
-  `8c29b7a6`), while topology, module, cable, and note edits still require
-  recompiling/restarting playback. Wiring state-preserving plan replacement
-  with crossfaded reload into Studio remains open.
+- **Structural live reload.** The arrangement plays on through every edit: settings
+  are exchanged in the running plan, and topology, module, cable and note edits fade in
+  a new plan, which restarts what sounds. Keeping voices and tails over such a plan
+  remains open, and a held key or a loop still stops for one.
 - **Render budgets.** [Settings → Audio](settings-plan.md) controls Linux
   output device, sample rate and period. Exposing Core V2
   admission budgets (such as voice and `max_observation_taps` limits) remains

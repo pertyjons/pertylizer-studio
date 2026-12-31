@@ -168,13 +168,13 @@ impl Audition {
                 (table, None)
             }
         };
-        let plan = graph.plan.clone();
         let samplers = samplers::resolve(snapshot, instance, &graph, host)?;
         unavailable = missing(&graph.dispositions).or(unavailable);
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
         let mut stream =
             LiveInputStream::prepare(graph.plan, host, graph.target, &[source], KEYS, HOST_BYTES)
                 .map_err(preparation)?;
+        let settings = SettingsBase::for_instrument(snapshot, instrument, &stream, host, limits);
         if !params.is_empty() {
             // This atomic admission also checks the strict session share and total host bytes.
             if let Err(error) = stream.prepare_parameters(params.slots(), control_budget) {
@@ -187,7 +187,7 @@ impl Audition {
         }
         Ok(Self {
             stream,
-            plan,
+            settings,
             host,
             observation,
             samplers,

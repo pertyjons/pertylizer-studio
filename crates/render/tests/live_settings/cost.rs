@@ -2,7 +2,7 @@
 use super::*;
 use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use perty_render::owned_patch::jobs::{
-    PreparedArrangementProgram,
+    ArrangementPlayback, PreparedArrangementProgram,
     audition::{Audition, CutoffControls},
 };
 use std::time::Instant;
@@ -50,12 +50,21 @@ fn compile_times_of_the_bundled_songs() -> Test {
                 slowest = Some(one);
             }
         }
+        let settings = PreparedArrangementProgram::compile(&snapshot, rate)
+            .and_then(ArrangementPlayback::prepare_compiled)
+            .ok()
+            .and_then(|song| {
+                let base = song.settings_base().clone();
+                let time = timed(|| base.prepare(&snapshot).is_ok());
+                song.stop().ok().and(time)
+            });
         let show = |t: Option<(f64, f64)>| {
             t.map_or("refused".into(), |(m, s)| format!("{m:7.1} / {s:7.1}"))
         };
         println!(
-            "song {}  slowest instrument {}  {}",
+            "song {}  its settings alone {}  slowest instrument {}  {}",
             show(song),
+            show(settings),
             show(slowest),
             path.file_name().unwrap_or_default().to_string_lossy()
         );

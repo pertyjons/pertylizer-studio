@@ -9,6 +9,7 @@ use super::{
     live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue},
     observation::ObservationMap,
     offline_export, preparation,
+    settings::SettingsBase,
 };
 use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, missing, sources};
 pub use controls::CutoffControls;
@@ -45,7 +46,7 @@ const KEYS: EventCount = EventCount::measured(32);
 #[must_use]
 pub struct Audition {
     stream: LiveInputStream,
-    plan: CompiledPlan,
+    settings: SettingsBase,
     host: HostProfile,
     observation: ObservationMap,
     samplers: Vec<samplers::Sampler>,
@@ -90,7 +91,7 @@ impl Audition {
     /// Compiled Sound Core plan backing this instrument audition.
     #[must_use]
     pub fn plan(&self) -> &CompiledPlan {
-        &self.plan
+        self.stream.shared_plan()
     }
 
     /// Resolved authored-to-tap map for this instrument audition.
@@ -103,10 +104,10 @@ impl Audition {
         &mut self,
         slot_capacity: TapCount,
     ) -> Result<TelemetryConsumer, JobError> {
-        let mut store =
-            ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
+        let mut store = ObservationSubscriptions::prepare(&self.host, self.stream.shared_plan())
+            .map_err(preparation)?;
         let (producer, consumer) =
-            TelemetryTransport::prepare(&self.host, &self.plan, slot_capacity)
+            TelemetryTransport::prepare(&self.host, self.stream.shared_plan(), slot_capacity)
                 .map_err(preparation)?;
         store.attach_telemetry(producer);
         self.observers = Some(store);

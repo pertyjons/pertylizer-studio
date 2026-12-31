@@ -704,8 +704,10 @@ the entire gesture as one undo step. Undo and redo follow the held voice too. Cu
 stay below half the output sample rate (24 kHz at 48 kHz). A valid project edit
 outside that preview range is retained and preview stops with a diagnostic.
 **Panic** stops preview immediately. Hiding or detaching the keyboard, replacing
-the project or committing a change other than a supported cutoff edit also
-cancels the gesture. Press again to prepare the updated patch.
+the project or changing its modules, cables or notes also cancels the gesture. Press
+again to prepare the updated patch. Other settings of the instrument change under the
+held note, also a choice such as the waveform. The few that need new memory, such as
+the table of a wavetable, stop it.
 
 From the repository root, render a single MIDI key from a native archive
 without an audio device. For example, for instrument ID 23 and A4 run
@@ -810,7 +812,8 @@ pitch. A note that lasts past the end of the pattern is cut there. An empty
 pattern loops in silence, unless its Note Grid makes notes of its own.
 The worker preserves gate timing across repeated keys and reports short
 retrigger gaps. Changing pattern length requires restarting playback. Stop the loop before starting another preview. Replacing
-the project or applying unrelated edits stops the loop.
+the project or changing modules, cables or the tempo stops the loop. Settings of the
+instrument and the master change while it plays.
 Patterns are reusable project objects. Edits affect all placements of that
 pattern. New bar creates an unplaced pattern.
 
@@ -1106,6 +1109,7 @@ Undo any trial drops before following the steps below.
 
 Play streams the arrangement from bar 1 through the end of the last
 placement. Try [live Mixer edits](#mix-and-export) during playback.
+Settings change without a break in notes and tails.
 Studio compiles structural changes in the background and can keep playing
 the last valid arrangement if an update fails. With Audio off, the playhead
 runs at a simulated 48 kHz. Playback supports the same songs as export. Loop

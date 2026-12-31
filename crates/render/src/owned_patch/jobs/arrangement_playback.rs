@@ -7,15 +7,18 @@ mod position;
 mod program;
 mod render;
 mod replace;
+mod settings;
 use parameters::{ActiveOverride, DeferredOverride, next_version};
 use program::GridLfos;
 pub use program::PreparedArrangementProgram;
 pub use render::ArrangementProgress;
 use replace::PendingReplacement;
 pub use replace::{ReplaceAttempt, ReplaceCompiledAttempt, ReplacementStatus};
+pub use settings::SettingsAttempt;
 
 use super::live_parameters::{LiveParameterTable, LiveParameterTarget, ParameterValue};
 use super::observation::ObservationMap;
+use super::settings::{PreparedSettings, SettingsBase};
 use super::{JobError, JobStage, grid_refusal, offline_export, preparation, selected_sources};
 use crate::owned_patch::{MixPolicy, NativeProgram, compile, missing, sources};
 use perty_core::units::DeviceSampleRate;
@@ -85,6 +88,7 @@ pub struct ArrangementPlayback {
     control: SessionControl,
     audio: SessionAudio,
     plan: std::sync::Arc<CompiledPlan>,
+    settings: SettingsBase,
     clock: TempoMap,
     end_tick: SongTick,
     end_frame: FrameCount,
@@ -130,6 +134,7 @@ impl ArrangementPlayback {
     pub fn prepare_compiled(compiled: Box<PreparedArrangementProgram>) -> Result<Self, JobError> {
         let PreparedArrangementProgram {
             plan,
+            settings,
             stream,
             clock,
             end_tick,
@@ -164,6 +169,7 @@ impl ArrangementPlayback {
             control,
             audio,
             plan: active_plan,
+            settings,
             clock,
             end_tick,
             end_frame,

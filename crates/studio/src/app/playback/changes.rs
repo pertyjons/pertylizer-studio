@@ -115,44 +115,19 @@ impl Controller {
                     Err(message) => reason = message.to_owned(),
                 }
             }
-        } else if let Source::Pattern(instrument, _, sequence) = &press.source {
-            let seed = |s: &ProjectSnapshot| s.document().data().effective_seed();
-            let next = if seed(&before) != seed(snapshot)
-                && perty_render::owned_patch::jobs::instrument_compiles_seed(snapshot, *instrument)
+        } else if let Source::Pattern(instrument, ..) | Source::Key(instrument, _) = &press.source {
+            let scope = live_edit::Scope::Instrument(*instrument);
+            if let Some(edits) = live_edit::classify(&before, snapshot, scope)
+                && self.apply_live_edits(&press, snapshot, edits)?.is_ok()
             {
-                Err("The project seed changed for a Script")
-            } else {
-                sequence.update(&before, snapshot)
-            };
-            match next {
-                Ok(()) => {
-                    return self.state.live.set(format!(
-                        "Loop · Pattern {} · updating playback",
-                        sequence.id().as_u64()
-                    ));
-                }
-                Err(message) => {
-                    if let Some(edits) = live_edit::classify(
-                        &before,
-                        snapshot,
-                        live_edit::Scope::Instrument(*instrument),
-                    ) {
-                        match self.apply_live_edits(&press, snapshot, edits)? {
-                            Ok(()) => return Ok(()),
-                            Err(live_reason) => reason = live_reason,
-                        }
-                    } else {
-                        reason = message.to_owned();
-                    }
-                }
+                return Ok(());
             }
-        } else if let Source::Key(instrument, _) = press.source
-            && let Some(edits) =
-                live_edit::classify(&before, snapshot, live_edit::Scope::Instrument(instrument))
-        {
-            match self.apply_live_edits(&press, snapshot, edits)? {
-                Ok(()) => return Ok(()),
-                Err(live_reason) => reason = live_reason,
+            match follow(&press, &before, snapshot, *instrument) {
+                Ok(message) => {
+                    self.state.hold_drafts(&press)?;
+                    return self.state.live.set(message);
+                }
+                Err(message) => reason = message,
             }
         }
         let _retired = self.invalidate();
@@ -236,6 +211,35 @@ impl Controller {
         }
         Ok(Ok(()))
     }
+}
+
+/// Hands the project to the worker of a loop or a held key, which plays on with it. Returns
+/// what to show until it does, or why it cannot.
+fn follow(
+    press: &Press,
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    instrument: InstrumentId,
+) -> Result<String, String> {
+    use perty_render::owned_patch::jobs::{instrument_compiles_seed, settings};
+    let Source::Pattern(_, _, sequence) = &press.source else {
+        if !settings::only_settings_differ(before, after) {
+            return Err("Project changed".into());
+        }
+        let sent = press.controls.change_settings(after.clone());
+        return sent
+            .map(|()| "Applying settings".into())
+            .map_err(|error| error.to_string());
+    };
+    let seed = |s: &ProjectSnapshot| s.document().data().effective_seed();
+    if seed(before) != seed(after) && instrument_compiles_seed(after, instrument) {
+        return Err("The project seed changed for a Script".into());
+    }
+    sequence.update(before, after)?;
+    Ok(format!(
+        "Loop · Pattern {} · updating playback",
+        sequence.id().as_u64()
+    ))
 }
 
 /// Whether two revisions differ only in names, notes, colors and editor layout.

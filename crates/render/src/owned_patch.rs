@@ -7,6 +7,7 @@ mod lower;
 mod program;
 mod route;
 mod send_chains;
+mod settings;
 mod sockets;
 pub use cables::VoiceCables;
 mod voices;

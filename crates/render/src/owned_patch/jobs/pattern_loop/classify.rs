@@ -1,7 +1,7 @@
 //! Decides how a document change reaches a running loop.
 use super::*;
-use crate::owned_patch::jobs::live_parameters::take_static_live_changes;
-use perty_project::{document::MasterBus, graph::GraphDefinition};
+use crate::owned_patch::settings::take_instrument_settings;
+use perty_project::graph::GraphDefinition;
 
 /// Classification of a snapshot edit relative to an active pattern loop session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,135 +65,6 @@ pub fn classify_pattern_update(
     pattern_id: PatternId,
     instrument_id: InstrumentId,
 ) -> PatternUpdateClassification {
-    classify_update(
-        before,
-        after,
-        pattern_id,
-        instrument_id,
-        InstrumentUpdates::Snapshot,
-    )
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum InstrumentUpdates {
-    Snapshot,
-    LiveLane,
-}
-
-/// Whether the program of a loop on `instrument` holds the project seed, so that a new
-/// seed needs a new program.
-#[must_use]
-pub fn instrument_compiles_seed(snapshot: &ProjectSnapshot, instrument: InstrumentId) -> bool {
-    let data = snapshot.document().data();
-    let playing = data.instruments.iter().find(|i| i.id == instrument);
-    playing
-        .into_iter()
-        .flat_map(|i| [&i.patch.graph, &i.channel.inserts])
-        .chain([&data.master.effects])
-        .any(has_script)
-}
-
-fn has_script(graph: &GraphDefinition) -> bool {
-    use perty_project::graph::NodeDefinition;
-    graph.nodes.iter().any(|node| match &node.definition {
-        NodeDefinition::Script(_) => true,
-        NodeDefinition::ModMatrix(matrix) => {
-            matrix.slots().iter().any(|slot| slot.script.is_some())
-        }
-        _ => false,
-    })
-}
-
-// The host checks target availability and submits live values. Independently
-// require all graph structure, performance settings and non-live fields to match.
-fn live_instrument_change(
-    before: &perty_project::document::InstrumentInstance,
-    after: &perty_project::document::InstrumentInstance,
-    snapshot: &ProjectSnapshot,
-) -> bool {
-    let mut candidate = before.clone();
-    candidate.name.clone_from(&after.name);
-    candidate.description.clone_from(&after.description);
-    candidate.category = after.category;
-    candidate.color = after.color;
-    candidate.trim = after.trim;
-    candidate.patch.metadata.clone_from(&after.patch.metadata);
-    candidate.patch.output_trim = after.patch.output_trim;
-    candidate.channel.mix.volume = after.channel.mix.volume;
-    candidate.channel.mix.pan = after.channel.mix.pan;
-    take_live_nodes(&mut candidate.patch.graph, &after.patch.graph, snapshot)
-        && take_live_nodes(
-            &mut candidate.channel.inserts,
-            &after.channel.inserts,
-            snapshot,
-        )
-        && &candidate == after
-}
-
-/// As [`live_instrument_change`], for the master bus that the loop plays through.
-fn live_master_change(before: &MasterBus, after: &MasterBus, snapshot: &ProjectSnapshot) -> bool {
-    let mut candidate = before.clone();
-    candidate.volume = after.volume;
-    take_live_nodes(&mut candidate.effects, &after.effects, snapshot) && &candidate == after
-}
-
-/// Copies the values that the live lane carries, or refuses a Script it cannot set.
-fn take_live_nodes(
-    old: &mut GraphDefinition,
-    new: &GraphDefinition,
-    snapshot: &ProjectSnapshot,
-) -> bool {
-    use perty_project::graph::NodeDefinition::Script;
-    for (old, new) in old.nodes.iter_mut().zip(&new.nodes) {
-        old.description.clone_from(&new.description);
-        take_static_live_changes(old, new, |_, _| {});
-        match (&mut old.definition, &new.definition) {
-            (Script(l), Script(r)) if l != r => {
-                if l.parameter_state()
-                    .values()
-                    .iter()
-                    .any(|entry| r.parameter_state().value(entry.id).is_none())
-                {
-                    return false;
-                }
-                let Some((_, _, owner)) =
-                    perty_project::authoring::parameter_fields::nodes(snapshot.document())
-                        .find(|(_, id, _)| *id == old.id)
-                else {
-                    return false;
-                };
-                let Ok(fields) = owner.descriptors() else {
-                    return false;
-                };
-                for entry in r.parameter_state().values() {
-                    if l.parameter_state().value(entry.id) == Some(entry.value) {
-                        continue;
-                    }
-                    let path = format!("/parameters/{}", entry.id.as_u16());
-                    if !fields.iter().any(|d| {
-                        d["path"].as_str() == Some(path.as_str())
-                            && d["playback_diagnostic"].is_null()
-                    }) {
-                        return false;
-                    }
-                }
-                if let Ok(updated) = l.with_values(r.parameter_state().values().to_vec()) {
-                    *l = updated;
-                }
-            }
-            _ => {}
-        }
-    }
-    true
-}
-
-pub(super) fn classify_update(
-    before: &ProjectSnapshot,
-    after: &ProjectSnapshot,
-    pattern_id: PatternId,
-    instrument_id: InstrumentId,
-    instrument_updates: InstrumentUpdates,
-) -> PatternUpdateClassification {
     if before.revision().instance() != after.revision().instance() {
         return PatternUpdateClassification::RequiresRecompile {
             reason: "document instance changed",
@@ -226,16 +97,16 @@ pub(super) fn classify_update(
             reason: "playing instrument removed",
         };
     };
-    if old_inst != new_inst
-        && (instrument_updates == InstrumentUpdates::Snapshot
-            || !live_instrument_change(old_inst, new_inst, after))
-    {
+    let mut candidate = old_inst.clone();
+    take_instrument_settings(&mut candidate, new_inst);
+    if &candidate != new_inst {
         return PatternUpdateClassification::RequiresRecompile {
-            reason: "playing instrument definition changed",
+            reason: "the performance settings of the instrument changed",
         };
     }
-    // Compare every document field consumed by `GraphRoute::Audition` compilation,
-    // including the master bus (`master.volume`, `master.effects`, `master.effect_order`).
+    // Compare every document field consumed by `GraphRoute::Audition` compilation, except
+    // the settings of the instrument, the master bus and the Mod Grids: the loop exchanges
+    // those by itself.
     // Referenced `note_graphs` are checked below so live Note Grid edits hot-update mid-pass
     // without resetting the loop clock. Tracks, return buses, placements, unrelated note
     // graphs, and arrangement automation are outside single-instrument pattern audition.
@@ -251,13 +122,9 @@ pub(super) fn classify_update(
         || old_doc.default_tuning != new_doc.default_tuning
         || old_doc.tunings != new_doc.tunings
         || old_doc.sampling != new_doc.sampling
-        || old_doc.mod_grids != new_doc.mod_grids
-        || (old_doc.master != new_doc.master
-            && (instrument_updates == InstrumentUpdates::Snapshot
-                || !live_master_change(&old_doc.master, &new_doc.master, after)))
     {
         return PatternUpdateClassification::RequiresRecompile {
-            reason: "master bus, tuning, sampling, default glide, or mod grids changed",
+            reason: "tuning, sampling or default glide changed",
         };
     }
     let Some(old_pat) = old_doc.patterns.iter().find(|p| p.id == pattern_id) else {
@@ -291,4 +158,42 @@ pub(super) fn classify_update(
         }
     }
     PatternUpdateClassification::EditorOnly
+}
+
+/// Whether the sound of a loop on `instrument` was set in another way.
+pub(super) fn settings_changed(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    instrument: InstrumentId,
+) -> bool {
+    let (old, new) = (before.document().data(), after.document().data());
+    let mut pairs = old.instruments.iter().zip(&new.instruments);
+    pairs.any(|(old, new)| old.id == instrument && old != new)
+        || old.instruments.len() != new.instruments.len()
+        || old.master != new.master
+        || old.mod_grids != new.mod_grids
+}
+
+/// Whether the program of a loop on `instrument` holds the project seed, so that a new
+/// seed needs a new program.
+#[must_use]
+pub fn instrument_compiles_seed(snapshot: &ProjectSnapshot, instrument: InstrumentId) -> bool {
+    let data = snapshot.document().data();
+    let playing = data.instruments.iter().find(|i| i.id == instrument);
+    playing
+        .into_iter()
+        .flat_map(|i| [&i.patch.graph, &i.channel.inserts])
+        .chain([&data.master.effects])
+        .any(has_script)
+}
+
+fn has_script(graph: &GraphDefinition) -> bool {
+    use perty_project::graph::NodeDefinition;
+    graph.nodes.iter().any(|node| match &node.definition {
+        NodeDefinition::Script(_) => true,
+        NodeDefinition::ModMatrix(matrix) => {
+            matrix.slots().iter().any(|slot| slot.script.is_some())
+        }
+        _ => false,
+    })
 }

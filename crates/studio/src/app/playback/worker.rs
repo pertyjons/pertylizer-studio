@@ -387,6 +387,16 @@ fn render(
                 released = true;
             }
         }
+        // New settings end the values of the live lane, so they come first.
+        if let Some(snapshot) = press.controls.take_settings()? {
+            plan.change_settings(&snapshot)?;
+            revision = snapshot.revision();
+            if !report(Event::SettingsTaken(snapshot)) {
+                drop(device);
+                retire(plan);
+                return Ok(None);
+            }
+        }
         press
             .controls
             .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;

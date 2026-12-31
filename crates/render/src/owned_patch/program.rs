@@ -5,6 +5,7 @@ use super::*;
 pub struct NativeProgram {
     pub(super) snapshot: ProjectSnapshot,
     pub(super) plan: std::sync::Arc<CompiledPlan>,
+    pub(super) recipe: std::sync::Arc<settings::Recipe>,
     #[cfg(test)]
     #[allow(dead_code)]
     pub(super) target: Option<NoteSlot>,
@@ -27,6 +28,9 @@ impl NativeProgram {
     }
     pub fn plan(&self) -> &CompiledPlan {
         &self.plan
+    }
+    pub(crate) const fn recipe(&self) -> &std::sync::Arc<settings::Recipe> {
+        &self.recipe
     }
     pub(crate) const fn shared_plan(&self) -> &std::sync::Arc<CompiledPlan> {
         &self.plan

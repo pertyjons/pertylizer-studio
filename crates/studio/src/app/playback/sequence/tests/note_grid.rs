@@ -120,7 +120,7 @@ fn a_grid_changes_while_the_loop_plays() -> Result<(), Error> {
     let mut before = song.core.snapshot();
     let (source, mut cursor, mut plan) = running(&before)?;
     let mut pass = vec![0.; FRAMES * 2];
-    cursor.render(&source, &mut plan, &mut pass)?;
+    cursor.block(&source, &mut plan, &mut pass)?;
     let mut frames = plan.clock().rendered_frames().as_u64();
     type Step = fn(&mut Song, GraphId, NodeId) -> Result<(), Error>;
     let steps: [(&str, [bool; 3], Step); 7] = [
@@ -155,8 +155,8 @@ fn a_grid_changes_while_the_loop_plays() -> Result<(), Error> {
         let after = song.core.snapshot();
         source.update(&before, &after)?;
         // The change may come in the middle of this pass, and is whole in the next.
-        cursor.render(&source, &mut plan, &mut pass)?;
-        cursor.render(&source, &mut plan, &mut pass)?;
+        cursor.block(&source, &mut plan, &mut pass)?;
+        cursor.block(&source, &mut plan, &mut pass)?;
         assert!(cursor.refused.is_none(), "{name}");
         assert_eq!(plan.snapshot_revision(), after.revision(), "{name}");
         frames += 2 * u64::try_from(FRAMES)?;
@@ -181,7 +181,7 @@ fn a_grid_of_another_pattern_does_not_stop_the_loop() -> Result<(), Error> {
     let before = song.core.snapshot();
     let (source, mut cursor, mut plan) = running(&before)?;
     let mut block = [0.; 512];
-    cursor.render(&source, &mut plan, &mut block)?;
+    cursor.block(&source, &mut plan, &mut block)?;
     let pattern = &before.document().data().patterns[1];
     song.apply(Op::Musical(MusicalEdit::SetPatternProperties {
         pattern: PatternTarget::Existing(pattern.id),
@@ -201,7 +201,7 @@ fn a_grid_of_another_pattern_does_not_stop_the_loop() -> Result<(), Error> {
     }))?;
     let after = song.core.snapshot();
     source.update(&before, &after)?;
-    cursor.render(&source, &mut plan, &mut block)?;
+    cursor.block(&source, &mut plan, &mut block)?;
     assert!(cursor.refused.is_none());
     assert_eq!(plan.snapshot_revision(), after.revision());
     assert_eq!(plan.clock().rendered_frames().as_u64(), 512);
@@ -234,7 +234,7 @@ fn a_script_is_reported_with_its_place_and_reason() -> Result<(), Error> {
         song.apply(Op::Grid(GridEdit::Output { graph, output }))?;
         bind(&mut song, Some(graph))?;
         let (source, mut cursor, mut plan) = running(&song.core.snapshot())?;
-        cursor.render(&source, &mut plan, &mut [0.; 512])?;
+        cursor.block(&source, &mut plan, &mut [0.; 512])?;
         let Event::Bar(_, Some(told)) = cursor.event(&cursor.standing(&plan)) else {
             return Err("nothing told".into());
         };
@@ -257,7 +257,7 @@ fn a_module_that_cannot_play_is_named_and_the_loop_goes_on() -> Result<(), Error
     let mut block = [0.; 512];
     let mut sounded = false;
     for _ in 0..8 {
-        cursor.render(&source, &mut plan, &mut block)?;
+        cursor.block(&source, &mut plan, &mut block)?;
         sounded |= block.iter().any(|v| v.abs() > 0.001);
     }
     assert!(sounded);

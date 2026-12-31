@@ -79,7 +79,7 @@ impl PatternLoopPlayback {
 
         let (seq_source, monitor_source) = mint_loop_sources()?;
         let mut stream = LiveInputStream::prepare(
-            graph.plan.clone(),
+            graph.plan,
             host,
             graph.target,
             &[seq_source, monitor_source],
@@ -87,6 +87,7 @@ impl PatternLoopPlayback {
             HOST_BYTES,
         )
         .map_err(preparation)?;
+        let settings = SettingsBase::for_instrument(snapshot, instrument, &stream, host, limits);
         if !params.is_empty()
             && let Err(error) = stream.prepare_parameters(params.slots(), HOST_BYTES)
         {
@@ -99,7 +100,7 @@ impl PatternLoopPlayback {
         let pass_varying = pattern_is_pass_varying(snapshot, pattern);
         let mut player = Self {
             stream,
-            plan: graph.plan,
+            settings,
             host,
             limits,
             observation,

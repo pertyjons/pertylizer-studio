@@ -1,8 +1,37 @@
 //! Applies document edits and overdub overlays while playing.
 use super::*;
 
+enum NoteUpdate {
+    Same,
+    Changed { length_changed: bool },
+}
+
 impl PatternLoopPlayback {
+    /// Exchanges what differs in settings and says what is left to do for the notes, or
+    /// why the edit needs another program.
+    fn follow_settings(
+        &mut self,
+        before: &ProjectSnapshot,
+        after: &ProjectSnapshot,
+    ) -> Result<NoteUpdate, String> {
+        use PatternUpdateClassification::{EditorOnly, PatternNotesChanged, RequiresRecompile};
+        let notes = match classify_pattern_update(before, after, self.pattern, self.instrument) {
+            RequiresRecompile { reason } => return Err(reason.to_owned()),
+            EditorOnly => NoteUpdate::Same,
+            PatternNotesChanged { length_changed } => NoteUpdate::Changed { length_changed },
+        };
+        if settings_changed(before, after, self.instrument) {
+            self.settings
+                .change(&mut self.stream, after)
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(notes)
+    }
+
     /// Apply a project snapshot change mid-pass without resetting the clock when eligible.
+    ///
+    /// The settings of the instrument and the master are exchanged under the notes that
+    /// sound. A dial that is held must be sent again after that.
     ///
     /// Verifies that `before` matches the active revision held by this player.
     /// Transactional on error: all fallible work precedes schedule installation, and any
@@ -12,39 +41,13 @@ impl PatternLoopPlayback {
         before: &ProjectSnapshot,
         after: &ProjectSnapshot,
     ) -> Result<PatternUpdateReport, JobError> {
-        self.apply_update(before, after, InstrumentUpdates::Snapshot)
-    }
-
-    /// Update the sequencer when a separate live parameter lane owns the instrument.
-    /// The host must have classified every intervening instrument edit and submitted
-    /// eligible changes via set_parameter. Structural edits require a fresh player.
-    pub fn apply_sequencer_update(
-        &mut self,
-        before: &ProjectSnapshot,
-        after: &ProjectSnapshot,
-    ) -> Result<PatternUpdateReport, JobError> {
-        self.apply_update(before, after, InstrumentUpdates::LiveLane)
-    }
-
-    fn apply_update(
-        &mut self,
-        before: &ProjectSnapshot,
-        after: &ProjectSnapshot,
-        instrument_updates: InstrumentUpdates,
-    ) -> Result<PatternUpdateReport, JobError> {
         if before.revision() != self.snapshot.revision() {
             return Err(preparation(
                 "Base snapshot revision does not match active pattern loop revision",
             ));
         }
-        match classify_update(
-            before,
-            after,
-            self.pattern,
-            self.instrument,
-            instrument_updates,
-        ) {
-            PatternUpdateClassification::EditorOnly => {
+        match self.follow_settings(before, after) {
+            Ok(NoteUpdate::Same) => {
                 self.snapshot = after.clone();
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::EditorOnlyNoOp,
@@ -52,16 +55,16 @@ impl PatternLoopPlayback {
                     diagnostics: self.diagnostics.clone(),
                 })
             }
-            PatternUpdateClassification::RequiresRecompile { reason } => Ok(PatternUpdateReport {
+            Err(reason) => Ok(PatternUpdateReport {
                 outcome: PatternUpdateOutcome::RequiresRecompile { reason },
                 deadlines: Vec::new(),
                 diagnostics: self.diagnostics.clone(),
             }),
-            PatternUpdateClassification::PatternNotesChanged { length_changed } => {
+            Ok(NoteUpdate::Changed { length_changed }) => {
                 if length_changed {
                     return Ok(PatternUpdateReport {
                         outcome: PatternUpdateOutcome::RequiresRecompile {
-                            reason: "playing pattern loop length changed",
+                            reason: "playing pattern loop length changed".into(),
                         },
                         deadlines: Vec::new(),
                         diagnostics: self.diagnostics.clone(),
@@ -139,7 +142,6 @@ impl PatternLoopPlayback {
     /// Atomically remove a temporary take overlay AND adopt the committed revision's pattern
     /// notes at the exact same producer frontier, preventing double playback or cut tails
     /// when a committed take replaces its preview overlay. Transactional on error.
-    /// Instrument edits come through the live lane, as for [`Self::apply_sequencer_update`].
     pub fn commit_overlay_revision(
         &mut self,
         before: &ProjectSnapshot,
@@ -151,19 +153,13 @@ impl PatternLoopPlayback {
                 "Base snapshot revision does not match active pattern loop revision",
             ));
         }
-        match classify_update(
-            before,
-            after,
-            self.pattern,
-            self.instrument,
-            InstrumentUpdates::LiveLane,
-        ) {
-            PatternUpdateClassification::RequiresRecompile { reason } => Ok(PatternUpdateReport {
+        match self.follow_settings(before, after) {
+            Err(reason) => Ok(PatternUpdateReport {
                 outcome: PatternUpdateOutcome::RequiresRecompile { reason },
                 deadlines: Vec::new(),
                 diagnostics: self.diagnostics.clone(),
             }),
-            PatternUpdateClassification::EditorOnly => {
+            Ok(NoteUpdate::Same) => {
                 let mut candidate_overlays = self.overlays.clone();
                 candidate_overlays.remove(&removed_overlay);
                 let producer = self.clock.producer_position()?;
@@ -183,11 +179,11 @@ impl PatternLoopPlayback {
                     diagnostics: self.diagnostics.clone(),
                 })
             }
-            PatternUpdateClassification::PatternNotesChanged { length_changed } => {
+            Ok(NoteUpdate::Changed { length_changed }) => {
                 if length_changed {
                     return Ok(PatternUpdateReport {
                         outcome: PatternUpdateOutcome::RequiresRecompile {
-                            reason: "playing pattern loop length changed",
+                            reason: "playing pattern loop length changed".into(),
                         },
                         deadlines: Vec::new(),
                         diagnostics: self.diagnostics.clone(),

@@ -44,6 +44,7 @@ pub(super) fn pattern(
     let mut batch = Vec::new();
     let mut run = || -> Result<(), JobError> {
         while !press.stopped() && !ui.is_closed() {
+            cursor.follow(sequence, &mut plan)?;
             press
                 .controls
                 .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;

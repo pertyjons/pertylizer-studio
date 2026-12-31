@@ -9,10 +9,16 @@ pub(super) struct Refusal {
     pub(super) reason: String,
 }
 
+/// Whether the renderer accepted what it was offered.
+pub(super) enum Offer {
+    Queued,
+    Busy(Compiled),
+}
+
 /// A compiled project waiting for the renderer to accept it.
 struct Waiting {
     snapshot: ProjectSnapshot,
-    program: Box<PreparedArrangementProgram>,
+    program: Compiled,
     retries: u8,
     observation: Option<Box<AnalysisPlan>>,
 }
@@ -107,9 +113,7 @@ impl Replacement {
     pub(super) fn submit(
         &mut self,
         updates: &ArrangementUpdates,
-        replace: impl FnOnce(
-            Box<PreparedArrangementProgram>,
-        ) -> Result<ReplaceCompiledAttempt, JobError>,
+        replace: impl FnOnce(Compiled) -> Result<Offer, JobError>,
     ) -> Option<Refusal> {
         if self.queued.is_some() {
             return None;
@@ -125,7 +129,7 @@ impl Replacement {
             return None;
         }
         match replace(program) {
-            Ok(ReplaceCompiledAttempt::Queued) => {
+            Ok(Offer::Queued) => {
                 self.queued = Some(Queued {
                     snapshot,
                     retries,
@@ -133,7 +137,7 @@ impl Replacement {
                 });
                 None
             }
-            Ok(ReplaceCompiledAttempt::Busy(program)) => {
+            Ok(Offer::Busy(program)) => {
                 self.waiting = Some(Waiting {
                     snapshot,
                     observation,

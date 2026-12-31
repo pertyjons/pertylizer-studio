@@ -110,8 +110,18 @@ impl State {
         self.rejected
             .borrow_mut()
             .retain(|target, _| targets.contains(target));
+        drop(drafts);
         self.show_rejections()?;
-        for draft in drafts.values() {
+        self.available.replace(Some(targets));
+        self.hold_drafts(press)
+    }
+
+    /// Sends every dial that is held to a plan that does not have its value.
+    pub(super) fn hold_drafts(&self, press: &Press) -> Result<(), RuntimeError> {
+        if self.available.borrow().is_none() {
+            return Ok(());
+        }
+        for draft in self.drafts.borrow().values() {
             let publication = press
                 .controls
                 .publish(draft.edit.clone())
@@ -119,7 +129,6 @@ impl State {
             self.waiting
                 .set(Some((publication.id, publication.edit.phase)));
         }
-        self.available.replace(Some(targets));
         Ok(())
     }
 

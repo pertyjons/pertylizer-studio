@@ -505,6 +505,7 @@ fn a_failure_after_the_last_block_is_reported() -> TestResult {
         outcome: Err("no route".into()),
     }));
     let mut playback = ArrangementPlayback::prepare(&snapshot, RATE)?;
+    let playing = Mutex::new(playback.settings_base().clone());
     let (now, period) = (Instant::now(), Duration::from_millis(1));
     let mut clock = Clock::new(now, period);
     clock.end_with_next_block()?;
@@ -519,6 +520,7 @@ fn a_failure_after_the_last_block_is_reported() -> TestResult {
         seek,
         updates,
         ready: &ready,
+        playing: &playing,
         playback: &mut playback,
         device: &mut None,
         notifications: PendingNotifications::default(),

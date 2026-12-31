@@ -145,6 +145,8 @@ pub(super) enum Event {
     /// What there is to tell, and the part of it that holds for a newer revision too.
     BarRefused(ProjectRevision, String, Option<String>),
     Applied,
+    /// A held key plays on with the settings of this project.
+    SettingsTaken(ProjectSnapshot),
     Prepared(
         DeviceSampleRate,
         BTreeSet<LiveParameterTarget>,

@@ -23,6 +23,7 @@ fn sum(a: usize, b: usize, field: &'static str) -> Result<usize> {
 mod tests;
 
 /// What a compilation tries to include besides the sound itself.
+#[derive(Debug, Clone)]
 pub(crate) struct Extras {
     /// The signals of Mod Grids.
     pub(crate) watched: bool,
@@ -42,7 +43,7 @@ pub(super) fn compile(
     host: HostProfile,
     limits: &NativeLimits,
     policy: MixPolicy,
-) -> Result<GraphProduct<BTreeMap<InstrumentId, NoteSlot>>> {
+) -> Result<(GraphProduct<BTreeMap<InstrumentId, NoteSlot>>, Extras)> {
     let mut extras = Extras {
         watched: mod_grids::signals(snapshot).next().is_some(),
         unheard: BTreeSet::new(),
@@ -86,7 +87,7 @@ pub(super) fn compile(
             )));
         }
     }
-    Ok(product)
+    Ok((product, extras))
 }
 
 /// The actual whole-project compiler enters Core once, then resolves a bounded

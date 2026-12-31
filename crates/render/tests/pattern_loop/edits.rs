@@ -194,8 +194,7 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
     // Passing stale `snap0` as `before` now that player holds `snap1` MUST refuse!
     assert!(player.apply_snapshot_update(&snap0, &snap1).is_err());
 
-    // Editing `master.volume` on the SAME open instance MUST return RequiresRecompile
-    // (GraphRoute::Audition consumes `master`) and MUST NOT advance `snapshot_revision`.
+    // The volume of the master is a setting of the running program, so nothing is compiled.
     let master_id = snap1.document().data().master.id;
     assert_eq!(
         service
@@ -214,16 +213,9 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
         OperationEffect::Complete
     );
     let snap2 = service.snapshot();
-    assert!(matches!(
-        classify_pattern_update(&snap1, &snap2, pattern_id, instrument_id),
-        PatternUpdateClassification::RequiresRecompile { reason } if reason.contains("master")
-    ));
     let master_report = player.apply_snapshot_update(&snap1, &snap2).unwrap();
-    assert!(matches!(
-        master_report.outcome,
-        PatternUpdateOutcome::RequiresRecompile { .. }
-    ));
-    assert_eq!(player.snapshot_revision(), snap1.revision());
+    assert_eq!(master_report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
+    assert_eq!(player.snapshot_revision(), snap2.revision());
     player.interrupt().unwrap();
 }
 
@@ -252,7 +244,7 @@ fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
         )
         .unwrap();
     let report = player
-        .apply_sequencer_update(&base, &service.snapshot())
+        .apply_snapshot_update(&base, &service.snapshot())
         .unwrap();
     assert!(matches!(
         report.outcome,
@@ -342,7 +334,7 @@ fn over_quota_seek_reports_excess_gates_and_keeps_playing() {
 }
 
 #[test]
-fn live_script_value_can_change_but_removing_it_requires_recompile() {
+fn a_script_value_can_change_and_be_removed_while_the_loop_plays() {
     use perty_project::{
         authoring::{
             operations::{
@@ -386,7 +378,7 @@ fn live_script_value_can_change_but_removing_it_requires_recompile() {
         .execute(base.revision().expected(), AtomicEdit::single(edit))
         .unwrap();
     let after = service.snapshot();
-    let report = player.apply_sequencer_update(&base, &after).unwrap();
+    let report = player.apply_snapshot_update(&base, &after).unwrap();
     assert_eq!(report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
     let undo = service
         .prepare_history(after.revision().expected(), HistoryDirection::Undo)
@@ -397,13 +389,10 @@ fn live_script_value_can_change_but_removing_it_requires_recompile() {
     let operation = reserved.publish();
     assert_eq!(operation.effect(), OperationEffect::Complete);
     let report = player
-        .apply_sequencer_update(&after, &service.snapshot())
+        .apply_snapshot_update(&after, &service.snapshot())
         .unwrap();
-    assert!(matches!(
-        report.outcome,
-        PatternUpdateOutcome::RequiresRecompile { .. }
-    ));
-    assert_eq!(player.snapshot_revision(), after.revision());
+    assert_eq!(report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
+    assert_eq!(player.snapshot_revision(), service.snapshot().revision());
 }
 
 #[test]
@@ -596,7 +585,7 @@ fn a_new_seed_alone_changes_the_draws_of_a_running_loop() {
     assert_ne!(old, new);
     let mut player = prepare(&before);
     let _progress = player.render(&mut [0.0; 2048]).unwrap();
-    let report = player.apply_sequencer_update(&before, &after).unwrap();
+    let report = player.apply_snapshot_update(&before, &after).unwrap();
     assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
     assert_eq!(passes(&mut player, 1024), new);
 }
@@ -633,7 +622,7 @@ fn a_live_master_volume_does_not_stop_later_notes() {
         PatternLoopPlayback::prepare_pattern(&before, pattern, instrument, rate).unwrap()
     };
     let mut player = prepare();
-    let report = player.apply_sequencer_update(&before, &after).unwrap();
+    let report = player.apply_snapshot_update(&before, &after).unwrap();
     assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
     let mut player = prepare();
     let take = OverlayTakeId::try_new(1).unwrap();
@@ -641,12 +630,6 @@ fn a_live_master_volume_does_not_stop_later_notes() {
         .commit_overlay_revision(&before, &after, take)
         .unwrap();
     assert_eq!(report.outcome, PatternUpdateOutcome::AppliedMidPass);
-    // Without the live lane, the new volume needs a new program.
-    let report = prepare().apply_snapshot_update(&before, &after).unwrap();
-    assert!(matches!(
-        report.outcome,
-        PatternUpdateOutcome::RequiresRecompile { .. }
-    ));
 }
 
 /// `service`'s project with one property of its instrument changed.

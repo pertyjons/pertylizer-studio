@@ -123,14 +123,16 @@ pub use arrangement_note::{ArrangementNote, ArrangementNoteRequest, needs_arrang
 pub mod arrangement_playback;
 pub use arrangement_playback::{
     ArrangementPlayback, ArrangementProgress, PreparedArrangementProgram, ReplaceAttempt,
-    ReplaceCompiledAttempt, ReplacementStatus,
+    ReplaceCompiledAttempt, ReplacementStatus, SettingsAttempt,
 };
 pub mod loop_record;
+pub mod settings;
 pub use loop_record::{
     CaptureEventDisposition, CaptureSourceEvent, CaptureSourceInitialState, CapturedInputOutcome,
     LiveHeldNote, LiveTakePreview, LoopRecordConfig, LoopRecordSealReason, RecordingSourceId,
     SealedLoopTake,
 };
+pub use settings::{PreparedSettings, SettingsBase};
 pub mod pattern_loop;
 pub use pattern_loop::{
     ArticulationRejectionReason, LoopClock, LoopEventDiagnostic, LoopEventReason, LoopEventSource,

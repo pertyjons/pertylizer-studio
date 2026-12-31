@@ -1,10 +1,13 @@
 //! Settings of a playing plan that change without a new plan (prototype).
 mod cost;
+mod exchange;
+mod fields;
 
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},
     authoring::revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
 };
+use perty_render::owned_patch::jobs::JobError;
 use std::{fs, io::Cursor, path::PathBuf};
 
 type Test = Result<(), Box<dyn std::error::Error>>;

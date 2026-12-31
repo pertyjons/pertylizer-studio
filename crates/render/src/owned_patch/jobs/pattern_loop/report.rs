@@ -124,11 +124,14 @@ pub enum PatternPlaybackDiagnostic {
 }
 
 /// Result of attempting to hot-apply a project snapshot update to a running pattern loop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PatternUpdateOutcome {
+    /// The notes are the same. Settings that differ sound from the next quantum.
     EditorOnlyNoOp,
     AppliedMidPass,
-    RequiresRecompile { reason: &'static str },
+    RequiresRecompile {
+        reason: String,
+    },
 }
 
 /// Report returned from `apply_snapshot_update` or `commit_overlay_revision`.

@@ -110,7 +110,7 @@ pub(super) fn looped(snapshot: &ProjectSnapshot) -> Result<Vec<f32>, Error> {
     let (source, mut cursor, mut plan) = running(snapshot)?;
     let mut pcm = vec![0.; FRAMES * 2];
     for block in pcm.chunks_mut(512) {
-        cursor.render(&source, &mut plan, block)?;
+        cursor.block(&source, &mut plan, block)?;
     }
     Ok(pcm)
 }
@@ -280,7 +280,7 @@ fn the_loop_goes_on_when_a_change_cannot_be_played() -> Result<(), Error> {
     let before = song.core.snapshot();
     let (source, mut cursor, mut plan) = running(&before)?;
     let mut block = [0.; 512];
-    cursor.render(&source, &mut plan, &mut block)?;
+    cursor.block(&source, &mut plan, &mut block)?;
 
     // The grace notes would lie above the highest MIDI note.
     let mut draft = note(0, 960, 120, 1.)?;
@@ -289,7 +289,7 @@ fn the_loop_goes_on_when_a_change_cannot_be_played() -> Result<(), Error> {
     source.update(&before, &refused)?;
     let mut sounded = false;
     for _ in 0..8 {
-        cursor.render(&source, &mut plan, &mut block)?;
+        cursor.block(&source, &mut plan, &mut block)?;
         sounded |= block.iter().any(|v| v.abs() > 0.001);
         assert_eq!(plan.snapshot_revision(), before.revision());
     }
@@ -314,7 +314,7 @@ fn the_loop_goes_on_when_a_change_cannot_be_played() -> Result<(), Error> {
     draft.ornament = Some(ornament(3, -12.)?);
     let playable = replaced(&mut song, draft)?;
     source.update(&refused, &playable)?;
-    cursor.render(&source, &mut plan, &mut block)?;
+    cursor.block(&source, &mut plan, &mut block)?;
     assert_eq!(plan.snapshot_revision(), playable.revision());
     let standing = cursor.standing(&plan);
     assert_eq!(standing.refused, None);
@@ -370,7 +370,7 @@ fn a_take_leaves_the_loop_when_it_is_applied_or_the_notes_become_expressive() ->
         };
         source.layer(Some(Arc::new(vec![taken])))?;
         let mut block = [0.; 512];
-        cursor.render(&source, &mut plan, &mut block)?;
+        cursor.block(&source, &mut plan, &mut block)?;
         assert!(cursor.layer.is_some());
 
         // A new name reaches the loop with the next change of the notes.
@@ -398,7 +398,7 @@ fn a_take_leaves_the_loop_when_it_is_applied_or_the_notes_become_expressive() ->
         let next = source.next.lock().map_err(|_| "poisoned")?.clone();
         assert!(next.layer.is_none(), "it goes with the same change");
         assert_eq!(next.applied, applied);
-        cursor.render(&source, &mut plan, &mut block)?;
+        cursor.block(&source, &mut plan, &mut block)?;
         assert!(cursor.layer.is_none());
         assert!(cursor.refused.is_none());
         assert_eq!(plan.snapshot_revision(), after.revision());
@@ -453,7 +453,7 @@ fn loop_probability_plays_always_never_or_by_a_repeatable_chance() -> Result<(),
         let pattern = before.document().data().patterns[0].clone();
         assert!(before.document().data().seed.is_none());
         let (source, mut cursor, mut plan) = running(&before)?;
-        cursor.render(&source, &mut plan, &mut [0.; 512])?;
+        cursor.block(&source, &mut plan, &mut [0.; 512])?;
         song.apply(Op::Musical(MusicalEdit::ReplaceNote {
             pattern: PatternTarget::Existing(pattern.id),
             note: pattern.notes[0].id,
@@ -462,13 +462,13 @@ fn loop_probability_plays_always_never_or_by_a_repeatable_chance() -> Result<(),
         let after = song.core.snapshot();
         source.update(&before, &after)?;
         let mut rest = vec![0.; FRAMES * 2 - 512];
-        cursor.render(&source, &mut plan, &mut rest)?;
+        cursor.block(&source, &mut plan, &mut rest)?;
         assert!(cursor.refused.is_none());
         assert_eq!(plan.snapshot_revision(), after.revision());
         (0..12)
             .map(|_| {
                 let mut pass = vec![0.; FRAMES * 2];
-                cursor.render(&source, &mut plan, &mut pass)?;
+                cursor.block(&source, &mut plan, &mut pass)?;
                 Ok(power(&pass) > 0.1)
             })
             .collect()
@@ -495,7 +495,7 @@ fn applying_a_take_goes_on_with_the_note_that_sounds() -> Result<(), Error> {
         pitch: MidiNote::new(72)?,
         velocity: NoteVelocity::new(UnitValue::MAX),
     }])))?;
-    cursor.render(&source, &mut plan, &mut [0.; 8192])?;
+    cursor.block(&source, &mut plan, &mut [0.; 8192])?;
     assert_eq!(plan.active_sequenced_notes(), 1);
 
     song.apply(Op::Instrument(InstrumentEdit::SetProperty {
@@ -517,7 +517,7 @@ fn applying_a_take_goes_on_with_the_note_that_sounds() -> Result<(), Error> {
     source.settle(false);
     source.update(&applied, &after)?;
     let mut pcm = vec![0.; 48_000];
-    cursor.render(&source, &mut plan, &mut pcm)?;
+    cursor.block(&source, &mut plan, &mut pcm)?;
     assert!(cursor.layer.is_none() && !cursor.adopting);
     assert_eq!(plan.snapshot_revision(), after.revision());
     assert_eq!(plan.active_sequenced_notes(), 1);
