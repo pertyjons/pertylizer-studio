@@ -1,5 +1,5 @@
 //! How long a compile takes, which decides how soon a dragged dial is heard.
-use super::*;
+use super::{fields::service, *};
 use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use perty_render::owned_patch::jobs::{
     ArrangementPlayback, PreparedArrangementProgram,
@@ -29,7 +29,7 @@ fn compile_times_of_the_bundled_songs() -> Test {
     let rate = DeviceSampleRate::DVD_QUALITY;
     println!("ms: median / slowest of {ROUNDS}");
     for path in bundled("assets/examples/native-projects")? {
-        let snapshot = open(&path)?;
+        let snapshot = service(&path)?.snapshot();
         let song = timed(|| PreparedArrangementProgram::compile(&snapshot, rate).is_ok());
         let mut slowest: Option<(f64, f64)> = None;
         for instrument in &snapshot.document().data().instruments {

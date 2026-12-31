@@ -281,6 +281,7 @@ impl LiveInputStream {
             bytes,
         })
     }
+
     /// The plan that plays, to prepare new settings against.
     #[must_use]
     pub fn shared_plan(&self) -> &std::sync::Arc<CompiledPlan> {
@@ -296,11 +297,7 @@ impl LiveInputStream {
         if cells.any(|cell| cell.pending.is_some() || cell.staged.is_some()) {
             return Err(crate::settings::SettingsNotTaken::Busy);
         }
-        if !self.renderer.plays(update) {
-            return Err(crate::settings::StaleSettings.into());
-        }
-        self.control.adopt_settings(update)?;
-        self.renderer.adopt_settings(update)?;
+        self.control.adopt_settings(&mut self.renderer, update)?;
         Ok(())
     }
 

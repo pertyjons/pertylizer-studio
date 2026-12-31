@@ -38,7 +38,6 @@ impl ArrangementPlayback {
             Err(SettingsNotTaken::Busy) => return Ok(SettingsAttempt::Busy(prepared)),
             Err(SettingsNotTaken::Stale(_)) => return Ok(SettingsAttempt::Stale),
         }
-        self.plan = std::sync::Arc::clone(prepared.update.plan());
         self.settings.follow(prepared);
         // The project holds the other dials now.
         self.active_overrides

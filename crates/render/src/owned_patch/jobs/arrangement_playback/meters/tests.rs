@@ -428,7 +428,12 @@ fn a_swap_keeps_the_reason_from_the_window_it_interrupts() -> TestResult {
         }
         player.meters.as_mut().ok_or("meters")?.gap |= dropped;
         // Install directly, so that no frame of the old plan follows the read.
-        let prepared = Meters::prepare(&player.host, &player.plan, &player.observation, None);
+        let prepared = Meters::prepare(
+            &player.host,
+            &player.settings.plan,
+            &player.observation,
+            None,
+        );
         player.install_meters(prepared);
         let _progress = player.render(&mut [0.; 512], true)?;
         let levels = player.mixer_levels().ok_or("levels")?;

@@ -205,12 +205,7 @@ fn compile_all(
             let graph = lower_graph(snapshot, &binding, host, &limits, policy)
                 .map_err(|fault| fault.in_part(Part::Instrument(instrument)))?
                 .map_target(|slot| InstrumentTargets::Single { instrument, slot });
-            let arranged = true;
-            let recipe = settings::Recipe::Single {
-                instrument,
-                arranged,
-            };
-            (graph, recipe)
+            (graph, settings::Recipe::Placed(instrument))
         }
         CompilerBindings::Project => {
             let (graph, extras) =

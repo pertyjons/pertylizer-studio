@@ -6,17 +6,13 @@ use crate::{
 };
 
 impl PreparedRenderer {
-    pub(crate) fn plays(&self, update: &SettingsUpdate) -> bool {
-        update.replaces(&self.plan)
-    }
-
     /// Play on with the values of `update`. Nothing is allocated, and the plan left behind
     /// is not freed here, because `update` takes it.
     pub(crate) fn adopt_settings(
         &mut self,
         update: &mut SettingsUpdate,
     ) -> Result<(), StaleSettings> {
-        if !self.plays(update) {
+        if !update.replaces(&self.plan) {
             return Err(StaleSettings);
         }
         core::mem::swap(&mut self.plan, &mut update.exchanged);

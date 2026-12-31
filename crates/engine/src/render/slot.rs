@@ -364,6 +364,17 @@ impl ParameterUnit {
             | Self::QualityFactor => value,
         }
     }
+
+    /// Whether a slot can be set to `value` as it is.
+    #[must_use]
+    pub fn admits(self, value: ParameterValue) -> bool {
+        let value = value.as_f32();
+        match self {
+            Self::Gate => value == 0.0 || value == 1.0,
+            Self::QualityFactor => value > 0.0,
+            _ => self.hold_to_domain(value) == value,
+        }
+    }
 }
 
 impl ModulationLaw {

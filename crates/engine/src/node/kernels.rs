@@ -854,8 +854,6 @@ pub enum PreparedNode {
     Eq {
         /// Authored controls.
         settings: crate::inserts::EqSettings,
-        /// The rate that the coefficients are for.
-        rate: SampleRate,
         /// Low shelf, mid peak and high shelf.
         sections: crate::inserts::EqSections,
     },
@@ -5452,12 +5450,7 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
 
 /// Two first-order bilinear shelves and an RBJ peaking mid band.
 pub fn eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (
-        PreparedNode::Eq {
-            settings, sections, ..
-        },
-        NodeState::Eq { memory },
-    ) = (prepared, state)
+    let (PreparedNode::Eq { settings, sections }, NodeState::Eq { memory }) = (prepared, state)
     else {
         return;
     };

@@ -1969,7 +1969,8 @@ pub struct GraphIr {
     modulations: Vec<IrModulation>,
     scripts: Vec<crate::script::ScriptProgram>,
     prepass_nodes: Vec<(NodeId, ModulationId)>,
-    /// The driven settings that something moves or reads.
+    /// The parameters that something moves or reads. Only driven settings depend on it for
+    /// their slot.
     moved: BTreeSet<(NodeId, ParameterId)>,
     resources: resources::Resources,
 }
@@ -2159,37 +2160,29 @@ impl GraphIr {
         })
     }
 
-    /// The driven settings among all that an edge, a script or the schedule names.
-    fn driven_settings(&self) -> BTreeSet<(NodeId, ParameterId)> {
-        let edges = self.modulations.iter().flat_map(|edge| {
-            let read = match edge.source_kind() {
-                IrModulationSource::Parameter {
-                    node, parameter, ..
-                } => Some((node, parameter)),
-                IrModulationSource::Signal { .. } => None,
-            };
-            read.into_iter().chain([edge.target()])
-        });
-        let inputs = self.scripts.iter().flat_map(|program| &program.inputs);
-        let scripts = inputs.filter_map(|input| match input {
-            crate::script::ProgramInput::External(crate::script::ScriptSource::Parameter {
+    /// Every parameter that an edge, a script or the schedule names.
+    fn named_parameters(&self) -> BTreeSet<(NodeId, ParameterId)> {
+        let mut named = self.moved.clone();
+        for edge in &self.modulations {
+            named.insert(edge.target());
+            if let IrModulationSource::Parameter {
+                node, parameter, ..
+            } = edge.source_kind()
+            {
+                named.insert((node, parameter));
+            }
+        }
+        for input in self.scripts.iter().flat_map(|program| &program.inputs) {
+            if let crate::script::ProgramInput::External(crate::script::ScriptSource::Parameter {
                 node,
                 parameter,
                 ..
-            }) => Some((*node, *parameter)),
-            _ => None,
-        });
-        let driven = |(node, parameter): &(NodeId, ParameterId)| {
-            self.node(*node)
-                .and_then(|node| self.descriptor(node.kind()))
-                .is_some_and(|found| {
-                    found.controls.iter().any(|control| {
-                        control.parameter == *parameter && control.control.as_driven().is_some()
-                    })
-                })
-        };
-        let named = self.moved.iter().copied().chain(edges).chain(scripts);
-        named.filter(driven).collect()
+            }) = input
+            {
+                named.insert((*node, *parameter));
+            }
+        }
+        named
     }
 
     fn slot_bytes(&self, node: &IrNode) -> u64 {
@@ -3290,8 +3283,8 @@ pub struct GraphIrBuilder {
 }
 
 impl GraphIrBuilder {
-    /// Says that events of the schedule move a driven setting. Modulation edges and scripts
-    /// say it by themselves.
+    /// Says that events of the schedule move a parameter, which a driven setting needs for its
+    /// slot. Modulation edges and scripts say it by themselves.
     pub fn moves(mut self, node: NodeId, parameter: ParameterId) -> Self {
         self.moved.insert((node, parameter));
         self
@@ -3769,7 +3762,7 @@ impl GraphIrBuilder {
             scripts: self.scripts,
         };
         graph.resources = resources::Resources::build(&graph);
-        graph.moved = graph.driven_settings();
+        graph.moved = graph.named_parameters();
         Ok(graph)
     }
 }

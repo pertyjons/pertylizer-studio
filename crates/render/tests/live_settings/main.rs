@@ -25,15 +25,3 @@ fn bundled(folder: &str) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
     found.sort();
     Ok(found)
 }
-
-fn open(path: &PathBuf) -> Result<ProjectSnapshot, Box<dyn std::error::Error>> {
-    let bytes = fs::read(path)?;
-    let DecodedArchive::Native {
-        document, assets, ..
-    } = archive::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT)?
-    else {
-        return Err("not a native project".into());
-    };
-    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
-    Ok(registry.open(document.into_candidate(), assets)?.snapshot())
-}

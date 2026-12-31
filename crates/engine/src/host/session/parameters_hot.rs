@@ -3,7 +3,7 @@
 //! No allocation, deallocation, locking, I/O, logging, or panics occur here.
 
 use super::parameters::SessionParameters;
-use crate::host::live::{LiveInputError, LiveInputStream, UpdateStatus, UpdateVersion};
+use crate::host::live::{LiveInputError, UpdateStatus, UpdateVersion};
 use crate::plan::ParameterSlot;
 use crate::publish::{ProducerClass, Publication, PublicationFault, WindowRow};
 use crate::quantities::ParameterValue;
@@ -32,7 +32,7 @@ impl SessionParameters {
         if cell.version.is_some_and(|prior| version <= prior) {
             return Err(LiveInputError::Identity);
         }
-        if !LiveInputStream::is_valid_parameter_value(cell.unit, value) {
+        if !cell.unit.admits(value) {
             return Err(LiveInputError::Configuration);
         }
         let replaced = cell.pending.map(|(prior, _)| prior);

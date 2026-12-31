@@ -2070,16 +2070,16 @@ impl PreparedRenderer {
                     ) else {
                         continue;
                     };
-                    let base = self.plan.sample_rate();
-                    let rate = step.processing_rate.effective(base).unwrap_or(base);
                     let rows = self.driven_rows.get(first..end).unwrap_or(&[]);
-                    let values = rows.iter().filter_map(|driven| {
-                        let slot = self.parameter_slots.get(driven.row)?;
-                        Some((driven.control, slot.current()))
-                    });
                     let driven = if rows.is_empty() {
                         None
                     } else {
+                        let base = self.plan.sample_rate();
+                        let rate = step.processing_rate.effective(base).unwrap_or(base);
+                        let values = rows.iter().filter_map(|driven| {
+                            let slot = self.parameter_slots.get(driven.row)?;
+                            Some((driven.control, slot.current()))
+                        });
                         crate::node::driven::hot::record(prepared, rate, values)
                     };
                     let prepared = driven.as_ref().unwrap_or(prepared);

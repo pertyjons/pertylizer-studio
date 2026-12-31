@@ -33,8 +33,7 @@ pub(super) struct PendingReplacement {
     pub(super) fade_remaining: usize,
     /// Position in the new plan, which starts where the fade does.
     pub(super) fade_musical_pos: u64,
-    pub(super) plan: std::sync::Arc<CompiledPlan>,
-    settings: SettingsBase,
+    pub(super) settings: SettingsBase,
     pub(super) clock: TempoMap,
     pub(super) end_tick: SongTick,
     pub(super) end_frame: FrameCount,
@@ -108,7 +107,6 @@ impl ArrangementPlayback {
             return Err(preparation("Replacement sample rate mismatch"));
         }
         let PreparedArrangementProgram {
-            plan,
             settings,
             stream,
             clock: new_clock,
@@ -120,7 +118,6 @@ impl ArrangementPlayback {
             missing: mut param_warning,
             ..
         } = *compiled;
-        let next_plan = std::sync::Arc::clone(&plan);
 
         // Validate overrides for targets that still exist before consuming a replacement credit.
         let mut validated_overrides = Vec::new();
@@ -142,7 +139,7 @@ impl ArrangementPlayback {
         let mut candidate = self
             .control
             .prepare_running_exact_replacement(
-                plan,
+                std::sync::Arc::clone(&settings.plan),
                 stream,
                 RunningReplacementRequest {
                     profile: self.host,
@@ -205,8 +202,8 @@ impl ArrangementPlayback {
         if let Some(telemetry) = self.observers.as_mut().and_then(|o| o.telemetry_mut()) {
             let _ = telemetry.take_retired_handoff();
             match telemetry.prepare_handoff_mapped(
-                &self.plan,
-                &next_plan,
+                &self.settings.plan,
+                &settings.plan,
                 TELEMETRY_HANDOFF_BUDGET,
                 |old_slot| self.observation.remap_slot(old_slot, &new_observation),
             ) {
@@ -227,7 +224,7 @@ impl ArrangementPlayback {
             meters: self.meters.as_ref().map(|_| {
                 meters::Meters::prepare(
                     &self.host,
-                    &next_plan,
+                    &settings.plan,
                     &new_observation,
                     self.telemetry_taps,
                 )
@@ -235,7 +232,6 @@ impl ArrangementPlayback {
             fading: false,
             fade_remaining: 0,
             fade_musical_pos: start.as_u64(),
-            plan: next_plan,
             settings,
             clock: new_clock,
             end_tick: new_end_tick,
@@ -257,7 +253,6 @@ impl ArrangementPlayback {
         let PendingReplacement {
             meters,
             candidate,
-            plan,
             settings,
             clock,
             end_tick,
@@ -279,7 +274,6 @@ impl ArrangementPlayback {
             .map_err(|(_, error)| rendering(error))?;
         match receipt.outcome {
             PlanReplacementOutcome::Installed(snapshot) => {
-                self.plan = plan;
                 self.settings = settings;
                 self.clock = clock;
                 self.end_tick = end_tick;

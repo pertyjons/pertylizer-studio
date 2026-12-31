@@ -59,7 +59,7 @@ macro_rules! driven {
                 })+
                 _ => return None,
             }
-            derive(&mut moved);
+            derive(&mut moved, rate);
             Some(moved)
         }
 
@@ -82,21 +82,15 @@ macro_rules! driven {
 include!("table.rs");
 
 /// What else a record holds that follows from its settings.
-fn derive(node: &mut PreparedNode) {
-    if let PreparedNode::Eq {
-        settings,
-        rate,
-        sections,
-    } = node
-    {
-        *sections = eq_sections(*settings, *rate);
+fn derive(node: &mut PreparedNode, rate: SampleRate) {
+    if let PreparedNode::Eq { settings, sections } = node {
+        *sections = eq_sections(*settings, rate);
     }
 }
 
 pub(crate) fn eq(settings: EqSettings, rate: SampleRate) -> PreparedNode {
     PreparedNode::Eq {
         settings,
-        rate,
         sections: eq_sections(settings, rate),
     }
 }

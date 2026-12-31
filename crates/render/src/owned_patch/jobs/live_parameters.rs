@@ -246,21 +246,10 @@ impl LiveParameterTable {
             return Ok((&entry.slots, ParameterValue::from_cutoff(cutoff)));
         }
         let valid = match entry.unit {
-            ParameterUnit::ScriptScalar(range) => {
-                (range.minimum()..=range.maximum()).contains(&raw)
-            }
-            ParameterUnit::BipolarValue => (-1.0..=1.0).contains(&raw),
-            ParameterUnit::NormalizedValue => (0.0..=1.0).contains(&raw),
-            ParameterUnit::Seconds | ParameterUnit::Milliseconds => raw >= 0.0,
-            ParameterUnit::DelayFeedback => (0.0..=0.95).contains(&raw),
-            ParameterUnit::DelayTime => (0.001..=2.0).contains(&raw),
-            ParameterUnit::Decibels => (-48.0..=48.0).contains(&raw),
-            ParameterUnit::Cents => true,
-            ParameterUnit::Gate => raw == 0.0 || raw == 1.0,
-            ParameterUnit::QualityFactor => raw > 0.0,
             ParameterUnit::Hertz | ParameterUnit::LinearAmplitude | ParameterUnit::LinearGain => {
                 raw >= 0.0
             }
+            unit => unit.admits(value),
         };
         if !valid {
             return Err(rendering(format!(

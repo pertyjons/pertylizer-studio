@@ -826,16 +826,20 @@ impl ParameterValue {
         Self(velocity.as_f32())
     }
 
-    /// A quality factor as the value a control write carries. Infallible: finite by
-    /// construction (`P07-S002`).
+    /// A gain in decibels as the value a control write carries. Infallible: finite by
+    /// construction.
     pub const fn from_decibels(gain: Decibels) -> Self {
         Self(gain.as_f32())
     }
 
+    /// A duration in milliseconds as the value a control write carries. Infallible: finite
+    /// by construction.
     pub const fn from_milliseconds(time: Milliseconds) -> Self {
         Self(time.as_f32())
     }
 
+    /// A quality factor as the value a control write carries. Infallible: finite by
+    /// construction (`P07-S002`).
     pub const fn from_resonance(resonance: Resonance) -> Self {
         Self(resonance.0)
     }

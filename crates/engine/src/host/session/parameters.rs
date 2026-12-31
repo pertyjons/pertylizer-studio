@@ -165,7 +165,7 @@ impl SessionParameters {
         if cell.version.is_some_and(|prior| version <= prior) {
             return Err(LiveInputError::Identity);
         }
-        if !crate::host::live::LiveInputStream::is_valid_parameter_value(cell.unit, value) {
+        if !cell.unit.admits(value) {
             return Err(LiveInputError::Configuration);
         }
         let other_pending = self
@@ -240,7 +240,7 @@ impl SessionParameters {
             if cell.slot != slot || cell.version.is_some_and(|prior| version <= prior) {
                 return Err(LiveInputError::Identity);
             }
-            if !crate::host::live::LiveInputStream::is_valid_parameter_value(cell.unit, value) {
+            if !cell.unit.admits(value) {
                 return Err(LiveInputError::Configuration);
             }
             if cell.pending.is_some() {

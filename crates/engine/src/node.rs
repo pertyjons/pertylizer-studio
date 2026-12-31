@@ -4179,11 +4179,7 @@ static EQ: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_eq,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(
-        crate::inserts::EqSettings,
-        SampleRate,
-        crate::inserts::EqSections,
-    )>() as u64,
+    prepared_bytes: size_of::<(crate::inserts::EqSettings, crate::inserts::EqSections)>() as u64,
     state_bytes: size_of::<([[f64; 4]; 2],)>() as u64,
 };
 fn limiter_line(settings: crate::inserts::LimiterSettings, rate: SampleRate) -> usize {

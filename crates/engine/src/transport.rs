@@ -342,20 +342,7 @@ impl TransportActivation {
         if self.effective.is_some() {
             return false;
         }
-        let mut updated = false;
-        for event in &mut self.catch_up {
-            if let crate::render::EventPayload::SetParameter { slot: target, .. }
-            | crate::render::EventPayload::SetSetting { slot: target, .. } = event.payload()
-                && target == slot
-            {
-                *event = crate::render::TimedEvent::new(
-                    event.envelope(),
-                    crate::render::EventPayload::SetSetting { slot, value },
-                );
-                updated = true;
-            }
-        }
-        updated
+        crate::render::override_slot(&mut self.catch_up, slot, value)
     }
 
     /// How many releases the suffix omitted because their note-on precedes the anchor.

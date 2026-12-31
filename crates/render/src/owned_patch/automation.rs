@@ -62,9 +62,15 @@ pub(super) fn declare(
 ) -> Result<perty_engine::ir::GraphIrBuilder> {
     let document = snapshot.document();
     let data = document.data();
-    let mut named: Vec<(TargetOwner, ParameterSelector)> = Vec::new();
-    let project = data.automation.iter().map(|lane| &lane.target);
-    named.extend(project.map(|target| (target.owner.clone(), target.parameter.clone())));
+    let mut named: Vec<(NodeId, ParameterSelector)> = Vec::new();
+    let mut name = |owner: &TargetOwner, parameter: &ParameterSelector| {
+        if let TargetOwner::Node(node) = owner {
+            named.push((*node, parameter.clone()));
+        }
+    };
+    for lane in &data.automation {
+        name(&lane.target.owner, &lane.target.parameter);
+    }
     for track in &data.tracks {
         let (lanes, owner) = match track {
             Track::Instrument(track) => (&track.automation, None),
@@ -72,12 +78,8 @@ pub(super) fn declare(
         };
         for lane in lanes {
             match (&lane.target, owner) {
-                (TrackLaneTarget::Absolute(target), _) => {
-                    named.push((target.owner.clone(), target.parameter.clone()));
-                }
-                (TrackLaneTarget::ThisTarget(parameter), Some(owner)) => {
-                    named.push((owner.clone(), parameter.clone()));
-                }
+                (TrackLaneTarget::Absolute(target), _) => name(&target.owner, &target.parameter),
+                (TrackLaneTarget::ThisTarget(parameter), Some(owner)) => name(owner, parameter),
                 (TrackLaneTarget::ThisTarget(_), None) => {}
             }
         }
@@ -104,19 +106,16 @@ pub(super) fn declare(
             };
             match target {
                 ResolvedClipTarget::Node { node, parameter } => {
-                    named.push((TargetOwner::Node(node), parameter));
+                    name(&TargetOwner::Node(node), &parameter);
                 }
                 ResolvedClipTarget::BoundTarget { owner, parameter } => {
-                    named.push((owner, parameter));
+                    name(&owner, &parameter);
                 }
                 _ => {}
             }
         }
     }
-    for (owner, selector) in named {
-        let TargetOwner::Node(id) = owner else {
-            continue;
-        };
+    for (id, selector) in named {
         let Some(node) = find_authored_node(snapshot, id) else {
             continue;
         };

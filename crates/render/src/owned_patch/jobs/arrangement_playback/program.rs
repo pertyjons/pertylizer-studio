@@ -29,7 +29,6 @@ impl GridLfos {
 /// paced audio production.
 #[must_use]
 pub struct PreparedArrangementProgram {
-    pub(super) plan: std::sync::Arc<CompiledPlan>,
     pub(super) settings: SettingsBase,
     pub(super) stream: AdmittedExactCompiledStream,
     pub(super) clock: TempoMap,
@@ -74,17 +73,15 @@ impl PreparedArrangementProgram {
         let params = LiveParameterTable::for_program(snapshot, &program, rate);
         let observation = ObservationMap::for_program(snapshot, &program);
         let lfos = GridLfos::for_program(&program);
-        let plan = std::sync::Arc::clone(program.shared_plan());
         let settings = SettingsBase {
             snapshot: snapshot.clone(),
-            plan: std::sync::Arc::clone(&plan),
+            plan: std::sync::Arc::clone(program.shared_plan()),
             recipe: std::sync::Arc::clone(program.recipe()),
             host,
             limits: std::sync::Arc::new(request.limits),
         };
         let stream = program.notes().stream().clone();
         Ok(Box::new(Self {
-            plan,
             settings,
             stream,
             clock,
@@ -102,7 +99,7 @@ impl PreparedArrangementProgram {
     /// Compiled Sound Core render plan backing this arrangement program.
     #[must_use]
     pub fn plan(&self) -> &CompiledPlan {
-        &self.plan
+        &self.settings.plan
     }
 
     /// Resolved observation tap map for this compiled arrangement.

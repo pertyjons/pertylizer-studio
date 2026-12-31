@@ -87,7 +87,7 @@ fn session_transfers() -> Result<SessionTransferLimits, JobError> {
 pub struct ArrangementPlayback {
     control: SessionControl,
     audio: SessionAudio,
-    plan: std::sync::Arc<CompiledPlan>,
+    /// What plays: its plan, and what new settings are prepared with.
     settings: SettingsBase,
     clock: TempoMap,
     end_tick: SongTick,
@@ -133,7 +133,6 @@ impl ArrangementPlayback {
     /// Arm a live streaming arrangement from an off-thread [`PreparedArrangementProgram`].
     pub fn prepare_compiled(compiled: Box<PreparedArrangementProgram>) -> Result<Self, JobError> {
         let PreparedArrangementProgram {
-            plan,
             settings,
             stream,
             clock,
@@ -147,9 +146,13 @@ impl ArrangementPlayback {
             rate,
         } = *compiled;
         let transfers = session_transfers()?;
-        let active_plan = std::sync::Arc::clone(&plan);
-        let (mut control, mut audio) =
-            SessionControl::prepare_exact(plan, stream, host, transfers).map_err(preparation)?;
+        let (mut control, mut audio) = SessionControl::prepare_exact(
+            std::sync::Arc::clone(&settings.plan),
+            stream,
+            host,
+            transfers,
+        )
+        .map_err(preparation)?;
 
         if !params.is_empty()
             && let Err(error) = audio.prepare_parameters(params.slots(), PARAM_BUDGET)
@@ -168,7 +171,6 @@ impl ArrangementPlayback {
         Ok(Self {
             control,
             audio,
-            plan: active_plan,
             settings,
             clock,
             end_tick,
@@ -221,8 +223,8 @@ impl ArrangementPlayback {
     #[must_use]
     pub fn plan(&self) -> &CompiledPlan {
         match &self.pending_replacement {
-            Some(pending) if pending.fading => &pending.plan,
-            _ => &self.plan,
+            Some(pending) if pending.fading => &pending.settings.plan,
+            _ => &self.settings.plan,
         }
     }
 
@@ -250,10 +252,10 @@ impl ArrangementPlayback {
                 "Cannot enable telemetry while a plan replacement is in flight",
             ));
         }
-        let mut store =
-            ObservationSubscriptions::prepare(&self.host, &self.plan).map_err(preparation)?;
+        let mut store = ObservationSubscriptions::prepare(&self.host, &self.settings.plan)
+            .map_err(preparation)?;
         let (producer, consumer) =
-            TelemetryTransport::prepare(&self.host, &self.plan, slot_capacity)
+            TelemetryTransport::prepare(&self.host, &self.settings.plan, slot_capacity)
                 .map_err(preparation)?;
         store.attach_telemetry(producer);
         self.observers = Some(store);

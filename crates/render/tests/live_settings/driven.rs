@@ -53,8 +53,7 @@ fn route(nodes: &mut Value, source: &str, field: &str, amount: f32) {
 
 fn open(song: &Value) -> Result<ProjectSnapshot, Failure> {
     let song: ProjectCandidate = serde_json::from_value(song.clone())?;
-    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
-    Ok(registry.open(song, CanonicalAssets::default())?.snapshot())
+    Ok(editable(song, CanonicalAssets::default())?.snapshot())
 }
 
 /// How many parameters of the plan an event can name.

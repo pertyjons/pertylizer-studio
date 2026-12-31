@@ -578,14 +578,16 @@ impl StreamControl {
         Ok((control, renderer))
     }
 
-    /// Follow the renderer to the plan of `update`.
+    /// Give `update` to the renderer of this stream, and follow it to the new plan.
     pub(crate) fn adopt_settings(
         &mut self,
-        update: &crate::settings::SettingsUpdate,
+        renderer: &mut PreparedRenderer,
+        update: &mut crate::settings::SettingsUpdate,
     ) -> Result<(), crate::settings::StaleSettings> {
         if !update.replaces(&self.plan) {
             return Err(crate::settings::StaleSettings);
         }
+        renderer.adopt_settings(update)?;
         self.plan = Arc::clone(update.plan());
         Ok(())
     }
@@ -1303,6 +1305,7 @@ impl StreamControl {
             let Some(target) = targets.get(index) else {
                 continue;
             };
+            let written = values.get(index).copied().flatten();
             let value = if matches!(
                 self.plan.prepared_for_node(target.node),
                 Some(crate::node::kernels::PreparedNode::NoteSource)
@@ -1310,38 +1313,29 @@ impl StreamControl {
                 // An activation ends occurrences; their source state is not resumed.
                 target.base
             } else {
-                values.get(index).copied().flatten().unwrap_or(target.base)
+                written.unwrap_or(target.base)
             };
-            let settled = target.rate == crate::plan::ControlRate::Quantum
-                && values.get(index).copied().flatten().is_none();
+            let slot = address.slot;
+            let payload = if let Some(slot) = self.plan.resolve_controller(address.node) {
+                crate::render::EventPayload::RestoreController(
+                    crate::controller::ControllerRestore {
+                        slot,
+                        override_value: value,
+                        controller: controllers.get(index).copied().flatten(),
+                    },
+                )
+            } else if written.is_none() && target.rate == crate::plan::ControlRate::Quantum {
+                crate::render::EventPayload::SetSetting { slot, value }
+            } else {
+                crate::render::EventPayload::SetParameter { slot, value }
+            };
             batch.push(crate::render::TimedEvent::new(
                 crate::render::EventEnvelope::new(
                     self.epoch,
                     at,
                     crate::time::TimeSource::Compiled,
                 ),
-                self.plan.resolve_controller(address.node).map_or(
-                    if settled {
-                        crate::render::EventPayload::SetSetting {
-                            slot: address.slot,
-                            value,
-                        }
-                    } else {
-                        crate::render::EventPayload::SetParameter {
-                            slot: address.slot,
-                            value,
-                        }
-                    },
-                    |slot| {
-                        crate::render::EventPayload::RestoreController(
-                            crate::controller::ControllerRestore {
-                                slot,
-                                override_value: value,
-                                controller: controllers.get(index).copied().flatten(),
-                            },
-                        )
-                    },
-                ),
+                payload,
             ));
         }
         batch

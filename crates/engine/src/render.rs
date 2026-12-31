@@ -582,6 +582,29 @@ impl TimedEvent {
     pub const fn payload(&self) -> EventPayload {
         self.payload
     }
+
+    /// Whether this gives `slot` a value, whoever wrote it.
+    pub(crate) fn sets(&self, slot: crate::plan::ParameterSlot) -> bool {
+        matches!(
+            self.payload,
+            EventPayload::SetParameter { slot: target, .. }
+                | EventPayload::SetSetting { slot: target, .. } if target == slot
+        )
+    }
+}
+
+/// Puts a live value in place of what `batch` sets `slot` to. Returns whether it sets it.
+pub(crate) fn override_slot(
+    batch: &mut [TimedEvent],
+    slot: crate::plan::ParameterSlot,
+    value: ParameterValue,
+) -> bool {
+    let mut updated = false;
+    for event in batch.iter_mut().filter(|event| event.sets(slot)) {
+        event.payload = EventPayload::SetSetting { slot, value };
+        updated = true;
+    }
+    updated
 }
 
 /// The events one render call is presented with.

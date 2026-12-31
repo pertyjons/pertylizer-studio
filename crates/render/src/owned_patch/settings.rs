@@ -14,11 +14,10 @@ pub(crate) enum Recipe {
         requests: Vec<PlacementSourceRequest>,
         extras: project_graph::Extras,
     },
-    /// One instrument that is placed alone.
-    Single {
-        instrument: InstrumentId,
-        arranged: bool,
-    },
+    /// The only instrument that is placed.
+    Placed(InstrumentId),
+    /// One instrument for a key or a loop, placed or not.
+    Audition(InstrumentId),
 }
 
 impl Recipe {
@@ -31,26 +30,20 @@ impl Recipe {
         limits: &NativeLimits,
     ) -> std::result::Result<SettingsUpdate, SettingsFault> {
         let policy = MixPolicy::FloatHeadroom;
+        let lower = |route| lower_graph_ir(snapshot, route, host, limits, policy);
         let ir = match self {
             Self::Project { requests, extras } => {
                 project_graph::prepare(snapshot, requests, host, limits, policy, extras)?.ir
             }
-            Self::Single {
-                instrument,
-                arranged,
-            } => {
-                let binding;
-                let route = if *arranged {
-                    binding = route::bind_instance(snapshot, *instrument)?;
-                    GraphRoute::from(&binding)
-                } else {
-                    let all = &snapshot.document().data().instruments;
-                    let instance = all.iter().find(|entry| entry.id == *instrument);
-                    GraphRoute::Audition(
-                        instance.ok_or_else(|| unsupported(*instrument, "instrument"))?,
-                    )
-                };
-                lower_graph_ir(snapshot, route, host, limits, policy)?.ir
+            Self::Placed(instrument) => {
+                let binding = route::bind_instance(snapshot, *instrument)?;
+                lower(GraphRoute::from(&binding))?.ir
+            }
+            Self::Audition(instrument) => {
+                let mut all = snapshot.document().data().instruments.iter();
+                let instance = all.find(|entry| entry.id == *instrument);
+                let instance = instance.ok_or_else(|| unsupported(*instrument, "instrument"))?;
+                lower(GraphRoute::Audition(instance))?.ir
             }
         };
         let config = RenderConfig::new(host);

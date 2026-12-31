@@ -11,8 +11,9 @@ impl PatternLoopPlayback {
     /// step that can refuse, so a refused edit leaves the sound alone. Settings that are the
     /// same are exchanged too, which ends a value that a dial left behind.
     fn take_settings(&mut self, after: &ProjectSnapshot) -> Option<PatternUpdateReport> {
-        let refused = self.settings.change(&mut self.stream, after).err()?;
-        Some(self.needs_program(refused.to_string()))
+        let prepared = self.settings.prepare_graph(after);
+        let taken = prepared.and_then(|next| self.settings.play(&mut self.stream, next));
+        Some(self.needs_program(taken.err()?.to_string()))
     }
 
     fn needs_program(&self, reason: String) -> PatternUpdateReport {

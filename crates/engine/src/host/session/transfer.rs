@@ -161,11 +161,7 @@ impl SessionControl {
         {
             return Err(crate::settings::SettingsNotTaken::Busy);
         }
-        if !audio.renderer.plays(update) {
-            return Err(crate::settings::StaleSettings.into());
-        }
-        self.control.adopt_settings(update)?;
-        audio.renderer.adopt_settings(update)?;
+        self.control.adopt_settings(&mut audio.renderer, update)?;
         Ok(())
     }
 
@@ -478,7 +474,7 @@ impl SessionControl {
                 .note_magnitudes()
                 .iter()
                 .any(|magnitude| magnitude.parameter == slot)
-            || !crate::host::live::LiveInputStream::is_valid_parameter_value(target.unit, value)
+            || !target.unit.admits(value)
         {
             return Err(crate::host::live::LiveInputError::Configuration);
         }

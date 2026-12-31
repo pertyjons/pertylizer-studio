@@ -37,54 +37,32 @@ impl SettingsBase {
         host: HostProfile,
         limits: NativeLimits,
     ) -> Self {
-        let arranged = false;
         Self {
             snapshot: snapshot.clone(),
             plan: Arc::clone(stream.shared_plan()),
-            recipe: Arc::new(Recipe::Single {
-                instrument,
-                arranged,
-            }),
+            recipe: Arc::new(Recipe::Audition(instrument)),
             host,
             limits: Arc::new(limits),
         }
-    }
-
-    /// Prepares the settings of `next` and gives them to `stream` at once. The caller has
-    /// checked that everything else is the same, or follows it by itself.
-    pub(super) fn change(
-        &mut self,
-        stream: &mut LiveInputStream,
-        next: &ProjectSnapshot,
-    ) -> Result<(), JobError> {
-        let update = self
-            .recipe
-            .update(&self.plan, next, self.host, &self.limits)
-            .map_err(preparation)?;
-        let mut taken = PreparedSettings {
-            snapshot: next.clone(),
-            update,
-        };
-        stream
-            .adopt_settings(&mut taken.update)
-            .map_err(preparation)?;
-        self.follow(taken);
-        Ok(())
     }
 
     pub(super) fn revision(&self) -> ProjectRevision {
         self.snapshot.revision()
     }
 
-    pub(super) fn only_settings_differ(&self, next: &ProjectSnapshot) -> bool {
-        only_settings_differ(&self.snapshot, next)
-    }
-
     /// The settings of `next` for the plan that plays, or why it needs another plan.
     pub fn prepare(&self, next: &ProjectSnapshot) -> Result<PreparedSettings, JobError> {
-        if !self.only_settings_differ(next) {
+        if !only_settings_differ(&self.snapshot, next) {
             return Err(preparation("The edit changes more than settings"));
         }
+        self.prepare_graph(next)
+    }
+
+    /// As [`Self::prepare`], where the caller follows everything that is not in the graph.
+    pub(super) fn prepare_graph(
+        &self,
+        next: &ProjectSnapshot,
+    ) -> Result<PreparedSettings, JobError> {
         let update = self
             .recipe
             .update(&self.plan, next, self.host, &self.limits)
@@ -93,6 +71,19 @@ impl SettingsBase {
             snapshot: next.clone(),
             update,
         })
+    }
+
+    /// Gives `prepared` to the stream that plays.
+    pub(super) fn play(
+        &mut self,
+        stream: &mut LiveInputStream,
+        mut prepared: PreparedSettings,
+    ) -> Result<(), JobError> {
+        stream
+            .adopt_settings(&mut prepared.update)
+            .map_err(preparation)?;
+        self.follow(prepared);
+        Ok(())
     }
 
     pub(super) fn follow(&mut self, taken: PreparedSettings) {

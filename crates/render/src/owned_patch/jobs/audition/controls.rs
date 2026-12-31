@@ -21,10 +21,8 @@ impl Audition {
     /// Plays on with the settings of `next`. An error leaves the preview as it was. A dial
     /// that is held must be sent again.
     pub fn change_settings(&mut self, next: &ProjectSnapshot) -> Result<(), JobError> {
-        if !self.settings.only_settings_differ(next) {
-            return Err(preparation("The edit changes more than settings"));
-        }
-        self.settings.change(&mut self.stream, next)
+        let prepared = self.settings.prepare(next)?;
+        self.settings.play(&mut self.stream, prepared)
     }
 
     pub fn cutoff_warning(&self) -> Option<&str> {

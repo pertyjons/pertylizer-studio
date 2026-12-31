@@ -309,7 +309,7 @@ impl ArrangementPlayback {
         }
         self.install_meters(Meters::prepare(
             &self.host,
-            &self.plan,
+            &self.settings.plan,
             &self.observation,
             self.telemetry_taps,
         ));
