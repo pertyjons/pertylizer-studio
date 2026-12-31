@@ -81,6 +81,23 @@ that depends on it.
 | P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback and additional distortion modes are refused by name. Define each route's law and graph representation before lifting its refusal. |
 | ADR-0022 | How the clock of a device relates to engine time is not decided. Physical timing and native input need checks on real hardware. |
 
+## Settings that every source can move
+
+The goal is that almost every numeric setting can be moved by its knob, automation, an LFO, a Mod Grid
+and YAMS while it plays. A setting joins with a `moved_range` in the
+[parameter table](../crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv), and
+[SOUND-INV-023](../docs/specs/spec-sound-core-render-contract.md) says how it moves. Today 40 of the
+384 numeric settings that play have one, in nine modules. What remains:
+
+- **Delay lengths.** They change once per quantum, in steps that would probably be heard as a buzz.
+  They need a smooth transition first.
+- **Linear frequencies**, such as the shift of Frequency Shifter. They need their own law for how far
+  a source moves them.
+- **Modules with their own controls, or with settings kept in their state:** the oscillators,
+  Multimode Filter, Modal Resonator, Spatial Panner and Vocal Tract.
+- **Filters with feedback.** Test that each one is stable while it is moved before it gets a range.
+- **The other settings**, module by module, when their kernel reads them from the prepared record.
+
 ## Open questions for the owner
 
 The audit of December 2026 is closed. Its faults are fixed, and the [rules](../docs/specs/README.md)
@@ -105,4 +122,5 @@ describe what is built. These questions remain:
   note for about a millisecond.
 - Before MIDI input is connected, decide what happens to a pitch bend that does not fit in the
   queue. Today it ends playback with an error.
+- A knob that is held can lose one block of 256 frames when another edit arrives at the same time.
 - Nothing has been run on Windows or macOS.

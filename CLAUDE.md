@@ -14,8 +14,9 @@ All code, comments, UI strings, documentation, and commit messages are in
 Pertylizer Studio is in active development (`0.0.0`). Code APIs may be broken when that makes
 things simpler or better; update every use in the same change. No compatibility shims.
 
-**Old projects must keep opening and sounding the same.** Ask before you change the project format
-or what a saved value means, the MCP protocol, or a shipped dependency, and before you add
+**Old projects must keep opening and sound about the same.** The sound need not be identical: a small
+difference is fine when it makes the code simpler or more uniform. Ask before you change the project
+format or what a saved value means, the MCP protocol, or a shipped dependency, and before you add
 `unsafe`. Refuse a file that is too old or unclear; never read it in another way without saying so.
 
 Prefer the simple solution. Do not add code, checks or documents for cases that a user will not
