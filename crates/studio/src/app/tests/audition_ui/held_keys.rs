@@ -229,7 +229,7 @@ fn a_filter_without_a_live_slot_changes_under_a_held_key() -> TestResult {
         )
         .map_err(app_error)?;
     }
-    lab.wait("Settings · revision")?;
+    lab.wait("Cutoff 1001 Hz applied")?;
     assert!(lab.session.audition.held().is_some());
     lab.cutoff("784")?;
     lab.wait("Cutoff 784 Hz applied")

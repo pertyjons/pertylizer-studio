@@ -5,7 +5,10 @@ use crate::owned_patch::{NativeLimits, settings::Recipe};
 use perty_engine::{
     host::live::LiveInputStream, plan::CompiledPlan, profile::HostProfile, settings::SettingsUpdate,
 };
-use perty_project::{authoring::revision::ProjectSnapshot, identity::InstrumentId};
+use perty_project::{
+    authoring::revision::{ProjectRevision, ProjectSnapshot},
+    identity::InstrumentId,
+};
 use std::sync::Arc;
 
 /// What plays, as a compiler beside the audio producer needs it.
@@ -67,6 +70,10 @@ impl SettingsBase {
             .map_err(preparation)?;
         self.follow(taken);
         Ok(())
+    }
+
+    pub(super) fn revision(&self) -> ProjectRevision {
+        self.snapshot.revision()
     }
 
     pub(super) fn only_settings_differ(&self, next: &ProjectSnapshot) -> bool {

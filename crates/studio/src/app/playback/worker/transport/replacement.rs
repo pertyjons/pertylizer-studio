@@ -157,7 +157,10 @@ impl Replacement {
             observation,
             ..
         } = self.queued.take()?;
-        self.pending = observation;
+        // New settings keep the plan that the analysis reads, or has yet to read.
+        if observation.is_some() {
+            self.pending = observation;
+        }
         self.running = ordinal(&snapshot);
         if self
             .retry

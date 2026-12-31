@@ -44,10 +44,10 @@ pub(super) fn pattern(
     let mut batch = Vec::new();
     let mut run = || -> Result<(), JobError> {
         while !press.stopped() && !ui.is_closed() {
+            let dials = press.controls.take()?;
             cursor.follow(sequence, &mut plan)?;
-            press
-                .controls
-                .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
+            let sounding = plan.settings_revision();
+            live_edit::Lane::submit(dials, sounding, |t, v| plan.set_parameter(t, v), &mut batch)?;
             // A take begins at what is heard, so something must have been.
             if started && plan.clock().consumed_frames() > FrameCount::ZERO {
                 cursor.begin(sequence, &mut plan)?;

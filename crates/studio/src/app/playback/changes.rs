@@ -117,11 +117,12 @@ impl Controller {
             }
         } else if let Source::Pattern(instrument, ..) | Source::Key(instrument, _) = &press.source {
             let scope = live_edit::Scope::Instrument(*instrument);
-            if let Some(edits) = live_edit::classify(&before, snapshot, scope)
-                && self.apply_live_edits(&press, snapshot, edits)?.is_ok()
-            {
-                return Ok(());
-            }
+            let edits = live_edit::classify(&before, snapshot, scope).unwrap_or_default();
+            let told = edits.last().map(live_edit::format_applied);
+            self.state
+                .following
+                .replace(told.map(|text| (snapshot.revision(), text)));
+            self.state.settle_drafts(&before, snapshot)?;
             match follow(&press, &before, snapshot, *instrument) {
                 Ok(message) => {
                     self.state.hold_drafts(&press)?;
@@ -144,72 +145,6 @@ impl Controller {
         self.state
             .status
             .set(press.diagnostic(format!("Preview stopped · {reason}")))
-    }
-
-    fn apply_live_edits(
-        &self,
-        press: &Arc<Press>,
-        snapshot: &ProjectSnapshot,
-        edits: Vec<live_edit::Edit>,
-    ) -> Result<Result<(), String>, RuntimeError> {
-        let mut cleared_rejection = false;
-        for edit in &edits {
-            if self
-                .state
-                .rejected
-                .borrow_mut()
-                .remove(&edit.target)
-                .is_some()
-            {
-                cleared_rejection = true;
-            }
-            self.state.drafts.borrow_mut().remove(&edit.target);
-        }
-        if cleared_rejection {
-            self.state.show_rejections()?;
-        }
-        let available = self.state.available.borrow();
-        let Some(targets) = available.as_ref() else {
-            return Ok(Err(
-                "Patch changed during preparation · Press again to rebuild".into(),
-            ));
-        };
-        for edit in &edits {
-            if !targets.contains(&edit.target) {
-                return Ok(Err(if let Some(node) = edit.target.cutoff_node() {
-                    format!(
-                        "Live cutoff unavailable for filter {} · Press again to rebuild",
-                        node.as_u64()
-                    )
-                } else {
-                    "Live parameter unavailable · Press again to rebuild".into()
-                }));
-            }
-        }
-        drop(available);
-        let any_cutoff = edits.iter().any(|edit| edit.target.cutoff_node().is_some());
-        let mut last_pub = None;
-        for edit in edits {
-            match press.controls.publish(edit) {
-                Ok(publication) => last_pub = Some(publication.id),
-                Err(error) => return Ok(Err(error.to_string())),
-            }
-        }
-        if let Some(pub_id) = last_pub {
-            self.state
-                .pending_committed
-                .borrow_mut()
-                .push_back((pub_id, snapshot.clone()));
-            self.state
-                .waiting
-                .set(Some((pub_id, live_edit::Phase::Committed)));
-            self.state.live.set(if any_cutoff {
-                "Applying cutoff".into()
-            } else {
-                "Applying live edit".into()
-            })?;
-        }
-        Ok(Ok(()))
     }
 }
 

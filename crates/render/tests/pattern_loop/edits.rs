@@ -1010,3 +1010,49 @@ fn a_seek_or_an_edit_leaves_the_other_notes_alone() {
     assert!(peak_abs(&plain) > 0.01);
     assert!(plain == play(true));
 }
+
+/// A dial leaves its value in the player, and an undo brings the project back to what the
+/// loop was prepared with.
+#[test]
+fn an_undo_ends_the_value_that_a_dial_left_in_a_loop() {
+    let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
+    let mut edit = |operation| {
+        let revision = service.snapshot().revision().expected();
+        let _done = service
+            .execute(revision, AtomicEdit::single(operation))
+            .unwrap();
+        service.snapshot()
+    };
+    let before = edit(ProjectOperation::AddNote {
+        pattern: PatternTarget::Existing(pattern),
+        draft: note_draft(0, 960, 60, 0.85),
+    });
+    let master = before.document().data().master.id;
+    let volume = |gain| {
+        ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
+            master,
+            volume: LinearGain::try_from(perty_core::units::Gain::new(gain).unwrap()).unwrap(),
+        })
+    };
+    let loud = edit(volume(1.0));
+    let _quiet = edit(volume(0.0));
+    let undone = edit(volume(1.0));
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let prepare =
+        || PatternLoopPlayback::prepare_pattern(&loud, pattern, instrument, rate).unwrap();
+    let (mut untouched, mut player) = (prepare(), prepare());
+    let target = perty_render::owned_patch::jobs::LiveParameterTarget::MasterVolume { bus: master };
+    let silent = perty_render::owned_patch::jobs::ParameterValue::new(0.0).unwrap();
+    let _version = player.set_parameter(&target, silent).unwrap();
+    let mut pcm = [vec![0.0; 4096], vec![0.0; 4096]];
+    let _progress = untouched.render(&mut pcm[0]).unwrap();
+    let _progress = player.render(&mut pcm[1]).unwrap();
+    assert_ne!(pcm[0], pcm[1]);
+    let _report = player.apply_snapshot_update(&loud, &undone).unwrap();
+    for _ in 0..2 {
+        let _progress = untouched.render(&mut pcm[0]).unwrap();
+        let _progress = player.render(&mut pcm[1]).unwrap();
+    }
+    assert!(pcm[0].iter().any(|sample| sample.abs() > 1e-3));
+    assert_eq!(pcm[0], pcm[1]);
+}

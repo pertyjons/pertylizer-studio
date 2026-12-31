@@ -23,10 +23,10 @@ mod report;
 mod schedule;
 mod transport;
 mod update;
+use classify::pattern_is_pass_varying;
 pub use classify::{
     PatternUpdateClassification, classify_pattern_update, instrument_compiles_seed,
 };
-use classify::{pattern_is_pass_varying, settings_changed};
 pub use clock::LoopClock;
 pub use position::{
     LoopPassIndex, LoopPosition, LoopWrapCount, MappedInputPosition, PatternLoopWindow,

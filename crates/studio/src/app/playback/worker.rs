@@ -387,7 +387,7 @@ fn render(
                 released = true;
             }
         }
-        // New settings end the values of the live lane, so they come first.
+        let dials = press.controls.take()?;
         if let Some(snapshot) = press.controls.take_settings()? {
             plan.change_settings(&snapshot)?;
             revision = snapshot.revision();
@@ -397,9 +397,8 @@ fn render(
                 return Ok(None);
             }
         }
-        press
-            .controls
-            .submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
+        let sounding = plan.settings_revision();
+        live_edit::Lane::submit(dials, sounding, |t, v| plan.set_parameter(t, v), &mut batch)?;
         let began = Instant::now();
         plan.render(&mut buffer)?;
         press.load.record(began.elapsed(), period);

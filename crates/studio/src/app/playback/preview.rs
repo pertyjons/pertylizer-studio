@@ -143,7 +143,8 @@ impl Controller {
             };
             (live_edit::Phase::Restored, restored, None)
         };
-        let edit_revision = if phase == live_edit::Phase::Restored {
+        let arranged = matches!(press.source, Source::Arrangement { .. });
+        let edit_revision = if phase == live_edit::Phase::Restored && arranged {
             state
                 .running_snapshot
                 .borrow()

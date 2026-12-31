@@ -30,7 +30,7 @@ use perty_engine::{
     render::AudioBlockMut,
 };
 use perty_project::{
-    authoring::revision::ProjectSnapshot,
+    authoring::revision::{ProjectRevision, ProjectSnapshot},
     identity::{InstrumentId, NodeId},
     sampling::KeyRange,
 };

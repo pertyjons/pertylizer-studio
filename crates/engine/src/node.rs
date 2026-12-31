@@ -8727,5 +8727,34 @@ pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) 
     }
 }
 
+/// Whether [`initialize_history`] fills the same tables for both. It costs far less than
+/// filling them, and names each input that the four table kinds above read.
+pub(crate) fn same_tables(old: &kernels::PreparedNode, new: &kernels::PreparedNode) -> bool {
+    use kernels::PreparedNode::{Convolver, GranularOsc, PadSynth, Wavetable};
+    match (old, new) {
+        (
+            Convolver {
+                settings: a,
+                layout: old,
+                ..
+            },
+            Convolver {
+                settings: b,
+                layout: new,
+                ..
+            },
+        ) => a.ir_type == b.ir_type && old == new,
+        (Wavetable { settings: a, .. }, Wavetable { settings: b, .. }) => a.bank == b.bank,
+        (GranularOsc { settings: a, .. }, GranularOsc { settings: b, .. }) => a.source == b.source,
+        (PadSynth { settings: a, .. }, PadSynth { settings: b, .. }) => {
+            crate::voice::PadSynthSettings {
+                level: b.level,
+                ..*a
+            } == *b
+        }
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

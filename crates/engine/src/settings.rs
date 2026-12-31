@@ -10,7 +10,6 @@ use crate::{
     ir::GraphIr,
     node::kernels::{NodeState, PreparedNode, history_frames},
     plan::{CompiledPlan, ControlRate, PlanOp, VoiceInstanceIndex},
-    quantities::ChannelLayout,
 };
 use std::sync::Arc;
 use thiserror::Error;
@@ -106,7 +105,7 @@ impl SettingsUpdate {
             }
             // The voices of one node share the record.
             if !std::mem::replace(checked, true) {
-                check_node(old, new, step.out_layout())?;
+                check_node(old, new)?;
             }
             states.push(step.node().index());
         }
@@ -143,18 +142,13 @@ impl SettingsUpdate {
 
 /// Whether the state and history that `old` built still serve `new`.
 ///
-/// Building both answers it for a new node kind too. A value that a voice takes when its
+/// Building both states answers it for a new node kind too. A value that a voice takes when its
 /// note starts, such as the pan of a key, changes with the next note.
-fn check_node(
-    old: &PreparedNode,
-    new: &PreparedNode,
-    layout: ChannelLayout,
-) -> Result<(), SettingsRefusal> {
+fn check_node(old: &PreparedNode, new: &PreparedNode) -> Result<(), SettingsRefusal> {
     if std::mem::discriminant(old) != std::mem::discriminant(new) {
         return Err(SettingsRefusal::Structure);
     }
-    let tables = history(new, layout);
-    if tables.is_none() || tables != history(old, layout) {
+    if history_frames(old) != history_frames(new) || !crate::node::same_tables(old, new) {
         return Err(SettingsRefusal::History(NodeName::of(new)));
     }
     let state = first_state(new);
@@ -170,12 +164,6 @@ fn first_state(node: &PreparedNode) -> NodeState {
     let mut state = NodeState::initial(node);
     state.initialize_noise_instance(node, VoiceInstanceIndex::measured(1));
     state
-}
-
-/// The memory a node starts with, or `None` where it cannot be built.
-fn history(node: &PreparedNode, layout: ChannelLayout) -> Option<Vec<f32>> {
-    let mut buffer = vec![0.0; history_frames(node) * layout.channels()];
-    crate::node::initialize_history(node, &mut buffer).then_some(buffer)
 }
 
 #[cfg(test)]

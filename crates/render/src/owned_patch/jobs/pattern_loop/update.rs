@@ -7,6 +7,11 @@ enum NoteUpdate {
 }
 
 impl PatternLoopPlayback {
+    /// The project whose settings sound.
+    pub fn settings_revision(&self) -> ProjectRevision {
+        self.settings.revision()
+    }
+
     /// Exchanges what differs in settings and says what is left to do for the notes, or
     /// why the edit needs another program.
     fn follow_settings(
@@ -20,18 +25,18 @@ impl PatternLoopPlayback {
             EditorOnly => NoteUpdate::Same,
             PatternNotesChanged { length_changed } => NoteUpdate::Changed { length_changed },
         };
-        if settings_changed(before, after, self.instrument) {
-            self.settings
-                .change(&mut self.stream, after)
-                .map_err(|error| error.to_string())?;
-        }
+        // Also when the settings are the same: this ends a value that a dial left behind.
+        self.settings
+            .change(&mut self.stream, after)
+            .map_err(|error| error.to_string())?;
         Ok(notes)
     }
 
     /// Apply a project snapshot change mid-pass without resetting the clock when eligible.
     ///
     /// The settings of the instrument and the master are exchanged under the notes that
-    /// sound. A dial that is held must be sent again after that.
+    /// sound, also when the new notes are refused. A dial that is held must be sent again
+    /// after that.
     ///
     /// Verifies that `before` matches the active revision held by this player.
     /// Transactional on error: all fallible work precedes schedule installation, and any

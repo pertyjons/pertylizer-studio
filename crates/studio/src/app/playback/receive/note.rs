@@ -2,6 +2,12 @@
 use super::*;
 
 impl State {
+    fn followed(&self, revision: ProjectRevision) -> Option<String> {
+        let mut following = self.following.borrow_mut();
+        let told = following.take_if(|(told, _)| *told == revision);
+        told.map(|(_, text)| text)
+    }
+
     pub(super) fn note(
         &self,
         press: &Arc<Press>,
@@ -37,10 +43,13 @@ impl State {
                     return Ok(());
                 }
                 self.warning.set(warning.unwrap_or_default())?;
-                return self.live.set(format!(
-                    "Loop · {note} · revision {}",
-                    revision.ordinal().as_u64()
-                ));
+                let newest = self.snapshot.borrow().clone();
+                if newest.revision() == revision {
+                    self.running_snapshot.replace(Some(newest));
+                }
+                return self.live.set(self.followed(revision).unwrap_or_else(|| {
+                    format!("Loop · {note} · revision {}", revision.ordinal().as_u64())
+                }));
             }
             Event::BarRefused(revision, reason, news) => {
                 let Source::Pattern(_, _, sequence) = &press.source else {
@@ -84,9 +93,11 @@ impl State {
                 });
             }
             Event::SettingsTaken(snapshot) => {
-                let revision = snapshot.revision().ordinal().as_u64();
+                let revision = snapshot.revision();
                 self.running_snapshot.replace(Some(snapshot));
-                return self.live.set(format!("Settings · revision {revision}"));
+                return self.live.set(self.followed(revision).unwrap_or_else(|| {
+                    format!("Settings · revision {}", revision.ordinal().as_u64())
+                }));
             }
             Event::KeyRefused(reason) => return self.warning.set(reason),
             Event::Prepared(rate, targets, warning) => {

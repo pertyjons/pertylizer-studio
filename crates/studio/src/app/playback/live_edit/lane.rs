@@ -201,18 +201,27 @@ impl Lane {
         Ok(())
     }
 
+    /// Takes the dials that were moved. Take them before the newest project, so that none
+    /// is newer than the settings it is put on.
+    pub fn take(&self) -> Result<Vec<Publication>, JobError> {
+        let mut guard = self.pending.lock().map_err(lane_error)?;
+        guard.cleared_overrides.clear();
+        Ok(std::mem::take(&mut guard.entries))
+    }
+
+    /// Puts the dials on the settings of `sounding`. That project holds what was sent before
+    /// it, and a dial that is still held was sent again.
     pub fn submit(
-        &self,
+        changes: Vec<Publication>,
+        sounding: ProjectRevision,
         mut set: impl FnMut(&LiveParameterTarget, ParameterValue) -> Result<UpdateVersion, JobError>,
         batch: &mut Vec<(Publication, UpdateVersion)>,
     ) -> Result<(), JobError> {
-        let changes = {
-            let mut guard = self.pending.lock().map_err(lane_error)?;
-            guard.cleared_overrides.clear();
-            std::mem::take(&mut guard.entries)
-        };
         batch.clear();
         for publication in changes {
+            if publication.edit.revision.ordinal() < sounding.ordinal() {
+                continue;
+            }
             let version = set(&publication.edit.target, publication.edit.value)?;
             batch.push((publication, version));
         }
@@ -223,9 +232,9 @@ impl Lane {
     /// uncommitted preview overrides (to survive concurrent structural replacements) and
     /// appending in-flight receipts to confirm once applied.
     ///
-    /// When a `Phase::Restored` arrives from an older plan revision than `installed_snapshot`,
-    /// the restore value is resolved from `installed_snapshot` so a stale UI cancel cannot
-    /// overwrite a parameter changed by a newly installed replacement.
+    /// When a `Phase::Restored` or `Phase::Committed` arrives from an older revision than
+    /// `installed_snapshot`, its value is resolved from `installed_snapshot`, so that it cannot
+    /// overwrite a parameter changed by newly installed settings or a new plan.
     ///
     /// Returns the revision of a rejected `Phase::Committed` edit (if any) so the caller can
     /// desynchronize the live lane and trigger a full background replacement instead of silently
@@ -270,7 +279,7 @@ impl Lane {
                 }
                 continue;
             }
-            if publication.edit.phase == Phase::Restored
+            if publication.edit.phase != Phase::Preview
                 && publication.edit.revision.ordinal().as_u64() < installed_ordinal
             {
                 let Some(fresh_value) =

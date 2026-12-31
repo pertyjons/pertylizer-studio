@@ -160,20 +160,6 @@ pub fn classify_pattern_update(
     PatternUpdateClassification::EditorOnly
 }
 
-/// Whether the sound of a loop on `instrument` was set in another way.
-pub(super) fn settings_changed(
-    before: &ProjectSnapshot,
-    after: &ProjectSnapshot,
-    instrument: InstrumentId,
-) -> bool {
-    let (old, new) = (before.document().data(), after.document().data());
-    let mut pairs = old.instruments.iter().zip(&new.instruments);
-    pairs.any(|(old, new)| old.id == instrument && old != new)
-        || old.instruments.len() != new.instruments.len()
-        || old.master != new.master
-        || old.mod_grids != new.mod_grids
-}
-
 /// Whether the program of a loop on `instrument` holds the project seed, so that a new
 /// seed needs a new program.
 #[must_use]

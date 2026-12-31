@@ -168,6 +168,7 @@ impl Controller {
             rate: Cell::new(perty_core::units::DeviceSampleRate::DVD_QUALITY),
             available: RefCell::default(),
             snapshot: RefCell::new(snapshot),
+            following: RefCell::default(),
             running_snapshot: RefCell::default(),
             pending_committed: RefCell::default(),
             arrangement_synced_ordinal: Cell::new(0),

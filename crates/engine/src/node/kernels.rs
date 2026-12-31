@@ -1966,6 +1966,11 @@ impl NodeState {
                 PreparedNode::Vocoder { settings: old, .. },
                 PreparedNode::Vocoder { settings: new, .. },
             ) => old.order == new.order,
+            // A note keeps its pitch as a register of the clock that it started with.
+            (
+                PreparedNode::SidOscillator { settings: old, .. },
+                PreparedNode::SidOscillator { settings: new, .. },
+            ) => old.clock == new.clock,
             _ => true,
         }
     }

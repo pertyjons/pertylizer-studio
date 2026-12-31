@@ -5,7 +5,8 @@ use crate::{
     node::tests::every_kind,
     profile::HostProfile,
     quantities::{
-        Amplitude, Decibels, DelayFeedback, DelayTime, Hertz, NormalizedValue, SampleRate,
+        Amplitude, ChannelLayout, Decibels, DelayFeedback, DelayTime, Hertz, NormalizedValue,
+        SampleRate,
     },
     render::{AudioBlockMut, PreparedRenderer, Renderer, TimedEvents},
     stream::StreamControl,
@@ -299,4 +300,47 @@ fn what_a_module_derives_from_its_settings_is_derived_again() {
         covered += 1;
     }
     assert_eq!(covered, 2);
+}
+
+/// What [`crate::node::same_tables`] says without filling a table must be what filling says.
+#[test]
+fn the_tables_are_the_same_where_the_check_says_so() {
+    use crate::node::{initialize_history, kernels::history_frames, same_tables};
+    let mut covered = 0;
+    for kind in every_kind() {
+        let mut other = kind;
+        match &mut other {
+            IrNodeKind::Convolver { settings } => {
+                settings.mix = NormalizedValue::new(0.9).unwrap();
+                settings.brightness = NormalizedValue::new(0.1).unwrap();
+            }
+            IrNodeKind::GranularOsc { settings } => {
+                settings.density = NormalizedValue::new(0.9).unwrap();
+                settings.position = NormalizedValue::new(0.9).unwrap();
+            }
+            IrNodeKind::PadSynth { settings } => {
+                settings.level = NormalizedValue::new(0.1).unwrap();
+            }
+            _ => continue,
+        }
+        covered += 1;
+        let plans = [kind, other].map(|kind| Playing::start(&beside(kind)).plan);
+        let tables = plans.each_ref().map(|plan| {
+            use crate::node::kernels::PreparedNode::{Convolver, GranularOsc, PadSynth};
+            let mut nodes = plan.prepared_nodes().iter();
+            let node = nodes
+                .find(|n| matches!(n, Convolver { .. } | GranularOsc { .. } | PadSynth { .. }))
+                .unwrap();
+            // One channel or two, as the node has.
+            let mut table = vec![0.0; history_frames(node)];
+            if !initialize_history(node, &mut table) {
+                table = vec![0.0; history_frames(node) * 2];
+                assert!(initialize_history(node, &mut table));
+            }
+            (*node, table)
+        });
+        assert!(same_tables(&tables[0].0, &tables[1].0), "{kind:?}");
+        assert!(tables[0].1 == tables[1].1, "{kind:?}");
+    }
+    assert_eq!(covered, 3);
 }

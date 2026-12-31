@@ -13,6 +13,11 @@ pub enum CutoffControls {
 }
 
 impl Audition {
+    /// The project whose settings sound.
+    pub fn settings_revision(&self) -> ProjectRevision {
+        self.settings.revision()
+    }
+
     /// Plays on with the settings of `next`. An error leaves the preview as it was. A dial
     /// that is held must be sent again.
     pub fn change_settings(&mut self, next: &ProjectSnapshot) -> Result<(), JobError> {

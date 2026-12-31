@@ -54,6 +54,8 @@ pub(super) struct State {
     pub(super) rate: Cell<perty_core::units::DeviceSampleRate>,
     pub(super) available: RefCell<Option<BTreeSet<LiveParameterTarget>>>,
     pub(super) snapshot: RefCell<ProjectSnapshot>,
+    /// What to say when the playback has followed to a revision.
+    pub(super) following: RefCell<Option<(ProjectRevision, String)>>,
     pub(super) running_snapshot: RefCell<Option<ProjectSnapshot>>,
     pub(super) pending_committed: RefCell<VecDeque<(live_edit::PublicationId, ProjectSnapshot)>>,
     pub(super) arrangement_synced_ordinal: Cell<u64>,
@@ -116,11 +118,30 @@ impl State {
         self.hold_drafts(press)
     }
 
+    /// Lets go of every dial whose value `after` changes.
+    pub(super) fn settle_drafts(
+        &self,
+        before: &ProjectSnapshot,
+        after: &ProjectSnapshot,
+    ) -> Result<(), RuntimeError> {
+        let same = |target: &LiveParameterTarget| {
+            live_edit::read_target_value(before, target)
+                == live_edit::read_target_value(after, target)
+        };
+        self.drafts.borrow_mut().retain(|target, draft| {
+            draft.edit.revision = after.revision();
+            same(target)
+        });
+        self.rejected.borrow_mut().retain(|target, _| same(target));
+        self.show_rejections()
+    }
+
     /// Sends every dial that is held to a plan that does not have its value.
     pub(super) fn hold_drafts(&self, press: &Press) -> Result<(), RuntimeError> {
         if self.available.borrow().is_none() {
             return Ok(());
         }
+        self.waiting.set(None);
         for draft in self.drafts.borrow().values() {
             let publication = press
                 .controls
@@ -185,6 +206,7 @@ impl State {
         self.rejection.set(String::new())?;
         self.drafts.borrow_mut().clear();
         self.running_snapshot.take();
+        self.following.take();
         self.pending_committed.borrow_mut().clear();
         self.previous.set(String::new())?;
         self.warning.set(String::new())?;

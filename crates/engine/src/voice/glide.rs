@@ -212,10 +212,22 @@ impl PitchGlideState {
     }
 
     /// Whether advancing the glide smoother leaves pitch and glide state unchanged.
+    ///
+    /// Without a glide the pitch has arrived. That ends one that was on its way when the
+    /// setting changed, so that a glide switched on again starts from here.
     #[inline]
     #[must_use]
-    pub(crate) fn is_settled(&self, glide: PreparedPitchGlide) -> bool {
+    pub(crate) fn is_settled(&mut self, glide: PreparedPitchGlide) -> bool {
+        self.end_without(glide);
         glide.is_snap() || !self.initialized || self.remaining_log2 == 0.0
+    }
+
+    #[inline]
+    fn end_without(&mut self, glide: PreparedPitchGlide) {
+        if self.remaining_log2 != 0.0 && glide.is_snap() {
+            self.remaining_log2 = 0.0;
+            self.current_hz = self.target_hz;
+        }
     }
 
     /// Advance one sample toward the current target and return the instantaneous frequency.
@@ -225,6 +237,7 @@ impl PitchGlideState {
     /// arithmetic (bit-identical fast path).
     #[inline]
     pub(crate) fn next_sample(&mut self, fallback: Hertz, glide: PreparedPitchGlide) -> Hertz {
+        self.end_without(glide);
         if glide.is_snap() || !self.initialized {
             return fallback;
         }

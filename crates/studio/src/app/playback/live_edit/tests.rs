@@ -155,7 +155,13 @@ fn batch_confirms_both_filters_and_acknowledges_by_revision() -> Result<(), crat
         }
     }
     let mut batch = Vec::new();
-    lane.submit(|t, v| plan.set_parameter(t, v), &mut batch)?;
+    let sounding = plan.settings_revision();
+    Lane::submit(
+        lane.take()?,
+        sounding,
+        |t, v| plan.set_parameter(t, v),
+        &mut batch,
+    )?;
     assert_eq!(batch.len(), 2);
     assert!(applied(|t| plan.applied_parameter(t), &batch).is_err());
     plan.render(&mut [0.; super::super::device::BLOCK * 2])?;
