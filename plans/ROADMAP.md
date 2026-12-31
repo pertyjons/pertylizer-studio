@@ -98,6 +98,15 @@ and YAMS while it plays. A setting joins with a `moved_range` in the
 - **Filters with feedback.** Test that each one is stable while it is moved before it gets a range.
 - **The other settings**, module by module, when their kernel reads them from the prepared record.
 
+Two simplifications to make along the way:
+
+- **Let each module kind say how it takes new settings.** `same_tables`, `NodeState::serves` and
+  `follows_slots` are three hand-written lists of node kinds. As part of `NodeDeclaration`, a new kind
+  has to answer them. Do this before more modules join.
+- **Read the automation lanes in one place.** `declare` and `collect_events` in
+  [automation.rs](../crates/render/src/owned_patch/automation.rs) walk the same lanes separately. One
+  iterator can serve both.
+
 ## Open questions for the owner
 
 The audit of December 2026 is closed. Its faults are fixed, and the [rules](../docs/specs/README.md)
