@@ -1,42 +1,32 @@
 //! Applies document edits and overdub overlays while playing.
 use super::*;
 
-enum NoteUpdate {
-    Same,
-    Changed { length_changed: bool },
-}
-
 impl PatternLoopPlayback {
     /// The project whose settings sound.
     pub fn settings_revision(&self) -> ProjectRevision {
         self.settings.revision()
     }
 
-    /// Exchanges what differs in settings and says what is left to do for the notes, or
-    /// why the edit needs another program.
-    fn follow_settings(
-        &mut self,
-        before: &ProjectSnapshot,
-        after: &ProjectSnapshot,
-    ) -> Result<NoteUpdate, String> {
-        use PatternUpdateClassification::{EditorOnly, PatternNotesChanged, RequiresRecompile};
-        let notes = match classify_pattern_update(before, after, self.pattern, self.instrument) {
-            RequiresRecompile { reason } => return Err(reason.to_owned()),
-            EditorOnly => NoteUpdate::Same,
-            PatternNotesChanged { length_changed } => NoteUpdate::Changed { length_changed },
-        };
-        // Also when the settings are the same: this ends a value that a dial left behind.
-        self.settings
-            .change(&mut self.stream, after)
-            .map_err(|error| error.to_string())?;
-        Ok(notes)
+    /// Exchanges the settings, or says why the edit needs another program. It is the last
+    /// step that can refuse, so a refused edit leaves the sound alone. Settings that are the
+    /// same are exchanged too, which ends a value that a dial left behind.
+    fn take_settings(&mut self, after: &ProjectSnapshot) -> Option<PatternUpdateReport> {
+        let refused = self.settings.change(&mut self.stream, after).err()?;
+        Some(self.needs_program(refused.to_string()))
+    }
+
+    fn needs_program(&self, reason: String) -> PatternUpdateReport {
+        PatternUpdateReport {
+            outcome: PatternUpdateOutcome::RequiresRecompile { reason },
+            deadlines: Vec::new(),
+            diagnostics: self.diagnostics.clone(),
+        }
     }
 
     /// Apply a project snapshot change mid-pass without resetting the clock when eligible.
     ///
     /// The settings of the instrument and the master are exchanged under the notes that
-    /// sound, also when the new notes are refused. A dial that is held must be sent again
-    /// after that.
+    /// sound. A dial that is held must be sent again after that.
     ///
     /// Verifies that `before` matches the active revision held by this player.
     /// Transactional on error: all fallible work precedes schedule installation, and any
@@ -51,8 +41,11 @@ impl PatternLoopPlayback {
                 "Base snapshot revision does not match active pattern loop revision",
             ));
         }
-        match self.follow_settings(before, after) {
-            Ok(NoteUpdate::Same) => {
+        match classify_pattern_update(before, after, self.pattern, self.instrument) {
+            PatternUpdateClassification::EditorOnly => {
+                if let Some(refused) = self.take_settings(after) {
+                    return Ok(refused);
+                }
                 self.snapshot = after.clone();
                 Ok(PatternUpdateReport {
                     outcome: PatternUpdateOutcome::EditorOnlyNoOp,
@@ -60,25 +53,20 @@ impl PatternLoopPlayback {
                     diagnostics: self.diagnostics.clone(),
                 })
             }
-            Err(reason) => Ok(PatternUpdateReport {
-                outcome: PatternUpdateOutcome::RequiresRecompile { reason },
-                deadlines: Vec::new(),
-                diagnostics: self.diagnostics.clone(),
-            }),
-            Ok(NoteUpdate::Changed { length_changed }) => {
+            PatternUpdateClassification::RequiresRecompile { reason } => {
+                Ok(self.needs_program(reason.to_owned()))
+            }
+            PatternUpdateClassification::PatternNotesChanged { length_changed } => {
                 if length_changed {
-                    return Ok(PatternUpdateReport {
-                        outcome: PatternUpdateOutcome::RequiresRecompile {
-                            reason: "playing pattern loop length changed".into(),
-                        },
-                        deadlines: Vec::new(),
-                        diagnostics: self.diagnostics.clone(),
-                    });
+                    return Ok(self.needs_program("playing pattern loop length changed".into()));
                 }
                 let producer = self.clock.producer_position()?;
                 let schedule = self.build_schedule(after, producer.pass, &self.overlays)?;
                 let deadlines =
                     self.compute_added_note_deadlines(producer.pass, &schedule.intervals, false)?;
+                if let Some(refused) = self.take_settings(after) {
+                    return Ok(refused);
+                }
                 self.snapshot = after.clone();
                 self.pass_varying = pattern_is_pass_varying(after, self.pattern);
                 self.prepared_pass = producer.pass;
@@ -158,13 +146,11 @@ impl PatternLoopPlayback {
                 "Base snapshot revision does not match active pattern loop revision",
             ));
         }
-        match self.follow_settings(before, after) {
-            Err(reason) => Ok(PatternUpdateReport {
-                outcome: PatternUpdateOutcome::RequiresRecompile { reason },
-                deadlines: Vec::new(),
-                diagnostics: self.diagnostics.clone(),
-            }),
-            Ok(NoteUpdate::Same) => {
+        match classify_pattern_update(before, after, self.pattern, self.instrument) {
+            PatternUpdateClassification::RequiresRecompile { reason } => {
+                Ok(self.needs_program(reason.to_owned()))
+            }
+            PatternUpdateClassification::EditorOnly => {
                 let mut candidate_overlays = self.overlays.clone();
                 candidate_overlays.remove(&removed_overlay);
                 let producer = self.clock.producer_position()?;
@@ -173,6 +159,9 @@ impl PatternLoopPlayback {
                     producer.pass,
                     &candidate_overlays,
                 )?;
+                if let Some(refused) = self.take_settings(after) {
+                    return Ok(refused);
+                }
                 self.snapshot = after.clone();
                 self.overlays = candidate_overlays;
                 self.prepared_pass = producer.pass;
@@ -184,15 +173,9 @@ impl PatternLoopPlayback {
                     diagnostics: self.diagnostics.clone(),
                 })
             }
-            Ok(NoteUpdate::Changed { length_changed }) => {
+            PatternUpdateClassification::PatternNotesChanged { length_changed } => {
                 if length_changed {
-                    return Ok(PatternUpdateReport {
-                        outcome: PatternUpdateOutcome::RequiresRecompile {
-                            reason: "playing pattern loop length changed".into(),
-                        },
-                        deadlines: Vec::new(),
-                        diagnostics: self.diagnostics.clone(),
-                    });
+                    return Ok(self.needs_program("playing pattern loop length changed".into()));
                 }
                 let mut candidate_overlays = self.overlays.clone();
                 candidate_overlays.remove(&removed_overlay);
@@ -200,6 +183,9 @@ impl PatternLoopPlayback {
                 let schedule = self.build_schedule(after, producer.pass, &candidate_overlays)?;
                 let deadlines =
                     self.compute_added_note_deadlines(producer.pass, &schedule.intervals, true)?;
+                if let Some(refused) = self.take_settings(after) {
+                    return Ok(refused);
+                }
                 self.snapshot = after.clone();
                 self.pass_varying = pattern_is_pass_varying(after, self.pattern);
                 self.prepared_pass = producer.pass;

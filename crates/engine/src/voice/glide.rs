@@ -261,6 +261,12 @@ impl PitchGlideState {
         resolved
     }
 
+    /// Whether a glide is under way, also when the setting has gone since it began.
+    #[inline]
+    pub(crate) fn is_moving(&self) -> bool {
+        self.remaining_log2 != 0.0
+    }
+
     /// Whether the smoother is actively gliding toward its target.
     #[cfg(test)]
     #[must_use]

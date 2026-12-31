@@ -856,8 +856,8 @@ pub enum PreparedNode {
         settings: crate::inserts::EqSettings,
         /// The rate that the coefficients are for.
         rate: SampleRate,
-        /// Low shelf, mid peak and high shelf in transposed direct form II.
-        sections: [[f64; 5]; 3],
+        /// Low shelf, mid peak and high shelf.
+        sections: crate::inserts::EqSections,
     },
     /// Prepared limiter insert.
     Limiter {
@@ -1618,7 +1618,10 @@ pub enum NodeState {
     /// Mutable chorus history.
     Chorus { cursor: usize, phase: f32 },
     /// Mutable eq history.
-    Eq { memory: [[[f64; 2]; 3]; 2] },
+    Eq {
+        /// For each channel: the low shelf, the two of the mid peak, and the high shelf.
+        memory: [[f64; 4]; 2],
+    },
     /// Mutable limiter history.
     Limiter {
         cursor: usize,
@@ -2109,7 +2112,7 @@ impl NodeState {
                 phase: 0.0,
             },
             PreparedNode::Eq { .. } => Self::Eq {
-                memory: [[[0.0; 2]; 3]; 2],
+                memory: [[0.0; 4]; 2],
             },
             PreparedNode::Limiter { .. } => Self::Limiter {
                 cursor: 0,
@@ -5442,26 +5445,36 @@ pub fn eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     };
     stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
         if reset {
-            *memory = [[[0.0; 2]; 3]; 2];
+            *memory = [[0.0; 4]; 2];
         }
         let mut wet = dry;
         for ch in 0..2 {
-            let mut x = f64::from(dry[ch]);
-            for (i, [b0, b1, b2, a1, a2]) in sections.iter().copied().enumerate() {
-                let [z1, z2] = memory[ch][i];
-                let y = b0 * x + z1;
-                if is_nonfinite_f64(y) {
-                    memory[ch][i] = [0.0; 2];
-                    x = 0.0;
-                } else {
-                    memory[ch][i] = [flush_f64(b1 * x - a1 * y + z2), flush_f64(b2 * x - a2 * y)];
-                    x = y;
-                }
+            let [low, first, second, high] = &mut memory[ch];
+            let x = first_order(sections.low, low, f64::from(dry[ch]));
+            // The peak is a state variable filter: what it remembers means the same at every
+            // frequency and quality, so its settings can move while it sounds.
+            let [a1, a2, a3, amount] = sections.mid;
+            let v3 = x - *second;
+            let v1 = a1 * *first + a2 * v3;
+            let v2 = *second + a2 * *first + a3 * v3;
+            *first = flush_f64(2.0 * v1 - *first);
+            *second = flush_f64(2.0 * v2 - *second);
+            let x = first_order(sections.high, high, x + amount * v1);
+            if is_nonfinite_f64(x) {
+                memory[ch] = [0.0; 4];
+                wet[ch] = 0.0;
+                continue;
             }
             wet[ch] = finite_or_zero(x as f32);
         }
         wet
     });
+}
+
+fn first_order([b0, b1, a1]: [f64; 3], memory: &mut f64, x: f64) -> f64 {
+    let y = b0 * x + *memory;
+    *memory = flush_f64(b1 * x - a1 * y);
+    y
 }
 
 fn transient_coefficient(seconds: f32, sample_rate: f32) -> f32 {
@@ -7712,7 +7725,10 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 _ => {}
             }
         }
-        if !prepared_glide.is_snap() || io.timeline.has_pitch_articulation() {
+        if !prepared_glide.is_snap()
+            || run.glide.is_moving()
+            || io.timeline.has_pitch_articulation()
+        {
             let glided_pitch = run.glide.next_sample_articulated(
                 run.pitch,
                 *prepared_glide,
@@ -10743,7 +10759,7 @@ pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
                 chip.s.trigger();
             }
         }
-        if (!glide.is_snap() || io.timeline.has_pitch_articulation())
+        if (!glide.is_snap() || chip.s.glide.is_moving() || io.timeline.has_pitch_articulation())
             && chip.s.glide.is_initialized()
         {
             let hz = chip.s.glide.next_sample_articulated(

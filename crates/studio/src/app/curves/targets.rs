@@ -21,7 +21,7 @@ use perty_project::{
 };
 use perty_render::owned_patch::{
     ModGridReach, ModGridRefusal,
-    jobs::{live_parameters::is_live_candidate, mod_grid_reach},
+    jobs::{is_driven, live_parameters::is_live_candidate, mod_grid_reach},
 };
 pub(super) use standing::{plain, reached, standing, supports};
 
@@ -250,7 +250,7 @@ impl<'a> Reach<'a> {
         let owner = TargetOwner::Node(node.id);
         let mut choices: Vec<_> = addressable(&node.definition)?
             .into_iter()
-            .filter(|parameter| is_live_candidate(&node.definition, &parameter.path))
+            .filter(|parameter| standing::plays(&node.definition, &parameter.path))
             .map(|parameter| {
                 let Addressable {
                     key,

@@ -778,8 +778,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "from_cents",
         "from_decibels",
         "from_resonance",
-        // A closure in `eq_sections`, which computes five numbers.
+        // Closures in `eq_sections`, which compute a few numbers.
         "shelf",
+        "warped",
         // The table of driven settings. `held` and `highest` are checked constructors and a
         // multiplication, `ident` is a macro fragment, and `build` stands for `eq` or
         // `formant_filter`, both in the scanned file.

@@ -294,6 +294,17 @@ pub struct EqSettings {
     pub mix: crate::quantities::NormalizedValue,
 }
 
+/// What the three bands of an equalizer multiply with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EqSections {
+    /// `b0`, `b1` and `a1` of the low shelf.
+    pub(crate) low: [f64; 3],
+    /// `a1`, `a2`, `a3` and the amount of the band in the peak, a state variable filter.
+    pub(crate) mid: [f64; 4],
+    /// As `low`.
+    pub(crate) high: [f64; 3],
+}
+
 /// Authored stereo limiter settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LimiterSettings {

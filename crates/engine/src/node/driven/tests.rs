@@ -51,7 +51,8 @@ fn a_moved_parameter_gives_the_record_of_that_setting() {
     let Some(PreparedNode::Eq { sections, .. }) = hot::record(&resting, &ramps(values), 64) else {
         panic!("a record");
     };
-    assert!(sections.iter().flatten().all(|value| value.is_finite()));
+    let all = [&sections.low[..], &sections.mid, &sections.high].concat();
+    assert!(all.iter().all(|value| value.is_finite()));
 }
 
 /// What it would cost to drive any node this way: its whole preparation, once each quantum.

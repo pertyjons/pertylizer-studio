@@ -101,6 +101,11 @@ pub(in crate::app::curves) fn current(
     })
 }
 
+/// Whether a lane can move the field at this path.
+pub(in crate::app::curves) fn plays(definition: &NodeDefinition, path: &str) -> bool {
+    is_live_candidate(definition, path) || is_driven(definition, path.trim_start_matches('/'))
+}
+
 /// Whether a module has the parameter and can change it during playback. A module that
 /// is not connected can still have it.
 pub(in crate::app::curves) fn supports(
@@ -110,7 +115,7 @@ pub(in crate::app::curves) fn supports(
     let parameter = current(definition, parameter)?;
     Ok(addressable(definition)?
         .iter()
-        .any(|known| known.selector == parameter && is_live_candidate(definition, &known.path)))
+        .any(|known| known.selector == parameter && plays(definition, &known.path)))
 }
 
 /// The target by the name that Studio shows. A trim has an older name too.

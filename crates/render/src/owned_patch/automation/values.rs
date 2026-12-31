@@ -18,7 +18,7 @@ pub(in crate::owned_patch) enum ValueMap {
 }
 
 impl ValueMap {
-    pub(super) fn map(self, unit: f32) -> f32 {
+    pub(in crate::owned_patch) fn map(self, unit: f32) -> f32 {
         let u = unit.clamp(0.0, 1.0);
         match self {
             Self::Unit => u,

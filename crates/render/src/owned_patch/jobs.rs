@@ -110,6 +110,7 @@ pub use offline_export::{
     ArrangementExport, ArrangementPreview, arrangement_end, inspect_arrangement,
 };
 pub mod live_parameters;
+pub use crate::owned_patch::driven::is_driven;
 pub use live_parameters::{LiveParameterTarget, ParameterValue, SendParameter};
 pub mod observation;
 pub use observation::{ObservationMap, ObservationTarget, ObserverNodeIntent, mod_grid_signals};

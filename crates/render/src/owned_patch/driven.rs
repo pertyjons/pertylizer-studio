@@ -4,14 +4,25 @@ use perty_engine::{
     ir::{ModulationUnit, ParameterId},
     node::{NodeKindId, ParameterUnit, driven},
 };
+use perty_project::authoring::parameter_domains;
+
+/// The module as the parameter table and the engine name it.
+fn kind(node: &NodeDefinition) -> Option<(&'static str, NodeKindId)> {
+    Some(match node {
+        NodeDefinition::Eq(_) => ("eq", NodeKindId::Eq),
+        NodeDefinition::FormantFilter(_) => ("formant_filter", NodeKindId::FormantFilter),
+        _ => return None,
+    })
+}
 
 fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit)> {
-    let kind = match node {
-        NodeDefinition::Eq(_) => NodeKindId::Eq,
-        NodeDefinition::FormantFilter(_) => NodeKindId::FormantFilter,
-        _ => return None,
-    };
-    driven::field(kind, key)
+    driven::field(kind(node)?.1, key)
+}
+
+/// Whether every source can move this setting while it plays.
+#[must_use]
+pub fn is_driven(node: &NodeDefinition, key: &str) -> bool {
+    field(node, key).is_some()
 }
 
 /// The parameter, the unit, and the reach of a modulation of full depth.
@@ -30,24 +41,21 @@ pub(super) fn modulation(
     Some((parameter, unit, reach))
 }
 
-/// The parameter, and the values that a lane from bottom to top stands for.
+/// The parameter, and the values that a lane from bottom to top stands for: the travel of
+/// its dial.
 pub(super) fn automation(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ValueMap)> {
-    let (parameter, unit) = field(node, key)?;
-    let map = match unit {
-        ParameterUnit::Hertz => ValueMap::LogRange {
-            min: 20.0,
-            max: 20_000.0,
-        },
-        ParameterUnit::Decibels => ValueMap::LinearRange {
-            min: -24.0,
-            max: 24.0,
-        },
-        ParameterUnit::QualityFactor => ValueMap::LinearRange {
-            min: 0.05,
-            max: 32.0,
-        },
-        ParameterUnit::NormalizedValue => ValueMap::Unit,
-        _ => return None,
+    let (parameter, _) = field(node, key)?;
+    let dial = parameter_domains::field(kind(node)?.0, &format!("/{key}"))?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    let end = |end: i64| dial.to_native(end as f64) as f32;
+    let (min, max) = (end(dial.minimum?), end(dial.maximum?));
+    let map = if dial.scale == "logarithmic" {
+        ValueMap::LogRange { min, max }
+    } else {
+        ValueMap::LinearRange { min, max }
     };
     Some((parameter, map))
 }
+
+#[cfg(test)]
+mod tests;

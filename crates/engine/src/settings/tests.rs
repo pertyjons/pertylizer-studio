@@ -62,6 +62,29 @@ struct Playing {
 }
 
 impl Playing {
+    /// One quantum that begins with a value from a lane, or from a dial.
+    fn write(&mut self, parameter: crate::ir::ParameterId, automated: bool, value: f32) {
+        use crate::render::{EventEnvelope, EventPayload, TimedEvent};
+        let slot = self.plan.resolve_parameter(SUBJECT, parameter).unwrap();
+        let value = crate::quantities::ParameterValue::new(value).unwrap();
+        let payload = if automated {
+            EventPayload::SetParameter { slot, value }
+        } else {
+            EventPayload::SetSetting { slot, value }
+        };
+        let envelope = EventEnvelope::new(
+            self.renderer.epoch(),
+            self.renderer.clock(),
+            crate::time::TimeSource::Compiled,
+        );
+        let mut block = [0.0; 128];
+        let output = AudioBlockMut::new(&mut block, 64, ChannelLayout::Stereo).unwrap();
+        let events = [TimedEvent::new(envelope, payload)];
+        self.renderer
+            .render(output, TimedEvents::new(&events))
+            .unwrap();
+    }
+
     fn start(ir: &GraphIr) -> Self {
         let plan = Arc::new(compile(ir, &config()).into_plan().unwrap());
         let anchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
@@ -222,41 +245,46 @@ fn the_exchange_neither_allocates_nor_frees() {
 
 #[test]
 fn only_automation_masks_a_new_setting() {
-    use crate::{
-        ir::parameters,
-        quantities::ParameterValue,
-        render::{EventEnvelope, EventPayload, TimedEvent},
-        time::TimeSource,
-    };
-    for (automated, heard) in [(true, 0.25), (false, 1.0)] {
+    use crate::ir::parameters::DELAY_MIX;
+    let (lane, dial) = ((true, 0.25), (false, 0.9));
+    // A dial that is let go leaves what the lane wrote before it.
+    for (writes, heard) in [
+        (&[lane][..], 0.25),
+        (&[dial][..], 1.0),
+        (&[lane, dial][..], 0.25),
+    ] {
         let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.25)));
         let _ = playing.render(1);
-        let address = playing
-            .plan
-            .resolve_parameter(SUBJECT, parameters::DELAY_MIX);
-        let slot = address.unwrap();
-        let envelope = EventEnvelope::new(
-            playing.renderer.epoch(),
-            playing.renderer.clock(),
-            TimeSource::Compiled,
-        );
-        // Equal to the setting that is about to change.
-        let value = ParameterValue::new(0.25).unwrap();
-        let payload = if automated {
-            EventPayload::SetParameter { slot, value }
-        } else {
-            EventPayload::SetSetting { slot, value }
-        };
-        let mut block = [0.0; 128];
-        let output = AudioBlockMut::new(&mut block, 64, ChannelLayout::Stereo).unwrap();
-        let events = [TimedEvent::new(envelope, payload)];
-        let events = TimedEvents::new(&events);
-        playing.renderer.render(output, events).unwrap();
+        for (automated, value) in writes {
+            playing.write(DELAY_MIX, *automated, *value);
+        }
         playing.change(&chain(sine(), delay(0.5, 1.0)));
         let mut expected = Playing::start(&chain(sine(), delay(0.5, heard)));
-        let _ = (playing.render(200), expected.render(202));
+        let _ = (playing.render(200), expected.render(201 + writes.len()));
         assert_eq!(playing.render(4), expected.render(4));
     }
+}
+
+/// A narrow and loud peak that jumps while it rings. Each place is stable by itself, and the
+/// jump between them must be too.
+#[test]
+fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
+    let mut kind = eq(20.0);
+    let IrNodeKind::Eq { settings } = &mut kind else {
+        panic!("an equalizer");
+    };
+    settings.mid_q = crate::quantities::Resonance::new(32.0).unwrap();
+    let field = crate::node::driven::field(crate::node::NodeKindId::Eq, "mid_frequency");
+    let (parameter, _) = field.unwrap();
+    let mut playing = Playing::start(&chain(sine(), kind));
+    let _ = playing.render(1);
+    let mut peak = 0.0_f32;
+    for turn in 0..60 {
+        playing.write(parameter, true, if turn % 2 == 0 { 80.0 } else { 20.0 });
+        let heard = playing.render(44);
+        peak = heard.iter().fold(peak, |peak, v| peak.max(v.abs()));
+    }
+    assert!(peak > 0.0 && peak < 8.0, "{peak}");
 }
 
 #[test]

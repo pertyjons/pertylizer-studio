@@ -57,8 +57,9 @@ pub(crate) struct SlotState {
     /// `SetParameter`, a note's gate or magnitude, and `SOUND-INV-018`'s catch-up all
     /// write here, and only here: none of them is a modulator.
     override_value: Option<ParameterValue>,
-    /// Whether the override came from [`Self::write_setting`].
-    setting: bool,
+    /// A value that no timeline wrote, such as a held dial. It masks the override and leaves
+    /// it in place.
+    setting: Option<ParameterValue>,
     /// The declared controller replacement, masking the override until explicitly cleared.
     controller: Option<ParameterValue>,
     /// The modulation sum `m`, in the law's units; the law's identity until a modulator
@@ -83,7 +84,7 @@ impl SlotState {
         self.base
     }
     pub(crate) fn automated(&self) -> ParameterValue {
-        self.override_value.unwrap_or(self.base)
+        self.setting.or(self.override_value).unwrap_or(self.base)
     }
 
     /// A slot at rest: base in place, no override, the law's identity as its sum, and the
@@ -106,7 +107,7 @@ impl SlotState {
             seed_prepass: false,
             base,
             override_value: None,
-            setting: false,
+            setting: None,
             controller: None,
             modulation: law.identity(),
             expression: law.identity(),
@@ -127,23 +128,20 @@ impl SlotState {
     /// automated pitch still bends under.
     pub(crate) fn write_override(&mut self, value: ParameterValue) -> ParameterValue {
         self.override_value = Some(value);
-        self.setting = false;
+        self.setting = None;
         self.retarget()
     }
 
-    /// An override that no timeline wrote, which the next [`Self::set_base`] ends.
+    /// A value that no timeline wrote, which the next override or [`Self::set_base`] ends.
     pub(crate) fn write_setting(&mut self, value: ParameterValue) -> ParameterValue {
-        let current = self.write_override(value);
-        self.setting = true;
-        current
+        self.setting = Some(value);
+        self.retarget()
     }
 
     /// Replace the stored base. Automation still masks it.
     pub(crate) fn set_base(&mut self, base: ParameterValue) {
         self.base = base;
-        if core::mem::take(&mut self.setting) {
-            self.override_value = None;
-        }
+        self.setting = None;
         let _current = self.retarget();
     }
 
@@ -160,7 +158,7 @@ impl SlotState {
         controller: Option<ParameterValue>,
     ) -> ParameterValue {
         self.override_value = Some(override_value);
-        self.setting = false;
+        self.setting = None;
         self.controller = controller;
         self.retarget()
     }
@@ -318,7 +316,7 @@ impl SlotState {
 
     /// The layers composed: controller, else override, else base; the law; the clamp.
     pub(crate) fn resolved(&self) -> ParameterValue {
-        let base = self.controller.or(self.override_value).unwrap_or(self.base);
+        let base = self.controller.unwrap_or(self.automated());
         let composed = self
             .law
             .resolve(base, self.law.combine(self.modulation, self.expression));

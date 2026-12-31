@@ -1,7 +1,7 @@
 //! Runs on the audio thread.
 use super::Quantity;
 use crate::{
-    inserts::EqSettings,
+    inserts::{EqSections, EqSettings},
     node::kernels::{ControlIndex, PreparedNode},
     quantities::{Decibels, Hertz, NormalizedValue, ParameterValue, Resonance, SampleRate},
     voice::FormantFilterSettings,
@@ -112,42 +112,26 @@ pub(crate) fn eq(settings: EqSettings, rate: SampleRate) -> PreparedNode {
     }
 }
 
-fn eq_sections(settings: EqSettings, rate: SampleRate) -> [[f64; 5]; 3] {
+fn eq_sections(settings: EqSettings, rate: SampleRate) -> EqSections {
     let rate = f64::from(rate.as_f32());
-    let shelf = |hz: f32, db: f32, high: bool| {
-        let k = (std::f64::consts::PI * f64::from(hz) / rate).tan();
-        let gain = 10.0_f64.powf(f64::from(db) / 20.0);
+    let warped = |hz: Hertz| (std::f64::consts::PI * f64::from(hz.as_f32()) / rate).tan();
+    let shelf = |hz: Hertz, db: Decibels, high: bool| {
+        let k = warped(hz);
+        let gain = 10.0_f64.powf(f64::from(db.as_f32()) / 20.0);
         let (lo, hi) = if high { (1.0, gain) } else { (gain, 1.0) };
         [
             (hi + k * lo) / (1.0 + k),
             (k * lo - hi) / (1.0 + k),
-            0.0,
             (k - 1.0) / (k + 1.0),
-            0.0,
         ]
     };
-    let a = 10.0_f64.powf(f64::from(settings.mid_gain.as_f32()) / 40.0);
-    let (s, c) =
-        (std::f64::consts::TAU * f64::from(settings.mid_frequency.as_f32()) / rate).sin_cos();
-    let alpha = s / (2.0 * f64::from(settings.mid_q.as_f32()));
-    let denom = 1.0 + alpha / a;
-    [
-        shelf(
-            settings.low_frequency.as_f32(),
-            settings.low_gain.as_f32(),
-            false,
-        ),
-        [
-            (1.0 + alpha * a) / denom,
-            -2.0 * c / denom,
-            (1.0 - alpha * a) / denom,
-            -2.0 * c / denom,
-            (1.0 - alpha / a) / denom,
-        ],
-        shelf(
-            settings.high_frequency.as_f32(),
-            settings.high_gain.as_f32(),
-            true,
-        ),
-    ]
+    let gain = 10.0_f64.powf(f64::from(settings.mid_gain.as_f32()) / 40.0);
+    let g = warped(settings.mid_frequency);
+    let k = 1.0 / (f64::from(settings.mid_q.as_f32()) * gain);
+    let a1 = 1.0 / (1.0 + g * (g + k));
+    EqSections {
+        low: shelf(settings.low_frequency, settings.low_gain, false),
+        mid: [a1, g * a1, g * g * a1, k * (gain * gain - 1.0)],
+        high: shelf(settings.high_frequency, settings.high_gain, true),
+    }
 }
