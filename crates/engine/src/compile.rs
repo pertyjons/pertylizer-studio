@@ -147,6 +147,19 @@ pub(crate) fn compile_with(
     compile_with_issuer(ir, config, policy, issue_plan_id)
 }
 
+/// Compile an edited graph under the identity of the plan it would continue.
+///
+/// Two different plans then share an identity, so a slot of one is accepted by the other.
+/// [`crate::settings::SettingsUpdate`] is the only caller, and keeps the result only where
+/// every slot means the same in both.
+pub(crate) fn compile_as(
+    ir: &GraphIr,
+    config: &RenderConfig,
+    id: crate::plan::PlanId,
+) -> CompileOutcome {
+    compile_with_issuer(ir, config, ArenaPolicy::Reuse, || Some(id))
+}
+
 fn compile_with_issuer(
     ir: &GraphIr,
     config: &RenderConfig,

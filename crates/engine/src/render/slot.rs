@@ -127,6 +127,19 @@ impl SlotState {
         self.retarget()
     }
 
+    /// Replace the stored base. An override or a controller still masks it.
+    ///
+    /// An override equal to the old base follows it. A transport start writes the base of
+    /// every slot that nothing automates as an override, and a dragged dial leaves its last
+    /// value as one, which would otherwise hide every later edit.
+    pub(crate) fn set_base(&mut self, base: ParameterValue) {
+        if self.override_value == Some(self.base) {
+            self.override_value = Some(base);
+        }
+        self.base = base;
+        let _current = self.retarget();
+    }
+
     /// Set or clear the declared controller replacement without changing the override.
     pub(crate) fn control(&mut self, value: Option<ParameterValue>) -> ParameterValue {
         self.controller = value;

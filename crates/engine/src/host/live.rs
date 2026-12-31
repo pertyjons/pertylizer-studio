@@ -281,6 +281,21 @@ impl LiveInputStream {
             bytes,
         })
     }
+    /// The plan that plays, to prepare new settings against.
+    #[must_use]
+    pub fn shared_plan(&self) -> &std::sync::Arc<CompiledPlan> {
+        self.control.plan_arc()
+    }
+
+    /// Play on with new settings from the next quantum. Every voice and tail is kept.
+    pub fn adopt_settings(
+        &mut self,
+        update: &mut crate::settings::SettingsUpdate,
+    ) -> Result<(), crate::settings::StaleSettings> {
+        self.control.adopt_settings(update)?;
+        self.renderer.adopt_settings(update)
+    }
+
     /// Queue a MIDI 1 event, stamped as an arrival, with optional per-note articulation (`legato`,
     /// explicit `glide`, and `vibrato`). Resolves articulation coefficients off-thread
     /// against the target note slot's tuning and sample rate before admitting the cell.

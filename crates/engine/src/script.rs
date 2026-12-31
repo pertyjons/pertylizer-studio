@@ -1211,6 +1211,14 @@ impl PreparedScript {
     pub const fn canonical_identity(&self) -> Option<CanonicalScriptIdentity> {
         self.canonical_identity
     }
+    /// Take the values of `other` for the inputs that are constant in both.
+    pub(crate) fn take_constants(&mut self, other: &Self) {
+        for (input, held) in self.inputs.iter_mut().zip(&other.inputs) {
+            if let (PreparedInput::Constant(value), PreparedInput::Constant(held)) = (input, held) {
+                *value = *held;
+            }
+        }
+    }
     #[cfg(test)]
     pub(crate) fn dynamic_bytes_held(&self) -> usize {
         self.inputs.capacity() * size_of::<PreparedInput>()

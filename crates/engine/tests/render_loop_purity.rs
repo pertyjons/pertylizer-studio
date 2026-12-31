@@ -56,6 +56,7 @@ const REGION: &[&str] = &[
     "src/host/session/transfer/hot.rs",
     "src/host/session/transfer/replacement/running/hot.rs",
     "src/render/hot.rs",
+    "src/render/settings_hot.rs",
     "src/render/slot.rs",
     "src/observe/hot.rs",
     "src/observe/transport/hot.rs",
@@ -887,6 +888,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // counters, plus `new` on the checked time and count newtypes. Each is a field read
     // or a saturating add.
     let crate_accessors = [
+        // `SettingsUpdate`: one comparison of two pointers.
+        "replaces",
         // FftSizeOption::size is an exhaustive four-value match. Milliseconds::to_samples
         // multiplies by the stream rate and rounds to an integer sample count.
         "size",

@@ -1,0 +1,261 @@
+use super::*;
+use crate::{
+    compile::compile,
+    ir::{ExecutionScope, IrNodeKind, NodeId, PortId, SignalDomain},
+    node::tests::every_kind,
+    profile::HostProfile,
+    quantities::{
+        Amplitude, Decibels, DelayFeedback, DelayTime, Hertz, NormalizedValue, SampleRate,
+    },
+    render::{AudioBlockMut, PreparedRenderer, Renderer, TimedEvents},
+    stream::StreamControl,
+    tests::render_allocation::count_allocs,
+    time::{FrameCount, PlanPosition, SampleTime, StreamAnchor},
+};
+
+const SOURCE: NodeId = NodeId::new(1);
+const SUBJECT: NodeId = NodeId::new(2);
+const OUTPUT: NodeId = NodeId::new(3);
+
+fn config() -> RenderConfig {
+    let rate = SampleRate::new(48_000.0).unwrap();
+    let block = FrameCount::new(512);
+    RenderConfig::new(HostProfile::harness(rate, block, ChannelLayout::Stereo).unwrap())
+}
+
+/// `source` through `subject` into the output.
+fn chain(source: IrNodeKind, subject: IrNodeKind) -> GraphIr {
+    let first = PortId::FIRST;
+    GraphIr::builder()
+        .node(SOURCE, source, ExecutionScope::Global)
+        .node(SUBJECT, subject, ExecutionScope::Global)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect((SOURCE, first), (SUBJECT, first), SignalDomain::Audio)
+        .connect((SUBJECT, first), (OUTPUT, first), SignalDomain::Audio)
+        .build()
+        .unwrap()
+}
+
+/// A sine into the output, and `subject` connected to nothing.
+fn beside(subject: IrNodeKind) -> GraphIr {
+    let first = PortId::FIRST;
+    GraphIr::builder()
+        .node(SOURCE, sine(), ExecutionScope::Global)
+        .node(SUBJECT, subject, ExecutionScope::Global)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect((SOURCE, first), (OUTPUT, first), SignalDomain::Audio)
+        .build()
+        .unwrap()
+}
+
+fn sine() -> IrNodeKind {
+    IrNodeKind::Sine {
+        frequency: Hertz::new(440.0).unwrap(),
+        amplitude: Amplitude::new(0.5).unwrap(),
+    }
+}
+
+struct Playing {
+    plan: Arc<CompiledPlan>,
+    renderer: PreparedRenderer,
+}
+
+impl Playing {
+    fn start(ir: &GraphIr) -> Self {
+        let plan = Arc::new(compile(ir, &config()).into_plan().unwrap());
+        let anchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
+        let (_, renderer) = StreamControl::open_shared(Arc::clone(&plan), anchor).unwrap();
+        Self { plan, renderer }
+    }
+
+    fn update(&self, ir: &GraphIr) -> Result<SettingsUpdate, SettingsRefusal> {
+        SettingsUpdate::prepare(&self.plan, ir, &config())
+    }
+
+    fn change(&mut self, ir: &GraphIr) {
+        let mut update = self.update(ir).unwrap();
+        self.renderer.adopt_settings(&mut update).unwrap();
+        self.plan = Arc::clone(update.plan());
+    }
+
+    /// The left side of `quanta` quanta.
+    fn render(&mut self, quanta: usize) -> Vec<f32> {
+        let mut heard = Vec::new();
+        for _ in 0..quanta {
+            let mut block = [0.0; 128];
+            let output = AudioBlockMut::new(&mut block, 64, ChannelLayout::Stereo).unwrap();
+            self.renderer.render(output, TimedEvents::EMPTY).unwrap();
+            heard.extend(block.iter().step_by(2));
+        }
+        heard
+    }
+}
+
+fn eq(mid: f32) -> IrNodeKind {
+    let mut kind = every_kind()
+        .into_iter()
+        .find(|kind| matches!(kind, IrNodeKind::Eq { .. }))
+        .unwrap();
+    let IrNodeKind::Eq { settings } = &mut kind else {
+        unreachable!()
+    };
+    settings.mid_frequency = Hertz::new(mid).unwrap();
+    settings.mid_gain = Decibels::new(12.0).unwrap();
+    kind
+}
+
+fn delay(feedback: f32, mix: f32) -> IrNodeKind {
+    IrNodeKind::Delay {
+        sync_division: None,
+        mode: crate::inserts::DelayMode::Stereo,
+        time_left: DelayTime::new(0.05).unwrap(),
+        time_right: DelayTime::new(0.05).unwrap(),
+        feedback: DelayFeedback::new(feedback).unwrap(),
+        mix: NormalizedValue::new(mix).unwrap(),
+        tone: NormalizedValue::FULL,
+    }
+}
+
+#[test]
+fn a_changed_eq_frequency_reaches_the_sound_and_keeps_the_filter_memory() {
+    let (before, after) = (chain(sine(), eq(440.0)), chain(sine(), eq(3000.0)));
+    let mut changed = Playing::start(&before);
+    let mut fresh = Playing::start(&after);
+    let mut kept = Playing::start(&before);
+    assert_eq!(changed.render(20), kept.render(20));
+    let _ = fresh.render(20);
+    changed.change(&after);
+    let _ = (changed.render(200), fresh.render(200), kept.render(200));
+    let (changed, fresh, kept) = (changed.render(8), fresh.render(8), kept.render(8));
+    let distance = |a: &[f32], b: &[f32]| {
+        let pairs = a.iter().zip(b);
+        pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+    };
+    assert!(distance(&changed, &fresh) < 1e-4);
+    assert!(distance(&changed, &kept) > 0.1);
+}
+
+#[test]
+fn an_echo_in_the_delay_line_survives_a_change() {
+    let impulse = IrNodeKind::Impulse {
+        position: PlanPosition::ZERO,
+    };
+    let mut playing = Playing::start(&chain(impulse, delay(0.5, 1.0)));
+    let _ = playing.render(10);
+    playing.change(&chain(impulse, delay(0.9, 1.0)));
+    let heard = playing.render(120);
+    let echoes: Vec<f32> = heard.iter().copied().filter(|v| v.abs() > 0.2).collect();
+    // The first echo was in the line already. Later ones use the new feedback.
+    assert!(echoes.len() >= 2, "{echoes:?}");
+}
+
+#[test]
+fn a_value_with_a_slot_changes_in_the_slot_too() {
+    let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.0)));
+    let after = chain(sine(), delay(0.5, 1.0));
+    let update = playing.update(&after).unwrap();
+    assert_eq!(update.rows.len(), 1);
+    playing.change(&after);
+    let _ = playing.render(200);
+    let mut fresh = Playing::start(&after);
+    let _ = fresh.render(200);
+    assert_eq!(playing.render(4), fresh.render(4));
+}
+
+#[test]
+fn what_a_running_state_cannot_follow_is_refused() {
+    for kind in every_kind() {
+        let mut other = kind;
+        match &mut other {
+            IrNodeKind::Wavetable { settings } => {
+                settings.bank = crate::voice::WavetableSelect::Digital;
+            }
+            IrNodeKind::RandomGates { settings } => {
+                settings.seed = crate::voice::VoiceNoiseSeed::new(43);
+            }
+            _ => continue,
+        }
+        let refused = Playing::start(&beside(kind)).update(&beside(other));
+        match (kind, refused) {
+            (IrNodeKind::Wavetable { .. }, Err(SettingsRefusal::History(name))) => {
+                assert_eq!(name.to_string(), "Wavetable");
+            }
+            (IrNodeKind::RandomGates { .. }, Err(SettingsRefusal::State(name))) => {
+                assert_eq!(name.to_string(), "RandomGates");
+            }
+            (kind, outcome) => panic!("{kind:?}: {outcome:?}"),
+        }
+    }
+}
+
+#[test]
+fn another_structure_is_refused() {
+    let playing = Playing::start(&chain(sine(), eq(440.0)));
+    for other in [beside(eq(440.0)), chain(sine(), delay(0.5, 0.5))] {
+        let refused = playing.update(&other);
+        assert!(matches!(refused, Err(SettingsRefusal::Structure)));
+    }
+}
+
+#[test]
+fn settings_for_an_earlier_plan_are_stale() {
+    let mut playing = Playing::start(&chain(sine(), eq(440.0)));
+    let mut late = playing.update(&chain(sine(), eq(500.0))).unwrap();
+    playing.change(&chain(sine(), eq(600.0)));
+    assert_eq!(
+        playing.renderer.adopt_settings(&mut late),
+        Err(StaleSettings)
+    );
+}
+
+#[test]
+fn the_exchange_neither_allocates_nor_frees() {
+    let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.2)));
+    let mut update = playing.update(&chain(sine(), delay(0.6, 0.4))).unwrap();
+    // The renderer then holds the last count of neither plan.
+    drop(std::mem::replace(
+        &mut playing.plan,
+        Arc::clone(update.plan()),
+    ));
+    let count = count_allocs(|| playing.renderer.adopt_settings(&mut update).unwrap());
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn an_override_left_by_a_start_or_a_drag_follows_the_new_base() {
+    use crate::{
+        ir::parameters,
+        quantities::ParameterValue,
+        render::{EventEnvelope, EventPayload, TimedEvent},
+        time::TimeSource,
+    };
+    let write = |playing: &mut Playing, value: f32| {
+        let slot = playing
+            .plan
+            .resolve_parameter(SUBJECT, parameters::DELAY_MIX)
+            .unwrap();
+        let envelope = EventEnvelope::new(
+            playing.renderer.epoch(),
+            playing.renderer.clock(),
+            TimeSource::Compiled,
+        );
+        let value = ParameterValue::new(value).unwrap();
+        let events = [TimedEvent::new(
+            envelope,
+            EventPayload::SetParameter { slot, value },
+        )];
+        let mut block = [0.0; 128];
+        let output = AudioBlockMut::new(&mut block, 64, ChannelLayout::Stereo).unwrap();
+        let events = TimedEvents::new(&events);
+        playing.renderer.render(output, events).unwrap();
+    };
+    for (written, heard) in [(0.25, 1.0), (0.5, 0.5)] {
+        let mut playing = Playing::start(&chain(sine(), delay(0.5, 0.25)));
+        let _ = playing.render(1);
+        write(&mut playing, written);
+        playing.change(&chain(sine(), delay(0.5, 1.0)));
+        let mut expected = Playing::start(&chain(sine(), delay(0.5, heard)));
+        let _ = (playing.render(200), expected.render(202));
+        assert_eq!(playing.render(4), expected.render(4), "written {written}");
+    }
+}

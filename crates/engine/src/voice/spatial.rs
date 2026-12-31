@@ -248,6 +248,11 @@ impl Default for SpatialPannerState {
     }
 }
 impl SpatialPannerState {
+    /// Derive the targets again at the next update. The smoothers run on.
+    pub(crate) fn settings_changed(&mut self) {
+        self.last_cv = [f32::NAN; 4];
+    }
+
     pub(crate) fn update(
         &mut self,
         settings: SpatialPannerSettings,

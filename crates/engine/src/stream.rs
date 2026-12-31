@@ -578,6 +578,18 @@ impl StreamControl {
         Ok((control, renderer))
     }
 
+    /// Follow the renderer to the plan of `update`.
+    pub(crate) fn adopt_settings(
+        &mut self,
+        update: &crate::settings::SettingsUpdate,
+    ) -> Result<(), crate::settings::StaleSettings> {
+        if !update.replaces(&self.plan) {
+            return Err(crate::settings::StaleSettings);
+        }
+        self.plan = Arc::clone(update.plan());
+        Ok(())
+    }
+
     /// Only an isolated compiled producer may retire its notes with a stopped owner.
     /// Any declared external range, adopted ingress or uncollected activation refuses;
     /// no live offer can enter the private session control during readmission.

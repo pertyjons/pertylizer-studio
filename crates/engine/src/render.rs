@@ -1389,6 +1389,9 @@ impl PreparedRenderer {
 /// which the counting-allocator test can see for the three that do not allocate.
 mod hot;
 
+/// The exchange of settings, in the scanned region too.
+mod settings_hot;
+
 /// The parameter slot, inside the scanned region for the reason its header gives.
 pub(crate) mod slot;
 

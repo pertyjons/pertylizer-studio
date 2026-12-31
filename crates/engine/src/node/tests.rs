@@ -4,7 +4,7 @@ use crate::time::PlanPosition;
 
 mod derived_facts;
 mod every_kind;
-pub(super) use every_kind::*;
+pub(crate) use every_kind::*;
 mod robustness;
 mod settings;
 

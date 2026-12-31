@@ -1933,6 +1933,24 @@ pub enum Playback {
 }
 
 impl NodeState {
+    /// Whether every setting in the state is read again from the slots each quantum, so
+    /// that a state begun under other settings follows new ones.
+    pub(crate) const fn follows_slots(&self) -> bool {
+        matches!(
+            self,
+            Self::Filter { .. } | Self::Distortion { .. } | Self::Delay { .. }
+        )
+    }
+
+    /// Forget what was derived from the settings and kept, after they have changed.
+    pub(crate) fn settings_changed(&mut self) {
+        match self {
+            Self::ModalResonator { dirty, .. } => *dirty = true,
+            Self::SpatialPanner(state) => state.settings_changed(),
+            _ => {}
+        }
+    }
+
     /// The state a prepared node starts in.
     #[must_use]
     pub fn initial(prepared: &PreparedNode) -> Self {

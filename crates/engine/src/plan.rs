@@ -2237,6 +2237,34 @@ impl CompiledPlan {
         &self.prepared_nodes
     }
 
+    /// Whether `running` becomes this plan by an exchange of settings alone.
+    ///
+    /// Everything that a slot, an index or a buffer depends on must be equal. The fields
+    /// put aside are the values themselves and the figures derived from them for a report.
+    pub(crate) fn differs_only_in_settings(&self, running: &Self) -> bool {
+        let mut probe = self.clone();
+        probe.prepared_nodes.clone_from(&running.prepared_nodes);
+        probe.predicted_quantum_cost_ratio = running.predicted_quantum_cost_ratio;
+        for (new, old) in probe
+            .parameter_targets
+            .iter_mut()
+            .zip(&running.parameter_targets)
+        {
+            new.base = old.base;
+        }
+        for (new, old) in probe.node_timings.iter_mut().zip(&running.node_timings) {
+            new.1.tail = old.1.tail;
+        }
+        for (new, old) in probe
+            .prepared_scripts
+            .iter_mut()
+            .zip(&running.prepared_scripts)
+        {
+            new.take_constants(old);
+        }
+        probe == *running && self.prepared_nodes.len() == running.prepared_nodes.len()
+    }
+
     /// Every authored node's declared timing at this plan's rate, in ascending node identity
     /// (`SOUND-INV-033`): what a node's kind imposes on its path and keeps across quanta.
     pub fn node_timings(&self) -> &[(crate::ir::NodeId, crate::node::NodeTiming)] {

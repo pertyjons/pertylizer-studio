@@ -1,7 +1,7 @@
 //! One declaration of every node kind.
 use super::*;
 
-pub(in super::super::super) fn every_kind() -> Vec<IrNodeKind> {
+pub(crate) fn every_kind() -> Vec<IrNodeKind> {
     vec![
         IrNodeKind::Script {
             program: crate::script::ScriptRef::new(0),

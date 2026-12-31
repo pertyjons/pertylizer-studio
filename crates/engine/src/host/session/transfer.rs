@@ -141,7 +141,38 @@ pub struct SessionAudio {
     running_transition: bool,
 }
 
+/// Why a session did not take new settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SettingsNotTaken {
+    /// A command or a new plan is on its way with values of the old settings. Try again
+    /// after the next block.
+    #[error("a transport change is on its way")]
+    Busy,
+    #[error(transparent)]
+    Stale(#[from] crate::settings::StaleSettings),
+}
+
 impl SessionControl {
+    /// The plan that plays, to prepare new settings against.
+    #[must_use]
+    pub fn shared_plan(&self) -> &std::sync::Arc<CompiledPlan> {
+        self.control.plan_arc()
+    }
+
+    /// Play on with new settings from the next quantum. Every voice and tail is kept.
+    pub fn adopt_settings(
+        &mut self,
+        audio: &mut SessionAudio,
+        update: &mut crate::settings::SettingsUpdate,
+    ) -> Result<(), SettingsNotTaken> {
+        if self.has_outstanding() || self.replacement.is_some() || audio.running_transition {
+            return Err(SettingsNotTaken::Busy);
+        }
+        audio.renderer.adopt_settings(update)?;
+        self.control.adopt_settings(update)?;
+        Ok(())
+    }
+
     pub(super) fn check_profile(
         plan: &CompiledPlan,
         profile: &HostProfile,

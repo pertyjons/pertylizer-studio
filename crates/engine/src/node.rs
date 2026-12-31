@@ -8728,4 +8728,4 @@ pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) 
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

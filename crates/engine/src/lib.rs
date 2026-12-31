@@ -118,6 +118,7 @@ pub mod report;
 pub mod sample;
 pub mod schedule;
 pub mod script;
+pub mod settings;
 mod spectral;
 pub mod stream;
 pub mod tempo;
