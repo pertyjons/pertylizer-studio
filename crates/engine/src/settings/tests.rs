@@ -265,6 +265,24 @@ fn only_automation_masks_a_new_setting() {
     }
 }
 
+/// A seek to before the first point of a lane plays the setting, also after an exchange.
+#[test]
+fn what_a_lane_wrote_does_not_return_after_a_seek() {
+    use crate::{node::*, quantities::ParameterValue, render::slot::SlotState};
+    let value = |value| ParameterValue::new(value).unwrap();
+    let mut slot = SlotState::prepared(
+        ModulationLaw::NormalizedAdditive,
+        ParameterUnit::NormalizedValue,
+        Smoothing::None,
+        value(0.25),
+    );
+    let _ = slot.write_override(value(0.8));
+    slot.seed();
+    let _ = slot.write_setting(value(0.25));
+    slot.set_base(value(0.5));
+    assert_eq!(slot.automated(), value(0.5));
+}
+
 /// A narrow and loud peak that jumps while it rings. Each place is stable by itself, and the
 /// jump between them must be too.
 #[test]

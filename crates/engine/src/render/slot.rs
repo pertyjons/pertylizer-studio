@@ -199,7 +199,9 @@ impl SlotState {
 
     /// Mark the slot so that its next write is a step: an adoption's catch-up seeds the
     /// segment with current equal to target and nothing remaining (`SOUND-INV-024`).
+    /// What a lane wrote belongs to the place that was left.
     pub(crate) fn seed(&mut self) {
+        self.override_value = None;
         self.seed_next = true;
         self.seed_prepass = true;
     }
