@@ -852,8 +852,10 @@ pub enum PreparedNode {
     },
     /// Prepared equalizer mix and normalized filter coefficients.
     Eq {
-        /// Fraction of equalized audio in the output.
-        mix: NormalizedValue,
+        /// Authored controls.
+        settings: crate::inserts::EqSettings,
+        /// The rate that the coefficients are for.
+        rate: SampleRate,
         /// Low shelf, mid peak and high shelf in transposed direct form II.
         sections: [[f64; 5]; 3],
     },
@@ -2751,6 +2753,9 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
+        PreparedNode::Eq { .. } | PreparedNode::FormantFilter { .. } => {
+            crate::node::driven::hot::base(prepared, control)
+        }
         PreparedNode::Reverb { settings, .. } => {
             (control == REVERB_MIX).then_some(ParameterValue::from_level(settings.mix))
         }
@@ -2793,7 +2798,6 @@ pub(crate) fn authored_value(
         | PreparedNode::ModalResonator { .. }
         | PreparedNode::BbdDelay { .. }
         | PreparedNode::Chorus { .. }
-        | PreparedNode::Eq { .. }
         | PreparedNode::Limiter { .. }
         | PreparedNode::ReverseGateReverb { .. }
         | PreparedNode::ShimmerReverb { .. }
@@ -2808,7 +2812,6 @@ pub(crate) fn authored_value(
         | PreparedNode::BodyResonance { .. }
         | PreparedNode::VectorMixer { .. }
         | PreparedNode::LadderFilter { .. }
-        | PreparedNode::FormantFilter { .. }
         | PreparedNode::DriftGenerator { .. }
         | PreparedNode::AmFormant { .. }
         | PreparedNode::Noise { .. }
@@ -5428,10 +5431,16 @@ pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
 
 /// Two first-order bilinear shelves and an RBJ peaking mid band.
 pub fn eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::Eq { mix, sections }, NodeState::Eq { memory }) = (prepared, state) else {
+    let (
+        PreparedNode::Eq {
+            settings, sections, ..
+        },
+        NodeState::Eq { memory },
+    ) = (prepared, state)
+    else {
         return;
     };
-    stereo_insert_frames(io, mix.as_f32(), |dry, reset, _, _| {
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
         if reset {
             *memory = [[[0.0; 2]; 3]; 2];
         }

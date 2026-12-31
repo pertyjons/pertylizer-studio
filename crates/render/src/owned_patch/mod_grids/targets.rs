@@ -152,7 +152,8 @@ pub(super) fn node_mod_spec(
         (NodeDefinition::GranularFx(_), "freeze") => {
             (parameters::GRANULAR_FX_FREEZE, ModulationUnit::Boolean, 1.0)
         }
-        _ => return Err(unknown_parameter(selector)),
+        (definition, key) => crate::owned_patch::driven::modulation(definition, key)
+            .ok_or_else(|| unknown_parameter(selector))?,
     })
 }
 

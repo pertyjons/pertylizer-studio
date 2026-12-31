@@ -8,6 +8,7 @@ use perty_project::authoring::{
     },
     parameter_fields::{ParameterOwner, nodes},
 };
+use perty_project::{assets::CanonicalAssets, document::ProjectCandidate};
 use perty_render::owned_patch::jobs::audition::{Audition, CutoffControls};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -22,8 +23,15 @@ pub(super) fn service(path: &PathBuf) -> Result<ApplicationCore, Box<dyn std::er
     else {
         return Err("not a native project".into());
     };
-    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
-        .open(document.into_candidate(), assets)?;
+    editable(document.into_candidate(), assets)
+}
+
+/// The song as an editor holds it.
+pub(super) fn editable(
+    song: ProjectCandidate,
+    assets: CanonicalAssets,
+) -> Result<ApplicationCore, Box<dyn std::error::Error>> {
+    let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1)).open(song, assets)?;
     let limits = ApplicationLimits {
         operations: OperationCount::new(64),
         document_bytes: DocumentByteCount::new(1 << 30),

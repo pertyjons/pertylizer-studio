@@ -1,6 +1,7 @@
 //! Compile captured native graphs and report unsupported fields before execution.
 mod cables;
 mod convert;
+mod driven;
 mod fault;
 mod limits;
 mod lower;

@@ -254,6 +254,7 @@ impl LiveParameterTable {
             ParameterUnit::Seconds => raw >= 0.0,
             ParameterUnit::DelayFeedback => (0.0..=0.95).contains(&raw),
             ParameterUnit::DelayTime => (0.001..=2.0).contains(&raw),
+            ParameterUnit::Decibels => (-48.0..=48.0).contains(&raw),
             ParameterUnit::Cents => true,
             ParameterUnit::Gate => raw == 0.0 || raw == 1.0,
             ParameterUnit::QualityFactor => raw > 0.0,

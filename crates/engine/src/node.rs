@@ -109,6 +109,8 @@ pub enum ParameterUnit {
     /// A delay's time in `[0.001, 2]` seconds, V1's own domain, held there by the slot
     /// (`SOUND-INV-033`).
     DelayTime,
+    /// A gain in decibels, from -48 to 48.
+    Decibels,
 }
 
 /// How long a parameter takes to reach a new resolved value — `SOUND-INV-024`'s
@@ -301,6 +303,8 @@ pub enum ParameterDefault {
     DelayFeedback(crate::quantities::DelayFeedback),
     /// A delay's time (`SOUND-INV-033`).
     DelayTime(crate::quantities::DelayTime),
+    /// A gain in decibels.
+    Decibels(crate::quantities::Decibels),
 }
 
 impl ParameterDefault {
@@ -320,6 +324,7 @@ impl ParameterDefault {
             Self::Seconds(_) => ParameterUnit::Seconds,
             Self::DelayFeedback(_) => ParameterUnit::DelayFeedback,
             Self::DelayTime(_) => ParameterUnit::DelayTime,
+            Self::Decibels(_) => ParameterUnit::Decibels,
         }
     }
 
@@ -339,6 +344,7 @@ impl ParameterDefault {
             Self::Seconds(value) => value.as_f32(),
             Self::DelayFeedback(value) => value.as_f32(),
             Self::DelayTime(value) => value.as_f32(),
+            Self::Decibels(value) => value.as_f32(),
         }
     }
 
@@ -362,6 +368,7 @@ impl ParameterDefault {
                 crate::quantities::ParameterValue::from_delay_feedback(value)
             }
             Self::DelayTime(value) => crate::quantities::ParameterValue::from_delay_time(value),
+            Self::Decibels(value) => crate::quantities::ParameterValue::from_decibels(value),
         }
     }
 }
@@ -4115,45 +4122,6 @@ static CHORUS: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<(crate::inserts::ChorusSettings, SampleRate, usize)>() as u64,
     state_bytes: size_of::<(usize, f32)>() as u64,
 };
-fn eq_sections(settings: crate::inserts::EqSettings, rate: SampleRate) -> [[f64; 5]; 3] {
-    let rate = f64::from(rate.as_f32());
-    let shelf = |hz: f32, db: f32, high: bool| {
-        let k = (std::f64::consts::PI * f64::from(hz) / rate).tan();
-        let gain = 10.0_f64.powf(f64::from(db) / 20.0);
-        let (lo, hi) = if high { (1.0, gain) } else { (gain, 1.0) };
-        [
-            (hi + k * lo) / (1.0 + k),
-            (k * lo - hi) / (1.0 + k),
-            0.0,
-            (k - 1.0) / (k + 1.0),
-            0.0,
-        ]
-    };
-    let a = 10.0_f64.powf(f64::from(settings.mid_gain.as_f32()) / 40.0);
-    let (s, c) =
-        (std::f64::consts::TAU * f64::from(settings.mid_frequency.as_f32()) / rate).sin_cos();
-    let alpha = s / (2.0 * f64::from(settings.mid_q.as_f32()));
-    let denom = 1.0 + alpha / a;
-    [
-        shelf(
-            settings.low_frequency.as_f32(),
-            settings.low_gain.as_f32(),
-            false,
-        ),
-        [
-            (1.0 + alpha * a) / denom,
-            -2.0 * c / denom,
-            (1.0 - alpha * a) / denom,
-            -2.0 * c / denom,
-            (1.0 - alpha / a) / denom,
-        ],
-        shelf(
-            settings.high_frequency.as_f32(),
-            settings.high_gain.as_f32(),
-            true,
-        ),
-    ]
-}
 fn prepare_eq(
     node: NodeId,
     kind: IrNodeKind,
@@ -4189,23 +4157,20 @@ fn prepare_eq(
     {
         return Err(insert_range(node, "high_frequency"));
     }
-    Ok(PreparedNode::Eq {
-        mix: settings.mix,
-        sections: eq_sections(settings, ctx.rate),
-    })
+    Ok(driven::hot::eq(settings, ctx.rate))
 }
 static EQ: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Eq,
     name: "eq",
     kernel: kernels::EQ,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::EQ,
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_eq,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(NormalizedValue, [[f64; 5]; 3])>() as u64,
+    prepared_bytes: size_of::<(crate::inserts::EqSettings, SampleRate, [[f64; 5]; 3])>() as u64,
     state_bytes: size_of::<([[[f64; 2]; 3]; 2],)>() as u64,
 };
 fn limiter_line(settings: crate::inserts::LimiterSettings, rate: SampleRate) -> usize {
@@ -4888,7 +4853,7 @@ static FORMANT_FILTER: NodeDeclaration = NodeDeclaration {
     name: "formant_filter",
     kernel: kernels::FORMANT_FILTER,
     ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::FORMANT_FILTER,
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -8756,5 +8721,6 @@ pub(crate) fn same_tables(old: &kernels::PreparedNode, new: &kernels::PreparedNo
     }
 }
 
+pub mod driven;
 #[cfg(test)]
 pub(crate) mod tests;

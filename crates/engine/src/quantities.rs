@@ -828,6 +828,10 @@ impl ParameterValue {
 
     /// A quality factor as the value a control write carries. Infallible: finite by
     /// construction (`P07-S002`).
+    pub const fn from_decibels(gain: Decibels) -> Self {
+        Self(gain.as_f32())
+    }
+
     pub const fn from_resonance(resonance: Resonance) -> Self {
         Self(resonance.0)
     }

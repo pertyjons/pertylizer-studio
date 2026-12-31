@@ -153,6 +153,6 @@ pub(in super::super) fn physical_field(
             ModulationUnit::Normalized,
             1.0,
         ),
-        _ => return None,
+        _ => return crate::owned_patch::driven::modulation(def, key),
     })
 }

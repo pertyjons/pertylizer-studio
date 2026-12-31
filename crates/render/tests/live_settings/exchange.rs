@@ -8,7 +8,7 @@ use perty_project::{
 use perty_render::owned_patch::jobs::{ArrangementPlayback, SettingsAttempt};
 use std::collections::BTreeMap;
 
-fn render(song: &mut ArrangementPlayback, blocks: usize) -> Result<Vec<f32>, JobError> {
+pub(super) fn render(song: &mut ArrangementPlayback, blocks: usize) -> Result<Vec<f32>, JobError> {
     let mut pcm = vec![0.0; blocks * 512];
     for block in pcm.chunks_mut(512) {
         let _progress = song.render(block, false)?;

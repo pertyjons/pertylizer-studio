@@ -71,6 +71,7 @@ const REGION: &[&str] = &[
     "src/host/live/hot.rs",
     "src/host/live/parameter_hot.rs",
     "src/node/kernels.rs",
+    "src/node/driven/hot.rs",
     "src/inserts.rs",
     "src/convolution.rs",
     "src/voice/math_oscillator.rs",
@@ -775,6 +776,17 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "from_amplitude",
         "from_gain",
         "from_cents",
+        "from_decibels",
+        "from_resonance",
+        // A closure in `eq_sections`, which computes five numbers.
+        "shelf",
+        // The table of driven settings. `held` and `highest` are checked constructors and a
+        // multiplication, `ident` is a macro fragment, and `build` stands for `eq` or
+        // `formant_filter`, both in the scanned file.
+        "held",
+        "highest",
+        "ident",
+        "build",
         // `detuned_ratios` fills a fixed array with one `exp2` per voice. It runs once per
         // quantum, and only while automation holds the detune away from its authored value.
         "detuned_ratios",

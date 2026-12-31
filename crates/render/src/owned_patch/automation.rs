@@ -28,7 +28,8 @@ use segments::{
     first_staggered_sample, staggered_sample_count,
 };
 use targets::{resolve_absolute_target, resolve_clip_lane};
-use values::{ValueMap, evaluate_curve, find_authored_node, node_parameter};
+pub(super) use values::ValueMap;
+use values::{evaluate_curve, find_authored_node, node_parameter};
 
 /// Steps of automation curves written in one quantum. More curves than this take
 /// turns, so that they stay cheap to play.

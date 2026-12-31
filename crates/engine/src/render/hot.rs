@@ -2064,6 +2064,12 @@ impl PreparedRenderer {
                         .map_or(crate::time::VoiceAssignments::default(), |mark| {
                             mark.assignments
                         });
+                    let driven = crate::node::driven::hot::record(
+                        prepared,
+                        ramps,
+                        step.processing_rate.quantum(),
+                    );
+                    let prepared = driven.as_ref().unwrap_or(prepared);
                     step.kernel().run(prepared, state, &mut io);
                 }
                 PlanOp::CaptureModulation { slot, source } => {

@@ -2,7 +2,7 @@
 use super::*;
 
 #[derive(Clone, Copy)]
-pub(super) enum ValueMap {
+pub(in crate::owned_patch) enum ValueMap {
     /// Direct `[0, 1]` linear value.
     Unit,
     /// Linear amplitude scaled to `[0, 2]` (master/instance/patch trim).
@@ -188,6 +188,7 @@ pub(super) fn node_parameter(
         (NodeDefinition::GranularFx(_), "freeze") => {
             (parameters::GRANULAR_FX_FREEZE, ValueMap::Bool)
         }
-        _ => return Err(unsupported(node.id, "automation node parameter")),
+        (definition, key) => crate::owned_patch::driven::automation(definition, key)
+            .ok_or_else(|| unsupported(node.id, "automation node parameter"))?,
     })
 }

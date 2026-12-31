@@ -154,6 +154,7 @@ fn instrument_destinations_agree_with_native_insert_lowering() {
 #[test]
 fn script_field_offers_resolve_to_the_expected_core_parameters() {
     use perty_engine::ir::parameters;
+    use perty_engine::node::{NodeKindId, driven::field};
     use perty_project::{
         authoring::parameter_domains,
         mod_matrix::ModulationParameterLayer,
@@ -162,6 +163,7 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
         },
         values::ParameterKey,
     };
+    let driven = |kind, name| field(kind, name).unwrap().0;
     let mut expected = std::collections::BTreeMap::from([
         (("filter", "cutoff"), parameters::FILTER_CUTOFF),
         (("filter", "resonance"), parameters::FILTER_RESONANCE),
@@ -179,6 +181,39 @@ fn script_field_offers_resolve_to_the_expected_core_parameters() {
             parameters::ENVELOPE_VELOCITY_SENSITIVITY,
         ),
         (("sampler", "level"), parameters::SAMPLER_LEVEL),
+        (
+            ("eq", "low_frequency"),
+            driven(NodeKindId::Eq, "low_frequency"),
+        ),
+        (("eq", "low_gain"), driven(NodeKindId::Eq, "low_gain")),
+        (
+            ("eq", "mid_frequency"),
+            driven(NodeKindId::Eq, "mid_frequency"),
+        ),
+        (("eq", "mid_gain"), driven(NodeKindId::Eq, "mid_gain")),
+        (("eq", "mid_q"), driven(NodeKindId::Eq, "mid_q")),
+        (
+            ("eq", "high_frequency"),
+            driven(NodeKindId::Eq, "high_frequency"),
+        ),
+        (("eq", "high_gain"), driven(NodeKindId::Eq, "high_gain")),
+        (("eq", "mix"), driven(NodeKindId::Eq, "mix")),
+        (
+            ("formant_filter", "vowel"),
+            driven(NodeKindId::FormantFilter, "vowel"),
+        ),
+        (
+            ("formant_filter", "cutoff"),
+            driven(NodeKindId::FormantFilter, "cutoff"),
+        ),
+        (
+            ("formant_filter", "resonance"),
+            driven(NodeKindId::FormantFilter, "resonance"),
+        ),
+        (
+            ("formant_filter", "mix"),
+            driven(NodeKindId::FormantFilter, "mix"),
+        ),
         (
             ("sampler", "velocity_sensitivity"),
             parameters::SAMPLER_VELOCITY_SENSITIVITY,

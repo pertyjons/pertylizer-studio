@@ -1,0 +1,223 @@
+//! A setting that its kernel reads from the prepared record, moved by every kind of source.
+use super::{exchange::render, fields::editable, *};
+use perty_core::units::DeviceSampleRate;
+use perty_project::{
+    assets::CanonicalAssets,
+    authoring::{operations::AtomicEdit, parameter_fields::ParameterOwner},
+    document::ProjectCandidate,
+    identity::NodeId,
+};
+use perty_render::owned_patch::jobs::{ArrangementPlayback, SettingsAttempt};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const RATE: DeviceSampleRate = DeviceSampleRate::DVD_QUALITY;
+
+type Failure = Box<dyn std::error::Error>;
+
+/// Two notes through a formant filter in each voice and an equalizer after them. Nothing
+/// moves either.
+fn song() -> Result<Value, Failure> {
+    let bytes = include_bytes!("../../../../fixtures/native-projects/mod-matrix.ptz.zip");
+    let DecodedArchive::Native { document, .. } =
+        archive::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT)?
+    else {
+        return Err("not a native project".into());
+    };
+    let mut song = serde_json::to_value(document.into_candidate())?;
+    song["allocation"]["high_water"] = json!("60");
+    let nodes = &mut song["instruments"][0]["patch"]["graph"]["nodes"];
+    nodes[2]["definition"]["stereo_output"]["limiter_enabled"] = json!(false);
+    nodes[4]["definition"] = json!({"formant_filter": {
+        "vowel": 0.2, "cutoff": 1000.0, "resonance": 0.3, "mix": 0.4,
+    }});
+    route(nodes, "20", "cutoff", 0.0);
+    song["instruments"][0]["channel"]["inserts"]["nodes"] = json!([{
+        "id": "39", "description": "", "definition": {"eq": {
+            "low_frequency": 100.0, "low_gain": 0.0,
+            "mid_frequency": 440.0, "mid_gain": 6.0, "mid_q": 2.0,
+            "high_frequency": 6000.0, "high_gain": 0.0, "mix": 1.0,
+        }},
+    }]);
+    song["instruments"][0]["channel"]["insert_order"] = json!(["39"]);
+    song["editor"]["note_lanes"] = json!([]);
+    Ok(song)
+}
+
+fn route(nodes: &mut Value, source: &str, field: &str, amount: f32) {
+    let slot = &mut nodes[6]["definition"]["mod_matrix"]["slots"][0];
+    slot["source"]["signal"]["node"] = json!(source);
+    slot["destination"]["parameter"]["native"] = json!(field);
+    slot["amount"] = json!(amount);
+}
+
+fn open(song: &Value) -> Result<ProjectSnapshot, Failure> {
+    let song: ProjectCandidate = serde_json::from_value(song.clone())?;
+    let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
+    Ok(registry.open(song, CanonicalAssets::default())?.snapshot())
+}
+
+fn play(song: &Value) -> Result<Vec<f32>, Failure> {
+    let mut playback = ArrangementPlayback::prepare(&open(song)?, RATE)?;
+    let pcm = render(&mut playback, 300)?;
+    playback.stop()?;
+    assert!(pcm.iter().all(|sample| sample.is_finite()));
+    Ok(pcm)
+}
+
+#[test]
+fn every_kind_of_source_moves_a_setting() -> Test {
+    let still = song()?;
+    let resting = play(&still)?;
+    assert!(resting.iter().any(|sample| sample.abs() > 0.01));
+    assert_eq!(resting, play(&still)?);
+
+    let mut lfo = still.clone();
+    let nodes = &mut lfo["instruments"][0]["patch"]["graph"]["nodes"];
+    route(nodes, "20", "cutoff", 0.7);
+    assert!(resting != play(&lfo)?, "LFO");
+
+    let mut automated = still.clone();
+    automated["automation"] = json!([{
+        "id": "40",
+        "target": {"owner": {"node": "39"}, "parameter": {"native": "mid_gain"}},
+        "points": [
+            {"at": 0, "value": 0.0, "curve": "linear"},
+            {"at": 3840, "value": 1.0, "curve": "linear"},
+        ],
+    }]);
+    assert!(resting != play(&automated)?, "automation");
+
+    let mut grid = still.clone();
+    grid["mod_grids"] = json!([{
+        "version": 2, "id": "41", "name": "", "description": "", "color": null,
+        "scope": "global", "assigned_tracks": [],
+        "nodes": [
+            {"id": "42", "description": "", "config": {"transport": {"source": "beat_phase"}}},
+            {"id": "43", "description": "", "config": {"target": {
+                "target": {"absolute": {
+                    "owner": {"node": "39"}, "parameter": {"native": "mid_q"},
+                }},
+                "amount": 1.0, "combine": "add",
+            }}},
+        ],
+        "edges": [{
+            "id": "44",
+            "from": {"node": "42", "port": "out"}, "to": {"node": "43", "port": "in"},
+        }],
+    }]);
+    assert!(resting != play(&grid)?, "Mod Grid");
+    Ok(())
+}
+
+/// Two notes that sound together are the sum of each alone, so each has its own filter.
+#[test]
+fn each_voice_moves_its_own_setting() -> Test {
+    let mut both = song()?;
+    let nodes = &mut both["instruments"][0]["patch"]["graph"]["nodes"];
+    nodes[0]["definition"]["envelope"]["decay"] = json!(0.9);
+    nodes[0]["definition"]["envelope"]["sustain"] = json!(0.2);
+    route(nodes, "15", "mix", 0.6);
+    both["patterns"][0]["notes"][1]["start"] = json!(480);
+    let mut parts = [both.clone(), both.clone()];
+    for (part, silent) in parts.iter_mut().zip([1, 0]) {
+        let pattern = &mut part["patterns"][0];
+        for list in ["notes", "note_order"] {
+            let _gone = pattern[list].as_array_mut().ok_or(list)?.remove(silent);
+        }
+    }
+    let (first, second) = (play(&parts[0])?, play(&parts[1])?);
+    assert!(first != second);
+    for ((sum, first), second) in play(&both)?.iter().zip(first).zip(second) {
+        assert!(
+            (sum - first - second).abs() < 1e-4,
+            "{sum} {first} {second}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_script_reads_the_setting_and_its_new_value_while_it_plays() -> Test {
+    let mut near = song()?;
+    let graph = &mut near["instruments"][0]["patch"]["graph"];
+    graph["nodes"][4]["definition"]["formant_filter"]["mix"] = json!(0.0);
+    let slot = &mut graph["nodes"][6]["definition"]["mod_matrix"]["slots"][0];
+    slot["source"] = json!(null);
+    slot["destination"] = json!({"node": "16", "parameter": {"native": "level"}});
+    slot["script"] = json!({"id": "50", "description": "", "definition": {
+        "version": 2, "domain": "control",
+        "source": "src vowel = tone.vowel\nout = -vowel", "state": "51",
+        "parameter_state": {"history": {"next": "0", "entries": []}, "values": []},
+        "bindings": {"rows": [{
+            "selector": {"module": "tone", "instance": 1, "member": "vowel"},
+            "target": {"parameter": {
+                "address": {"native": {"node": "19", "parameter": "vowel"}},
+                "layer": "base", "representation": "physical",
+            }},
+        }]},
+    }});
+    let mut project = editable(serde_json::from_value(near)?, CanonicalAssets::default())?;
+    let near = project.snapshot();
+    let node = NodeId::try_from(19)?;
+    let graph = &near.document().data().instruments[0].patch.graph;
+    let filter = graph.nodes.iter().find(|n| n.id == node).ok_or("filter")?;
+    let vowel = ParameterOwner::Native(&filter.definition).operation(node, "/vowel", "0.4")?;
+    let _done = project.execute(near.revision().expected(), AtomicEdit::single(vowel))?;
+    let far = project.snapshot();
+    let mut changed = ArrangementPlayback::prepare(&near, RATE)?;
+    let mut expected = ArrangementPlayback::prepare(&far, RATE)?;
+    let differ = render(&mut expected, 20)? != render(&mut changed, 20)?;
+    assert!(differ, "the script reads the setting");
+    let update = changed.settings_base().clone().prepare(&far)?;
+    assert!(matches!(
+        changed.change_settings(update, &BTreeMap::new())?,
+        SettingsAttempt::Taken
+    ));
+    let _ = (render(&mut expected, 4)?, render(&mut changed, 4)?);
+    let (expected_pcm, pcm) = (render(&mut expected, 60)?, render(&mut changed, 60)?);
+    assert!(pcm.iter().any(|sample| sample.abs() > 0.01));
+    for (expected, found) in expected_pcm.iter().zip(&pcm) {
+        assert!((expected - found).abs() < 1e-4, "{expected} {found}");
+    }
+    expected.stop()?;
+    changed.stop()?;
+    Ok(())
+}
+
+/// The time of the same notes with every setting at rest and with two of them moved, and the
+/// sound of both for the ear.
+#[test]
+#[ignore = "a measurement; run in release with --ignored --nocapture"]
+fn what_moving_a_setting_costs() -> Test {
+    let still = song()?;
+    let mut moved = still.clone();
+    let nodes = &mut moved["instruments"][0]["patch"]["graph"]["nodes"];
+    route(nodes, "20", "vowel", 0.8);
+    moved["automation"] = json!([{
+        "id": "40",
+        "target": {"owner": {"node": "39"}, "parameter": {"native": "mid_frequency"}},
+        "points": [
+            {"at": 0, "value": 0.2, "curve": "linear"},
+            {"at": 3840, "value": 0.8, "curve": "linear"},
+        ],
+    }]);
+    for (name, song) in [("still", &still), ("moved", &moved)] {
+        let mut times = Vec::new();
+        let mut pcm = Vec::new();
+        for _ in 0..15 {
+            let mut playback = ArrangementPlayback::prepare(&open(song)?, RATE)?;
+            let began = std::time::Instant::now();
+            pcm = render(&mut playback, 370)?;
+            times.push(began.elapsed());
+            playback.stop()?;
+        }
+        times.sort();
+        println!("{name}: {:?} for {} frames", times[7], pcm.len() / 2);
+        if let Ok(folder) = std::env::var("DRIVEN_PCM") {
+            let bytes: Vec<u8> = pcm.iter().flat_map(|v| v.to_le_bytes()).collect();
+            fs::write(PathBuf::from(folder).join(format!("{name}.f32")), bytes)?;
+        }
+    }
+    Ok(())
+}
