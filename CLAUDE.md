@@ -66,7 +66,8 @@ Reuse existing definitions instead of making a second list, range check or conve
   [parameter_domains.rs](crates/project/src/authoring/parameter_domains.rs) and
   [parameter_fields.rs](crates/project/src/authoring/parameter_fields.rs). For generated fields, edit
   [v2-parameter-domains.csv](crates/project/src/authoring/parameter_domains/v2-parameter-domains.csv)
-  and run `python3 -B scripts/generate_v2_parameter_domains.py`.
+  and run `python3 -B scripts/generate_v2_parameter_domains.py`. A `moved_range` there lets every
+  source move the setting while it plays, if its kernel reads it from the prepared record.
 - What can be changed while playing:
   [live_parameters.rs](crates/render/src/owned_patch/jobs/live_parameters.rs). Matrix targets:
   [targets.rs](crates/render/src/owned_patch/modulation/targets.rs). Automation values:

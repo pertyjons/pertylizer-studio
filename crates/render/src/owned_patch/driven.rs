@@ -6,16 +6,21 @@ use perty_engine::{
 };
 use perty_project::authoring::parameter_domains;
 
-/// The module as the parameter table and the engine name it.
-fn kind(node: &NodeDefinition) -> Option<(&'static str, NodeKindId)> {
-    Some(match node {
-        NodeDefinition::Eq(_) => ("eq", NodeKindId::Eq),
-        NodeDefinition::FormantFilter(_) => ("formant_filter", NodeKindId::FormantFilter),
-        _ => return None,
-    })
+macro_rules! modules {
+    ($($kind:ident $name:literal)+) => {
+        /// The module as the parameter table and the engine name it.
+        fn kind(node: &NodeDefinition) -> Option<(&'static str, NodeKindId)> {
+            Some(match node {
+                $(NodeDefinition::$kind(_) => ($name, NodeKindId::$kind),)+
+                _ => return None,
+            })
+        }
+    };
 }
 
-fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit)> {
+include!("driven/modules.rs");
+
+pub(super) fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit)> {
     driven::field(kind(node)?.1, key)
 }
 
@@ -23,6 +28,18 @@ fn field(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ParameterUnit
 #[must_use]
 pub fn is_driven(node: &NodeDefinition, key: &str) -> bool {
     field(node, key).is_some()
+}
+
+/// The values at the ends of the dial, and whether it is logarithmic.
+fn travel(node: &NodeDefinition, key: &str) -> Option<(f32, f32, bool)> {
+    let dial = parameter_domains::field(kind(node)?.0, &format!("/{key}"))?;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    let end = |end: i64| dial.to_native(end as f64) as f32;
+    Some((
+        end(dial.minimum?),
+        end(dial.maximum?),
+        dial.scale == "logarithmic",
+    ))
 }
 
 /// The parameter, the unit, and the reach of a modulation of full depth.
@@ -33,10 +50,13 @@ pub(super) fn modulation(
     let (parameter, unit) = field(node, key)?;
     let (unit, reach) = match unit {
         ParameterUnit::Hertz => (ModulationUnit::Semitones, 48.0),
-        ParameterUnit::Decibels => (ModulationUnit::Physical, 24.0),
-        ParameterUnit::QualityFactor => (ModulationUnit::Physical, 10.0),
         ParameterUnit::NormalizedValue => (ModulationUnit::Normalized, 1.0),
-        _ => return None,
+        ParameterUnit::BipolarValue => (ModulationUnit::Bipolar, 1.0),
+        // The whole travel of the dial.
+        _ => {
+            let (min, max, _) = travel(node, key)?;
+            (ModulationUnit::Physical, max - min)
+        }
     };
     Some((parameter, unit, reach))
 }
@@ -45,11 +65,8 @@ pub(super) fn modulation(
 /// its dial.
 pub(super) fn automation(node: &NodeDefinition, key: &str) -> Option<(ParameterId, ValueMap)> {
     let (parameter, _) = field(node, key)?;
-    let dial = parameter_domains::field(kind(node)?.0, &format!("/{key}"))?;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-    let end = |end: i64| dial.to_native(end as f64) as f32;
-    let (min, max) = (end(dial.minimum?), end(dial.maximum?));
-    let map = if dial.scale == "logarithmic" {
+    let (min, max, logarithmic) = travel(node, key)?;
+    let map = if logarithmic {
         ValueMap::LogRange { min, max }
     } else {
         ValueMap::LinearRange { min, max }

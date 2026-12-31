@@ -344,7 +344,7 @@ impl ParameterUnit {
             // A duration cannot be negative; a corner or a quality with no usable filter is
             // the kernel's to hold, since the bound is the stream's rate rather than the
             // type's.
-            Self::Seconds => {
+            Self::Seconds | Self::Milliseconds => {
                 if value < 0.0 {
                     0.0
                 } else {

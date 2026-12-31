@@ -2,16 +2,21 @@
 //!
 //! A kernel reads its settings from the prepared record. The renderer builds that record
 //! again for one quantum of one voice while a source moves one of them, so the kernel is the
-//! same, moved or not. A setting has a slot only in a plan where something moves or reads it. The table in `driven/hot.rs` has one row for each setting.
+//! same, moved or not. A setting has a slot only in a plan where something moves or reads it.
+//! `driven/table.rs` has one row for each setting. It is generated from the parameter table of
+//! the project, where the column `moved_range` puts a setting here.
 pub(crate) mod hot;
 
 use super::{
     ControlRate, ControlSpec, ModulationLaw, NodeKindId, ParameterDefault, ParameterUnit, Smoothing,
 };
 use crate::{
+    controller::BipolarValue,
     ir::ParameterId,
     node::kernels::ControlIndex,
-    quantities::{Decibels, Hertz, NormalizedValue, ParameterValue, Resonance, SampleRate},
+    quantities::{
+        Decibels, Hertz, Milliseconds, NormalizedValue, ParameterValue, Resonance, SampleRate,
+    },
 };
 
 /// What a setting is, which decides how a source moves it.
@@ -76,6 +81,30 @@ impl Quantity for NormalizedValue {
     }
     fn parameter(self) -> ParameterValue {
         ParameterValue::from_level(self)
+    }
+}
+
+impl Quantity for BipolarValue {
+    const DEFAULT: ParameterDefault = ParameterDefault::BipolarValue(Self::CENTER);
+    const LAW: ModulationLaw = ModulationLaw::BipolarAdditive;
+
+    fn held(value: f32) -> Option<Self> {
+        Self::new(value).ok()
+    }
+    fn parameter(self) -> ParameterValue {
+        ParameterValue::from_bipolar(self)
+    }
+}
+
+impl Quantity for Milliseconds {
+    const DEFAULT: ParameterDefault = ParameterDefault::Milliseconds(Self::ZERO);
+    const LAW: ModulationLaw = ModulationLaw::PhysicalLinearAdditive;
+
+    fn held(value: f32) -> Option<Self> {
+        Self::new(value).ok()
+    }
+    fn parameter(self) -> ParameterValue {
+        ParameterValue::from_milliseconds(self)
     }
 }
 

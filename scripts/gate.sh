@@ -18,6 +18,7 @@ if [[ -n $misplaced ]]; then
 fi
 python3 -B -m unittest -q scripts.test_check_docs
 python3 -B scripts/check_docs.py
+python3 -B scripts/generate_v2_parameter_domains.py --check
 cargo fmt --all --check
 cargo clippy "${scope[@]}" --all-targets -- -D warnings
 cargo test "${scope[@]}"

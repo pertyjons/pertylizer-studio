@@ -251,7 +251,7 @@ impl LiveParameterTable {
             }
             ParameterUnit::BipolarValue => (-1.0..=1.0).contains(&raw),
             ParameterUnit::NormalizedValue => (0.0..=1.0).contains(&raw),
-            ParameterUnit::Seconds => raw >= 0.0,
+            ParameterUnit::Seconds | ParameterUnit::Milliseconds => raw >= 0.0,
             ParameterUnit::DelayFeedback => (0.0..=0.95).contains(&raw),
             ParameterUnit::DelayTime => (0.001..=2.0).contains(&raw),
             ParameterUnit::Decibels => (-48.0..=48.0).contains(&raw),

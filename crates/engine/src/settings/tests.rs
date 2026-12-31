@@ -312,6 +312,70 @@ fn an_equalizer_whose_frequency_jumps_does_not_run_away() {
     assert!(peak > 0.0 && peak < 8.0, "{peak}");
 }
 
+/// Every setting of the generated table, thrown from one end of its range to the other.
+#[test]
+fn every_driven_setting_is_heard_and_never_runs_away() {
+    let mut covered = 0;
+    let mut wrong = Vec::new();
+    for mut kind in every_kind() {
+        if let IrNodeKind::Waveshaper { settings } = &mut kind {
+            // The curve that uses every setting.
+            settings.curve = crate::inserts::WaveshaperCurve::Asymmetric;
+        }
+        let Some(declared) = crate::node::descriptor(kind) else {
+            continue;
+        };
+        let driven = |spec: &crate::node::ControlSpec<'_>| spec.control.as_driven().is_some();
+        for spec in declared.controls.iter().filter(driven) {
+            covered += 1;
+            // Something to hear in the settings that do nothing at the defaults.
+            let all: Vec<_> = declared
+                .controls
+                .iter()
+                .map(|spec| spec.parameter)
+                .collect();
+            let mut still = Playing::start(&moving(sine(), kind, &all));
+            let mut moved = Playing::start(&moving(sine(), kind, &all));
+            let _ = (still.render(1), moved.render(1));
+            let full = |name| ["mix", "depth", "resonance"].contains(&name);
+            let gains = |name: &str| name.ends_with("_gain") || name == "sustain";
+            for other in declared
+                .controls
+                .iter()
+                .filter(|other| other.name != spec.name)
+            {
+                let value = match other.name {
+                    name if full(name) => 1.0,
+                    name if gains(name) => 12.0,
+                    _ => continue,
+                };
+                still.write(other.parameter, true, value);
+                moved.write(other.parameter, true, value);
+            }
+            let _ = (still.render(1), moved.render(1));
+            let (mut peak, mut distance) = (0.0_f32, 0.0_f32);
+            for turn in 0..200 {
+                moved.write(spec.parameter, true, if turn % 2 == 0 { 1e9 } else { -1e9 });
+                let _ = still.render(1);
+                for (moved, still) in moved.render(4).iter().zip(still.render(4)) {
+                    peak = peak.max(if moved.is_finite() {
+                        moved.abs()
+                    } else {
+                        f32::MAX
+                    });
+                    distance = distance.max((moved - still).abs());
+                }
+            }
+            let name = spec.name;
+            if peak >= 200.0 || distance <= 1e-4 {
+                wrong.push(format!("{kind:?} {name}: {peak} {distance}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(covered, 40);
+}
+
 #[test]
 fn a_setting_has_a_place_only_where_something_moves_it() {
     let field = |name| {

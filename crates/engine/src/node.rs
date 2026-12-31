@@ -111,6 +111,8 @@ pub enum ParameterUnit {
     DelayTime,
     /// A gain in decibels, from -48 to 48.
     Decibels,
+    /// A duration in milliseconds.
+    Milliseconds,
 }
 
 /// How long a parameter takes to reach a new resolved value — `SOUND-INV-024`'s
@@ -305,6 +307,8 @@ pub enum ParameterDefault {
     DelayTime(crate::quantities::DelayTime),
     /// A gain in decibels.
     Decibels(crate::quantities::Decibels),
+    /// A duration in milliseconds.
+    Milliseconds(crate::quantities::Milliseconds),
 }
 
 impl ParameterDefault {
@@ -325,6 +329,7 @@ impl ParameterDefault {
             Self::DelayFeedback(_) => ParameterUnit::DelayFeedback,
             Self::DelayTime(_) => ParameterUnit::DelayTime,
             Self::Decibels(_) => ParameterUnit::Decibels,
+            Self::Milliseconds(_) => ParameterUnit::Milliseconds,
         }
     }
 
@@ -345,6 +350,7 @@ impl ParameterDefault {
             Self::DelayFeedback(value) => value.as_f32(),
             Self::DelayTime(value) => value.as_f32(),
             Self::Decibels(value) => value.as_f32(),
+            Self::Milliseconds(value) => value.as_f32(),
         }
     }
 
@@ -369,6 +375,9 @@ impl ParameterDefault {
             }
             Self::DelayTime(value) => crate::quantities::ParameterValue::from_delay_time(value),
             Self::Decibels(value) => crate::quantities::ParameterValue::from_decibels(value),
+            Self::Milliseconds(value) => {
+                crate::quantities::ParameterValue::from_milliseconds(value)
+            }
         }
     }
 }
@@ -3534,7 +3543,7 @@ static WAVESHAPER: NodeDeclaration = NodeDeclaration {
     name: "waveshaper",
     kernel: kernels::WAVESHAPER,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::controls(NodeKindId::Waveshaper),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -3573,7 +3582,7 @@ static PHASER: NodeDeclaration = NodeDeclaration {
     name: "phaser",
     kernel: kernels::PHASER,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::controls(NodeKindId::Phaser),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -3613,7 +3622,7 @@ static UNIVIBE: NodeDeclaration = NodeDeclaration {
     name: "univibe",
     kernel: kernels::UNIVIBE,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::controls(NodeKindId::Univibe),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -3664,7 +3673,7 @@ static FLANGER: NodeDeclaration = NodeDeclaration {
     name: "flanger",
     kernel: kernels::FLANGER,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::controls(NodeKindId::Flanger),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -3718,7 +3727,7 @@ static ENSEMBLE_CHORUS: NodeDeclaration = NodeDeclaration {
     name: "ensemble_chorus",
     kernel: kernels::ENSEMBLE_CHORUS,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::controls(NodeKindId::EnsembleChorus),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -3769,7 +3778,7 @@ static TRANSIENT_SHAPER: NodeDeclaration = NodeDeclaration {
     name: "transient_shaper",
     kernel: kernels::TRANSIENT_SHAPER,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::controls(NodeKindId::TransientShaper),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -4113,7 +4122,7 @@ static CHORUS: NodeDeclaration = NodeDeclaration {
     name: "chorus",
     kernel: kernels::CHORUS,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: &[],
+    controls: driven::hot::controls(NodeKindId::Chorus),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -4164,7 +4173,7 @@ static EQ: NodeDeclaration = NodeDeclaration {
     name: "eq",
     kernel: kernels::EQ,
     ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
-    controls: driven::hot::EQ,
+    controls: driven::hot::controls(NodeKindId::Eq),
     in_place_safe: true,
     note_control: None,
     taps: &[],
@@ -4857,7 +4866,7 @@ static FORMANT_FILTER: NodeDeclaration = NodeDeclaration {
     name: "formant_filter",
     kernel: kernels::FORMANT_FILTER,
     ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
-    controls: driven::hot::FORMANT_FILTER,
+    controls: driven::hot::controls(NodeKindId::FormantFilter),
     in_place_safe: false,
     note_control: None,
     taps: &[],

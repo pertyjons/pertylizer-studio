@@ -105,8 +105,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   resolved value. When several automation lanes write one target at one sample, the last in
   document order wins: project, then tracks, then placements. Note sources (velocity, key,
   pressure, release velocity) belong to the voice of the occurrence and change at quantum
-  boundaries. Where the kernel reads its settings from the prepared record (`Eq` and
-  `FormantFilter`), a moved parameter gives one voice a record of its own for the quantum, made
+  boundaries. For the settings with a `moved_range` in the parameter table, which their kernel
+  reads from the prepared record, a moved parameter gives one voice a record of its own for the quantum, made
   from one value of each slot. At rest it reads the shared record. Such a setting has a slot
   only in a plan where an edge, a script or the schedule names it.
 - **SOUND-INV-024 — Ramps.** A ramp is a straight line from the current value to the target. Its

@@ -782,12 +782,13 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "shelf",
         "warped",
         // The table of driven settings. `held` and `highest` are checked constructors and a
-        // multiplication, `ident` is a macro fragment, and `build` stands for `eq` or
-        // `formant_filter`, both in the scanned file.
+        // multiplication, `ident` is a macro fragment, `controls` is a match on constants, and
+        // `effective` is one multiplication and a checked constructor.
         "held",
         "highest",
         "ident",
-        "build",
+        "controls",
+        "effective",
         // `detuned_ratios` fills a fixed array with one `exp2` per voice. It runs once per
         // quantum, and only while automation holds the detune away from its authored value.
         "detuned_ratios",

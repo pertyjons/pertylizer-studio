@@ -1,10 +1,12 @@
 //! Runs on the audio thread.
 use super::Quantity;
 use crate::{
+    controller::BipolarValue,
     inserts::{EqSections, EqSettings},
     node::kernels::{ControlIndex, PreparedNode},
-    quantities::{Decibels, Hertz, NormalizedValue, ParameterValue, Resonance, SampleRate},
-    voice::FormantFilterSettings,
+    quantities::{
+        Decibels, Hertz, Milliseconds, NormalizedValue, ParameterValue, Resonance, SampleRate,
+    },
 };
 
 /// The value of a slot inside what the kernel can take, or `base` where it is no number.
@@ -13,21 +15,19 @@ fn held<T: Quantity>(value: f32, base: T, low: f32, high: f32, rate: SampleRate)
     T::held(value.max(low).min(high)).unwrap_or(base)
 }
 
-/// The settings that every source can move, with one row for each: its place among the
-/// controls of the node, its field, its quantity, and the range that the kernel can take.
+/// The settings that every source can move, with one row for each: its place in the table of
+/// its kind, its field, its quantity, and the range that the kernel can take.
 macro_rules! driven {
-    ($($kind:ident($settings:ty) by $build:ident, $controls:ident {
+    ($($kind:ident {
         $($index:literal $field:ident: $quantity:ty, $low:literal to $high:literal;)+
     })+) => {
-        $(pub(crate) const $controls: &[crate::node::ControlSpec<'static>] = &[
-            $(super::control::<$quantity>($index, stringify!($field)),)+
-        ];)+
-
-        pub(super) const fn controls(
+        pub(in crate::node) const fn controls(
             kind: crate::node::NodeKindId,
         ) -> &'static [crate::node::ControlSpec<'static>] {
             match kind {
-                $(crate::node::NodeKindId::$kind => $controls,)+
+                $(crate::node::NodeKindId::$kind => const {
+                    &[$(super::control::<$quantity>($index, stringify!($field)),)+]
+                },)+
                 _ => &[],
             }
         }
@@ -35,28 +35,32 @@ macro_rules! driven {
         /// The record for this quantum, or `None` while every slot rests on its setting.
         pub(crate) fn record(
             prepared: &PreparedNode,
+            rate: SampleRate,
             slots: impl Iterator<Item = (ControlIndex, ParameterValue)>,
         ) -> Option<PreparedNode> {
-            match prepared {
-                $(PreparedNode::$kind { settings, rate, .. } => {
-                    let mut next: $settings = *settings;
+            let mut moved = *prepared;
+            match (prepared, &mut moved) {
+                $((
+                    PreparedNode::$kind { settings, .. },
+                    PreparedNode::$kind { settings: next, .. },
+                ) => {
                     for (control, value) in slots {
                         match control.as_driven() {
                             $(Some($index) => {
                                 let value = value.as_f32();
-                                next.$field = held(value, settings.$field, $low, $high, *rate);
+                                next.$field = held(value, settings.$field, $low, $high, rate);
                             })+
                             _ => {}
                         }
                     }
-                    if next == *settings {
-                        None
-                    } else {
-                        Some($build(next, *rate))
+                    if next == settings {
+                        return None;
                     }
                 })+
-                _ => None,
+                _ => return None,
             }
+            derive(&mut moved);
+            Some(moved)
         }
 
         /// The setting that a control rests on.
@@ -75,27 +79,18 @@ macro_rules! driven {
     };
 }
 
-driven! {
-    Eq(EqSettings) by eq, EQ {
-        0 low_frequency: Hertz, 1.0 to 96_000.0;
-        1 low_gain: Decibels, -48.0 to 48.0;
-        2 mid_frequency: Hertz, 1.0 to 96_000.0;
-        3 mid_gain: Decibels, -48.0 to 48.0;
-        4 mid_q: Resonance, 0.05 to 32.0;
-        5 high_frequency: Hertz, 1.0 to 96_000.0;
-        6 high_gain: Decibels, -48.0 to 48.0;
-        7 mix: NormalizedValue, 0.0 to 1.0;
-    }
-    FormantFilter(FormantFilterSettings) by formant_filter, FORMANT_FILTER {
-        0 vowel: NormalizedValue, 0.0 to 1.0;
-        1 cutoff: Hertz, 200.0 to 5_000.0;
-        2 resonance: NormalizedValue, 0.0 to 1.0;
-        3 mix: NormalizedValue, 0.0 to 1.0;
-    }
-}
+include!("table.rs");
 
-const fn formant_filter(settings: FormantFilterSettings, rate: SampleRate) -> PreparedNode {
-    PreparedNode::FormantFilter { settings, rate }
+/// What else a record holds that follows from its settings.
+fn derive(node: &mut PreparedNode) {
+    if let PreparedNode::Eq {
+        settings,
+        rate,
+        sections,
+    } = node
+    {
+        *sections = eq_sections(*settings, *rate);
+    }
 }
 
 pub(crate) fn eq(settings: EqSettings, rate: SampleRate) -> PreparedNode {

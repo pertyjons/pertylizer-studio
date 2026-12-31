@@ -832,6 +832,10 @@ impl ParameterValue {
         Self(gain.as_f32())
     }
 
+    pub const fn from_milliseconds(time: Milliseconds) -> Self {
+        Self(time.as_f32())
+    }
+
     pub const fn from_resonance(resonance: Resonance) -> Self {
         Self(resonance.0)
     }
