@@ -368,6 +368,16 @@ fn a_place_starts_from_the_setting_itself() {
         covered += 1;
         let mut free = Playing::start(&chain(sine(), kind));
         let mut held = Playing::start(&moving(sine(), kind, &all));
+        // Some settings cannot be heard here, so compare what the places start from too.
+        let targets = held.plan.parameter_targets().iter();
+        let places = targets.filter(|target| target.control.as_driven().is_some());
+        let places: Vec<_> = places.collect();
+        assert_eq!(places.len(), all.len());
+        let node = held.plan.prepared_for_node(places[0].node).unwrap();
+        let rate = SampleRate::new(48_000.0).unwrap();
+        let values = places.iter().map(|target| (target.control, target.base));
+        let moved = crate::node::driven::hot::record(node, rate, values);
+        assert_eq!(moved, None, "{kind:?}");
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
         held.change(&moving(sine(), kind, &all));
         assert_eq!(free.render(40), held.render(40), "{kind:?}");
