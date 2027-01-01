@@ -11,16 +11,13 @@ pub(super) fn patch_toolbar(
     ui: &Runtime,
     palette: &Rc<canvas::Palette>,
     instrument: ReadSignal<String>,
-    actions: Option<Element>,
+    actions: Element,
 ) -> Result<Element, RuntimeError> {
     let icons = &palette.icons;
     let tools = toolbar::Tools::default().subject([
         toggle_panels(icons.sidebar_left.clone(), palette.panels.clone()),
         toolbar::caption("instrument", instrument)?,
     ])?;
-    let Some(actions) = actions else {
-        return tools.build(ui, "patch-tools");
-    };
     let shown = palette.active.map(|key| {
         key.as_ref()
             .is_some_and(|key| key.starts_with("instrument-"))
@@ -28,7 +25,7 @@ pub(super) fn patch_toolbar(
     let target = palette.clone();
     let send = move |action| {
         if let Some(key) = target.active.get()?
-            && let Some(editor) = target.instruments.get(&key)
+            && let Some(editor) = target.editor(&key)
         {
             editor.actions.set(Some(action))?;
         }
@@ -37,9 +34,9 @@ pub(super) fn patch_toolbar(
     let arrange = palette.clone();
     let arrange = move |_: &mut EventContext| {
         if let Some(key) = arrange.active.get()?
-            && let Some(editor) = arrange.instruments.get(&key)
+            && let Some(editor) = arrange.editor(&key)
         {
-            let result = arrange.arrange(editor);
+            let result = arrange.arrange(&editor);
             arrange.action_status.set(match result {
                 Ok(()) => Message::default(),
                 Err(error) => Message::error(format!("Could not arrange modules. {error}")),
@@ -49,8 +46,46 @@ pub(super) fn patch_toolbar(
     };
     tools
         .essential([actions])
+        .group([toolbar::primary(
+            "add-instrument",
+            icons.piano.clone(),
+            "Add instrument",
+            ADD_INSTRUMENT,
+            add_instrument(palette, &palette.action_status, || Ok(())),
+        )])
         .group(view_tools(icons, "patch", shown, arrange, send))
         .build(ui, "patch-tools")
+}
+
+pub(in crate::app) const ADD_INSTRUMENT: &str =
+    "Add an instrument that plays a saw wave, with a track of its own";
+
+/// What Add instrument does in each toolbar that has it. `reveal` shows the new track.
+pub(in crate::app) fn add_instrument(
+    palette: &Rc<canvas::Palette>,
+    status: &Signal<Message>,
+    reveal: impl Fn() -> Result<(), RuntimeError> + Clone + 'static,
+) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
+    let (palette, status) = (palette.clone(), status.clone());
+    move |cx| {
+        let (palette, status, reveal) = (palette.clone(), status.clone(), reveal.clone());
+        cx.defer(move |ui| {
+            let name = match palette.add_instrument(ui) {
+                Ok(name) => name,
+                Err(error) => return status.set(Message::error(error)),
+            };
+            reveal()?;
+            let pinned = palette.roster.context.pinned().get()?;
+            status.set(Message::info(if pinned {
+                format!(
+                    "Added {name} and its track · Another instrument is pinned. Unpin to play it"
+                )
+            } else {
+                format!("Added {name} and its track")
+            }))
+        })?;
+        Ok(())
+    }
 }
 
 /// The button in the header of an instrument list. It removes the instrument that

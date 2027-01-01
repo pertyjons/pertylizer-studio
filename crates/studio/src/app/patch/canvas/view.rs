@@ -34,8 +34,7 @@ impl Palette {
                     let owner = owner.clone();
                     cx.defer(move |ui| {
                         let position = owner
-                            .instruments
-                            .get(&key)
+                            .editor(&key)
                             .and_then(|e| e.memory.menu_position.take());
                         let result = owner.apply_action(ui, &key, Edit::Command(&kind), position);
                         owner.action_status.set(match result {
@@ -72,7 +71,9 @@ impl Palette {
 
     pub fn element(self: Rc<Self>, ui: &Runtime) -> Result<Element, RuntimeError> {
         let picker = QuickPickController::new(ui);
-        self.follow_gestures();
+        for (key, editor) in &*self.instruments.borrow() {
+            self.follow_gestures(key, editor);
+        }
         let buttons = Row::new([
             self.add_module(&picker),
             self.connections(&picker),

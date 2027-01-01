@@ -70,9 +70,6 @@ fn canvas(projection: &Rc<canvas::Palette>, views: InstrumentViews) -> Element {
             },
         )
     };
-    if projection.instruments.is_empty() {
-        return canvas();
-    }
     let palette = projection.clone();
     pert_ui::Dynamic::new(projection.maps.read_only(), move |cx, maps| {
         palette
@@ -105,7 +102,7 @@ impl canvas::Palette {
         id: perty_project::identity::InstrumentId,
     ) -> Result<bool, RuntimeError> {
         let key = Instruments::key(id);
-        if !self.instruments.contains_key(&key) {
+        if self.editor(&key).is_none() {
             return Ok(false);
         }
         let open = self.active.get()?.as_deref() == Some(key.as_str());

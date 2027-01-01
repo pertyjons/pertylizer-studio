@@ -45,7 +45,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut mcp = false;
             let mut path = None;
             let mut lab = None;
-            let mut tracker = false;
+            let mut view = app::FirstView::Patch;
             let mut iter = args.iter();
             while let Some(arg) = iter.next() {
                 if arg == "--project" && path.is_none() {
@@ -55,7 +55,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
                 } else if arg == "--mcp" && !mcp {
                     mcp = true;
                 } else if let Some(create) = lab_source(arg) {
-                    tracker = arg == "--tracker-lab";
+                    view = first_view(arg);
                     if lab.replace(create).is_some() {
                         return Err("Select one project source.".into());
                     }
@@ -66,19 +66,22 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
             if lab.is_some() && path.is_some() {
                 return Err("Select one project source.".into());
             }
+            if lab.is_none() && path.is_none() {
+                view = app::FirstView::Start;
+            }
             App::new("Pertylizer Studio", move |ui| {
                 let song = if let Some(path) = &path {
                     song::Song::open_native(path)
                 } else if let Some(create) = lab {
                     create()
                 } else {
-                    song::Song::open()
+                    song::Song::new_project()
                 }
                 .map_err(pert_ui::ApplicationError::from)?;
                 let endpoint = mcp.then(|| crate::mcp::Endpoint::start(ui)).transpose()?;
                 let workspace = song.core.workspace.clone();
                 let preferences =
-                    app::mount_native(ui, song, path.clone(), endpoint, tracker, lab.is_some())?;
+                    app::mount_native(ui, song, path.clone(), endpoint, view, lab.is_some())?;
                 Ok((workspace, preferences))
             })
             .on_close(|ui, (workspace, preferences), window| {
@@ -113,7 +116,7 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
         [flag, project] if flag == "--project" => (None, Some(Path::new(project))),
         _ => return Err(AUTOMATE.into()),
     };
-    let tracker = args.iter().any(|arg| arg == "--tracker-lab");
+    let view = first_view(&source[0]);
     let boxed = |error: document::Error| error as Box<dyn std::error::Error>;
     let pipes = mcp::ui::Pipes::claim().map_err(boxed)?;
     // Before the start that removes what earlier sessions left.
@@ -140,7 +143,7 @@ fn automate(args: &[std::ffi::OsString]) -> Result<(), Box<dyn std::error::Error
         };
         let song = song.map_err(pert_ui::ApplicationError::from)?;
         let workspace = song.core.workspace.clone();
-        let (app, preferences) = app::mount_automated(ui, song, copy.clone(), tracker)?;
+        let (app, preferences) = app::mount_automated(ui, song, copy.clone(), view)?;
         let pipes = pipes.take().ok_or(pert_ui::RuntimeError::Closed)?;
         let host = mcp::ui::Host::start(ui, app, pipes, shared.clone())?;
         Ok((host, workspace, preferences))
@@ -209,6 +212,14 @@ fn copy_project(original: &Path, images: &mcp::ui::Images) -> Result<PathBuf, do
         return Err(large());
     }
     Ok(copy)
+}
+
+fn first_view(arg: &std::ffi::OsStr) -> app::FirstView {
+    if arg == "--tracker-lab" {
+        app::FirstView::Tracker
+    } else {
+        app::FirstView::Patch
+    }
 }
 
 fn lab_source(arg: &std::ffi::OsStr) -> Option<fn() -> Result<song::Song, document::Error>> {

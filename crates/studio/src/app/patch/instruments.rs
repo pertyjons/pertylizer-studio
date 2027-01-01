@@ -1,76 +1,93 @@
 //! Builds every instrument's canvas and settings.
 use super::*;
 use crate::components::status::Message;
-use perty_project::document::ProjectCandidate;
+use perty_project::document::{InstrumentInstance, ProjectCandidate};
+
+/// What every canvas shares.
+#[derive(Clone, Copy)]
+pub(super) struct Shared<'a> {
+    pub(super) owner: &'a SongOwner,
+    pub(super) navigation: &'a outline::ModuleNavigation,
+    pub(super) editing: &'a Signal<Option<canvas::Editing>>,
+    pub(super) action_status: &'a Signal<Message>,
+    pub(super) monitor: &'a patch::MonitorCard,
+}
 
 /// What the instruments bring to the Patch view, in project order.
 #[derive(Default)]
 pub(super) struct Mounted {
     pub(super) inventory: Vec<outline::BrowserInstrument>,
     pub(super) canvases: Vec<Element>,
-    pub(super) editors: BTreeMap<String, canvas::InstrumentEditor>,
+    pub(super) editors: BTreeMap<String, Rc<canvas::InstrumentEditor>>,
 }
 
 pub(super) fn mount(
     ui: &mut Runtime,
-    owner: &SongOwner,
+    shared: Shared<'_>,
     data: &ProjectCandidate,
-    navigation: &outline::ModuleNavigation,
-    editing: &Signal<Option<canvas::Editing>>,
-    action_status: &Signal<Message>,
-    monitor: &patch::MonitorCard,
 ) -> Result<Mounted, RuntimeError> {
     let mut mounted = Mounted::default();
     for instrument in &data.instruments {
-        let key = Instruments::key(instrument.id);
-        let layouts = crate::views::patch::saved_positions(data, instrument);
-        let edit = edit_script(editing, &navigation.panels, &key);
-        let mut canvas = patch::instrument(
-            ui,
-            owner.clone(),
-            instrument,
-            &layouts,
-            crate::views::patch::Surroundings {
-                navigation,
-                monitor,
-                edit: Some(edit.clone()),
-                origin: crate::views::graph::Origin::of(&layouts),
-            },
-        )
-        .map_err(pert_ui::ApplicationError::from)?;
-        let actions = ui.signal(None);
-        canvas.view_actions(actions.clone());
-        let modules = Rc::new(std::cell::RefCell::new(canvas.modules()));
-        mounted.editors.insert(
-            key.clone(),
-            canvas::InstrumentEditor {
-                song: owner.clone(),
-                id: instrument.id,
-                settings: crate::app::inspector::instrument::Settings::new(
-                    ui,
-                    owner,
-                    action_status,
-                    instrument,
-                )
-                .map_err(pert_ui::ApplicationError::from)?,
-                modules: modules.clone(),
-                entries: canvas::entries(instrument).into(),
-                memory: canvas.session(),
-                actions,
-                edit,
-            },
-        );
+        let (key, editor, canvas) = one(ui, shared, data, instrument)?;
         mounted.inventory.push(outline::BrowserInstrument {
             key: key.clone(),
             name: instrument.name.clone(),
             category: instrument.category,
-            modules,
+            modules: editor.modules.clone(),
         });
-        mounted.canvases.push(
-            pert_ui::Container::new(Element::new(key.clone(), canvas)).key(format!("slot-{key}")),
-        );
+        mounted.canvases.push(canvas);
+        mounted.editors.insert(key, Rc::new(editor));
     }
     Ok(mounted)
+}
+
+/// One instrument's key, editor and canvas.
+pub(super) fn one(
+    ui: &mut Runtime,
+    shared: Shared<'_>,
+    data: &ProjectCandidate,
+    instrument: &InstrumentInstance,
+) -> Result<(String, canvas::InstrumentEditor, Element), RuntimeError> {
+    let Shared {
+        owner,
+        navigation,
+        editing,
+        action_status,
+        monitor,
+    } = shared;
+    let key = Instruments::key(instrument.id);
+    let layouts = patch::saved_positions(data, instrument);
+    let edit = edit_script(editing, &navigation.panels, &key);
+    let mut canvas = patch::instrument(
+        ui,
+        owner.clone(),
+        instrument,
+        &layouts,
+        patch::Surroundings {
+            navigation,
+            monitor,
+            edit: Some(edit.clone()),
+            origin: crate::views::graph::Origin::of(&layouts),
+        },
+    )
+    .map_err(pert_ui::ApplicationError::from)?;
+    let actions = ui.signal(None);
+    canvas.view_actions(actions.clone());
+    let settings =
+        crate::app::inspector::instrument::Settings::new(ui, owner, action_status, instrument)
+            .map_err(pert_ui::ApplicationError::from)?;
+    let editor = canvas::InstrumentEditor {
+        song: owner.clone(),
+        id: instrument.id,
+        settings,
+        modules: Rc::new(std::cell::RefCell::new(canvas.modules())),
+        entries: canvas::entries(instrument).into(),
+        memory: canvas.session(),
+        actions,
+        edit,
+    };
+    let slot = Slot::element(&key, Some(Element::new(key.clone(), canvas)));
+    Ok((key, editor, slot))
 }
 
 /// Shows one of the instrument's Scripts in the Script editor.

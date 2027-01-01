@@ -2,8 +2,17 @@
 //! details of what is chosen there.
 mod details;
 mod recent;
-use super::{Session, preview::Workspace, roll::panels::source::BrowserRow, workspace::*};
-use crate::components::{panels, toolbar};
+use super::{
+    Session,
+    files::{self, Opener, Source, examples},
+    preview::Workspace,
+    roll::panels::source::BrowserRow,
+    workspace::*,
+};
+use crate::{
+    components::{panels, toolbar},
+    document::Offer,
+};
 use pert_ui::{Dynamic, Link, ToolWindow, ToolWindowController, prelude::*};
 use perty_project::identity::InstrumentId;
 use std::{path::PathBuf, rc::Rc};
@@ -22,7 +31,7 @@ pub(super) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeEr
         opener.recent().refresh()?;
         sorted.set(context.by_recency()?)
     })));
-    Ok(panels::editor(editors(&session.nav)?, &controller, icons)
+    Ok(panels::editor(page(ui, session)?, &controller, icons)
         .detachable(false)
         .window(recent::window(ui, session, &controller, &picked)?.expanded(true))
         .window(instruments(ui, session, &controller, &picked, &order)?.expanded(true))
@@ -90,6 +99,92 @@ fn instruments(
     .group(pert_ui::StripeGroup::End))
 }
 
+/// Ways to begin, above what each editor is for.
+fn page(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
+    let opener = &session.opener;
+    let new = toolbar::explained(
+        "new-project",
+        Button::new("New project", open(opener, || Source::New)),
+        "Start a song with one instrument and an empty pattern",
+    );
+    let examples = toolbar::explained(
+        "examples",
+        pert_ui::Menu::new(ui, "Open example", examples::menu(opener))?,
+        "Open a copy of a song or demonstration that comes with Studio",
+    );
+    let page = Column::new([
+        Label::new("Pertylizer Studio")
+            .style(pert_ui::TextStyle::Heading)
+            .key("title"),
+        offers(opener),
+        Row::new([new, examples]).gap(panels::INSET).key("begin"),
+        editors(&session.nav)?,
+        Label::new(
+            "Open and save projects from the File menu.\nDrag a tab out to give it its own window. Close the window to put it back.",
+        )
+        .color_role(pert_ui::ColorRole::Muted)
+        .key("tips"),
+    ])
+    .gap(20)
+    .align(pert_ui::Align::Stretch)
+    .key("page");
+    Ok(pert_ui::ScrollArea::new(pert_ui::Container::page(page).key("inset")).key("welcome"))
+}
+
+fn open(
+    opener: &Opener,
+    source: impl Fn() -> Source + 'static,
+) -> impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static {
+    let opener = opener.clone();
+    move |cx| opener.open(cx, source(), Some(opener.revision()))
+}
+
+/// Work from an earlier session that was not saved. It takes no room when there is none.
+fn offers(opener: &Opener) -> Element {
+    let held = opener.clone();
+    Dynamic::new(opener.offer(), move |_, offer| match offer {
+        Some(offer) => self::offer(&held, offer),
+        None => Column::new([]).key("none"),
+    })
+    .key("recovery")
+}
+
+fn offer(opener: &Opener, offer: &Offer) -> Element {
+    let mut actions = Vec::new();
+    if offer.name.is_some() {
+        let held = offer.clone();
+        actions.push(toolbar::explained(
+            "recover",
+            Button::new(
+                "Recover",
+                open(opener, move || Source::Recovery(held.clone())),
+            ),
+            "Open the recovered work instead of the current project",
+        ));
+    }
+    let keep = opener.clone();
+    actions.push(toolbar::explained(
+        "keep-recovery",
+        Button::new("Keep for later", move |_| keep.keep_offer()),
+        "Leave the recovery file. Studio offers it again the next time it starts",
+    ));
+    let (discard, held) = (opener.clone(), offer.clone());
+    actions.push(toolbar::explained(
+        "discard-recovery",
+        Button::new("Discard…", move |cx| {
+            discard.discard_offer(cx, held.clone())
+        }),
+        "Remove the recovery file",
+    ));
+    Column::new([
+        Label::new(files::describe(offer)).key("offer-text"),
+        Row::new(actions).gap(panels::INSET).key("offer-actions"),
+    ])
+    .gap(panels::INSET)
+    .align(pert_ui::Align::Stretch)
+    .key("offer")
+}
+
 /// What each editor is for, and a way into it.
 fn editors(nav: &Navigation) -> Result<Element, RuntimeError> {
     let entries = [
@@ -123,7 +218,7 @@ fn editors(nav: &Navigation) -> Result<Element, RuntimeError> {
             "Inspect waveform, spectrum and levels",
         ),
     ];
-    let rows = entries.into_iter().map(|(editor, purpose)| {
+    let rows = entries.into_iter().flat_map(|(editor, purpose)| {
         let (key, title) = editor.destination();
         let open = Link::new(title, nav.open(editor)).leading_icon(editor.icon(&nav.icons));
         [
@@ -138,26 +233,8 @@ fn editors(nav: &Navigation) -> Result<Element, RuntimeError> {
                 .key(format!("purpose-{key}")),
         ]
     });
-    let editors = pert_ui::Grid::new(
-        [pert_ui::Track::CONTENT, pert_ui::Track::weighted(1.)?],
-        rows.flatten(),
-    )?
-    .gap(12);
-    let page = Column::new([
-        Label::new("Pertylizer Studio")
-            .style(pert_ui::TextStyle::Heading)
-            .key("title"),
-        editors.key("editors"),
-        Label::new(
-            "Open and save projects from the File menu.\nDrag a tab out to give it its own window. Close the window to put it back.",
-        )
-        .color_role(pert_ui::ColorRole::Muted)
-        .key("tips"),
-    ])
-    .gap(20)
-    .align(pert_ui::Align::Stretch)
-    .key("page");
-    Ok(pert_ui::ScrollArea::new(pert_ui::Container::page(page).key("inset")).key("welcome"))
+    let columns = [pert_ui::Track::CONTENT, pert_ui::Track::weighted(1.)?];
+    Ok(pert_ui::Grid::new(columns, rows)?.gap(12).key("editors"))
 }
 
 #[cfg(test)]

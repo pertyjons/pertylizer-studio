@@ -9,6 +9,7 @@ pub(crate) use limits::application_limits;
 use limits::snapshot_budget;
 pub(crate) use workspace::Workspace;
 mod recovery;
+pub(crate) use recovery::Offer;
 mod takes;
 pub(crate) use takes::OpenTake;
 pub(crate) mod render;
@@ -53,6 +54,9 @@ pub(crate) struct Document {
     pub projection: Option<SnapshotObserver>,
     pub workspace: Workspace,
     pub(crate) id: NativeDocumentId,
+    /// What a new project or an example held before anything was changed in it. Nothing is
+    /// lost when that is left, although it was never saved.
+    pristine: Option<HistoryStateId>,
     snapshot: ProjectSnapshot,
     pub status: Option<crate::console::Status>,
 }
@@ -72,6 +76,28 @@ impl Document {
             successor.report_status(format!("Open cleanup: {cleanup:?}"));
         }
         Ok(successor)
+    }
+    /// Stages a project that has no file, such as a new one or an example.
+    pub fn stage_detached(&self, project: LoadedProject) -> Result<Self, Error> {
+        self.check_take()?;
+        let id = self.workspace.files.borrow_mut().open_detached(project)?;
+        self.workspace.with_candidate(&id, false, || {
+            self.workspace.document(id.clone())?.pristine()
+        })
+    }
+    /// Takes the content as it is now for content that nobody has written.
+    fn pristine(mut self) -> Result<Self, Error> {
+        self.pristine = Some(self.observed()?.observed_state);
+        Ok(self)
+    }
+    /// Whether leaving the project loses work.
+    pub(crate) fn has_unsaved_changes(&self) -> Result<bool, Error> {
+        let observed = self.observed()?;
+        Ok(match observed.dirty {
+            DirtyState::Clean => false,
+            DirtyState::Dirty => true,
+            DirtyState::Unsaved => self.pristine.as_ref() != Some(&observed.observed_state),
+        })
     }
     pub fn close_intent(&self) -> Result<CloseDocument, Error> {
         self.check_take()?;
@@ -189,11 +215,10 @@ impl Document {
     }
     fn report_saved_state(&self) {
         if self.status.is_some() {
-            let message = match self.observed() {
-                Ok(observed) if observed.dirty == DirtyState::Clean => {
-                    "At saved revision".to_owned()
-                }
-                Ok(_) => "Unsaved changes".to_owned(),
+            let message = match self.has_unsaved_changes() {
+                Ok(true) => "Unsaved changes".to_owned(),
+                Ok(false) if self.pristine.is_some() => "No unsaved changes".to_owned(),
+                Ok(false) => "At saved revision".to_owned(),
                 Err(error) => format!("Edit applied. Could not read save status: {error}"),
             };
             self.report_status(message);

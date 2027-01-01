@@ -137,6 +137,7 @@ fn timeline(
     Ok(Timeline {
         inspector: inspector.clone(),
         jump: std::cell::Cell::new(None),
+        row: std::cell::Cell::new(None),
         follow_clip,
         out_of_range: false,
         owner: session.owner.clone(),

@@ -1,44 +1,68 @@
 //! Explicit recovery commands retain the selected offer until it is answered.
 use super::*;
 
-impl Workspace {
-    pub fn has_selected_offer(&self) -> bool {
-        self.offer.borrow().is_some()
-    }
+/// A recovery file that waits for an answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Offer {
+    pub(crate) id: RecoveryId,
+    /// The name of the project in it, if it can be read.
+    pub(crate) name: Option<String>,
+    /// It opens as the project it was made from, or as a copy when that has changed since.
+    pub(crate) mode: RecoveryOpenMode,
+}
 
+pub(super) struct Selected {
+    offer: Offer,
+    /// What the status line says about it.
+    description: Result<String, String>,
+}
+
+impl Workspace {
     pub fn has_recovery(&self) -> bool {
         self.files.borrow().recovery_policy() == RecoveryPolicy::Enabled
     }
 
-    pub(crate) fn selected(&self) -> Result<RecoveryId, Error> {
-        self.offer
-            .borrow()
-            .clone()
+    /// The selected recovery file.
+    pub(crate) fn offer(&self) -> Option<Offer> {
+        self.offer.borrow().as_ref().map(|s| s.offer.clone())
+    }
+
+    pub(super) fn selected(&self) -> Result<RecoveryId, Error> {
+        (self.offer.borrow().as_ref())
+            .map(|selected| selected.offer.id.clone())
             .ok_or_else(|| "Select a recovery file first".into())
     }
 
+    /// Selects the next recovery file, unless one is selected already, and describes it.
     pub fn find_recovery(&self) -> Result<String, Error> {
         if self.offer.borrow().is_none() {
             let discovery = self.files.borrow_mut().discover_recovery()?;
-            match discovery {
+            let (id, mode) = match discovery {
                 RecoveryDiscovery::Exhausted => return Ok("No more recovery files found".into()),
-                RecoveryDiscovery::Offer(id) | RecoveryDiscovery::Inspection(id) => {
-                    self.offer.replace(Some(id));
+                RecoveryDiscovery::Offer(id) => (id, RecoveryOpenMode::Reconnect),
+                RecoveryDiscovery::Inspection(id) => (id, RecoveryOpenMode::Unsaved),
+            };
+            let preview = self.files.borrow_mut().preview_recovery(&id);
+            let (name, description) = match preview {
+                Ok(preview) => {
+                    let data = preview.document().data();
+                    let name = match data.metadata.name.as_str() {
+                        "" => "Untitled project",
+                        name => name,
+                    };
+                    (
+                        Some(name.to_owned()),
+                        Ok(format!("Selected recovery: {name}")),
+                    )
                 }
-            }
+                Err(error) => (None, Err(error.to_string())),
+            };
+            let offer = Offer { id, name, mode };
+            self.offer.replace(Some(Selected { offer, description }));
         }
-        let id = self.selected()?;
-        let preview = self.files.borrow_mut().preview_recovery(&id)?;
-        let data = preview.document().data();
-        let name = if data.metadata.name.is_empty() {
-            "Untitled project"
-        } else {
-            &data.metadata.name
-        };
-        Ok(format!(
-            "Selected recovery: {name} · {}",
-            data.allocation.namespace()
-        ))
+        let selected = self.offer.borrow();
+        let selected = selected.as_ref().ok_or("Select a recovery file first")?;
+        selected.description.clone().map_err(Error::from)
     }
 
     pub fn recover(
@@ -51,7 +75,13 @@ impl Workspace {
         let (document, cleanup) = self
             .files
             .borrow_mut()
-            .stage_cold_open(incumbent, ColdOpenIntent::Recovery(id, mode))?;
+            .stage_cold_open(incumbent, ColdOpenIntent::Recovery(id, mode))
+            .inspect_err(|_| {
+                // Its file can have been saved since it was found. A copy needs no file.
+                if let Some(selected) = &mut *self.offer.borrow_mut() {
+                    selected.offer.mode = RecoveryOpenMode::Unsaved;
+                }
+            })?;
         self.offer.take();
         Ok((
             self.with_candidate(&document, true, || self.document(document.clone()))?,
@@ -69,7 +99,10 @@ impl Workspace {
                 self.offer.take();
                 Ok("Discarded selected recovery".into())
             }
-            other => Ok(format!("Recovery discard incomplete: {other:?}")),
+            other => Err(format!(
+                "The recovery file could not be removed. Keep it for later to go on. {other:?}"
+            )
+            .into()),
         }
     }
 
@@ -90,7 +123,7 @@ impl Workspace {
         };
         let result = files.retry_recovery_cleanup(&id)?;
         if matches!(result, RecoveryCleanup::Removed(_))
-            && self.offer.borrow().as_ref() == Some(&id)
+            && self.selected().is_ok_and(|selected| selected == id)
         {
             self.offer.take();
         }

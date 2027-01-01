@@ -439,3 +439,185 @@ fn the_song_is_renamed_in_its_details_and_undo_restores_the_name() -> TestResult
     assert_eq!(start.text("project-name")?, Some(before));
     Ok(())
 }
+
+fn opened(start: &Start) -> String {
+    let snapshot = start.session.owner.borrow().core.snapshot();
+    snapshot.document().data().metadata.name.clone()
+}
+
+#[test]
+fn a_new_project_replaces_the_open_one_after_a_question() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut start = two_projects(dir.path())?;
+    edit(&start)?;
+    start.click("new-project")?;
+    start.answer("cancel")?;
+    assert!(!start.replaced()?);
+    start.click("new-project")?;
+    start.answer("accept")?;
+    assert!(start.replaced()?);
+    start.reopened()?;
+    assert_eq!((opened(&start).as_str(), start.active()?), ("", None));
+    assert_eq!(start.recent()?, ["Second", "First"]);
+    // A new project that is left unchanged is not asked about.
+    start.click("new-project")?;
+    assert!(start.replaced()?);
+    Ok(())
+}
+
+#[test]
+fn an_example_opens_as_a_copy_without_a_file() -> TestResult {
+    let mut start = Start::mount()?;
+    let menu = start.ui.find_descendant(&start.page, "examples")?;
+    let menu = menu.ok_or("menu")?;
+    let mut driver = Driver::new(&mut start.ui);
+    let trigger = driver.exposed_part(&menu, "trigger")?;
+    let items = driver.exposed_part(&menu, "items")?;
+    driver.click(&trigger)?;
+    driver.click_item(&items, 0)?;
+    driver.settle()?;
+    assert!(start.replaced()?);
+    start.reopened()?;
+    assert_eq!(opened(&start), "Escape from Stockholm");
+    assert_eq!(start.active()?, None);
+    assert!(start.recent()?.is_empty());
+    Ok(())
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod recovery {
+    use super::*;
+    use crate::{
+        document::{Error, Workspace},
+        song::Song,
+    };
+    use perty_project::authoring::{operations::ProjectOperation, save::SaveIntent};
+
+    /// A session that ended with unsaved work in each of the named projects.
+    fn lost(dir: &std::path::Path, names: &[&str]) -> Result<(), Error> {
+        for name in names {
+            let path = dir.join(format!("{name}.ptz.zip"));
+            let _saved = Song::connection_lab()?.save_native(&path)?;
+            let mut song = Song::open_in(&path, &Workspace::in_folder(dir.join("recovery"))?)?;
+            song.apply(ProjectOperation::SetSongName((*name).to_owned()))?;
+            let revision = song.core.snapshot().revision().expected();
+            let _copy = song.core.save(revision, SaveIntent::Autosave)?;
+        }
+        Ok(())
+    }
+
+    fn started(dir: &std::path::Path) -> Result<Start, Box<dyn std::error::Error>> {
+        let song = || -> Result<Song, Error> {
+            let workspace = Workspace::in_folder(dir.join("recovery"))?;
+            Song::from_document(workspace.detached(crate::app::new_project()?)?)
+        };
+        Start::with(song().map_err(crate::document::app_error)?, None)
+    }
+
+    /// The project that Start offers.
+    fn offered(start: &Start) -> Result<Option<String>, RuntimeError> {
+        let offer = start.session.opener.offer().get()?;
+        assert_eq!(start.has("offer")?, offer.is_some());
+        Ok(offer.and_then(|offer| offer.name))
+    }
+
+    #[test]
+    fn lost_work_is_offered_and_opens_as_its_own_project() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        lost(dir.path(), &["Lost"]).map_err(|e| e.to_string())?;
+        let mut start = started(dir.path())?;
+        assert_eq!(offered(&start)?.as_deref(), Some("Lost"));
+        start.click("recover")?;
+        assert!(start.replaced()?);
+        start.reopened()?;
+        assert_eq!(opened(&start), "Lost");
+        assert_eq!(start.active()?, Some(dir.path().join("Lost.ptz.zip")));
+        assert_eq!(offered(&start)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn work_whose_file_has_changed_opens_as_a_copy() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        lost(dir.path(), &["Lost"]).map_err(|e| e.to_string())?;
+        let other = Song::phrase_lab().map_err(crate::document::app_error)?;
+        let path = dir.path().join("Lost.ptz.zip");
+        std::fs::remove_file(&path)?;
+        let _saved = (other.save_native(&path)).map_err(crate::document::app_error)?;
+        let mut start = started(dir.path())?;
+        start.click("recover")?;
+        start.reopened()?;
+        assert_eq!((opened(&start).as_str(), start.active()?), ("Lost", None));
+        Ok(())
+    }
+
+    #[test]
+    fn work_whose_file_is_saved_while_it_is_offered_opens_as_a_copy() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        lost(dir.path(), &["Lost"]).map_err(|e| e.to_string())?;
+        let mut start = started(dir.path())?;
+        let path = dir.path().join("Lost.ptz.zip");
+        std::fs::remove_file(&path)?;
+        let other = Song::phrase_lab().map_err(crate::document::app_error)?;
+        let _saved = (other.save_native(&path)).map_err(crate::document::app_error)?;
+        start.click("recover")?;
+        assert!(!start.replaced()?);
+        let text = start.text("offer-text")?.ok_or("text")?;
+        assert!(text.contains("open as a copy"), "{text}");
+        start.click("recover")?;
+        start.reopened()?;
+        assert_eq!((opened(&start).as_str(), start.active()?), ("Lost", None));
+        Ok(())
+    }
+
+    #[test]
+    fn a_project_that_was_never_saved_is_recovered_before_the_next_is_offered() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let unsaved = |name: &str| -> Result<(), Error> {
+            let workspace = Workspace::in_folder(dir.path().join("recovery"))?;
+            let project = workspace.detached(crate::app::new_project()?)?;
+            let mut song = Song::from_document(project)?;
+            song.apply(ProjectOperation::SetSongName(name.to_owned()))?;
+            let _copy = song.core.recovery_checkpoint()?;
+            Ok(())
+        };
+        unsaved("One").map_err(|e| e.to_string())?;
+        unsaved("Two").map_err(|e| e.to_string())?;
+        let mut start = started(dir.path())?;
+        let first = offered(&start)?.ok_or("first")?;
+        start.click("recover")?;
+        start.reopened()?;
+        assert_eq!((opened(&start), start.active()?), (first.clone(), None));
+        let owner = start.session.owner.clone();
+        let changed = owner.borrow().has_unsaved_changes();
+        assert!(changed.map_err(crate::document::app_error)?);
+        let second = offered(&start)?.ok_or("second")?;
+        assert_ne!(first, second);
+        Ok(())
+    }
+
+    #[test]
+    fn each_offer_is_answered_in_turn() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        lost(dir.path(), &["One", "Two"]).map_err(|e| e.to_string())?;
+        let mut start = started(dir.path())?;
+        let first = offered(&start)?.ok_or("first")?;
+        start.click("discard-recovery")?;
+        start.answer("cancel")?;
+        assert_eq!(offered(&start)?.as_ref(), Some(&first));
+        start.click("discard-recovery")?;
+        start.answer("accept")?;
+        let second = offered(&start)?.ok_or("second")?;
+        assert_ne!(first, second);
+        start.click("keep-recovery")?;
+        assert_eq!(offered(&start)?, None);
+        assert!(!start.replaced()?);
+        drop(start);
+        // Only what was kept comes back.
+        let mut next = started(dir.path())?;
+        assert_eq!(offered(&next)?, Some(second));
+        next.click("keep-recovery")?;
+        assert_eq!(offered(&next)?, None);
+        Ok(())
+    }
+}

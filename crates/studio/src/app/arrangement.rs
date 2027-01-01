@@ -121,6 +121,8 @@ struct Page {
 
 struct Timeline {
     jump: std::cell::Cell<Option<PlacementId>>,
+    /// The row to scroll to once the grid has the rows of the document.
+    row: std::cell::Cell<Option<usize>>,
     inspector: roll::inspector::Inspector,
     follow_clip: pert_ui::Mailbox<(PlacementId, PlacementId, PatternId, ProjectRevision)>,
     out_of_range: bool,
@@ -310,6 +312,11 @@ impl Component for Timeline {
             }),
             COLUMNS,
         )?;
+        if body.is_some()
+            && let Some(row) = self.row.take()
+        {
+            self.grid.scroll_row(row)?;
+        }
         if body.is_some()
             && let Some(id) = self.jump.take()
         {

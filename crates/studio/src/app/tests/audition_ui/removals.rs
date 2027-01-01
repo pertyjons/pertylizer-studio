@@ -287,6 +287,109 @@ fn an_instrument_goes_once_no_track_plays_it_and_comes_back_with_undo() -> TestR
 }
 
 #[test]
+fn an_added_instrument_is_edited_played_and_taken_back() -> TestResult {
+    let mut lab = wide(Song::new_project().map_err(app_error)?)?;
+    let first = lab.snapshot().document().data().instruments[0].id;
+    show(&mut lab, Editor::Patch)?;
+    let before = lab.snapshot();
+    lab.click("add-instrument")?;
+    let added = lab.snapshot();
+    let data = added.document().data();
+    let names: Vec<_> = data.instruments.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["Saw", "Saw 2"]);
+    assert_eq!(data.tracks.len(), 2);
+    let second = data.instruments[1].id;
+    let palette = lab.session.projection.clone();
+    assert_eq!(palette.action_status.get()?, "Added Saw 2 and its track");
+    assert_eq!(listed(&lab).len(), 2);
+    assert_eq!(lab.session.instruments.chosen().get()?, Some(second));
+    assert_eq!(lab.session.instruments.target().get()?, Some(second));
+    let row = palette.roster.tree.selection().active();
+    assert_eq!(row.get()?, Some(Instruments::key(second)));
+    // Both canvases are there, and the new one is edited like any other.
+    let cards = |lab: &Lab, id: InstrumentId| -> Checked<usize> {
+        let slot = format!("slot-{}", Instruments::key(id));
+        let slot = (lab.ui.find_descendant(&lab.root, &slot)?).ok_or("slot")?;
+        let data = lab.snapshot().document().candidate();
+        let instance = (data.instruments.iter().find(|i| i.id == id)).ok_or("instrument")?;
+        let mut count = 0;
+        for node in &instance.patch.graph.nodes {
+            let card = format!("node-{}", node.id.as_u64());
+            count += usize::from(lab.ui.find_descendant(&slot, &card)?.is_some());
+        }
+        Ok(count)
+    };
+    assert_eq!((cards(&lab, first)?, cards(&lab, second)?), (5, 5));
+    let node = data.instruments[1].patch.graph.nodes[1].id;
+    let module = crate::views::graph::selection_key(node);
+    palette.selection.set_active(Some(module))?;
+    Driver::new(&mut lab.ui).settle()?;
+    lab.click("patch-remove-module")?;
+    assert_eq!((cards(&lab, first)?, cards(&lab, second)?), (5, 4));
+    undo(&mut lab)?;
+
+    undo(&mut lab)?;
+    let content = |snapshot: &perty_project::authoring::revision::ProjectSnapshot| {
+        let data = snapshot.document().candidate();
+        (data.instruments, data.tracks)
+    };
+    assert_eq!(content(&lab.snapshot()), content(&before));
+    assert_eq!(listed(&lab), [Instruments::key(first)]);
+    assert_eq!(lab.session.instruments.chosen().get()?, Some(first));
+    redo(&mut lab)?;
+    assert_eq!(content(&lab.snapshot()), content(&added));
+    assert_eq!(cards(&lab, second)?, 5);
+
+    // Arrangement has the button too.
+    show(&mut lab, Editor::Preview(Workspace::Arrangement))?;
+    lab.click("arrangement-add-instrument")?;
+    let data = lab.snapshot().document().candidate();
+    assert_eq!(data.instruments[2].name, "Saw 3");
+    assert_eq!(cards(&lab, data.instruments[2].id)?, 5);
+
+    // It turns to the new track, and says when a pin keeps the keys on another one.
+    lab.click("arrangement-add-instrument")?;
+    lab.click("pin-instrument")?;
+    lab.click("arrangement-add-instrument")?;
+    assert!(said(&lab, "placement-status")?.contains("Added Saw 5 and its track · Another"));
+    let timeline = (lab.ui.find_descendant(&lab.root, "timeline")?).ok_or("timeline")?;
+    let rect = lab.ui.bounds(&timeline)?.ok_or("bounds")?;
+    let first_row = Point::new(
+        rect.x() + arrangement::LEFT + 10.,
+        rect.y() + arrangement::TOP + 10.,
+    )?;
+    Driver::new(&mut lab.ui).click_at(first_row)?;
+    Driver::new(&mut lab.ui).settle()?;
+    let data = lab.snapshot().document().candidate();
+    assert_eq!((data.tracks.len(), data.placements.len()), (5, 1));
+    assert_ne!(data.placements[0].track(), data.tracks[0].id());
+    Ok(())
+}
+
+#[test]
+fn a_project_without_instruments_gets_one() -> TestResult {
+    let mut data = (Song::new_project().map_err(app_error)?.core.snapshot())
+        .document()
+        .candidate();
+    data.tracks.clear();
+    data.instruments.clear();
+    let mut lab = wide(Song::of(data).map_err(app_error)?)?;
+    show(&mut lab, Editor::Patch)?;
+    assert_eq!(listed(&lab), Vec::<String>::new());
+    lab.click("add-instrument")?;
+    let added = lab.snapshot().document().data().instruments[0].id;
+    assert_eq!(listed(&lab), [Instruments::key(added)]);
+    assert_eq!(lab.session.instruments.target().get()?, Some(added));
+    let tree = (lab.ui.find_descendant(&lab.root, "module-tree")?).ok_or("modules")?;
+    assert!(!lab.ui.children(&tree)?.is_empty());
+    undo(&mut lab)?;
+    assert_eq!(lab.session.instruments.target().get()?, None);
+    redo(&mut lab)?;
+    assert_eq!(listed(&lab), [Instruments::key(added)]);
+    Ok(())
+}
+
+#[test]
 fn a_song_without_what_was_removed_is_saved_and_opened_again() -> TestResult {
     let dir = tempfile::tempdir()?;
     let song = arrangement::lab().map_err(app_error)?;
@@ -376,7 +479,7 @@ fn scripted() -> Checked<(Lab, InstrumentId)> {
     show(&mut lab, Editor::Patch)?;
     choose(&mut lab, id)?;
     let palette = lab.session.projection.clone();
-    (palette.instruments[&Instruments::key(id)].edit)(node)?;
+    (palette.editor(&Instruments::key(id)).ok_or("editor")?.edit)(node)?;
     Driver::new(&mut lab.ui).settle()?;
     Ok((lab, id))
 }
