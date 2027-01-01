@@ -249,3 +249,92 @@ fn lanes_and_voices_share_the_row() -> TestResult {
     assert_eq!(told(&lab, &node, "lanes")?, Value::List(Vec::new()));
     Ok(())
 }
+
+#[test]
+fn tracker_curve_click_drag_bend_and_cancel() -> TestResult {
+    for editor in EDITORS {
+        let (mut lab, node) = in_lane(editor)?;
+        let r = lab.ui.bounds(&node)?.ok_or("tracker bounds")?;
+        let Value::Number(step) = told(&lab, &node, "ticks_per_row")? else {
+            return Err("row length".into());
+        };
+        let step = step as u64;
+        let place = |row: f32, level: f32| {
+            Point::new(r.x() + 168. + 92. * level, r.y() + 23. * (row + 1.5))
+        };
+        let first = place(0., 0.25)?;
+        let last = place(2., 0.75)?;
+        let before = lab.revision();
+        for at in [first, last] {
+            let mut driver = Driver::new(&mut lab.ui);
+            driver.click_at(at)?;
+            driver.settle()?;
+            if at == first {
+                assert_eq!(before, lab.revision());
+            }
+            let mut driver = Driver::new(&mut lab.ui);
+            driver.click_at(at)?;
+            driver.settle()?;
+        }
+        assert_eq!(read(&lab), [(0, 0.25), (2 * step, 0.75)]);
+        lab.ui.native_modifiers(pert_ui::Modifiers {
+            shift: true,
+            ..Default::default()
+        })?;
+        Driver::new(&mut lab.ui).drag(first, place(0., 0.75)?)?;
+        lab.ui.native_modifiers(pert_ui::Modifiers::default())?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert!((read(&lab)[0].1 - 0.30).abs() < 0.001);
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        let start = lab.revision();
+        let moved = place(1., 0.5)?;
+        pointer(
+            &mut lab.ui,
+            first,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut lab.ui, moved, PointerKind::Move)?;
+        assert_eq!(lab.revision(), start);
+        Driver::new(&mut lab.ui).key(KeyCode::Escape)?;
+        pointer(
+            &mut lab.ui,
+            moved,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        assert_eq!(lab.revision(), start);
+        Driver::new(&mut lab.ui).drag(first, moved)?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert_eq!(read(&lab), [(step, 0.5), (2 * step, 0.75)]);
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        assert_eq!(read(&lab), [(0, 0.25), (2 * step, 0.75)]);
+        Driver::new(&mut lab.ui).drag(place(1., 0.5)?, place(1., 0.75)?)?;
+        Driver::new(&mut lab.ui).settle()?;
+        assert!(matches!(
+            lane(&lab).points[0].curve,
+            AutomationCurve::Exponential(_)
+        ));
+        let bent = lab.snapshot();
+        lab.history(pert_ui::KeyChord::primary('z'))?;
+        assert_eq!(lane(&lab).points[0].curve, AutomationCurve::Linear);
+        lab.history(pert_ui::KeyChord::primary('y'))?;
+        assert_eq!(bent.document(), lab.snapshot().document());
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("curve.ptz.zip");
+        assert!(matches!(
+            lab.session
+                .owner
+                .borrow()
+                .save_native(&path)
+                .map_err(app_error)?,
+            crate::song::SaveOutcome::Durable
+        ));
+        let reopened = Song::open_native(&path).map_err(app_error)?;
+        assert_eq!(bent.document(), reopened.core.snapshot().document());
+        for kind in [PointerKind::Press, PointerKind::Release] {
+            pointer(&mut lab.ui, last, kind(PointerButton::Secondary))?;
+        }
+        Driver::new(&mut lab.ui).settle()?;
+        assert_eq!(read(&lab), [(0, 0.25)]);
+    }
+    Ok(())
+}

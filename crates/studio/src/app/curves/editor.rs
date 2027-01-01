@@ -17,10 +17,10 @@ use std::rc::Rc;
 /// Space above and below the curve, so that a handle at either end stays whole.
 const INSET: f32 = 9.;
 /// A narrower segment shows no handle for its bend.
-const BEND_WIDTH: f32 = 36.;
+pub(in crate::app) const BEND_SPAN: f32 = 36.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Handle {
+pub(in crate::app) enum Handle {
     Knot(usize),
     /// The middle of the segment that starts at this point.
     Bend(usize),
@@ -159,7 +159,7 @@ impl Editor {
             return Ok(None);
         };
         let (left, right) = (self.place(g, from)?.x(), self.place(g, to)?.x());
-        if right - left < BEND_WIDTH || !shape::bends(from, to) {
+        if right - left < BEND_SPAN || !shape::bends(from, to) {
             return Ok(None);
         }
         let y = Self::y(g, shape::value(from, to, 0.5));

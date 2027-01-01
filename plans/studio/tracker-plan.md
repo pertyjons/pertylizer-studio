@@ -1,6 +1,7 @@
 # Tracker and the shared pattern editor
 
-**Status:** T1–T5 are done, 2026-12-25, and [T6–T7](#t6t7-delivery) and [T8–T9](#t8t9-delivery) 2026-12-28. Physical input checks and
+**Status:** T1–T5 are done, 2026-12-25, and [T6–T7](#t6t7-delivery) and [T8–T9](#t8t9-delivery) 2026-12-28.
+[T10–T11](#t10t11-pattern-curves) add vertical automation editing. Physical input checks and
 listening on hardware remain open.
 Try [Tracker Lab](../../crates/studio/README.md#tracker). See the [Studio queue](../ROADMAP.md#selected-studio-work).
 Baseline 4a9ef2f2, 2026-12-21. Follow the [view priorities](../ROADMAP.md#view-priorities)
@@ -338,8 +339,8 @@ did not change: slots, bindings and lanes are already in it.
    Paste replaces the points of a lane, and Clear removes them but keeps the lane and its slot. Each is
    one undo step when something changes. Time, value and shape are kept, but a switch lane
    only takes points from a switch lane. Points after a pattern's end are refused.
-4. **Lanes in Tracker.** Columns left of the voices scroll with them. A point is bright, a value
-   between points is dim, and rows before the first point are blank.
+4. **Lanes in Tracker.** Columns left of the voices scroll with them. T10 adds graphs beside the
+   values and shows intermediate values on hover and at the cursor.
    - Values are typed as decimals on the scale of the panel. `-` first in an empty entry is a sign on
      Pan. Otherwise + and − step a point. A switch takes 0 or 1.
    - An entry on a row without a point adds one at the start of the row, with the shape that
@@ -380,3 +381,15 @@ V1 recording (`pertylizer@3363410e:crates/synth_engine/src/recording.rs`) as int
 Check CAP-1086 through CAP-1096 in the inventory (`pertylizer@3363410e:plans/v2/inventories/capabilities.md`).
 Build a reproducible Tracker Lab around the opening workflow and retain the
 existing Piano Roll regression cases throughout.
+
+### T10–T11. Pattern curves
+
+T10 draws a vertical graph next to each pattern lane's values in Patterns and in the
+single-pattern Tracker in Arrangement. It uses the Automation panel's interpolation and
+switch thresholds. The cursor and pointer give intermediate values. The last point may
+sit on the pattern boundary outside the editable rows.
+
+T11 adds direct editing with the [Tracker gestures](../../crates/studio/README.md#tracker).
+The gesture previews the curve locally and submits one operation on release. The
+`tracker_curve_click_drag_bend_and_cancel` test exercises both editors.
+All tracks continues to show notes only.

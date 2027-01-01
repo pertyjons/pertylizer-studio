@@ -1011,8 +1011,13 @@ that editor. Edits to a linked source affect all its placements.
    press Ctrl+V. This also works where the voice is still sounding, and the notes that are there
    stay in their voices.
 6. The pattern's automation lanes are columns left of the first voice. Go there with Left,
-   or click. A point is bright, a value that the line passes on its way is dim, and rows before
-   the first point are empty. Compact hides the lanes.
+   or click. Time runs down the graph and values increase to the right. Numbers mark points.
+   Hover over the graph to read the curve between points. The cursor also shows the value at
+   the start of an empty row after the first point. Compact hides the lanes.
+   Double-click in the graph to add a point snapped to **Rows**. Drag a dot sideways to
+   change its value or up and down to move it in time. Hold Shift when starting a drag
+   for finer value changes. Drag a hollow circle sideways to bend a linear or exponential
+   segment. Right-click a dot to delete it. Escape cancels a drag. Ctrl+Z undoes it in one step.
    Type a decimal number on the scale of the Automation panel, and Enter. It changes the
    row's point, or adds one at the start of the row. Plus and minus move a point by 1% of the
    range. Where values can be negative, as in Pan, the first minus is a sign and more of them move
@@ -1020,9 +1025,9 @@ that editor. Edits to a linked source affect all its placements.
    With Shift, these and Delete work on several rows of one lane.
    Ctrl+C and Ctrl+V copy rows of a lane to others. Every row that is pasted over is
    replaced, also by an empty one.
-   A row with several points shows how many, and must be edited with shorter **Rows** or in the
-   panel. Enter opens the lane in the panel in Patterns. A point on the very end of
-   the pattern shows only there.
+   A row with several points shows how many. Drag individual dots or choose shorter **Rows**
+   to type values. Enter opens the lane in the Automation panel in Patterns.
+   A point at the pattern end appears at the bottom of the graph and has no row of its own.
 7. Drag the right scrollbar or click and drag the highlighted viewport in
    the lower-right **Map** to navigate the pattern without moving the edit
    cursor. The map shows lanes and voices across and time down. The view

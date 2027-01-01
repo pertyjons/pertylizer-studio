@@ -160,6 +160,12 @@ impl Roll {
     ) -> Result<Option<InputOutcome>, RuntimeError> {
         use KeyCode::*;
         let done = Some(InputOutcome::Handled);
+        if self.tracker.pulling() {
+            if k.control_key(event) == Escape {
+                self.cancel_input(cx);
+            }
+            return Ok(done);
+        }
         let Ok(bar) = &self.bar else {
             return Ok(Some(InputOutcome::Ignored));
         };

@@ -164,7 +164,7 @@ impl Roll {
                 &row_label,
                 if strong { Primary } else { Muted },
             )?;
-            self.paint_lane_row(p, row, y)?;
+            self.paint_lane_row(p, bar, row, y)?;
             for (v, x, w) in t.visible() {
                 let fields = if t.compact_voice(v) { 1 } else { FIELDS };
                 let slot = Rect::new(x, y, w, ROW)?;
@@ -259,6 +259,7 @@ impl Roll {
                 }
             }
         }
+        t.paint_plots(p, bar)?;
         self.paint_navigation(p, bar)
     }
 }

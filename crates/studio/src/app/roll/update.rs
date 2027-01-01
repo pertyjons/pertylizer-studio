@@ -91,7 +91,8 @@ impl Roll {
             self.marked.clear();
             cx.notifier().request();
         }
-        let mut cancel = switched
+        let mut cancel = self.tracker.pulling()
+            || switched
             || changed_pattern
             || self.band.is_some()
             || self

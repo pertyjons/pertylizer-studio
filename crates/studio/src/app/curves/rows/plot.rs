@@ -1,0 +1,133 @@
+//! The same points and interpolation as the Automation panel, in pattern ticks.
+use super::*;
+
+impl RowLane {
+    pub fn readout(&self, tick: f64) -> Option<String> {
+        let points = &self.lane.points;
+        let next = points.partition_point(|p| p.at.as_u64() as f64 <= tick);
+        let before = points.get(next.checked_sub(1)?)?;
+        let level = match points.get(next) {
+            Some(after) => {
+                let from = before.at.as_u64();
+                let whole = (after.at.as_u64() - from) as f64;
+                shape::value(before, after, (tick - from as f64) / whole)
+            }
+            None => shape::level(before),
+        };
+        Some(self.number(if self.stepped() { level.round() } else { level }))
+    }
+
+    pub fn trace(&self, from: f64, to: f64) -> Vec<(f64, f32)> {
+        let trace = if self.stepped() {
+            shape::switches
+        } else {
+            shape::trace
+        };
+        // Keep both neighbours for segments crossing the viewport.
+        let points = &self.lane.points;
+        let start = points
+            .partition_point(|p| (p.at.as_u64() as f64) < from)
+            .saturating_sub(1);
+        let end = points.partition_point(|p| p.at.as_u64() as f64 <= to);
+        trace(&points[start..(end + 1).min(points.len())], from, to)
+    }
+
+    pub fn handles(
+        &self,
+        from: f64,
+        to: f64,
+        min_span: f64,
+    ) -> impl Iterator<Item = (Handle, f64, f32)> + '_ {
+        let points = &self.lane.points;
+        let first = points
+            .partition_point(|p| (p.at.as_u64() as f64) < from)
+            .saturating_sub(1);
+        points
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take_while(move |(_, p)| p.at.as_u64() as f64 <= to)
+            .flat_map(move |(i, p)| {
+                let at = p.at.as_u64() as f64;
+                let knot = (at >= from).then(|| (Handle::Knot(i), at, shape::level(p)));
+                let bend = points.get(i + 1).and_then(|next| {
+                    let span = (next.at.as_u64() - p.at.as_u64()) as f64;
+                    let mid = at + span / 2.;
+                    (!self.stepped()
+                        && span >= min_span
+                        && (from..=to).contains(&mid)
+                        && shape::bends(p, next))
+                    .then(|| (Handle::Bend(i), mid, shape::value(p, next, 0.5)))
+                });
+                knot.into_iter().chain(bend)
+            })
+    }
+
+    pub fn add_point(&self, tick: f64, step: TickSpan, level: f32) -> Edit {
+        let at = lane::snapped(tick, step).min(self.end);
+        let mut points = self.lane.points.clone();
+        let Err(index) = points.binary_search_by_key(&at, |p| p.at) else {
+            return Err("There is already a point at this time".into());
+        };
+        let curve = lane::shape_after(&points[..index], self.stepped());
+        points.insert(
+            index,
+            Knot {
+                at,
+                value: self.scale.value(level)?,
+                curve,
+            },
+        );
+        self.save(&points)
+    }
+
+    pub fn remove_point(&self, index: usize) -> Edit {
+        let mut points = self.lane.points.clone();
+        if index >= points.len() {
+            return Err("Select the point again".into());
+        }
+        points.remove(index);
+        self.save(&points)
+    }
+
+    /// Recompute from the press so a detour past a limit never changes the result.
+    pub fn preview(
+        &self,
+        handle: Handle,
+        ticks: f64,
+        step: TickSpan,
+        pull: f32,
+    ) -> Result<Self, Error> {
+        let mut preview = self.clone();
+        let points = &mut preview.lane.points;
+        match handle {
+            Handle::Knot(i) => {
+                let origin = points.get(i).ok_or("Select the point again")?;
+                let group = Group::from([i]);
+                let time = if ticks == 0. {
+                    origin.at
+                } else {
+                    let wanted = lane::snapped(origin.at.as_u64() as f64 + ticks, step);
+                    lane::between(points, &group, i, wanted, step, self.end)
+                };
+                let level = shape::level(origin) + pull;
+                let point = &mut points[i];
+                point.at = time;
+                if pull != 0. {
+                    point.value = self.scale.value(level)?;
+                }
+            }
+            Handle::Bend(_) if pull == 0. => {}
+            Handle::Bend(i) => {
+                let next = *points.get(i + 1).ok_or("Select the bend again")?;
+                let point = &mut points[i];
+                point.curve = shape::bent(point, &next, pull);
+            }
+        }
+        Ok(preview)
+    }
+
+    pub fn finish(&self, preview: &Self) -> Edit {
+        self.save(&preview.lane.points)
+    }
+}

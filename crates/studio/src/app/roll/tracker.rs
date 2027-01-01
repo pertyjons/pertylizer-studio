@@ -17,6 +17,7 @@ mod input;
 mod inspect;
 mod navigation;
 mod paint;
+mod plot;
 mod take;
 pub(super) use automation::Panel as LanePanel;
 pub(super) use take::TakeCells;
@@ -43,6 +44,7 @@ pub(super) struct Tracker {
     spacing: TickSpan,
     lanes: Voices,
     automation: automation::Columns,
+    plot: plot::Interaction,
     cursor: ClipTick,
     voice: usize,
     field: usize,
@@ -70,6 +72,7 @@ impl Default for Tracker {
             spacing: STEP,
             lanes: Voices::default(),
             automation: automation::Columns::default(),
+            plot: plot::Interaction::default(),
             cursor: ClipTick::new(0),
             voice: 0,
             field: 0,
@@ -92,6 +95,7 @@ impl Default for Tracker {
 }
 impl Tracker {
     pub fn cancel(&mut self) {
+        self.plot = plot::Interaction::default();
         self.pending = None;
         self.origin = None;
         self.cancel_navigation();
@@ -168,8 +172,16 @@ impl Tracker {
     pub fn resize(&self, size: Size, metrics: pert_ui::ScrollbarMetrics) {
         self.nav.size.set(Some(size));
         self.nav.metrics.set(metrics);
-        self.rows
-            .set(((size.height() / ROW) as usize).saturating_sub(1).max(1));
+        let margin = if self.lane_count() > 0 {
+            plot::END_MARGIN
+        } else {
+            0.
+        };
+        self.rows.set(
+            (((size.height() - margin) / ROW) as usize)
+                .saturating_sub(1)
+                .max(1),
+        );
         let width = (size.width() - GUTTER - metrics.lane()).max(1.);
         self.width.set(if self.compact {
             62_f32.min(width)

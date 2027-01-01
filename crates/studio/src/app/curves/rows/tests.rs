@@ -251,3 +251,37 @@ fn heads_tell_lanes_with_the_same_parameter_apart() {
         ]
     );
 }
+
+#[test]
+fn vertical_plot_keeps_off_row_points_and_the_pattern_end() -> Checked {
+    use AutomationCurve::{Linear, Step};
+    let lane = lane(
+        Scale::Percent,
+        vec![
+            knot(120, 0., Linear)?,
+            knot(600, 1., Step)?,
+            knot(3840, 0.5, Linear)?,
+        ],
+    )?;
+    assert_eq!(lane.readout(90.), None);
+    assert_eq!(lane.readout(360.).as_deref(), Some("50%"));
+    assert_eq!(
+        lane.handles(240., 3840., 400.).collect::<Vec<_>>(),
+        [
+            (Handle::Bend(0), 360., 0.5),
+            (Handle::Knot(1), 600., 1.),
+            (Handle::Knot(2), 3840., 0.5)
+        ]
+    );
+    assert_eq!(lane.trace(240., 480.), [(240., 0.25), (480., 0.75)]);
+    let preview = lane.preview(Handle::Knot(0), 0., STEP, 0.25)?;
+    assert_eq!(after(lane.finish(&preview)?)?[0], (120, 0.25, Linear));
+    let blocked = lane.preview(Handle::Knot(0), 1200., STEP, 0.)?;
+    assert_eq!(after(lane.finish(&blocked)?)?[0].0, 480);
+    assert!(
+        lane.finish(&lane.preview(Handle::Knot(0), 0., STEP, 0.)?)?
+            .is_none()
+    );
+    assert_eq!(after(lane.remove_point(2)?)?.len(), 2);
+    Ok(())
+}
