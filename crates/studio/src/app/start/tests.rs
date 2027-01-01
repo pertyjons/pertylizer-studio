@@ -552,6 +552,25 @@ mod recovery {
     }
 
     #[test]
+    fn work_whose_file_is_saved_while_it_is_offered_opens_as_a_copy() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        lost(dir.path(), &["Lost"]).map_err(|e| e.to_string())?;
+        let mut start = started(dir.path())?;
+        let path = dir.path().join("Lost.ptz.zip");
+        std::fs::remove_file(&path)?;
+        let other = Song::phrase_lab().map_err(crate::document::app_error)?;
+        let _saved = (other.save_native(&path)).map_err(crate::document::app_error)?;
+        start.click("recover")?;
+        assert!(!start.replaced()?);
+        let text = start.text("offer-text")?.ok_or("text")?;
+        assert!(text.contains("open as a copy"), "{text}");
+        start.click("recover")?;
+        start.reopened()?;
+        assert_eq!((opened(&start).as_str(), start.active()?), ("Lost", None));
+        Ok(())
+    }
+
+    #[test]
     fn a_project_that_was_never_saved_is_recovered_before_the_next_is_offered() -> TestResult {
         let dir = tempfile::tempdir()?;
         let unsaved = |name: &str| -> Result<(), Error> {

@@ -51,13 +51,6 @@ impl Source {
                     return Err("The selected recovery file changed meanwhile.".into());
                 }
                 let (document, warning) = current.workspace.recover(&current.id, offer.mode)?;
-                // The next one is offered beside the recovered project.
-                let warning = match current.workspace.find_recovery() {
-                    Err(error) if current.workspace.offer().is_none() => {
-                        Some(format!("Recovery discovery: {error}"))
-                    }
-                    _ => warning,
-                };
                 return Ok(Staged {
                     document,
                     recovered: true,
@@ -275,6 +268,7 @@ impl Opener {
             warning,
         } = source.stage(&self.owner.borrow().core)?;
         let id = document.id.clone();
+        let commands = self.commands.clone();
         workspace.with_candidate(&id, recovered, || {
             let path = document.active_path()?;
             let key = format!("studio-{}", document.snapshot().revision().instance());
@@ -292,7 +286,22 @@ impl Opener {
                 song.borrow().core.report_status(warning);
             }
             Ok(())
-        })
+        })?;
+        if recovered {
+            // The next one is offered beside the recovered project.
+            let found = workspace.find_recovery();
+            let session = commands.session()?;
+            session.opener.follow_offer()?;
+            if let Err(error) = found
+                && workspace.offer().is_none()
+            {
+                session
+                    .opener
+                    .status
+                    .error(format!("Recovery discovery: {error}"))?;
+            }
+        }
+        Ok(())
     }
 
     /// Lists the mounted project. Recovered edits are not in its file, so a project

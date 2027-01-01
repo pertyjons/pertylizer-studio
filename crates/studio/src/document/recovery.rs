@@ -75,7 +75,13 @@ impl Workspace {
         let (document, cleanup) = self
             .files
             .borrow_mut()
-            .stage_cold_open(incumbent, ColdOpenIntent::Recovery(id, mode))?;
+            .stage_cold_open(incumbent, ColdOpenIntent::Recovery(id, mode))
+            .inspect_err(|_| {
+                // Its file can have been saved since it was found. A copy needs no file.
+                if let Some(selected) = &mut *self.offer.borrow_mut() {
+                    selected.offer.mode = RecoveryOpenMode::Unsaved;
+                }
+            })?;
         self.offer.take();
         Ok((
             self.with_candidate(&document, true, || self.document(document.clone()))?,
@@ -93,7 +99,10 @@ impl Workspace {
                 self.offer.take();
                 Ok("Discarded selected recovery".into())
             }
-            other => Ok(format!("Recovery discard incomplete: {other:?}")),
+            other => Err(format!(
+                "The recovery file could not be removed. Keep it for later to go on. {other:?}"
+            )
+            .into()),
         }
     }
 

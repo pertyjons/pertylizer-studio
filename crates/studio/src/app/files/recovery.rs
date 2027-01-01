@@ -10,15 +10,12 @@ pub(in crate::app) fn menu(
     status: &crate::console::Status,
 ) -> MenuItem {
     type Command = fn(&crate::document::Document) -> Result<String, Error>;
-    let commands: [(&str, &str, Command); 6] = [
+    let commands: [(&str, &str, Command); 5] = [
         ("find", "Find or inspect recovery file", |doc| {
             doc.workspace.find_recovery()
         }),
         ("checkpoint", "Save recovery copy now", |doc| {
             doc.recovery_checkpoint()
-        }),
-        ("discard", "Discard selected recovery file", |doc| {
-            doc.workspace.discard_offer()
         }),
         ("leave", "Leave selected recovery on disk", |doc| {
             doc.workspace.leave_offer()
@@ -44,6 +41,15 @@ pub(in crate::app) fn menu(
             })
         })
         .collect();
+    let (discard, said) = (opener.clone(), status.clone());
+    items.push(MenuItem::new(
+        "discard",
+        "Discard selected recovery file…",
+        move |cx| match discard.offer().get()? {
+            Some(offer) => discard.discard_offer(cx, offer),
+            None => said.error("Recovery: Select a recovery file first".into()),
+        },
+    ));
     for (key, label, mode) in [
         (
             "reconnect",
