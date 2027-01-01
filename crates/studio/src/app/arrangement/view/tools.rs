@@ -21,6 +21,14 @@ pub(super) fn header(
         .subject(nav.objects.navigator(nav, view)?)?
         .group([
             add_track(session, shared)?,
+            toolbar::action(
+                "arrangement-add-instrument",
+                nav.icons.piano.clone(),
+                "Add instrument",
+                crate::app::patch::ADD_INSTRUMENT,
+                true,
+                crate::app::patch::add_instrument(&session.projection, &shared.message),
+            ),
             remove_track(session, shared, inspector)?,
             remove_placement(session, shared, observed)?,
         ])

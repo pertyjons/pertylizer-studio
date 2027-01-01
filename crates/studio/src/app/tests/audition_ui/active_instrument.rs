@@ -78,7 +78,9 @@ fn a_pin_separates_playing_from_editing_until_it_is_released() -> TestResult {
 fn choosing_the_open_instrument_keeps_its_module() -> TestResult {
     let (mut lab, [first, second, _]) = song()?;
     let palette = lab.session.projection.clone();
-    let modules = palette.instruments[&Instruments::key(first)]
+    let modules = palette
+        .editor(&Instruments::key(first))
+        .ok_or("editor")?
         .modules
         .borrow()
         .clone();

@@ -23,6 +23,7 @@ mod samples;
 mod session;
 mod shell;
 mod start;
+mod starter;
 #[cfg(test)]
 pub(crate) mod tests;
 

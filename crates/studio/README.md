@@ -1187,6 +1187,13 @@ scrolling. **Follow clips** selects the active clip on the selected track.
 Clicking a clip manually disables automatic selection. Playback navigation
 does not add project history.
 
+### Add an instrument
+
+**Add instrument** in the toolbar of Patch Editor and beside **Add track** in Arrangement
+adds one that plays a saw wave, as in a new project, with a track of its own. It becomes
+the active instrument, and one undo removes both. Change its name in Inspector and its
+modules in Patch Editor.
+
 ### Remove parts of a project
 
 A list has its bin in the panel's header. It removes the selected row, as one undo step.

@@ -32,7 +32,7 @@ impl Palette {
                     let Some(key) = owner.active.get()? else {
                         return Ok(());
                     };
-                    let Some(editor) = owner.instruments.get(&key) else {
+                    let Some(editor) = owner.editor(&key) else {
                         return Ok(());
                     };
                     if editor.id != request.instrument

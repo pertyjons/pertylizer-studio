@@ -13,10 +13,10 @@ physical input or save and reopen, which a lab window refuses.
 instruments and details, and offers new projects, examples and work from an earlier session.
 No bottom panel is planned, because the global tools are already there. Next:
 
-1. Add an instrument to a project. Studio can only remove them today, so a new project keeps the
-   one it starts with.
-2. Instruments from other projects need copying between projects first, which does not exist
-   (ADR-0118).
+- Instruments from other projects need copying between projects first, which does not exist
+  (ADR-0118).
+- **Add instrument** always adds the same one. A choice of sounds, or a copy of one in the
+  project, could follow.
 
 ## Tracker
 

@@ -13,8 +13,7 @@ impl Palette {
         bindings: &script_editor::Bindings,
     ) -> Result<&'static str, Error> {
         let editor = self
-            .instruments
-            .get(instrument)
+            .editor(instrument)
             .ok_or("The Script's instrument is closed")?;
         let root = self.root.borrow().clone().ok_or("Studio is closed")?;
         let host = ui
@@ -51,7 +50,7 @@ impl Palette {
         song.apply_all(AtomicEdit::new(operations))?;
         let updated = song.core.snapshot();
         drop(song);
-        self.settle(ui, instrument, editor, &updated, Some(node), &host)?;
+        self.settle(ui, instrument, &editor, &updated, Some(node), &host)?;
         Ok(if !check.compiled {
             "Applied. The source does not compile: the Script has no parameters and does not \
              run until it does."
@@ -115,8 +114,7 @@ impl Palette {
         feedback: &Signal<Feedback>,
     ) -> Result<Element, Error> {
         let editor = self
-            .instruments
-            .get(&target.instrument)
+            .editor(&target.instrument)
             .ok_or("The Script's instrument is closed")?;
         let snapshot = editor.song.borrow().core.snapshot();
         let instance = snapshot
@@ -216,7 +214,7 @@ impl Palette {
         let Some(target) = self.editing.get()? else {
             return Ok(());
         };
-        let Some(editor) = self.instruments.get(&target.instrument) else {
+        let Some(editor) = self.editor(&target.instrument) else {
             return Ok(());
         };
         let script = |snapshot: &ProjectSnapshot| {

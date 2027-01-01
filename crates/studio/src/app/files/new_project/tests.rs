@@ -1,6 +1,6 @@
 use super::*;
 use crate::song::Song;
-use perty_core::units::DeviceSampleRate;
+use perty_core::{midi::MidiNote, units::DeviceSampleRate};
 use perty_render::owned_patch::jobs::audition::{Audition, LiveControls};
 
 #[test]
