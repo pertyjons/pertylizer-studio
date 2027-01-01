@@ -20,7 +20,7 @@ pub(in crate::app) const KEY: &str = "automation-panel";
 /// Longest lane name that keeps its full text in the toolbar.
 const NAME: &str = "Instrument → Patch trim";
 
-const HINT: &str = "Click to add a point · Drag to move it · Drag a hollow handle to bend · Right-click to remove · Ctrl+wheel to zoom";
+const HINT: &str = "Click to add a point · Drag to move it · Drag a hollow handle to bend · Right-click to remove · Shift-drag to select several · Ctrl+wheel to zoom";
 
 /// What the view around the panel shares with it.
 pub(in crate::app) struct Host {
@@ -56,24 +56,26 @@ pub(in crate::app) fn window(
     // The toolbar also shows whether there is something to paste.
     let copied = curves.copied.read_only().map(Option::is_some)?;
     let source = ReadSignal::combine(
-        (&state, &curves.point.read_only(), &copied),
-        |(state, point, copied)| {
-            state.map(|(revision, subject, lane)| (revision, subject, lane, *point, *copied))
+        (&state, &curves.picked.read_only(), &copied),
+        |(state, picked, copied)| {
+            state
+                .map(|(revision, subject, lane)| (revision, subject, lane, picked.clone(), *copied))
         },
     )?;
     let tools = curves.clone();
     let header = Dynamic::new(source, move |cx, state| {
-        let Some((revision, subject, lane, point, copied)) = *state else {
+        let Some((revision, subject, lane, picked, copied)) = state else {
             return Label::new("").key("closed");
         };
         let snapshot = tools.snapshot();
+        let (revision, subject, lane) = (*revision, *subject, *lane);
         if subject.unruled(&snapshot).is_some() {
             return Label::new("").key("nothing");
         }
         Curves::shown(&snapshot, subject, lane)
             .map_or_else(
                 || Ok(Label::new("").key("nothing")),
-                |shown| tools.toolbar(cx, revision, &snapshot, &shown, (point, copied)),
+                |shown| tools.toolbar(cx, revision, &snapshot, &shown, (picked, *copied)),
             )
             .unwrap_or_else(|error| Label::new(error.to_string()).key("error"))
     });
@@ -126,7 +128,7 @@ impl Curves {
         revision: ProjectRevision,
         snapshot: &ProjectSnapshot,
         shown: &Shown,
-        (point, copied): (Option<(AutomationLaneId, TickSpan)>, bool),
+        (picked, copied): (&Picked, bool),
     ) -> Result<Element, Error> {
         let sections = self.sections(snapshot, shown.owner)?;
         let mut lanes = Vec::new();
@@ -151,9 +153,6 @@ impl Curves {
         let mut tools = toolbar::Tools::default().essential(lanes);
         if let Some(lane) = shown.lane() {
             let scale = targets::scale(snapshot, shown.owner, &sections, lane)?;
-            let selected = point
-                .filter(|(id, _)| *id == lane.id)
-                .and_then(|(_, at)| lane.points.iter().position(|point| point.at == at));
             let end = last_time(snapshot, shown.owner);
             let kind = (scale.stepped(), copied);
             let points = self.lane_actions(ui, revision, shown.owner, lane, kind, end)?;
@@ -161,7 +160,7 @@ impl Curves {
                 revision,
                 owner: shown.owner,
                 lane,
-                index: selected,
+                group: picked.within(lane),
                 scale,
                 end,
             };

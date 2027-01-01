@@ -1,6 +1,7 @@
 //! The curve of one lane, over the time ruler that the note editors use.
 mod input;
 mod inspect;
+mod keys;
 mod paint;
 mod read;
 use super::{shape, targets::Scale, *};
@@ -29,6 +30,8 @@ struct Drag {
     revision: ProjectRevision,
     lane: AutomationLaneId,
     handle: Handle,
+    /// The points that move with the handle.
+    group: Group,
     start: Point,
     grid: Geometry,
     /// The points at the press, with a new one already among them.
@@ -70,9 +73,13 @@ pub(super) struct Editor {
     /// The last time that a point can have.
     end: TickSpan,
     snap: TickSpan,
-    selected: Option<usize>,
+    selected: Group,
     hovered: Option<Handle>,
     drag: Option<Drag>,
+    /// The rectangle that selects points, from corner to corner.
+    band: Option<(Point, Point, Geometry)>,
+    /// Where the pointer is over the panel. Copied points go there.
+    pointer: Option<Point>,
     grid: IntervalGrid,
     tip: pert_ui::DragTooltip,
 }
@@ -99,9 +106,11 @@ impl Editor {
             columns: 16,
             end: BAR,
             snap: crate::app::phrase::STEP,
-            selected: None,
+            selected: Group::new(),
             hovered: None,
             drag: None,
+            band: None,
+            pointer: None,
             grid: IntervalGrid::default(),
             tip: pert_ui::DragTooltip::new(ui),
             curves,
@@ -196,7 +205,7 @@ impl Editor {
             subject: cx.read(&self.curves.subject)?,
             lane: cx.read(&self.curves.lane.read_only())?,
         };
-        let point = cx.read_paint(&self.curves.point.read_only())?;
+        let picked = cx.read_paint(&self.curves.picked.read_only())?;
         if self.inputs.as_ref() != Some(&inputs) {
             self.read_lane(&inputs)?;
             self.inputs = Some(inputs);
@@ -213,16 +222,13 @@ impl Editor {
             && cx.motion() != pert_ui::MotionPreference::Reduced
             && let Some(at) = self.playhead
             && self.drag.is_none()
+            && self.band.is_none()
             && !self.grid.panning()
         {
             self.grid.follow(self.sheet.column(at), self.sheet.anchor)?;
         }
-        self.selected = match (&self.plot, point) {
-            (Ok(plot), Some((lane, at))) if plot.lane.id == lane => {
-                plot.lane.points.iter().position(|point| point.at == at)
-            }
-            _ => None,
-        };
+        self.selected =
+            (self.plot.as_ref()).map_or_else(|_| Group::new(), |plot| picked.within(&plot.lane));
         Ok(())
     }
 }
@@ -272,6 +278,7 @@ impl Component for Editor {
     fn input_reset(&mut self) {
         self.tip.reset();
         self.drag = None;
+        self.band = None;
         self.hovered = None;
         self.grid.reset_input();
     }

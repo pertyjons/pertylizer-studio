@@ -464,8 +464,7 @@ Needs work outside Studio, each to be discussed first:
 4. Operations that create and remove automation clips.
 
 Within Studio: lanes of the project for returns and the master, automation tracks, the
-lanes of existing automation clips, selecting several points, and one zoom for the
-timeline and the curve.
+lanes of existing automation clips, and one zoom for the timeline and the curve.
 
 ## Sample Map and Instrument Map
 

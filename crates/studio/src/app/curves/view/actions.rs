@@ -72,7 +72,7 @@ impl Curves {
             if !self.save(revision, |_| owner.update(lane, points))? {
                 return Ok(());
             }
-            self.point.set(None)?;
+            self.picked.set(Picked::default())?;
         }
         let told = if points.is_empty() {
             &lane.points

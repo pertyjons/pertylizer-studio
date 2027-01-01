@@ -8,6 +8,7 @@ mod clipboard;
 mod editor;
 mod lane;
 mod notice;
+mod picked;
 mod rows;
 mod shape;
 mod targets;
@@ -28,6 +29,7 @@ use perty_project::{
     notes::TickSpan,
     timeline::Placement,
 };
+use picked::{Group, Picked};
 pub(super) use rows::{Cell, CopiedRows, RowLane, Rows, rows};
 use std::{cell::RefCell, rc::Rc};
 pub(super) use view::{Host, KEY, window};
@@ -116,8 +118,7 @@ struct Curves {
     subject: ReadSignal<Subject>,
     /// The lane chosen last. Another owner shows its first lane instead.
     lane: Signal<Option<AutomationLaneId>>,
-    /// The selected point, by its lane and time.
-    point: Signal<Option<(AutomationLaneId, TickSpan)>>,
+    picked: Signal<Picked>,
     snap: Signal<TickSpan>,
     /// The points copied last, in any of the panels.
     copied: Signal<Option<Copied>>,
@@ -149,7 +150,7 @@ impl Curves {
             revision: objects.revision(),
             subject: host.subject,
             lane: host.lane,
-            point: ui.signal(None),
+            picked: ui.signal(Picked::default()),
             snap: ui.signal(super::phrase::STEP),
             copied: session.copied_lane.clone(),
             message: host.message,

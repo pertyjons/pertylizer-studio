@@ -18,6 +18,22 @@ impl Copied {
         }
     }
 
+    /// The same points with the first of them at `start`.
+    pub(super) fn starting(&self, start: TickSpan) -> Self {
+        let first = self.points.first().map_or(0, |point| point.at.as_u64());
+        let points = self.points.iter().map(|point| {
+            let after = point.at.as_u64().saturating_sub(first);
+            Knot {
+                at: TickSpan::new(start.as_u64().saturating_add(after)),
+                ..*point
+            }
+        });
+        Self {
+            points: points.collect(),
+            stepped: self.stepped,
+        }
+    }
+
     /// The points for a lane that ends at `end`, if it does.
     pub(super) fn fit(&self, stepped: bool, end: Option<TickSpan>) -> Result<&[Knot], Error> {
         if stepped && !self.stepped {

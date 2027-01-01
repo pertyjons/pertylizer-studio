@@ -1228,7 +1228,8 @@ its curve comes back wherever the pattern is placed.
 2. Click the curve to add a point and drag it to its place. Drag a hollow handle
    to bend the line. Right-click removes a point. A drag stops at the points beside
    it. It is one undo step, and Escape cancels it. **Snap** applies to time only.
-3. **Time (ticks)** and **Value** show the selected point, and take an exact number.
+   Shift-click or Shift-drag a rectangle to [select several points](#several-points).
+3. **Time (ticks)** and **Value** show a single selected point, and take an exact number.
    A quarter note is 960 ticks. A typed time can pass other points, but two points
    cannot share a time. Pan goes from -100 to 100. A switch, such as Mute, has a
    list of its two states instead. **Shape** chooses Hold, Line, Bend or Smooth
@@ -1243,10 +1244,22 @@ switch only takes points from another switch, and a pattern refuses points after
 end. **Remove all points** keeps the lane. A lane that gets other points is one undo step.
 Copying does not change the project.
 
-With the curve in focus, Left and Right move the selected point to the previous or
-next snap position, as far as the points beside it allow. Up and Down change its value
+### Several points
+
+Shift-click adds a point to the selection or takes it away, Shift-drag adds those inside
+a rectangle, and Ctrl/Cmd+A selects all. Drag one of the selected points to move them all.
+They keep their distances in time and value, and stop together where one of them meets a
+point that is not selected, the end of a pattern, or the highest or lowest value. A click
+on one of them selects it alone, and Escape clears the selection. **Shape** and removal
+apply to every selected point. Each change is one undo step.
+
+Ctrl/Cmd+C copies the selected points. Ctrl/Cmd+V puts them where the pointer is over the
+curve, in this lane or another. They replace the points in the time that they cover.
+
+With the curve in focus, Left and Right move the selected points to the previous or
+next snap position, as far as the points beside them allow. Up and Down change their values
 by 1% of the range, or 10% with Shift, and turn a switch on or off. Ctrl/Cmd with Left
-or Right selects the previous or next point. Delete removes the selected point.
+or Right selects the previous or next point. Delete removes the selected points.
 
 The line below the curve says what is worth knowing about the lane:
 
