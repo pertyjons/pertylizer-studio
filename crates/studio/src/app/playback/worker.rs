@@ -25,11 +25,12 @@ mod transport;
 
 pub(super) fn chord_edge(
     plan: &mut Audition,
+    channel: perty_core::midi::MidiChannel,
     key: perty_core::midi::MidiNote,
     velocity: Option<perty_project::notes::NoteVelocity>,
 ) -> Result<Option<String>, JobError> {
     let Some(velocity) = velocity else {
-        plan.drop_key(key)?;
+        plan.drop_channel_key(channel, key)?;
         return Ok(None);
     };
     let Some(byte) =
@@ -41,7 +42,7 @@ pub(super) fn chord_edge(
         )));
     };
     Ok(plan
-        .add_key(key, byte)
+        .add_channel_key(channel, key, byte)
         .err()
         .map(|reason| format!("{} is silent · {reason}", note_name(key))))
 }
@@ -73,7 +74,10 @@ struct Tail {
 impl Tail {
     fn can_reuse(&self, press: &Press) -> bool {
         matches!(press.source, Source::Key(..))
+            && matches!(press.source, Source::Key(_, _, Some(_)))
+                == matches!(self.owner.source, Source::Key(_, _, Some(_)))
             && !self.has_preview
+            && self.owner.keys.reusable()
             && !self.owner.stopped()
             && self.owner.same_output(press)
             && self.owner.source.patch().map(|p| p.0) == press.source.patch().map(|p| p.0)
@@ -109,10 +113,11 @@ pub(super) fn run(
                     let Source::Key(_, key, velocity) = press.source else {
                         return Err(JobError::State);
                     };
-                    plan.press_key(
-                        key,
-                        velocity.unwrap_or(perty_render::owned_patch::jobs::MidiVelocityByte::MAX),
-                    )?;
+                    let (channel, byte) = velocity.unwrap_or((
+                        perty_core::midi::MidiChannel::CH1,
+                        perty_render::owned_patch::jobs::MidiVelocityByte::MAX,
+                    ));
+                    plan.press_channel_key(channel, key, byte)?;
                     (plan, device, false)
                 }
                 incompatible => {
@@ -238,9 +243,9 @@ pub(super) fn run(
                     if press.stopped() {
                         return Ok(None);
                     }
-                    if let Source::MapKey(_, _, velocity) | Source::Key(_, _, Some(velocity)) =
-                        press.source
-                    {
+                    if let Source::Key(_, _, Some((channel, velocity))) = press.source {
+                        plan.press_channel(channel, velocity)?;
+                    } else if let Source::MapKey(_, _, velocity) = press.source {
                         plan.press_at(velocity)?;
                     } else {
                         plan.press()?;
@@ -390,9 +395,26 @@ fn render(
             let mut refused = None;
             for step in keys {
                 match step {
-                    sequence::Step::Key(sequence::Input { key, velocity, .. }) => {
-                        if let Some(reason) = chord_edge(&mut plan, key, velocity)? {
+                    sequence::Step::Key(sequence::Input {
+                        lane,
+                        key,
+                        velocity,
+                        ..
+                    }) => {
+                        if let Some(reason) = chord_edge(
+                            &mut plan,
+                            lane.map_or(perty_core::midi::MidiChannel::CH1, |s| s.channel()),
+                            key,
+                            velocity,
+                        )? {
                             refused = Some(reason);
+                        }
+                    }
+                    sequence::Step::Expression(batch) => {
+                        for message in batch {
+                            if let Err(reason) = plan.expression(message) {
+                                refused = Some(reason.to_string());
+                            }
                         }
                     }
                     sequence::Step::ReleaseAll(_) => plan.release_keys()?,

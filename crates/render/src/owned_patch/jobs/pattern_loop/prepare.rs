@@ -78,11 +78,12 @@ impl PatternLoopPlayback {
         let observation = ObservationMap::for_audition(snapshot, instance, &graph);
 
         let (seq_source, monitor_source) = mint_loop_sources()?;
+        let midi_source = ConnectionGeneration::issue().map_err(preparation)?;
         let mut stream = LiveInputStream::prepare(
             graph.plan,
             host,
             graph.target,
-            &[seq_source, monitor_source],
+            &[seq_source, monitor_source, midi_source],
             LIVE_EVENT_QUOTA,
             HOST_BYTES,
         )
@@ -123,6 +124,7 @@ impl PatternLoopPlayback {
             next_recording_source_gen: 1,
             seq_source,
             monitor_source,
+            midi_source,
             seq_serial: EventSerial::default(),
             monitor_serial: EventSerial::default(),
             pending_outcomes: Vec::with_capacity(quota_cap),

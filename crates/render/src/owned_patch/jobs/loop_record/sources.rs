@@ -17,7 +17,7 @@ pub(super) struct BoundSource {
     pub(super) live_pre_held: BTreeSet<MidiNote>,
     /// Keys currently auditioning on the player's monitor lane from this source, drained
     /// immediately on auto-seal so no monitor voice is ever stranded.
-    pub(super) monitored_held: BTreeMap<MidiNote, usize>,
+    pub(super) monitored_held: BTreeMap<(Option<perty_core::midi::MidiChannel>, MidiNote), usize>,
 }
 
 impl ActiveLoopRecorder {
@@ -67,7 +67,7 @@ impl ActiveLoopRecorder {
     pub(crate) fn note_monitor_dispatched(
         &mut self,
         source_id: RecordingSourceId,
-        key: MidiNote,
+        key: (Option<perty_core::midi::MidiChannel>, MidiNote),
         is_note_on: bool,
     ) {
         let Some(source) = self.sources.get_mut(&source_id) else {
@@ -85,7 +85,9 @@ impl ActiveLoopRecorder {
 
     /// Drain every still-monitored key across all bound sources (for clean monitor release on
     /// auto-seal or panic).
-    pub(crate) fn drain_all_monitored_keys(&mut self) -> Vec<MidiNote> {
+    pub(crate) fn drain_all_monitored_keys(
+        &mut self,
+    ) -> Vec<(Option<perty_core::midi::MidiChannel>, MidiNote)> {
         let mut keys = Vec::new();
         for source in self.sources.values_mut() {
             for (key, count) in std::mem::take(&mut source.monitored_held) {

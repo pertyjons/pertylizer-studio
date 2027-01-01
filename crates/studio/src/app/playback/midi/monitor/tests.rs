@@ -31,12 +31,37 @@ fn old_releases_and_events_after_failure_go_back_to_audition() -> Result<(), cra
         CaptureSourceEvent::SustainPedal { pressed: true },
     );
     assert_eq!(monitor.deliver(&target, pedal)?, None);
+    let channel = MidiChannel::CH1;
+    let bend = |data2| {
+        Message::Control(
+            channel,
+            CaptureSourceEvent::UnsupportedMidi {
+                status: 0xe0,
+                data1: 0,
+                data2,
+            },
+        )
+    };
+    assert_eq!(monitor.deliver(&target, bend(127))?, None);
     target.update(&p, &snapshot);
+    let Source::Pattern(_, _, sequence) = &p.source else {
+        panic!("pattern")
+    };
+    assert_eq!(sequence.drain()?, 1);
+    assert_eq!(monitor.deliver(&target, bend(64))?, Some("MIDI controller"));
+    assert_eq!(
+        target.controls(),
+        [MidiExpression::from_bytes([0xe0, 0, 64]).unwrap()]
+    );
+    sequence.monitor.reset_expression();
+    sequence.drain()?;
+    target.resume();
+    assert_eq!(sequence.drain()?, 1);
     let release = Message::Key(Midi1Input::from_bytes([0x80, 60, 0])?);
     assert_eq!(monitor.deliver(&target, release)?, None);
     let key = Message::Key(Midi1Input::from_bytes([0x90, 60, 80])?);
     assert!(monitor.deliver(&target, key)?.is_some());
-    let channel = MidiChannel::new(1)?;
+
     assert!(target.pedal(channel));
     let reset = Message::Control(
         channel,
@@ -48,6 +73,7 @@ fn old_releases_and_events_after_failure_go_back_to_audition() -> Result<(), cra
     );
     assert_eq!(monitor.deliver(&target, reset)?, Some("MIDI controller"));
     assert!(!target.pedal(channel));
+    assert!(target.controls().is_empty());
     p.stop.store(true, Ordering::Release);
     assert_eq!(monitor.deliver(&target, key)?, None);
     Ok(())

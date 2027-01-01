@@ -59,7 +59,7 @@ use super::{
 };
 use crate::owned_patch::{GraphRoute, MixPolicy, NativeLimits, compile_route, sources};
 use perty_core::{
-    midi::MidiNote,
+    midi::{MidiChannel, MidiNote},
     units::{DeviceSampleRate, Semitones},
 };
 use perty_engine::{
@@ -145,11 +145,12 @@ pub struct PatternLoopPlayback {
     next_recording_source_gen: u64,
     seq_source: ConnectionGeneration,
     monitor_source: ConnectionGeneration,
+    midi_source: ConnectionGeneration,
     seq_serial: EventSerial,
     monitor_serial: EventSerial,
     pending_outcomes: Vec<PendingOutcome>,
     pending_seq_releases: Vec<SoundingSeqNote>,
-    pending_monitor_releases: Vec<MidiNote>,
+    pending_monitor_releases: Vec<(Option<MidiChannel>, MidiNote)>,
     overlays: BTreeMap<OverlayTakeId, Vec<OverlayNote>>,
     intervals: Vec<CompiledInterval>,
     edges: Vec<ScheduledEdge>,
@@ -166,7 +167,7 @@ pub struct PatternLoopPlayback {
     /// events of earlier frames are before it.
     next_frame_at: SampleTime,
     sounding_seq: Vec<SoundingSeqNote>,
-    active_monitor: BTreeMap<MidiNote, usize>,
+    active_monitor: BTreeMap<(Option<MidiChannel>, MidiNote), usize>,
     playing: bool,
     faulted: bool,
 }

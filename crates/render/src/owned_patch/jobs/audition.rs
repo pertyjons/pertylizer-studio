@@ -14,7 +14,7 @@ use super::{
 use crate::owned_patch::{GraphRoute, MixPolicy, compile_route, missing, sources};
 pub use controls::CutoffControls;
 use perty_core::{
-    midi::MidiNote,
+    midi::{MidiChannel, MidiNote},
     units::{DeviceSampleRate, Semitones},
 };
 use perty_engine::{
@@ -67,7 +67,8 @@ pub struct Audition {
     release: Option<AuditionId>,
     held: bool,
     /// Mapped keys held besides the first one.
-    chord: Vec<MidiNote>,
+    chord: Vec<(MidiChannel, MidiNote)>,
+    channel: MidiChannel,
     /// Chord edges that no block has taken yet, in order.
     waiting: VecDeque<[u8; 3]>,
     /// Chord edges in the stream.

@@ -293,3 +293,27 @@ fn chord_press_keeps_its_own_velocity() {
     .unwrap();
     assert_eq!(plan.waiting.back(), Some(&[0x90, 67, 32]));
 }
+
+#[test]
+fn midi_bend_is_scoped_to_its_channel_and_unisons_release_independently() {
+    use super::super::MidiExpression;
+    let snapshot = snapshot(None);
+    let [mut plain, mut bent] = [held(&snapshot), held(&snapshot)];
+    let two = MidiChannel::new(2).unwrap();
+    bent.expression(MidiExpression::from_bytes([0xe1, 127, 127]).unwrap())
+        .unwrap();
+    assert_eq!(blocks(&mut plain, 5), blocks(&mut bent, 5));
+    bent.expression(MidiExpression::from_bytes([0xe0, 0, 0]).unwrap())
+        .unwrap();
+    assert_ne!(blocks(&mut plain, 5), blocks(&mut bent, 5));
+    bent.add_channel_key(two, MidiNote::C4, MidiVelocityByte::MAX)
+        .unwrap();
+    blocks(&mut bent, 2);
+    assert_eq!(bent.stream.holds().get(), 2);
+    bent.drop_channel_key(two, MidiNote::C4).unwrap();
+    blocks(&mut bent, 2);
+    assert_eq!(bent.stream.holds().get(), 1);
+    bent.release_keys().unwrap();
+    blocks(&mut bent, 2);
+    assert!(bent.released());
+}

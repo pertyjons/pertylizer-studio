@@ -98,8 +98,17 @@ impl PatternLoopPlayback {
             }
         }
         let mut mon_error = None;
-        while let Some(&key) = self.pending_monitor_releases.last() {
-            match self.try_queue_monitor(at, [0x80, key.as_u8(), 0], key) {
+        while let Some(&(channel, key)) = self.pending_monitor_releases.last() {
+            match self.try_queue_monitor(
+                at,
+                channel,
+                [
+                    0x80 | (channel.unwrap_or(MidiChannel::CH1).as_u8() - 1),
+                    key.as_u8(),
+                    0,
+                ],
+                key,
+            ) {
                 Ok(QueueOutcome::Queued(_)) => {
                     let _ = self.pending_monitor_releases.pop();
                 }

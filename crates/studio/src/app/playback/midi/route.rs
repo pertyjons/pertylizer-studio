@@ -13,20 +13,50 @@ struct Down {
 }
 
 #[derive(Default)]
-pub(super) struct Held(Vec<Down>, BTreeSet<MidiChannel>);
+pub(super) struct Held {
+    down: Vec<Down>,
+    pedals: BTreeSet<MidiChannel>,
+    preview: std::sync::Weak<Press>,
+    filter: Option<MidiChannelSelection>,
+}
 impl Held {
     pub(super) fn clear(&mut self) {
-        self.1.clear();
-        while !self.0.is_empty() {
+        self.pedals.clear();
+        self.filter = None;
+        if let Some(press) = std::mem::take(&mut self.preview).upgrade() {
+            press.keys.retire();
+        }
+        while !self.down.is_empty() {
             self.release(0);
         }
     }
 
+    pub(super) fn expression(&mut self, message: MidiExpression) -> bool {
+        if let Some(p) = self.preview.upgrade()
+            && !p.stopped()
+        {
+            if message == MidiExpression::reset(message.channel()) {
+                p.keys.retire();
+            } else if matches!(self.filter,Some(MidiChannelSelection::Channel(ch)) if ch!=message.channel())
+            {
+                return true;
+            }
+            if !p.released() {
+                return p.keys.expression(message);
+            }
+        }
+        true
+    }
+
     pub(super) fn mode(&mut self, channel: MidiChannel, mode: Mode) {
-        mode.apply(channel, &mut self.1);
+        if let Some(p) = self.preview.upgrade() {
+            p.keys.barrier();
+        }
+        mode.apply(channel, &mut self.pedals);
         let mut i = 0;
-        while let Some(d) = self.0.get_mut(i) {
-            if d.channel == channel && mode.release(&mut d.latched, self.1.contains(&channel)) {
+        while let Some(d) = self.down.get_mut(i) {
+            if d.channel == channel && mode.release(&mut d.latched, self.pedals.contains(&channel))
+            {
                 self.release(i);
             } else {
                 i += 1;
@@ -34,7 +64,7 @@ impl Held {
         }
     }
     fn release(&mut self, index: usize) {
-        let down = self.0.remove(index);
+        let down = self.down.remove(index);
         let Some(press) = down.target.upgrade() else {
             return;
         };
@@ -43,15 +73,15 @@ impl Held {
         }
         if let Source::Key(_, _, Some(_)) = &press.source {
             let mut others = self
-                .0
+                .down
                 .iter()
                 .filter(|d| d.target.ptr_eq(&down.target))
                 .peekable();
             if others.peek().is_none() {
                 press.release.store(true, Ordering::Release);
-            } else if !others.any(|d| d.key == down.key) {
+            } else if !others.any(|d| d.key == down.key && d.channel == down.channel) {
                 press.keys.push(|| sequence::Input {
-                    lane: None,
+                    lane: Some(sequence::MidiSlot::preview(down.channel)),
                     key: down.key,
                     velocity: None,
                     at: None,
@@ -65,18 +95,19 @@ impl Held {
         session: &Session,
         input: Midi1Input,
         pedal: bool,
+        controls: &[MidiExpression],
     ) -> Result<Option<String>, RuntimeError> {
         let player = &session.audition;
         let channel = input.channel();
         let (key, velocity) = match input.event() {
             Midi1Event::KeyRelease { key, .. } => {
                 if let Some(i) = self
-                    .0
+                    .down
                     .iter()
                     .position(|d| !d.latched && d.key == key && d.channel == channel)
                 {
-                    if pedal && self.0[i].target.strong_count() > 0 {
-                        self.0[i].latched = true;
+                    if pedal && self.down[i].target.strong_count() > 0 {
+                        self.down[i].latched = true;
                     } else {
                         self.release(i);
                     }
@@ -90,7 +121,7 @@ impl Held {
             _ => return Ok(Some("Unsupported controller".into())),
         };
         while let Some(i) = self
-            .0
+            .down
             .iter()
             .position(|d| d.latched && d.key == key && d.channel == channel)
         {
@@ -123,10 +154,10 @@ impl Held {
         {
             return Ok(Some("Channel filtered".into()));
         }
-        if self.0.len() >= 128 {
+        if self.down.len() >= 128 {
             return Ok(None);
         }
-        self.0.push(Down {
+        self.down.push(Down {
             latched: false,
             channel,
             key,
@@ -147,7 +178,7 @@ impl Held {
                         return Ok(Some(reason));
                     }
                     press.keys.push(|| sequence::Input {
-                        lane: None,
+                        lane: Some(sequence::MidiSlot::preview(channel)),
                         key,
                         velocity: Some(velocity),
                         at: None,
@@ -162,14 +193,28 @@ impl Held {
             let Some(byte) = MidiVelocityByte::from_note_velocity(velocity) else {
                 return Ok(Some("Silent velocity".into()));
             };
-            if !player.start(Source::Key(id, key, Some(byte)))? {
+            if !player.start(Source::Key(id, key, Some((channel, byte))))? {
                 return Ok(Some("Preview busy".into()));
             }
         }
-        if let Some(down) = self.0.last_mut()
+        if let Some(down) = self.down.last_mut()
             && let Some(press) = player.state.current.borrow().as_ref()
         {
             down.target = Arc::downgrade(press);
+            self.preview = down.target.clone();
+            self.filter = Some(instrument.performance.midi_channel);
+            if current.is_none() {
+                for &message in controls {
+                    let ch = message.channel();
+                    if matches!(instrument.performance.midi_channel,MidiChannelSelection::Channel(c) if c!=ch)
+                    {
+                        continue;
+                    }
+                    if !press.keys.expression(message) {
+                        return Ok(None);
+                    }
+                }
+            }
         }
         Ok(Some(reason.unwrap_or_else(|| {
             format!(

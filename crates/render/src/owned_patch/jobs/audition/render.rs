@@ -72,8 +72,8 @@ impl Audition {
         // Only keys played by hand compete for voices. A sequencer must learn of a lost note.
         let manual = [&mut self.onset, &mut self.release]
             .into_iter()
-            .chain(self.extras.iter_mut())
-            .map(|pending| (pending, self.chorded));
+            .map(|pending| (pending, self.chorded))
+            .chain(self.extras.iter_mut().map(|pending| (pending, true)));
         let sequenced = self.edges.iter_mut().map(|pending| (pending, false));
         for (pending, competing) in manual.chain(sequenced) {
             if let Some(id) = *pending

@@ -83,6 +83,7 @@ impl Reader {
     ) -> Result<(), String> {
         let mut input = self.seq.input();
         let mut counts = Counts::default();
+        let mut last: Option<Pending> = None;
         while !stop.load(Ordering::Acquire) {
             let event = match input.event_input() {
                 Ok(event) => event,
@@ -111,13 +112,40 @@ impl Reader {
             }
             if let Some(mut note) = decode(&event, &mut counts) {
                 note.monitored = monitor.deliver(destination, note.input)?;
+                let previous = last.take();
                 if let Message::Control(_, event) = note.input
-                    && Mode::from_event(event).is_none()
+                    && note.monitored.is_none()
                 {
-                    continue;
+                    if let Some(message) = expression(event) {
+                        if Mode::from_event(event).is_none()
+                            && let Some(ref pending) = previous
+                            && let Some(value) = pending
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .as_mut()
+                        {
+                            sequence::merge(value, message);
+                            last = Some(pending.clone());
+                            continue;
+                        }
+                        note.pending = Some(Arc::new(std::sync::Mutex::new(Some(vec![message]))));
+                        if Mode::from_event(event).is_none() {
+                            last = note.pending.clone();
+                        }
+                    } else if Mode::from_event(event).is_none() {
+                        continue;
+                    }
                 }
                 if let Message::Key(key) = note.input {
                     note.pedal = destination.pedal(key.channel());
+                    if note.monitored.is_none()
+                        && matches!(
+                            key.event(),
+                            perty_engine::midi_input::Midi1Event::NoteOn { .. }
+                        )
+                    {
+                        note.controls = destination.controls();
+                    }
                 }
                 let monitored = note.monitored.is_some();
                 match events.send(note) {
@@ -143,6 +171,8 @@ fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
                 return None;
             };
             return Some(Note {
+                controls: Vec::new(),
+                pending: None,
                 pedal: false,
                 monitored: None,
                 input,
@@ -162,6 +192,8 @@ fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
         && let Ok(input) = Midi1Input::from_bytes([status | data.channel, data.note, data.velocity])
     {
         return Some(Note {
+            controls: Vec::new(),
+            pending: None,
             pedal: false,
             monitored: None,
             input: Message::Key(input),

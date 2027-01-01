@@ -558,7 +558,15 @@ fn midi_chord_velocity_and_release_reach_preview_and_loop() -> Result<(), Error>
             _ => return Err("unexpected controller".into()),
         };
         assert_eq!(input.channel().as_u8(), 16);
-        assert!(super::super::worker::chord_edge(&mut preview, key, velocity)?.is_none());
+        assert!(
+            super::super::worker::chord_edge(
+                &mut preview,
+                perty_core::midi::MidiChannel::CH1,
+                key,
+                velocity
+            )?
+            .is_none()
+        );
         preview.render(&mut pcm)?;
         if velocity.is_some() {
             let mut reference = [0.; 512];
@@ -613,4 +621,77 @@ fn two_monitored_presses_of_the_same_key_need_two_releases() -> Result<(), Error
         assert_eq!(plan.active_monitored_notes(), held);
     }
     Ok(())
+}
+
+#[test]
+fn midi_sweeps_coalesce_between_keys_and_pedal_edges() {
+    use perty_render::owned_patch::jobs::MidiExpression;
+    let keys = Keys::default();
+    let sweep = |status| {
+        for high in 0..=127 {
+            for low in 0..=127 {
+                assert!(keys.expression(MidiExpression::from_bytes([status, low, high]).unwrap()));
+            }
+        }
+    };
+    sweep(0xe0);
+    keys.barrier();
+    sweep(0xe0);
+    keys.push(|| Input {
+        lane: None,
+        key: MidiNote::C4,
+        velocity: None,
+        at: None,
+    });
+    sweep(0xe0);
+    sweep(0xe1);
+    keys.reset_expression();
+    let steps = keys.take().unwrap();
+    assert_eq!(steps.len(), 5);
+    assert!(matches!(steps[2], Step::Key(_)));
+    assert!(
+        matches!(&steps[4],Step::Expression(batch) if batch[1]==MidiExpression::reset(perty_core::midi::MidiChannel::new(2).unwrap()))
+    );
+}
+
+#[test]
+fn alternating_controls_keep_their_last_values_and_leave_room_for_release() {
+    use perty_render::owned_patch::jobs::MidiExpression;
+    let keys = Keys::default();
+    for value in 0..=127 {
+        for bytes in [[0xe0, 0, value], [0xb0, 1, value], [0xd0, value, 0]] {
+            assert!(keys.expression(MidiExpression::from_bytes(bytes).unwrap()));
+        }
+    }
+    let steps = keys.take().unwrap();
+    assert!(
+        matches!(&steps[..],[Step::Expression(batch)] if batch.len()==3 && batch[1]==MidiExpression::from_bytes([0xb0,1,127]).unwrap())
+    );
+}
+
+#[test]
+fn reset_and_overflow_both_survive_regardless_of_order() {
+    use perty_render::owned_patch::jobs::MidiExpression;
+    for reset_first in [true, false] {
+        let keys = Keys::default();
+        assert!(keys.expression(MidiExpression::from_bytes([0xe0, 127, 127]).unwrap()));
+        if reset_first {
+            keys.reset_expression();
+        }
+        for _ in 0..=MONITOR_CAPACITY {
+            keys.push(|| Input {
+                lane: None,
+                key: MidiNote::C4,
+                velocity: None,
+                at: None,
+            });
+        }
+        if !reset_first {
+            keys.reset_expression();
+        }
+        let steps = keys.take().unwrap();
+        assert!(
+            matches!(&steps[..],[Step::Expression(batch),Step::Overflow(_)] if batch==&[MidiExpression::reset(perty_core::midi::MidiChannel::CH1)])
+        );
+    }
 }

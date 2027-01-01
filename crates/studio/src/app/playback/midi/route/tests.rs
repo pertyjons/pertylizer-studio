@@ -10,7 +10,7 @@ fn releases_belong_to_the_original_preview_and_wait_for_unisons() {
             source: Source::Key(
                 snapshot.document().data().instruments[0].id,
                 MidiNote::C4,
-                Some(MidiVelocityByte::MAX),
+                Some((MidiChannel::CH1, MidiVelocityByte::MAX)),
             ),
             keys: Default::default(),
             revision: snapshot.revision(),
@@ -29,18 +29,26 @@ fn releases_belong_to_the_original_preview_and_wait_for_unisons() {
         key: MidiNote::C4,
         target: Arc::downgrade(press),
     };
-    let mut keys = Held(
-        vec![down(&old, 1), down(&current, 1), down(&current, 2)],
-        BTreeSet::new(),
-    );
+    let mut keys = Held {
+        preview: Arc::downgrade(&current),
+        down: vec![down(&old, 1), down(&current, 1), down(&current, 2)],
+        ..Default::default()
+    };
     keys.release(0);
     assert!(old.released());
     assert!(!current.released());
     keys.release(0);
-    assert!(current.keys.take().unwrap().is_empty());
+    assert_eq!(current.keys.take().unwrap().len(), 1);
     assert!(!current.released());
     keys.clear();
     assert!(current.released());
+    assert!(!current.stopped());
+    assert!(!current.keys.reusable());
+    let tail = preview();
+    tail.release.store(true, Ordering::Release);
+    keys.preview = Arc::downgrade(&tail);
+    assert!(keys.expression(MidiExpression::reset(MidiChannel::CH1)));
+    assert!(!tail.keys.reusable());
 }
 
 #[test]
@@ -53,22 +61,23 @@ fn sustain_and_channel_mode_messages_only_release_their_own_keys() {
         latched,
         target: Default::default(),
     };
-    let mut keys = Held(
-        vec![down(one, true), down(one, false), down(two, true)],
-        BTreeSet::from([one, two]),
-    );
+    let mut keys = Held {
+        down: vec![down(one, true), down(one, false), down(two, true)],
+        pedals: BTreeSet::from([one, two]),
+        ..Default::default()
+    };
     keys.mode(one, Mode::Sustain(false));
-    assert_eq!(keys.0.len(), 2);
-    assert!(!keys.0[0].latched);
+    assert_eq!(keys.down.len(), 2);
+    assert!(!keys.down[0].latched);
     keys.mode(one, Mode::Sustain(true));
     keys.mode(one, Mode::AllNotesOff);
-    assert!(keys.0[0].latched);
+    assert!(keys.down[0].latched);
     keys.mode(one, Mode::Reset);
-    assert_eq!(keys.0.len(), 1);
-    assert_eq!(keys.0[0].channel, two);
+    assert_eq!(keys.down.len(), 1);
+    assert_eq!(keys.down[0].channel, two);
     keys.mode(two, Mode::AllSoundOff);
-    assert!(keys.0.is_empty());
-    assert!(keys.1.contains(&two));
+    assert!(keys.down.is_empty());
+    assert!(keys.pedals.contains(&two));
     keys.clear();
-    assert!(keys.1.is_empty());
+    assert!(keys.pedals.is_empty());
 }

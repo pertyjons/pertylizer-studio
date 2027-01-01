@@ -54,7 +54,7 @@ struct Waiting {
 
 pub(super) struct Sequence {
     id: PatternId,
-    monitor: Keys,
+    pub(super) monitor: Keys,
     #[cfg(target_os = "linux")]
     pub frozen_channel: Mutex<Option<perty_project::document::MidiChannelSelection>>,
     pub played: Played,
@@ -97,6 +97,8 @@ impl Sequence {
     /// Asks the worker to record. The request waits until the loop sounds.
     pub fn arm(&self, arm: Arm) -> Result<(), JobError> {
         self.taking.store(true, Ordering::Release);
+        #[cfg(any(test, target_os = "linux"))]
+        self.monitor.reset_expression();
         let mut waiting = self.arm.lock().map_err(|_| JobError::Poisoned)?;
         if let Some(reason) = waiting.closed {
             drop(waiting);
@@ -256,14 +258,32 @@ pub(super) const PASSES_USED: &str = "All passes are used. Recording stopped";
 /// One concurrent physical press. Reuse its slot only after key-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
-pub(super) struct MidiSlot(u8);
+pub(super) struct MidiLane(u8);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[must_use]
+pub(super) struct MidiSlot(MidiLane, perty_core::midi::MidiChannel);
+impl MidiSlot {
+    pub const fn channel(self) -> perty_core::midi::MidiChannel {
+        self.1
+    }
+    pub const fn with_channel(self, ch: perty_core::midi::MidiChannel) -> Self {
+        Self(self.0, ch)
+    }
+    pub const fn source(self) -> MidiLane {
+        self.0
+    }
+}
 
 #[cfg(any(test, target_os = "linux"))]
 impl MidiSlot {
+    pub const fn preview(channel: perty_core::midi::MidiChannel) -> Self {
+        Self(MidiLane(0), channel)
+    }
     pub fn available(mut used: impl FnMut(Self) -> bool) -> Option<Self> {
         (0..=u8::MAX)
             .take(MONITOR_CAPACITY)
-            .map(Self)
+            .map(|n| Self(MidiLane(n), perty_core::midi::MidiChannel::CH1))
             .find(|slot| !used(*slot))
     }
 }
@@ -280,6 +300,7 @@ pub(super) struct Input {
 /// What waits for the worker, in the order in which it happened.
 pub(super) enum Step {
     Key(Input),
+    Expression(Vec<perty_render::owned_patch::jobs::MidiExpression>),
     /// With the loop frames played when it was asked for, as in [`Input::at`].
     ReleaseAll(Option<FrameCount>),
     /// Keys were lost, so every key is released. With the time of the first of them.
@@ -300,14 +321,95 @@ struct Queue {
     steps: Vec<Step>,
     /// A take has begun and no stop has been asked for.
     recording: bool,
+    retired: bool,
     sustain: bool,
+    #[cfg(any(test, target_os = "linux"))]
+    adjacent: bool,
+    #[cfg(any(test, target_os = "linux"))]
+    touched: BTreeSet<perty_core::midi::MidiChannel>,
 }
 
 /// Keys played beside a loop or a first key, on their way to the worker.
 #[derive(Default)]
 pub(super) struct Keys(Mutex<Queue>);
 
+#[cfg(any(test, target_os = "linux"))]
+pub(super) fn merge(
+    batch: &mut Vec<perty_render::owned_patch::jobs::MidiExpression>,
+    message: perty_render::owned_patch::jobs::MidiExpression,
+) {
+    use perty_render::owned_patch::jobs::MidiExpression;
+    batch.retain(|m| {
+        if message == MidiExpression::reset(message.channel()) {
+            m.channel() != message.channel()
+        } else {
+            !message.replaces(*m)
+        }
+    });
+    batch.push(message);
+}
+
+#[cfg(any(test, target_os = "linux"))]
+impl Queue {
+    fn expression(&mut self, message: perty_render::owned_patch::jobs::MidiExpression) -> bool {
+        if matches!(self.steps.last(), Some(Step::Overflow(_))) {
+            return false;
+        }
+        if self.adjacent
+            && let Some(Step::Expression(batch)) = self.steps.last_mut()
+        {
+            merge(batch, message);
+        } else if self.steps.len() < MONITOR_CAPACITY / 2 {
+            self.steps.push(Step::Expression(vec![message]));
+        } else {
+            return false;
+        }
+        self.touched.insert(message.channel());
+        self.adjacent = true;
+        true
+    }
+}
+
 impl Keys {
+    pub fn reusable(&self) -> bool {
+        !self.queue().retired
+    }
+    #[cfg(target_os = "linux")]
+    pub fn retire(&self) {
+        self.queue().retired = true;
+    }
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn expression(&self, message: perty_render::owned_patch::jobs::MidiExpression) -> bool {
+        self.queue().expression(message)
+    }
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn barrier(&self) {
+        self.queue().adjacent = false;
+    }
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn reset_expression(&self) {
+        use perty_render::owned_patch::jobs::MidiExpression;
+        let mut q = self.queue();
+        if q.touched.is_empty() {
+            return;
+        }
+        let resets: Vec<_> = std::mem::take(&mut q.touched)
+            .into_iter()
+            .map(MidiExpression::reset)
+            .collect();
+        let before = q.steps.len() - usize::from(matches!(q.steps.last(), Some(Step::Overflow(_))));
+        if before < q.steps.len()
+            && let Some(Step::Expression(batch)) = q.steps[..before].last_mut()
+        {
+            for reset in resets {
+                merge(batch, reset);
+            }
+        } else {
+            q.steps.insert(before, Step::Expression(resets));
+        }
+        q.adjacent = false;
+    }
+
     fn queue(&self) -> std::sync::MutexGuard<'_, Queue> {
         self.0
             .lock()
@@ -351,7 +453,11 @@ impl Keys {
         if !recording {
             let mut index = 0;
             steps.retain(|step| {
-                let keep = index < open || matches!(step, Step::Key(Input { lane: Some(_), .. }));
+                let keep = index < open
+                    || matches!(
+                        step,
+                        Step::Key(Input { lane: Some(_), .. }) | Step::Expression(_)
+                    );
                 index += 1;
                 keep
             });
@@ -385,11 +491,20 @@ fn retain_controls(steps: &mut Vec<Step>, open: usize) {
     #[cfg(any(test, target_os = "linux"))]
     {
         let mut index = 0;
+        let mut latest = Vec::new();
         steps.retain(|step| {
             let keep = index < open || matches!(step, Step::Control(..));
+            if !keep && let Step::Expression(batch) = step {
+                for &message in batch {
+                    merge(&mut latest, message);
+                }
+            }
             index += 1;
             keep
         });
+        if !latest.is_empty() {
+            steps.push(Step::Expression(latest));
+        }
     }
     #[cfg(not(any(test, target_os = "linux")))]
     steps.truncate(open);
@@ -437,6 +552,14 @@ impl Sequence {
             velocity,
             at: self.played.now(device),
         });
+    }
+    #[cfg(any(test, target_os = "linux"))]
+    pub fn live_expression(
+        &self,
+        message: perty_render::owned_patch::jobs::MidiExpression,
+    ) -> bool {
+        let mut queue = self.monitor.queue();
+        self.is_taking() || queue.recording || queue.expression(message)
     }
     #[cfg(any(test, target_os = "linux"))]
     pub fn controller(
@@ -719,8 +842,8 @@ impl Cursor {
             sounded
         } else {
             Some(match event.velocity {
-                Some(v) => plan.monitor_note_on(event.key, v),
-                None => plan.monitor_note_off(event.key),
+                Some(v) => plan.monitor_channel_on(event.lane.map(MidiSlot::channel), event.key, v),
+                None => plan.monitor_channel_off(event.lane.map(MidiSlot::channel), event.key),
             })
         };
         if let Some(MonitorDispatchOutcome::Refused(reason)) = result {
@@ -917,6 +1040,14 @@ impl Cursor {
         plan: &mut PatternLoopPlayback,
     ) -> Result<(), JobError> {
         match step {
+            Step::Expression(batch) => {
+                for message in batch {
+                    if !plan.monitor_expression(message)? {
+                        self.warnings.insert("Monitor controller refused");
+                    }
+                }
+                Ok(())
+            }
             Step::Key(event) => self.key(source, plan, &event),
             Step::ReleaseAll(at) => self.release_all(source, plan, at, false),
             Step::Overflow(first) => {

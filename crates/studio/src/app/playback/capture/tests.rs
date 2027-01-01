@@ -880,7 +880,9 @@ fn applied_notes_may_overlap_at_one_pitch_without_hanging() -> Result<(), Error>
 fn midi_and_ui_unisons_keep_independent_lengths() -> Result<(), Error> {
     let mut bench = Bench::new(DeviceSampleRate::DVD_QUALITY, 120., 256, TAKE_NOTES, false)?;
     let a = MidiSlot::available(|_| false).ok_or("first slot")?;
-    let b = MidiSlot::available(|s| s == a).ok_or("second slot")?;
+    let b = MidiSlot::available(|s| s == a)
+        .ok_or("second slot")?
+        .with_channel(perty_core::midi::MidiChannel::new(2)?);
     let key = MidiNote::C4;
     let soft = NoteVelocity::new(UnitValue::try_from(0.25)?);
     for (tick, lane, velocity) in [

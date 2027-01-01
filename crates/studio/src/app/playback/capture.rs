@@ -39,7 +39,10 @@ pub(in crate::app) const PASSES: usize = 32;
 /// one in every later pass, so this covers full chords.
 pub(in crate::app) const TAKE_NOTES: RecordedNoteCount = RecordedNoteCount::new(2048);
 
-type Sources = (RecordingSourceId, BTreeMap<MidiSlot, RecordingSourceId>);
+type Sources = (
+    RecordingSourceId,
+    BTreeMap<super::sequence::MidiLane, RecordingSourceId>,
+);
 type Shared = Arc<Mutex<Option<Finished>>>;
 
 /// A take that has ended.
@@ -127,7 +130,7 @@ pub(in crate::app) struct Arm {
 /// Recording on the worker.
 pub(super) struct Active {
     source: RecordingSourceId,
-    midi: BTreeMap<MidiSlot, RecordingSourceId>,
+    midi: BTreeMap<super::sequence::MidiLane, RecordingSourceId>,
     max_notes: RecordedNoteCount,
     /// The first loop frame that is recorded.
     origin: FrameCount,
@@ -233,7 +236,7 @@ impl Active {
                         BTreeSet::from([key]),
                         false,
                     ))?;
-                    midi.insert(slot, source);
+                    midi.insert(slot.source(), source);
                 } else {
                     ui.insert(key);
                 }
@@ -270,7 +273,7 @@ impl Active {
             at,
         } = *input;
         let source = if let Some(slot) = lane {
-            match self.midi.entry(slot) {
+            match self.midi.entry(slot.source()) {
                 std::collections::btree_map::Entry::Occupied(e) => *e.get(),
                 std::collections::btree_map::Entry::Vacant(e) => {
                     *e.insert(plan.bind_recording_source(CaptureSourceInitialState::known(
@@ -285,10 +288,13 @@ impl Active {
         let event = velocity.map_or(CaptureSourceEvent::NoteOff { key }, |velocity| {
             CaptureSourceEvent::NoteOn { key, velocity }
         });
-        let outcome = match at {
-            Some(at) => plan.push_recording_input(source, SampleTime::new(at.as_u64()), event)?,
-            None => plan.push_live_recording_input(source, event)?,
-        };
+        let stamp = at.unwrap_or_else(|| plan.clock().input_time());
+        let outcome = plan.push_channel_input(
+            source,
+            SampleTime::new(stamp.as_u64()),
+            event,
+            lane.map(MidiSlot::channel),
+        )?;
         let end = match outcome.capture {
             // Nothing before this key was lost, so the take is complete up to here.
             CaptureEventDisposition::RefusedCapacityExhausted => {

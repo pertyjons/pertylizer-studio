@@ -26,7 +26,24 @@ enum Message {
     Control(MidiChannel, CaptureSourceEvent),
 }
 
+use perty_render::owned_patch::jobs::MidiExpression;
+fn expression(event: CaptureSourceEvent) -> Option<MidiExpression> {
+    if let CaptureSourceEvent::UnsupportedMidi {
+        status,
+        data1,
+        data2,
+    } = event
+    {
+        MidiExpression::from_bytes([status, data1, data2])
+    } else {
+        None
+    }
+}
+
+type Pending = Arc<std::sync::Mutex<Option<Vec<MidiExpression>>>>;
 struct Note {
+    controls: Vec<MidiExpression>,
+    pending: Option<Pending>,
     pedal: bool,
     monitored: Option<&'static str>,
     input: Message,
@@ -35,6 +52,7 @@ struct Note {
 }
 
 struct Connection {
+    port: Port,
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
     _notes: Mailbox<Note>,
@@ -77,6 +95,35 @@ impl Midi {
         self.status.set(reason)
     }
 
+    fn control(
+        &self,
+        channel: MidiChannel,
+        event: CaptureSourceEvent,
+        pending: Option<Pending>,
+    ) -> Result<(), RuntimeError> {
+        let message = pending.and_then(|pending| {
+            pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+        });
+        if let Some(messages) = message {
+            for message in messages {
+                if !self.held.borrow_mut().expression(message) {
+                    return self.disconnect("MIDI controller queue full · Reconnect".into());
+                }
+            }
+            self.activity
+                .set(format!("Ch {} · Controller", channel.as_u8()))?;
+        }
+        if let Some(mode) = Mode::from_event(event) {
+            self.held.borrow_mut().mode(channel, mode);
+            self.activity
+                .set(format!("Ch {} · {mode}", channel.as_u8()))?;
+        }
+        Ok(())
+    }
+
     fn connect(
         self: &Rc<Self>,
         ui: &Runtime,
@@ -116,15 +163,13 @@ impl Midi {
                 let input = match note.input {
                     Message::Key(input) => input,
                     Message::Control(channel, event) => {
-                        if let Some(mode) = Mode::from_event(event) {
-                            midi.held.borrow_mut().mode(channel, mode);
-                            midi.activity
-                                .set(format!("Ch {} · {mode}", channel.as_u8()))?;
-                        }
-                        return Ok(());
+                        return midi.control(channel, event, note.pending);
                     }
                 };
-                let message = midi.held.borrow_mut().play(&current, input, note.pedal)?;
+                let message =
+                    midi.held
+                        .borrow_mut()
+                        .play(&current, input, note.pedal, &note.controls)?;
                 let Some(message) = message else {
                     current.audition.midi_lost();
                     return midi.disconnect("MIDI key capacity exceeded · Reconnect".into());
@@ -178,6 +223,7 @@ impl Midi {
             })
             .map_err(pert_ui::ApplicationError::new)?;
         let connection = Connection {
+            port: port.clone(),
             stop,
             worker: Some(worker),
             _notes: notes,
@@ -246,6 +292,22 @@ impl Midi {
         .name("MIDI input")
         .key("input");
         let owner = self.clone();
+        let clear = self.clone();
+        let active = session.clone();
+        let reset = Button::new("Reset MIDI", move |cx| {
+            let port = clear
+                .connection
+                .borrow()
+                .as_ref()
+                .map(|connection| connection.port.clone());
+            if let Some(port) = port {
+                let owner = clear.clone();
+                let session = active.clone();
+                cx.defer(move |ui| owner.connect(ui, &port, session))?;
+            }
+            Ok(())
+        })
+        .key("reset-midi");
         let off = Button::new("Disconnect", move |_| {
             if session()?.audition.taking() {
                 return owner
@@ -256,7 +318,7 @@ impl Midi {
         })
         .key("disconnect");
         Ok(Column::new([
-            Row::new([pick, off]).gap(6).key("ports"),
+            Row::new([pick, reset, off]).gap(6).key("ports"),
             Label::new(self.status.read_only()).key("connection"),
             Label::new(self.activity.read_only()).key("activity"),
         ])

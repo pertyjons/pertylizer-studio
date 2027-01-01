@@ -14,6 +14,26 @@ target deletion, transport and project replacement through the same cleanup
 and recording guards, including refusal to replace a project with a pending take.
 Keep offline renders independent of live input.
 
+## Implementation status
+
+- Linux input, pattern note recording and live expression are implemented.
+  See [Studio MIDI input](../../crates/studio/README.md#midi-input).
+  ALSA frames messages on the input worker. Audition uses UI mailboxes.
+  Loop input goes directly to the playback queue. UI and MIDI events are
+  ordered by queue admission. Equal timestamps retain that order.
+- Capture samples consumed output frames without interpolation or latency
+  compensation. Notes and velocity use the existing pattern format. A
+  controller in a take still blocks Apply. CC64 is reserved for sustain.
+  All Sound Off releases the channel's keys with normal envelope tails.
+  MIDI and UI keys can overlap in a loop. A separate active preview blocks
+  starting another one.
+- Engine tests exercise controller nodes including CC74. General CC routes
+  through arrangement Mod Grids are unavailable in instrument previews.
+  Test a real keyboard and measure latency on hardware before closing
+  ADR-0022. A virtual ALSA port covers subscription, input and loss.
+  The checklist below describes the intended behaviour and remaining
+  validation, including device timing and manual playback after reopening.
+
 ## M1. Play an instrument
 
 1. **Prove the path without hardware.** Feed timestamped messages from a
@@ -151,8 +171,8 @@ bend centre, both extremes and reset on disconnect. Establish the bend range
 before enabling it. Check interactions with UI sustain and sequenced notes.
 
 The engine refuses a bend that cannot fit for the entire chord, preserving
-the previous value and release capacity. Replace adjacent pending bends
-for one source and channel before submission. Test a flood across key
+the previous value and release capacity. Merge pending values for the same
+control between key and pedal transitions before submission. Test a flood across key
 and pedal boundaries. Recover the connection on lost ordering.
 
 Handle channel modes separately from modulation. Test All Sound Off,

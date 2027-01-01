@@ -55,6 +55,18 @@ impl Controller {
         self.with_loop(Sequence::id)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(in crate::app) fn armed_midi_channel(
+        &self,
+    ) -> Option<perty_project::document::MidiChannelSelection> {
+        self.with_loop(|s| {
+            *s.frozen_channel
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        })
+        .flatten()
+    }
+
     /// Starts recording over the running loop, once it sounds.
     pub(in crate::app) fn arm(&self, arm: capture::Arm) -> Result<(), RuntimeError> {
         #[cfg(target_os = "linux")]
@@ -94,6 +106,8 @@ impl Controller {
     /// Clears what was shown while recording. The finished take replaces it.
     pub(in crate::app) fn recorded(&self) -> Result<(), RuntimeError> {
         let _no_loop = self.with_loop(Sequence::recorded);
+        #[cfg(target_os = "linux")]
+        self.coordinator.midi.resume();
         self.state.recording.set(None)?;
         self.state.take.set(Take::default())
     }

@@ -17,6 +17,12 @@ keys. Connections last until disconnect, device loss or exit.
 Outside Record, sustain holds released keys on their input channel. Reset
 Controllers lifts the pedal. All Notes Off respects sustain. All Sound Off
 releases even sustained keys, with the instrument’s normal release tail.
+Pitch bend spans two semitones each way. In a script, use `mod_wheel`,
+`aftertouch` and `pitch_bend` for instrument-wide control, or `poly_at` for
+pressure on one key and channel. The engine can also feed matching CC
+sources. Mod Grids do not run in previews or pattern loops, so other knobs
+have no automatic assignment here. **Reset MIDI** reconnects the current
+port and clears its keys and controls. Release keys and pedal first.
 Record captures notes and velocity on the instrument channels selected at
 arming. A pedal press, wheel movement or other controller data during
 recording blocks Apply. Stop recording before changing ports. If the device

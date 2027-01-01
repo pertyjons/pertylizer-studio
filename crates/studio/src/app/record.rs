@@ -184,6 +184,14 @@ impl Recorder {
             max_notes: playback::TAKE_NOTES,
             handoff,
         })?;
+        #[cfg(target_os = "linux")]
+        if let Some(channel) = self.audition.armed_midi_channel() {
+            use perty_project::document::MidiChannelSelection;
+            self.message.set(match channel {
+                MidiChannelSelection::Omni {} => "MIDI · All channels".into(),
+                MidiChannelSelection::Channel(ch) => format!("MIDI · Channel {}", ch.as_u8()),
+            })?;
+        }
         Ok(())
     }
 

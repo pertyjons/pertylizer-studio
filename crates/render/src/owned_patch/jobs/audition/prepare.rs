@@ -208,6 +208,7 @@ impl Audition {
             release: None,
             held: false,
             chord: Vec::new(),
+            channel: MidiChannel::CH1,
             waiting: VecDeque::new(),
             extras: Vec::new(),
             chorded: false,

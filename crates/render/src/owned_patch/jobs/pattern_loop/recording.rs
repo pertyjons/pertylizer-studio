@@ -72,6 +72,16 @@ impl PatternLoopPlayback {
         at: SampleTime,
         event: CaptureSourceEvent,
     ) -> Result<CapturedInputOutcome, JobError> {
+        self.push_channel_input(source, at, event, None)
+    }
+
+    pub fn push_channel_input(
+        &mut self,
+        source: RecordingSourceId,
+        at: SampleTime,
+        event: CaptureSourceEvent,
+        channel: Option<MidiChannel>,
+    ) -> Result<CapturedInputOutcome, JobError> {
         let (capture, should_monitor) = {
             let Some(recorder) = self.active_recording.as_mut() else {
                 return Err(preparation(
@@ -86,16 +96,16 @@ impl PatternLoopPlayback {
         let monitor = if should_monitor {
             match event {
                 CaptureSourceEvent::NoteOn { key, velocity } => {
-                    let out = self.monitor_note_on(key, velocity);
+                    let out = self.monitor_channel_on(channel, key, velocity);
                     if out == MonitorDispatchOutcome::Queued
                         && let Some(recorder) = self.active_recording.as_mut()
                     {
-                        recorder.note_monitor_dispatched(source, key, true);
+                        recorder.note_monitor_dispatched(source, (channel, key), true);
                     }
                     Some(out)
                 }
                 CaptureSourceEvent::NoteOff { key } => {
-                    let out = self.monitor_note_off(key);
+                    let out = self.monitor_channel_off(channel, key);
                     // Both `Queued` and `StreamCapacity` decrement `active_monitor` (the latter
                     // enqueues into `pending_monitor_releases`), so decrement `monitored_held`
                     // on both to prevent a seal from releasing another source's voice.
@@ -105,7 +115,7 @@ impl PatternLoopPlayback {
                             | MonitorDispatchOutcome::Refused(MonitorRefusalReason::StreamCapacity)
                     ) && let Some(recorder) = self.active_recording.as_mut()
                     {
-                        recorder.note_monitor_dispatched(source, key, false);
+                        recorder.note_monitor_dispatched(source, (channel, key), false);
                     }
                     Some(out)
                 }
@@ -198,8 +208,8 @@ impl PatternLoopPlayback {
         };
         self.active_recording = None;
         self.sealed_recording = Some(sealed);
-        for key in release_keys {
-            let _ = self.monitor_note_off(key);
+        for (channel, key) in release_keys {
+            let _ = self.monitor_channel_off(channel, key);
         }
         Ok(())
     }

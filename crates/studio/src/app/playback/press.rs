@@ -8,7 +8,10 @@ pub(super) enum Source {
     Key(
         InstrumentId,
         MidiNote,
-        Option<perty_render::owned_patch::jobs::MidiVelocityByte>,
+        Option<(
+            perty_core::midi::MidiChannel,
+            perty_render::owned_patch::jobs::MidiVelocityByte,
+        )>,
     ),
     MapKey(
         InstrumentId,

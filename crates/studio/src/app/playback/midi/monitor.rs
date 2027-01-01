@@ -13,8 +13,21 @@ pub(in crate::app::playback) struct Destination(Arc<Mutex<State>>);
 struct State {
     target: Option<Target>,
     pedals: BTreeSet<MidiChannel>,
+    controls: Vec<MidiExpression>,
 }
 impl State {
+    fn restore(&self, s: &sequence::Sequence, channel: MidiChannelSelection) {
+        for &message in &self.controls {
+            if matches!(channel,MidiChannelSelection::Channel(ch) if ch!=message.channel()) {
+                continue;
+            }
+            if !s.live_expression(message) {
+                // The worker has already queued an overflow warning or is still catching up.
+                break;
+            }
+        }
+    }
+
     fn sustain(&self, selection: MidiChannelSelection) -> bool {
         match selection {
             MidiChannelSelection::Omni {} => !self.pedals.is_empty(),
@@ -24,6 +37,20 @@ impl State {
 }
 
 impl Destination {
+    pub(in crate::app::playback) fn resume(&self) {
+        let state = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((weak, channel)) = &state.target
+            && let Some(p) = weak.upgrade()
+            && !p.stopped()
+            && let Source::Pattern(_, _, s) = &p.source
+        {
+            state.restore(s, *channel);
+        }
+    }
+
     pub(in crate::app::playback) fn update(&self, p: &Arc<Press>, snapshot: &ProjectSnapshot) {
         if let Source::Pattern(id, ..) = p.source {
             let target = snapshot
@@ -41,6 +68,13 @@ impl Destination {
                 && let Source::Pattern(_, _, s) = &p.source
                 && !s.is_taking()
             {
+                if state
+                    .target
+                    .as_ref()
+                    .is_none_or(|(old, _)| !old.ptr_eq(&Arc::downgrade(p)))
+                {
+                    state.restore(s, *channel);
+                }
                 s.controller(
                     CaptureSourceEvent::SustainPedal {
                         pressed: state.sustain(*channel),
@@ -52,6 +86,13 @@ impl Destination {
         }
     }
 
+    pub(super) fn controls(&self) -> Vec<MidiExpression> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .controls
+            .clone()
+    }
     pub(super) fn pedal(&self, channel: MidiChannel) -> bool {
         self.0
             .lock()
@@ -90,6 +131,20 @@ impl Monitor {
         route: &Destination,
         message: Message,
     ) -> Result<Option<&'static str>, String> {
+        if let Message::Control(_, event) = message
+            && let Some(control) = expression(event)
+            && control.persistent()
+        {
+            let mut state = route
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if control == MidiExpression::reset(control.channel()) {
+                state.controls.retain(|m| m.channel() != control.channel());
+            } else {
+                sequence::merge(&mut state.controls, control);
+            }
+        }
         let mode = if let Message::Control(ch, event) = message
             && let Some(mode) = Mode::from_event(event)
         {
@@ -114,6 +169,7 @@ impl Monitor {
         }
         let device = p.output.as_deref();
         if let Some((ch, mode, pedal)) = mode {
+            s.monitor.barrier();
             self.down.retain_mut(|held| {
                 if held.channel == ch && mode.release(&mut held.latched, pedal && !s.is_taking()) {
                     s.midi(held.slot, held.key, None, device);
@@ -160,6 +216,11 @@ impl Monitor {
             channel
         };
         if matches!(selection,MidiChannelSelection::Channel(c) if c!=incoming) {
+            if matches!(mode, Some((_, Mode::Reset, _)))
+                && !s.live_expression(MidiExpression::reset(incoming))
+            {
+                return Err("MIDI controller queue full".into());
+            }
             return Ok(Some("Channel filtered"));
         }
         if device.is_none() && !s.is_taking() && matches!(message, Message::Key(_)) {
@@ -191,6 +252,11 @@ impl Monitor {
                     event
                 };
                 s.controller(event, device);
+                if let Some(message) = expression(event)
+                    && !s.live_expression(message)
+                {
+                    return Err("MIDI controller queue full".into());
+                }
                 Ok(Some("MIDI controller"))
             }
             Message::Key(input) => {
@@ -205,9 +271,11 @@ impl Monitor {
                         true
                     }
                 });
-                let slot =
-                    sequence::MidiSlot::available(|slot| self.down.iter().any(|d| d.slot == slot))
-                        .ok_or("MIDI key capacity exceeded")?;
+                let slot = sequence::MidiSlot::available(|slot| {
+                    self.down.iter().any(|d| d.slot.source() == slot.source())
+                })
+                .ok_or("MIDI key capacity exceeded")?
+                .with_channel(incoming);
                 let velocity = NoteVelocity::new(
                     UnitValue::try_from(velocity.as_f32()).map_err(|e| e.to_string())?,
                 );
@@ -223,15 +291,18 @@ impl Monitor {
         }
     }
     pub(super) fn reset(&self, route: &Destination) {
-        route
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .pedals
-            .clear();
+        {
+            let mut state = route
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            state.controls.clear();
+            state.pedals.clear();
+        }
         if let Some((p, _)) = route.current()
             && let Source::Pattern(_, _, s) = &p.source
         {
+            s.monitor.reset_expression();
             s.controller(
                 CaptureSourceEvent::SustainPedal { pressed: false },
                 p.output.as_deref(),
