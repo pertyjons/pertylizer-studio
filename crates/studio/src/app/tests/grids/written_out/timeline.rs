@@ -1,6 +1,7 @@
-//! Note Grids in repeated clips and under tempo changes. The expected notes are
-//! written out at their song positions, in one clip that plays once.
+//! Note Grid timing in arrangements and pattern loops.
 use super::*;
+
+mod pattern_loop;
 
 /// Song tick, beats per minute and the shape of the way to the next change.
 type Tempo = (u64, f64, &'static str);

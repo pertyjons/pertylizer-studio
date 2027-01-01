@@ -152,6 +152,13 @@ note must start inside its pass but may be held past the end. A Probability Gate
 a fixed probability drops the same authored notes in every pass. Humanize repeats
 each note's velocity and duration, while a Script that calls `rand()` draws a new
 velocity on each pass. An Arpeggiator in hertz keeps its time when the tempo changes.
+
+The [pattern loop tests](../../crates/studio/src/app/tests/grids/written_out/timeline/pattern_loop.rs)
+compare three passes and the start of the fourth with written-out notes at 48 kHz.
+A step and a ramp both take the tempo from 120 to 60 bpm. Ratchet follows the
+tempo, while the 4 Hz Arpeggiator keeps its pulses 250 ms apart to the nearest
+tick. Both loops return to the start after exactly 36,000 frames per pass.
+
 Keep [P07-R001](../ROADMAP.md#open-engine-obligations)
-open for unverified playback paths, such as other settings of each module
-and tempo changes in pattern loops.
+open for unverified playback paths, such as other module settings
+and other Note Grid processors in pattern loops with tempo changes.
