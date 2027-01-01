@@ -33,10 +33,10 @@ pub(super) fn lower_module_kind(
             }
         }
         IrNodeKind::Euclidean { settings } => {
-            settings.tempo = clock_tempo(&data.transport, node_id)?;
+            settings.tempo = clock_tempo(&data.transport)?;
         }
         IrNodeKind::RandomGates { settings } => {
-            settings.tempo = clock_tempo(&data.transport, node_id)?;
+            settings.tempo = clock_tempo(&data.transport)?;
             if let Some(seed) = seed {
                 settings.seed = perty_engine::voice::VoiceNoiseSeed::from_identity(seed.as_u64());
             }
@@ -45,7 +45,7 @@ pub(super) fn lower_module_kind(
             if seed.is_some() {
                 return Err(ModGridRefusal::Seed.into());
             }
-            settings.tempo = clock_tempo(&data.transport, node_id)?;
+            settings.tempo = clock_tempo(&data.transport)?;
         }
         _ => {}
     }

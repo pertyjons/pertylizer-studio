@@ -422,6 +422,10 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     PreparedNode::Controller { .. }
                 )
                 | (IrNodeKind::NoteSource { .. }, PreparedNode::NoteSource)
+                | (
+                    IrNodeKind::NoteSource { .. },
+                    PreparedNode::NoteFrequency { .. }
+                )
         );
         assert!(matches_kind, "{kind:?} prepared as {prepared:?}");
         // The kind resolves to the identity its declaration states.
@@ -530,6 +534,9 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::Compressor { .. }
             | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::Latency { .. } => (true, true),
+            IrNodeKind::NoteSource {
+                kind: crate::controller::NoteSource::Frequency,
+            } => (true, true),
             IrNodeKind::NoteSource { .. }
             | IrNodeKind::Silence
             | IrNodeKind::Amplifier

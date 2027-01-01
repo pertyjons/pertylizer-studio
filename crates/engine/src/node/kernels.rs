@@ -510,6 +510,7 @@ pub enum PreparedNode {
         seed: crate::script::ScriptSeed,
         rate: f32,
         delay_frames: usize,
+        scope: Option<crate::ir::ExecutionScope>,
     },
     /// A declared controller source.
     Controller {
@@ -517,6 +518,10 @@ pub enum PreparedNode {
     },
     /// A declared per-occurrence source.
     NoteSource,
+    /// The sounding frequency of a note, with the glide of its instrument.
+    NoteFrequency {
+        glide: crate::voice::PreparedPitchGlide,
+    },
     /// Zeros.
     Silence,
     /// One level on every sample.
@@ -1376,6 +1381,13 @@ pub enum NodeState {
         reset_pending: bool,
         voice: crate::script::ScriptVoiceId,
         first_sample: bool,
+        /// Evaluated frames since the note began.
+        age: crate::time::FrameCount,
+    },
+    /// A note's sounding frequency.
+    NoteFrequency {
+        pitch: Hertz,
+        glide: crate::voice::PitchGlideState,
     },
     /// A node that keeps nothing between quanta.
     Stateless,
@@ -1856,6 +1868,11 @@ impl NodeState {
                 reset_pending: false,
                 voice: crate::script::ScriptVoiceId::ZERO,
                 first_sample: true,
+                age: crate::time::FrameCount::ZERO,
+            },
+            PreparedNode::NoteFrequency { .. } => Self::NoteFrequency {
+                pitch: Hertz::ZERO,
+                glide: Default::default(),
             },
             PreparedNode::Sine { frequency, .. } => Self::Sine {
                 phase: 0.0,
@@ -2335,6 +2352,7 @@ impl NodeState {
             | Self::Sum { .. }
             | Self::Lfo { .. }
             | Self::Script { .. }
+            | Self::NoteFrequency { .. }
             | Self::Phaser { .. }
             | Self::Univibe { .. }
             | Self::Flanger { .. }
@@ -2616,6 +2634,7 @@ pub(crate) fn authored_value(
         | PreparedNode::SoftClip
         | PreparedNode::HardClamp
         | PreparedNode::Decimator(_)
+        | PreparedNode::NoteFrequency { .. }
         | PreparedNode::Latency { .. } => None,
         PreparedNode::Controller { .. } | PreparedNode::NoteSource => Some(ParameterValue::ZERO),
         PreparedNode::Silence
@@ -3023,6 +3042,18 @@ pub fn control_constant(prepared: &PreparedNode, _state: &mut NodeState, io: &mu
     io.out.fill(value.as_f32());
 }
 
+/// The tempo in BPM at a frame, or `fallback` where no tempo map reaches.
+fn tempo_at(
+    timeline: crate::time::QuantumTimeline<'_>,
+    frame: usize,
+    sample_rate: f32,
+    fallback: f64,
+) -> f64 {
+    timeline
+        .beat_period(frame, sample_rate)
+        .map_or(fallback, |period| 60.0 / period)
+}
+
 /// Transport-derived control signal (beat phase, bar phase, normalized tempo, or beats).
 pub fn transport_clock(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::TransportClock {
@@ -3055,11 +3086,11 @@ pub fn transport_clock(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
                 (beats / *bar_beats).rem_euclid(1.0) as f32
             }
             crate::ir::TransportClockSource::Tempo => {
-                let bpm = io
-                    .timeline
-                    .beat_period(frame, *sample_rate)
-                    .map_or(*fallback_bpm, |period| 60.0 / period);
-                ((bpm - 20.0) / 280.0).clamp(0.0, 1.0) as f32
+                ((tempo_at(io.timeline, frame, *sample_rate, *fallback_bpm) - 20.0) / 280.0)
+                    .clamp(0.0, 1.0) as f32
+            }
+            crate::ir::TransportClockSource::BeatsPerMinute => {
+                tempo_at(io.timeline, frame, *sample_rate, *fallback_bpm) as f32
             }
             crate::ir::TransportClockSource::PositionBeats => beats as f32,
         };
@@ -7337,6 +7368,30 @@ fn sampler_rate(
 }
 
 /// Emit the centrally resolved source value. No controller or note composition in kernels.
+/// The frequency that a voice sounds at, in hertz.
+pub fn note_frequency(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::NoteFrequency { glide: prepared },
+        NodeState::NoteFrequency { pitch, glide },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let mut next = 0;
+    for (frame, sample) in io.out.iter_mut().enumerate() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                (*pitch, *glide) = (Hertz::ZERO, Default::default());
+            } else if event.control == SAMPLER_PITCH {
+                *pitch = Hertz::new(event.value.as_f32().max(0.0)).unwrap_or(Hertz::ZERO);
+                glide.set_target(*pitch, *prepared);
+            }
+        }
+        *sample = glide
+            .next_sample_articulated(*pitch, *prepared, io.timeline.pitch_sample(frame))
+            .as_f32();
+    }
+}
 pub fn control_source(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
     io.out.fill(slot(io, 0, 0.0));
 }
@@ -7349,6 +7404,8 @@ pub fn modulation_amount(prepared: &PreparedNode, _: &mut NodeState, io: &mut No
 }
 /// The source's sole quantum-rate control.
 pub const SOURCE_VALUE: ControlIndex = ControlIndex::new(0);
+/// A note's sounding frequency.
+pub const NOTE_FREQUENCY: Kernel = Kernel(note_frequency);
 /// Stateless control-source kernel.
 pub const CONTROL_SOURCE: Kernel = Kernel(control_source);
 /// Runs [`modulation_amount`].

@@ -4,6 +4,7 @@ mod driven;
 mod exchange;
 mod fields;
 mod rows;
+mod scripts;
 
 use perty_project::{
     archive::{self, ArchiveLimits, DecodedArchive},

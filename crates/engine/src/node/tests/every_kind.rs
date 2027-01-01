@@ -35,6 +35,12 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::NoteSource {
             kind: crate::controller::NoteSource::ReleaseVelocity,
         },
+        IrNodeKind::NoteSource {
+            kind: crate::controller::NoteSource::Gate,
+        },
+        IrNodeKind::NoteSource {
+            kind: crate::controller::NoteSource::Frequency,
+        },
         IrNodeKind::Silence,
         IrNodeKind::Constant {
             level: Amplitude::UNITY,

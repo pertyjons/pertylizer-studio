@@ -58,26 +58,24 @@ fn play_from_bound_patterns_and_return_to_the_same_graph() -> TestResult {
     Ok(())
 }
 
+/// The bundled Scripts use every name and output that a Script can have.
 #[test]
-fn a_demo_plays_without_a_script_that_cannot_run() -> TestResult {
-    let name = "YAMS Script Demo";
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/examples/native-projects")
-        .join(format!("{name}.ptz.zip"));
-    let mut lab = Lab::mount(Song::open_native(&path).map_err(app_error)?)?;
-    let snap = lab.snapshot();
-    lab.click("play")?;
-    lab.wait("Arrangement")?;
-    let missing = perty_render::owned_patch::jobs::inspect_arrangement(
-        &snap,
-        perty_core::units::DeviceSampleRate::DVD_QUALITY,
-    )?;
-    let missing = missing.ok_or("everything plays")?;
-    assert!(
-        missing.contains("a Mod Matrix row in YAMS Script Demo"),
-        "{missing}"
-    );
-    assert_eq!(lab.snapshot().revision(), snap.revision());
+fn the_script_examples_play_all_of_their_scripts() -> TestResult {
+    for name in ["YAMS Script Demo", "YAMS Script Lab"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/examples/native-projects")
+            .join(format!("{name}.ptz.zip"));
+        let mut lab = Lab::mount(Song::open_native(&path).map_err(app_error)?)?;
+        let snap = lab.snapshot();
+        lab.click("play")?;
+        lab.wait("Playing arrangement")?;
+        let missing = perty_render::owned_patch::jobs::inspect_arrangement(
+            &snap,
+            perty_core::units::DeviceSampleRate::DVD_QUALITY,
+        )?;
+        assert_eq!(missing, None, "{name}");
+        assert_eq!(lab.snapshot().revision(), snap.revision());
+    }
     Ok(())
 }
 

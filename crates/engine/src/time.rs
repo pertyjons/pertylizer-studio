@@ -139,6 +139,11 @@ impl FrameCount {
     /// One render quantum.
     pub const QUANTUM: Self = Self(QUANTUM_FRAMES as u64);
 
+    /// This count after `frames` more, held at the largest count.
+    pub(crate) const fn saturating_add(self, frames: Self) -> Self {
+        Self(self.0.saturating_add(frames.0))
+    }
+
     /// A count of frames. Every `u64` is a valid duration.
     pub const fn new(frames: u64) -> Self {
         Self(frames)

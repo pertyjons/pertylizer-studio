@@ -19,7 +19,7 @@ use perty_project::{
     scripts::{ScriptDefinition, ScriptDomain},
     values::ParameterKey,
 };
-use perty_script::playback::{OutputSlots, refused_outputs, refused_sources};
+use perty_script::playback::{OutputSlots, refused_outputs};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The source of a new control Script.
@@ -141,11 +141,11 @@ pub(crate) fn check(domain: ScriptDomain, text: &str) -> Check {
     }
     let refused = problems.len() > reported;
     let slots = match domain {
-        ScriptDomain::Control | ScriptDomain::AudioMono => OutputSlots::ONE,
+        ScriptDomain::Control => OutputSlots::FOUR,
+        ScriptDomain::AudioMono => OutputSlots::ONE,
         ScriptDomain::AudioStereo => OutputSlots::STEREO,
     };
-    let mut unplayed = refused_sources(text, &program.inputs);
-    unplayed.extend(refused_outputs(text, slots));
+    let unplayed = refused_outputs(text, slots);
     problems.extend(unplayed.iter().map(problem));
     Check {
         problems,

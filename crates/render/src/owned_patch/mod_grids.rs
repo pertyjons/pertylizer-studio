@@ -136,22 +136,6 @@ fn invocations(grid: &ModGridDefinition) -> GridInvocations<'_> {
     }
 }
 
-fn resolve_transport_bar_beats(
-    snapshot: &ProjectSnapshot,
-    source: ModTransportSource,
-) -> Lowered<perty_engine::ir::BarBeats> {
-    if !matches!(source, ModTransportSource::BarPhase) {
-        return Ok(perty_engine::ir::BarBeats::FOUR_FOUR);
-    }
-    let transport = &snapshot.document().data().transport;
-    if !transport.meter_changes.is_empty() {
-        return Err(ModGridRefusal::MeterChange.into());
-    }
-    let num = f64::from(transport.default_meter.numerator.as_u16());
-    let den = f64::from(transport.default_meter.denominator.as_u16());
-    Ok(checked(perty_engine::ir::BarBeats::new(num * 4.0 / den))?)
-}
-
 /// Whether a signal from one module arrives at the other.
 fn leads_to(cables: &[(NodeId, NodeId)], from: NodeId, to: NodeId) -> bool {
     let mut reached = vec![from];
@@ -193,16 +177,8 @@ fn module(
                 ModTransportSource::Tempo => TransportClockSource::Tempo,
                 ModTransportSource::PositionBeats => TransportClockSource::PositionBeats,
             };
-            let tempo = clock_tempo(&data.transport, node.id)?;
-            let bar_beats = resolve_transport_bar_beats(snapshot, *source)?;
-            (
-                IrNodeKind::TransportClock {
-                    source: src,
-                    tempo,
-                    bar_beats,
-                },
-                None,
-            )
+            let kind = transport_clock(&data.transport, src)?.ok_or(ModGridRefusal::MeterChange)?;
+            (kind, None)
         }
         ModGridConfig::MidiCc { cc, channel, .. } => {
             require_omni(channel)?;

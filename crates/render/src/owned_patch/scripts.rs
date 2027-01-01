@@ -4,7 +4,7 @@ use super::*;
 use perty_core::modulation::MacroSource;
 use perty_engine::{
     controller::{ControllerKind, NoteSource},
-    ir::{IrNodeKind, ParameterId, PortId, SignalDomain},
+    ir::{IrNodeKind, ParameterId, PortId, SignalDomain, TransportClockSource},
     quantities::{ChannelLayout, ParameterValue, SampleRate},
     script::{
         CanonicalScriptIdentity, PreparedScriptSource, ScriptBinding, ScriptChannel,
@@ -22,10 +22,15 @@ use perty_project::{
     scripts::{ScriptDefinition, ScriptDomain, ScriptParameterId},
     values::ParameterKey,
 };
-use perty_script::{AudioInputChannel, compile::SourceInput, playback::refused_sources, symbols};
+use perty_script::{
+    AudioInputChannel,
+    compile::SourceInput,
+    playback::{OutputSlots, refused_outputs},
+    symbols,
+};
 pub(super) use sockets::{
-    ALL_MACROS, is_prepass_signal_node, is_stereo_output_port, macro_index, macro_role_kind_scope,
-    map_script_macro, modulation_outlet, validate_script_input_port,
+    SharedSource, SharedSources, is_prepass_signal_node, is_stereo_output_port, modulation_outlet,
+    validate_script_input_port,
 };
 
 /// A new native Script reference. Graph activation and slot availability
@@ -50,10 +55,18 @@ pub fn script_parameter_binding(
     })
 }
 
+/// Where a Script runs, which decides how many outputs something can read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ScriptPlace {
+    Module,
+    MatrixRow,
+}
+
 pub(super) fn prepare_source(
     script_id: NodeId,
     def: &ScriptDefinition,
     rate: SampleRate,
+    place: ScriptPlace,
 ) -> Result<PreparedScriptSource> {
     let prepared = match def.domain() {
         ScriptDomain::Control => PreparedScriptSource::control(def.source().as_str(), rate),
@@ -69,9 +82,11 @@ pub(super) fn prepare_source(
         diagnostics,
     };
     let prepared = prepared.map_err(fault)?;
-    let mut diagnostics = refused_sources(def.source().as_str(), prepared.inputs());
     // Outputs past the layout. Studio lists every reason, so playback does too.
-    diagnostics.extend_from_slice(prepared.diagnostics());
+    let mut diagnostics = prepared.diagnostics().to_vec();
+    if place == ScriptPlace::MatrixRow {
+        diagnostics.extend(refused_outputs(def.source().as_str(), OutputSlots::ONE));
+    }
     if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
         Err(fault(diagnostics))
     } else {
@@ -84,7 +99,9 @@ pub(super) struct ScriptGraph<'a> {
     pub graph: &'a GraphDefinition,
     pub active: &'a BTreeSet<NodeId>,
     pub players: driven::Players<'a>,
-    pub macros: &'a [Option<CoreNode>; 6],
+    pub shared: &'a SharedSources,
+    /// Whether the plan plays the song, and not a key or a pattern on its own.
+    pub song: bool,
     pub script_input_sums: &'a [((NodeId, &'a str), CoreNode)],
 }
 pub(super) fn compile_script(
@@ -99,7 +116,8 @@ pub(super) fn compile_script(
         graph,
         active,
         players,
-        macros,
+        shared,
+        song,
         script_input_sums,
     } = context;
     let data = snapshot.document().data();
@@ -144,16 +162,28 @@ pub(super) fn compile_script(
     let mut bindings = Vec::new();
     for input in prepared.inputs() {
         match input {
-            SourceInput::Context(context) if context.plays() => {}
             SourceInput::LocalParam(_) => {}
-            SourceInput::Macro(m) => {
-                let macro_source = map_script_macro(*m);
-                let macro_core = macros[macro_index(macro_source)]
-                    .ok_or_else(|| unsupported(script_id, "script macro binding"))?;
+            SourceInput::Context(symbols::Context::Playing) => bindings.push(ScriptBinding {
+                input: input.clone(),
+                source: ScriptSource::Constant(if song {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+            }),
+            SourceInput::Macro(_) | SourceInput::Context(_) => {
+                // The rest the engine knows by itself.
+                let Some(source) = SharedSource::of_input(input) else {
+                    continue;
+                };
+                reads_only_prepass &= source.runs_ahead();
+                let node = *shared
+                    .get(&source)
+                    .ok_or_else(|| unsupported(script_id, "script shared source"))?;
                 bindings.push(ScriptBinding {
                     input: input.clone(),
                     source: ScriptSource::Signal {
-                        node: macro_core,
+                        node,
                         port: PortId::FIRST,
                     },
                 });
@@ -384,7 +414,9 @@ pub(super) fn compile_script(
                     source,
                 });
             }
-            _ => return Err(unsupported(script_id, "script source input")),
+            SourceInput::NoteField(_) | SourceInput::NoteInput(_) => {
+                return Err(unsupported(script_id, "script source input"));
+            }
         }
     }
 

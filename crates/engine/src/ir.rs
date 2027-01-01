@@ -1322,7 +1322,7 @@ impl BarBeats {
 }
 
 /// Transport-derived control signal emitted by [`IrNodeKind::TransportClock`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TransportClockSource {
     /// Fractional position within the current quarter-note beat in `[0, 1)`.
     BeatPhase,
@@ -1330,6 +1330,8 @@ pub enum TransportClockSource {
     BarPhase,
     /// Current tempo normalized over `20..=300` BPM into `[0, 1]`.
     Tempo,
+    /// Current tempo in BPM.
+    BeatsPerMinute,
     /// Continuous song position in quarter-note beats.
     PositionBeats,
 }

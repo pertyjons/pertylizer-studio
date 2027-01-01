@@ -1409,6 +1409,10 @@ pub enum NodeKindId {
     PolyPressure,
     /// Release velocity source.
     ReleaseVelocity,
+    /// Whether the key of a note is held.
+    NoteGate,
+    /// The sounding frequency of a note.
+    NoteFrequency,
 
     /// A pass-through with a declared observation tap on its output.
     Monitor,
@@ -2243,6 +2247,55 @@ pub(crate) static RELEASE_VELOCITY: NodeDeclaration = NodeDeclaration {
     state_bytes: 0,
 };
 
+pub(crate) static NOTE_GATE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::NoteGate,
+    name: "note gate",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedValue(NormalizedValue::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: Some(NoteMagnitude::Source(crate::controller::NoteSource::Gate)),
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// A note's sounding frequency. Its control is positioned, so it runs in the main walk.
+pub(crate) static NOTE_FREQUENCY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::NoteFrequency,
+    name: "note frequency",
+    kernel: kernels::NOTE_FREQUENCY,
+    ports: &[CONTROL_OUT],
+    controls: &[VOICE_PITCH],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_note_frequency,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::voice::PreparedPitchGlide>() as u64,
+    state_bytes: size_of::<(crate::quantities::Hertz, crate::voice::PitchGlideState)>() as u64,
+};
+
+fn prepare_note_frequency(
+    node: NodeId,
+    _: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let glide = prepare_oscillator_glide(node, Seconds::ZERO, ctx)?;
+    Ok(PreparedNode::NoteFrequency { glide })
+}
+
 /// The low-frequency oscillator, declared once — `P07-S001`, `SOUND-INV-027`'s first
 /// modulation source.
 ///
@@ -2480,6 +2533,7 @@ static SCRIPT: NodeDeclaration = NodeDeclaration {
         crate::script::ScriptSeed,
         f32,
         usize,
+        Option<crate::ir::ExecutionScope>,
     )>() as u64,
     state_bytes: size_of::<(
         perty_script::RegisterFile,
@@ -2487,6 +2541,7 @@ static SCRIPT: NodeDeclaration = NodeDeclaration {
         bool,
         crate::script::ScriptVoiceId,
         bool,
+        crate::time::FrameCount,
     )>() as u64,
 };
 
@@ -2506,6 +2561,7 @@ static AUDIO_SCRIPT: NodeDeclaration = NodeDeclaration {
         crate::script::ScriptSeed,
         f32,
         usize,
+        Option<crate::ir::ExecutionScope>,
     )>() as u64,
     state_bytes: size_of::<(
         perty_script::RegisterFile,
@@ -2513,6 +2569,7 @@ static AUDIO_SCRIPT: NodeDeclaration = NodeDeclaration {
         bool,
         crate::script::ScriptVoiceId,
         bool,
+        crate::time::FrameCount,
     )>() as u64,
 };
 
@@ -2568,6 +2625,7 @@ fn prepare_script_program(
         seed: program.seed(),
         rate: program.domain().evaluation_rate(script_rate),
         delay_frames: program.delay_history_frames(),
+        scope: ctx.ir.scope_of(node),
     })
 }
 
@@ -2578,7 +2636,7 @@ fn prepare_script_program(
 /// the declarations are `static` rather than `const`: a `const` is materialised at each
 /// use and has no single address to compare — so a kind declared but left out here cannot
 /// be discovered, and one listed here but not resolvable cannot compile.
-static DECLARED: [&NodeDeclaration; 110] = [
+static DECLARED: [&NodeDeclaration; 112] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &MONO_SUM,
@@ -2689,6 +2747,8 @@ static DECLARED: [&NodeDeclaration; 110] = [
     &NOTE_NUMBER,
     &POLY_PRESSURE,
     &RELEASE_VELOCITY,
+    &NOTE_GATE,
+    &NOTE_FREQUENCY,
 ];
 
 /// V1's voice-output velocity stage, declared once — ADR-0059. Its sensitivity is prepared;
@@ -6084,6 +6144,8 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
             crate::controller::NoteSource::NoteNumber => &NOTE_NUMBER,
             crate::controller::NoteSource::Pressure => &POLY_PRESSURE,
             crate::controller::NoteSource::ReleaseVelocity => &RELEASE_VELOCITY,
+            crate::controller::NoteSource::Gate => &NOTE_GATE,
+            crate::controller::NoteSource::Frequency => &NOTE_FREQUENCY,
         }),
         IrNodeKind::Lfo { .. } => Some(&LFO),
         IrNodeKind::Script { .. } => Some(&SCRIPT),

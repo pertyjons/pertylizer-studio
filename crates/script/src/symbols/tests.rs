@@ -196,19 +196,17 @@ fn docs_yams_examples_and_functions_are_current() {
                 compile(true)
             }
         };
-        let (Some(program), _) = compiled else {
+        let (Some(_), _) = compiled else {
             panic!("this example does not compile: {:?}\n{source}", compiled.1);
         };
         if !note {
             let slots = if source.contains("out.right") {
                 crate::playback::OutputSlots::STEREO
             } else {
-                crate::playback::OutputSlots::ONE
+                crate::playback::OutputSlots::FOUR
             };
-            let mut refused = crate::playback::refused_sources(source, &program.inputs);
-            refused.extend(crate::playback::refused_outputs(source, slots));
-            let marked = source.contains("Not playable yet");
-            assert_eq!(!refused.is_empty(), marked, "{refused:?}\n{source}");
+            let refused = crate::playback::refused_outputs(source, slots);
+            assert!(refused.is_empty(), "{refused:?}\n{source}");
         }
     }
     assert!(

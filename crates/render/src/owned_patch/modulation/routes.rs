@@ -185,14 +185,13 @@ fn audible_nodes(
             if !audible.has(Place::new(graph, destination.node, &destination.parameter)) {
                 continue;
             }
-            // A Script plays at full depth, whatever the amount.
+            if slot.script.is_some() || slot.source.is_some() {
+                audible.rows.insert((matrix, slot.position));
+            }
             if let Some(hosted) = &slot.script {
                 audible.scripts.insert(hosted.id());
                 audible.listen_to_bindings(graph, hosted.definition().bindings());
                 continue;
-            }
-            if slot.source.is_some() {
-                audible.rows.insert((matrix, slot.position));
             }
             match &slot.source {
                 Some(ModulationSource::Signal { node, .. }) => {
@@ -257,12 +256,8 @@ pub(in super::super) fn routes(
     };
     routes.sort_by_key(|route| route.identity);
     // One modulation into the amount of the row, and one from it.
-    let modulations = routes.iter().map(|route| match route.source {
-        RouteSource::HostedScript { .. } => 1,
-        _ => 2,
-    });
     let combined = (graph.edges.len())
-        .checked_add(modulations.sum())
+        .checked_add(routes.len() * 2)
         .and_then(|count| count.checked_add(usize::try_from(extra_edges.get()).ok()?))
         .ok_or(Fault::Overflow("combined modulation edges"))?;
     let required = EdgeCount::measured(

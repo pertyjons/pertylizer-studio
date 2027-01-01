@@ -23,6 +23,9 @@ fn program(source: &str) -> ScriptProgram {
         .expect("program")
 }
 fn reading(program: ScriptProgram) -> GraphIrBuilder {
+    reading_port(program, PortId::FIRST)
+}
+fn reading_port(program: ScriptProgram, port: PortId) -> GraphIrBuilder {
     GraphIr::builder()
         .script(program, ExecutionScope::Global)
         .node(
@@ -40,7 +43,7 @@ fn reading(program: ScriptProgram) -> GraphIrBuilder {
             SignalDomain::Audio,
         )
         .connect(
-            (SCRIPT, PortId::FIRST),
+            (SCRIPT, port),
             (AMP, AMPLIFIER_CONTROL),
             SignalDomain::Control,
         )
@@ -725,7 +728,7 @@ fn instrument_voice_scripts_refuse_peer_reads_but_allow_same_scope_and_outer_sou
 }
 
 #[test]
-fn control_out1_matches_bare_out_across_partitions_and_refuses_out2() {
+fn control_out1_matches_bare_out_across_partitions() {
     let bare = program("out = accum(0.125)");
     let numbered = program("out1 = accum(0.125)");
     let bare_plan = common::admit(
@@ -749,12 +752,24 @@ fn control_out1_matches_bare_out_across_partitions_and_refuses_out2() {
     ] {
         assert_eq!(partitioned(&numbered_plan, &[], &blocks), expected);
     }
-    let err = identity()
-        .compile_control("out2 = 0.5", SampleRate::new(48_000.0).expect("rate"), &[])
-        .expect_err("out2 must be rejected for single-output Control scripts");
-    assert!(
-        err.iter()
-            .any(|d| d.message.contains("does not read `out2`")),
-        "unexpected diagnostics: {err:?}"
-    );
+}
+
+/// Each of the four outputs has its own port, and one that is not written is silent.
+#[test]
+fn every_numbered_output_has_its_own_port() {
+    for (port, value) in [0.5, 0.0, 0.25, 0.75].into_iter().enumerate() {
+        let source = program("out1 = 0.5\nout3 = 0.25\nout4 = 0.75");
+        let output = PortId::new(u16::try_from(port).expect("port"));
+        let plan = common::admit(
+            &reading_port(source, output).build().expect("IR"),
+            common::profile(FRAMES, ChannelLayout::Mono),
+        );
+        let output = render_offline(plan, FrameCount::new(FRAMES), PlanPosition::ZERO, &[]);
+        let output = output.expect("render");
+        assert!(
+            output.iter().all(|sample| *sample == value),
+            "out{}",
+            port + 1
+        );
+    }
 }

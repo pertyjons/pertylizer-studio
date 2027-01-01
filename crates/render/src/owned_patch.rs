@@ -84,11 +84,34 @@ type Result<T> = std::result::Result<T, Fault>;
 
 fn clock_tempo(
     transport: &perty_project::transport::Transport,
-    _node: NodeId,
 ) -> Result<perty_engine::tempo::Bpm> {
     checked(perty_engine::tempo::Bpm::try_from(
         transport.default_tempo.as_f64(),
     ))
+}
+
+/// A clock that follows the song, or none for the bar in a song that changes meter.
+fn transport_clock(
+    transport: &perty_project::transport::Transport,
+    source: perty_engine::ir::TransportClockSource,
+) -> Result<Option<IrNodeKind>> {
+    use perty_engine::ir::{BarBeats, TransportClockSource};
+    let bar_beats = if source == TransportClockSource::BarPhase {
+        if !transport.meter_changes.is_empty() {
+            return Ok(None);
+        }
+        let meter = transport.default_meter;
+        checked(BarBeats::new(
+            f64::from(meter.numerator.as_u16()) * 4.0 / f64::from(meter.denominator.as_u16()),
+        ))?
+    } else {
+        BarBeats::FOUR_FOUR
+    };
+    Ok(Some(IrNodeKind::TransportClock {
+        source,
+        tempo: clock_tempo(transport)?,
+        bar_beats,
+    }))
 }
 mod native_kinds;
 mod scripts;

@@ -2657,6 +2657,9 @@ impl CompiledPlan {
                 | crate::controller::NoteSource::ReleaseVelocity => {
                     crate::quantities::ParameterValue::ZERO
                 }
+                crate::controller::NoteSource::Gate => crate::quantities::ParameterValue::ONE,
+                // Its control takes `NoteMagnitude::Pitch`.
+                crate::controller::NoteSource::Frequency => return None,
             }),
             NoteMagnitude::Velocity => Some(crate::quantities::ParameterValue::from_note_velocity(
                 velocity,

@@ -1,6 +1,6 @@
 //! Gives the engine each route.
 use super::*;
-use crate::owned_patch::{driven::Players, scripts::macro_index};
+use crate::owned_patch::{driven::Players, scripts::SharedSources};
 use perty_engine::ir::{GraphIrBuilder, ModulationTiming};
 
 /// The modulations that read what their source gives in the same quantum.
@@ -40,7 +40,7 @@ pub(in super::super) fn emit(
     mut builder: GraphIrBuilder,
     routes: &[Route],
     players: Players<'_>,
-    macros: &[Option<CoreNode>; 6],
+    shared: &SharedSources,
     prepass: impl Fn(NodeId) -> bool,
 ) -> Result<(GraphIrBuilder, Vec<NativeModulationIdentity>)> {
     let core = |place: Place| {
@@ -59,17 +59,6 @@ pub(in super::super) fn emit(
                 ModulationTiming::PreviousQuantum
             }
         };
-        if let RouteSource::HostedScript { script_node } = route.source {
-            let source = signal(script_node)?;
-            builder = builder.modulate_with_timing(
-                (source, PortId::FIRST),
-                (target, route.parameter),
-                route.depth,
-                timing(script_node, source, target),
-            );
-            identities.push(route.identity);
-            continue;
-        }
         let row = core(Place {
             node: route.matrix,
             row: Some(route.row),
@@ -83,7 +72,8 @@ pub(in super::super) fn emit(
                 builder.modulate_with_timing((source, port), value, whole, timing)
             }
             RouteSource::Macro(source) => {
-                let source = macros[macro_index(source)]
+                let source = *shared
+                    .get(&source.into())
                     .ok_or_else(|| unsupported(route.matrix, "modulation macro binding"))?;
                 let timing = ModulationTiming::CurrentQuantum;
                 builder.modulate_with_timing((source, PortId::FIRST), value, whole, timing)
@@ -93,7 +83,11 @@ pub(in super::super) fn emit(
                 parameter,
                 read,
             } => builder.modulate_from_parameter((core(place)?, parameter), read, value, whole),
-            RouteSource::HostedScript { .. } => builder,
+            RouteSource::HostedScript { script_node } => {
+                let source = signal(script_node)?;
+                let timing = timing(script_node, source, row);
+                builder.modulate_with_timing((source, PortId::FIRST), value, whole, timing)
+            }
         };
         builder = builder.modulate_with_timing(
             (row, PortId::FIRST),

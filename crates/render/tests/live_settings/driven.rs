@@ -215,6 +215,7 @@ fn a_script_reads_the_setting_and_its_new_value_while_it_plays() -> Test {
     graph["nodes"][4]["definition"]["formant_filter"]["mix"] = json!(0.0);
     let slot = &mut graph["nodes"][6]["definition"]["mod_matrix"]["slots"][0];
     slot["source"] = json!(null);
+    slot["amount"] = json!(1.0);
     slot["destination"] = json!({"node": "16", "parameter": {"native": "level"}});
     slot["script"] = json!({"id": "50", "description": "", "definition": {
         "version": 2, "domain": "control",

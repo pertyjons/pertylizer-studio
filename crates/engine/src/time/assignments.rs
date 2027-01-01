@@ -10,6 +10,10 @@ impl AssignmentOffsets {
         self.0 |= 1_u64 << offset.as_usize();
     }
 
+    pub(crate) const fn any(self) -> bool {
+        self.0 != 0
+    }
+
     pub(crate) fn contains(self, frame: usize) -> bool {
         frame < u64::BITS as usize && self.0 & (1_u64 << frame) != 0
     }

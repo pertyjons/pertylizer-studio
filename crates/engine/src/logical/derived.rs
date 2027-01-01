@@ -77,6 +77,11 @@ pub enum DerivedNodeRole {
         owner: LogicalInstrumentIdentity,
         source: crate::controller::NoteSource,
     },
+    /// Derived transport signal that the scripts of this instance read.
+    InstrumentTransport {
+        owner: LogicalInstrumentIdentity,
+        source: crate::ir::TransportClockSource,
+    },
     /// Derived channel-scope controller source owned by this instance (`ADR-0104` Stage 8).
     InstrumentController {
         owner: LogicalInstrumentIdentity,
@@ -154,6 +159,7 @@ impl DerivedNodeRole {
             Self::InstanceTrim { owner }
             | Self::InstrumentVelocity { owner }
             | Self::InstrumentNoteSource { owner, .. }
+            | Self::InstrumentTransport { owner, .. }
             | Self::InstrumentController { owner, .. } => owner.namespace(),
             Self::TrackPerformanceMix { owner }
             | Self::TrackSendTrim { owner }

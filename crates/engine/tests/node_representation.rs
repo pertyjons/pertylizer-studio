@@ -587,6 +587,12 @@ fn discovery_and_validation_describe_the_same_ports() {
             NodeKindId::ReleaseVelocity => IrNodeKind::NoteSource {
                 kind: perty_engine::controller::NoteSource::ReleaseVelocity,
             },
+            NodeKindId::NoteGate => IrNodeKind::NoteSource {
+                kind: perty_engine::controller::NoteSource::Gate,
+            },
+            NodeKindId::NoteFrequency => IrNodeKind::NoteSource {
+                kind: perty_engine::controller::NoteSource::Frequency,
+            },
 
             NodeKindId::Silence => IrNodeKind::Silence,
             NodeKindId::Constant => IrNodeKind::Constant {
@@ -1351,7 +1357,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        110,
+        112,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

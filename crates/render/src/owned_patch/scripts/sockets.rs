@@ -1,27 +1,93 @@
 //! Script sockets and macro sources.
 use super::*;
 
-pub(in super::super) const ALL_MACROS: [MacroSource; 6] = [
-    MacroSource::Velocity,
-    MacroSource::NoteNumber,
-    MacroSource::PolyAftertouch,
-    MacroSource::ModWheel,
-    MacroSource::Aftertouch,
-    MacroSource::PitchBend,
-];
+/// A value of the note, the keyboard or the transport that an instrument's rows and Scripts
+/// share. One node supplies it to all of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(in super::super) enum SharedSource {
+    Note(NoteSource),
+    Controller(ControllerKind),
+    Transport(TransportClockSource),
+}
 
-pub(in super::super) const fn macro_index(source: MacroSource) -> usize {
-    match source {
-        MacroSource::Velocity => 0,
-        MacroSource::NoteNumber => 1,
-        MacroSource::PolyAftertouch => 2,
-        MacroSource::ModWheel => 3,
-        MacroSource::Aftertouch => 4,
-        MacroSource::PitchBend => 5,
+/// The nodes that supply the shared values of one instrument.
+pub(in super::super) type SharedSources = BTreeMap<SharedSource, CoreNode>;
+
+impl From<MacroSource> for SharedSource {
+    fn from(source: MacroSource) -> Self {
+        match source {
+            MacroSource::Velocity => Self::Note(NoteSource::Velocity),
+            MacroSource::NoteNumber => Self::Note(NoteSource::NoteNumber),
+            MacroSource::PolyAftertouch => Self::Note(NoteSource::Pressure),
+            MacroSource::ModWheel => Self::Controller(ControllerKind::ModWheel),
+            MacroSource::Aftertouch => Self::Controller(ControllerKind::Aftertouch),
+            MacroSource::PitchBend => Self::Controller(ControllerKind::PitchBend),
+        }
     }
 }
 
-pub(in super::super) const fn map_script_macro(source: symbols::Macro) -> MacroSource {
+impl SharedSource {
+    /// The shared value that a Script reads under this name. The rest of the names are its
+    /// own: its rates, the start of its note and whether the song plays.
+    pub(in super::super) const fn of_context(context: symbols::Context) -> Option<Self> {
+        use symbols::Context;
+        Some(match context {
+            Context::Gate => Self::Note(NoteSource::Gate),
+            Context::NoteHz => Self::Note(NoteSource::Frequency),
+            Context::Beat => Self::Transport(TransportClockSource::PositionBeats),
+            Context::BarPhase => Self::Transport(TransportClockSource::BarPhase),
+            Context::Tempo => Self::Transport(TransportClockSource::BeatsPerMinute),
+            Context::GateOn
+            | Context::Age
+            | Context::Cr
+            | Context::Sr
+            | Context::Playing
+            | Context::FirstSample => return None,
+        })
+    }
+
+    pub(in super::super) fn of_input(input: &SourceInput) -> Option<Self> {
+        match input {
+            SourceInput::Macro(source) => Some(map_script_macro(*source).into()),
+            SourceInput::Context(context) => Self::of_context(*context),
+            _ => None,
+        }
+    }
+
+    /// The pitch arrives with the samples of a note, after the modulation is worked out.
+    pub(in super::super) const fn runs_ahead(self) -> bool {
+        !matches!(self, Self::Note(NoteSource::Frequency))
+    }
+
+    /// The node that supplies the value. `reader` is at fault when nothing can.
+    pub(in super::super) fn node(
+        self,
+        owner: LogicalInstrumentIdentity,
+        snapshot: &ProjectSnapshot,
+        reader: NodeId,
+    ) -> Result<(DerivedNodeRole, IrNodeKind, ExecutionScope)> {
+        Ok(match self {
+            Self::Note(source) => (
+                DerivedNodeRole::InstrumentNoteSource { owner, source },
+                IrNodeKind::NoteSource { kind: source },
+                ExecutionScope::Voice,
+            ),
+            Self::Controller(kind) => (
+                DerivedNodeRole::InstrumentController { owner, kind },
+                IrNodeKind::Controller { kind },
+                ExecutionScope::Channel(ChannelTag::new(0)),
+            ),
+            Self::Transport(source) => (
+                DerivedNodeRole::InstrumentTransport { owner, source },
+                transport_clock(&snapshot.document().data().transport, source)?
+                    .ok_or_else(|| unsupported(reader, "the bar in a song that changes meter"))?,
+                ExecutionScope::Global,
+            ),
+        })
+    }
+}
+
+const fn map_script_macro(source: symbols::Macro) -> MacroSource {
     match source {
         symbols::Macro::Velocity => MacroSource::Velocity,
         symbols::Macro::Note => MacroSource::NoteNumber,
@@ -29,74 +95,6 @@ pub(in super::super) const fn map_script_macro(source: symbols::Macro) -> MacroS
         symbols::Macro::ModWheel => MacroSource::ModWheel,
         symbols::Macro::Aftertouch => MacroSource::Aftertouch,
         symbols::Macro::PitchBend => MacroSource::PitchBend,
-    }
-}
-
-pub(in super::super) fn macro_role_kind_scope(
-    owner: LogicalInstrumentIdentity,
-    source: MacroSource,
-) -> (DerivedNodeRole, IrNodeKind, ExecutionScope) {
-    match source {
-        MacroSource::Velocity => (
-            DerivedNodeRole::InstrumentNoteSource {
-                owner,
-                source: NoteSource::Velocity,
-            },
-            IrNodeKind::NoteSource {
-                kind: NoteSource::Velocity,
-            },
-            ExecutionScope::Voice,
-        ),
-        MacroSource::NoteNumber => (
-            DerivedNodeRole::InstrumentNoteSource {
-                owner,
-                source: NoteSource::NoteNumber,
-            },
-            IrNodeKind::NoteSource {
-                kind: NoteSource::NoteNumber,
-            },
-            ExecutionScope::Voice,
-        ),
-        MacroSource::PolyAftertouch => (
-            DerivedNodeRole::InstrumentNoteSource {
-                owner,
-                source: NoteSource::Pressure,
-            },
-            IrNodeKind::NoteSource {
-                kind: NoteSource::Pressure,
-            },
-            ExecutionScope::Voice,
-        ),
-        MacroSource::ModWheel => (
-            DerivedNodeRole::InstrumentController {
-                owner,
-                kind: ControllerKind::ModWheel,
-            },
-            IrNodeKind::Controller {
-                kind: ControllerKind::ModWheel,
-            },
-            ExecutionScope::Channel(ChannelTag::new(0)),
-        ),
-        MacroSource::Aftertouch => (
-            DerivedNodeRole::InstrumentController {
-                owner,
-                kind: ControllerKind::Aftertouch,
-            },
-            IrNodeKind::Controller {
-                kind: ControllerKind::Aftertouch,
-            },
-            ExecutionScope::Channel(ChannelTag::new(0)),
-        ),
-        MacroSource::PitchBend => (
-            DerivedNodeRole::InstrumentController {
-                owner,
-                kind: ControllerKind::PitchBend,
-            },
-            IrNodeKind::Controller {
-                kind: ControllerKind::PitchBend,
-            },
-            ExecutionScope::Channel(ChannelTag::new(0)),
-        ),
     }
 }
 

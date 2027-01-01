@@ -365,13 +365,13 @@ fn lower_rows(
                         .as_normalized();
                 }
                 if let IrNodeKind::Euclidean { settings } = &mut k {
-                    settings.tempo = clock_tempo(&data.transport, node.id)?;
+                    settings.tempo = clock_tempo(&data.transport)?;
                 }
                 if let IrNodeKind::RandomGates { settings } = &mut k {
-                    settings.tempo = clock_tempo(&data.transport, node.id)?;
+                    settings.tempo = clock_tempo(&data.transport)?;
                 }
                 if let IrNodeKind::TuringMachine { settings } = &mut k {
-                    settings.tempo = clock_tempo(&data.transport, node.id)?;
+                    settings.tempo = clock_tempo(&data.transport)?;
                 }
                 Ok::<_, Fault>(k)
             })
@@ -474,8 +474,7 @@ fn lower_rows(
     let mut next = 1_u32;
     let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let mut map_index = 0_u32;
-    let mut pending_scripts: Vec<(NodeId, CoreNode, &perty_project::scripts::ScriptDefinition)> =
-        Vec::new();
+    let mut pending_scripts = Vec::new();
     for node in &nodes {
         let id = CoreNode::new(next);
         next = next
@@ -485,7 +484,7 @@ fn lower_rows(
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
         if let NodeDefinition::Script(script_def) = &node.definition {
-            pending_scripts.push((node.id, id, script_def));
+            pending_scripts.push((node.id, id, script_def, scripts::ScriptPlace::Module));
             continue;
         }
         let mut kind = match &node.definition {
@@ -570,7 +569,8 @@ fn lower_rows(
         if authored.insert(script_node, id).is_some() {
             return Err(unsupported(script_node, "duplicate executable identity"));
         }
-        pending_scripts.push((script_node, id, script_def));
+        let place = scripts::ScriptPlace::MatrixRow;
+        pending_scripts.push((script_node, id, script_def, place));
     }
     // The amount of a row is a node that every source can move.
     for (matrix, row) in audible.rows {
@@ -589,7 +589,7 @@ fn lower_rows(
             return Err(unsupported(matrix, "duplicate modulation row"));
         }
     }
-    // Prepare active script sources early so we know every MacroSource they reference.
+    // Prepare active script sources early so we know every shared value they read.
     use perty_engine::oversampling::InstrumentRate;
     let rate = match instance.performance.oversampling {
         Oversampling::One => InstrumentRate::Base,
@@ -598,46 +598,42 @@ fn lower_rows(
     };
     let sample_rate = host.capabilities().sample_rate();
     let mut prepared_scripts = Vec::new();
-    let mut needed_macros = [false; 6];
+    // Each shared value, and a module that reads it.
+    let mut needed = BTreeMap::new();
     for route in &routes {
-        if let modulation::RouteSource::Macro(macro_source) = route.source {
-            needed_macros[scripts::macro_index(macro_source)] = true;
+        if let modulation::RouteSource::Macro(source) = route.source {
+            needed.entry(source.into()).or_insert(route.matrix);
         }
     }
-    for (script_id, core_id, def) in pending_scripts {
+    for (script_id, core_id, def, place) in pending_scripts {
         let script_rate = match def.domain() {
             perty_project::scripts::ScriptDomain::Control => sample_rate,
             _ => rate
                 .effective(sample_rate)
                 .ok_or_else(|| unsupported(script_id, "audio script effective sample rate"))?,
         };
-        let prepared = scripts::prepare_source(script_id, def, script_rate)?;
+        let prepared = scripts::prepare_source(script_id, def, script_rate, place)?;
         for input in prepared.inputs() {
-            if let perty_script::compile::SourceInput::Macro(m) = input {
-                needed_macros[scripts::macro_index(scripts::map_script_macro(*m))] = true;
+            if let Some(source) = scripts::SharedSource::of_input(input) {
+                needed.entry(source).or_insert(script_id);
             }
         }
         prepared_scripts.push((script_id, core_id, def, prepared));
     }
-    // Synthesize deduplicated derived NoteSource / Controller nodes in canonical order.
     let instance_owner = checked(LogicalInstrumentIdentity::new(ns, instance.id.as_u64()))?;
-    let mut macro_nodes: [Option<CoreNode>; 6] = [None; 6];
-    for macro_source in scripts::ALL_MACROS {
-        let idx = scripts::macro_index(macro_source);
-        if !needed_macros[idx] {
-            continue;
-        }
-        let (role, kind, scope) = scripts::macro_role_kind_scope(instance_owner, macro_source);
+    let mut shared = scripts::SharedSources::new();
+    for (source, reader) in needed {
+        let (role, kind, scope) = source.node(instance_owner, snapshot, reader)?;
         let id = CoreNode::new(next);
         next = next
             .checked_add(1)
-            .ok_or(Fault::Overflow("derived macro node address"))?;
+            .ok_or(Fault::Overflow("shared source node address"))?;
         let identity = checked(DerivedNodeIdentity::new(role))?;
         builder = builder.derived_node(id, identity, kind, scope);
         if derived.insert(identity, id).is_some() {
             return Err(unsupported(instance.id, "duplicate derived identity"));
         }
-        macro_nodes[idx] = Some(id);
+        shared.insert(source, id);
     }
     let core = |id: NodeId| {
         authored
@@ -758,7 +754,8 @@ fn lower_rows(
                 graph,
                 active: &active,
                 players,
-                macros: &macro_nodes,
+                shared: &shared,
+                song: matches!(route, GraphRoute::Arrangement(_)),
                 script_input_sums: &script_input_sums,
             },
             script_id,
@@ -774,7 +771,7 @@ fn lower_rows(
             || (script_prepass_safe.iter()).any(|&(id, safe)| id == node && safe)
     };
     let identities;
-    (builder, identities) = modulation::emit(builder, &routes, players, &macro_nodes, prepass)?;
+    (builder, identities) = modulation::emit(builder, &routes, players, &shared, prepass)?;
     let endpoint = graph
         .output
         .as_ref()

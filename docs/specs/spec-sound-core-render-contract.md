@@ -103,7 +103,7 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   stored base; automation, which replaces it; a controller, which replaces that; the sum of the
   modulation in the units of the parameter's law; the clamp. The kernel reads one resolved value. When several automation lanes write one target at one sample, the last in
   document order wins: project, then tracks, then placements. Note sources (velocity, key,
-  pressure, release velocity) belong to the voice of the occurrence and change at quantum
+  pressure, release velocity, gate) belong to the voice of the occurrence and change at quantum
   boundaries. For the settings with a `moved_range` in the parameter table, which their kernel
   reads from the prepared record, a moved parameter gives one voice a record of its own for the quantum, made
   from one value of each slot. At rest it reads the shared record. A lane from bottom to top is the
@@ -175,8 +175,9 @@ between rates.
 ## Scripts
 
 - **SOUND-INV-028 — Control scripts.** A control script runs once per quantum. It is compiled off
-  the audio thread, reads only what is bound to it, and has one control output. A binding reads a
-  signal or a layer of a parameter: `Base`, `Automated` or `PreviousResolved`. The seed comes
+  the audio thread and reads only what is bound to it, its note and the song. A module has four
+  control outputs, and an output that is not written is zero. In a Mod Matrix row it has one, which
+  the amount of the row scales. A binding reads a signal or a layer of a parameter: `Base`, `Automated` or `PreviousResolved`. The seed comes
   from the project, the node and the script state. State starts afresh with a new renderer and
   is not carried to a new plan.
 - **SOUND-INV-029 — Audio scripts.** An audio script runs once per sample, also in idle voices.

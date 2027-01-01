@@ -620,9 +620,23 @@ impl PreparedRenderer {
                 && let Some(slot) = event.note_of()
             {
                 (identity, slot, None, Some(expression))
+            } else if let EventPayload::Note {
+                identity,
+                edge: NoteEdge::Off,
+            } = event.payload
+                && let Some(slot) = event.note_of()
+            {
+                (identity, slot, None, None)
             } else {
                 return;
             };
+        let released = matches!(
+            event.payload,
+            EventPayload::Note {
+                edge: NoteEdge::Off,
+                ..
+            }
+        );
 
         for voice in self.performance_span(slot, identity.index()) {
             for index in 0..self.plan.note_magnitudes_of(slot).len() {
@@ -632,7 +646,10 @@ impl PreparedRenderer {
                 let crate::node::NoteMagnitude::Source(source) = target.magnitude else {
                     continue;
                 };
-                let value = if let Some((key, velocity, lane, attack)) = note {
+                let value = if released {
+                    (source == crate::controller::NoteSource::Gate)
+                        .then_some(crate::quantities::ParameterValue::ZERO)
+                } else if let Some((key, velocity, lane, attack)) = note {
                     if !attack
                         && !matches!(
                             source,
