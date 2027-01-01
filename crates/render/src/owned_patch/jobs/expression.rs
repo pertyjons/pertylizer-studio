@@ -76,3 +76,22 @@ impl MidiExpression {
         Some(bytes)
     }
 }
+
+/// Where the controllers stand, for a new program that has not heard them.
+#[derive(Default)]
+pub(super) struct Controllers(Vec<MidiExpression>);
+
+impl Controllers {
+    pub(super) fn take(&mut self, message: MidiExpression) {
+        if message.persistent() {
+            self.0.retain(|earlier| !message.replaces(*earlier));
+            if !message.is_reset() {
+                self.0.push(message);
+            }
+        }
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = MidiExpression> + '_ {
+        self.0.iter().copied()
+    }
+}

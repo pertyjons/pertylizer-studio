@@ -104,15 +104,6 @@ impl<'a> GraphRoute<'a> {
         }
     }
 
-    pub(super) fn stages(
-        self,
-        policy: MixPolicy,
-    ) -> impl Iterator<Item = &'static PerformanceStage> {
-        performance_stages(policy).iter().filter(move |stage| {
-            !(matches!(self, Self::Audition(_)) && matches!(stage, PerformanceStage::TrackMix))
-        })
-    }
-
     pub(super) fn voices(self) -> VoiceCount {
         VoiceCount::measured(self.instance().performance.max_voices.as_u32())
     }

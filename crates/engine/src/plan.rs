@@ -2291,6 +2291,11 @@ impl CompiledPlan {
         {
             new.base = old.base;
         }
+        for ops in probe.ops.iter_mut().zip(&running.ops) {
+            if let (PlanOp::Modulate(new), PlanOp::Modulate(old)) = ops {
+                new.depth = old.depth;
+            }
+        }
         for (new, old) in probe.node_timings.iter_mut().zip(&running.node_timings) {
             new.1.tail = old.1.tail;
         }

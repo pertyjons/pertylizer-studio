@@ -8,6 +8,9 @@ impl PatternLoopPlayback {
     pub(super) fn rebuild(&mut self, after: &ProjectSnapshot) -> Result<(), JobError> {
         let mut next =
             Self::prepare_pattern(after, self.pattern, self.instrument, self.clock.rate())?;
+        for message in self.controllers.iter() {
+            let _taken = next.monitor_expression(message)?;
+        }
         for &(key, velocity) in &self.active_monitor {
             next.press_monitored(SampleTime::ZERO, key, velocity)?;
         }

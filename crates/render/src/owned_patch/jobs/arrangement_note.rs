@@ -26,7 +26,7 @@ use perty_project::{
     values::{LinearGain, Transpose},
 };
 
-/// Whether the project has Mod Grids that an audition of one instrument plays without.
+/// Whether the project has Mod Grids, which only the arrangement plays whole.
 #[must_use]
 pub fn needs_arrangement(snapshot: &ProjectSnapshot) -> bool {
     !snapshot.document().data().mod_grids.is_empty()

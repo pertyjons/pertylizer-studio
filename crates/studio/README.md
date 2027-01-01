@@ -20,10 +20,11 @@ Controllers lifts the pedal. All Notes Off respects sustain. All Sound Off
 releases even sustained keys, with the instrument’s normal release tail.
 Pitch bend spans two semitones each way. In a script, use `mod_wheel`,
 `aftertouch` and `pitch_bend` for instrument-wide control, or `poly_at` for
-pressure on one key and channel. The engine can also feed matching CC
-sources. Mod Grids do not run in previews or pattern loops, so other knobs
-have no automatic assignment here. **Reset MIDI** reconnects the current
-port and clears its keys and controls. Release keys and pedal first.
+pressure on one key and channel. Connect a **MIDI CC** module in a
+[Mod Grid](#note-grid-and-mod-grid) to give another knob something to move. It follows a MIDI
+keyboard, also in a pattern loop. A key held on the screen does not hear it.
+**Reset MIDI** reconnects the current port and clears its keys and controls. Release keys and
+pedal first.
 Record captures notes and velocity on the instrument channels selected at
 arming. A pedal press, wheel movement or other controller data during
 recording blocks Apply. Stop recording before changing ports. If the device
@@ -410,8 +411,15 @@ it to **In** on an **Envelope follower** to set **Attack**, **Release** and
 follow any other module.
 
 Mod Grids play in **Play arrangement**, in WAV export and in **Render note** in Analyze.
-Pattern loops and single instruments play without them. A module that cannot play is
-left out, and the status bar names it and the reason. Common reasons are:
+Pattern loops and single keys play what the grids do to the instrument and the master. What they
+do to other tracks and returns is left out there, and so is an **Audio Tap** on one. The mix of
+the track moves as the grid says, but from full volume in the middle, because a key is not heard
+through the track's own fader. If several tracks share the instrument, this goes for the first one
+whose mix a grid moves. Clocks and LFOs count from the start of the sound, and not from a seek or
+the start of the loop.
+
+A module that cannot play is left out, and the status bar names it and the reason. Common reasons
+are:
 
 - The target or audio tap belongs to a track without notes in the arrangement.
 - The target is track pitch, or a parameter that cannot be modulated.
@@ -1341,7 +1349,7 @@ Not available yet:
 A song plays even if a part of it cannot. The instrument, clip, automation lane, sidechain,
 Mod Matrix row or Mod Grid module is left out, and the status bar says **Plays without** it and
 why. The same goes for WAV export. **Loop pattern** and single keys play one instrument alone:
-without automation, Mod Grids and sidechains from other channels.
+without automation, sidechains from other channels and what Mod Grids do elsewhere.
 
 ## Mix and export
 

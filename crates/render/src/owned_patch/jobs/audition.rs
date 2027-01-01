@@ -5,7 +5,9 @@ mod prepare;
 mod render;
 mod samplers;
 use super::{
-    JobError, JobStage, MidiVelocityByte, grid_refusal,
+    JobError, JobStage, MidiVelocityByte,
+    expression::Controllers,
+    grid_refusal,
     handover::Handover,
     live_parameters::{Dial, LiveParameterTable, LiveParameterTarget, ParameterValue},
     observation::ObservationMap,
@@ -72,6 +74,7 @@ pub struct Audition {
     /// The channel of the first key, and how hard it was pressed.
     channel: MidiChannel,
     velocity: MidiVelocityByte,
+    controllers: Controllers,
     /// Mapped keys held besides the first one, in the order they were pressed.
     chord: Vec<(MidiChannel, MidiNote, MidiVelocityByte)>,
     /// Chord edges that no block has taken yet, in order.

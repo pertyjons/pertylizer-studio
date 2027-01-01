@@ -35,6 +35,9 @@ impl Audition {
             next.press_at(self.channel, self.velocity)?;
             next.chorded = self.chorded;
         }
+        for message in self.controllers.iter() {
+            next.expression(message)?;
+        }
         for &(channel, key, velocity) in &self.chord {
             next.waiting.push_back(note_on(channel, key, velocity));
         }

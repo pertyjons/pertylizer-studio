@@ -625,7 +625,9 @@ pub(crate) fn prepare(
         &authored,
         &mut derived,
         (&mut modulations, &mut dispositions),
-        extras.watched,
+        mod_grids::Plan::Song {
+            watched: extras.watched,
+        },
     )?;
     builder = automation::declare(builder, snapshot, &authored, &derived)?;
     let producers = vec![NoteProducerDeclaration {
