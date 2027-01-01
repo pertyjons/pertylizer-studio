@@ -185,8 +185,7 @@ Collapse Keyboard and Note history, open Mixer and play. Capture the initial
 strips, scroll right and down to Master and capture again. Open Arrangement
 without stopping. Scroll its outer viewport to the bottom stripe, open Mini
 Mixer, capture the first strips and scroll to Master for the fourth capture.
-All eight checks returned no layout errors. Local captures are in
-`target/mixer-review/{mixer,master,mini,mini-master}-<size>.png`.
+All eight checks returned no layout errors.
 
 Mounted tests cover editing a send, Escape, interrupting a drag, undo,
 redo, pinning Master, opening Patch, switching editors and restoring the
