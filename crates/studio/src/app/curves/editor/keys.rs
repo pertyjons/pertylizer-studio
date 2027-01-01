@@ -1,8 +1,8 @@
 //! Keyboard gestures on the curve, and the edits of the selected points.
 use super::*;
 use crate::app::curves::{
-    clipboard::{Copied, count},
-    lane::{between, shifted, snapped, without},
+    clipboard::count,
+    lane::{between, shifted, without},
 };
 
 impl Editor {
@@ -139,12 +139,8 @@ impl Editor {
             KeyCode::ArrowUp => (ticks, Some(shape::level(point) + size)),
             _ => (ticks, Some(shape::level(point) - size)),
         };
-        let at = if wanted == ticks {
-            point.at
-        } else {
-            let wanted = TickSpan::new(wanted);
-            between(points, &self.selected, index, wanted, self.snap, self.end)
-        };
+        let wanted = TickSpan::new(wanted);
+        let at = between(points, &self.selected, index, wanted, self.snap, self.end);
         let moved = shifted(points, &self.selected, index, at, level, plot.scale)
             .map_err(pert_ui::ApplicationError::from)?;
         if moved != *points && self.write(inputs.revision, &moved)? {
@@ -159,16 +155,13 @@ impl Editor {
         let Ok(plot) = &self.plot else {
             return Ok(());
         };
-        let points: Vec<_> = (self.selected.iter())
-            .filter_map(|index| plot.lane.points.get(*index).copied())
+        let points: Vec<_> = members(&plot.lane.points, &self.selected)
+            .copied()
             .collect();
         if points.is_empty() {
             return self.curves.message.set("Select points to copy".into());
         }
-        let copied = Copied::new(&points, plot.scale.stepped());
-        self.curves.copied.set(Some(copied))?;
-        let text = format!("Copied {}", count(&points));
-        self.curves.message.set(Message::info(text))
+        self.curves.copy(&points, plot.scale.stepped())
     }
 
     /// Puts the copied points at the pointer, in place of those that lie in their interval.
@@ -183,8 +176,7 @@ impl Editor {
         let Some(at) = self.pointer.filter(|at| g.body.contains(*at)) else {
             return message.set("Point at the curve where the points should go".into());
         };
-        let ticks = g.column(at.x()) * self.sheet.unit.as_u64() as f64;
-        let copied = copied.starting(snapped(ticks, self.snap).min(self.end));
+        let copied = copied.starting(self.time_at(g, at));
         let end = matches!(plot.owner, Owner::Pattern(_)).then_some(self.end);
         let new = match copied.fit(plot.scale.stepped(), end) {
             Ok(new) => new,

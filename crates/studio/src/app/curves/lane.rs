@@ -227,25 +227,21 @@ pub(super) fn snapped(at: f64, snap: TickSpan) -> TickSpan {
 /// neighbours that do not move.
 fn room(points: &[Knot], group: &Group, end: TickSpan) -> (u64, u64) {
     let (mut back, mut on) = (u64::MAX, u64::MAX);
-    let still = |index: &usize| !group.contains(index);
+    let time = |index: usize| points.get(index).map(|point| point.at.as_u64());
     for &index in group {
-        let Some(own) = points.get(index).map(|point| point.at.as_u64()) else {
+        let Some(own) = time(index) else {
             continue;
         };
         let before = index.checked_sub(1);
-        if before.is_none_or(|before| still(&before)) {
-            let low = before
-                .and_then(|before| points.get(before))
-                .map_or(0, |point| point.at.as_u64().saturating_add(1));
+        if before.is_none_or(|before| !group.contains(&before)) {
+            let low = before.and_then(time).map_or(0, |at| at.saturating_add(1));
             back = back.min(own.saturating_sub(low));
         }
-        if still(&(index + 1)) {
+        if !group.contains(&(index + 1)) {
             // A pattern that was shortened keeps its later points. They can move towards
             // the end, and no other point can follow them out.
             let limit = end.as_u64().max(own);
-            let high = points.get(index + 1).map_or(limit, |point| {
-                point.at.as_u64().saturating_sub(1).min(limit)
-            });
+            let high = time(index + 1).map_or(limit, |at| at.saturating_sub(1).min(limit));
             on = on.min(high.saturating_sub(own));
         }
     }
@@ -298,9 +294,7 @@ pub(super) fn shifted(
     let held = *points.get(index).ok_or("Select the points again")?;
     // Twice the precision of a value, so that a sum of them is exact.
     let value = |point: &Knot| f64::from(shape::level(point));
-    let levels = (group.iter())
-        .filter_map(|index| points.get(*index))
-        .map(value);
+    let levels = members(&points, group).map(value);
     let (lowest, highest) = levels.fold((1_f64, 0_f64), |(low, high), level| {
         (low.min(level), high.max(level))
     });

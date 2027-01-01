@@ -47,6 +47,14 @@ impl Copied {
     }
 }
 
+impl Curves {
+    pub(super) fn copy(&self, points: &[Knot], stepped: bool) -> Result<(), RuntimeError> {
+        self.copied.set(Some(Copied::new(points, stepped)))?;
+        let text = format!("Copied {}", count(points));
+        self.message.set(Message::info(text))
+    }
+}
+
 /// How many points, for a message.
 pub(super) fn count(points: &[Knot]) -> String {
     match points.len() {

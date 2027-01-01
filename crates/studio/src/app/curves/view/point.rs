@@ -114,10 +114,10 @@ impl Curves {
         ui: &impl StateOwner,
         point: &Selected<'_>,
     ) -> Result<[Element; 2], Error> {
-        let single = point.group.first().filter(|_| point.group.len() == 1);
-        let Some((index, current)) =
-            (single.copied()).and_then(|index| Some((index, *point.lane.points.get(index)?)))
-        else {
+        let single = (point.group.first())
+            .filter(|_| point.group.len() == 1)
+            .and_then(|index| Some((*index, *point.lane.points.get(*index)?)));
+        let Some((index, current)) = single else {
             let reason = if point.group.is_empty() {
                 "Select a point to edit its values"
             } else {
@@ -247,9 +247,7 @@ impl Curves {
         let (revision, owner, lane) = (point.revision, point.owner, point.lane);
         let stepped = point.scale.stepped();
         let group = Rc::new(point.group.clone());
-        let mut shapes = (group.iter())
-            .filter_map(|index| lane.points.get(*index))
-            .map(|point| Shape::of(point.curve));
+        let mut shapes = members(&lane.points, &point.group).map(|point| Shape::of(point.curve));
         // Points with different shapes show none.
         let first = shapes.next();
         let before = first.filter(|first| shapes.all(|shape| shape == *first));

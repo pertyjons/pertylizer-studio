@@ -29,7 +29,7 @@ use perty_project::{
     notes::TickSpan,
     timeline::Placement,
 };
-use picked::{Group, Picked};
+use picked::{Group, Picked, members};
 pub(super) use rows::{Cell, CopiedRows, RowLane, Rows, rows};
 use std::{cell::RefCell, rc::Rc};
 pub(super) use view::{Host, KEY, window};
@@ -107,6 +107,10 @@ pub(super) const PATTERN: Sheet = Sheet {
 impl Sheet {
     fn column(self, at: TickSpan) -> f64 {
         at.as_u64() as f64 / self.unit.as_u64() as f64
+    }
+
+    fn ticks(self, column: f64) -> f64 {
+        column * self.unit.as_u64() as f64
     }
 }
 

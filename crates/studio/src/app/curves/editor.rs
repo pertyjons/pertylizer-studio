@@ -138,6 +138,12 @@ impl Editor {
         1. - (y - g.body.y() - INSET) / height
     }
 
+    /// The snap position nearest to a place on the curve, where a new point can go.
+    fn time_at(&self, g: Geometry, at: Point) -> TickSpan {
+        let ticks = self.sheet.ticks(g.column(at.x()));
+        lane::snapped(ticks, self.snap).min(self.end)
+    }
+
     fn place(&self, g: Geometry, point: &Knot) -> Result<Point, pert_ui::GeometryError> {
         let x = g.x(self.sheet.column(point.at));
         Point::new(x, Self::y(g, shape::level(point)))

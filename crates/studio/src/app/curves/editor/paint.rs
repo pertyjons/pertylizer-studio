@@ -106,11 +106,11 @@ impl Editor {
             curve_plot::curve(p, &line, Self::y(g, 0.), accent)?;
         }
         let held = self.drag.as_ref().map(|drag| drag.handle);
-        // A single point under the pointer shows that it is held.
-        let alone = self.drag.as_ref().is_some_and(|drag| drag.group.len() == 1);
         let ringed = match &self.drag {
-            Some(drag) => &drag.group,
-            None => &self.selected,
+            // A single point under the pointer shows that it is held.
+            Some(drag) if drag.group.len() == 1 => None,
+            Some(drag) => Some(&drag.group),
+            None => Some(&self.selected),
         };
         let active = held.or(self.hovered);
         let visible = |place: Point| {
@@ -135,7 +135,7 @@ impl Editor {
                 continue;
             }
             let handle = Some(Handle::Knot(index));
-            if !alone && ringed.contains(&index) {
+            if ringed.is_some_and(|group| group.contains(&index)) {
                 p.stroke_path(
                     &pert_ui::Path::circle(place, Length::new(7.)?).map_err(DrawError::from)?,
                     outline,

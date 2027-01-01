@@ -2,6 +2,9 @@
 use super::*;
 use crate::app::curves::lane::{between, shape_after, shifted, snapped};
 
+/// A shorter move, in pixels, is a slip of the hand.
+const SLIP: f32 = 3.;
+
 impl Editor {
     pub(super) fn pointer_gesture(
         &mut self,
@@ -10,10 +13,8 @@ impl Editor {
     ) -> Result<InputOutcome, RuntimeError> {
         let local = cx.to_local(event.position());
         self.pointer = local.filter(|_| !event.is_outside() && event.kind() != PointerKind::Leave);
-        if let Some((from, _, g)) = self.band {
-            if let Some(at) = local {
-                self.band = Some((from, at, g));
-            }
+        if let Some((_, to, _)) = &mut self.band {
+            *to = local.unwrap_or(*to);
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
                 cx.release_pointer();
                 self.pick_band()?;
@@ -24,7 +25,7 @@ impl Editor {
         if let Some(mut drag) = self.drag.take() {
             if let Some(at) = local {
                 let (x, y) = (at.x() - drag.start.x(), at.y() - drag.start.y());
-                drag.away |= x.abs() >= 3. || y.abs() >= 3.;
+                drag.away |= x.abs() >= SLIP || y.abs() >= SLIP;
                 drag.current = self.dragged(&drag, at)?;
             }
             if event.kind() == PointerKind::Release(PointerButton::Primary) {
@@ -49,7 +50,7 @@ impl Editor {
             if pattern {
                 return message.set("Use the ruler in the Arrangement to seek".into());
             }
-            let tick = SongTick::new((column * sheet.unit.as_u64() as f64).floor() as u64);
+            let tick = SongTick::new(sheet.ticks(column).floor() as u64);
             if !audition.seek_song(tick)? {
                 message.set("Start arrangement playback to seek".into())?;
             }
@@ -68,7 +69,8 @@ impl Editor {
                 };
                 if cx.modifiers().shift {
                     if let Some(Handle::Knot(index)) = handle {
-                        self.toggle(index)?;
+                        // It joins the selected points, or leaves them.
+                        self.pick(&(&self.selected ^ &Group::from([index])))?;
                     } else {
                         cx.capture_pointer()?;
                         self.band = Some((at, at, g));
@@ -115,8 +117,7 @@ impl Editor {
         let (handle, created) = match handle {
             Some(handle) => (handle, false),
             None => {
-                let ticks = g.column(at.x()) * self.sheet.unit.as_u64() as f64;
-                let time = snapped(ticks, self.snap).min(self.end);
+                let time = self.time_at(g, at);
                 match points.binary_search_by_key(&time, |point| point.at) {
                     // Another point has that time already.
                     Ok(index) => (Handle::Knot(index), false),
@@ -187,7 +188,7 @@ impl Editor {
                 };
                 let mut time = origin.at;
                 // A small sideways slip while setting a value keeps the time.
-                if (at.x() - drag.start.x()).abs() >= 3. {
+                if (at.x() - drag.start.x()).abs() >= SLIP {
                     // A new point was snapped away from the pointer, so it follows the
                     // pointer itself.
                     let column = if drag.created {
@@ -196,8 +197,7 @@ impl Editor {
                         let moved = g.column(at.x()) - g.column(drag.start.x());
                         self.sheet.column(origin.at) + moved
                     };
-                    let ticks = column * self.sheet.unit.as_u64() as f64;
-                    let wanted = snapped(ticks, self.snap);
+                    let wanted = snapped(self.sheet.ticks(column), self.snap);
                     time = between(
                         &drag.origin,
                         &drag.group,
@@ -211,7 +211,7 @@ impl Editor {
                 // keep their values through a small slip, as they keep their time.
                 let stepped = plot.scale.stepped();
                 let slipped =
-                    (at.y() - drag.start.y()).abs() < 3. && (stepped || drag.group.len() > 1);
+                    (at.y() - drag.start.y()).abs() < SLIP && (stepped || drag.group.len() > 1);
                 let level = if drag.created || stepped {
                     Self::level(g, at.y())
                 } else {
@@ -242,30 +242,18 @@ impl Editor {
     }
 
     fn commit(&mut self, drag: Drag) -> Result<(), RuntimeError> {
-        let (Handle::Knot(index) | Handle::Bend(index)) = drag.handle;
-        if !drag.created && drag.current == drag.origin {
-            // Points that could not move stay selected.
-            if drag.away {
-                return Ok(());
+        if drag.created || drag.current != drag.origin {
+            if self.write(drag.revision, &drag.current)? {
+                let moved = Picked::group(drag.lane, &drag.current, &drag.group);
+                self.curves.picked.set(moved)?;
             }
-            // A click on one of several points selects it alone.
-            let one = Picked::group(drag.lane, &drag.origin, &Group::from([index]));
-            return self.curves.picked.set(one);
-        }
-        if self.write(drag.revision, &drag.current)? {
-            let moved = Picked::group(drag.lane, &drag.current, &drag.group);
-            self.curves.picked.set(moved)?;
+        } else if !drag.away {
+            // A click on one of several points selects it alone. Points that a drag could
+            // not move stay selected.
+            let (Handle::Knot(index) | Handle::Bend(index)) = drag.handle;
+            self.pick(&Group::from([index]))?;
         }
         Ok(())
-    }
-
-    /// Adds a point to the selected ones, or takes it from them.
-    fn toggle(&self, index: usize) -> Result<(), RuntimeError> {
-        let mut group = self.selected.clone();
-        if !group.remove(&index) {
-            group.insert(index);
-        }
-        self.pick(&group)
     }
 
     /// Adds the points inside the rectangle to the selected ones.

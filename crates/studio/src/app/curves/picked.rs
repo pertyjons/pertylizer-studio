@@ -6,6 +6,11 @@ use std::collections::BTreeSet;
 /// Positions in a lane's list of points.
 pub(super) type Group = BTreeSet<usize>;
 
+/// The points of `group`, in order of time.
+pub(super) fn members<'a>(points: &'a [Knot], group: &'a Group) -> impl Iterator<Item = &'a Knot> {
+    group.iter().filter_map(|index| points.get(*index))
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[must_use]
 pub(super) struct Picked(Option<(AutomationLaneId, BTreeSet<TickSpan>)>);
@@ -17,8 +22,7 @@ impl Picked {
 
     /// The points of `group`, as `points` has them.
     pub fn group(lane: AutomationLaneId, points: &[Knot], group: &Group) -> Self {
-        let times = group.iter().filter_map(|index| points.get(*index));
-        Self::new(lane, times.map(|point| point.at))
+        Self::new(lane, members(points, group).map(|point| point.at))
     }
 
     /// Where the selected points are in `lane`. Undo can take some of them away, and
