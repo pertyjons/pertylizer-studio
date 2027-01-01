@@ -43,6 +43,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let menu = shared.sections.menu();
     let timeline = timeline(ui, session, &shared, grid, &source, &inspector)?;
     let timeline = pert_ui::ContextMenu::new(ui, Element::new("timeline", timeline), menu)?;
+    let list = shared.sections.window(ui, session)?;
     let message = shared.message;
     let controller = &inspector.controller;
     let roll_key = "piano-roll-panel";
@@ -69,6 +70,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         &message,
         Element::new("timeline-menu", timeline),
         &editor,
+        [list],
     )?
     .center_min_width(Length::new(TIMELINE_WIDTH)?)
     .center_min_height(Length::new(TIMELINE_HEIGHT)?)

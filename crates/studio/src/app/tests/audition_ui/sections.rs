@@ -246,3 +246,46 @@ fn a_section_is_renamed_from_its_menu_and_with_f2() -> TestResult {
     assert_eq!(sections(&lab.snapshot())[0].name, "Start");
     Ok(())
 }
+
+#[test]
+fn a_list_chooses_shows_and_removes_sections() -> TestResult {
+    let mut lab = arranged()?;
+    for _ in 0..3 {
+        lab.click("add-section")?;
+    }
+    (lab.session.nav.show(
+        &mut lab.ui,
+        Editor::Preview(Workspace::Arrangement),
+        Visit::Open,
+    ))?;
+    open_list(&mut lab)?;
+    let [first, ..] = &sections(&lab.snapshot())[..] else {
+        return Err("sections".into());
+    };
+    let row = format!("section-{}", first.id.as_u64());
+    let row = (lab.ui.find_descendant(&lab.root, &row)?).ok_or("row")?;
+    let row = (lab.ui.find_descendant(&row, "choose")?).ok_or("choose")?;
+    Driver::new(&mut lab.ui).click(&row)?;
+    Driver::new(&mut lab.ui).settle()?;
+    assert!(inspected(&lab, first)?);
+    // It is scrolled back into view, where its menu opens.
+    click(&mut lab, 1.5, PointerButton::Secondary)?;
+    assert!(menu_open(&mut lab)?);
+    key(&mut lab, KeyCode::Escape)?;
+    lab.click("remove-section")?;
+    assert_eq!(spans(&lab), [(4, 8), (8, 12)]);
+    lab.history(pert_ui::KeyChord::primary('z'))?;
+    assert_eq!(spans(&lab), [(0, 4), (4, 8), (8, 12)]);
+    Ok(())
+}
+
+/// The button above that of Instruments, which is the last one.
+fn open_list(lab: &mut Lab) -> TestResult {
+    let panels = (lab.ui.find_descendant(&lab.root, "arrangement-panels")?).ok_or("panels")?;
+    let edge = (lab.ui.find_descendant(&panels, "stripe-left")?).ok_or("stripe")?;
+    let r = lab.ui.bounds(&edge)?.ok_or("bounds")?;
+    let at = Point::new(r.x() + 12., r.y() + r.height() - 44.)?;
+    Driver::new(&mut lab.ui).click_at(at)?;
+    Driver::new(&mut lab.ui).settle()?;
+    Ok(())
+}

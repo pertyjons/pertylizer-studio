@@ -8,6 +8,7 @@ use perty_project::timeline::Placement;
 use source::{BrowserRow, Item, Transfer};
 use std::collections::BTreeMap;
 
+/// `lists` come above the instruments at the left edge.
 pub(in crate::app) fn layout(
     ui: &Runtime,
     session: &Session,
@@ -15,6 +16,7 @@ pub(in crate::app) fn layout(
     message: &Signal<Message>,
     center: Element,
     editor: &Editor,
+    lists: impl IntoIterator<Item = ToolWindow>,
 ) -> Result<ToolWindowLayout, RuntimeError> {
     let controller = &inspector.controller;
     let window = inspector.window(ui, session, message)?;
@@ -88,7 +90,7 @@ pub(in crate::app) fn layout(
             .align(pert_ui::Align::Stretch)
             .key("patterns")
     });
-    Ok(panels::editor(center, controller, &session.nav.icons)
+    let layout = panels::editor(center, controller, &session.nav.icons)
         .detachable(false)
         .edge(ToolEdge::Bottom, EdgeMode::Stripe)
         .window(window)
@@ -114,7 +116,9 @@ pub(in crate::app) fn layout(
             )
             .actions(remove_pattern(session, message, prefix)?)
             .expanded(true),
-        )
+        );
+    Ok((lists.into_iter())
+        .fold(layout, ToolWindowLayout::window)
         .window(instruments(ui, session, message, controller, editor)?))
 }
 

@@ -152,7 +152,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         sheet: curves::PATTERN,
     };
     let automation = curves::window(ui, session, controller, host)?;
-    let layout = panels::layout(ui, session, &inspector, &message, surface.grid, &editor)?
+    let layout = panels::layout(ui, session, &inspector, &message, surface.grid, &editor, [])?
         .window(automation)
         .center_min_width(Length::new(GRID_WIDTH + 1.)?)
         // Keep the notes usable above a panel that is docked at the bottom.

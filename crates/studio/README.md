@@ -1193,8 +1193,8 @@ The **Sections** strip between the bar numbers and the tracks names parts of the
 as Intro, Verse and Chorus. A section only marks a part. Its clips stay when it is moved, and
 nothing changes in what is heard.
 
-- Drag over one or more bars in the strip to make a section. It stops at the next one, since sections do
-  not overlap. **Add section** in the toolbar puts one of four bars after the last.
+- Drag over one or more bars in the strip to make a section. It stops at the next one, since
+  sections do not overlap. **Add section** in the toolbar puts one of four bars after the last.
 - Drag a section to move it, or one of its edges to change its length. Escape cancels the drag.
 - Click a section to see it in the Inspector, with its name, type, color, first bar and length.
   Without a name it shows its type. Another type brings its own color, unless you chose one.
@@ -1202,6 +1202,9 @@ nothing changes in what is heard.
   from there.
 - Right-click it for **Go to**, **Rename…**, **Type** and **Remove section**. F2 also goes to the
   name, and Delete removes the chosen section.
+- **Sections** at the lower left edge lists them all, with color, first bar and length. Click one to
+  choose it and scroll there; what plays goes on. The button in the header removes the chosen
+  section. **Instruments** opens in the same place, so one of the two is open at a time.
 
 Each change is one undo step.
 

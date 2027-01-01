@@ -1,5 +1,6 @@
 //! The named parts of the song, in a strip between the bar numbers and the tracks.
 mod gesture;
+mod list;
 mod paint;
 use super::*;
 use crate::{
