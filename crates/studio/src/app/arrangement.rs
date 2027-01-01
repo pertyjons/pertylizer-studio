@@ -8,7 +8,9 @@ pub(super) use view::view;
 mod drag;
 mod drop;
 pub(in crate::app) mod edit;
+mod marks;
 pub(in crate::app) mod sections;
+pub(in crate::app) mod tempo;
 use super::{
     Session, SongOwner,
     objects::{Browser, Object},
@@ -160,6 +162,7 @@ struct Timeline {
     part: Option<SectionId>,
     chosen_part: ReadSignal<Option<SectionId>>,
     part_drag: Option<sections::Drag>,
+    tempo: tempo::Row,
     columns: u32,
     offset: ReadSignal<usize>,
     reveal_track: Signal<Option<TrackId>>,
@@ -239,9 +242,11 @@ impl Timeline {
 }
 
 impl Timeline {
-    /// Whether the chosen section has been removed, also by undo.
-    fn lost_part(&self) -> bool {
+    /// Whether the chosen section or tempo has been removed, also by undo.
+    fn lost_mark(&self) -> bool {
+        let tempos = &self.tempo.points;
         (self.part).is_some_and(|id| !self.parts.iter().any(|section| section.id == id))
+            || (self.tempo.chosen).is_some_and(|at| !tempos.iter().any(|point| point.at == at))
     }
 
     /// Tells other editors which clips are selected.
@@ -295,8 +300,8 @@ impl Component for Timeline {
             // The keys of a section are the timeline's, also after a choice in the list.
             cx.request_focus();
         }
-        if self.lost_part() {
-            self.inspector.leave_section()?;
+        if self.lost_mark() {
+            self.inspector.leave_mark()?;
         }
         self.share()
     }
@@ -307,7 +312,7 @@ impl Component for Timeline {
             self.shared = clips;
         }
         self.follow_inputs(cx)?;
-        if self.marked != self.shared || self.lost_part() {
+        if self.marked != self.shared || self.lost_mark() {
             cx.notifier().request();
         }
         Ok(())
@@ -315,13 +320,18 @@ impl Component for Timeline {
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         Ok(Size::new(560., 210.)?)
     }
+    fn measure_limits(&self, _: &MeasureContext<'_>) -> Result<pert_ui::SizeLimits, RuntimeError> {
+        let least = Size::new(0., TIMELINE_HEIGHT + self.tempo.height())?;
+        Ok(pert_ui::SizeLimits::at_least(least))
+    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let body = if size.width() >= TIMELINE_WIDTH && size.height() >= TOP + TRACK_HEIGHT {
+        let top = TOP + self.tempo.height();
+        let body = if size.width() >= TIMELINE_WIDTH && size.height() >= top + TRACK_HEIGHT {
             Some(Rect::new(
                 LEFT,
-                TOP,
+                top,
                 size.width() - LEFT,
-                size.height() - TOP,
+                size.height() - top,
             )?)
         } else {
             None
@@ -366,6 +376,7 @@ impl Component for Timeline {
         self.tip.reset();
         self.drag = None;
         self.part_drag = None;
+        self.tempo.drag = None;
         self.drop_preview = drop::Preview::Idle;
         self.clicks.reset();
         self.grid.reset_input();
@@ -381,7 +392,7 @@ impl Component for Timeline {
         Ok(())
     }
     fn cursor(&self, at: Point) -> Option<CursorIcon> {
-        if let Some(cursor) = self.section_cursor(at) {
+        if let Some(cursor) = self.section_cursor(at).or_else(|| self.tempo_cursor(at)) {
             return Some(cursor);
         }
         if let Some(g) = self.grid.get()
@@ -440,7 +451,10 @@ impl Component for Timeline {
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         if event.requests_context_menu(keyboard.modifiers()) {
-            // Only a section has a menu.
+            if self.tempo_menu(cx, None)? {
+                return Ok(InputOutcome::Handled);
+            }
+            // Only a section has another menu.
             return Ok(if self.part.is_some() {
                 InputOutcome::Ignored
             } else {

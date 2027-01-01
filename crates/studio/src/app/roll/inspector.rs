@@ -24,6 +24,7 @@ use pert_ui::{
 };
 use perty_project::{
     authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
+    automation::SongTick,
     identity::{PlacementId, SectionId, TrackId},
 };
 use std::rc::Rc;
@@ -36,6 +37,8 @@ enum Target {
     Several(usize),
     Clip(PlacementId),
     Section(SectionId),
+    /// The tempo that begins there.
+    Tempo(SongTick),
     Strip(StripId),
     Master,
 }
@@ -240,9 +243,38 @@ impl Inspector {
             _ => None,
         })
     }
-    /// No section is chosen. Another subject stays.
-    pub(in crate::app) fn leave_section(&self) -> Result<(), RuntimeError> {
-        if self.chosen_section()?.is_some() {
+    pub(in crate::app) fn tempo(&self, at: SongTick) -> Result<(), RuntimeError> {
+        self.select(Target::Tempo(at))
+    }
+    /// A tempo has another place. Inspector shows it there, also when it is pinned.
+    pub(in crate::app) fn tempo_moved(
+        &self,
+        from: SongTick,
+        to: SongTick,
+    ) -> Result<(), RuntimeError> {
+        if self.mode.get()? == Mode::Pinned(Target::Tempo(from)) {
+            self.mode.set(Mode::Pinned(Target::Tempo(to)))?;
+        }
+        self.tempo(to)
+    }
+    /// The place of the tempo that was chosen since the last clip, track or note.
+    pub(in crate::app) fn tempo_signal(
+        &self,
+    ) -> Result<ReadSignal<Option<SongTick>>, RuntimeError> {
+        self.focus.read_only().map(|focus| match focus {
+            Some(Target::Tempo(at)) => Some(*at),
+            _ => None,
+        })
+    }
+    pub(in crate::app) fn chosen_tempo(&self) -> Result<Option<SongTick>, RuntimeError> {
+        Ok(match self.focus.get()? {
+            Some(Target::Tempo(at)) => Some(at),
+            _ => None,
+        })
+    }
+    /// No section or tempo is chosen. Another subject stays.
+    pub(in crate::app) fn leave_mark(&self) -> Result<(), RuntimeError> {
+        if let Some(Target::Section(_) | Target::Tempo(_)) = self.focus.get()? {
             self.focus.set(None)?;
         }
         Ok(())
@@ -299,15 +331,18 @@ impl Inspector {
                 }
                 match focus {
                     Some(Target::Notes(id, _)) if Some(*id) == *pattern => focus.clone(),
-                    Some(Target::Strip(_) | Target::Section(_) | Target::Several(_)) => {
-                        focus.clone()
-                    }
+                    Some(
+                        Target::Strip(_)
+                        | Target::Section(_)
+                        | Target::Tempo(_)
+                        | Target::Several(_),
+                    ) => focus.clone(),
                     Some(Target::Clip(_)) if placement.is_some() => placement.map(Target::Clip),
                     _ => pattern.map(Target::Pattern),
                 }
             },
         )?;
-        let empty = "Select a pattern, note, clip, section or track.";
+        let empty = "Select a pattern, note, clip, section, tempo or track.";
         self.showing(ui, session, message, shown, empty, Workspace::Arrangement)
     }
 
@@ -386,6 +421,7 @@ impl Inspector {
                 Target::Pattern(id) => form.pattern(cx, &snapshot, *id, &desk),
                 Target::Clip(id) => form.clip(cx, &snapshot, *id),
                 Target::Section(id) => form.section(cx, &snapshot, *id),
+                Target::Tempo(at) => form.tempo(cx, &snapshot, *at),
                 Target::Strip(id) => form.strip(cx, &snapshot, *id, &desk),
                 Target::Master => form.master(cx, &snapshot, &desk),
                 Target::Several(count) => {

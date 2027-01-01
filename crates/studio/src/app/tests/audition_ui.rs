@@ -12,6 +12,7 @@ mod removals;
 mod sections;
 mod settings;
 mod song_playback;
+mod tempo;
 use super::*;
 use crate::{document::app_error, song::Song};
 use std::time::{Duration, Instant};

@@ -43,6 +43,12 @@ pub(super) fn header(
             later,
             more_tracks(session, shared),
             add_section(session, shared),
+            toolbar::toggle(
+                "tempo-row",
+                &shared.tempo.shown,
+                Icon::Timer,
+                "Show the tempo of the song, and change it in a row above the tracks",
+            ),
         ])
         .group([
             toolbar::toggle(

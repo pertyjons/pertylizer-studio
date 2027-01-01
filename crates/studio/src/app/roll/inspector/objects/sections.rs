@@ -24,6 +24,12 @@ fn ticks(text: &str) -> Result<u64, Error> {
     Ok((bars * phrase::BAR.as_u64() as f64).round() as u64)
 }
 
+/// Where a typed bar starts. The song begins with bar 1.
+pub(super) fn start(text: &str) -> Result<SongTick, Error> {
+    let start = ticks(text)?.checked_sub(phrase::BAR.as_u64());
+    start.map(SongTick::new).ok_or_else(out_of_range)
+}
+
 fn out_of_range() -> Error {
     format!("Use bars from 1 to {}", sections::SONG_BARS).into()
 }
@@ -89,10 +95,8 @@ impl Form {
                 "First bar",
                 (bars(start) + 1.).to_string(),
                 move |s, v| {
-                    let first = phrase::BAR.as_u64();
-                    let start = ticks(v)?.checked_sub(first).ok_or_else(out_of_range)?;
-                    let end = start.saturating_add(sections::find(s, id)?.length.as_u64());
-                    let [start, end] = [start, end].map(SongTick::new);
+                    let (start, length) = (self::start(v)?, sections::find(s, id)?.length);
+                    let end = SongTick::new(start.as_u64().saturating_add(length.as_u64()));
                     Ok(vec![sections::placed(s, id, start, end)?])
                 },
             ),

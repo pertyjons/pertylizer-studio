@@ -15,19 +15,30 @@ struct Shared {
     follow: Signal<bool>,
     patterns: Signal<bool>,
     sections: sections::Sections,
+    tempo: tempo::Tempo,
 }
 
 pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, RuntimeError> {
     let inspector = roll::inspector::Inspector::new(ui, ui.signal(false))?;
     let message = ui.signal(Message::default());
     let follow = ui.signal(false);
+    let marks = marks::Marks {
+        owner: session.owner.clone(),
+        inspector: inspector.clone(),
+        message: message.clone(),
+        root: session.nav.root.clone(),
+    };
+    // A song that changes tempo shows it from the start.
+    let changes = tempo::points(&session.owner.borrow().core.snapshot()).len() > 1;
     let shared = Shared {
+        tempo: tempo::Tempo {
+            marks: marks.clone(),
+            opener: std::rc::Rc::default(),
+            shown: ui.signal(changes),
+        },
         sections: sections::Sections {
-            owner: session.owner.clone(),
-            inspector: inspector.clone(),
+            marks,
             audition: session.audition.clone(),
-            message: message.clone(),
-            root: session.nav.root.clone(),
             follow: follow.clone(),
             reveal: ui.signal(None),
         },
@@ -45,6 +56,9 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
     let menu = shared.sections.menu();
     let timeline = timeline(ui, session, &shared, grid, &source, &inspector)?;
     let timeline = pert_ui::ContextMenu::new(ui, Element::new("timeline", timeline), menu)?;
+    let timeline = Element::new("timeline-menu", timeline);
+    let timeline = pert_ui::ContextMenu::new(ui, timeline, shared.tempo.menu())?;
+    (shared.tempo.opener).get_or_init(|| timeline.controller());
     let list = shared.sections.window(ui, session)?;
     let message = shared.message;
     let controller = &inspector.controller;
@@ -54,6 +68,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         crate::app::mixer::mini::window(session, mini.clone(), shared.reveal_track.clone())?;
     let editor = roll::panels::Editor::Arrangement {
         mini,
+        tempo: shared.tempo.shown.read_only(),
         roll: controller.expanded_binding(ui, roll_key)?,
         curves: controller.expanded_binding(ui, curves::KEY)?,
     };
@@ -70,7 +85,7 @@ pub(in crate::app) fn view(ui: &Runtime, session: &Session) -> Result<Element, R
         session,
         &inspector,
         &message,
-        Element::new("timeline-menu", timeline),
+        Element::new("tempo-menu", timeline),
         &editor,
         [list],
     )?
@@ -186,6 +201,7 @@ fn timeline(
         part: None,
         chosen_part: inspector.section_signal()?,
         part_drag: None,
+        tempo: tempo::Row::new(shared.tempo.clone())?,
         columns: 16,
         page: None,
         rows: Vec::new(),

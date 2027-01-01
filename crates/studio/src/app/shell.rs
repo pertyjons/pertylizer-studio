@@ -43,17 +43,15 @@ pub(super) fn bar_and_beat(
     format!("{:03}:{:02}", bars + beat / per_bar + 1, beat % per_bar + 1)
 }
 
-/// What the field accepts. A project can have another tempo, which stays until it is edited.
-const TEMPOS: (f64, f64) = (20., 999.);
-
 /// The tempo that the song starts with, to read or to type.
 fn tempo(session: &Session) -> Result<Element, RuntimeError> {
     let (owner, value) = (session.owner.clone(), session.tempo.clone());
     let status = session.nav.status.clone();
-    let own = value.get()?;
+    let own = TempoBpm::try_from(value.get()?).map_err(pert_ui::ApplicationError::new)?;
+    let (least, most) = super::arrangement::tempo::range(own);
     let field = pert_ui::InlineDecimal::new(value.clone())
         .unit("BPM")
-        .range(TEMPOS.0.min(own), TEMPOS.1.max(own))
+        .range(least, most)
         .and_then(|field| field.step(1.))
         .map_err(pert_ui::ApplicationError::new)?
         .on_save(move |_, bpm| {

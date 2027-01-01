@@ -220,13 +220,7 @@ impl PreparedProjectNoteClock {
         let beats = delta_ticks(segment.start, at) / 960.0;
         let full = delta_ticks(segment.start, end) / 960.0;
         let fraction = beats / full;
-        let period = 60.0 / segment.bpm.as_f64();
-        let final_period = 60.0 / end_bpm.as_f64();
-        let weighted = period * (1.0 - fraction) + final_period * fraction;
-        // The exact interpolated period lies in this interval. This intrinsic
-        // roundoff bound is Sound Core's and never repairs authored tempo input.
-        let value = 60.0 / weighted.clamp(period.min(final_period), period.max(final_period));
-        TempoBpm::try_from(value).map_err(|_| NoteClockError::Time { at })
+        (segment.bpm.on_ramp(end_bpm, fraction)).map_err(|_| NoteClockError::Time { at })
     }
     fn segment(&self, at: ProjectClockPoint) -> Result<&Segment, NoteClockError> {
         let index = self.segments.partition_point(|segment| segment.start <= at);
