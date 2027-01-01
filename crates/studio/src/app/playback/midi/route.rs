@@ -6,20 +6,33 @@ use perty_project::{document::MidiChannelSelection, notes::NoteVelocity, samplin
 use perty_render::owned_patch::jobs::MidiVelocityByte;
 
 struct Down {
+    latched: bool,
     channel: MidiChannel,
     key: MidiNote,
     target: std::sync::Weak<Press>,
 }
 
 #[derive(Default)]
-pub(super) struct Held(Vec<Down>);
+pub(super) struct Held(Vec<Down>, BTreeSet<MidiChannel>);
 impl Held {
     pub(super) fn clear(&mut self) {
+        self.1.clear();
         while !self.0.is_empty() {
             self.release(0);
         }
     }
 
+    pub(super) fn mode(&mut self, channel: MidiChannel, mode: Mode) {
+        mode.apply(channel, &mut self.1);
+        let mut i = 0;
+        while let Some(d) = self.0.get_mut(i) {
+            if d.channel == channel && mode.release(&mut d.latched, self.1.contains(&channel)) {
+                self.release(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
     fn release(&mut self, index: usize) {
         let down = self.0.remove(index);
         let Some(press) = down.target.upgrade() else {
@@ -51,6 +64,7 @@ impl Held {
         &mut self,
         session: &Session,
         input: Midi1Input,
+        pedal: bool,
     ) -> Result<Option<String>, RuntimeError> {
         let player = &session.audition;
         let channel = input.channel();
@@ -59,9 +73,13 @@ impl Held {
                 if let Some(i) = self
                     .0
                     .iter()
-                    .position(|d| d.key == key && d.channel == channel)
+                    .position(|d| !d.latched && d.key == key && d.channel == channel)
                 {
-                    self.release(i);
+                    if pedal && self.0[i].target.strong_count() > 0 {
+                        self.0[i].latched = true;
+                    } else {
+                        self.release(i);
+                    }
                 }
                 return Ok(Some(format!(
                     "{} up",
@@ -71,6 +89,13 @@ impl Held {
             Midi1Event::NoteOn { key, velocity } => (key, velocity),
             _ => return Ok(Some("Unsupported controller".into())),
         };
+        while let Some(i) = self
+            .0
+            .iter()
+            .position(|d| d.latched && d.key == key && d.channel == channel)
+        {
+            self.release(i);
+        }
         let current =
             player.state.current.borrow().clone().filter(|p| {
                 !p.released() && !p.stopped() && !matches!(p.source, Source::MapKey(..))
@@ -102,6 +127,7 @@ impl Held {
             return Ok(None);
         }
         self.0.push(Down {
+            latched: false,
             channel,
             key,
             target: Default::default(),

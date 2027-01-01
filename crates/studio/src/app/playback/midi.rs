@@ -1,7 +1,9 @@
 //! One ALSA input for this Studio session. Each connection owns its mailboxes.
 mod linux;
 mod monitor;
+mod pedal;
 pub(super) use monitor::Destination;
+use pedal::Mode;
 mod route;
 use super::*;
 use crate::app::Session;
@@ -25,6 +27,7 @@ enum Message {
 }
 
 struct Note {
+    pedal: bool,
     monitored: Option<&'static str>,
     input: Message,
     at: Instant,
@@ -112,9 +115,16 @@ impl Midi {
                 }
                 let input = match note.input {
                     Message::Key(input) => input,
-                    Message::Control(..) => return Ok(()),
+                    Message::Control(channel, event) => {
+                        if let Some(mode) = Mode::from_event(event) {
+                            midi.held.borrow_mut().mode(channel, mode);
+                            midi.activity
+                                .set(format!("Ch {} · {mode}", channel.as_u8()))?;
+                        }
+                        return Ok(());
+                    }
                 };
-                let message = midi.held.borrow_mut().play(&current, input)?;
+                let message = midi.held.borrow_mut().play(&current, input, note.pedal)?;
                 let Some(message) = message else {
                     current.audition.midi_lost();
                     return midi.disconnect("MIDI key capacity exceeded · Reconnect".into());

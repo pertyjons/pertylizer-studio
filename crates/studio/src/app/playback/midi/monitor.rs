@@ -52,6 +52,14 @@ impl Destination {
         }
     }
 
+    pub(super) fn pedal(&self, channel: MidiChannel) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .pedals
+            .contains(&channel)
+    }
+
     fn current(&self) -> Option<(Arc<Press>, MidiChannelSelection)> {
         let (p, ch) = self
             .0
@@ -65,6 +73,7 @@ impl Destination {
 }
 
 struct Pressed {
+    latched: bool,
     channel: MidiChannel,
     key: MidiNote,
     slot: sequence::MidiSlot,
@@ -81,17 +90,18 @@ impl Monitor {
         route: &Destination,
         message: Message,
     ) -> Result<Option<&'static str>, String> {
-        if let Message::Control(ch, CaptureSourceEvent::SustainPedal { pressed }) = message {
+        let mode = if let Message::Control(ch, event) = message
+            && let Some(mode) = Mode::from_event(event)
+        {
             let mut state = route
                 .0
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if pressed {
-                state.pedals.insert(ch);
-            } else {
-                state.pedals.remove(&ch);
-            }
-        }
+            mode.apply(ch, &mut state.pedals);
+            Some((ch, mode, state.pedals.contains(&ch)))
+        } else {
+            None
+        };
         let Some((p, channel)) = route.current() else {
             return Ok(None);
         };
@@ -103,24 +113,44 @@ impl Monitor {
             self.press = Arc::downgrade(&p);
         }
         let device = p.output.as_deref();
-        let incoming = match message {
-            Message::Key(input) => {
-                if let Midi1Event::KeyRelease { key, .. } = input.event() {
-                    if let Some(idx) = self
-                        .down
-                        .iter()
-                        .position(|d| d.channel == input.channel() && d.key == key)
-                    {
-                        let held = self.down.remove(idx);
-                        s.midi(held.slot, key, None, device);
-                        return Ok(Some("Key up"));
-                    }
-                    return Ok(None);
+        if let Some((ch, mode, pedal)) = mode {
+            self.down.retain_mut(|held| {
+                if held.channel == ch && mode.release(&mut held.latched, pedal && !s.is_taking()) {
+                    s.midi(held.slot, held.key, None, device);
+                    false
+                } else {
+                    true
                 }
-                input.channel()
-            }
-            Message::Control(channel, _) => channel,
-        };
+            });
+        }
+        let incoming =
+            match message {
+                Message::Key(input) => {
+                    if let Midi1Event::KeyRelease { key, .. } = input.event() {
+                        if let Some(idx) = self.down.iter().position(|d| {
+                            !d.latched && d.channel == input.channel() && d.key == key
+                        }) {
+                            if !s.is_taking()
+                                && route
+                                    .0
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                    .pedals
+                                    .contains(&input.channel())
+                            {
+                                self.down[idx].latched = true;
+                                return Ok(Some("Sustained"));
+                            }
+                            let held = self.down.remove(idx);
+                            s.midi(held.slot, key, None, device);
+                            return Ok(Some("Key up"));
+                        }
+                        return Ok(None);
+                    }
+                    input.channel()
+                }
+                Message::Control(channel, _) => channel,
+            };
         let selection = if s.is_taking() {
             s.frozen_channel
                 .lock()
@@ -137,6 +167,18 @@ impl Monitor {
         }
         match message {
             Message::Control(_, event) => {
+                if matches!(mode, Some((_, Mode::Reset, _))) {
+                    s.controller(
+                        CaptureSourceEvent::SustainPedal {
+                            pressed: route
+                                .0
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .sustain(selection),
+                        },
+                        device,
+                    );
+                }
                 let event = if matches!(event, CaptureSourceEvent::SustainPedal { .. }) {
                     CaptureSourceEvent::SustainPedal {
                         pressed: route
@@ -155,6 +197,14 @@ impl Monitor {
                 let Midi1Event::NoteOn { key, velocity } = input.event() else {
                     return Ok(Some("Unsupported input"));
                 };
+                self.down.retain(|d| {
+                    if d.latched && d.key == key && d.channel == incoming {
+                        s.midi(d.slot, key, None, device);
+                        false
+                    } else {
+                        true
+                    }
+                });
                 let slot =
                     sequence::MidiSlot::available(|slot| self.down.iter().any(|d| d.slot == slot))
                         .ok_or("MIDI key capacity exceeded")?;
@@ -162,6 +212,7 @@ impl Monitor {
                     UnitValue::try_from(velocity.as_f32()).map_err(|e| e.to_string())?,
                 );
                 self.down.push(Pressed {
+                    latched: false,
                     channel: incoming,
                     key,
                     slot,

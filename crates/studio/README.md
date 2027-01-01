@@ -14,6 +14,9 @@ and play the keyboard target or the instrument of a running pattern loop.
 The input follows the instrument's channel selection. Check the activity
 line for filtering or disabled output. Use **Disconnect** to release MIDI
 keys. Connections last until disconnect, device loss or exit.
+Outside Record, sustain holds released keys on their input channel. Reset
+Controllers lifts the pedal. All Notes Off respects sustain. All Sound Off
+releases even sustained keys, with the instrument’s normal release tail.
 Record captures notes and velocity on the instrument channels selected at
 arming. A pedal press, wheel movement or other controller data during
 recording blocks Apply. Stop recording before changing ports. If the device

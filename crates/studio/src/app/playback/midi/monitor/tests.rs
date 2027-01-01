@@ -36,6 +36,18 @@ fn old_releases_and_events_after_failure_go_back_to_audition() -> Result<(), cra
     assert_eq!(monitor.deliver(&target, release)?, None);
     let key = Message::Key(Midi1Input::from_bytes([0x90, 60, 80])?);
     assert!(monitor.deliver(&target, key)?.is_some());
+    let channel = MidiChannel::new(1)?;
+    assert!(target.pedal(channel));
+    let reset = Message::Control(
+        channel,
+        CaptureSourceEvent::UnsupportedMidi {
+            status: 0xb0,
+            data1: 121,
+            data2: 0,
+        },
+    );
+    assert_eq!(monitor.deliver(&target, reset)?, Some("MIDI controller"));
+    assert!(!target.pedal(channel));
     p.stop.store(true, Ordering::Release);
     assert_eq!(monitor.deliver(&target, key)?, None);
     Ok(())

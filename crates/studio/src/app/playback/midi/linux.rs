@@ -111,8 +111,13 @@ impl Reader {
             }
             if let Some(mut note) = decode(&event, &mut counts) {
                 note.monitored = monitor.deliver(destination, note.input)?;
-                if matches!(note.input, Message::Control(..)) {
+                if let Message::Control(_, event) = note.input
+                    && Mode::from_event(event).is_none()
+                {
                     continue;
+                }
+                if let Message::Key(key) = note.input {
+                    note.pedal = destination.pedal(key.channel());
                 }
                 let monitored = note.monitored.is_some();
                 match events.send(note) {
@@ -138,6 +143,7 @@ fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
                 return None;
             };
             return Some(Note {
+                pedal: false,
                 monitored: None,
                 input,
                 at: Instant::now(),
@@ -156,6 +162,7 @@ fn decode(event: &Event<'_>, counts: &mut Counts) -> Option<Note> {
         && let Ok(input) = Midi1Input::from_bytes([status | data.channel, data.note, data.velocity])
     {
         return Some(Note {
+            pedal: false,
             monitored: None,
             input: Message::Key(input),
             at: std::time::Instant::now(),
