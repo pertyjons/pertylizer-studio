@@ -100,7 +100,7 @@ fn no_two_overlapping_lives_share_a_slot() {
                 .iter()
                 .map(|region| region.length())
                 .collect();
-            let assignment = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[]);
+            let assignment = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[], &[]);
             assert_eq!(
                 assignment.regions.len(),
                 plan.buffer_count(),
@@ -670,7 +670,7 @@ fn a_tapped_signal_stays_live_to_the_end_of_the_quantum() {
             _ => None,
         })
         .expect("the monitor is scheduled");
-    let unpinned = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[]);
+    let unpinned = assign(virtual_ops.ops(), &widths, ArenaPolicy::Reuse, &[], &[]);
     let monitor_physical = unpinned.mapping[monitor_virtual.index()];
     let reused_later = virtual_ops.ops()[monitor_at + 1..]
         .iter()

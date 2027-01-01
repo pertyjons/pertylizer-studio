@@ -32,8 +32,9 @@ and its older decisions are in `pertylizer@3363410e`.
 - **ADR-0119 — Shared values live in `perty-core`.** The project and the engine had their own copy of
   each module choice, and render translated between them. Now a choice is written once, with its
   saved name, its name on screen and its help. `perty-core` therefore uses `serde`.
-- **ADR-0033 — No circles of cables.** Feedback belongs inside a node, such as a delay. Modulation
-  can go in a circle, because it may be read one quantum late.
+- **ADR-0033 — A circle of cables has one late cable.** Circles used to be refused. Now the cable
+  that closes one is read a quantum of 64 frames late, as modulation is, so a user can patch
+  feedback in a voice. Feedback that needs a shorter time belongs inside a node or an audio script.
 - **ADR-0080 — Mono only when asked.** Stereo becomes mono only through a node in the graph, so
   nothing loses a channel by accident.
 - **ADR-0106 — Oversampling per instrument.** One converter after the voice sum is enough for all
@@ -83,9 +84,10 @@ and its older decisions are in `pertylizer@3363410e`.
 
 - **ADR-0009, ADR-0082, ADR-0115 — An edit while playing starts a new plan**, unless it only
   changes values that the running plan can take. The old plan fades out
-  over 64 frames and its notes end. Carrying voices over was built and removed: it was a lot of code
-  for a small gain.
-- **ADR-0111 — Global LFOs run on** through such an edit, because a restart was clearly heard.
+  over 64 frames and its notes end. A loop and a held key do the same, and start their notes again.
+  Carrying voices over was built and removed: it was a lot of code for a small gain.
+- **ADR-0111 — Effects and Mod Grids run on** through such an edit, because a restart was clearly
+  heard. Their state is copied, since the old plan still plays while it fades out.
 - **ADR-0114 — Written notes or live notes.** One stream has one kind, never both.
 - **ADR-0061, ADR-0064 — Two halves.** A session has a half that prepares and a half that renders.
   Nothing is allocated, freed or locked on the audio thread.

@@ -296,6 +296,23 @@ pub(crate) enum ProgramInput {
     SampleRate,
     ControlRate,
     FirstSample,
+    GateOn,
+    Age,
+}
+
+impl ProgramInput {
+    /// What a program knows by itself, without a binding.
+    const fn own(context: perty_script::symbols::Context) -> Option<Self> {
+        use perty_script::symbols::Context;
+        match context {
+            Context::Sr => Some(Self::SampleRate),
+            Context::Cr => Some(Self::ControlRate),
+            Context::FirstSample => Some(Self::FirstSample),
+            Context::GateOn => Some(Self::GateOn),
+            Context::Age => Some(Self::Age),
+            _ => None,
+        }
+    }
 }
 
 /// Execution cadence and output shape, fixed by compilation.
@@ -474,9 +491,8 @@ impl PreparedScriptSource {
         };
         let slots = match domain {
             ScriptDomain::Audio(crate::quantities::ChannelLayout::Stereo) => OutputSlots::STEREO,
-            ScriptDomain::Audio(crate::quantities::ChannelLayout::Mono) | ScriptDomain::Control => {
-                OutputSlots::ONE
-            }
+            ScriptDomain::Audio(crate::quantities::ChannelLayout::Mono) => OutputSlots::ONE,
+            ScriptDomain::Control => OutputSlots::FOUR,
         };
         diagnostics.extend(refused_outputs(source, slots));
         Ok(Self {
@@ -600,16 +616,11 @@ impl PreparedScriptSource {
                 ));
             }
             if !compiled.inputs.contains(&binding.input)
-                || matches!(
-                    binding.input,
-                    SourceInput::NoteField(_)
-                        | SourceInput::LocalParam(_)
-                        | SourceInput::Context(
-                            perty_script::symbols::Context::Sr
-                                | perty_script::symbols::Context::Cr
-                                | perty_script::symbols::Context::FirstSample
-                        )
-                )
+                || match binding.input {
+                    SourceInput::NoteField(_) | SourceInput::LocalParam(_) => true,
+                    SourceInput::Context(context) => ProgramInput::own(context).is_some(),
+                    _ => false,
+                }
             {
                 diagnostics.push(Diagnostic::error(
                     Span::new(0, 0),
@@ -643,14 +654,8 @@ impl PreparedScriptSource {
                     .map(|index| {
                         ProgramInput::Local(crate::node::kernels::ControlIndex::new(index))
                     }),
-                SourceInput::Context(perty_script::symbols::Context::Sr) => {
-                    Some(ProgramInput::SampleRate)
-                }
-                SourceInput::Context(perty_script::symbols::Context::Cr) => {
-                    Some(ProgramInput::ControlRate)
-                }
-                SourceInput::Context(perty_script::symbols::Context::FirstSample) => {
-                    Some(ProgramInput::FirstSample)
+                SourceInput::Context(context) if let Some(own) = ProgramInput::own(*context) => {
+                    Some(own)
                 }
                 _ => bindings
                     .iter()
@@ -1088,6 +1093,13 @@ impl ScriptProgram {
             evaluations,
         )
     }
+    /// How many output ports the program has: `out1` to `out4`, or the audio output.
+    const fn outputs(&self) -> usize {
+        match self.domain {
+            ScriptDomain::Control => perty_script::OUT_SLOTS,
+            ScriptDomain::Audio(_) => 1,
+        }
+    }
     pub(crate) fn descriptor(&self) -> crate::node::NodeDescriptor<'_> {
         use crate::node::metadata::DescriptorValues;
         let kernel = match self.domain {
@@ -1096,8 +1108,7 @@ impl ScriptProgram {
         };
         crate::node::NodeDescriptor {
             kernel,
-            // ProgramInput is nonzero-sized; its Vec length leaves room for one output.
-            ports: DescriptorValues::script(self, self.signals().count() + 1),
+            ports: DescriptorValues::script(self, self.signals().count() + self.outputs()),
             controls: DescriptorValues::script(self, self.parameters.len()),
             in_place_safe: false,
             note_control: None,
@@ -1114,18 +1125,14 @@ impl ScriptProgram {
             quantities::ChannelLayout,
             validate::{PortDirection, PortSpec},
         };
-        if *emitted == 0 {
-            *emitted = 1;
+        if *emitted < self.outputs() {
+            let port = PortId::new(u16::try_from(*emitted).unwrap_or(u16::MAX));
+            *emitted += 1;
             let (domain, layout) = match self.domain {
                 ScriptDomain::Control => (SignalDomain::Control, ChannelLayout::Mono),
                 ScriptDomain::Audio(layout) => (SignalDomain::Audio, layout),
             };
-            return Some(PortSpec::new(
-                PortId::FIRST,
-                PortDirection::Output,
-                domain,
-                layout,
-            ));
+            return Some(PortSpec::new(port, PortDirection::Output, domain, layout));
         }
         while let Some(input) = self.inputs.get(*position) {
             *position += 1;
@@ -1138,7 +1145,7 @@ impl ScriptProgram {
                 }
                 _ => continue,
             };
-            let index = *emitted - 1;
+            let index = *emitted - self.outputs();
             *emitted += 1;
             return Some(PortSpec::new(
                 PortId::new(u16::try_from(index).unwrap_or(u16::MAX)),
@@ -1189,6 +1196,8 @@ pub(crate) enum PreparedInput {
         channel: ScriptChannel,
     },
     FirstSample,
+    GateOn,
+    Age,
     Parameter {
         slot: crate::plan::ParameterSlot,
         read: ParameterRead,
@@ -1262,6 +1271,8 @@ impl ScriptProgram {
             let prepared = match *input {
                 ProgramInput::Local(index) => PreparedInput::Local(index),
                 ProgramInput::FirstSample => PreparedInput::FirstSample,
+                ProgramInput::GateOn => PreparedInput::GateOn,
+                ProgramInput::Age => PreparedInput::Age,
                 ProgramInput::SampleRate => PreparedInput::Constant(
                     ParameterValue::new(self.rate.as_f32())
                         .map_err(|_| fault(ScriptBindingFault::InvalidRate))?,

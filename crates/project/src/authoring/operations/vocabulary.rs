@@ -153,13 +153,29 @@ pub enum ProjectOperation {
         draft: NoteDraft,
         lane: crate::editor::VoiceLaneIndex,
     },
+    /// Set the source of a Script, also of one in a Mod Matrix row.
     SetScriptSource {
         graph: GraphTarget,
         node: NodeTarget,
         source: crate::scripts::ScriptSourceText,
         reserve_names: Vec<crate::values::ParameterKey>,
     },
-    /// Replace a root Script's binding table. The document checks that a
+    /// Let a new control Script be the source of a Mod Matrix row, in place of the source
+    /// that the row has. A row at zero gets the full amount.
+    AddRowScript {
+        graph: GraphTarget,
+        matrix: NodeTarget,
+        row: crate::mod_matrix::ModMatrixPosition,
+        source: crate::scripts::ScriptSourceText,
+        reserve_names: Vec<crate::values::ParameterKey>,
+    },
+    /// Remove a row of a Mod Matrix, with its Script.
+    RemoveRow {
+        graph: GraphTarget,
+        matrix: NodeTarget,
+        row: crate::mod_matrix::ModMatrixPosition,
+    },
+    /// Replace a Script's binding table. The document checks that a
     /// signal or native parameter target names a root node of the Script's
     /// graph, that a Script parameter target names a reserved parameter of a
     /// root Script or of a Script hosted in a Mod Matrix slot of that graph,

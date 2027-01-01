@@ -385,8 +385,11 @@ pub enum IrNodeKind {
     },
     /// Stereo pass-through with one declared audio observation tap.
     StereoMonitor,
-    /// Explicit stereo-to-mono half-sum; no narrowing is inserted implicitly.
-    StereoToMono,
+    /// One side of a stereo signal, or half the sum of both; no narrowing is inserted
+    /// implicitly.
+    StereoToMono {
+        side: Option<crate::script::ScriptChannel>,
+    },
     /// ADR-0059's velocity law on a stereo voice output, with frame-positioned controls.
     StereoVelocityScaler {
         /// Independent voice-output sensitivity.
@@ -1322,7 +1325,7 @@ impl BarBeats {
 }
 
 /// Transport-derived control signal emitted by [`IrNodeKind::TransportClock`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TransportClockSource {
     /// Fractional position within the current quarter-note beat in `[0, 1)`.
     BeatPhase,
@@ -1330,6 +1333,8 @@ pub enum TransportClockSource {
     BarPhase,
     /// Current tempo normalized over `20..=300` BPM into `[0, 1]`.
     Tempo,
+    /// Current tempo in BPM.
+    BeatsPerMinute,
     /// Continuous song position in quarter-note beats.
     PositionBeats,
 }
@@ -1367,6 +1372,12 @@ impl IrNode {
         self.derived_identity
     }
 
+    pub(crate) fn identity(&self) -> Option<crate::logical::NodeIdentity> {
+        use crate::logical::NodeIdentity::{Authored, Derived};
+        let authored = self.logical_identity.map(Authored);
+        authored.or(self.derived_identity.map(Derived))
+    }
+
     /// This node's compact execution address.
     pub const fn id(&self) -> NodeId {
         self.id
@@ -1391,6 +1402,7 @@ pub struct IrEdge {
     from: (NodeId, PortId),
     to: (NodeId, PortId),
     domain: SignalDomain,
+    delayed: bool,
 }
 
 impl IrEdge {
@@ -1406,7 +1418,14 @@ impl IrEdge {
             from,
             to,
             domain,
+            delayed: false,
         }
+    }
+
+    /// Whether the destination reads what the source gave one quantum ago.
+    #[must_use]
+    pub const fn is_delayed(&self) -> bool {
+        self.delayed
     }
 
     /// This edge's stable identity.
@@ -3086,7 +3105,7 @@ impl GraphIr {
             | IrNodeKind::Mix
             | IrNodeKind::MonoSum
             | IrNodeKind::ControlSum
-            | IrNodeKind::StereoToMono
+            | IrNodeKind::StereoToMono { .. }
             | IrNodeKind::Latency { .. }
             | IrNodeKind::Monitor
             | IrNodeKind::StereoMonitor
@@ -3316,6 +3335,22 @@ impl GraphIrBuilder {
         self.edges
             .push(IrEdge::new(EdgeId::new(self.next_edge), from, to, domain));
         self.next_edge = self.next_edge.saturating_add(1);
+        self
+    }
+
+    /// Connect two ports with the cable that closes a circle: its destination runs first and
+    /// reads what the source gave one quantum ago (`SOUND-INV-036`). Outside a circle the
+    /// source may run first, and then nothing is late.
+    pub fn connect_delayed(
+        mut self,
+        from: (NodeId, PortId),
+        to: (NodeId, PortId),
+        domain: SignalDomain,
+    ) -> Self {
+        self = self.connect(from, to, domain);
+        if let Some(edge) = self.edges.last_mut() {
+            edge.delayed = true;
+        }
         self
     }
 
@@ -3659,7 +3694,7 @@ fn prepass(edges: &[IrEdge], modulations: &[IrModulation]) -> Vec<(NodeId, Modul
         return Vec::new();
     }
     let mut incoming: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
-    for edge in edges {
+    for edge in edges.iter().filter(|edge| !edge.is_delayed()) {
         incoming.entry(edge.to().0).or_default().push(edge.from().0);
     }
     let mut visited = BTreeMap::new();

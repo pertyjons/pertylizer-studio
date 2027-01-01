@@ -14,14 +14,14 @@ pub(in super::super) struct Place {
 
 impl Place {
     fn new(graph: &GraphDefinition, node: NodeId, parameter: &ParameterSelector) -> Self {
-        let owner = graph.nodes.iter().find(|candidate| candidate.id == node);
-        let row = owner.and_then(|owner| driven::row(&owner.definition, parameter));
+        let row = (graph.node(node)).and_then(|owner| driven::row(&owner.definition, parameter));
         Self { node, row }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in super::super) enum RouteSource {
+    /// An output of a module, or of the Script in the row.
     Signal {
         node: NodeId,
         port: PortId,
@@ -31,9 +31,6 @@ pub(in super::super) enum RouteSource {
         place: Place,
         parameter: ParameterId,
         read: ParameterRead,
-    },
-    HostedScript {
-        script_node: NodeId,
     },
 }
 
@@ -104,14 +101,15 @@ pub struct Audible {
     /// The rows with an amount that something uses: the row itself, another row or a Script.
     pub(in super::super) rows: BTreeSet<(NodeId, ModMatrixPosition)>,
     /// The Scripts in the Mod Matrices.
-    scripts: BTreeSet<NodeId>,
+    pub(in super::super) scripts: BTreeSet<NodeId>,
 }
 
 impl Audible {
     /// What the output of a graph hears when every row of its Mod Matrices can play.
     pub fn new(graph: &GraphDefinition) -> Self {
-        let output = graph.output.iter().map(|output| output.node).collect();
-        audible_nodes(graph, &output, &BrokenRows::default())
+        let outputs = lower::outputs(graph).unwrap_or_default();
+        let outputs = outputs.into_iter().map(|(node, _)| node).collect();
+        audible_nodes(graph, &outputs, &BrokenRows::default())
     }
 
     /// Whether the output hears a change of the parameter.
@@ -127,15 +125,18 @@ impl Audible {
         }
     }
 
-    /// The rows of a Mod Matrix play one by one, and the module itself not at all.
+    /// The rows of a Mod Matrix play one by one, and the module itself not at all. A Script
+    /// in a row is no module, and plays when something reads it, also without its row.
     fn listen(&mut self, graph: &GraphDefinition, place: Place) {
         let Place { node, row } = place;
-        let found = graph.nodes.iter().find(|candidate| candidate.id == node);
-        match (row, found.map(|node| &node.definition)) {
+        match (row, graph.node(node).map(|node| &node.definition)) {
             (Some(row), _) => {
                 self.rows.insert((node, row));
             }
-            (None, None | Some(NodeDefinition::ModMatrix(_))) => {}
+            (None, Some(NodeDefinition::ModMatrix(_))) => {}
+            (None, None) => {
+                self.scripts.insert(node);
+            }
             (None, Some(_)) => {
                 self.nodes.insert(node);
             }
@@ -185,18 +186,16 @@ fn audible_nodes(
             if !audible.has(Place::new(graph, destination.node, &destination.parameter)) {
                 continue;
             }
-            // A Script plays at full depth, whatever the amount.
+            if slot.script.is_some() || slot.source.is_some() {
+                audible.rows.insert((matrix, slot.position));
+            }
             if let Some(hosted) = &slot.script {
                 audible.scripts.insert(hosted.id());
-                audible.listen_to_bindings(graph, hosted.definition().bindings());
                 continue;
-            }
-            if slot.source.is_some() {
-                audible.rows.insert((matrix, slot.position));
             }
             match &slot.source {
                 Some(ModulationSource::Signal { node, .. }) => {
-                    if let Some(src) = graph.nodes.iter().find(|n| n.id == *node)
+                    if let Some(src) = graph.node(*node)
                         && is_control_modulation_source(&src.definition)
                     {
                         audible.nodes.insert(src.id);
@@ -208,12 +207,9 @@ fn audible_nodes(
                 Some(ModulationSource::Macro(_)) | None => {}
             }
         }
-        for node in &graph.nodes {
-            if let NodeDefinition::Script(script) = &node.definition
-                && audible.nodes.contains(&node.id)
-            {
-                audible.listen_to_bindings(graph, script.bindings());
-            }
+        let players: Vec<_> = audible.nodes.union(&audible.scripts).copied().collect();
+        for script in players.into_iter().filter_map(|id| graph.script(id)) {
+            audible.listen_to_bindings(graph, script.bindings());
         }
         for edge in &graph.edges {
             if audible.nodes.contains(&edge.to.node) {
@@ -257,12 +253,8 @@ pub(in super::super) fn routes(
     };
     routes.sort_by_key(|route| route.identity);
     // One modulation into the amount of the row, and one from it.
-    let modulations = routes.iter().map(|route| match route.source {
-        RouteSource::HostedScript { .. } => 1,
-        _ => 2,
-    });
     let combined = (graph.edges.len())
-        .checked_add(modulations.sum())
+        .checked_add(routes.len() * 2)
         .and_then(|count| count.checked_add(usize::try_from(extra_edges.get()).ok()?))
         .ok_or(Fault::Overflow("combined modulation edges"))?;
     let required = EdgeCount::measured(
@@ -296,8 +288,9 @@ fn route(
     let (parameter, unit, scale) =
         resolve_parameter_target(graph, destination.node, &destination.parameter, matrix)?;
     let source = if let Some(hosted) = &slot.script {
-        RouteSource::HostedScript {
-            script_node: hosted.id(),
+        RouteSource::Signal {
+            node: hosted.id(),
+            port: PortId::FIRST,
         }
     } else {
         let Some(src) = &slot.source else {
@@ -306,9 +299,7 @@ fn route(
         match src {
             ModulationSource::Signal { node, port } => {
                 let source_node = graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == *node)
+                    .node(*node)
                     .ok_or_else(|| unsupported(matrix, "modulation source binding"))?;
                 if !is_control_modulation_source(&source_node.definition) {
                     return Err(unsupported(matrix, "modulation source kind"));

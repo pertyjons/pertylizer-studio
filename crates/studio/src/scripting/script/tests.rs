@@ -2,12 +2,12 @@ use super::*;
 
 #[test]
 fn a_draft_reports_its_problems_by_line_and_its_names_and_references() {
-    let broken = check(ScriptDomain::Control, "param depth = 0.5 [0, 1]\nout1 = ");
+    let broken = check(Dialect::Control, "param depth = 0.5 [0, 1]\nout1 = ");
     assert!(!broken.compiled);
     let first = broken.problems.first().map(|p| p.line);
     assert_eq!(first, Some(2), "{broken:?}");
     let good = check(
-        ScriptDomain::Control,
+        Dialect::Control,
         "param depth = 0.5 [0, 1] \"Depth\"\nsrc c = flt-1.cutoff\nsrc w = lfo-2.out\nout1 = c * w * depth",
     );
     assert!(good.compiled, "{good:?}");
@@ -24,29 +24,21 @@ fn a_draft_reports_its_problems_by_line_and_its_names_and_references() {
     );
 }
 
-/// The renderer uses the same rule, see `playback_refuses_exactly_the_sources_that_it_does_not_supply`.
+/// The renderer uses the same rule. A Script in a Mod Matrix row has one output.
 #[test]
 fn a_script_that_playback_refuses_says_so() {
-    for (domain, source, at) in [
-        (ScriptDomain::Control, "out = 1\n", None),
+    for (dialect, source, at) in [
+        (Dialect::Control, "out = gate * beat", None),
+        (Dialect::Control, "out1 = 1\nout2 = 1", None),
+        (Dialect::ModMatrix, "out1 = 1\nout2 = 1", Some((2, 1))),
         (
-            ScriptDomain::Control,
-            "let x = 1\nout = beat * x",
-            Some((2, 7)),
-        ),
-        (ScriptDomain::Control, "out1 = 1\nout2 = 1", Some((2, 1))),
-        (
-            ScriptDomain::AudioMono,
+            Dialect::AudioMono,
             "out.left = 1\nout.right = 1",
             Some((2, 1)),
         ),
-        (
-            ScriptDomain::AudioStereo,
-            "out.left = 1\nout.right = 1",
-            None,
-        ),
+        (Dialect::AudioStereo, "out.left = 1\nout.right = 1", None),
     ] {
-        let checked = check(domain, source);
+        let checked = check(dialect, source);
         assert!(checked.compiled, "{source}: {checked:?}");
         assert_eq!(checked.plays, at.is_none(), "{source}");
         let found = checked.problems.first().map(|p| (p.line, p.column));
@@ -62,7 +54,7 @@ fn a_parameter_outside_or_without_its_range_is_refused() {
         "param depth = 2 [0, 1]\nout1 = depth",
         "param depth = 0.5 [1, 0]\nout1 = depth",
     ] {
-        let checked = check(ScriptDomain::Control, source);
+        let checked = check(Dialect::Control, source);
         assert!(!checked.compiled, "{source}: {checked:?}");
         assert!(checked.parameters.is_empty());
         assert!(
@@ -87,7 +79,7 @@ fn every_native_type_has_a_script_name() {
 
 #[test]
 fn the_starter_compiles_and_declares_its_depth() {
-    let starter = check(ScriptDomain::Control, STARTER);
+    let starter = check(Dialect::Control, STARTER);
     assert!(
         starter.compiled && starter.problems.is_empty(),
         "{starter:?}"

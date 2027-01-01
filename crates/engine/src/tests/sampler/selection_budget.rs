@@ -41,7 +41,11 @@ fn graph() -> (GraphIr, SelectionRequirements) {
         .node(SAMPLER, sampler, ExecutionScope::Voice)
         .node(SECOND, sampler, ExecutionScope::Voice)
         .node(MIX, IrNodeKind::Mix, ExecutionScope::Global)
-        .node(DOWNMIX, IrNodeKind::StereoToMono, ExecutionScope::Global)
+        .node(
+            DOWNMIX,
+            IrNodeKind::StereoToMono { side: None },
+            ExecutionScope::Global,
+        )
         .node(
             ENVELOPE,
             IrNodeKind::Envelope {

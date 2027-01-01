@@ -111,7 +111,8 @@ impl PatternLoopPlayback {
             chased_at: None,
             next_frame_at: SampleTime::ZERO,
             sounding_seq: Vec::new(),
-            active_monitor: BTreeMap::new(),
+            active_monitor: Vec::new(),
+            handover: None,
             playing: true,
             faulted: false,
         };

@@ -8,7 +8,7 @@ choice! {
         #[default]
         Forward = "Forward", "Plays forward.";
         Reverse = "Reverse", "Plays backward.";
-        PingPong = "Ping-pong", "Plays forward. In Loop mode, moves back and forth inside the loop.";
+        PingPong = "Ping-pong", "Plays forward. In Loop mode, moves back and forth inside the loop, without its crossfade.";
     }
 }
 

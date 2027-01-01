@@ -620,6 +620,13 @@ impl PreparedRenderer {
                 && let Some(slot) = event.note_of()
             {
                 (identity, slot, None, Some(expression))
+            } else if let EventPayload::Note {
+                identity,
+                edge: NoteEdge::Off,
+            } = event.payload
+                && let Some(slot) = event.note_of()
+            {
+                (identity, slot, None, None)
             } else {
                 return;
             };
@@ -644,8 +651,12 @@ impl PreparedRenderer {
                         continue;
                     }
                     self.plan.magnitude_value(&target, key, velocity, lane)
+                } else if let Some(expression) = expression {
+                    expression.control_value(source)
                 } else {
-                    expression.and_then(|value| value.control_value(source))
+                    // The key was released.
+                    (source == crate::controller::NoteSource::Gate)
+                        .then_some(crate::quantities::ParameterValue::ZERO)
                 };
                 let Some(value) = value else {
                     continue;
@@ -2382,23 +2393,32 @@ impl PreparedRenderer {
         }
     }
 
-    /// Global LFOs keep their clock through a replacement. Both renderers then advance
-    /// their own copy. `pairs` was checked against both plans when the replacement was
-    /// prepared.
-    pub(crate) fn inherit_lfos(
+    /// Both streams render their next quantum at the same place in the music.
+    pub(crate) fn inherit_position(&mut self, old: &Self) {
+        if let Some(position) = old.plan_position_of(old.clock) {
+            self.anchor = crate::time::StreamAnchor::new(self.clock, position);
+        }
+    }
+
+    /// Copies the states that go on through a replacement. Both renderers then advance their
+    /// own, as the old one still renders the fade. `pairs` was checked against both plans when
+    /// the replacement was prepared.
+    pub(crate) fn inherit_states(
         &mut self,
         old: &Self,
         pairs: &[(crate::plan::NodeSlot, crate::plan::NodeSlot)],
     ) {
         for (from, into) in pairs {
-            if let (
-                Some(crate::render::NodeState::Lfo(playing)),
-                Some(crate::render::NodeState::Lfo(fresh)),
-            ) = (
-                old.node_states.get(from.index()),
-                self.node_states.get_mut(into.index()),
-            ) {
-                *fresh = *playing;
+            let (from, into) = (from.index(), into.index());
+            if let (Some(state), Some(history), Some(fresh), Some(line)) = (
+                old.node_states.get(from),
+                old.history.get(from),
+                self.node_states.get_mut(into),
+                self.history.get_mut(into),
+            ) && history.len() == line.len()
+            {
+                *fresh = *state;
+                line.copy_from_slice(history);
             }
         }
     }

@@ -150,7 +150,11 @@ pub(crate) fn prepare(
             builder = builder.sample_map(relocated_map(map, &sample_remap)?);
         }
         for node in part.ir.nodes() {
-            if ordinal > 0 && node.scope() == ExecutionScope::Global {
+            // The parts share the master, but each has its own clocks.
+            let own = node.derived_identity().is_some_and(|identity| {
+                matches!(identity.role(), DerivedNodeRole::InstrumentTransport { .. })
+            });
+            if ordinal > 0 && node.scope() == ExecutionScope::Global && !own {
                 continue;
             }
             let id = CoreNode::new(next);
@@ -228,7 +232,12 @@ pub(crate) fn prepare(
             {
                 continue;
             }
-            builder = builder.connect(
+            let connect = match edge.is_delayed() {
+                true => perty_engine::ir::GraphIrBuilder::connect_delayed,
+                false => perty_engine::ir::GraphIrBuilder::connect,
+            };
+            builder = connect(
+                builder,
                 (address(edge.from().0)?, edge.from().1),
                 (address(edge.to().0)?, edge.to().1),
                 edge.domain(),

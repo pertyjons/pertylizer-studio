@@ -163,6 +163,16 @@ pub struct GraphNode {
     pub definition: NodeDefinition,
 }
 
+impl GraphNode {
+    fn script(&self, id: NodeId) -> Option<&crate::scripts::ScriptDefinition> {
+        match &self.definition {
+            NodeDefinition::Script(script) if self.id == id => Some(script),
+            NodeDefinition::ModMatrix(matrix) => matrix.script(id),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GraphEndpoint {
@@ -203,6 +213,37 @@ impl GraphDefinition {
                 })?;
         }
         Ok(())
+    }
+    #[must_use]
+    pub fn node(&self, id: NodeId) -> Option<&GraphNode> {
+        self.nodes.iter().find(|node| node.id == id)
+    }
+    /// A Script of this graph, as a module or in a row of a Mod Matrix.
+    #[must_use]
+    pub fn script(&self, id: NodeId) -> Option<&crate::scripts::ScriptDefinition> {
+        self.nodes.iter().find_map(|node| node.script(id))
+    }
+    /// The module that is the Script, or that has it in a row.
+    #[must_use]
+    pub fn module_of_script(&self, id: NodeId) -> Option<NodeId> {
+        let mut nodes = self.nodes.iter();
+        nodes
+            .find(|node| node.script(id).is_some())
+            .map(|node| node.id)
+    }
+    /// A Script, after the module that is it or has it in a row.
+    pub(crate) fn script_mut(
+        &mut self,
+        id: NodeId,
+    ) -> Option<(NodeId, &mut crate::scripts::ScriptDefinition)> {
+        self.nodes.iter_mut().find_map(|node| {
+            let script = match &mut node.definition {
+                NodeDefinition::Script(script) if node.id == id => script,
+                NodeDefinition::ModMatrix(matrix) => matrix.script_mut(id)?,
+                _ => return None,
+            };
+            Some((node.id, script))
+        })
     }
     pub fn canonicalize(&mut self) {
         self.nodes.sort_by_key(|node| node.id);

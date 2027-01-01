@@ -482,15 +482,11 @@ pub fn validate(ir: &GraphIr, stream: ChannelLayout) -> Result<Validated, Compil
                 scope: node.scope(),
             });
         }
-        // `P08-S001`: a mix channel is per instrument and a sum runs once; the voice sum
-        // seeds its region with a mono copy, so a stereo per-instance output would not be
-        // summed as written. An independent read built a two-voice channel and found the
-        // second voice's controls landing on inserted steps; both kinds are refused here.
+        // `P08-S001`: a mix channel is per instrument, and a send runs once.
         if node.scope().is_voice()
             && matches!(
                 node.kind(),
                 crate::ir::IrNodeKind::Channel { .. }
-                    | crate::ir::IrNodeKind::Mix
                     | crate::ir::IrNodeKind::Send { .. }
                     | crate::ir::IrNodeKind::PostFaderSend { .. }
             )
@@ -932,7 +928,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
     /// Which kind of edge a successor was reached through, for naming a cycle.
     #[derive(Clone, Copy)]
     enum Dependency {
-        Cable(EdgeId),
+        Cable(EdgeId, bool),
         Modulation(crate::ir::ModulationId, bool),
     }
 
@@ -965,7 +961,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
                 cables
                     .get(cursor)
                     .and_then(|entry| ir.edges().get(entry.position))
-                    .map(|edge| (edge.to().0, Dependency::Cable(edge.id())))
+                    .map(|edge| (edge.to().0, Dependency::Cable(edge.id(), edge.is_delayed())))
             } else {
                 index
                     .modulations(node.id())
@@ -981,7 +977,11 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
             match next {
                 Some((successor, dependency)) => {
                     stack.push((slot, cursor + 1));
-                    if matches!(dependency, Dependency::Modulation(_, false)) {
+                    // What is read one quantum late does not decide the order.
+                    if matches!(
+                        dependency,
+                        Dependency::Modulation(_, false) | Dependency::Cable(_, true)
+                    ) {
                         continue;
                     }
                     let Some(successor_slot) = index.slot(successor) else {
@@ -1006,7 +1006,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
                             let nodes =
                                 NodeCount::measured(u32::try_from(stack.len()).unwrap_or(u32::MAX));
                             return Err(match dependency {
-                                Dependency::Cable(edge) => CompileError::Cycle {
+                                Dependency::Cable(edge, _) => CompileError::Cycle {
                                     edge,
                                     node: successor,
                                     nodes,

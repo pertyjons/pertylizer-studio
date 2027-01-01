@@ -29,8 +29,7 @@ pub fn is_intrinsic_control_source(def: &NodeDefinition) -> bool {
     ) || matches!(def, NodeDefinition::Script(script) if script.domain() == ScriptDomain::Control)
 }
 
-/// Storage for the monotone mixer pass. Start empty. Lowering records
-/// promotions directly in its bounded IR table without another allocation.
+/// The mixers that carry control signals. Start empty.
 pub trait ControlMixers {
     type Error;
 
@@ -43,32 +42,34 @@ pub trait ControlMixers {
 }
 
 /// Provide the selected nodes and their incoming sources in that selection.
-/// A missing source blocks promotion. A pass adds at least one mixer or
-/// terminates. A cycle cannot promote itself.
+/// A mixer carries control when a control source reaches it and no audio does,
+/// also through a circle of cables. A missing source counts as audio.
 pub fn resolve_control_mixers<'a, S: ControlMixers, I: Iterator<Item = Option<&'a GraphNode>>>(
-    nodes: impl ExactSizeIterator<Item = &'a GraphNode> + Clone,
+    nodes: impl Iterator<Item = &'a GraphNode>,
     incoming: impl Fn(NodeId) -> I,
     state: &mut S,
 ) -> Result<(), S::Error> {
-    for _ in 0..nodes.len() {
-        let mut changed = false;
-        for node in nodes.clone() {
-            if !matches!(node.definition, NodeDefinition::Mixer(_))
-                || state.contains_control_mixer(node.id)
-            {
-                continue;
-            }
-            let mut inputs = incoming(node.id).peekable();
-            if inputs.peek().is_some()
-                && inputs.all(|source| source.is_some_and(|src| state.drives_control(src)))
-            {
-                state.promote(node.id)?;
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
+    let mut mixers: BTreeSet<_> = nodes
+        .filter(|node| matches!(node.definition, NodeDefinition::Mixer(_)))
+        .map(|node| node.id)
+        .collect();
+    let hears_audio = |mixers: &BTreeSet<NodeId>, id| {
+        let is_audio = |source: &GraphNode| {
+            !mixers.contains(&source.id) && !is_intrinsic_control_source(&source.definition)
+        };
+        let mut sources = incoming(id).peekable();
+        sources.peek().is_none() || sources.any(|source| source.is_none_or(is_audio))
+    };
+    while let Some(id) = (mixers.iter().copied()).find(|id| hears_audio(&mixers, *id)) {
+        mixers.remove(&id);
+    }
+    let hears_control = |state: &S, id| {
+        let mut sources = incoming(id).flatten();
+        sources.any(|source| state.drives_control(source))
+    };
+    while let Some(id) = (mixers.iter().copied()).find(|id| hears_control(state, *id)) {
+        mixers.remove(&id);
+        state.promote(id)?;
     }
     Ok(())
 }
@@ -87,7 +88,7 @@ impl ControlMixers for BTreeSet<NodeId> {
 }
 
 /// Include disconnected islands for editing. Absence does not prove that
-/// a mixer is valid audio: it may be empty, mixed, cyclic or incomplete.
+/// a mixer is valid audio: it may be empty, mixed or incomplete.
 #[must_use]
 pub fn control_mixers(graph: &GraphDefinition) -> BTreeSet<NodeId> {
     resolve_graph(graph, None)

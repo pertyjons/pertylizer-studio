@@ -56,9 +56,10 @@ impl Candidates<'_> {
             self.add("out", Kind::Output);
         }
         if dialect == Dialect::Control && !member {
-            // Playback reads one output. See `crate::playback`.
-            if !(written(O::Out(0)) || written(O::Mono)) {
-                self.add("out1", Kind::Output);
+            for (slot, name) in (0..).zip(["out1", "out2", "out3", "out4"]) {
+                if !(written(O::Out(slot)) || slot == 0 && written(O::Mono)) {
+                    self.add(name, Kind::Output);
+                }
             }
         }
         let fields: &[(&str, O)] = match dialect {
@@ -108,9 +109,7 @@ impl Candidates<'_> {
                 self.add(name, Kind::Input);
             }
             for &(name, _) in CONTEXT_CATALOG {
-                if context_from_name(name).is_some_and(Context::plays) {
-                    self.add(name, Kind::Input);
-                }
+                self.add(name, Kind::Input);
             }
         }
         if dialect.is_note() || dialect == Dialect::Control {

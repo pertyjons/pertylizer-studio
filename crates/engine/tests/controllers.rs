@@ -83,6 +83,7 @@ fn source_declaring(
     }
     if scope == ExecutionScope::Voice {
         builder = builder
+            .tuning(scope, common::twelve_tet())
             .node(
                 GATE,
                 IrNodeKind::Envelope {
@@ -911,4 +912,35 @@ fn live_midi_reaches_controller_slots_and_pressure_only_reaches_its_key() {
             assert_frames(&out, 3 * Q, 4 * Q, level);
         }
     }
+}
+
+#[test]
+fn a_note_says_whether_its_key_is_held_and_what_pitch_it_has() {
+    let notes = |plan: &CompiledPlan| {
+        let off = CompiledPayload::NoteOff {
+            slot: plan.resolve_note(GATE).expect("playable"),
+            key: MidiNote::new(69).expect("key"),
+        };
+        [
+            event(Q, note(plan, 69, 1.0)),
+            event(3 * Q, off),
+            event(5 * Q, note(plan, 81, 1.0)),
+        ]
+    };
+    let kind = NoteSource::Gate;
+    let gate = source_plan(IrNodeKind::NoteSource { kind }, 1);
+    let samples = render(&gate, &notes(&gate));
+    for (from, to, held) in [
+        (0, Q, 0.0),
+        (Q, 3 * Q, 1.0),
+        (3 * Q, 5 * Q, 0.0),
+        (5 * Q, FRAMES, 1.0),
+    ] {
+        assert_frames(&samples, from, to, held);
+    }
+    let kind = NoteSource::Frequency;
+    let pitch = source_plan(IrNodeKind::NoteSource { kind }, 1);
+    let samples = render(&pitch, &notes(&pitch));
+    assert_frames(&samples, Q, 5 * Q, 440.0);
+    assert_frames(&samples, 5 * Q, FRAMES, 880.0);
 }

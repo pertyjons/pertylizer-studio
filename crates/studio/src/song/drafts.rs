@@ -1,9 +1,11 @@
 //! Note Script text not yet applied to the document.
-use crate::{scripting::script::bound, views::module::script_editor::Bindings};
+use crate::{
+    scripting::script::{bound, find},
+    views::module::script_editor::Bindings,
+};
 use pert_ui::{ReadSignal, RuntimeError, Signal, StateOwner};
 use perty_project::{
     authoring::revision::ProjectSnapshot,
-    graph::NodeDefinition,
     identity::{InstrumentId, NodeId},
 };
 use std::{cell::RefCell, collections::BTreeMap};
@@ -64,6 +66,17 @@ impl crate::song::Song {
         Ok(unapplied)
     }
 
+    /// Whether the Script editor holds text for this Script that the project lacks.
+    pub(crate) fn script_unapplied(&self, node: NodeId) -> Result<bool, RuntimeError> {
+        let draft = self.script_draft.borrow();
+        match draft.as_ref() {
+            Some(draft) if draft.node == node => {
+                self.script_differs(draft.instrument, &self.core.snapshot())
+            }
+            _ => Ok(false),
+        }
+    }
+
     /// Whether the Script editor holds text for the instrument that `snapshot` lacks.
     pub(crate) fn script_differs(
         &self,
@@ -83,13 +96,8 @@ impl crate::song::Song {
 fn script(snapshot: &ProjectSnapshot, draft: &ScriptDraft) -> Option<(String, Bindings)> {
     let instruments = &snapshot.document().data().instruments;
     let instance = instruments.iter().find(|i| i.id == draft.instrument)?;
-    let mut nodes = (instance.patch.graph.nodes.iter()).chain(&instance.channel.inserts.nodes);
-    match &nodes.find(|node| node.id == draft.node)?.definition {
-        NodeDefinition::Script(script) => {
-            Some((script.source().as_str().to_owned(), bound(script)))
-        }
-        _ => None,
-    }
+    let (_, script) = find(instance, draft.node)?;
+    Some((script.source().as_str().to_owned(), bound(script)))
 }
 
 impl NoteDrafts {

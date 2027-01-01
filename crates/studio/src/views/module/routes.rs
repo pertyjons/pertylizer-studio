@@ -10,9 +10,8 @@ mod slots;
 use super::spec::script_parameters;
 use super::{
     address::{Shape, addressable},
-    binding::Control,
+    binding::{Control, Target},
     build::Part,
-    editor::Commit,
     field::{Field, Kind},
 };
 use crate::{document::Error, views::patch::PatchNames};
@@ -24,17 +23,15 @@ use pert_ui::{
     prelude::*,
 };
 use perty_core::modulation::MacroSource;
-use perty_project::voice_signals::is_intrinsic_control_source as is_control_modulation_source;
 use perty_project::{
     authoring::parameter_domains::ChoiceOption,
     graph::{GraphDefinition, NodeDefinition},
     identity::NodeId,
     mod_matrix::{ModMatrixDefinition, ModMatrixPosition, ModulationParameter, ModulationSource},
     parameter_reference::ParameterSelector,
-    scripts::ScriptDomain,
     values::{ParameterKey, PortKey},
 };
-use perty_render::owned_patch::Audible;
+use perty_render::owned_patch::{Audible, is_matrix_source};
 use serde_json::Value;
 use slots::{Slot, slot_field};
 use std::{collections::BTreeMap, rc::Rc};
@@ -49,7 +46,7 @@ pub(crate) struct Scope<'a> {
     pub edit: Option<EditScript>,
 }
 
-/// Opens a root Script, by node, in the Script editor.
+/// Opens a Script, by node, in the Script editor.
 pub(crate) type EditScript = Rc<dyn Fn(NodeId) -> Result<(), pert_ui::RuntimeError>>;
 
 /// Shows a route, by slot, on the canvas: selects its matrix and outlines the
@@ -72,4 +69,5 @@ struct Status {
 }
 
 const HELP: &str = "Each route reads a source and adds its signal, scaled by the amount, \
-to a destination. Choose a source and a destination on the last route to add another.";
+to a destination. Choose a source and a destination on the last route to add another. \
+A route can also compute its signal with a Script.";

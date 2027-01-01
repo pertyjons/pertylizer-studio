@@ -291,6 +291,8 @@ impl Clip {
         Ok(Excerpt {
             clip: self.clone(),
             bounds: start..end,
+            subtract: None,
+            repeat: false,
         })
     }
 }
@@ -298,34 +300,50 @@ impl Clip {
 pub(in crate::app) struct Excerpt {
     pub(super) clip: Arc<Clip>,
     pub(super) bounds: std::ops::Range<usize>,
+    pub(super) subtract: Option<Arc<Clip>>,
+    pub(super) repeat: bool,
 }
 impl Excerpt {
     pub(in crate::app) fn playback(
         &self,
         rate: DeviceSampleRate,
     ) -> impl Iterator<Item = [f32; 2]> + '_ {
-        let mut index = 0u64;
+        let mut phase = 0u64;
+        let src = u64::from(self.clip.rate.as_u32());
+        let dst = u64::from(rate.as_u32());
+        let frame_at = |index: usize| {
+            let at = self.bounds.start.checked_add(index)?;
+            if at >= self.bounds.end {
+                return None;
+            }
+            let b = *self.clip.samples.get(at)?;
+            Some(match &self.subtract {
+                Some(a) => residual(b, *a.samples.get(at)?),
+                None => b,
+            })
+        };
         std::iter::from_fn(move || {
-            let frames = self.clip.samples.get(self.bounds.clone())?;
-            let src = self.clip.rate.as_u32();
-            let dst = rate.as_u32();
-            let phase = index.checked_mul(u64::from(src))?;
-            let center = usize::try_from(phase / u64::from(dst)).ok()?;
-            let frame = *frames.get(center)?;
-            index = index.checked_add(1)?;
+            let period = u64::try_from(self.bounds.len()).ok()?.checked_mul(dst)?;
+            if self.repeat && period > 0 {
+                phase %= period;
+            }
+            let center = usize::try_from(phase / dst).ok()?;
+            let frame = frame_at(center)?;
+            let remainder = phase % dst;
+            phase = phase.checked_add(src)?;
             if src == dst {
                 return Some(frame.map(|x| x.clamp(-1., 1.)));
             }
             // Hann-windowed sinc, band-limited to the lower Nyquist frequency.
             // Normalize at the excerpt boundaries without reading outside them.
-            let fraction = u32::try_from(phase % u64::from(dst)).ok()? as f32 / rate.as_f32();
+            let fraction = u32::try_from(remainder).ok()? as f32 / rate.as_f32();
             let cutoff = (rate.as_f32() / self.clip.rate.as_f32()).min(1.);
             let mut sum = [0.; 2];
             let mut weight = 0.;
             for offset in -31i16..=32 {
                 let Some(pair) = center
                     .checked_add_signed(isize::from(offset))
-                    .and_then(|i| frames.get(i))
+                    .and_then(frame_at)
                 else {
                     continue;
                 };

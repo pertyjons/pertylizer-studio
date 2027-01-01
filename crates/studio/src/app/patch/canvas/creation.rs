@@ -34,7 +34,7 @@ fn build(
                 domain: ScriptDomain::Control,
                 source: crate::scripting::script::STARTER.to_owned().into(),
                 reserve_names: crate::scripting::script::check(
-                    ScriptDomain::Control,
+                    perty_script::completion::Dialect::Control,
                     crate::scripting::script::STARTER,
                 )
                 .parameters,

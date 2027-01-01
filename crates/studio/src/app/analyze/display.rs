@@ -290,7 +290,9 @@ impl Editor {
                 .center(graph(key, single))
                 .key(format!("{key}-panel"))
         };
-        let center = self.detail.tabs(graph("comparison", None), icons);
+        let center = self
+            .detail
+            .tabs(graph("comparison", None), icons, session, &self.message);
         let layout = crate::components::panels::editor(center, &self.panels, icons)
             .detachable(true)
             .window(

@@ -27,7 +27,12 @@ pub(crate) struct ModuleType {
 
 impl ModuleType {
     pub fn of(definition: &NodeDefinition) -> Result<Self, Error> {
-        Ok(Self::lookup(owner(definition).variant()?))
+        let mut kind = Self::lookup(owner(definition).variant()?);
+        if matches!(definition, NodeDefinition::Script(_)) {
+            let ports = presentation::node_ports(definition)?;
+            kind.ports = ports.iter().map(PortSpec::from).collect();
+        }
+        Ok(kind)
     }
 
     pub(in crate::views) fn lookup(variant: String) -> Self {

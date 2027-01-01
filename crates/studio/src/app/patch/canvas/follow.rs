@@ -94,6 +94,14 @@ impl Palette {
                 .ok_or("Missing canvas")?;
             let focus = focused_path(ui, &host)?;
             self.rebuild(ui, key, editor, &snapshot, &host)?;
+            // The Script of a row that an edit removed leaves the Script editor too.
+            let shown = self.editing.get()?.filter(|shown| shown.instrument == *key);
+            if let (Some(shown), Some(instance)) = (shown, instance)
+                && crate::scripting::script::find(instance, shown.node).is_none()
+                && editor.song.borrow().script_draft.borrow().is_none()
+            {
+                self.close_script(&editor.song.borrow())?;
+            }
             if let Some(path) = focus {
                 restore_focus(ui, &host, &path)?;
             }
@@ -200,6 +208,7 @@ impl Palette {
                 owner,
                 navigation: &self.navigation,
                 editing: &self.editing,
+                feedback: &self.feedback,
                 action_status: &self.action_status,
                 monitor: &self.monitor,
             };
@@ -281,7 +290,8 @@ impl Palette {
             .into_iter()
             .find(|graph| graph.nodes.iter().any(|entry| entry.id == node))
             .ok_or("Module removed")?;
-        let shown = self.editing.get()?.is_some_and(|shown| shown.node == node);
+        let shown = (self.editing.get()?)
+            .is_some_and(|shown| graph.module_of_script(shown.node) == Some(node));
         if shown && owner.borrow().script_differs(editor.id, &old)? {
             return Err("Apply or revert the text in the Script editor first".into());
         }

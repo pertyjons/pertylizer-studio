@@ -52,10 +52,16 @@ impl SettingsBase {
 
     /// The settings of `next` for the plan that plays, or why it needs another plan.
     pub fn prepare(&self, next: &ProjectSnapshot) -> Result<PreparedSettings, JobError> {
+        self.admits(next)?;
+        self.prepare_graph(next)
+    }
+
+    /// Refuses a project that differs in more than settings, modules and cables.
+    pub(super) fn admits(&self, next: &ProjectSnapshot) -> Result<(), JobError> {
         if !only_settings_differ(&self.snapshot, next) {
             return Err(preparation("The edit changes more than settings"));
         }
-        self.prepare_graph(next)
+        Ok(())
     }
 
     /// As [`Self::prepare`], where the caller follows everything that is not in the graph.

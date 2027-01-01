@@ -186,18 +186,12 @@ pub(in crate::views) fn panel(
                 hidden.push(registered.hides);
             }
         }
-        if let Some((definition, choices, _)) = matrix
+        if let Some((definition, choices, scope)) = matrix
             && let Some(anchor) = parts.iter().position(|part| routes::hides(&part.name))
             && let Some(section) = plan.sections.iter().position(|s| holds(s, anchor))
         {
-            let commit = editor::Commit::new(ui, &parts[anchor].target, live)?;
-            if let Some(list) = routes::list(
-                &parts,
-                choices,
-                definition,
-                commit,
-                scope.and_then(|scope| scope.show.clone()),
-            )? {
+            let at = &parts[anchor].target;
+            if let Some(list) = routes::list(&parts, choices, definition, scope, at)? {
                 editors.push((section, list));
                 hidden.push(routes::hides);
             }

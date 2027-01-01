@@ -117,11 +117,8 @@ pub enum CompileError {
         /// The frames it declares.
         frames: crate::time::FrameCount,
     },
-    /// A mix channel or a sum in the voice scope (`P08-S001`). Both run once, outside it:
-    /// a channel is per instrument, and the voice sum's seed copies a mono source
-    /// (`SOUND-INV-025`), so a stereo per-instance output would not be summed as it is
-    /// written. Refused by name rather than instantiated per voice.
-    #[error("{node} is a mix channel or a sum in the voice scope; both run once, outside it")]
+    /// A mix channel or a send in the voice scope (`P08-S001`), where both are per instrument.
+    #[error("{node} is a mix channel or a send in the voice scope; both run once, outside it")]
     MixerNodeInVoiceScope {
         /// The node.
         node: crate::ir::NodeId,
@@ -539,9 +536,7 @@ pub enum CompileError {
         target_layout: ChannelLayout,
     },
 
-    /// The graph has a cycle.
-    ///
-    /// Every cycle is refused (ADR-0033).
+    /// The graph has a cycle, and none of its cables is delayed (ADR-0033).
     ///
     /// It names the edge that closes the cycle and the node re-entered rather than
     /// listing the whole cycle, because this error is `Copy` and a list would put an

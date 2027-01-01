@@ -21,8 +21,10 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   The position inside a quantum is derived, never stored. An event of another epoch is
   discarded.
 - **SOUND-INV-007 — Graph validation.** Compilation refuses unknown nodes and ports, wrong
-  directions and domains, cycles, unresolved layouts, and more than one cable into a port that
-  does not declare fan-in. The error names the place.
+  directions and domains, circles without a delayed cable (SOUND-INV-036), unresolved layouts, and
+  more than one cable into a port that does not declare fan-in. The error names the place. A
+  project may have several cables into any input: lowering puts a sum before it, which is stereo
+  when one of the cables is.
 - **SOUND-INV-008 — Deterministic.** The schedule and the order of sums follow stable
   identities, not the order of declaration.
 - **SOUND-INV-009 — Channel storage.** A signal is one arena region of interleaved frames:
@@ -103,7 +105,7 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   stored base; automation, which replaces it; a controller, which replaces that; the sum of the
   modulation in the units of the parameter's law; the clamp. The kernel reads one resolved value. When several automation lanes write one target at one sample, the last in
   document order wins: project, then tracks, then placements. Note sources (velocity, key,
-  pressure, release velocity) belong to the voice of the occurrence and change at quantum
+  pressure, release velocity, gate) belong to the voice of the occurrence and change at quantum
   boundaries. For the settings with a `moved_range` in the parameter table, which their kernel
   reads from the prepared record, a moved parameter gives one voice a record of its own for the quantum, made
   from one value of each slot. At rest it reads the shared record. A lane from bottom to top is the
@@ -149,7 +151,8 @@ are explained in the [glossary](../architecture/glossary.md). `Q` is the quantum
   - `OneShot` ignores the release, `Sustain` fades over 512 frames after it, and `Loop` repeats
     during the fade too. A loop plays forward, in reverse or back and forth. No read leaves the
     region.
-  - A loop can have a crossfade of at most half its length, but not back and forth.
+  - A loop can have a crossfade of at most half its length. A loop that plays back and forth
+    never jumps, so its crossfade has no effect.
   - `NoteSampler` is a sampler that is itself the note's address.
 
 ### Instrument notes
@@ -175,8 +178,9 @@ between rates.
 ## Scripts
 
 - **SOUND-INV-028 — Control scripts.** A control script runs once per quantum. It is compiled off
-  the audio thread, reads only what is bound to it, and has one control output. A binding reads a
-  signal or a layer of a parameter: `Base`, `Automated` or `PreviousResolved`. The seed comes
+  the audio thread and reads only what is bound to it, its note and the song. A module has four
+  control outputs, and an output that is not written is zero. In a Mod Matrix row it has one, which
+  the amount of the row scales. A binding reads a signal or a layer of a parameter: `Base`, `Automated` or `PreviousResolved`. The seed comes
   from the project, the node and the script state. State starts afresh with a new renderer and
   is not carried to a new plan.
 - **SOUND-INV-029 — Audio scripts.** An audio script runs once per sample, also in idle voices.
@@ -205,14 +209,20 @@ between rates.
   they line up (`Compensate`), or reports the difference (`Decline`). The reported latency is `Q`
   plus the longest path. An offline render removes `Q` only. Parameter events are not moved for
   latency.
-- **SOUND-INV-036 — Sidechains.** The detector of a compressor reads its cable in the same
-  quantum, and the main input when nothing is connected. Every cycle of cables is refused. When
-  a project is lowered, parts that cannot play are left out and named, and the rest plays.
+- **SOUND-INV-036 — Sidechains and circles.** The detector of a compressor reads its cable in the
+  same quantum, and the main input when nothing is connected. When the cables in a voice form a
+  circle, one of them gives what its source gave in the quantum before. Cables are taken in the
+  order of their IDs, and the one that closes the circle is late, so a new cable never moves an
+  older one. What a script reads by name is never late. A late cable turns values that are not
+  finite into zero, holds the rest within ±1,000,000, and gives a voice that is taken over silence,
+  not the note before. Circles between buses and sends are refused. When a project is lowered,
+  parts that cannot play are left out and named, and the rest plays.
 - **SOUND-INV-037 — Terminals and meters.** `VoiceAmplifier` has level, pan and a control input.
   `VoiceOutput` ends a voice with gain, pan, mute, limiter and optional dither. With the
-  limiter off, the voice is still clamped at full scale. After the voice
+  limiter off, the voice is still clamped at full scale. An instrument plays all its Stereo
+  Outputs, and their sum is the voice. After the voice
   sum come the inserts, the strip and the master: its inserts, its volume, and the final clamp of
   the policy. Each strip has a tap before its clipper, and the master has one after its
   processing.
-- **SOUND-INV-038 — Mono fold.** `StereoToMono` gives half the sum of left and right, computed in
-  `f64`, without a clamp.
+- **SOUND-INV-038 — Mono fold.** `StereoToMono` gives one side, or half the sum of left and right,
+  computed in `f64`, without a clamp.

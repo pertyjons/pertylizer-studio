@@ -51,6 +51,7 @@ pub(super) fn build(
     };
     // The Script the Script editor shows, by instrument and node.
     let editing = ui.signal(None::<canvas::Editing>);
+    let feedback = ui.signal(None);
     let action_status = ui.signal(status::Message::default());
 
     let default = data
@@ -78,6 +79,7 @@ pub(super) fn build(
             owner,
             navigation: &navigation,
             editing: &editing,
+            feedback: &feedback,
             action_status: &action_status,
             monitor: &monitor,
         },
@@ -127,7 +129,7 @@ pub(super) fn build(
         icons: nav.icons.clone(),
         navigation: navigation.clone(),
         editing,
-        feedback: ui.signal(None),
+        feedback,
         action_status,
         roster: canvas::Roster {
             context: context.clone(),

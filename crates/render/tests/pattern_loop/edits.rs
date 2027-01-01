@@ -220,7 +220,7 @@ fn apply_snapshot_update_rejects_mismatched_base_revision_and_skips_unplayable_d
 }
 
 #[test]
-fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
+fn a_mute_keeps_the_loop_going_and_an_unmatched_monitor_release_is_refused() {
     let (mut service, pattern, instrument) = open_subtractive_service(120., 960);
     let base = service.snapshot();
     let mut player = PatternLoopPlayback::prepare_pattern(
@@ -246,11 +246,8 @@ fn live_lane_rejects_channel_mute_and_unmatched_monitor_release() {
     let report = player
         .apply_snapshot_update(&base, &service.snapshot())
         .unwrap();
-    assert!(matches!(
-        report.outcome,
-        PatternUpdateOutcome::RequiresRecompile { .. }
-    ));
-    assert_eq!(player.snapshot_revision(), base.revision());
+    assert_eq!(report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
+    assert_eq!(player.snapshot_revision(), service.snapshot().revision());
     assert_eq!(
         player.monitor_note_off(None, MidiNote::C4),
         MonitorDispatchOutcome::Refused(MonitorRefusalReason::UnmatchedRelease)
@@ -1057,4 +1054,90 @@ fn an_undo_ends_the_value_that_a_dial_left_in_a_loop() {
     }
     assert!(pcm[0].iter().any(|sample| sample.abs() > 1e-3));
     assert_eq!(pcm[0], pcm[1]);
+}
+
+/// The loop goes on from the same place in a new program. A patch that cannot play leaves the
+/// old one.
+#[test]
+fn a_cable_edit_keeps_the_loop_and_its_keys_going() {
+    use perty_project::authoring::operations::{GraphConnection, GraphEdit};
+    let (mut service, pattern, instrument) = open_subtractive_service(120.0, 960);
+    let rate = DeviceSampleRate::DVD_QUALITY;
+    let mut edit = |operations: Vec<ProjectOperation>| {
+        let revision = service.snapshot().revision().expected();
+        let reply = service
+            .execute(revision, AtomicEdit::new(operations))
+            .unwrap();
+        assert_eq!(reply.effect(), OperationEffect::Complete);
+        service.snapshot()
+    };
+    let before = edit(vec![ProjectOperation::AddNote {
+        pattern: PatternTarget::Existing(pattern),
+        draft: note_draft(0, 480, 60, 0.85),
+    }]);
+    let graph = &before.document().data().instruments[0].patch.graph;
+    let (into_filter, out_of_filter) = (&graph.edges[2], &graph.edges[3]);
+    let past_filter = GraphConnection {
+        graph: graph.id,
+        from: into_filter.from.clone(),
+        to: out_of_filter.to.clone(),
+    };
+    let cut = |edge| {
+        ProjectOperation::Graph(GraphEdit::Disconnect {
+            graph: graph.id,
+            edge,
+        })
+    };
+    let after = edit(vec![
+        cut(out_of_filter.id),
+        ProjectOperation::Graph(GraphEdit::Connect(past_filter)),
+    ]);
+    let edge = after.document().data().instruments[0].patch.graph.edges[3].id;
+    let silent = edit(vec![cut(edge)]);
+
+    let mut player =
+        PatternLoopPlayback::prepare_pattern(&before, pattern, instrument, rate).unwrap();
+    let key = MidiNote::new(72).unwrap();
+    assert_eq!(
+        player.monitor_note_on(None, key, vel(0.8)),
+        MonitorDispatchOutcome::Queued
+    );
+    // One pass is 24,000 frames, and the note is down in its first half.
+    let play = |player: &mut PatternLoopPlayback, frames: usize| {
+        let mut pcm = vec![0.0; frames * 2];
+        for block in pcm.chunks_mut(512) {
+            let progress = player.render(block).unwrap();
+            assert!(progress.event_diagnostics.is_empty());
+        }
+        pcm
+    };
+    let mut pcm = play(&mut player, 7_680);
+    let position = player.clock().producer_position().unwrap();
+    let report = player.apply_snapshot_update(&before, &after).unwrap();
+    assert_eq!(report.outcome, PatternUpdateOutcome::EditorOnlyNoOp);
+    assert_eq!(player.clock().producer_position().unwrap(), position);
+    pcm.extend(play(&mut player, 2_560));
+
+    let step = |pcm: &[f32]| {
+        let steps = pcm.windows(3).map(|pair| (pair[2] - pair[0]).abs());
+        steps.fold(0.0, f32::max)
+    };
+    let edge = step(&pcm[(7_680 - 64) * 2..(7_680 + 192) * 2]);
+    assert!(edge <= step(&pcm[..7_680 * 2]) * 1.5, "{edge}");
+    assert_eq!(player.active_sequenced_notes(), 1);
+    assert_eq!(player.active_monitored_notes(), 1);
+    assert_eq!(
+        player.monitor_note_off(None, key),
+        MonitorDispatchOutcome::Queued
+    );
+    // The key and the note fade out before the next pass, which starts in time.
+    let rest = play(&mut player, 24_000 - 10_240 + 2_560);
+    assert!(peak_abs(&rest[..2_048]) > 0.2);
+    assert!(peak_abs(&rest[13_000 * 2..13_700 * 2]) < 0.05);
+    assert!(peak_abs(&rest[15_000 * 2..]) > 0.2);
+
+    assert!(player.apply_snapshot_update(&after, &silent).is_err());
+    assert_eq!(player.snapshot_revision(), after.revision());
+    assert!(peak_abs(&play(&mut player, 512)) > 0.05);
+    player.interrupt().unwrap();
 }

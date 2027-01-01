@@ -34,32 +34,21 @@ impl Choices {
         };
         for source in MacroSource::ALL {
             let (label, help) = macro_text(source);
-            let value = serde_json::to_value(ModulationSource::Macro(source))?;
-            choices.group(&value, "Macros");
-            choices.playable_sources.push(value.clone());
-            choices.sources.push(ChoiceOption {
-                value,
-                label: label.into(),
-                help: Some(help),
-            });
+            choices.source(ModulationSource::Macro(source), "Macros", label, help, true)?;
         }
         let audible = Audible::new(scope.graph);
         for node in &scope.graph.nodes {
             let name = scope.names.module(node.id)?;
+            let kind = super::super::ModuleType::of(&node.definition)?;
+            for port in kind.outputs() {
+                let signal = ModulationSource::Signal {
+                    node: node.id,
+                    port: PortKey::try_from(port.key.to_owned())?,
+                };
+                let plays = is_matrix_source(&node.definition, port.key);
+                choices.source(signal, name, port.short_name, port.description, plays)?;
+            }
             if let NodeDefinition::Script(script) = &node.definition {
-                if script.domain() == ScriptDomain::Control {
-                    let value = serde_json::to_value(ModulationSource::Signal {
-                        node: node.id,
-                        port: PortKey::try_from("out".to_owned())?,
-                    })?;
-                    choices.group(&value, name);
-                    choices.playable_sources.push(value.clone());
-                    choices.sources.push(ChoiceOption {
-                        value,
-                        label: "Out".to_owned(),
-                        help: Some("Control output computed by this Script."),
-                    });
-                }
                 for (id, label) in script_parameters(script)? {
                     let target = ModulationParameter {
                         node: node.id,
@@ -78,22 +67,6 @@ impl Choices {
                     });
                 }
                 continue;
-            }
-            let kind = super::super::ModuleType::of(&node.definition)?;
-            for port in kind.outputs() {
-                let value = serde_json::to_value(ModulationSource::Signal {
-                    node: node.id,
-                    port: PortKey::try_from(port.key.to_owned())?,
-                })?;
-                if supports_modulation_outlet(&node.definition, port.key) {
-                    choices.playable_sources.push(value.clone());
-                }
-                choices.group(&value, name);
-                choices.sources.push(ChoiceOption {
-                    value,
-                    label: port.short_name.to_owned(),
-                    help: Some(port.description),
-                });
             }
             // Pitch is a control of oscillators and samplers rather than a stored field.
             let pitch = match node.definition {
@@ -133,6 +106,27 @@ impl Choices {
             }
         }
         Ok(choices)
+    }
+
+    fn source(
+        &mut self,
+        source: ModulationSource,
+        group: &str,
+        label: &str,
+        help: &'static str,
+        plays: bool,
+    ) -> Result<(), Error> {
+        let value = serde_json::to_value(source)?;
+        self.group(&value, group);
+        if plays {
+            self.playable_sources.push(value.clone());
+        }
+        self.sources.push(ChoiceOption {
+            value,
+            label: label.to_owned(),
+            help: Some(help),
+        });
+        Ok(())
     }
 
     fn source_playable(&self, source: &Value) -> bool {
@@ -200,6 +194,13 @@ impl Choices {
                 "A field of this route holds a value Studio cannot read.",
             );
         };
+        let resting = || {
+            muted(
+                "Zero amount",
+                "The route has no effect until its amount differs from zero.",
+            )
+        };
+        let rests = route.amount.abs().to_bits() == 0;
         if route.hosted {
             return if destination.is_null() {
                 warning(
@@ -214,11 +215,12 @@ impl Choices {
                     "The owned-patch path plays a route only into a supported modulatable \
                      parameter on an active node.",
                 )
+            } else if rests {
+                resting()
             } else {
                 muted(
                     "Script route",
-                    "A hosted Control Script computes this route at unity scale on the \
-                     owned-patch path. Studio itself has no audio output.",
+                    "A Script computes the signal of this route.",
                 )
             };
         }
@@ -243,41 +245,14 @@ impl Choices {
                  parameter on an active node (filter, oscillator, amplifier, LFO, envelope, \
                  sampler or Script).",
             )
-        } else if route.amount.abs().to_bits() == 0 {
-            muted(
-                "Zero amount",
-                "The route has no effect until its amount differs from zero.",
-            )
+        } else if rests {
+            resting()
         } else {
             muted(
                 "Playable",
                 "The owned-patch path plays this route. Studio itself has no audio output.",
             )
         }
-    }
-}
-
-fn supports_modulation_outlet(def: &NodeDefinition, port: &str) -> bool {
-    if !is_control_modulation_source(def) {
-        return false;
-    }
-    match (def, port) {
-        (NodeDefinition::KineticModulator(_), "out" | "vel" | "acc")
-        | (NodeDefinition::Euclidean(_), "gate" | "accent")
-        | (NodeDefinition::RandomGates(_), "gate" | "cv")
-        | (NodeDefinition::TuringMachine(_), "pitch" | "gate")
-        | (NodeDefinition::PitchTracker(_), "pitch_cv" | "gate")
-        | (NodeDefinition::BeatDetector(_), "out" | "gate")
-        | (NodeDefinition::ChaoticOsc(_), "out" | "out_y") => true,
-        (
-            NodeDefinition::Euclidean(_)
-            | NodeDefinition::TuringMachine(_)
-            | NodeDefinition::RandomGates(_)
-            | NodeDefinition::PitchTracker(_),
-            _,
-        ) => false,
-        (_, "out") => true,
-        _ => false,
     }
 }
 

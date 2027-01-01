@@ -253,7 +253,7 @@ pub(super) fn apply_operation(
             reserve_names,
         } => {
             let graph = locals::graph(base, factories, graph)?;
-            let node = locals::node(base, factories, graph, node)?;
+            let node = locals::script(base, factories, graph, node)?;
             factories::script_source(candidate, graph, node, source, reserve_names, touched)?;
             Ok(None)
         }
@@ -263,8 +263,29 @@ pub(super) fn apply_operation(
             bindings,
         } => {
             let graph = locals::graph(base, factories, graph)?;
-            let node = locals::node(base, factories, graph, node)?;
+            let node = locals::script(base, factories, graph, node)?;
             factories::script_bindings(candidate, graph, node, bindings, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::AddRowScript {
+            graph,
+            matrix,
+            row,
+            source,
+            reserve_names,
+        } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = locals::node(base, factories, graph, matrix)?;
+            let (id, state) = (batch.allocate()?, batch.allocate()?);
+            let script = factories::row_script(id, state, source, reserve_names)?;
+            factories::row(candidate, graph, node, row, Some(script), touched)?;
+            created.extend([EntityIdentity::of(id), EntityIdentity::of(state)]);
+            Ok(None)
+        }
+        ProjectOperation::RemoveRow { graph, matrix, row } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = locals::node(base, factories, graph, matrix)?;
+            factories::row(candidate, graph, node, row, None, touched)?;
             Ok(None)
         }
         ProjectOperation::SetSampleDefaults { sample, defaults } => {

@@ -108,6 +108,18 @@ impl PathLatencies {
     pub(crate) const fn compensation_history(&self) -> crate::quantities::PreparedBytes {
         self.compensation_history
     }
+    /// Count one line that the compiler adds ahead of a node of `scope`, one per instance.
+    fn count_line(&mut self, ir: &GraphIr, scope: crate::ir::ExecutionScope) -> u32 {
+        let instances = ir.scope_voice_instances(scope).get();
+        if scope.is_voice() {
+            self.voice_groups =
+                crate::quantities::RecordCount::measured(self.voice_groups.get().saturating_add(1));
+        }
+        self.compensation_records = crate::quantities::RecordCount::measured(
+            self.compensation_records.get().saturating_add(instances),
+        );
+        instances
+    }
     pub(crate) fn prepared_bytes(&self) -> u64 {
         (self.paths.len() as u64)
             .saturating_mul(size_of::<PathLatency>() as u64)
@@ -175,15 +187,7 @@ pub(crate) fn analyze(
             // The maximum above proves this subtraction is nonnegative.
             let skew = FrameCount::new(latest.as_u64() - arrival.as_u64());
             if align && skew != FrameCount::ZERO {
-                let instances = ir.scope_voice_instances(node.scope()).get();
-                if in_voice {
-                    result.voice_groups = crate::quantities::RecordCount::measured(
-                        result.voice_groups.get().saturating_add(1),
-                    );
-                }
-                result.compensation_records = crate::quantities::RecordCount::measured(
-                    result.compensation_records.get().saturating_add(instances),
-                );
+                let instances = result.count_line(ir, node.scope());
                 // Validated input identity; an output has only one cable and zero skew.
                 let channels = ir
                     .descriptor(kind)
@@ -261,6 +265,18 @@ pub(crate) fn analyze(
             *slot = Some(path);
         }
     }
+    // A delayed cable takes no part in the alignment. Its delay is the line that reads what
+    // the source left in its buffer, so it needs no history.
+    for edge in ir.edges().iter().filter(|edge| edge.is_delayed()) {
+        if let Some(scope) = ir.scope_of(edge.to().0) {
+            let _instances = result.count_line(ir, scope);
+        }
+        result.edges.push(EdgeLatency {
+            edge: edge.id(),
+            skew: FrameCount::ZERO,
+            compensation: FrameCount::QUANTUM,
+        });
+    }
     // Vec allocations must fit isize::MAX bytes, even when a profile permits u64::MAX.
     // Saturation here is a lower bound that necessarily exceeds the platform ceiling;
     // it cannot turn an unrepresentable history into an apparently fitting demand.
@@ -299,7 +315,7 @@ impl<'a> LatencyIndex<'a> {
             paths: vec![None; ir.nodes().len()],
         };
         for (position, edge) in ir.edges().iter().enumerate() {
-            if edge.domain() != SignalDomain::Event {
+            if edge.domain() != SignalDomain::Event && !edge.is_delayed() {
                 out.incoming.push((position, edge));
             }
         }

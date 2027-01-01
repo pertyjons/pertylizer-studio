@@ -201,7 +201,11 @@ fn graph(fold: bool) -> GraphIr {
         );
     if fold {
         builder = builder
-            .node(FOLD, IrNodeKind::StereoToMono, ExecutionScope::Global)
+            .node(
+                FOLD,
+                IrNodeKind::StereoToMono { side: None },
+                ExecutionScope::Global,
+            )
             .connect(
                 (BALANCE, PortId::FIRST),
                 (FOLD, PortId::FIRST),

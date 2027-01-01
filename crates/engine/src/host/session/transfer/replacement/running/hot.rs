@@ -111,9 +111,7 @@ impl SessionAudio {
         // Keep every fresh-generation serial/epoch/table and initial adoption debt.
         self.runtime.parameters.cancel_all();
         candidate.audio.renderer.inherit_input(&self.renderer);
-        if let Some(lfos) = candidate.running.lfos.as_ref() {
-            (candidate.audio.renderer).inherit_lfos(&self.renderer, lfos);
-        }
+        (candidate.audio.renderer).inherit_states(&self.renderer, &candidate.running.lasting);
         core::mem::swap(self, &mut candidate.audio);
         // Retain the old take with the installed owner until explicit cold removal.
         self.running_transition = true;

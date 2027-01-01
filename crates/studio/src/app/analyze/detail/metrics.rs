@@ -73,6 +73,12 @@ impl Selection {
             levels.primitives.clear();
         }
         Ok(Details {
+            timeline: Arc::new(timeline::Audio::new(
+                self,
+                &readings,
+                &mipmap,
+                spec.target_buckets,
+            )?),
             waveform: (mipmap, spec),
             wave,
             waterfall,
@@ -104,12 +110,7 @@ impl Selection {
         Ok(self
             .samples()?
             .iter()
-            .map(|&[l, r]| match channel {
-                Channel::Left => l,
-                Channel::Right => r,
-                Channel::Mid => (l + r) * 0.5,
-                Channel::Side => (l - r) * 0.5,
-            })
+            .map(|&pair| channel.value(pair))
             .collect())
     }
 }

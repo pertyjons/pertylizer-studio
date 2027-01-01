@@ -3,15 +3,15 @@
 YAMS is Pertylizer's bounded real-time scripting language. The same parser and
 bytecode VM serve four host-specific dialects:
 
-- a **Mod Matrix slot** computes one modulation depth with `out`;
+- a **Mod Matrix row** computes one modulation source with `out`;
 - a **Script** module runs one control-rate program with four CV inputs
-  (`in1..in4`) and one CV output (`out`);
+  (`in1..in4`) and four CV outputs (`out1..out4`);
 - an **AudioScript** module processes stereo audio once per sample;
 - a Note Grid **Script** node transforms one note event at a time.
 
 A Mod Matrix program reads modulation sources (other modules' outputs, MIDI
 macros, per-voice context), computes a single value, and assigns it to `out`.
-That value is the slot's modulation depth. The destination decides its unit: `1`
+That value times the amount of the row is the modulation. The destination decides its unit: `1`
 is 48 semitones for filter cutoff and LFO rate, 24 dB for amplifier and sampler
 level, and one unit of the parameter's own scale for most others. Slots are
 summed before the destination's law and range apply.
@@ -25,14 +25,11 @@ See [Control-port scripts](#control-port-scripts-the-script-module),
 [Note-event scripts](#note-event-scripts-the-notescripttransform-module) for
 the host-specific inputs, outputs, and restrictions.
 
-**What plays today.** Control and Audio Scripts can read macros, `sr`, `cr`,
-`first_sample` (audio), declared parameters, their inputs and bound modules. The
-other context variables (`gate`, `gate_on`, `age`, `note_hz`, `beat`,
-`bar_phase`, `tempo`, `playing`) and `pulse` compile, but playback refuses them.
-A control Script has one output, `out` or `out1`; `out2`..`out4` are refused.
-`out.right` needs a stereo AudioScript. Examples below that use a refused name
-are marked **not playable yet**. Note-event scripts have
-[their own rules](#note-event-scripts-the-notescripttransform-module).
+**What plays.** Control and Audio Scripts can read every name on this page, their declared
+parameters, their inputs and the modules that they are bound to. A Script module has four
+outputs, `out1`..`out4`, and `out` is the first of them. A Script in a Mod Matrix row has one
+output, which the amount of the row scales. `out.right` needs a stereo AudioScript. Note-event
+scripts have [their own rules](#note-event-scripts-the-notescripttransform-module).
 
 - **Host-defined evaluation rate.** Mod Matrix and Script programs run per voice
   at control rate (`cr`, typically a few hundred Hz); AudioScript runs per sample;
@@ -93,6 +90,7 @@ module_id  = name [ "-" instance ]      # instance defaults to 1 if omitted
 
 `lfo-1.out`, `env-2.out`. The member is usually an **output port** (`out`,
 `out1`, …), but it may also be a **parameter** (`flt-1.cutoff`, `flt-1.resonance`).
+Another Script is `scr-1`, with its outputs and the parameters that it declares.
 
 > **Parameter sources read the physical base value.** `flt-1.cutoff` reads hertz,
 > not `0..1`. Scale it yourself. Automation and modulation are not included
@@ -109,7 +107,6 @@ lookup table, for example a step sequencer on top of the `beat` transport
 variable:
 
 ```yams
-# Not playable yet: `beat`.
 arr seq = [0, 0.5, 1, 0.25, 0, 0.75, 0.5, 0]
 
 out = seq[floor(beat) % 8]      # one step per beat, wrapping every 8
@@ -256,13 +253,18 @@ the dialects that use them.
 | `age`       | seconds since note-on                                                                                                                                                                                                                                             |
 | `cr`        | **control** rate in Hz: the render rate / 64. **Not** the audio sample rate; at 48 kHz `cr` is 750, whatever the device buffer or the oversampling is                                                                                                             |
 | `sr`        | **audio sample** rate in Hz at which the script runs: the render rate, and in an audio-rate script times the oversampling of the instrument (48000, or 192000 with 4×). Use it to keep an audio-rate script portable instead of hardcoding a rate                                              |
-| `note_hz`   | the voice's current playing frequency in Hz — glide, pitch bend, and per-note vibrato included (not per-oscillator detune). AudioScript linearly reconstructs the block's start→end pitch per sample; a scripted oscillator tracks it with `phasor(note_hz)`, more faithfully than `mtof(note)` (which sees only the raw note number) |
+| `note_hz`   | the voice's current playing frequency in Hz — glide, pitch bend, and per-note vibrato included (not per-oscillator detune). A scripted oscillator tracks it with `phasor(note_hz)`, more faithfully than `mtof(note)` (which sees only the raw note number) |
 | `beat`      | absolute transport position in beats (grows unbounded; `sin(beat * tau)` is a tempo-locked sine)                                                                                                                                                                  |
-| `bar_phase` | phase within the current bar, `0..1` (4/4); wraps every bar                                                                                                                                                                                                       |
+| `bar_phase` | phase within the current bar, `0..1`; wraps every bar                                                                                                                                                                                                                  |
 | `tempo`     | transport tempo in BPM (`tempo / 60` is beats per second)                                                                                                                                                                                                         |
 | `playing`   | `1` while the transport is running, else `0`                                                                                                                                                                                                                      |
 
-Playback accepts only `cr` and `sr` from this table today.
+All of these hold for a block of 64 samples. A note is there for a Script from the first block
+after it starts, with all its values at once: `gate_on`, `age`, `gate`, `note_hz` and the macros.
+In an AudioScript `age` counts every sample, and `gate_on` is `1` for one sample.
+
+`beat` is where the song is. When a key or a pattern plays on its own it counts from the start,
+and `playing` is `0`. `bar_phase` needs a song that keeps one meter.
 
 The transport vars (`beat`, `bar_phase`, `tempo`, `playing`) are global —
 every voice sees the same value each block — and are meant for tempo-synced
@@ -334,8 +336,10 @@ declared in the header — see [Arrays](#arrays--const-lookup-tables).
 | `delay_read(d, tap)` | causal linear-interpolated read from declared delay line `d` at `tap` samples in `[1, N]` (pre-write history; unwritten taps return `0`). **AudioScript only** |
 | `delay_write(d, x)`  | statement staging sanitized `x` into declared delay line `d` at end-of-sample commit (exactly one `delay_write` per declared line). **AudioScript only** |
 
-**Per-voice state.** Each voice gets its own register file. State resets on
-note-on so a reused/stolen voice never leaks the previous note. **Exception:**
+**Per-voice state.** Each voice gets its own register file. A voice that is taken
+from a sounding note starts with new state. One that was free goes on with its
+own, so a slow `phasor` runs on between notes; start what belongs to a note with
+`gate_on` or `first_sample`. **Exception:**
 `rand`/`white`/`rand_smooth` *re-seed* (not zero) from
 `hash(global_seed, voice_index)`, so simultaneous voices stay decorrelated
 (stereo width) yet retriggers are deterministic.
@@ -490,8 +494,7 @@ The rules you'll notice:
 
 ## Examples
 
-All of these parse and compile. Those marked **not playable yet** use a name that
-playback refuses. The first batch is taken from the bundled
+All of these parse and compile. The first batch is taken from the bundled
 **"YAMS Script Demo"** example project.
 
 ```yams
@@ -523,7 +526,6 @@ out = velocity > 0.7 ? lfo2 : lfo2 * 0.2
 
 ```yams
 # Slow auto-pan that widens as the note ages (smoothstep ramps it in over 1.5 s).
-# Not playable yet: `age`.
 out = sin(phasor(0.3) * tau) * smoothstep(0, 1.5, age)
 ```
 
@@ -560,7 +562,6 @@ out = clamp(env * depth + lfo * 0.1, 0, 1)
 
 ```yams
 # Stateful: smoothed mod wheel plus a per-note random offset latched at note-on.
-# Not playable yet: `gate_on`.
 out = lag(mod_wheel, 50ms) + sah(white(), gate_on) * 0.3
 ```
 
@@ -586,10 +587,9 @@ out = wave * depth + in1
 ```
 
 At least one output assignment is required, and each output may be assigned at
-most once. The compiler also accepts `out2`, `out3` and `out4`, but playback
-refuses them. The inputs and numbered outputs are compile errors in an
-AudioScript program. Add another Script module when independent program state or
-more outputs are needed.
+most once. An output that the program does not write is `0`. The inputs and
+numbered outputs are compile errors in an AudioScript program. Add another
+Script module when independent program state or more outputs are needed.
 
 ---
 
@@ -597,8 +597,8 @@ more outputs are needed.
 
 Open **Edit source** on a Script's card, or the source field of a Note Grid
 Script. The host selects the dialect. Studio shows errors with line and column.
-**Apply** stores the text as you wrote it. A Script in a Mod Matrix slot has no
-editor yet.
+**Apply** stores the text as you wrote it. **Edit source** on a Mod Matrix row opens the
+Script of that row.
 
 ---
 
@@ -629,8 +629,12 @@ Everything above runs at **control rate** (one eval per block) and writes a
 *modulation offset*. The **AudioScript** module runs the *same language* at the
 **audio sample rate** — one eval per sample — and writes *audio*. That makes
 per-sample DSP scriptable: waveshapers/folders, bitcrusher, ring-mod, custom
-IIR/feedback filters. It's a per-voice graph node with audio inputs `in_l` and
-`in_r` and one stereo output `out`, wired by hand like any other module.
+IIR/feedback filters. It's a per-voice graph node, wired by hand like any other
+module. A mono AudioScript has one audio input `in` and one output `out`. A stereo
+one has the inputs `in`, `in_l` and `in_r`, where a cable to `in_l` or `in_r`
+replaces that side of `in`, and the outputs `out`, `out_l` and `out_r`. `out` has
+both channels and can go to another stereo AudioScript or to the Stereo Output;
+`out_l` and `out_r` have one each and can go to any audio input.
 
 Audio-rate scripts unlock four extra pieces of grammar (compile errors in a
 control-rate script):
@@ -639,7 +643,7 @@ control-rate script):
   (Mono `in` aliases the left channel; underscores because `-` is the subtract
   operator.) These tick **every sample**; all other sources (macros, context
   vars, module addresses) are resolved **once per block** and held constant.
-- **`first_sample`** — `1.0` only at sample 0 of the note, `0.0` after. The
+- **`first_sample`** — `1.0` only at the first sample of the note, with `gate_on`, `0.0` after. The
   audio-rate one-shot: use it to seed feedback state once.
 - **`out.left` / `out.right`** — write the two output channels independently. A
   bare `out = expr` is mono (duplicated to both). Use one form or the other, not
@@ -669,7 +673,6 @@ out.right = m - s * 1.5
 
 ```yams
 # Scripted saw oscillator — `note_hz` tracks glide/bend, `phasor` is SR-portable
-# Not playable yet: `note_hz`.
 out = phasor(note_hz) * 2 - 1
 ```
 
