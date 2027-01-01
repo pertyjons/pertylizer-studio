@@ -171,6 +171,8 @@ pub const STEREO_TO_MONO: Kernel = Kernel(stereo_to_mono);
 pub const CHANNEL: Kernel = Kernel(channel);
 /// The explicit sum's kernel: the summed region, unchanged (`SOUND-INV-031`).
 pub const MIX: Kernel = Kernel(mix);
+/// The line of a cable that closes a circle (`SOUND-INV-036`).
+pub const FEEDBACK: Kernel = Kernel(feedback);
 /// The balance stage's kernel (`SOUND-INV-032`).
 pub const BALANCE: Kernel = Kernel(balance);
 /// The trim's kernel (`SOUND-INV-032`).
@@ -510,6 +512,7 @@ pub enum PreparedNode {
         seed: crate::script::ScriptSeed,
         rate: f32,
         delay_frames: usize,
+        scope: Option<crate::ir::ExecutionScope>,
     },
     /// A declared controller source.
     Controller {
@@ -517,6 +520,10 @@ pub enum PreparedNode {
     },
     /// A declared per-occurrence source.
     NoteSource,
+    /// The sounding frequency of a note, with the glide of its instrument.
+    NoteFrequency {
+        glide: crate::voice::PreparedPitchGlide,
+    },
     /// Zeros.
     Silence,
     /// One level on every sample.
@@ -1184,6 +1191,12 @@ pub enum PreparedNode {
         /// The line's length in frames; zero is a pass-through.
         frames: usize,
     },
+    /// The line of a cable that closes a circle (`SOUND-INV-036`).
+    Feedback,
+    /// One side of a stereo signal, or half the sum of both.
+    StereoToMono {
+        side: Option<crate::script::ScriptChannel>,
+    },
     /// A two-pole low-pass, as the four coefficients its integrators read.
     ///
     /// The corner frequency and the quality factor are **gone** by this point: they were
@@ -1374,8 +1387,16 @@ pub enum NodeState {
         registers: perty_script::RegisterFile,
         seed: crate::script::ScriptSeed,
         reset_pending: bool,
+        start_pending: bool,
         voice: crate::script::ScriptVoiceId,
         first_sample: bool,
+        /// Evaluated frames since the note began.
+        age: crate::time::FrameCount,
+    },
+    /// A note's sounding frequency.
+    NoteFrequency {
+        pitch: Hertz,
+        glide: crate::voice::PitchGlideState,
     },
     /// A node that keeps nothing between quanta.
     Stateless,
@@ -1657,6 +1678,8 @@ pub enum NodeState {
         /// Frames written since the last logical reset, bounded by the line length.
         valid: usize,
     },
+    /// How many frames of the next quantum come from before the last reset.
+    Feedback { stale: usize },
     /// An LFO's phase and deterministic random state (`SOUND-INV-027`, ADR-0104 Stage 6).
     Lfo(LfoState),
     /// A sampler's playback, held between quanta (ADR-0026).
@@ -1854,8 +1877,14 @@ impl NodeState {
                 ),
                 seed: seed.for_voice(crate::script::ScriptVoiceId::ZERO),
                 reset_pending: false,
+                start_pending: false,
                 voice: crate::script::ScriptVoiceId::ZERO,
                 first_sample: true,
+                age: crate::time::FrameCount::ZERO,
+            },
+            PreparedNode::NoteFrequency { .. } => Self::NoteFrequency {
+                pitch: Hertz::ZERO,
+                glide: Default::default(),
             },
             PreparedNode::Sine { frequency, .. } => Self::Sine {
                 phase: 0.0,
@@ -1894,7 +1923,7 @@ impl NodeState {
             PreparedNode::LaneGate { .. } => Self::LaneGate { lane: 0.0 },
             PreparedNode::Channel { muted, .. } => Self::Channel { muted: *muted },
             PreparedNode::VectorMixer { .. } => Self::Stateless,
-            PreparedNode::Mix => Self::Stateless,
+            PreparedNode::Mix | PreparedNode::StereoToMono { .. } => Self::Stateless,
             PreparedNode::Balance { muted, .. } => Self::Balance { muted: *muted },
             PreparedNode::Phaser { .. } => Self::Phaser {
                 stages: [[crate::dsp::AllpassState::ZERO; 2]; 6],
@@ -2079,6 +2108,7 @@ impl NodeState {
             },
             PreparedNode::Decimator(_) => Self::Decimator(Default::default()),
             PreparedNode::Latency { .. } => Self::Latency { write: 0, valid: 0 },
+            PreparedNode::Feedback => Self::Feedback { stale: 0 },
             PreparedNode::Compressor { .. } => Self::Compressor {
                 envelope: COMPRESSOR_SILENCE_DB,
                 filtered: 0.0,
@@ -2335,6 +2365,7 @@ impl NodeState {
             | Self::Sum { .. }
             | Self::Lfo { .. }
             | Self::Script { .. }
+            | Self::NoteFrequency { .. }
             | Self::Phaser { .. }
             | Self::Univibe { .. }
             | Self::Flanger { .. }
@@ -2385,6 +2416,7 @@ impl NodeState {
             | Self::Delay { .. }
             | Self::Decimator(_)
             | Self::Latency { .. }
+            | Self::Feedback { .. }
             | Self::Compressor { .. }
             | Self::Mixer(..)
             | Self::Stateless => None,
@@ -2616,6 +2648,9 @@ pub(crate) fn authored_value(
         | PreparedNode::SoftClip
         | PreparedNode::HardClamp
         | PreparedNode::Decimator(_)
+        | PreparedNode::NoteFrequency { .. }
+        | PreparedNode::Feedback
+        | PreparedNode::StereoToMono { .. }
         | PreparedNode::Latency { .. } => None,
         PreparedNode::Controller { .. } | PreparedNode::NoteSource => Some(ParameterValue::ZERO),
         PreparedNode::Silence
@@ -3023,6 +3058,18 @@ pub fn control_constant(prepared: &PreparedNode, _state: &mut NodeState, io: &mu
     io.out.fill(value.as_f32());
 }
 
+/// The tempo in BPM at a frame, or `fallback` where no tempo map reaches.
+fn tempo_at(
+    timeline: crate::time::QuantumTimeline<'_>,
+    frame: usize,
+    sample_rate: f32,
+    fallback: f64,
+) -> f64 {
+    timeline
+        .beat_period(frame, sample_rate)
+        .map_or(fallback, |period| 60.0 / period)
+}
+
 /// Transport-derived control signal (beat phase, bar phase, normalized tempo, or beats).
 pub fn transport_clock(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::TransportClock {
@@ -3055,11 +3102,11 @@ pub fn transport_clock(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
                 (beats / *bar_beats).rem_euclid(1.0) as f32
             }
             crate::ir::TransportClockSource::Tempo => {
-                let bpm = io
-                    .timeline
-                    .beat_period(frame, *sample_rate)
-                    .map_or(*fallback_bpm, |period| 60.0 / period);
-                ((bpm - 20.0) / 280.0).clamp(0.0, 1.0) as f32
+                ((tempo_at(io.timeline, frame, *sample_rate, *fallback_bpm) - 20.0) / 280.0)
+                    .clamp(0.0, 1.0) as f32
+            }
+            crate::ir::TransportClockSource::BeatsPerMinute => {
+                tempo_at(io.timeline, frame, *sample_rate, *fallback_bpm) as f32
             }
             crate::ir::TransportClockSource::PositionBeats => beats as f32,
         };
@@ -4123,11 +4170,15 @@ pub fn monitor(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo
 /// The wider sum preserves both finite extreme values and subnormal dual-mono
 /// inputs. Round to f32 once; do not clamp, compensate gain or retain state.
 /// The declaration requires Stereo input, Mono output and separate arena regions.
-pub fn stereo_to_mono(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
+pub fn stereo_to_mono(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     let InputBuffer::Patched(source) = io.inputs[0] else {
         // Unpatched means silence. In-place cannot be admitted across these layouts.
         io.out.fill(0.0);
         return;
+    };
+    let side = match prepared {
+        PreparedNode::StereoToMono { side } => *side,
+        _ => None,
     };
     for (frame, sample) in io.out.iter_mut().enumerate() {
         let offset = frame.saturating_mul(2);
@@ -4140,7 +4191,11 @@ pub fn stereo_to_mono(_prepared: &PreparedNode, _state: &mut NodeState, io: &mut
             reason = "a finite f32 mean fits f32; round once"
         )]
         let mono = ((f64::from(left) + f64::from(right)) * 0.5) as f32;
-        *sample = mono;
+        *sample = match side {
+            Some(crate::script::ScriptChannel::Left) => left,
+            Some(crate::script::ScriptChannel::Right) => right,
+            None => mono,
+        };
     }
 }
 
@@ -6624,6 +6679,48 @@ pub fn latency(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     *write = position;
 }
 
+/// A cable that closes a circle (`SOUND-INV-036`). Its source runs later, so the buffer still
+/// holds the quantum before. A circle can grow without end, so each turn is held in range and
+/// a sample that is no number becomes silence. A voice that is reset does not hear what it
+/// gave before.
+pub fn feedback(_prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (NodeState::Feedback { stale }, InputBuffer::Patched(source)) = (state, io.inputs[0])
+    else {
+        io.out.fill(0.0);
+        return;
+    };
+    let channels = io.channels.channels().max(1);
+    let frames = io.out.len() / channels;
+    let (mut first, mut last) = (None, None);
+    for control in io.controls {
+        let scalar = control.scalar();
+        if scalar.is_some_and(|scalar| matches!(scalar.control, ControlIndex::RESET)) {
+            last = Some(control.frame());
+            first = first.or(last);
+        }
+    }
+    let heard = *stale..first.unwrap_or(frames);
+    // A mono source reaches both channels of a stereo input.
+    let width = if source.len() < io.out.len() {
+        1
+    } else {
+        channels
+    };
+    for (index, sample) in io.out.iter_mut().enumerate() {
+        let frame = index / channels;
+        let value = source.get(frame * width + index % channels % width);
+        *sample = match value {
+            // The bound is far above any level a voice has use for, and far below where the
+            // modules of one turn could reach infinity.
+            Some(value) if heard.contains(&frame) => {
+                finite_or_zero(*value).clamp(-1_000_000.0, 1_000_000.0)
+            }
+            _ => 0.0,
+        };
+    }
+    *stale = last.unwrap_or(0);
+}
+
 /// One buffer copied into another.
 pub fn copy(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let source = io.inputs[0];
@@ -6925,6 +7022,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             && loop_end > loop_start;
         let reflecting = looping && *direction == crate::sample::PlayDirection::PingPong;
         let loop_len = loop_end.saturating_sub(loop_start);
+        // A reflection does not jump, so it has no seam to fade.
         let crossfade = if looping && !reflecting {
             loop_region
                 .map_or(0, |region| region.crossfade().as_index())
@@ -7336,6 +7434,31 @@ fn sampler_rate(
     }
 }
 
+/// The frequency that a voice sounds at, in hertz.
+pub fn note_frequency(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::NoteFrequency { glide: prepared },
+        NodeState::NoteFrequency { pitch, glide },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let mut next = 0;
+    for (frame, sample) in io.out.iter_mut().enumerate() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                (*pitch, *glide) = (Hertz::ZERO, Default::default());
+            } else if event.control == SAMPLER_PITCH {
+                *pitch = Hertz::new(event.value.as_f32().max(0.0)).unwrap_or(Hertz::ZERO);
+                glide.set_target(*pitch, *prepared);
+            }
+        }
+        *sample = glide
+            .next_sample_articulated(*pitch, *prepared, io.timeline.pitch_sample(frame))
+            .as_f32();
+    }
+}
+
 /// Emit the centrally resolved source value. No controller or note composition in kernels.
 pub fn control_source(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
     io.out.fill(slot(io, 0, 0.0));
@@ -7349,6 +7472,8 @@ pub fn modulation_amount(prepared: &PreparedNode, _: &mut NodeState, io: &mut No
 }
 /// The source's sole quantum-rate control.
 pub const SOURCE_VALUE: ControlIndex = ControlIndex::new(0);
+/// A note's sounding frequency.
+pub const NOTE_FREQUENCY: Kernel = Kernel(note_frequency);
 /// Stateless control-source kernel.
 pub const CONTROL_SOURCE: Kernel = Kernel(control_source);
 /// Runs [`modulation_amount`].

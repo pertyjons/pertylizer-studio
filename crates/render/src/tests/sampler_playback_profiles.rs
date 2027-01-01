@@ -301,27 +301,27 @@ fn unsupported_authored_profiles_reopen_unchanged_and_refuse_by_their_actual_cau
             .crossfade(),
         SampleFrameLength::new(2)
     );
+}
 
-    // Nonzero crossfade on PingPong Loop refuses explicitly instead of silently dropping crossfade.
-    let pingpong_crossfade = snapshot(
+#[test]
+fn ping_pong_plays_the_whole_loop_and_ignores_its_crossfade() {
+    let crop = SampleRegion::new(SampleFrame::new(1), SampleFrame::new(7)).unwrap();
+    let looping = SampleLoop::new(
+        SampleRegion::new(SampleFrame::new(2), SampleFrame::new(6)).unwrap(),
+        SampleFrameLength::new(2),
+    );
+    let snapshot = snapshot(
         PlayDirection::PingPong,
         SamplerPlayMode::Loop,
         crop,
-        Some(valid_looping),
+        Some(looping),
         UnitValue::try_from(0.0).unwrap(),
     );
-    assert!(matches!(
-        sampler_core_bridge::lower(
-            &pingpong_crossfade,
-            node(&pingpong_crossfade),
-            &pingpong_crossfade.document().data().tunings[0],
-            super::host(),
-            PreparedBytes::measured(32)
-        ),
-        Err(sampler_core_bridge::BridgeError::Unsupported(
-            "loop crossfade law"
-        ))
-    ));
+    let indices = std::iter::once(1).chain([2, 3, 4, 5, 4, 3].into_iter().cycle());
+    assert_audio(
+        &snapshot,
+        &released(indices.take(514).map(|index| PCM[index])),
+    );
 }
 
 #[test]

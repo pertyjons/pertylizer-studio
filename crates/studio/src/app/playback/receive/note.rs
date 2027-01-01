@@ -67,7 +67,7 @@ impl State {
                 }
                 self.warning.set(reason)?;
                 return self.live.set(format!(
-                    "Loop · {note} · playing the notes from before the last change"
+                    "Loop · {note} · playing on as before the last change"
                 ));
             }
             Event::Heard(played) => {
@@ -98,6 +98,10 @@ impl State {
                 return self.live.set(self.followed(revision).unwrap_or_else(|| {
                     format!("Settings · revision {}", revision.ordinal().as_u64())
                 }));
+            }
+            Event::SettingsRefused(reason) => {
+                self.warning.set(reason)?;
+                return (self.live).set(format!("{note} · playing on as before the last change"));
             }
             Event::KeyRefused(reason) => return self.warning.set(reason),
             Event::Prepared(rate, targets, warning) => {

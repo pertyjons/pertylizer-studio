@@ -78,7 +78,7 @@ fn other(field: &Value) -> Option<Value> {
 }
 
 /// The hardest step between two neighbouring frames.
-fn step(pcm: &[f32]) -> f32 {
+pub(super) fn step(pcm: &[f32]) -> f32 {
     let pairs = pcm.iter().zip(pcm.iter().skip(2));
     pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
 }

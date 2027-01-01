@@ -118,6 +118,22 @@ pub(super) fn node(
     }
     Ok(node)
 }
+/// A Script that is a module, or that a row of a Mod Matrix has.
+pub(super) fn script(
+    base: &ProjectDocument,
+    registry: &factories::FactoryState,
+    graph: GraphId,
+    target: NodeTarget,
+) -> Result<NodeId, EditError> {
+    match target {
+        NodeTarget::Existing(id)
+            if (base.dsp_graph(graph)).is_some_and(|graph| graph.script(id).is_some()) =>
+        {
+            Ok(id)
+        }
+        target => node(base, registry, graph, target),
+    }
+}
 pub(super) fn edit(
     candidate: &mut ProjectCandidate,
     base: &ProjectDocument,

@@ -1090,8 +1090,9 @@ impl RenderLimits {
                 SlotCount::limit(16)?,
                 SlotCount::limit(256)?,
                 SlotCount::limit(4)?,
-                SlotCount::limit(16)?,
-                SlotCount::limit(16)?,
+                // Every row of a full Mod Matrix takes two, and two matrices fit.
+                SlotCount::limit(256)?,
+                SlotCount::limit(256)?,
             )?,
             CostBudget::new(CostRatio::limit(0.15)?)?,
         )

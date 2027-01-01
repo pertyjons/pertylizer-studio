@@ -29,6 +29,7 @@ use perty_project::{
     document::{InstrumentInstance, ProjectCandidate},
     graph::NodeDefinition,
     identity::{InstrumentId, NodeId},
+    mod_matrix::ControlScriptNode,
 };
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
@@ -78,11 +79,11 @@ pub(crate) struct Palette {
     pub(in crate::app) queued: Rc<std::cell::Cell<bool>>,
 }
 
-/// The entries that edits add to and remove from lists: the rows of each Mod Matrix and the
-/// segments that each MSEG plays. With them, what the output hears through those rows. Cards
-/// and their menus are built for both.
+/// The entries that edits add to and remove from lists: the rows of each Mod Matrix, with
+/// their Scripts, and the segments that each MSEG plays. With them, what the output hears
+/// through those rows. Cards and their menus are built for both.
 type Entries = (
-    Vec<(NodeId, Vec<usize>)>,
+    Vec<(NodeId, Vec<(usize, Option<NodeId>)>)>,
     perty_render::owned_patch::Audible,
 );
 
@@ -92,9 +93,12 @@ pub(in crate::app) fn entries(instrument: &InstrumentInstance) -> Entries {
         .filter_map(|node| {
             let entries = match &node.definition {
                 NodeDefinition::ModMatrix(matrix) => (matrix.slots().iter())
-                    .map(|slot| slot.position.index())
+                    .map(|slot| {
+                        let script = slot.script.as_ref().map(ControlScriptNode::id);
+                        (slot.position.index(), script)
+                    })
                     .collect(),
-                NodeDefinition::Mseg(mseg) => vec![mseg.active_count().as_u8().into()],
+                NodeDefinition::Mseg(mseg) => vec![(mseg.active_count().as_u8().into(), None)],
                 _ => return None,
             };
             Some((node.id, entries))
@@ -127,7 +131,7 @@ impl Editing {
 }
 
 /// Apply's outcome, with the Script it was for.
-type Feedback = Option<(Editing, String)>;
+pub(super) type Feedback = Option<(Editing, String)>;
 
 pub(in crate::app) mod creation;
 

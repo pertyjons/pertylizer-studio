@@ -136,22 +136,6 @@ fn invocations(grid: &ModGridDefinition) -> GridInvocations<'_> {
     }
 }
 
-fn resolve_transport_bar_beats(
-    snapshot: &ProjectSnapshot,
-    source: ModTransportSource,
-) -> Lowered<perty_engine::ir::BarBeats> {
-    if !matches!(source, ModTransportSource::BarPhase) {
-        return Ok(perty_engine::ir::BarBeats::FOUR_FOUR);
-    }
-    let transport = &snapshot.document().data().transport;
-    if !transport.meter_changes.is_empty() {
-        return Err(ModGridRefusal::MeterChange.into());
-    }
-    let num = f64::from(transport.default_meter.numerator.as_u16());
-    let den = f64::from(transport.default_meter.denominator.as_u16());
-    Ok(checked(perty_engine::ir::BarBeats::new(num * 4.0 / den))?)
-}
-
 /// Whether a signal from one module arrives at the other.
 fn leads_to(cables: &[(NodeId, NodeId)], from: NodeId, to: NodeId) -> bool {
     let mut reached = vec![from];
@@ -193,16 +177,8 @@ fn module(
                 ModTransportSource::Tempo => TransportClockSource::Tempo,
                 ModTransportSource::PositionBeats => TransportClockSource::PositionBeats,
             };
-            let tempo = clock_tempo(&data.transport, node.id)?;
-            let bar_beats = resolve_transport_bar_beats(snapshot, *source)?;
-            (
-                IrNodeKind::TransportClock {
-                    source: src,
-                    tempo,
-                    bar_beats,
-                },
-                None,
-            )
+            let kind = transport_clock(&data.transport, src)?.ok_or(ModGridRefusal::MeterChange)?;
+            (kind, None)
         }
         ModGridConfig::MidiCc { cc, channel, .. } => {
             require_omni(channel)?;
@@ -263,20 +239,24 @@ pub(super) fn emit(
                         continue;
                     }
                 };
-                let core_id = CoreNode::new(*next);
-                *next = next
-                    .checked_add(1)
-                    .ok_or(Fault::Overflow("mod grid node address"))?;
+                let core_id = take_address(next, "mod grid node address")?;
+                // A track that is listed again gives an equal run, which needs no identity.
+                builder = if first {
+                    let id = signals::module_identity(snapshot, node.id, assigned_track)?;
+                    builder.derived_node(core_id, id, kind, ExecutionScope::Global)
+                } else {
+                    builder.node(core_id, kind, ExecutionScope::Global)
+                };
                 let mut heard = None;
                 if let Some(tapped) = tap_source {
-                    let downmix_id = CoreNode::new(*next);
-                    *next = next
-                        .checked_add(1)
-                        .ok_or(Fault::Overflow("mod grid downmix node address"))?;
+                    let downmix_id = take_address(next, "mod grid downmix node address")?;
                     heard = Some(downmix_id);
                     builder = builder
-                        .node(downmix_id, IrNodeKind::StereoToMono, ExecutionScope::Global)
-                        .node(core_id, kind, ExecutionScope::Global)
+                        .node(
+                            downmix_id,
+                            IrNodeKind::StereoToMono { side: None },
+                            ExecutionScope::Global,
+                        )
                         .connect(
                             (tapped, PortId::FIRST),
                             (downmix_id, PortId::FIRST),
@@ -287,14 +267,6 @@ pub(super) fn emit(
                             (core_id, PortId::FIRST),
                             SignalDomain::Audio,
                         );
-                } else {
-                    builder = builder.node(core_id, kind, ExecutionScope::Global);
-                }
-                if first && is_lfo(&node.config) {
-                    let lfo = signals::lfo_identity(snapshot, node.id, assigned_track)?;
-                    if derived.insert(lfo, core_id).is_some() {
-                        return Err(Fault::ProjectGraph("duplicate Mod Grid LFO identity"));
-                    }
                 }
                 for (_, port) in module_outlets(&node.config).iter().filter(|_| observed) {
                     let signal = signals::identity(snapshot, node.id, *port, assigned_track)?;

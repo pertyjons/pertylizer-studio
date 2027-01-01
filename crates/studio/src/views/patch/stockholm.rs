@@ -13,7 +13,7 @@ use crate::{
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 use perty_project::{
-    authoring::presentation::PortDirection,
+    authoring::presentation::{self, PortDirection},
     document::InstrumentInstance,
     editor::NodeLayout,
     graph::{GraphEdge, GraphEndpoint, NodeDefinition},
@@ -28,7 +28,9 @@ fn signals(sockets: &BTreeMap<NodeId, Vec<Socket>>, edges: &[&GraphEdge]) -> Vec
     let declared = |ep: &GraphEndpoint, side: PortDirection| {
         sockets.get(&ep.node).and_then(|list| {
             list.iter()
-                .find(|s| s.name == ep.port.as_str() && s.port.direction == side)
+                .find(|s| {
+                    s.name == presentation::socket_key(ep.port.as_str()) && s.port.direction == side
+                })
                 .map(|s| s.port.signal)
         })
     };
@@ -139,7 +141,12 @@ pub(crate) fn instrument(
             let list = sockets.entry(ep.node).or_default();
             Ok(Endpoint::new(
                 ep.node,
-                land(list, ep.port.as_str(), side, signal)?,
+                land(
+                    list,
+                    presentation::socket_key(ep.port.as_str()),
+                    side,
+                    signal,
+                )?,
             ))
         };
         let from = end(&edge.from, PortDirection::Output)?;

@@ -169,6 +169,8 @@ pub(super) enum Event {
     Applied,
     /// A held key plays on with the settings of this project.
     SettingsTaken(ProjectSnapshot),
+    /// A held key sounds as before the last change, for this reason.
+    SettingsRefused(String),
     Prepared(
         DeviceSampleRate,
         BTreeSet<LiveParameterTarget>,

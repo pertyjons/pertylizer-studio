@@ -3,7 +3,7 @@ use super::{Error, GraphDefinition, Offer, script};
 use crate::icons::Icons;
 use pert_ui::{DescribeContext, ReadSignal, Signal, TextArea, TextStyle, prelude::*};
 use pert_ui_extras::document::{CompletionTrigger, Document, DocumentCompletion, TextDocument};
-use perty_project::scripts::{ScriptDefinition, ScriptDomain};
+use perty_project::scripts::ScriptDefinition;
 use perty_script::{
     MAX_SOURCE_LEN,
     completion::{Cursor, Dialect, ModuleMember, complete},
@@ -35,12 +35,10 @@ pub(super) fn addresses(
     }
     let mut addresses = Vec::new();
     for offer in offers {
-        let Some((id, member)) = offer.member() else {
-            continue;
-        };
+        let (id, member) = &offer.member;
         // A menu target may be valid but impossible to spell in YAMS,
         // such as the "out" keyword used as a stereo module prefix.
-        if let Some(&(prefix, instance)) = modules.get(&id)
+        if let Some(&(prefix, instance)) = modules.get(id)
             && let Ok(address) = ModuleMember::new(prefix, instance, member)
         {
             addresses.push(address);
@@ -121,6 +119,7 @@ pub(super) struct Source {
 pub(super) fn source(
     cx: &DescribeContext<'_>,
     definition: &ScriptDefinition,
+    dialect: Dialect,
     graph: &GraphDefinition,
     offers: &[Offer],
     name: &str,
@@ -140,11 +139,6 @@ pub(super) fn source(
             field,
             draft: draft.read_only(),
         });
-    };
-    let dialect = match definition.domain() {
-        ScriptDomain::Control => Dialect::Control,
-        ScriptDomain::AudioMono => Dialect::AudioMono,
-        ScriptDomain::AudioStereo => Dialect::AudioStereo,
     };
     let addresses = addresses(graph, offers)?;
     let document = cx.signal(document);

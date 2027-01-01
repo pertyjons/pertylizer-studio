@@ -5,6 +5,7 @@ mod driven;
 mod fault;
 mod limits;
 mod lower;
+mod order;
 mod program;
 mod route;
 mod send_chains;
@@ -84,15 +85,45 @@ type Result<T> = std::result::Result<T, Fault>;
 
 fn clock_tempo(
     transport: &perty_project::transport::Transport,
-    _node: NodeId,
 ) -> Result<perty_engine::tempo::Bpm> {
     checked(perty_engine::tempo::Bpm::try_from(
         transport.default_tempo.as_f64(),
     ))
 }
+
+/// The next free execution address. `what` names it when there is none left.
+fn take_address(next: &mut u32, what: &'static str) -> Result<CoreNode> {
+    let address = CoreNode::new(*next);
+    *next = next.checked_add(1).ok_or(Fault::Overflow(what))?;
+    Ok(address)
+}
+
+/// A clock that follows the song, or none for the bar in a song that changes meter.
+fn transport_clock(
+    transport: &perty_project::transport::Transport,
+    source: perty_engine::ir::TransportClockSource,
+) -> Result<Option<IrNodeKind>> {
+    use perty_engine::ir::{BarBeats, TransportClockSource};
+    let bar_beats = if source == TransportClockSource::BarPhase {
+        if !transport.meter_changes.is_empty() {
+            return Ok(None);
+        }
+        let meter = transport.default_meter;
+        checked(BarBeats::new(
+            f64::from(meter.numerator.as_u16()) * 4.0 / f64::from(meter.denominator.as_u16()),
+        ))?
+    } else {
+        BarBeats::FOUR_FOUR
+    };
+    Ok(Some(IrNodeKind::TransportClock {
+        source,
+        tempo: clock_tempo(transport)?,
+        bar_beats,
+    }))
+}
 mod native_kinds;
 mod scripts;
-pub use scripts::script_parameter_binding;
+pub use scripts::{is_matrix_source, script_parameter_binding, script_signal_bindings};
 
 fn compile_route(
     snapshot: &ProjectSnapshot,

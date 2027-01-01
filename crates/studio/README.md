@@ -565,7 +565,7 @@ scroll the controls below it horizontally or vertically.
 - **Loop** accepts start, exclusive end and crossfade in frames. **Find loop**
   suggests bounds. **Audition loop** previews the proposed loop
   at source pitch and unity gain. Crossfade may cover at most half the loop.
-  Use zero for ping-pong playback. Apply the root with or without a loop.
+  It has no effect on ping-pong playback. Apply the root with or without a loop.
 - **Defaults** shows format, duration, MIDI root and links to the zones using
   the sample. Applying defaults affects sample audition and new zones.
   Existing zones retain their playback settings.
@@ -763,13 +763,13 @@ With A4 held, drag **Cutoff** on filter 43. Listen while moving the dial.
 The footer shows the frequency confirmed by the renderer. Press **Escape**
 during the drag to restore the current project value, or release to commit
 the entire gesture as one undo step. Undo and redo follow the held voice too. Cutoff must
-stay below half the output sample rate (24 kHz at 48 kHz). A valid project edit
-outside that preview range is retained and preview stops with a diagnostic.
-**Panic** stops preview immediately. Hiding or detaching the keyboard, replacing
-the project or changing its modules, cables or notes also cancels the gesture. Press
-again to prepare the updated patch. Other settings of the instrument change under the
-held note, also a choice such as the waveform. The few that need new memory, such as
-the table of a wavetable, stop it.
+stay below half the output sample rate (24 kHz at 48 kHz). If an edit cannot be played,
+the project keeps it, the held note goes on as before it, and the status bar tells why.
+**Panic** stops preview immediately. Hiding or detaching the keyboard or replacing
+the project also cancels the gesture. Settings of the instrument change under the held
+note, also a choice such as the waveform. A change of modules or cables, and the few
+settings that need new memory, such as the table of a wavetable, start it again while
+the effects ring on.
 
 From the repository root, render a single MIDI key from a native archive
 without an audio device. For example, for instrument ID 23 and A4 run
@@ -868,14 +868,15 @@ already in the song.
 Loop plays note expression, ornaments, automatic lengths and Note Grids as the
 arrangement does. It needs a pattern without automation or node slots.
 A note with an automatic length lasts to the end of the loop.
-If a change cannot be played, the loop goes on with the notes from before it, and
+If a change cannot be played, the loop goes on as before it, and
 the status bar tells why. Velocity zero is silent. Notes may overlap at one
 pitch. A note that lasts past the end of the pattern is cut there. An empty
 pattern loops in silence, unless its Note Grid makes notes of its own.
 The worker preserves gate timing across repeated keys and reports short
 retrigger gaps. Changing pattern length requires restarting playback. Stop the loop before starting another preview. Replacing
-the project or changing modules, cables or the tempo stops the loop. Settings of the
-instrument and the master change while it plays.
+the project or changing the tempo stops the loop. Settings of the instrument and the
+master change while it plays. A change of modules or cables starts the sounding notes
+again, in a loop and for a held key.
 Patterns are reusable project objects. Edits affect all placements of that
 pattern. New bar creates an unplaced pattern.
 
@@ -1739,8 +1740,9 @@ end. The **Connections** picker lists removable voice cables. Studio edits this 
 
 In a song instrument, use **Add module** to create an Oscillator and a Filter.
 Drag the Oscillator output to the Filter audio input, then drag the Filter
-output to the Amplifier audio input. If the Amplifier input already has a
-cable, remove that cable under **Connections** first. The same menu lists
+output to the Amplifier audio input. An input plays the sum of its cables, and a
+cable may lead back to an earlier module: the cable that closes the circle is
+heard 64 samples later. The **Connections** menu lists
 available routes with the module and port names shown on the patch for keyboard selection. Hover over an input
 during a drag to see whether the cable can be added. Escape cancels.
 
@@ -1758,9 +1760,11 @@ source socket with a square and its destination dial with a small grid. The
 eye button on a route selects the matrix and outlines the cards the route
 joins.
 
-**Add module** also offers a Script. **Edit source** on a Script card opens the
+**Add module** also offers a Script, which has four outputs. A route in a Mod Matrix can also
+have one: the pen on the route puts a Script in place of its source, and the amount of the
+route scales what it computes. **Edit source** on a Script card or a route opens the
 **Script** panel on the right. The line under the source reports compilation
-errors as you type.
+errors as you type. The card has a socket for each input and output of the Script.
 
 Type a name or press **Ctrl+Space** for YAMS suggestions. Use **↑** and **↓**
 to select, **Enter** to accept and **Esc** to dismiss. In a `src` declaration,
@@ -1771,8 +1775,9 @@ text mode without completion to preserve their source.
 
 A module reference such as `lfo-1.out` or
 `flt-1.cutoff` reads the node its binding names, and the **Bindings** table lists
-one row per reference with a dropdown of the graph's outputs and dials under a
-heading per module. An unbound reference is marked, and **Use …** offers the module of that
+one row per reference with a dropdown of the graph's outputs and settings under a
+heading per module, the parameters of other Scripts and a constant. An audio Script can also
+read audio outputs. An unbound reference is marked, and **Use …** offers the module of that
 name and number for you to confirm. Nothing is written until **Apply**, which
 stores the source and its bindings as one edit; a source that does not compile
 may be applied, and the panel says the Script will not run until it does.

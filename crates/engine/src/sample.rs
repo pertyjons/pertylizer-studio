@@ -459,6 +459,7 @@ impl LoopRegion {
     }
 
     /// Configure a click-free raised-cosine loop-seam crossfade of `crossfade` frames.
+    /// A ping-pong loop has no seam, so it plays the whole loop and ignores this.
     ///
     /// Refused when `crossfade` exceeds half of the loop length so head and tail fade windows
     /// never overlap and the effective loop period (`end - start - crossfade`) stays positive.

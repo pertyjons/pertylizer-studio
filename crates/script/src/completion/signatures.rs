@@ -41,8 +41,6 @@ pub(super) fn functions(
                 FnKind::Stateful(_) if constant => false,
                 FnKind::Stateful(Stateful::DcBlock) => dialect.is_audio(),
                 FnKind::Stateful(Stateful::Z1) => !dialect.is_note(),
-                // It reads `beat`, which playback does not supply. See `crate::playback`.
-                FnKind::Stateful(Stateful::Pulse) => dialect.is_note(),
                 FnKind::Stateful(_) => true,
             };
             allowed.then_some((name, args))

@@ -43,7 +43,7 @@ pub use compile::{
 pub use diag::{Diagnostic, Severity};
 pub use eval::{
     AudioBindings, AudioBlockInputs, AudioBlockOutputs, AudioBlockState, EvalContext,
-    EvalWorkspace, NoteFrequencyRange, NoteOutputs, RegisterFile, ScriptRegister,
+    EvalWorkspace, NoteFrequencyRange, NoteOutputs, OUT_SLOTS, RegisterFile, ScriptRegister,
 };
 pub use fmt::format;
 pub use parser::parse;

@@ -35,6 +35,12 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
         IrNodeKind::NoteSource {
             kind: crate::controller::NoteSource::ReleaseVelocity,
         },
+        IrNodeKind::NoteSource {
+            kind: crate::controller::NoteSource::Gate,
+        },
+        IrNodeKind::NoteSource {
+            kind: crate::controller::NoteSource::Frequency,
+        },
         IrNodeKind::Silence,
         IrNodeKind::Constant {
             level: Amplitude::UNITY,
@@ -764,7 +770,7 @@ pub(crate) fn every_kind() -> Vec<IrNodeKind> {
             lane: crate::articulation::NoteLane::FIRST,
         },
         IrNodeKind::StereoMonitor,
-        IrNodeKind::StereoToMono,
+        IrNodeKind::StereoToMono { side: None },
         IrNodeKind::Envelope {
             attack: crate::quantities::Seconds::ZERO,
             decay: crate::quantities::Seconds::ZERO,

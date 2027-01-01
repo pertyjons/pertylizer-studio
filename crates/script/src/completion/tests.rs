@@ -78,16 +78,17 @@ fn dialect_filters_inputs_functions_and_outputs() {
     assert_eq!(names("out = dc|", Audio), ["dc_block"]);
     assert!(names("out = dc|", Control).is_empty());
     assert_eq!(names("out.left = in_l\nout.|", Audio), ["right"]);
-    // Playback reads one output and supplies only the rates.
-    assert_eq!(names("out|", Control), ["out", "out1"]);
-    assert!(names("out = in1; out|", Control).is_empty());
+    assert_eq!(
+        names("out|", Control),
+        ["out", "out1", "out2", "out3", "out4"]
+    );
+    assert_eq!(names("out1 = in1; out|", Control), ["out2", "out3", "out4"]);
     for name in ["beat", "gate", "note_hz", "pulse"] {
-        assert!(
-            !names("out = |", Control).iter().any(|s| s == name),
-            "{name}"
-        );
+        for dialect in [Control, ModMatrix, Audio] {
+            let offered = names("out = |", dialect);
+            assert!(offered.iter().any(|s| s == name), "{name}");
+        }
     }
-    assert_eq!(names("out = s|", Control)[..1], ["sr"]);
     assert_eq!(names("out.pitch = 60; out.|", Note), ["vel", "dur", "gate"]);
     assert!(names("pa|", Note).is_empty());
 }

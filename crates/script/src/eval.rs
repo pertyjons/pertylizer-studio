@@ -165,7 +165,7 @@ pub struct AudioBlockState<'a> {
 /// dialect decides what each slot means: the audio dialect uses `0 = left`,
 /// `1 = right`; the `note_event` dialect uses `0 = pitch`, `1 = vel`,
 /// `2 = dur`, `3 = gate`.
-const OUT_SLOTS: usize = 4;
+pub const OUT_SLOTS: usize = 4;
 
 /// Output slots captured while running one evaluation. Each slot is `Some(v)`
 /// once an `out.<member>` statement has written it (`Op::StoreOut`), and

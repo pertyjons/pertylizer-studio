@@ -15,6 +15,7 @@ use thiserror::Error;
 #[must_use]
 pub struct ScriptKnobValue(f32);
 impl ScriptKnobValue {
+    pub const ZERO: Self = Self(0.0);
     pub const fn as_f32(self) -> f32 {
         self.0
     }

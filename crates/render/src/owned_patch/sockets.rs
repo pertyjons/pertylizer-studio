@@ -1,6 +1,6 @@
 //! Maps authored sockets to engine ports.
 use super::*;
-use perty_project::voice_signals::ControlMixers;
+use perty_project::{scripts::ScriptDomain, voice_signals::ControlMixers};
 
 pub(super) fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
     match (def, name) {
@@ -53,6 +53,12 @@ pub(super) fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId
             | NodeDefinition::PitchTracker(_),
             _,
         ) => None,
+        (NodeDefinition::Script(script), numbered)
+            if script.domain() == ScriptDomain::Control && numbered != "out" =>
+        {
+            let slot = perty_script::symbols::output_port_index(numbered)?.ok()?;
+            Some(PortId::new(u16::from(slot)))
+        }
         (_, "out") => Some(PortId::FIRST),
         _ => None,
     }

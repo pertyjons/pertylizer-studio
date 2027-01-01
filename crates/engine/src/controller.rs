@@ -29,6 +29,10 @@ pub enum NoteSource {
     Pressure,
     /// Release velocity, initially zero.
     ReleaseVelocity,
+    /// One while the key is held, zero after its release.
+    Gate,
+    /// The sounding frequency in hertz: the key through its tuning, glide, bend and vibrato.
+    Frequency,
 }
 
 /// An expression addressed to one live occurrence. Release velocity is published before

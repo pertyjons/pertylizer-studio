@@ -422,7 +422,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("VoiceAmplifier { .. }", "VOICE_AMPLIFIER"),
         ("VoiceOutput { .. }", "VOICE_OUTPUT"),
         ("StereoMonitor", "STEREO_MONITOR"),
-        ("StereoToMono", "STEREO_TO_MONO"),
+        ("StereoToMono { .. }", "STEREO_TO_MONO"),
         ("StereoVelocityScaler { .. }", "STEREO_VELOCITY_SCALER"),
         ("LaneGate { .. }", "LANE_GATE"),
         ("Monitor", "MONITOR"),
@@ -586,6 +586,12 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::ReleaseVelocity => IrNodeKind::NoteSource {
                 kind: perty_engine::controller::NoteSource::ReleaseVelocity,
+            },
+            NodeKindId::NoteGate => IrNodeKind::NoteSource {
+                kind: perty_engine::controller::NoteSource::Gate,
+            },
+            NodeKindId::NoteFrequency => IrNodeKind::NoteSource {
+                kind: perty_engine::controller::NoteSource::Frequency,
             },
 
             NodeKindId::Silence => IrNodeKind::Silence,
@@ -1314,7 +1320,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 sensitivity: perty_engine::quantities::NormalizedValue::FULL,
             },
             NodeKindId::StereoMonitor => IrNodeKind::StereoMonitor,
-            NodeKindId::StereoToMono => IrNodeKind::StereoToMono,
+            NodeKindId::StereoToMono => IrNodeKind::StereoToMono { side: None },
             NodeKindId::Filter => IrNodeKind::Filter {
                 cutoff: CutoffFrequency::new(1_000.0).expect("positive"),
                 resonance: Resonance::BUTTERWORTH,
@@ -1351,7 +1357,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        110,
+        112,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

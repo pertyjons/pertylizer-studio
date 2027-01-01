@@ -225,7 +225,7 @@ fn one_over_subscribed_input_produces_one_diagnostic() {
 
 #[test]
 fn a_cycle_is_refused_and_the_closing_edge_is_named() {
-    // Two gains feeding each other. Every cycle is refused (ADR-0033).
+    // Two gains feeding each other, and no cable is delayed (ADR-0033).
     let ir = GraphIr::builder()
         .node(
             GAIN,
@@ -809,7 +809,7 @@ mix: perty_engine::quantities::NormalizedValue::new(1.0).unwrap(),
     IrNodeKind::VoiceOutput { settings: perty_engine::output::VoiceOutputSettings { level: perty_engine::quantities::Gain::UNITY, pan: perty_engine::controller::BipolarValue::ZERO, mute: false }, limiting: perty_engine::output::OutputLimiting::SoftKnee, dither: false } => IrNodeKind::VoiceOutput { .. },
     IrNodeKind::StereoVelocityScaler { sensitivity: perty_engine::quantities::NormalizedValue::FULL } => IrNodeKind::StereoVelocityScaler { .. },
     IrNodeKind::StereoMonitor => IrNodeKind::StereoMonitor,
-    IrNodeKind::StereoToMono => IrNodeKind::StereoToMono,
+    IrNodeKind::StereoToMono { side: None } => IrNodeKind::StereoToMono { .. },
     IrNodeKind::Output => IrNodeKind::Output,
 }
 
@@ -832,7 +832,7 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
         if matches!(kind, IrNodeKind::Output) {
             continue;
         }
-        if kind == IrNodeKind::StereoToMono {
+        if matches!(kind, IrNodeKind::StereoToMono { .. }) {
             for layout in [ChannelLayout::Mono, ChannelLayout::Stereo] {
                 let ports = perty_engine::node::ports(kind, layout);
                 assert_eq!(ports.len(), 2);

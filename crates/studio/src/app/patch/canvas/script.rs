@@ -1,5 +1,6 @@
 //! The script editor window of a patch.
 use super::*;
+use crate::scripting::script::{check, dialect, find, operations};
 
 impl Palette {
     /// Writes a Script's draft and bindings as one edit, and says what the
@@ -28,35 +29,23 @@ impl Palette {
             .iter()
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
-        let graph = [&instance.patch.graph, &instance.channel.inserts]
-            .into_iter()
-            .find(|g| g.nodes.iter().any(|n| n.id == node))
-            .ok_or("The Script was removed")?;
-        let NodeDefinition::Script(definition) = &graph
-            .nodes
-            .iter()
-            .find(|n| n.id == node)
-            .ok_or("The Script was removed")?
-            .definition
-        else {
-            return Err("The module is not a Script".into());
-        };
-        let operations =
-            crate::scripting::script::operations(graph, node, definition, draft, bindings)?;
+        let (graph, definition) = find(instance, node).ok_or("The Script was removed")?;
+        let operations = operations(graph, node, definition, draft, bindings)?;
         if operations.is_empty() {
             return Ok("Nothing to apply.");
         }
-        let check = crate::scripting::script::check(definition.domain(), draft);
+        let check = check(dialect(graph, node, definition.domain()), draft);
+        let module = graph.module_of_script(node);
         song.apply_all(AtomicEdit::new(operations))?;
         let updated = song.core.snapshot();
         drop(song);
-        self.settle(ui, instrument, &editor, &updated, Some(node), &host)?;
+        self.settle(ui, instrument, &editor, &updated, module, &host)?;
         Ok(if !check.compiled {
             "Applied. The source does not compile: the Script has no parameters and does not \
              run until it does."
         } else if !check.plays {
-            "Applied. Playback refuses a source or an output that the Script uses. It does not \
-             run until you remove it."
+            "Applied. Nothing can hear one of the outputs that the Script writes. It does not \
+             run until you remove that output."
         } else if check.references.iter().any(|r| !bindings.contains_key(r)) {
             "Applied. A reference is unbound: the Script does not run until it is bound."
         } else {
@@ -74,7 +63,7 @@ impl Palette {
         let content = Dynamic::new(editing.read_only(), move |cx, target| {
             let Some(target) = target.clone() else {
                 return crate::components::panels::inspector::empty(
-                    "Choose Edit source on a Script card.",
+                    "Choose Edit source on a Script card or a Mod Matrix route.",
                 );
             };
             let Some(palette) = palette.upgrade() else {
@@ -124,10 +113,7 @@ impl Palette {
             .iter()
             .find(|i| i.id == editor.id)
             .ok_or("Instrument removed")?;
-        let graph = [&instance.patch.graph, &instance.channel.inserts]
-            .into_iter()
-            .find(|g| g.nodes.iter().any(|n| n.id == target.node))
-            .ok_or("The Script was removed")?;
+        let (graph, _) = find(instance, target.node).ok_or("The Script was removed")?;
         // Cards are named over the voice and then the inserts in their order.
         let inserts = &instance.channel.inserts;
         let ordered = instance
@@ -183,7 +169,7 @@ impl Palette {
                 feedback.set(None)?;
                 let snapshot = song.borrow().core.snapshot();
                 let mut instruments = snapshot.document().data().instruments.iter();
-                if instruments.any(|entry| entry.has_module(target.node)) {
+                if instruments.any(|entry| find(entry, target.node).is_some()) {
                     return reload();
                 }
                 // Undo or redo took the Script, so there is no source to go back to.
@@ -224,14 +210,7 @@ impl Palette {
                 .instruments
                 .iter()
                 .find(|i| i.id == editor.id)?;
-            instance
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .chain(&instance.channel.inserts.nodes)
-                .find(|n| n.id == target.node)
-                .map(|n| n.definition.clone())
+            find(instance, target.node).map(|(_, script)| script.clone())
         };
         let current = script(&editor.song.borrow().core.snapshot());
         if script(old) == current {

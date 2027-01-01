@@ -408,7 +408,7 @@ pub(super) fn kind(
             let division = checked(BeatDivision::new(lfo.sync_division.as_f32()))?;
             let tempo_sync = if lfo.tempo_sync {
                 let tempo = match transport {
-                    Some(transport) => clock_tempo(transport, node.id)?,
+                    Some(transport) => clock_tempo(transport)?,
                     None => return Err(unsupported(node.id, "tempo_sync")),
                 };
                 Some(LfoTempoSync::new(tempo, division))

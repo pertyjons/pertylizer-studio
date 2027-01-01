@@ -35,7 +35,9 @@ fn edit_with_confidence() -> TestResult {
     driver.type_text("Disconnect Oscillator 1 · Out → Filter 1 · In")?;
     driver.key(KeyCode::Enter)?;
     driver.settle()?;
-    lab.stopped()?;
+    // The key plays on in the last patch that can sound.
+    lab.wait("as before the last change")?;
+    assert!(lab.session.audition.held().is_some());
     let disconnected = lab.snapshot();
     assert!(crate::audition_tests::prepare(&disconnected).is_err());
     lab.history(undo)?;

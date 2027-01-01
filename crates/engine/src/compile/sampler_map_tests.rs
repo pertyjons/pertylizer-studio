@@ -296,12 +296,8 @@ fn one_authored_map_gets_separate_prepared_roots_for_each_sampler_scope() {
     assert_eq!(plan.prepared_samples().len(), 1);
     assert_eq!(plan.prepared_sampler_maps().len(), 2);
     let map_of = |id: NodeId| {
-        let (_, _, slot) = plan
-            .state_nodes()
-            .iter()
-            .find(|(node, _, _)| *node == id)
-            .unwrap();
-        let PreparedNode::Sampler { map, .. } = plan.prepared_for_node(*slot).unwrap() else {
+        let slot = plan.step_of(id).unwrap().node();
+        let PreparedNode::Sampler { map, .. } = plan.prepared_for_node(slot).unwrap() else {
             panic!("sampler");
         };
         assert_eq!(map.plan(), plan.id());

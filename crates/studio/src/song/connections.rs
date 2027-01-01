@@ -1,25 +1,20 @@
 //! Checks direct voice cables before preview and commit.
 use super::*;
 
-use perty_project::authoring::parameter_fields::ParameterOwner;
 use perty_project::{
     authoring::presentation::{self, PortDirection, PortPresentation},
-    graph::{GraphEndpoint, NodeDefinition},
+    graph::GraphEndpoint,
 };
 use perty_render::owned_patch::VoiceCables;
 use std::collections::BTreeMap;
 
 pub(crate) const VOICE_PORTS_REQUIRED: &str = "Choose ports in the current instrument voice patch";
 
-const SCRIPT_PORTS_UNVERIFIED: &str =
-    "Cannot connect. Studio cannot yet verify dynamic Script ports.";
-
 pub(crate) struct ConnectionCase {
     pub cable: GraphConnection,
 }
 
-/// Shared by hover, release and keyboard selection. The editor keeps its
-/// single-audio-input policy even though native graphs can contain sums.
+/// Shared by hover, release and keyboard selection.
 pub(crate) struct Connections<'a> {
     graph: &'a GraphDefinition,
     native: VoiceCables<'a>,
@@ -30,10 +25,9 @@ impl<'a> Connections<'a> {
     pub fn new(graph: &'a GraphDefinition) -> Result<Self, &'static str> {
         let mut ports = BTreeMap::new();
         for node in &graph.nodes {
-            let variant = ParameterOwner::Native(&node.definition)
-                .variant()
+            let sockets = presentation::node_ports(&node.definition)
                 .map_err(|_| "Cannot read module ports")?;
-            ports.insert(node.id, presentation::ports(&variant));
+            ports.insert(node.id, sockets);
         }
         Ok(Self {
             graph,
@@ -81,15 +75,8 @@ impl<'a> Connections<'a> {
             (&cable.to, PortDirection::Input),
         ] {
             let ports = self.ports.get(&endpoint.node).ok_or("Missing module")?;
-            if !ports
-                .iter()
-                .any(|p| p.direction == side && p.key == endpoint.port.as_str())
-            {
-                if self.graph.nodes.iter().any(|node| {
-                    node.id == endpoint.node && matches!(node.definition, NodeDefinition::Script(_))
-                }) {
-                    return Err(SCRIPT_PORTS_UNVERIFIED);
-                }
+            let key = presentation::socket_key(endpoint.port.as_str());
+            if !ports.iter().any(|p| p.direction == side && p.key == key) {
                 return Err("Unverified socket. Choose a declared output and input.");
             }
         }
@@ -97,37 +84,17 @@ impl<'a> Connections<'a> {
     }
 
     fn check_ports(&self, from: &GraphEndpoint, to: &GraphEndpoint) -> Result<(), &'static str> {
-        let graph = self.graph;
         if !self.native.compatible(from, to) {
             return Err("No direct cable supports these ports and signal types.");
         }
-        let is_audio = !self.native.drives_control(from.node);
-        if is_audio
-            && graph
-                .edges
-                .iter()
-                .any(|e| e.to == *to && !self.native.drives_control(e.from.node))
-        {
-            return Err("Audio input already connected. Disconnect its cable first.");
-        }
-        if graph.edges.iter().any(|e| e.from == *from && e.to == *to) {
+        let exists = self.graph.edges.iter().any(|edge| {
+            edge.from.node == from.node
+                && presentation::socket_key(edge.from.port.as_str())
+                    == presentation::socket_key(from.port.as_str())
+                && edge.to == *to
+        });
+        if exists {
             return Err("This cable already exists.");
-        }
-        let mut pending = vec![to.node];
-        let mut seen = std::collections::BTreeSet::new();
-        while let Some(node) = pending.pop() {
-            if node == from.node {
-                return Err("This cable would create a cycle");
-            }
-            if seen.insert(node) {
-                pending.extend(
-                    graph
-                        .edges
-                        .iter()
-                        .filter(|e| e.from.node == node)
-                        .map(|e| e.to.node),
-                );
-            }
         }
         Ok(())
     }

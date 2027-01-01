@@ -389,8 +389,12 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                 )
                 | (IrNodeKind::Amplifier, PreparedNode::Amplifier)
                 | (
-                    IrNodeKind::Monitor | IrNodeKind::StereoMonitor | IrNodeKind::StereoToMono,
+                    IrNodeKind::Monitor | IrNodeKind::StereoMonitor,
                     PreparedNode::Copy
+                )
+                | (
+                    IrNodeKind::StereoToMono { .. },
+                    PreparedNode::StereoToMono { .. }
                 )
                 | (
                     IrNodeKind::VoiceAmplifier { .. },
@@ -422,6 +426,10 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
                     PreparedNode::Controller { .. }
                 )
                 | (IrNodeKind::NoteSource { .. }, PreparedNode::NoteSource)
+                | (
+                    IrNodeKind::NoteSource { .. },
+                    PreparedNode::NoteFrequency { .. }
+                )
         );
         assert!(matches_kind, "{kind:?} prepared as {prepared:?}");
         // The kind resolves to the identity its declaration states.
@@ -453,6 +461,7 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::VectorMixer { .. }
             | IrNodeKind::Waveshaper { .. }
             | IrNodeKind::AudioInput { .. }
+            | IrNodeKind::StereoToMono { .. }
             | IrNodeKind::MidSide { .. } => (true, false),
             IrNodeKind::VoiceOutput { .. }
             | IrNodeKind::Mixer { .. }
@@ -530,6 +539,9 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::Compressor { .. }
             | IrNodeKind::VoiceAmplifier { .. }
             | IrNodeKind::Latency { .. } => (true, true),
+            IrNodeKind::NoteSource {
+                kind: crate::controller::NoteSource::Frequency,
+            } => (true, true),
             IrNodeKind::NoteSource { .. }
             | IrNodeKind::Silence
             | IrNodeKind::Amplifier
@@ -539,7 +551,6 @@ fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
             | IrNodeKind::SoftClip
             | IrNodeKind::HardClamp
             | IrNodeKind::StereoMonitor
-            | IrNodeKind::StereoToMono
             | IrNodeKind::Monitor => (false, false),
             other => panic!("{other:?} is declared but this test does not know its shape"),
         };

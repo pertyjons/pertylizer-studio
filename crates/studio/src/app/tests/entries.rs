@@ -142,6 +142,68 @@ fn a_matrix_grows_by_its_first_choice_and_shrinks_by_remove() -> TestResult {
     Ok(())
 }
 
+/// A Script takes the place of a source. The Script editor opens with it, and closes when
+/// the row goes, which waits for text that was not applied.
+#[test]
+fn a_row_gets_a_script_that_the_editor_edits() -> TestResult {
+    let (mut ui, root) = mounted().map_err(|e| e as Box<dyn std::error::Error>)?;
+    let row = |number, heading: &str| (number, heading.to_owned());
+    let press = |ui: &mut Runtime, path: &[&str]| -> TestResult {
+        let button = part(ui, &root, path)?;
+        ui.focus(&button)?;
+        let mut driver = Driver::new(ui);
+        driver.key(KeyCode::Enter)?;
+        driver.settle()?;
+        Ok(())
+    };
+    let said = |ui: &mut Runtime, path: &[&str]| -> Result<String, Box<dyn std::error::Error>> {
+        let label = part(ui, &root, path)?;
+        Ok(Driver::new(ui).semantics(&label)?.name.unwrap_or_default())
+    };
+    let write = |ui: &mut Runtime, text: &str| -> TestResult {
+        let source = part(ui, &root, &["session", "source"])?;
+        ui.focus(&source)?;
+        let mut driver = Driver::new(ui);
+        driver.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
+        driver.type_text(text)?;
+        driver.settle()?;
+        Ok(())
+    };
+    press(&mut ui, &["node-61", "route-0", "compute", "button"])?;
+    assert_eq!(
+        rows(&mut ui, &root)?,
+        [row(0, "Slot 1"), row(1, "New route")]
+    );
+    let heading = said(&mut ui, &["session", "heading"])?;
+    assert!(heading.contains("· Slot 1 ·"), "{heading}");
+    let status = ["node-61", "route-0", "status", "text"];
+    assert_eq!(said(&mut ui, &status)?, "Choose a destination");
+
+    write(&mut ui, "out2 = 1")?;
+    let check = ["session", "status", "text"];
+    let found = said(&mut ui, &check)?;
+    assert!(found.starts_with("Compiles, but does not play"), "{found}");
+    write(&mut ui, "param deep = 0.5\nout = gate * deep")?;
+    assert!(said(&mut ui, &check)?.starts_with("Compiles · 1 parameter"));
+    let remove = ["node-61", "route-0", "remove", "button"];
+    press(&mut ui, &remove)?;
+    assert_eq!(rows(&mut ui, &root)?.len(), 2, "the text is not applied");
+    press(&mut ui, &["node-61", "route-1", "compute", "button"])?;
+    assert_eq!(rows(&mut ui, &root)?.len(), 3);
+    assert!(said(&mut ui, &["session", "heading"])?.contains("· Slot 1 ·"));
+    assert!(said(&mut ui, &["feedback"])?.starts_with("Apply or revert"));
+    press(&mut ui, &["session", "apply"])?;
+    assert_eq!(said(&mut ui, &["feedback"])?, "Applied.");
+
+    press(&mut ui, &remove)?;
+    assert_eq!(
+        rows(&mut ui, &root)?,
+        [row(1, "Slot 2"), row(2, "New route")]
+    );
+    assert!(part(&ui, &root, &["session", "source"]).is_err());
+    Ok(())
+}
+
 #[test]
 fn a_mixer_shows_the_inputs_in_use_and_one_free() -> TestResult {
     let (ui, root) = mounted().map_err(|e| e as Box<dyn std::error::Error>)?;

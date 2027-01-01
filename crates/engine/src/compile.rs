@@ -11,11 +11,12 @@ use lowering_schedule::Lowering;
 mod note_binding;
 mod routing;
 mod sample_selection;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::arena::{self, ArenaPolicy};
 use crate::diagnostics::{CompileError, CompileWarning};
 use crate::ir::{GraphIr, IrNodeKind, IrObject, NodeId, PlanDeclarations, PortId};
+use crate::logical::StateIdentity;
 use crate::node::kernels::{MAX_INPUTS, PreparedNode};
 use crate::node::{self, NodeDescriptor, NoteMagnitude};
 use crate::plan::{
@@ -1157,7 +1158,8 @@ struct Lowered {
     fault: Option<CompileError>,
     prepared_nodes: Vec<PreparedNode>,
     node_timings: Vec<(NodeId, crate::node::NodeTiming)>,
-    state_nodes: Vec<(NodeId, crate::ir::ExecutionScope, NodeSlot)>,
+    state_nodes: Vec<(NodeId, NodeSlot)>,
+    lasting: Vec<(StateIdentity, NodeSlot)>,
     parameter_targets: Vec<ParameterTarget>,
     parameter_addresses: Vec<ParameterAddress>,
     taps: Vec<crate::plan::TapTarget>,
@@ -1231,6 +1233,7 @@ impl Lowered {
             self.prepared_nodes,
             self.node_timings,
             self.state_nodes,
+            self.lasting,
             self.parameter_targets,
             self.parameter_addresses,
             self.taps,
@@ -1291,10 +1294,19 @@ fn lower(
     let mut state = Lowering::new();
     let mut fault = None;
     let mut compensation_history = 0_u64;
+    let delayed: BTreeSet<_> = ir
+        .edges()
+        .iter()
+        .filter(|edge| edge.is_delayed())
+        .map(crate::ir::IrEdge::id)
+        .collect();
+    // The lines of the delayed cables. Each reads a buffer that is written later.
+    let mut lines = Vec::new();
+    let mut lasting = Vec::new();
     let compensation: BTreeMap<_, _> = paths
         .edges()
         .iter()
-        .filter(|edge| edge.compensation() != FrameCount::ZERO)
+        .filter(|edge| edge.compensation() != FrameCount::ZERO && !delayed.contains(&edge.edge()))
         .map(|edge| (edge.edge(), edge.compensation()))
         .collect();
     let converted: BTreeMap<_, _> = validated
@@ -1445,20 +1457,25 @@ fn lower(
                 .get(&(*id, port.id()))
                 .map_or(&[][..], Vec::as_slice)
             {
-                let Some(frames) = compensation.get(edge) else {
-                    continue;
+                let late = delayed.contains(edge);
+                let frames = match compensation.get(edge) {
+                    Some(frames) => *frames,
+                    None if late => FrameCount::ZERO,
+                    None => continue,
                 };
                 let mut compensation_sources = Vec::new();
                 for instance in 0..instances {
-                    let source = match voice_slots.get(from) {
-                        Some(per_instance) if in_voice => per_instance.get(instance).copied(),
-                        _ => slots.get(from).copied(),
+                    if late {
+                        compensation_sources.push((instance, None));
+                        continue;
                     }
-                    .and_then(|base| ir.routed_output(*from, *outlet, base));
+                    let instance_read = in_voice.then_some(instance);
+                    let source =
+                        output_buffer(ir, &slots, &voice_slots, (*from, *outlet), instance_read);
                     if let Some(source) = source {
                         compensation_sources.push((
                             instance,
-                            match converted.get(edge) {
+                            Some(match converted.get(edge) {
                                 Some(conversion) => state.widen(
                                     source,
                                     port.layout(),
@@ -1468,7 +1485,7 @@ fn lower(
                                     warnings,
                                 ),
                                 None => source,
-                            },
+                            }),
                         ));
                     }
                 }
@@ -1480,21 +1497,38 @@ fn lower(
                     None => {
                         fault = fault.or(Some(CompileError::LatencyUnrepresentable {
                             node: *id,
-                            frames: *frames,
+                            frames,
                         }));
                         0
                     }
                 };
                 let mut buffers = Vec::new();
                 for (instance, source) in compensation_sources {
-                    let prepared = state.prepare(PreparedNode::Latency { frames: len });
+                    let (line, prepared) = if late {
+                        (node::feedback_descriptor(), PreparedNode::Feedback)
+                    } else {
+                        let line = PreparedNode::Latency { frames: len };
+                        (node::latency_descriptor(), line)
+                    };
+                    let prepared = state.prepare(prepared);
                     let (slot, buffer) = state.schedule(
-                        &node::latency_descriptor(),
+                        &line,
                         prepared,
-                        crate::node::kernels::pair_inputs(Some(source), None),
+                        crate::node::kernels::pair_inputs(source, None),
                         port.layout(),
                         instance_role(in_voice, logical_instance(instance)),
                     );
+                    if late {
+                        lines.push((slot, *from, *outlet, in_voice.then_some(instance)));
+                    }
+                    let identity = |node| ir.node(node).and_then(crate::ir::IrNode::identity);
+                    if !in_voice
+                        && let (Some(source), Some(target)) = (identity(*from), identity(*id))
+                    {
+                        let from = (source, *outlet);
+                        let to = (target, port.id());
+                        lasting.push((StateIdentity::Cable { from, to }, slot));
+                    }
                     if in_voice && buffers.is_empty() {
                         instance_groups.push(slot);
                         if let Some(group) = voice_group {
@@ -1551,15 +1585,10 @@ fn lower(
                         }
                         continue;
                     }
-                    let buffer = match voice_slots.get(from) {
-                        // Only a consumer inside the scope reads a voice-scope source
-                        // per instance; one outside it reads what the scope's outside
-                        // reads — the voice sum, which is what `slots` holds for it.
-                        Some(per_instance) if in_voice => per_instance.get(instance).copied(),
-                        _ => slots.get(from).copied(),
-                    }
-                    .and_then(|base| ir.routed_output(*from, *outlet, base));
-                    let Some(buffer) = buffer else {
+                    let instance_read = in_voice.then_some(instance);
+                    let Some(buffer) =
+                        output_buffer(ir, &slots, &voice_slots, (*from, *outlet), instance_read)
+                    else {
                         continue;
                     };
                     // `SOUND-INV-014`: a narrower signal reaching a declared wider input is
@@ -1768,12 +1797,10 @@ fn lower(
                             port: outlet,
                             timing: crate::ir::ModulationTiming::CurrentQuantum,
                         } => {
-                            let buffer = match voice_slots.get(&source) {
-                                Some(per_instance) => per_instance.get(instance).copied(),
-                                None => slots.get(&source).copied(),
-                            }
-                            .and_then(|base| ir.routed_output(source, outlet, base));
-                            let Some(buffer) = buffer else {
+                            let output = (source, outlet);
+                            let Some(buffer) =
+                                output_buffer(ir, &slots, &voice_slots, output, Some(instance))
+                            else {
                                 continue;
                             };
                             crate::plan::ModulationStep::new(
@@ -2104,12 +2131,9 @@ fn lower(
         let src_instances =
             usize::try_from(ir.scope_voice_instances(src_scope).get()).unwrap_or(usize::MAX);
         for src_inst in 0..src_instances {
-            let buffer = match voice_slots.get(&source) {
-                Some(per_instance) => per_instance.get(src_inst).copied(),
-                None => slots.get(&source).copied(),
-            }
-            .and_then(|base| ir.routed_output(source, outlet, base));
-            let Some(buffer) = buffer else {
+            let output = (source, outlet);
+            let Some(buffer) = output_buffer(ir, &slots, &voice_slots, output, Some(src_inst))
+            else {
                 fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: source }));
                 continue;
             };
@@ -2128,13 +2152,29 @@ fn lower(
         }
     }
 
+    // Every source has its buffer now, so the lines of the delayed cables can name theirs.
+    let mut kept = Vec::new();
+    for (line, from, outlet, instance) in lines {
+        let source = output_buffer(ir, &slots, &voice_slots, (from, outlet), instance);
+        let step = state.ops.iter_mut().find_map(|op| match op {
+            PlanOp::Node(step) if step.node() == line => Some(step),
+            _ => None,
+        });
+        let (Some(source), Some(step)) = (source, step) else {
+            fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: from }));
+            continue;
+        };
+        step.read(source);
+        kept.push(source.index());
+    }
+
     // ADR-0005: lowering emits one buffer per value; the arena decides which of them
     // share storage, once, here. The render loop reads slot indices and learns nothing
     // about it.
     // ADR-0005: a tapped value is read after the schedule, so its region stays
     // live to the end of the quantum. The taps' virtual slots are what the arena pins.
     let tapped: Vec<usize> = taps.iter().map(|tap| tap.region.index()).collect();
-    let assignment = arena::assign(&state.ops, &state.widths, policy, &tapped);
+    let assignment = arena::assign(&state.ops, &state.widths, policy, &tapped, &kept);
     arena::rewrite(&mut state.ops, &assignment.mapping, &assignment.regions);
     // The same mapping the operations were rewritten through, so a tap names the physical
     // region the node's output actually occupies.
@@ -2144,10 +2184,12 @@ fn lower(
         }
     }
 
-    let state_nodes = node_slots
-        .iter()
-        .filter_map(|(id, slot)| Some((*id, ir.scope_of(*id)?, *slot)))
-        .collect();
+    let shared = ir.nodes().iter().filter(|node| !node.scope().is_voice());
+    lasting.extend(shared.filter_map(|node| {
+        let slot = node_slots.get(&node.id())?;
+        Some((StateIdentity::Node(node.identity()?), *slot))
+    }));
+    let state_nodes = node_slots.into_iter().collect();
 
     Lowered {
         id: plan_id,
@@ -2159,6 +2201,7 @@ fn lower(
         prepared_nodes: state.prepared_nodes,
         node_timings,
         state_nodes,
+        lasting,
         instance_groups,
         instance_group_owners,
         sum_groups,
@@ -2180,6 +2223,23 @@ fn lower(
         prepass,
         delayed_modulation_voices,
     }
+}
+
+/// The buffer of one output. Only a reader inside the voice scope, which names its
+/// `instance`, reads a voice-scope source per instance; one outside it reads the voice sum,
+/// which is what `slots` holds for it.
+fn output_buffer(
+    ir: &GraphIr,
+    slots: &BTreeMap<NodeId, BufferSlot>,
+    voice_slots: &BTreeMap<NodeId, Vec<BufferSlot>>,
+    (node, port): (NodeId, PortId),
+    instance: Option<usize>,
+) -> Option<BufferSlot> {
+    let first = match (voice_slots.get(&node), instance) {
+        (Some(per_instance), Some(instance)) => per_instance.get(instance),
+        _ => slots.get(&node),
+    };
+    ir.routed_output(node, port, *first?)
 }
 
 /// One cable reaching an input port: its identity and the port it leaves.

@@ -50,7 +50,7 @@ impl LoopFields {
             "Crossfade · frames",
             current.map_or(0, |l| l.crossfade().as_u64()),
         );
-        rows.push(Label::new("Use 0 for ping-pong loops.").key("fade-hint"));
+        rows.push(Label::new("Ping-pong loops ignore the crossfade.").key("fade-hint"));
         Self {
             bounds: RangeFields { start, end },
             fade,

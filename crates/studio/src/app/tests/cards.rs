@@ -255,7 +255,7 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     }
     assert!(status(&mut ui)?.starts_with("Line 1, column"));
 
-    // Another Script opens without the first one's outcome.
+    // Another Script waits for the text, and opens without the first one's outcome.
     add(&mut ui, "Script")?;
     let other = selected(&ui).ok_or("second Script")?;
     assert_ne!(other, script);
@@ -266,13 +266,23 @@ fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
     let edit = ui.find_descendant(&card, "edit-script")?.ok_or("edit")?;
     Driver::new(&mut ui).click(&edit)?;
     Driver::new(&mut ui).settle()?;
+    let heading = ["editor", "script-scroll", "content", "heading"];
+    assert!(named(&mut ui, &heading)?.starts_with("Source of Script 1 "));
+    let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+    let revert = ui
+        .find(&session, &["editor", "actions", "revert-help", "revert"])?
+        .ok_or("revert")?;
+    Driver::new(&mut ui).click(&revert)?;
+    Driver::new(&mut ui).settle()?;
+    Driver::new(&mut ui).click(&edit)?;
+    Driver::new(&mut ui).settle()?;
     let feedback = ui.find_descendant(&root, "feedback")?.ok_or("feedback")?;
     let said = Driver::new(&mut ui)
         .semantics(&feedback)?
         .name
         .unwrap_or_default();
     assert_eq!(
-        named(&mut ui, &["editor", "script-scroll", "content", "heading"])?,
+        named(&mut ui, &heading)?,
         "Source of Script 2 · Ctrl+Space for suggestions"
     );
     assert_eq!(said, "");

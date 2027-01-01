@@ -72,10 +72,19 @@ pub enum DerivedNodeRole {
     InstrumentVelocity {
         owner: LogicalInstrumentIdentity,
     },
+    /// What the Stereo Outputs of one voice give together, when there are several.
+    InstrumentVoiceSum {
+        owner: LogicalInstrumentIdentity,
+    },
     /// Derived voice-scope note-expression source owned by this instance (`ADR-0104` Stage 8).
     InstrumentNoteSource {
         owner: LogicalInstrumentIdentity,
         source: crate::controller::NoteSource,
+    },
+    /// Derived transport signal that the scripts of this instance read.
+    InstrumentTransport {
+        owner: LogicalInstrumentIdentity,
+        source: crate::ir::TransportClockSource,
     },
     /// Derived channel-scope controller source owned by this instance (`ADR-0104` Stage 8).
     InstrumentController {
@@ -140,8 +149,8 @@ pub enum DerivedNodeRole {
         owner: super::LogicalNodeIdentity,
         row: u16,
     },
-    /// One free-running or synced LFO of a Mod Grid, for each track the grid runs on.
-    ModGridLfo {
+    /// One module of a Mod Grid, for each track the grid runs on.
+    ModGridModule {
         owner: super::LogicalNodeIdentity,
         track: Option<LogicalTrackIdentity>,
     },
@@ -153,14 +162,16 @@ impl DerivedNodeRole {
             Self::PatchOutputTrim { owner } => owner.namespace(),
             Self::InstanceTrim { owner }
             | Self::InstrumentVelocity { owner }
+            | Self::InstrumentVoiceSum { owner }
             | Self::InstrumentNoteSource { owner, .. }
+            | Self::InstrumentTransport { owner, .. }
             | Self::InstrumentController { owner, .. } => owner.namespace(),
             Self::TrackPerformanceMix { owner }
             | Self::TrackSendTrim { owner }
             | Self::TrackSendInsert { owner, .. }
             | Self::TrackSend { owner, .. } => owner.namespace(),
             Self::ModGridSignal { owner, .. }
-            | Self::ModGridLfo { owner, .. }
+            | Self::ModGridModule { owner, .. }
             | Self::ModulationRow { owner, .. } => owner.namespace(),
             Self::ChannelMix { owner } | Self::ChannelLimiter { owner } => owner.namespace(),
             Self::ReturnInputSum { owner }
@@ -201,7 +212,7 @@ impl DerivedNodeIdentity {
             track: Some(track),
             ..
         }
-        | DerivedNodeRole::ModGridLfo {
+        | DerivedNodeRole::ModGridModule {
             owner,
             track: Some(track),
         } = role
